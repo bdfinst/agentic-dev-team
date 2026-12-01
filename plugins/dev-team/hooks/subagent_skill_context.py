@@ -33,7 +33,6 @@ Stdlib only. See ADR 0014 / ADR 0015.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -43,6 +42,7 @@ if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
 from agent_skill_hints import skills_for_agent_type  # type: ignore[import-not-found]
+from hook_output import emit_json  # type: ignore[import-not-found]
 from instrument_log import append_row  # type: ignore[import-not-found]
 from review_agent_registry import strip_plugin_prefix  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -120,15 +120,13 @@ def main() -> int:
             cwd=payload.get("cwd"),
             session_id=payload.get("session_id"),
         )
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "updatedInput": updated_input,
-                    }
+        emit_json(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "updatedInput": updated_input,
                 }
-            )
+            }
         )
     except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
         pass

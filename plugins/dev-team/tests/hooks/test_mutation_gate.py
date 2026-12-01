@@ -240,23 +240,13 @@ def test_jq_guard_checks_for_jq(monkeypatch, capsys):
     assert "jq" in probed
 
 
-def test_emit_advisory_pretty_structure_and_indent(capsys):
-    mutation_gate._emit_advisory_pretty("hello world")
+def test_emit_advisory_is_one_json_object_on_one_line(capsys):
+    mutation_gate._emit_advisory("hello world")
     out = capsys.readouterr().out
     payload = json.loads(out)
     assert payload["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
     assert payload["hookSpecificOutput"]["additionalContext"] == "hello world"
-    # indent=2 produces a two-space-indented key.
-    assert '\n  "hookSpecificOutput"' in out
-
-
-def test_emit_block_pretty_structure_and_indent(capsys):
-    mutation_gate._emit_block_pretty("because reasons")
-    out = capsys.readouterr().out
-    payload = json.loads(out)
-    assert payload["decision"] == "block"
-    assert payload["reason"] == "because reasons"
-    assert '\n  "decision"' in out
+    assert out.endswith("}\n") and out.count("\n") == 1
 
 
 def test_main_returns_zero_on_non_dict_payload(monkeypatch):

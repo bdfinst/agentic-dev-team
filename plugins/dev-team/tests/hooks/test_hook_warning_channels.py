@@ -3,11 +3,29 @@
 On exit 0 the model never sees plain text, so a warning that should reach it is
 one JSON object on stdout: the firing event, the warning in `additionalContext`,
 and `systemMessage` only when the developer should see it too. Every registered
-`PreToolUse` hook, and each `PostToolUse` hook that warns or whose warning was
-deleted, declares at least one non-block run in `hook_cases.NON_BLOCK_CASES`;
-each run must write exactly its declared warning, or nothing. The helper tests
-pin the cap, the once-per-key suppression and the fail-open state; the hook
-tests pin each row's frequency.
+`PreToolUse` and `PostToolUse` hook declares at least one non-block run in
+`hook_cases.NON_BLOCK_CASES`; each run must write exactly its declared warning,
+or nothing, and what it writes is empty or one valid hook JSON object. The
+helper tests pin the cap, the once-per-key suppression and the fail-open state;
+the hook tests pin each row's frequency.
+
+The source scan of the output gate parses each registered hook with `ast` and
+lists every `print`, `sys.stdout.write`, `sys.stderr.write` and `os.write` to
+descriptor 1 or 2 by hook, function and line. Every write needs an exempt class
+in `_EXEMPT_WRITES`, and no write to stdout may remain outside the two named
+exempt functions. The disposition table rows are held in `_DISPOSITION_ROWS`.
+
+What the scan does not see:
+
+- A write to descriptor 1 or 2 through a name it cannot resolve: an alias such
+  as `out = sys.stdout`, `json.dump(obj, sys.stdout)`, a stream held in a
+  variable, `os.write(fd, ...)` with a computed descriptor, or `os.dup2`.
+- Output of code a hook imports or starts: the library modules under
+  `hooks/lib`, `mutation_adapters`, and every subprocess the hook runs.
+- A hook that is not registered in `hooks.json` or `settings.json`.
+
+The runtime check over `NON_BLOCK_CASES` covers the first two for the paths the
+cases reach, and only those paths.
 """
 
 from __future__ import annotations
@@ -15,7 +33,7 @@ from __future__ import annotations
 import ast
 import json
 import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -88,6 +106,54 @@ def _pre_tool_use_hooks(registration: Path) -> set[str]:
     return _hooks_on(registration, "PreToolUse")
 
 
+def _post_tool_use_hooks(registration: Path) -> set[str]:
+    return _hooks_on(registration, "PostToolUse")
+
+
+_TOOL_EVENT_HOOKS = sorted(
+    {
+        hook
+        for registration in _REGISTRATION_FILES
+        for hook in _hooks_on(registration, "PreToolUse", "PostToolUse")
+    }
+)
+
+# What Claude Code reads from the top level of a hook's JSON output.
+_HOOK_JSON_FIELDS = frozenset(
+    {
+        "continue",
+        "decision",
+        "hookSpecificOutput",
+        "reason",
+        "stopReason",
+        "suppressOutput",
+        "systemMessage",
+    }
+)
+
+
+def _hook_json_problem(stdout: str) -> str | None:
+    """Why `stdout` is not empty or exactly one hook JSON object; None when it
+    is one of the two."""
+    if stdout == "":
+        return None
+    try:
+        output = json.loads(stdout)
+    except ValueError:
+        return f"not one JSON document: {stdout!r}"
+    if not isinstance(output, dict):
+        return f"JSON but not an object: {stdout!r}"
+    unknown = sorted(set(output) - _HOOK_JSON_FIELDS)
+    if unknown:
+        return f"fields Claude Code does not read: {unknown}"
+    specific = output.get("hookSpecificOutput", {})
+    if not isinstance(specific, dict) or not isinstance(
+        specific.get("hookEventName", ""), str
+    ):
+        return "hookSpecificOutput is not an object with a string hookEventName"
+    return None
+
+
 def _delivered(result: HookResult) -> dict:
     """The one JSON object a hook wrote to stdout."""
     assert result.stdout.endswith("\n") and result.stdout.count("\n") == 1, (
@@ -114,6 +180,51 @@ def test_every_pre_tool_use_hook_declares_a_non_block_case(registration: Path) -
     hooks = _pre_tool_use_hooks(registration)
 
     assert sorted(hooks - NON_BLOCK_CASES.keys()) == []
+
+
+@pytest.mark.parametrize("registration", _REGISTRATION_FILES, ids=lambda p: p.name)
+def test_every_post_tool_use_hook_declares_a_non_block_case(
+    registration: Path,
+) -> None:
+    hooks = _post_tool_use_hooks(registration)
+
+    assert sorted(hooks - NON_BLOCK_CASES.keys()) == []
+
+
+@pytest.mark.parametrize(
+    ("stdout", "problem"),
+    [
+        ("", None),
+        ('{"systemMessage": "x"}\n', None),
+        (
+            json.dumps(
+                {"hookSpecificOutput": {"hookEventName": "PostToolUse"}}, indent=2
+            ),
+            None,
+        ),
+        ('{"decision": "block", "reason": "r"}\n{"systemMessage": "x"}\n', "not one"),
+        ("MUTATION GATE ADVISORY: plain text\n", "not one"),
+        ('["systemMessage"]\n', "not an object"),
+        ('{"additionalContext": "x"}\n', "additionalContext"),
+        ('{"hookSpecificOutput": "x"}\n', "hookEventName"),
+    ],
+    ids=[
+        "silent",
+        "one-line-object",
+        "pretty-object",
+        "two-objects",
+        "plain-text",
+        "array",
+        "misplaced-field",
+        "malformed-specific-output",
+    ],
+)
+def test_the_output_check_accepts_nothing_or_one_hook_object_only(
+    stdout: str, problem: str | None
+) -> None:
+    found = _hook_json_problem(stdout)
+
+    assert (found is None) if problem is None else (problem in found)
 
 
 def _imports_advise(hook: str) -> bool:
@@ -174,7 +285,10 @@ def test_a_non_block_run_writes_its_declared_warning_or_nothing(
     label = f"{hook} [{case.rule}]"
     result = runs[0]
     assert all(run == result for run in runs), label
-    assert (result.returncode, result.stderr) == (0, ""), label
+    assert result.returncode == 0, label
+    problem = _hook_json_problem(result.stdout)
+    assert problem is None, f"{label}: {problem}"
+    assert result.stderr == "", label
     if case.warning is None:
         assert result.stdout == "", label
         return
@@ -188,6 +302,287 @@ def test_a_non_block_run_writes_its_declared_warning_or_nothing(
     assert context["additionalContext"] == case.warning, label
     if case.user:
         assert output["systemMessage"] == case.warning, label
+
+
+# ---------------------------------------------------------------------------
+# Output gate: every write a registered hook makes is a row or an exempt class
+# ---------------------------------------------------------------------------
+
+_STREAMS = {
+    "sys.stdout": "stdout",
+    "sys.stdout.buffer": "stdout",
+    "sys.stderr": "stderr",
+    "sys.stderr.buffer": "stderr",
+}
+
+
+@dataclass(frozen=True)
+class _Write:
+    function: str
+    line: int
+    stream: str
+
+
+def _stream_written(call: ast.Call) -> str | None:
+    """The stream a call writes to, or None when it writes to neither. A
+    `print` whose stream cannot be resolved counts as stdout."""
+    callee = ast.unparse(call.func)
+    if callee == "print":
+        target = next(
+            (ast.unparse(k.value) for k in call.keywords if k.arg == "file"),
+            "sys.stdout",
+        )
+        return _STREAMS.get(target, "stdout")
+    stream = _STREAMS.get(callee.removesuffix(".write"))
+    if callee.endswith(".write") and stream:
+        return stream
+    if (
+        callee == "os.write"
+        and call.args
+        and isinstance(call.args[0], ast.Constant)
+        and call.args[0].value in (1, 2)
+    ):
+        return "stdout" if call.args[0].value == 1 else "stderr"
+    return None
+
+
+class _WriteFinder(ast.NodeVisitor):
+    def __init__(self) -> None:
+        self.writes: list[_Write] = []
+        self._scope = ["<module>"]
+
+    def _enter(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self._scope.append(node.name)
+        self.generic_visit(node)
+        self._scope.pop()
+
+    visit_FunctionDef = visit_AsyncFunctionDef = _enter
+
+    def visit_Call(self, node: ast.Call) -> None:
+        stream = _stream_written(node)
+        if stream:
+            self.writes.append(_Write(self._scope[-1], node.lineno, stream))
+        self.generic_visit(node)
+
+
+def _writes_in(source: str) -> list[_Write]:
+    finder = _WriteFinder()
+    finder.visit(ast.parse(source))
+    return finder.writes
+
+
+def _hook_writes(hook: str) -> list[_Write]:
+    return _writes_in((HOOKS_DIR / hook).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("print('x')", [("<module>", "stdout")]),
+        ("print('x', file=sys.stderr)", [("<module>", "stderr")]),
+        ("print('x', file=out)", [("<module>", "stdout")]),
+        ("sys.stdout.write('x')", [("<module>", "stdout")]),
+        ("sys.stderr.write('x')", [("<module>", "stderr")]),
+        ("sys.stdout.buffer.write(b'x')", [("<module>", "stdout")]),
+        ("os.write(1, b'x')", [("<module>", "stdout")]),
+        ("os.write(2, b'x')", [("<module>", "stderr")]),
+        ("def f():\n    def g():\n        print(1)", [("g", "stdout")]),
+        ("emit_json({})\nsys.stdout.flush()\nos.write(fd, b'x')", []),
+    ],
+    ids=[
+        "print",
+        "print-to-stderr",
+        "print-to-an-unresolved-stream",
+        "stdout-write",
+        "stderr-write",
+        "stdout-buffer-write",
+        "os-write-1",
+        "os-write-2",
+        "innermost-function",
+        "helper-flush-and-computed-descriptor",
+    ],
+)
+def test_the_source_scan_lists_each_stream_write(
+    source: str, expected: list[tuple[str, str]]
+) -> None:
+    assert [(w.function, w.stream) for w in _writes_in(source)] == expected
+
+
+_EXPLAIN = "bash_regulator explain line"
+_OWN_FAILURE = "stderr note about the hook's own failure"
+_CONSENT = "telemetry consent notice"
+_BLOCK_FALLBACK = "block message of a local fallback for `block()`"
+
+# The streams each exempt class may write to. Protocol JSON is the fourth exempt
+# class of the plan; it goes through `emit_json`, so it has no direct write.
+_CLASS_STREAMS = {
+    _EXPLAIN: {"stdout"},
+    _OWN_FAILURE: {"stderr"},
+    _CONSENT: {"stderr"},
+    _BLOCK_FALLBACK: {"stdout", "stderr"},
+}
+
+
+@dataclass(frozen=True)
+class _Exempt:
+    hook: str
+    function: str
+    kind: str
+    text: str
+
+
+# Every direct stream write left in a registered hook, by the string it writes.
+# The fallback `block()` writes only on a run that blocks, so the inventory of
+# warnings (runs that do not block) does not need it; it is listed so that no
+# stdout write is unaccounted for.
+_EXEMPT_WRITES = (
+    _Exempt("bash_regulator.py", "_explain", _EXPLAIN, "=> "),
+    _Exempt(
+        "internal_double_gate.py",
+        "_record_bypass_audit",
+        _OWN_FAILURE,
+        "failed to record bypass audit",
+    ),
+    _Exempt(
+        "mutation_testing_smoke_gate.py",
+        "log_bypass_audit",
+        _OWN_FAILURE,
+        "cannot create",
+    ),
+    _Exempt(
+        "mutation_testing_smoke_gate.py",
+        "log_bypass_audit",
+        _OWN_FAILURE,
+        "cannot write to",
+    ),
+    _Exempt(
+        "pre_pr_review.py",
+        "_record_bypass_audit",
+        _OWN_FAILURE,
+        "failed to record bypass audit",
+    ),
+    _Exempt(
+        "refactor_test_freeze_guard.py",
+        "audit",
+        _OWN_FAILURE,
+        "failed to write audit line",
+    ),
+    _Exempt(
+        "stryker_xunit_shim_guard.py",
+        "block",
+        _BLOCK_FALLBACK,
+        "Ask the user. Do not lift this guard yourself.",
+    ),
+    _Exempt(
+        "telemetry.py",
+        "_notice_legacy_signal_once",
+        _CONSENT,
+        "NOTE: dev-team telemetry consent now lives only in",
+    ),
+    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not create"),
+    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not write"),
+    _Exempt(
+        "telemetry.py", "_upsert_artifact_usage", _OWN_FAILURE, "WARN: could not create"
+    ),
+    _Exempt(
+        "telemetry.py",
+        "_upsert_artifact_usage",
+        _OWN_FAILURE,
+        "contained malformed JSON",
+    ),
+    _Exempt(
+        "telemetry.py",
+        "_upsert_artifact_usage",
+        _OWN_FAILURE,
+        "could not create temp file",
+    ),
+    _Exempt(
+        "telemetry.py", "_upsert_artifact_usage", _OWN_FAILURE, "WARN: could not write"
+    ),
+)
+
+# The only functions that may write to stdout: the `bash_regulator` explain
+# command line, and the fallback `block()` that stands in for the helper's.
+_STDOUT_ALLOWED_IN = {
+    ("bash_regulator.py", "_explain"),
+    ("stryker_xunit_shim_guard.py", "block"),
+}
+
+
+def _is_exempt(hook: str, write: _Write) -> bool:
+    return any(
+        (e.hook, e.function) == (hook, write.function)
+        and write.stream in _CLASS_STREAMS[e.kind]
+        for e in _EXEMPT_WRITES
+    )
+
+
+@pytest.mark.parametrize("hook", _TOOL_EVENT_HOOKS)
+def test_every_write_in_a_tool_event_hook_has_an_exempt_class(hook: str) -> None:
+    unexplained = [
+        f"{hook}:{w.line} {w.function}() writes to {w.stream} with no exempt class"
+        for w in _hook_writes(hook)
+        if not _is_exempt(hook, w)
+    ]
+
+    assert unexplained == []
+
+
+@pytest.mark.parametrize(
+    "exempt", _EXEMPT_WRITES, ids=lambda e: f"{e.hook}:{e.function}:{e.text[:24]}"
+)
+def test_every_exempt_write_still_exists_in_a_registered_hook(exempt: _Exempt) -> None:
+    source = (HOOKS_DIR / exempt.hook).read_text(encoding="utf-8")
+    writes = [w for w in _hook_writes(exempt.hook) if w.function == exempt.function]
+
+    assert exempt.hook in _TOOL_EVENT_HOOKS
+    assert exempt.text in source
+    assert any(w.stream in _CLASS_STREAMS[exempt.kind] for w in writes)
+
+
+@pytest.mark.parametrize("hook", _TOOL_EVENT_HOOKS)
+def test_a_tool_event_hook_does_not_print_or_write_to_stdout_directly(
+    hook: str,
+) -> None:
+    direct = [
+        f"{hook}:{w.line} {w.function}() writes to stdout; call emit_json, "
+        "emit_advice or block"
+        for w in _hook_writes(hook)
+        if w.stream == "stdout" and (hook, w.function) not in _STDOUT_ALLOWED_IN
+    ]
+
+    assert direct == []
+
+
+# The disposition table of the plan: what each hook's warnings are. A "deliver"
+# row goes through `advise`; a "delete" row writes nothing.
+_DISPOSITION_ROWS = {
+    "bash_retry_guard.py": ("deliver",),
+    "code_intelligence_nudge.py": ("deliver",),
+    "destructive_guard.py": ("deliver",),
+    "eval_compliance_check.py": ("deliver", "delete"),
+    "feature_record_guard.py": ("deliver",),
+    "internal_double_gate.py": ("deliver",),
+    "js_fp_review.py": ("deliver",),
+    "knowledge_index.py": ("deliver", "delete"),
+    "mutation_testing_smoke_gate.py": ("deliver",),
+    "pre_tool_guard.py": ("deliver",),
+    "refactor_test_revert_guard.py": ("deliver",),
+    "scan_worktree_for_banned_scripts.py": ("deliver",),
+    "skills_index.py": ("deliver", "delete"),
+    "tdd_guard.py": ("delete",),
+    "token_efficiency_review.py": ("deliver",),
+    "verify_guard.py": ("delete",),
+    "version_check.py": ("deliver", "delete"),
+}
+
+
+def test_a_hook_advises_exactly_when_the_disposition_table_says_deliver() -> None:
+    advising = {hook for hook in _TOOL_EVENT_HOOKS if _imports_advise(hook)}
+    delivering = {hook for hook, rows in _DISPOSITION_ROWS.items() if "deliver" in rows}
+
+    assert sorted(advising ^ delivering) == []
+    assert sorted(_DISPOSITION_ROWS.keys() - set(_TOOL_EVENT_HOOKS)) == []
 
 
 # ---------------------------------------------------------------------------

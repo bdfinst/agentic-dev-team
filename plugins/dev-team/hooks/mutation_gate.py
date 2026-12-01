@@ -5,8 +5,8 @@ After each RED-to-GREEN test transition, runs mutation testing scoped to
 the affected test file and blocks tests that kill zero mutants.
 
 Output protocol (PostToolUse):
-  Blocking : `emit_block` JSON on stdout, exit 0.
-  Advisory : `emit_advisory` JSON on stdout, exit 0.
+  Blocking : `{"decision": "block", "reason": ...}` through `emit_json`, exit 0.
+  Advisory : `additionalContext` JSON through `emit_json`, exit 0.
   Silent   : no stdout, exit 0.
 
 Delegates to `hooks.mutation_adapters` for detection, dispatch, and per-
@@ -27,6 +27,7 @@ sys.path.insert(0, str(_HOOK_DIR))
 sys.path.insert(0, str(_HOOK_DIR / "lib"))
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import emit_json
 from mutation_adapters import lib as adapter_lib
 from mutation_adapters import mutmut, pitest, stryker, stryker_net
 
@@ -47,37 +48,21 @@ _JQ_MISSING_MESSAGE = (
 )
 
 
-def _emit_advisory_pretty(message: str) -> None:
-    """Emit an advisory in bash `jq -n`'s pretty format (2-space indent + \\n).
-
-    `mutation-gate.sh` prints its advisories with `jq -n` so downstream Claude
-    Code output stays visually indented. This matches that shape byte-for-byte
-    for the paths the mutation-gate hook itself dispatches; the adapters still
-    print compact JSON (their internal `emit_advisory` returns compact),
-    tracked for the next release cycle when the settings-toggle flips
-    default to `.py`.
-    """
-    print(
-        json.dumps(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PostToolUse",
-                    "additionalContext": message,
-                }
-            },
-            indent=2,
-        )
+def _emit_advisory(message: str) -> None:
+    emit_json(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PostToolUse",
+                "additionalContext": message,
+            }
+        }
     )
-
-
-def _emit_block_pretty(reason: str) -> None:
-    print(json.dumps({"decision": "block", "reason": reason}, indent=2))
 
 
 def main() -> int:
     # Hard dependency guards — mirror the bash order.
     if shutil.which("jq") is None:
-        _emit_advisory_pretty(_JQ_MISSING_MESSAGE)
+        _emit_advisory(_JQ_MISSING_MESSAGE)
         return 0
     # python3 is by definition available here (we are python3), but if the
     # bash sibling migrates a caller through the settings-toggle env var, the
@@ -125,7 +110,7 @@ def main() -> int:
 
     adapter = adapter_lib.detect_adapter(command)
     if adapter == "none":
-        _emit_advisory_pretty(
+        _emit_advisory(
             "MUTATION GATE ADVISORY: no mutation testing adapter for this "
             "language. Run /setup to install one (supports JS/TS via "
             "Stryker, Java via pitest, C# via Stryker.NET)."
@@ -176,7 +161,7 @@ def main() -> int:
             data = []
         if isinstance(data, list) and data:
             reason = adapter_lib.format_blocking_reason(zero_kills_file, command)
-            _emit_block_pretty(reason)
+            emit_json({"decision": "block", "reason": reason})
             emit_boundary_event(
                 payload.get("cwd") or ".",
                 "mutation_gate",

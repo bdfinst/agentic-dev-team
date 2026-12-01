@@ -90,6 +90,51 @@ def test_contract_section_states_channel_rule(
     assert rule in _section(text, heading)
 
 
+_THREE_RULES = (
+    "On exit 2, stderr is the block reason.",
+    "On `PreToolUse` and `PostToolUse`, the model never sees exit-0 plain text.",
+    "Exit codes other than 0 and 2 do not block.",
+)
+
+
+@pytest.mark.parametrize("rule", _THREE_RULES)
+def test_contract_states_each_channel_rule_once(text: str, rule: str) -> None:
+    assert " ".join(text.split()).count(rule) == 1
+
+
+@pytest.mark.parametrize(
+    "delivery_rule",
+    [
+        "`advise(event, lines, once_key=None, notify_user=False, *, payload=None,",
+        "`emit_advice()` writes every queued finding as one JSON object",
+        "`emit_json(payload)` writes one JSON object and one newline.",
+        "`hookSpecificOutput.hookEventName`",
+        "`additionalContext` stays under 10,000 characters.",
+        "Only a finding that `advise` marks with `notify_user=True` sets it.",
+        "at most once for each session and agent id",
+        "at most once for each UTC day",
+        "State that cannot be read or written never suppresses a warning.",
+        "`block()` appends the queued findings to stderr only.",
+    ],
+    ids=[
+        "advise",
+        "emit-advice",
+        "emit-json",
+        "envelope",
+        "cap",
+        "system-message",
+        "session-and-agent-key",
+        "daily-key",
+        "lost-state",
+        "run-that-blocks",
+    ],
+)
+def test_contract_documents_the_warning_helpers_and_delivery_rules(
+    text: str, delivery_rule: str
+) -> None:
+    assert delivery_rule in _section(text, "stdout")
+
+
 @pytest.mark.parametrize(
     "guidance",
     [

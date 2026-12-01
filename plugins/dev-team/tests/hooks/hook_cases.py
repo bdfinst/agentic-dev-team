@@ -6,9 +6,9 @@ A case arranges state in a `Sandbox` and holds the message the hook prints.
 `ALLOW_STATES` arranges one allowed call for each hook that can block.
 `<PROJECT>` and `<PLUGIN>` in a message stand for the sandbox project and the
 plugin directory.
-`NON_BLOCK_CASES` declares, for each `PreToolUse` hook and each `PostToolUse`
-hook that warns, runs that do not block: a silent one, or one that warns with
-the text the model and developer receive.
+`NON_BLOCK_CASES` declares, for each `PreToolUse` and each `PostToolUse` hook,
+runs that do not block: a silent one, or one that warns with the text the model
+and developer receive.
 
 `NEVER_BLOCKS` is about exit 2 only. `bash_regulator`, `mutation_gate` and
 `post_lint` can still refuse through protocol JSON on exit 0.
@@ -677,6 +677,15 @@ def _verify_command_with_threshold_zero(_sandbox: Sandbox) -> Invocation:
 
 def _plain_command(_sandbox: Sandbox) -> Invocation:
     return _bash_call("ls")
+
+
+def _plain_command_with_jq_installed(sandbox: Sandbox) -> Invocation:
+    """A command that is not a test run, with a `jq` on `PATH` so the run does
+    not depend on whether the machine has one."""
+    stub = sandbox.write("stub-bin/jq", "#!/bin/sh\n")
+    stub.chmod(0o755)
+    path = f"{stub.parent}{os.pathsep}{sandbox.env['PATH']}"
+    return _bash_call("ls", env={"PATH": path})
 
 
 def _malformed_smoke_report(sandbox: Sandbox) -> Invocation:
@@ -1811,6 +1820,10 @@ _SILENT_HOOKS = {
     "bash_regulator.py": _plain_command,
     "bash_retry_guard.py": _plain_command,
     "checkpoint_dispatch_instrument.py": _agent_dispatch,
+    "code_intelligence_turn_mark.py": _plain_command,
+    "mutation_gate.py": _plain_command_with_jq_installed,
+    "phase_marker.py": _plain_command,
+    "post_lint.py": _source_write,
     "subagent_skill_context.py": _agent_dispatch,
     "telemetry.py": _plain_command,
     "verify_guard_edit_marker.py": _source_write,
@@ -1827,8 +1840,7 @@ _QUIET_RUNS = {
     **_SILENT_HOOKS,
 }
 
-# Every registered `PreToolUse` hook has at least one case, as has each
-# `PostToolUse` hook that warns or whose warning is deleted.
+# Every registered `PreToolUse` and `PostToolUse` hook has at least one case.
 NON_BLOCK_CASES: dict[str, tuple[NonBlockCase, ...]] = {
     hook: (
         *_WARNING_CASES.get(hook, ()),
