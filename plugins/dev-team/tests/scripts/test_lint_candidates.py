@@ -71,7 +71,8 @@ def _fixture_catalog(tmp_path: Path) -> Path:
 
 def _run_json(capsys, tmp_path: Path, root: Path) -> dict:
     argv = ["--plugin-root", str(root), "--catalog", str(_fixture_catalog(tmp_path))]
-    assert main(argv) == 0
+    # An explicit project root keeps a developer's local findings log out of the run.
+    assert main([*argv, "--project-root", str(tmp_path)]) == 0
     return json.loads(capsys.readouterr().out)
 
 
@@ -231,6 +232,8 @@ class TestCensus:
             str(_fixture_catalog(tmp_path)),
             "--format",
             "markdown",
+            "--project-root",
+            str(tmp_path),
         ]
         assert main(argv) == 0
         lines = capsys.readouterr().out.splitlines()
@@ -260,6 +263,8 @@ class TestCensus:
             str(catalog),
             "--format",
             "markdown",
+            "--project-root",
+            str(tmp_path),
         ]
         assert main(argv) == 0
         row = capsys.readouterr().out.splitlines()[-1]

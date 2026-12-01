@@ -40,6 +40,7 @@ if str(_LIB_DIR) not in sys.path:
 
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
@@ -269,6 +270,22 @@ def _normalize_path(file_path: str) -> str:
     return file_path
 
 
+def _block_and_record(
+    message: str, rule_id: str, tool_name: str, session_id: str | None
+) -> int:
+    """Write the block reason, then record the block in the boundary ledger."""
+    exit_code = block([message], stdout=False)
+    emit_boundary_event(
+        _REPO_ROOT,
+        "contract_version_guard",
+        tool_name,
+        "block",
+        rule_id,
+        session_id,
+    )
+    return exit_code
+
+
 def main() -> int:
     payload = read_stdin_json() or {}
     tool_input = (
@@ -314,12 +331,12 @@ def main() -> int:
         if tool_name == "Write":
             new_version = _extract_version(new_content)
             if not new_version:
-                sys.stderr.write(_msg_initial_add() + "\n")
-                emit_boundary_event(
-                    _REPO_ROOT, "contract_version_guard", tool_name, "block",
-                    "contract-version-missing", session_id,
+                return _block_and_record(
+                    _msg_initial_add(),
+                    "contract-version-missing",
+                    tool_name,
+                    session_id,
                 )
-                return 2
         return 0
 
     head_version = _extract_version(head_content)
@@ -333,12 +350,12 @@ def main() -> int:
     new_version = _extract_version(new_content)
 
     if not new_version:
-        sys.stderr.write(_msg_removed_version() + "\n")
-        emit_boundary_event(
-            _REPO_ROOT, "contract_version_guard", tool_name, "block",
-            "contract-version-removed", session_id,
+        return _block_and_record(
+            _msg_removed_version(),
+            "contract-version-removed",
+            tool_name,
+            session_id,
         )
-        return 2
 
     head_body = _body_digest(head_content)
     new_body = _body_digest(new_content)
@@ -348,12 +365,12 @@ def main() -> int:
         return 0
 
     if head_version == new_version:
-        sys.stderr.write(_msg_missing_bump(head_version, new_version) + "\n")
-        emit_boundary_event(
-            _REPO_ROOT, "contract_version_guard", tool_name, "block",
-            "contract-version-missing-bump", session_id,
+        return _block_and_record(
+            _msg_missing_bump(head_version, new_version),
+            "contract-version-missing-bump",
+            tool_name,
+            session_id,
         )
-        return 2
 
     return 0
 

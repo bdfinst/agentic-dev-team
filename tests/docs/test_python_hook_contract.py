@@ -6,6 +6,9 @@ stderr / authoring rules for shipped Python hooks.
 
 Ported from tests/docs/python_hook_contract_tests.bats (issue #675:
 bats -> pytest).
+
+The channel tests pin the rules for what blocks a tool call and what reaches
+the model, each in the section that governs the channel.
 """
 
 from __future__ import annotations
@@ -50,6 +53,58 @@ def test_contract_names_environment_variables(text: str) -> None:
 
 def test_contract_names_stderr_conventions(text: str) -> None:
     assert re.search(r"^## stderr", text, re.MULTILINE)
+
+
+def _section(text: str, heading: str) -> str:
+    """The body of one `## heading` section, with whitespace collapsed."""
+    found = re.search(
+        rf"^## {re.escape(heading)}\n(.*?)(?=^## )", text, re.MULTILINE | re.DOTALL
+    )
+    assert found, f"no `## {heading}` section followed by another section"
+    return " ".join(found.group(1).split())
+
+
+@pytest.mark.parametrize(
+    ("heading", "rule"),
+    [
+        ("stderr", "On exit 2, stderr is the block reason."),
+        (
+            "stdout",
+            "On `PreToolUse` and `PostToolUse`, the model never sees exit-0 plain text.",
+        ),
+        (
+            "stdout",
+            (
+                "This plugin reaches the model on those two events only through "
+                "`hookSpecificOutput.additionalContext`, `permissionDecisionReason`, "
+                "and a block `reason`."
+            ),
+        ),
+        ("Exit codes", "Exit codes other than 0 and 2 do not block."),
+    ],
+    ids=["exit-2-stderr", "exit-0-unseen", "model-channels", "other-exit-codes"],
+)
+def test_contract_section_states_channel_rule(
+    text: str, heading: str, rule: str
+) -> None:
+    assert rule in _section(text, heading)
+
+
+@pytest.mark.parametrize(
+    "guidance",
+    [
+        "To block, return `block()` from `hooks/lib/hook_output.py`",
+        "`Ask the user. Do not lift this guard yourself.`",
+    ],
+    ids=["block-helper", "user-remedy-line"],
+)
+def test_contract_says_how_to_block(text: str, guidance: str) -> None:
+    assert guidance in _section(text, "stderr")
+
+
+@pytest.mark.parametrize("phrase", ["ADVISORY", "user-visible channel"])
+def test_contract_offers_no_plain_text_advisory_channel(text: str, phrase: str) -> None:
+    assert phrase not in text
 
 
 def test_contract_names_python_authoring_rules(text: str) -> None:

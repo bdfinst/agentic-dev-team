@@ -32,8 +32,9 @@ message says so rather than implying it is the only guarantee.
 On any setup failure — base-ref resolution fails, the branch-diff git call
 itself fails independently of that, or the detector module cannot be
 imported at all — this hook ALWAYS fails open to no-block (an ADVISORY
-line, exit 0). It never falls back to evaluating the unfiltered/unscoped
-findings as grounds to block: that would block on files the current PR
+line on stdout with exit 0, which the model does not see). It never falls
+back to evaluating the unfiltered/unscoped findings as grounds to block:
+that would block on files the current PR
 never touched, inverting the whole point of scoping. (Contrast this with
 `internal_double_detector.py`'s own `--changed-since --strict` CLI flag,
 which deliberately makes the OPPOSITE choice on a git failure — falling
@@ -48,9 +49,10 @@ established shared-stream convention, not a new audit file per gate.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Exit 0: allow the tool call (silent-pass, or an ADVISORY line)
-    Exit 2: block the tool call (feedback returned to Claude on stdout,
-            mirrored to stderr)
+    Exit 0: allow the tool call (silent-pass, or an ADVISORY line the model
+            does not see)
+    Exit 2: block the tool call (feedback returned to Claude on stderr,
+            repeated on stdout)
 
 Stdlib-only.
 """
@@ -83,7 +85,12 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
+    from hook_output import (  # type: ignore[import-not-found]
+        BLOCK_EXIT_CODE,
+        block,
+    )
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
+    BLOCK_EXIT_CODE = 2
 
     def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
         return False
@@ -185,11 +192,6 @@ def _record_bypass_audit(reason: str, cwd: str) -> None:
         sys.stderr.write(f"[internal_double_gate] failed to record bypass audit: {exc}\n")
 
 
-def _emit_block(message: str) -> None:
-    sys.stdout.write(message)
-    sys.stderr.write(message)
-
-
 def _block_message(high_findings: list[dict]) -> str:
     lines = "\n".join(f["message"] for f in high_findings)
     return (
@@ -213,7 +215,7 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     """Core evaluation, callable directly (no stdin/exit) so it's testable
     without going through `main()`. Returns (exit_code, message) — message
     may be empty (true silent-pass), an ADVISORY line (exit 0, printed),
-    or a [BLOCK] body (exit 2, printed to stdout+stderr by the caller)."""
+    or a [BLOCK] body (exit 2, written to stderr and stdout by the caller)."""
     if base_ref is None:
         message = (
             "ADVISORY: internal-double-gate: could not resolve the "
@@ -246,7 +248,7 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     if not high:
         return 0, ""
 
-    return 2, _block_message(high)
+    return BLOCK_EXIT_CODE, _block_message(high)
 
 
 def main() -> int:
@@ -277,8 +279,8 @@ def main() -> int:
     base_ref = default_base_ref(cwd)
     exit_code, message = _evaluate(cwd, base_ref)
 
-    if exit_code == 2:
-        _emit_block(message)
+    if exit_code == BLOCK_EXIT_CODE:
+        block(message, user_remedy=True)
         emit_boundary_event(
             cwd, "internal_double_gate", "Bash", "block",
             "unwaived-high-finding", session_id,

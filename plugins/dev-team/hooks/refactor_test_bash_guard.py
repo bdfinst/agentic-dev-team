@@ -43,6 +43,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import BLOCK_EXIT_CODE, block
 from refactor_test_freeze_guard import audit
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
@@ -196,7 +197,7 @@ def evaluate(
         audit(project_dir, "bash-freeze", "block", file=rel_target, step=step)
         step_label = f" (step {step})" if step else ""
         return (
-            2,
+            BLOCK_EXIT_CODE,
             [
                 f"[BLOCK] Tests are frozen during REFACTOR{step_label}.",
                 "A refactor step must never change a test — refactoring is",
@@ -224,7 +225,7 @@ def main() -> int:
             if isinstance(raw, str):
                 command = raw
         exit_code, lines, rule_id = evaluate(command, project_dir)
-        if exit_code == 2:
+        if exit_code == BLOCK_EXIT_CODE:
             session_id = (
                 payload.get("session_id") if isinstance(payload, dict) else None
             )
@@ -244,8 +245,8 @@ def main() -> int:
             reason=f"internal error: {exc}",
         )
         return 0
-    for line in lines:
-        print(line)
+    if exit_code == BLOCK_EXIT_CODE:
+        return block(lines)
     return exit_code
 
 
