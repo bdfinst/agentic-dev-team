@@ -37,6 +37,20 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from artifact_paths import project_root
 from banned_scripts_policy import (
     ALLOWED_RELATIVE_PATHS,
@@ -91,8 +105,10 @@ def _porcelain_paths(root: Path) -> list[str]:
             timeout=_GIT_TIMEOUT_S,
         )
     except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+        queue_fail_open("probe-failed")
         return []
     if result.returncode != 0:
+        queue_fail_open("probe-failed")
         return []
 
     paths = []
@@ -153,6 +169,7 @@ def _files_in_untracked_dir(root: Path, rel_dir: str) -> tuple[list[str], bool]:
                 continue
             hits.append(rel)
     except OSError:
+        queue_fail_open("probe-failed")
         return hits, truncated
     return hits, truncated
 
@@ -187,7 +204,7 @@ def find_banned_files(root: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
     cwd = Path(payload.get("cwd") or ".")
 
     # (#1861) Cheap, non-git early exit for any checkout where this
@@ -241,4 +258,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "scan_worktree_for_banned_scripts"))

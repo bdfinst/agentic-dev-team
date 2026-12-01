@@ -41,6 +41,20 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import BLOCK_EXIT_CODE, block
@@ -182,6 +196,7 @@ def evaluate(
         return 0, [], None
     state, error = read_build_phase(project_dir, now=now)
     if error is not None:
+        queue_fail_open("gate-state-unreadable")
         audit(project_dir, "bash-freeze", "fail-open", reason=error)
         return 0, [], None
     if state is None or state.get("phase") != "refactor":
@@ -217,7 +232,7 @@ def main() -> int:
     project_dir = artifact_paths.project_root()
     exit_code, lines = 0, []
     try:
-        payload = read_stdin_json()
+        payload = read_stdin_json(gate=True)
         tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
         command = ""
         if isinstance(tool_input, dict):
@@ -238,6 +253,7 @@ def main() -> int:
                 session_id,
             )
     except Exception as exc:  # noqa: BLE001 - fail open — a broken guard never blocks work
+        queue_fail_open("internal-error")
         audit(
             project_dir,
             "bash-freeze",
@@ -251,4 +267,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "refactor_test_bash_guard"))

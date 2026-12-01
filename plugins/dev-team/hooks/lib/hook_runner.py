@@ -163,13 +163,14 @@ def guarded(main, hook: str, on_error=None):
     Returns what `main` returns. When `main` raises an `Exception`, the failure
     is recorded and the exception re-raised, or `on_error` is returned when it
     is not None. `SystemExit` and `KeyboardInterrupt` pass through unrecorded.
-    Rule IDs queued with `queue_fail_open` during the run are recorded too.
+    Rule IDs queued with `queue_fail_open` are recorded too, including those
+    queued at import time, before `guarded` runs: an import fallback that
+    swaps in a stand-in cannot wait for the payload.
     """
     original_stdin = sys.stdin
     payload, replacement = _read_stdin()
     if replacement is not None:
         sys.stdin = replacement
-    _queued.clear()
     try:
         try:
             return main()

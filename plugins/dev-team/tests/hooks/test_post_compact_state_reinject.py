@@ -16,7 +16,9 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _HOOKS = _REPO_ROOT / "plugins" / "dev-team" / "hooks"
 _HOOK = _HOOKS / "post_compact_state_reinject.py"
 sys.path.insert(0, str(_HOOKS))
+sys.path.insert(0, str(_HOOKS / "lib"))
 
+import hook_runner
 import post_compact_state_reinject as hook
 
 PLAN = """# Plan
@@ -149,13 +151,14 @@ def test_fail_open_on_bad_stdin(proj, stdin):
     assert r.returncode == 0 and "Traceback" not in r.stderr and r.stdout == ""
 
 
-def test_main_swallows_an_internal_error(monkeypatch, capsys):
+def test_entry_point_swallows_an_internal_error(monkeypatch, tmp_path, capsys):
     def boom(_payload):
         raise RuntimeError("boom")
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(hook, "build_output", boom)
     monkeypatch.setattr(hook, "read_stdin_json", lambda: {"source": "compact"})
-    assert hook.main() == 0
+    assert hook_runner.guarded(hook.main, "post_compact_state_reinject", on_error=0) == 0
     captured = capsys.readouterr()
     assert captured.out == ""
 

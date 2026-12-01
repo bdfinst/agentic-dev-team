@@ -46,6 +46,17 @@ if str(_LIB_DIR) not in sys.path:
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 import bash_segments
 import destructive_guard as _guard
@@ -461,56 +472,53 @@ def _enforcing() -> bool:
 def main() -> int:
     if not _enabled():
         return 0
-    try:
-        payload = read_stdin_json() or {}
-        tool_input = payload.get("tool_input")
-        command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        if not isinstance(command, str) or not command.strip():
-            return 0
-        raw_cwd = payload.get("cwd")
-        cwd = (
-            raw_cwd
-            if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
-            else "."
-        )
-        agent_type = normalize_agent_type(payload.get("agent_type"))
-        careful_path = artifact_paths.resolve_file(
-            "hooks", "careful-state.json", root=cwd, migrate=False
-        )
-        result = decide(command, agent_type, _guard._careful_active(careful_path))
-        permission_mode = payload.get("permission_mode")
-        enforcing = _enforcing()
-        instrument_log.append_row(
-            "regulator-decisions",
-            {
-                "mode": "enforce" if enforcing else "advisory",
-                "decision": result["decision"] or "fall-through",
-                "rules": sorted({s["rule"] for s in result["segments"] if s["rule"]}),
-                "agent_type": agent_type or "main",
-                "permission_mode": permission_mode
-                if isinstance(permission_mode, str)
-                else "",
-            },
-            cwd=cwd,
-            session_id=payload.get("session_id"),
-        )
-        decision = result["decision"]
-        if not enforcing or decision is None:
-            return 0
-        if permission_mode == "bypassPermissions" and decision != "deny":
-            return 0
-        emit_json(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": decision,
-                    "permissionDecisionReason": result["reason"]
-                    or f"regulator: {decision}",
-                }
-            }
-        )
-    except Exception:  # noqa: BLE001 — fail open: a regulator fault never blocks a call
+    payload = read_stdin_json(gate=True) or {}
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str) or not command.strip():
         return 0
+    raw_cwd = payload.get("cwd")
+    cwd = (
+        raw_cwd
+        if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
+        else "."
+    )
+    agent_type = normalize_agent_type(payload.get("agent_type"))
+    careful_path = artifact_paths.resolve_file(
+        "hooks", "careful-state.json", root=cwd, migrate=False
+    )
+    result = decide(command, agent_type, _guard._careful_active(careful_path))
+    permission_mode = payload.get("permission_mode")
+    enforcing = _enforcing()
+    instrument_log.append_row(
+        "regulator-decisions",
+        {
+            "mode": "enforce" if enforcing else "advisory",
+            "decision": result["decision"] or "fall-through",
+            "rules": sorted({s["rule"] for s in result["segments"] if s["rule"]}),
+            "agent_type": agent_type or "main",
+            "permission_mode": permission_mode
+            if isinstance(permission_mode, str)
+            else "",
+        },
+        cwd=cwd,
+        session_id=payload.get("session_id"),
+    )
+    decision = result["decision"]
+    if not enforcing or decision is None:
+        return 0
+    if permission_mode == "bypassPermissions" and decision != "deny":
+        return 0
+    emit_json(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": decision,
+                "permissionDecisionReason": result["reason"]
+                or f"regulator: {decision}",
+            }
+        }
+    )
     return 0
 
 
@@ -535,4 +543,6 @@ def _explain(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(_explain(sys.argv[1:]) if "--explain" in sys.argv[1:] else main())
+    if "--explain" in sys.argv[1:]:
+        sys.exit(_explain(sys.argv[1:]))
+    sys.exit(guarded(main, "bash_regulator", on_error=0))

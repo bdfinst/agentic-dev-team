@@ -94,7 +94,12 @@ name, the `tool` (`unknown` when the payload is unreadable), the `session_id`
 when the payload has one, and a `matched_rule` that is the builtin exception
 class name (`ZeroDivisionError`), `other` for any other class, or a lowercase
 dash-separated token that an inner catch queues with
-`hook_runner.queue_fail_open`. A custom exception class always records as
+`hook_runner.queue_fail_open`. The queued tokens are `import-fallback` (a
+library failed to import and a stand-in took over), `gate-state-unreadable`
+(a gate's state file or HEAD content could not be read), `probe-failed` (a
+`git` or detector probe failed), `payload-unreadable` (a hook that can block
+could not read its input), and `internal-error` (a catch that already swallows
+every error and records its own audit line). A custom exception class always records as
 `other`, so a class name cannot carry a path or other free text. The row never
 holds an exception message, command text, or a path. A deliberate allow or
 block records nothing. Recording is best effort: a failure to write the row

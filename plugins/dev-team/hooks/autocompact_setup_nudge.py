@@ -34,6 +34,17 @@ _LIB = Path(__file__).resolve().parent / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from autocompact_config import KEY, Status, detect  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json, resolve_cwd  # type: ignore[import-not-found]
 
@@ -86,14 +97,11 @@ def message_for(payload: dict) -> str:
 
 
 def main() -> int:
-    try:
-        text = message_for(read_stdin_json() or {})
-        if text:
-            sys.stdout.write(text)
-    except Exception:  # noqa: BLE001 - advisory hook: never block session start
-        return 0
+    text = message_for(read_stdin_json() or {})
+    if text:
+        sys.stdout.write(text)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "autocompact_setup_nudge", on_error=0))

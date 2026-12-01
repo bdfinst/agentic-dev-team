@@ -37,6 +37,18 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 # Import the shared corpus predicate from the ported Cluster A lib (#575).
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 try:
     from hook_output import advise, emit_advice  # type: ignore[import-not-found]
     from knowledge_index_paths import is_corpus_path  # type: ignore[import-not-found]
@@ -119,9 +131,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open by design; absolute
-        # fail-open guarantee — this hook must never block on an
-        # unexpected error.
-        sys.exit(0)
+    sys.exit(guarded(main, "knowledge_index", on_error=0))

@@ -39,6 +39,20 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import block
 from verify_guard_state import (
@@ -76,10 +90,12 @@ def _read_payload() -> dict:
     try:
         raw = sys.stdin.buffer.read()
     except (OSError, ValueError):
+        queue_fail_open("payload-unreadable")
         return {}
     try:
         return json.loads(raw or b"{}")
     except json.JSONDecodeError:
+        queue_fail_open("payload-unreadable")
         return {}
 
 
@@ -178,4 +194,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(guarded(main, "verify_guard"))

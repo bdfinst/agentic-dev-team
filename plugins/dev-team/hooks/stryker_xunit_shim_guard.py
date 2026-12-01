@@ -71,12 +71,28 @@ _PLUGIN_DIR = _HOOK_DIR.parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 sys.path.insert(0, str(_HOOK_DIR))
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
+    queue_fail_open("import-fallback")
 
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         import json
 
         try:
@@ -87,6 +103,7 @@ except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
 try:
     from hook_output import block  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    queue_fail_open("import-fallback")
 
     def block(lines: list[str], user_remedy: bool = False) -> int:  # type: ignore[misc]
         message = "".join(f"{line}\n" for line in lines)
@@ -101,6 +118,7 @@ try:
         stryker_net_version,
     )
 except ImportError:  # pragma: no cover - degraded fallback, adapter package unreachable
+    queue_fail_open("import-fallback")
     stryker_net_version = None  # type: ignore[assignment]
 
 #: Stryker.NET 5.0.0 (stryker-net#3752) restored real MTP per-test coverage,
@@ -113,6 +131,7 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    queue_fail_open("import-fallback")
     # `dotnet stryker`, `dotnet-stryker`, or the plugin's wrapper — mirror the
     # smoke-gate's pre-#2185 fallback so both gates degrade identically.
     _STRYKER_TRIGGER_FALLBACK = re.compile(
@@ -135,11 +154,13 @@ if str(_DETECTOR_DIR) not in sys.path:
 try:
     import xunit_v3_feature_detector as _detector  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, skill tree unreachable
+    queue_fail_open("import-fallback")
     _detector = None
 
 try:
     import xunit_v3_operator_gate as _operator_gate  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    queue_fail_open("import-fallback")
     _operator_gate = None
 
 # Directories never worth walking when scanning for test projects/sources.
@@ -528,7 +549,7 @@ def main() -> int:
     if os.environ.get("DEV_TEAM_STRYKER_XUNIT3_GATE_SKIP") == "1":
         return 0
 
-    event = read_stdin_json() or {}
+    event = read_stdin_json(gate=True) or {}
     if event.get("tool_name") != "Bash":
         return 0
     command = (event.get("tool_input") or {}).get("command", "") or ""
@@ -599,4 +620,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "stryker_xunit_shim_guard"))

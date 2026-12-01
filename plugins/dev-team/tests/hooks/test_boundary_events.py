@@ -68,6 +68,7 @@ _DECISION_ENUM = {
     "revert",
     "record",
     "dispatch-failure",
+    "fail-open",
 }
 _SCHEMA_FIELDS = {"ts", "hook", "tool", "decision", "matched_rule", "plugin_version"}
 _OPTIONAL_FIELDS = {"session_id"}

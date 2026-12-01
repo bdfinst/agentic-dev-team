@@ -26,6 +26,17 @@ _HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HOOK_DIR))
 sys.path.insert(0, str(_HOOK_DIR / "lib"))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import emit_json
 from mutation_adapters import lib as adapter_lib
@@ -175,4 +186,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "mutation_gate"))

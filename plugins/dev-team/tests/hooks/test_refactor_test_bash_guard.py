@@ -262,7 +262,7 @@ def test_malformed_state_fails_open_with_an_audit_line(tmp_path):
 def test_main_fails_open_on_internal_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        guard, "read_stdin_json", lambda: (_ for _ in ()).throw(RuntimeError("boom"))
+        guard, "read_stdin_json", lambda **_: (_ for _ in ()).throw(RuntimeError("boom"))
     )
     assert guard.main() == 0
     assert capsys.readouterr().out == ""
@@ -308,7 +308,7 @@ def test_main_blocks_via_stdin_payload_and_emits_boundary_event(
     monkeypatch.setattr(
         guard,
         "read_stdin_json",
-        lambda: {
+        lambda **_: {
             "tool_input": {"command": "sed -i 's/x/y/' src/thing.test.js"},
             "session_id": "sess-1",
         },
@@ -331,7 +331,7 @@ def test_main_allows_non_matching_command(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         guard,
         "read_stdin_json",
-        lambda: {"tool_input": {"command": "npm test"}},
+        lambda **_: {"tool_input": {"command": "npm test"}},
     )
     assert guard.main() == 0
     assert capsys.readouterr().out == ""

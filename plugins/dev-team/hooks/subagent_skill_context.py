@@ -41,6 +41,17 @@ _LIB_DIR = _HOOKS_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from agent_skill_hints import skills_for_agent_type  # type: ignore[import-not-found]
 from hook_output import emit_json  # type: ignore[import-not-found]
 from instrument_log import append_row  # type: ignore[import-not-found]
@@ -95,43 +106,40 @@ def resolve_updated_input(
 
 
 def main() -> int:
-    try:
-        payload = read_stdin_json()
-        if payload is None:
-            # Empty or malformed stdin -> silent pass, same as every other hook.
-            return 0
+    payload = read_stdin_json()
+    if payload is None:
+        # Empty or malformed stdin -> silent pass, same as every other hook.
+        return 0
 
-        updated_input = resolve_updated_input(payload)
-        if updated_input is None:
-            return 0
+    updated_input = resolve_updated_input(payload)
+    if updated_input is None:
+        return 0
 
-        # Observational only (#2201): lets uptake be computed against the
-        # subagent transcripts' Skill tool calls.
-        append_row(
-            "skill-injection",
-            {
-                "agent_type": payload["tool_input"]["subagent_type"],
-                "skills": skills_for_agent_type(
-                    strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
-                    _DEFAULT_AGENTS_DIR,
-                ),
-                "added_chars": len(updated_input["additionalContext"]),
-            },
-            cwd=payload.get("cwd"),
-            session_id=payload.get("session_id"),
-        )
-        emit_json(
-            {
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "updatedInput": updated_input,
-                }
+    # Observational only (#2201): lets uptake be computed against the
+    # subagent transcripts' Skill tool calls.
+    append_row(
+        "skill-injection",
+        {
+            "agent_type": payload["tool_input"]["subagent_type"],
+            "skills": skills_for_agent_type(
+                strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
+                _DEFAULT_AGENTS_DIR,
+            ),
+            "added_chars": len(updated_input["additionalContext"]),
+        },
+        cwd=payload.get("cwd"),
+        session_id=payload.get("session_id"),
+    )
+    emit_json(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "updatedInput": updated_input,
             }
-        )
-    except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
-        pass
+        }
+    )
     return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "subagent_skill_context", on_error=0))

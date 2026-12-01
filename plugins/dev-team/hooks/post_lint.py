@@ -44,6 +44,20 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths  # type: ignore[import-not-found]
 from atomic_state import (  # type: ignore[import-not-found]
     LockAcquisitionError,
@@ -586,8 +600,9 @@ def main() -> int:
     if env.get(ENV_ENABLE) != "1":
         return 0
     try:
-        result = evaluate(read_stdin_json(), env)
+        result = evaluate(read_stdin_json(gate=True), env)
     except Exception:  # noqa: BLE001 - a lint hook must never break an edit
+        queue_fail_open("internal-error")
         return 0
     if result.output:
         emit_json(result.output)
@@ -595,4 +610,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "post_lint"))

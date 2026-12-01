@@ -23,6 +23,20 @@ from pathlib import Path
 _LIB_DIR = Path(__file__).resolve().parent / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
@@ -95,6 +109,7 @@ def evaluate(
         return 0, []
     state, error = read_build_phase(project_dir, now=now)
     if error is not None:
+        queue_fail_open("gate-state-unreadable")
         audit(project_dir, "freeze", "fail-open", file=file_path, reason=error)
         return 0, []
     if state is None or state.get("phase") != "refactor":
@@ -119,7 +134,7 @@ def evaluate(
 def main() -> int:
     project_dir = _project_dir()
     try:
-        payload = read_stdin_json()
+        payload = read_stdin_json(gate=True)
         file_path = _extract_file_path(payload)
         exit_code, lines = evaluate(file_path, project_dir)
         if exit_code == BLOCK_EXIT_CODE:
@@ -129,6 +144,7 @@ def main() -> int:
                 "refactor-test-freeze", session_id,
             )
     except Exception as exc:  # noqa: BLE001  # fail open — a broken guard never blocks work
+        queue_fail_open("internal-error")
         audit(project_dir, "freeze", "fail-open", reason=f"internal error: {exc}")
         return 0
     if exit_code == BLOCK_EXIT_CODE:
@@ -137,4 +153,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "refactor_test_freeze_guard"))

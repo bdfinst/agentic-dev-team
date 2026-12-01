@@ -37,6 +37,7 @@ if str(_SCRIPTS_LIB_DIR) not in sys.path:
 import acceptance_examination_recorder as recorder  # type: ignore[import-not-found]
 import examination_gate  # type: ignore[import-not-found]
 import examination_store as store  # type: ignore[import-not-found]
+import hook_runner  # type: ignore[import-not-found]
 from examination_inputs import (  # type: ignore[import-not-found]
     inputs_digest,
     plan_examination_inputs,
@@ -543,9 +544,17 @@ def test_infrastructure_fault_exits_zero_silently_and_leaves_no_record_file(
     assert list(repo.parent.glob("elsewhere/" + _RECORD_GLOB)) == []
 
 
-def _main_with_stdin(monkeypatch: pytest.MonkeyPatch, raw_stdin: bytes) -> int:
+def _main_with_stdin(
+    monkeypatch: pytest.MonkeyPatch, repo: Path, raw_stdin: bytes
+) -> int:
+    """Run the hook the way its entry point does: `main` under the runner,
+    which exits 0 on an unexpected error. The runner records that failure in
+    the working directory, so it is the test repo."""
+    monkeypatch.chdir(repo)
     monkeypatch.setattr(sys, "stdin", io.StringIO(raw_stdin.decode()))
-    return recorder.main()
+    return hook_runner.guarded(
+        recorder.main, "acceptance_examination_recorder", on_error=0
+    )
 
 
 def test_unexpected_error_in_process_exits_zero_silently(
@@ -560,7 +569,7 @@ def test_unexpected_error_in_process_exits_zero_silently(
     # double-waiver: B1 — iter_file_records opens the transcript file and itself swallows OSError, so an unreadable path never reaches main()'s catch
     monkeypatch.setattr(recorder.subagent_transcript._records, "iter_file_records", explode)
 
-    assert _main_with_stdin(monkeypatch, _payload_for(repo, _examiner_rows())) == 0
+    assert _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
     captured = capsys.readouterr()
     assert len(calls) == 1
     assert (captured.out, captured.err) == ("", "")
@@ -579,7 +588,7 @@ def test_record_write_failure_exits_zero_silently_and_leaves_no_file(
     # double-waiver: B1 — write_record opens the record file; a full disk cannot be provoked through a real seam
     monkeypatch.setattr(recorder, "write_record", fail_write)
 
-    assert _main_with_stdin(monkeypatch, _payload_for(repo, _examiner_rows())) == 0
+    assert _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
     captured = capsys.readouterr()
     assert attempts == [store.record_path(repo, PLAN_ID)]
     assert (captured.out, captured.err) == ("", "")

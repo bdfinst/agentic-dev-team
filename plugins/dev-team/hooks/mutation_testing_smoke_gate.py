@@ -34,6 +34,21 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths  # type: ignore[import-not-found]
 from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
@@ -46,8 +61,9 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
+    queue_fail_open("import-fallback")
 
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         return None
 
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
@@ -88,6 +104,7 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    queue_fail_open("import-fallback")
     _STRYKER_TRIGGER_FALLBACK = re.compile(
         r"(?:^|[^a-zA-Z0-9])dotnet[ \t]+stryker(?:\b|$)|csharp-stryker-net-wrapper\.sh"
     )
@@ -259,7 +276,7 @@ def main() -> int:
     # -------------------------------------------------------------------
     # Parse PreToolUse payload
     # -------------------------------------------------------------------
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         # Empty or malformed stdin — nothing to check, silent-pass.
         return 0
@@ -366,4 +383,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "mutation_testing_smoke_gate"))

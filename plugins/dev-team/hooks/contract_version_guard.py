@@ -38,6 +38,20 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import block
@@ -181,6 +195,7 @@ def _head_content() -> str:
             check=False,
         )
         if result.returncode != 0:
+            queue_fail_open("gate-state-unreadable")
             return ""
         show = subprocess.run(
             ["git", "-C", str(_REPO_ROOT), "show", f"HEAD:{_CONTRACT_PATH}"],
@@ -191,6 +206,7 @@ def _head_content() -> str:
             return ""
         return show.stdout.decode("utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError):
+        queue_fail_open("gate-state-unreadable")
         return ""
 
 
@@ -287,7 +303,7 @@ def _block_and_record(
 
 
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
     tool_input = (
         payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     )
@@ -376,4 +392,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "contract_version_guard"))

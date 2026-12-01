@@ -70,12 +70,21 @@ def state_file(key: str) -> Path:
     return state_dir() / f"{key}.json"
 
 
+def _queue_state_unreadable() -> None:
+    try:
+        from hook_runner import queue_fail_open
+    except Exception:  # noqa: BLE001 - recording is optional
+        return
+    queue_fail_open("gate-state-unreadable")
+
+
 def read_state(path: Path) -> dict:
     if not path.is_file():
         return {}
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError, ValueError):
+        _queue_state_unreadable()
         return {}
     return data if isinstance(data, dict) else {}
 

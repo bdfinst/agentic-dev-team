@@ -21,7 +21,15 @@ import sys
 from pathlib import Path
 
 
-def read_stdin_json() -> dict | None:
+def _queue_payload_unreadable() -> None:
+    try:
+        from hook_runner import queue_fail_open
+    except Exception:  # noqa: BLE001 - recording is optional
+        return
+    queue_fail_open("payload-unreadable")
+
+
+def read_stdin_json(*, gate: bool = False) -> dict | None:
     """Read stdin, parse as JSON, return the dict on success.
 
     Returns None on:
@@ -29,18 +37,28 @@ def read_stdin_json() -> dict | None:
       - empty/whitespace-only input
       - malformed JSON
       - valid JSON that is not a dict (e.g. a list or scalar)
+
+    `gate=True` is for a hook that can block. It lets the action through when
+    the payload is unreadable, so each None except empty input is queued with
+    `hook_runner.queue_fail_open` as a fail-open (rule `payload-unreadable`).
     """
     try:
         raw = sys.stdin.read()
     except OSError:
+        if gate:
+            _queue_payload_unreadable()
         return None
     if not raw.strip():
         return None
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    if gate:
+        _queue_payload_unreadable()
+    return None
 
 
 def resolve_cwd(payload: dict) -> str:

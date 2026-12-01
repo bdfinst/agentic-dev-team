@@ -114,7 +114,7 @@ def test_main_fails_open_on_internal_error(tmp_path, monkeypatch, capsys):
     """A crash inside the guard never blocks the tool call."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(
-        guard, "read_stdin_json", lambda: (_ for _ in ()).throw(RuntimeError("boom"))
+        guard, "read_stdin_json", lambda **_: (_ for _ in ()).throw(RuntimeError("boom"))
     )
     assert guard.main() == 0
     assert capsys.readouterr().out == ""
@@ -133,7 +133,7 @@ def test_main_blocks_via_stdin_payload(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         guard,
         "read_stdin_json",
-        lambda: {"tool_input": {"file_path": "src/thing.spec.ts"}},
+        lambda **_: {"tool_input": {"file_path": "src/thing.spec.ts"}},
     )
     assert guard.main() == 2
     assert "[BLOCK]" in capsys.readouterr().out
