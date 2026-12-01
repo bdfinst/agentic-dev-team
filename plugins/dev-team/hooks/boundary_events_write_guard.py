@@ -258,12 +258,7 @@ def _block(
     own decision (every sibling guard does — see the module docstring),
     write the block explanation, and return the block exit code."""
     emit_boundary_event(
-        cwd,
-        "boundary_events_write_guard",
-        tool,
-        "block",
-        "ledger-write-blocked",
-        session_id,
+        cwd, "boundary_events_write_guard", tool, "block", "ledger-write-blocked", session_id
     )
     return block(
         (

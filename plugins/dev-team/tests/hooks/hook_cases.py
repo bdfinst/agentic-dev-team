@@ -15,12 +15,15 @@ deterministically:
 
 - `pre_pr_review`: `gate-setup-failure-empty-digest` and
   `dispatch-evidence-insufficient` are unreachable from `main()`.
-- `stryker_xunit_shim_guard`: the two scaffolding-failure messages and the
-  missing-detector fallback need a filesystem or import failure.
 - `mutation_testing_smoke_gate`: an existing but unreadable report prints the
   report-missing message; forcing it needs file modes that root ignores.
 - `scan_worktree_for_banned_scripts`: the note appended after a truncated scan
   needs more than 5000 untracked files.
+
+Three `stryker_xunit_shim_guard` messages also have no case here, and
+`test_stryker_xunit_shim_guard.py` covers them: the two shim-generator failures
+embed the generator's own error output, and the "can't be auto-built" fallback
+runs from a hooks copy without `lib/`.
 """
 
 from __future__ import annotations
@@ -117,6 +120,15 @@ class Sandbox:
         self.git("init", "-q", "-b", "main")
         self.commit_all("initial")
 
+    def blocked_rules(self) -> list[str]:
+        """`matched_rule` of each block row in the project's boundary-event
+        ledger."""
+        ledger = self.project / _LEDGER
+        if not ledger.is_file():
+            return []
+        rows = map(json.loads, ledger.read_text(encoding="utf-8").splitlines())
+        return [row["matched_rule"] for row in rows if row["decision"] == "block"]
+
     def run_script(self, script: Path, *args: str) -> str:
         return self._check_output([sys.executable, str(script), *args])
 
@@ -158,9 +170,11 @@ class Sandbox:
 @dataclass(frozen=True, kw_only=True)
 class BlockCase:
     """One way a hook blocks. `message` is the baseline block message: stderr
-    carries every line of it, and stdout equals it when `on_stdout` (otherwise
+    is exactly that message, and stdout equals it when `on_stdout` (otherwise
     stdout is empty). `user_remedy` marks a message that names a way to lift
-    the guard, so stderr also tells the model to ask the user."""
+    the guard, so stderr then ends by telling the model to ask the user.
+    `matched_rule` is the rule ID of the block row the hook records in the
+    boundary-event ledger; None means it records no block row."""
 
     rule: str
     arrange: Callable[[Sandbox], Invocation]
@@ -168,6 +182,7 @@ class BlockCase:
     variant: str = ""
     on_stdout: bool = True
     user_remedy: bool = False
+    matched_rule: str | None = None
 
     @property
     def name(self) -> str:
@@ -179,12 +194,14 @@ class BlockCase:
 # ---------------------------------------------------------------------------
 
 
-def _bash(command: str, **invocation: object) -> Invocation:
+def _bash_call(command: str, **invocation: object) -> Invocation:
     payload = {"tool_name": "Bash", "tool_input": {"command": command}}
     return Invocation(payload, **invocation)
 
 
-def _write(file_path: str, content: str = "x\n", **invocation: object) -> Invocation:
+def _write_call(
+    file_path: str, content: str = "x\n", **invocation: object
+) -> Invocation:
     tool_input = {"file_path": file_path, "content": content}
     return Invocation({"tool_name": "Write", "tool_input": tool_input}, **invocation)
 
@@ -214,21 +231,21 @@ def _frozen_scope(sandbox: Sandbox) -> Invocation:
         ".claude/hooks/freeze-state.json",
         {"active": True, "allowed_patterns": ["src/*", "docs/*"]},
     )
-    return _write("README.md")
+    return _write_call("README.md")
 
 
 def _sensitive_path(_sandbox: Sandbox) -> Invocation:
-    return _write(".env")
+    return _write_call(".env")
 
 
 def _destructive_in_careful_mode(sandbox: Sandbox) -> Invocation:
     _careful_mode(sandbox)
-    return _bash("rm -rf ./data")
+    return _bash_call("rm -rf ./data")
 
 
 def _force_push_to_default_branch(sandbox: Sandbox) -> Invocation:
     sandbox.init_repo()
-    return _bash("git push --force origin main")
+    return _bash_call("git push --force origin main")
 
 
 # ---------------------------------------------------------------------------
@@ -238,16 +255,16 @@ def _force_push_to_default_branch(sandbox: Sandbox) -> Invocation:
 
 def _test_write_during_refactor(sandbox: Sandbox) -> Invocation:
     _refactor_phase(sandbox)
-    return _write("tests/test_widget.py")
+    return _write_call("tests/test_widget.py")
 
 
 def _test_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
     _refactor_phase(sandbox)
-    return _bash("echo x > tests/test_widget.py")
+    return _bash_call("echo x > tests/test_widget.py")
 
 
 def _verify_command_at_threshold(_sandbox: Sandbox) -> Invocation:
-    return _bash("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "1"})
+    return _bash_call("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "1"})
 
 
 # ---------------------------------------------------------------------------
@@ -346,7 +363,7 @@ def _recorded_choice(choice: str) -> Callable[[Sandbox], Invocation]:
 
 
 def _whole_scope_stryker(_sandbox: Sandbox) -> Invocation:
-    return _bash("dotnet stryker")
+    return _bash_call("dotnet stryker")
 
 
 def _smoke_report(*statuses: str) -> Callable[[Sandbox], Invocation]:
@@ -368,11 +385,11 @@ _LEDGER = ".claude/metrics/boundary-events.jsonl"
 
 
 def _ledger_write(_sandbox: Sandbox) -> Invocation:
-    return _write(_LEDGER)
+    return _write_call(_LEDGER)
 
 
 def _ledger_redirect(_sandbox: Sandbox) -> Invocation:
-    return _bash(f"echo x >> {_LEDGER}")
+    return _bash_call(f"echo x >> {_LEDGER}")
 
 
 # ---------------------------------------------------------------------------
@@ -382,7 +399,7 @@ def _ledger_redirect(_sandbox: Sandbox) -> Invocation:
 _PR_CREATE = "gh pr create --title x --body y"
 
 
-def _feature_branch(sandbox: Sandbox) -> str:
+def _create_feature_branch(sandbox: Sandbox) -> str:
     """A feature branch one commit ahead of `main`; returns its diff hash."""
     sandbox.init_repo()
     sandbox.git("checkout", "-q", "-b", "feature")
@@ -392,9 +409,9 @@ def _feature_branch(sandbox: Sandbox) -> str:
     return sandbox.run_script(hash_cli, "--branch-diff").strip()
 
 
-def _reviewed_branch(sandbox: Sandbox) -> str:
+def _create_reviewed_branch(sandbox: Sandbox) -> str:
     """A feature branch whose gate file matches its current diff."""
-    diff_hash = _feature_branch(sandbox)
+    diff_hash = _create_feature_branch(sandbox)
     sandbox.write(".claude/memory/.pr-review-passed", diff_hash)
     return diff_hash
 
@@ -428,25 +445,25 @@ def _ledger_row(
 
 
 def _pr_without_gate_file(sandbox: Sandbox) -> Invocation:
-    _feature_branch(sandbox)
-    return _bash(_PR_CREATE)
+    _create_feature_branch(sandbox)
+    return _bash_call(_PR_CREATE)
 
 
 def _pr_outside_a_repo(_sandbox: Sandbox) -> Invocation:
-    return _bash(_PR_CREATE)
+    return _bash_call(_PR_CREATE)
 
 
 def _pr_without_ledger(sandbox: Sandbox) -> Invocation:
-    _reviewed_branch(sandbox)
-    return _bash(_PR_CREATE)
+    _create_reviewed_branch(sandbox)
+    return _bash_call(_PR_CREATE)
 
 
 def _pr_without_agent_registry(sandbox: Sandbox) -> Invocation:
-    diff_hash = _reviewed_branch(sandbox)
+    diff_hash = _create_reviewed_branch(sandbox)
     _ledger_row(sandbox, "record", diff_hash)
     # A plugin copy that holds hooks but no `agents/` directory.
     hooks_dir = sandbox.copy_hooks(sandbox.project.parent / "plugin-copy")
-    return _bash(_PR_CREATE, hooks_dir=hooks_dir)
+    return _bash_call(_PR_CREATE, hooks_dir=hooks_dir)
 
 
 def _pr_with_ledger(
@@ -456,9 +473,9 @@ def _pr_with_ledger(
     bound to the branch's own diff unless `subject_hash` says otherwise."""
 
     def arrange(sandbox: Sandbox) -> Invocation:
-        diff_hash = _reviewed_branch(sandbox)
+        diff_hash = _create_reviewed_branch(sandbox)
         _ledger_row(sandbox, decision, subject_hash or diff_hash, age)
-        return _bash(_PR_CREATE)
+        return _bash_call(_PR_CREATE)
 
     return arrange
 
@@ -474,11 +491,11 @@ def _unwaived_double_in_diff(sandbox: Sandbox) -> Invocation:
     sandbox.git("checkout", "-q", "-b", "feature")
     sandbox.write("tests/test_new.py", "m = MagicMock(spec=SmtpGateway)\n")
     sandbox.commit_all("add an unwaived double")
-    return _bash(_PR_CREATE)
+    return _bash_call(_PR_CREATE)
 
 
 def _spec_without_sections(_sandbox: Sandbox) -> Invocation:
-    return _write("docs/specs/widget.md", "# Widget\n")
+    return _write_call("docs/specs/widget.md", "# Widget\n")
 
 
 _CONTRACT = "plugins/dev-team/knowledge/security-primitives-contract.md"
@@ -496,7 +513,7 @@ def _contract_write(
         if head is not None:
             sandbox.write(_CONTRACT, head)
         sandbox.init_repo()
-        return _write(_CONTRACT, content, hooks_dir=hooks_dir)
+        return _write_call(_CONTRACT, content, hooks_dir=hooks_dir)
 
     return arrange
 
@@ -512,7 +529,7 @@ def _commit_with_staged_corpus(sandbox: Sandbox, builder_source: str) -> Invocat
     sandbox.git("add", "-A")
     # The hook's documented test seam: the real builder checks the real index.
     builder = sandbox.write("fake_builder.py", builder_source)
-    return _bash("git commit -m x", env={"KNOWLEDGE_INDEX_BUILDER": str(builder)})
+    return _bash_call("git commit -m x", env={"KNOWLEDGE_INDEX_BUILDER": str(builder)})
 
 
 def _stale_knowledge_index(sandbox: Sandbox) -> Invocation:
@@ -533,7 +550,7 @@ def _multi_file_grep_in_careful_mode(sandbox: Sandbox) -> Invocation:
 def _redirect_to_shell_script(sandbox: Sandbox) -> Invocation:
     sandbox.write("plugins/dev-team/hooks/keep.py", "")
     sandbox.init_repo()
-    return _bash("echo hi > plugins/dev-team/hooks/new.sh")
+    return _bash_call("echo hi > plugins/dev-team/hooks/new.sh")
 
 
 def _shell_script_in_worktree(sandbox: Sandbox) -> Invocation:
@@ -541,7 +558,7 @@ def _shell_script_in_worktree(sandbox: Sandbox) -> Invocation:
     sandbox.write("plugins/dev-team/hooks/keep.py", "")
     sandbox.init_repo()
     sandbox.write("plugins/dev-team/hooks/new.sh", "echo hi\n")
-    return _bash("true")
+    return _bash_call("true")
 
 
 # ---------------------------------------------------------------------------
@@ -553,11 +570,11 @@ def _shell_script_in_worktree(sandbox: Sandbox) -> Invocation:
 
 
 def _source_write(_sandbox: Sandbox) -> Invocation:
-    return _write("src/widget.py")
+    return _write_call("src/widget.py")
 
 
 def _destructive_outside_careful_mode(_sandbox: Sandbox) -> Invocation:
-    return _bash("rm -rf ./data")
+    return _bash_call("rm -rf ./data")
 
 
 def _source_write_during_refactor(sandbox: Sandbox) -> Invocation:
@@ -567,11 +584,11 @@ def _source_write_during_refactor(sandbox: Sandbox) -> Invocation:
 
 def _source_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
     _refactor_phase(sandbox)
-    return _bash("echo x > src/widget.py")
+    return _bash_call("echo x > src/widget.py")
 
 
 def _first_verify_run(_sandbox: Sandbox) -> Invocation:
-    return _bash("pytest -q")
+    return _bash_call("pytest -q")
 
 
 def _stryker_with_mtp_coverage(sandbox: Sandbox) -> Invocation:
@@ -580,12 +597,12 @@ def _stryker_with_mtp_coverage(sandbox: Sandbox) -> Invocation:
 
 
 def _ledger_read(_sandbox: Sandbox) -> Invocation:
-    return _bash(f"cat {_LEDGER}")
+    return _bash_call(f"cat {_LEDGER}")
 
 
 def _pr_without_a_double(sandbox: Sandbox) -> Invocation:
-    _feature_branch(sandbox)
-    return _bash(_PR_CREATE)
+    _create_feature_branch(sandbox)
+    return _bash_call(_PR_CREATE)
 
 
 _COMPLETE_SPEC = "".join(
@@ -599,7 +616,7 @@ _COMPLETE_SPEC = "".join(
 
 
 def _complete_spec(_sandbox: Sandbox) -> Invocation:
-    return _write("docs/specs/widget.md", _COMPLETE_SPEC)
+    return _write_call("docs/specs/widget.md", _COMPLETE_SPEC)
 
 
 def _fresh_knowledge_index(sandbox: Sandbox) -> Invocation:
@@ -614,14 +631,14 @@ def _grep_without_an_index(sandbox: Sandbox) -> Invocation:
 def _redirect_to_python_module(sandbox: Sandbox) -> Invocation:
     sandbox.write("plugins/dev-team/hooks/keep.py", "")
     sandbox.init_repo()
-    return _bash("echo hi > plugins/dev-team/hooks/new.py")
+    return _bash_call("echo hi > plugins/dev-team/hooks/new.py")
 
 
 def _python_module_in_worktree(sandbox: Sandbox) -> Invocation:
     sandbox.write("plugins/dev-team/hooks/keep.py", "")
     sandbox.init_repo()
     sandbox.write("plugins/dev-team/hooks/new.py", "")
-    return _bash("true")
+    return _bash_call("true")
 
 
 # ---------------------------------------------------------------------------
@@ -705,6 +722,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "boundary_events_write_guard.py": (
         BlockCase(
             rule="ledger-write-blocked",
+            matched_rule="ledger-write-blocked",
             variant="write",
             arrange=_ledger_write,
             message=(
@@ -715,6 +733,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="ledger-write-blocked",
+            matched_rule="ledger-write-blocked",
             variant="bash",
             arrange=_ledger_redirect,
             message=(
@@ -745,18 +764,21 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "contract_version_guard.py": (
         BlockCase(
             rule="contract-version-missing",
+            matched_rule="contract-version-missing",
             arrange=_contract_write("No frontmatter.\n", head=None),
             on_stdout=False,
             message="contract-version-guard: initial add of plugins/dev-team/knowledge/security-primitives-contract.md must include a 'version:' field in frontmatter.\n",
         ),
         BlockCase(
             rule="contract-version-removed",
+            matched_rule="contract-version-removed",
             arrange=_contract_write("No frontmatter.\n", head=_CONTRACT_V1),
             on_stdout=False,
             message="contract-version-guard: proposed edit removes or blanks the 'version:' field. The contract MUST carry a semver version string.\n",
         ),
         BlockCase(
             rule="contract-version-missing-bump",
+            matched_rule="contract-version-missing-bump",
             arrange=_contract_write(
                 _CONTRACT_V1.replace("Original", "Changed"), head=_CONTRACT_V1
             ),
@@ -780,6 +802,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "destructive_guard.py": (
         BlockCase(
             rule="careful-mode",
+            matched_rule="File destruction: rm -rf",
             user_remedy=True,
             arrange=_destructive_in_careful_mode,
             message=(
@@ -791,6 +814,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="default-branch-escalation",
+            matched_rule="git push --force",
             user_remedy=True,
             arrange=_force_push_to_default_branch,
             message=(
@@ -805,6 +829,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "feature_record_guard.py": (
         BlockCase(
             rule="feature-record-violation",
+            matched_rule="feature-record-violation",
             arrange=_spec_without_sections,
             message=(
                 "[BLOCK] feature record: docs/specs/widget.md - 3 violation(s) introduced\n"
@@ -826,6 +851,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "internal_double_gate.py": (
         BlockCase(
             rule="unwaived-high-finding",
+            matched_rule="unwaived-high-finding",
             user_remedy=True,
             arrange=_unwaived_double_in_diff,
             message=(
@@ -848,6 +874,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "mutation_testing_smoke_gate.py": (
         BlockCase(
             rule="mutation-smoke-report-missing",
+            matched_rule="mutation-smoke-report-missing",
             user_remedy=True,
             arrange=_whole_scope_stryker,
             message=_smoke_block(
@@ -856,6 +883,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="mutation-smoke-switch-not-observed",
+            matched_rule="mutation-smoke-switch-not-observed",
             user_remedy=True,
             arrange=_smoke_report("Survived"),
             message=_smoke_block(
@@ -864,6 +892,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="mutation-smoke-no-scored-mutants",
+            matched_rule="mutation-smoke-no-scored-mutants",
             user_remedy=True,
             arrange=_smoke_report("NoCoverage"),
             message=_smoke_block(
@@ -894,6 +923,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "pre_pr_review.py": (
         BlockCase(
             rule="pre-pr-review",
+            matched_rule="pre-pr-review",
             user_remedy=True,
             arrange=_pr_without_gate_file,
             message=_pr_block(
@@ -905,6 +935,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="gate-setup-failure",
+            matched_rule="gate-setup-failure",
             user_remedy=True,
             arrange=_pr_outside_a_repo,
             message=_pr_block(
@@ -913,6 +944,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-ledger-read-failure",
+            matched_rule="dispatch-ledger-read-failure",
             user_remedy=True,
             arrange=_pr_without_ledger,
             message=_pr_block(
@@ -921,6 +953,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="registry-read-failure",
+            matched_rule="registry-read-failure",
             user_remedy=True,
             arrange=_pr_without_agent_registry,
             message=_pr_block(
@@ -929,6 +962,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-failure-veto",
+            matched_rule="dispatch-failure-veto",
             user_remedy=True,
             arrange=_pr_with_ledger("dispatch-failure"),
             message=_pr_block(
@@ -939,6 +973,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-stale",
+            matched_rule="dispatch-evidence-stale",
             user_remedy=True,
             arrange=_pr_with_ledger("record", age=timedelta(hours=2)),
             message=_pr_block(
@@ -947,6 +982,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-different-content",
+            matched_rule="dispatch-evidence-different-content",
             user_remedy=True,
             arrange=_pr_with_ledger("record", subject_hash="other-content"),
             message=_pr_block(
@@ -955,6 +991,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-missing",
+            matched_rule="dispatch-evidence-missing",
             user_remedy=True,
             arrange=_pr_with_ledger("warn"),
             message=_pr_block(
@@ -965,6 +1002,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "pre_tool_guard.py": (
         BlockCase(
             rule="freeze-scope-lock",
+            matched_rule="freeze-scope-lock",
             user_remedy=True,
             arrange=_frozen_scope,
             message=(
@@ -977,6 +1015,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="sensitive-path",
+            matched_rule="sensitive-path",
             arrange=_sensitive_path,
             message=(
                 "BLOCKED: Write to '.env' is not allowed.\n"
@@ -988,6 +1027,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "refactor_test_bash_guard.py": (
         BlockCase(
             rule="redirect",
+            matched_rule="redirect",
             arrange=_test_redirect_during_refactor,
             message=(
                 "[BLOCK] Tests are frozen during REFACTOR (step 2.1).\n"
@@ -1004,6 +1044,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "refactor_test_freeze_guard.py": (
         BlockCase(
             rule="refactor-test-freeze",
+            matched_rule="refactor-test-freeze",
             arrange=_test_write_during_refactor,
             message=(
                 "[BLOCK] Tests are frozen during REFACTOR (step 2.1).\n"
@@ -1156,6 +1197,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "verify_guard.py": (
         BlockCase(
             rule="verify-repeat-threshold",
+            matched_rule="verify-repeat-threshold",
             user_remedy=True,
             arrange=_verify_command_at_threshold,
             message=(

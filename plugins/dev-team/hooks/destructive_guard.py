@@ -58,8 +58,6 @@ def emit_boundary_event(*args, **kwargs) -> None:
         _emit_boundary_event(*args, **kwargs)
     except Exception:  # noqa: BLE001, S110 - fail-open by design
         pass
-
-
 _COMMANDS_FILE = _SCRIPT_DIR / "destructive-commands.json"
 
 _PROBE_TIMEOUT_SECONDS = 1.0
@@ -348,9 +346,7 @@ def _rule_escalates(
         command, command_lower, pattern, current_branch, default_branch
     ):
         return False
-    if when.get(
-        "current_branch"
-    ) == "default" and not _condition_current_branch_default(
+    if when.get("current_branch") == "default" and not _condition_current_branch_default(
         current_branch, default_branch
     ):
         return False
@@ -372,9 +368,7 @@ def main() -> int:
         return 0
 
     raw_cwd = payload.get("cwd")
-    cwd = (
-        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
-    )
+    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
     session_id = payload.get("session_id")
 
     lower_command = command.lower()

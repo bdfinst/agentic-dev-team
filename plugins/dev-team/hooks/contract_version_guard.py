@@ -52,7 +52,6 @@ def emit_boundary_event(*args, **kwargs) -> None:
     except Exception:  # noqa: BLE001, S110 - fail-open by design
         pass
 
-
 # Matches the .sh's SCRIPT_DIR / REPO_ROOT resolution.
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parents[2]
@@ -271,6 +270,22 @@ def _normalize_path(file_path: str) -> str:
     return file_path
 
 
+def _block_and_record(
+    message: str, rule_id: str, tool_name: str, session_id: str | None
+) -> int:
+    """Write the block reason, then record the block in the boundary ledger."""
+    exit_code = block([message], stdout=False)
+    emit_boundary_event(
+        _REPO_ROOT,
+        "contract_version_guard",
+        tool_name,
+        "block",
+        rule_id,
+        session_id,
+    )
+    return exit_code
+
+
 def main() -> int:
     payload = read_stdin_json() or {}
     tool_input = (
@@ -316,16 +331,12 @@ def main() -> int:
         if tool_name == "Write":
             new_version = _extract_version(new_content)
             if not new_version:
-                exit_code = block([_msg_initial_add()], stdout=False)
-                emit_boundary_event(
-                    _REPO_ROOT,
-                    "contract_version_guard",
-                    tool_name,
-                    "block",
+                return _block_and_record(
+                    _msg_initial_add(),
                     "contract-version-missing",
+                    tool_name,
                     session_id,
                 )
-                return exit_code
         return 0
 
     head_version = _extract_version(head_content)
@@ -339,16 +350,12 @@ def main() -> int:
     new_version = _extract_version(new_content)
 
     if not new_version:
-        exit_code = block([_msg_removed_version()], stdout=False)
-        emit_boundary_event(
-            _REPO_ROOT,
-            "contract_version_guard",
-            tool_name,
-            "block",
+        return _block_and_record(
+            _msg_removed_version(),
             "contract-version-removed",
+            tool_name,
             session_id,
         )
-        return exit_code
 
     head_body = _body_digest(head_content)
     new_body = _body_digest(new_content)
@@ -358,16 +365,12 @@ def main() -> int:
         return 0
 
     if head_version == new_version:
-        exit_code = block([_msg_missing_bump(head_version, new_version)], stdout=False)
-        emit_boundary_event(
-            _REPO_ROOT,
-            "contract_version_guard",
-            tool_name,
-            "block",
+        return _block_and_record(
+            _msg_missing_bump(head_version, new_version),
             "contract-version-missing-bump",
+            tool_name,
             session_id,
         )
-        return exit_code
 
     return 0
 

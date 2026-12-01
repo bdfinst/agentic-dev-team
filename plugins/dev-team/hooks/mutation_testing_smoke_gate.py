@@ -184,9 +184,7 @@ def log_bypass_audit(raw_command: str, payload_cwd: str) -> None:
     try:
         # Match jq -c compact output: no spaces after ',' or ':'.
         append_line_locked(
-            audit_file,
-            json.dumps(record, separators=(",", ":")) + "\n",
-            fail_open=False,
+            audit_file, json.dumps(record, separators=(",", ":")) + "\n", fail_open=False
         )
     except OSError:
         print(

@@ -183,9 +183,7 @@ def _record_bypass_audit(reason: str, cwd: str) -> None:
             fail_open=False,
         )
     except OSError as exc:
-        sys.stderr.write(
-            f"[internal_double_gate] failed to record bypass audit: {exc}\n"
-        )
+        sys.stderr.write(f"[internal_double_gate] failed to record bypass audit: {exc}\n")
 
 
 def _block_message(high_findings: list[dict]) -> str:
@@ -196,7 +194,7 @@ def _block_message(high_findings: list[dict]) -> str:
         f"{lines}\n\n"
         f"{_RECALL_BOUNDS_STATEMENT}\n\n"
         "This hook only flags findings among files changed in this diff; "
-        'the required "Plugin content & hooks" CI check re-scans the '
+        "the required \"Plugin content & hooks\" CI check re-scans the "
         "whole repo unfiltered on every PR and is the actual completeness "
         "guarantee, not this hook. Fix the double, or add an inline "
         "`double-waiver: B<n> — <reason>` comment naming one of the three "
@@ -267,12 +265,8 @@ def main() -> int:
     if reason:
         _record_bypass_audit(reason, cwd)
         emit_boundary_event(
-            cwd,
-            "internal_double_gate",
-            "Bash",
-            "bypass",
-            "INTERNAL_DOUBLE_GATE_BYPASS_REASON",
-            session_id,
+            cwd, "internal_double_gate", "Bash", "bypass",
+            "INTERNAL_DOUBLE_GATE_BYPASS_REASON", session_id,
         )
         return 0
 
@@ -282,12 +276,8 @@ def main() -> int:
     if exit_code == 2:
         block(message, user_remedy=True)
         emit_boundary_event(
-            cwd,
-            "internal_double_gate",
-            "Bash",
-            "block",
-            "unwaived-high-finding",
-            session_id,
+            cwd, "internal_double_gate", "Bash", "block",
+            "unwaived-high-finding", session_id,
         )
     elif message:
         print(message)

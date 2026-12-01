@@ -203,16 +203,8 @@ def _load_guards(guards_path: Path) -> tuple:
         return list(_DEFAULT_BLOCKED), list(_DEFAULT_WARN)
     raw_blocked = data.get("blocked_paths")
     raw_warn = data.get("warn_paths")
-    blocked = [
-        p
-        for p in (raw_blocked if isinstance(raw_blocked, list) else [])
-        if isinstance(p, str) and p
-    ]
-    warn = [
-        p
-        for p in (raw_warn if isinstance(raw_warn, list) else [])
-        if isinstance(p, str) and p
-    ]
+    blocked = [p for p in (raw_blocked if isinstance(raw_blocked, list) else []) if isinstance(p, str) and p]
+    warn = [p for p in (raw_warn if isinstance(raw_warn, list) else []) if isinstance(p, str) and p]
     if not blocked:
         blocked = list(_DEFAULT_BLOCKED)
     if not warn:
@@ -234,9 +226,7 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
         return None
     raw_allowed = data.get("allowed_patterns")
     allowed = [
-        p
-        for p in (raw_allowed if isinstance(raw_allowed, list) else [])
-        if isinstance(p, str) and p
+        p for p in (raw_allowed if isinstance(raw_allowed, list) else []) if isinstance(p, str) and p
     ]
     return allowed
 
@@ -255,13 +245,9 @@ class GuardPaths(NamedTuple):
     repo_root: Path | None = None
 
 
-def _freeze_block(
-    file_path: str, allowed: list[str], cwd: str, session_id: str | None
-) -> tuple:
+def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(
-        cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id
-    )
+    emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
     return 2, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
@@ -349,9 +335,7 @@ def evaluate(
     if _matches_any(lower_filename, blocked_patterns) or _matches_any(
         lower_path, blocked_patterns
     ):
-        emit_boundary_event(
-            cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id
-        )
+        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
         return 2, [
             f"BLOCKED: Write to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
@@ -359,9 +343,7 @@ def evaluate(
         ]
 
     if _matches_any(lower_path, warn_patterns):
-        emit_boundary_event(
-            cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id
-        )
+        emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "Verify this change is intentional before writing.",
@@ -402,9 +384,7 @@ def main() -> int:
     except (TypeError, ValueError):
         payload = {}
     raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
-    cwd = (
-        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
-    )
+    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
     raw_session_id = payload.get("session_id") if isinstance(payload, dict) else None
     session_id = raw_session_id if isinstance(raw_session_id, str) else None
     script_dir = Path(__file__).resolve().parent

@@ -60,6 +60,8 @@ This plugin reaches the model on those two events only through
 `hookSpecificOutput.additionalContext`, `permissionDecisionReason`, and a block
 `reason`.
 
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
+
 - Do not print trailing whitespace. Do not emit ANSI color escapes.
 - Silent-pass hooks emit nothing at all.
 - Encoding is UTF-8. On Windows, do not rely on the code-page default. Set
@@ -75,6 +77,8 @@ This plugin reaches the model on those two events only through
 | `≥ 3` | Reserved for the hook's own consumers. Does not block |
 
 Exit codes other than 0 and 2 do not block.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
 
 ## Environment variables
 
@@ -123,18 +127,29 @@ macOS + Linux + Windows Git Bash.
 
 On exit 2, stderr is the block reason.
 
-To block, return `block()` from `hooks/lib/hook_output.py`:
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
+
+To block, return `block()` from `hooks/lib/hook_output.py`. A hook puts
+`hooks/lib` on `sys.path` before it imports `hook_output`:
 
 ```python
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+
 from hook_output import block
 
-return block(["[BLOCK] Write to '.env' is not allowed."])
+
+def main() -> int:
+    return block(["[BLOCK] Write to '.env' is not allowed."])
 ```
 
 - `block()` writes the message to stderr and returns `2`.
 - By default, `block()` also writes the message to stdout. Pass `stdout=False`
   to write to stderr only.
-- Start the first line of a new block message with `[BLOCK]`.
+- Start the first line of a new block message with `[BLOCK]`. Existing hooks
+  whose message starts with `BLOCKED:` do not need to change.
 - Pass `user_remedy=True` when the message names a way past a guard that needs
   a user decision. Stderr then ends with
   `Ask the user. Do not lift this guard yourself.`

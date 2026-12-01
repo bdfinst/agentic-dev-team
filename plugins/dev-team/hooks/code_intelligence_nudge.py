@@ -43,7 +43,6 @@ except ImportError:  # pragma: no cover
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
 
-
 try:
     from turn_identity import (  # type: ignore[import-not-found]
         SENTINEL_RELATIVE_PATH,
@@ -52,6 +51,7 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
+
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]

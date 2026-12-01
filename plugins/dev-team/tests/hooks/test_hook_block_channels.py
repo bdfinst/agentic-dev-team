@@ -1,20 +1,24 @@
 """Block-channel gate for the registered hooks.
 
 Every hook in either registration file must be declared in
-`hook_cases.REGISTRY`. Every declared block case must exit 2 with its block
-message on stderr, keep any stdout message unchanged, and address a guard
+`hook_cases.REGISTRY`. Every declared block case must exit 2 with exactly its
+block message on stderr, keep any stdout message unchanged, and address a guard
 lifting remedy to the user. Every hook that can block also has an allowed call
 that writes nothing to stderr.
 
-A hook declared `NEVER_BLOCKS` must not write a literal 2 where an exit code
-goes: a return value, the first item of a returned tuple, a value assigned to
-an exit-code name, or the argument of `sys.exit`. An exit-code name has `code`,
-`exit`, `rc` or `returncode` among its `_`-separated words. A literal 2
-anywhere else, such as `indent=2` or `argv[2:]`, passes.
+A hook declared `NEVER_BLOCKS` must not import `hook_output`, the block writer.
+It also must not write a literal 2 where an exit code goes: a return value, the
+first item of a returned tuple, a value assigned to an exit-code name, or the
+argument of `sys.exit`, `exit`, `os._exit` or `SystemExit`. Each side of a
+conditional expression and each operand of `and` or `or` counts as such a value.
+An exit-code name has `code`, `exit`, `rc` or `returncode` among its
+`_`-separated words. A literal 2 anywhere else, such as `indent=2` or
+`argv[2:]`, passes.
 
-Computed values escape this source check: a name, arithmetic, or a call such as
-`hook_output.block()`. So do `exit(2)`, `os._exit(2)`, `raise SystemExit(2)`,
-and code the hook imports, because the check reads only the hook's own file.
+Computed values escape this source check: a name, arithmetic, or the result of a
+call. So do an exit function under another name, and any module other than
+`hook_output` that the hook imports, because the check reads only the hook's own
+file.
 """
 
 from __future__ import annotations
@@ -56,6 +60,8 @@ _HOOKS_PATH_RE = re.compile(r"hooks/([\w./-]+\.(?:py|sh))")
 _LAUNCHER = "py.sh"
 
 _BLOCKING_EXIT_CODE = 2
+_BLOCK_WRITER_MODULE = "hook_output"
+_EXIT_CALLS = frozenset({"SystemExit", "exit", "os._exit", "sys.exit"})
 _EXIT_CODE_NAME_WORDS = frozenset({"code", "exit", "rc", "returncode"})
 _NEVER_BLOCKING_HOOKS = sorted(hook for hook, cases in REGISTRY.items() if not cases)
 
@@ -82,25 +88,33 @@ def _undeclared_hooks(registration: Path) -> list[str]:
     return sorted(_registered_hooks(registration) - REGISTRY.keys())
 
 
+def _expected_stderr(case: BlockCase) -> str:
+    """The case message as whole lines, then the ask-the-user line when the
+    case is a user remedy."""
+    ending = "" if case.message.endswith("\n") else "\n"
+    remedy = f"{_USER_REMEDY_LINE}\n" if case.user_remedy else ""
+    return f"{case.message}{ending}{remedy}"
+
+
 def _assert_block_channels(hook: str, case: BlockCase, result: HookResult) -> None:
     label = f"{hook} [{case.name}]"
-    stderr_lines = result.stderr.splitlines()
-    missing = [line for line in case.message.splitlines() if line not in stderr_lines]
 
     assert result.returncode == 2, f"{label}: {result.stderr}"
     assert result.stdout == (case.message if case.on_stdout else ""), label
-    assert missing == [], f"{label}: stderr lacks lines of the block reason"
-    assert (_USER_REMEDY_LINE in stderr_lines) == case.user_remedy, (
-        f"{label}: the ask-the-user line on stderr must match `user_remedy`"
+    assert result.stderr == _expected_stderr(case), (
+        f"{label}: stderr is not exactly the block reason"
     )
 
 
 def _branches(expression: ast.expr) -> Iterator[ast.expr]:
-    """Each value a conditional expression can yield; any other expression is
-    its own only branch."""
+    """Each value a conditional or boolean expression can yield; any other
+    expression is its own only branch."""
     if isinstance(expression, ast.IfExp):
         yield from _branches(expression.body)
         yield from _branches(expression.orelse)
+    elif isinstance(expression, ast.BoolOp):
+        for operand in expression.values:
+            yield from _branches(operand)
     else:
         yield expression
 
@@ -143,7 +157,7 @@ def _exit_code_expressions(node: ast.AST) -> Iterator[ast.expr]:
             yield from _assigned_codes(target, node.value)
     elif isinstance(node, ast.AnnAssign) and node.value is not None:
         yield from _assigned_codes(node.target, node.value)
-    elif isinstance(node, ast.Call) and ast.unparse(node.func) == "sys.exit":
+    elif isinstance(node, ast.Call) and ast.unparse(node.func) in _EXIT_CALLS:
         for argument in node.args:
             yield from _branches(argument)
 
@@ -168,11 +182,36 @@ def _literal_blocking_exit_lines(source: str) -> list[int]:
     )
 
 
+def _imported_names(node: ast.AST) -> list[str]:
+    """The module and member names an import statement mentions."""
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [node.module or "", *(alias.name for alias in node.names)]
+    return []
+
+
+def _block_writer_import_lines(source: str) -> list[int]:
+    return sorted(
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if any(
+            _BLOCK_WRITER_MODULE in name.split(".") for name in _imported_names(node)
+        )
+    )
+
+
 def _assert_never_blocks(hook: str, script: Path) -> None:
-    lines = _literal_blocking_exit_lines(script.read_text(encoding="utf-8"))
+    source = script.read_text(encoding="utf-8")
+    lines = _literal_blocking_exit_lines(source)
     assert lines == [], (
         f"{hook} is declared NEVER_BLOCKS but uses a literal 2 as an exit code "
         f"on lines {lines}"
+    )
+    imports = _block_writer_import_lines(source)
+    assert imports == [], (
+        f"{hook} is declared NEVER_BLOCKS but imports {_BLOCK_WRITER_MODULE}, "
+        f"the block writer, on lines {imports}"
     )
 
 
@@ -246,6 +285,9 @@ def test_block_case_explains_itself_on_its_channels(
     result = sandbox.run(hook, case.arrange(sandbox))
 
     _assert_block_channels(hook, case, result)
+    assert sandbox.blocked_rules() == (
+        [case.matched_rule] if case.matched_rule else []
+    ), f"{hook} [{case.name}]: the ledger must match `matched_rule`"
 
 
 def test_a_stdout_only_block_fails_the_gate_naming_hook_and_case(
@@ -264,8 +306,41 @@ def test_a_stdout_only_block_fails_the_gate_naming_hook_and_case(
     sandbox = Sandbox(tmp_path / "sandbox")
     result = sandbox.run("print_only.py", case.arrange(sandbox))
 
-    with pytest.raises(AssertionError, match=r"print_only\.py \[print-only\]"):
+    with pytest.raises(AssertionError, match=r"print_only\.py \[print-only\]: stderr "):
         _assert_block_channels("print_only.py", case, result)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "BLOCKED: no.\nWhy.\nTry again.\n",
+        "Notice.\nBLOCKED: no.\nWhy.\n",
+        "Why.\nBLOCKED: no.\n",
+        "BLOCKED: no.\nWhy.\n\n",
+        "BLOCKED: no.\nWhy.",
+        f"BLOCKED: no.\nWhy.\n{_USER_REMEDY_LINE}\n",
+    ],
+    ids=[
+        "line-after",
+        "line-before",
+        "reordered",
+        "extra-newline",
+        "no-final-newline",
+        "unrequested-remedy",
+    ],
+)
+def test_stderr_that_is_not_exactly_the_block_reason_fails_the_gate(
+    written: str,
+) -> None:
+    case = BlockCase(
+        rule="planted",
+        arrange=lambda _sandbox: Invocation({}),
+        message="BLOCKED: no.\nWhy.\n",
+        on_stdout=False,
+    )
+
+    with pytest.raises(AssertionError, match=r"planted\.py \[planted\]: stderr "):
+        _assert_block_channels("planted.py", case, HookResult(2, "", written))
 
 
 @pytest.mark.parametrize("hook", _NEVER_BLOCKING_HOOKS)
@@ -301,12 +376,40 @@ def test_a_literal_blocking_exit_code_fails_the_gate_naming_hook_and_line(
         "exit_code, lines = (2, lines) if ok else (0, [])",
         "sys.exit(2)",
         "sys.exit(0 if ok else 2)",
+        "exit(2)",
+        "os._exit(2)",
+        "raise SystemExit(2)",
+        "return rc or 2",
+        "sys.exit(main() or 2)",
     ],
 )
 def test_the_source_check_reports_a_literal_blocking_exit_code(statement: str) -> None:
     source = f"def main(self, ok, lines):\n    {statement}\n"
 
     assert _literal_blocking_exit_lines(source) == [2]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from hook_output import block",
+        "import hook_output",
+        "from lib import hook_output",
+        "from lib.hook_output import block",
+    ],
+)
+def test_a_never_blocking_hook_that_imports_the_block_writer_fails_the_gate(
+    statement: str, tmp_path: Path
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(
+        f"{statement}\ndef main(lines):\n    return block(lines)\n", encoding="utf-8"
+    )
+
+    with pytest.raises(
+        AssertionError, match=r"planted\.py .* imports hook_output.* \[1\]"
+    ):
+        _assert_never_blocks("planted.py", script)
 
 
 @pytest.mark.parametrize(
@@ -337,9 +440,11 @@ def test_the_source_check_passes_a_two_that_is_not_an_exit_code(statement: str) 
     [
         "return BLOCKED",
         "return 1 + 1",
-        "return block(lines)",
+        "return refuse(lines)",
         "exit_code = int('2')",
         "sys.exit(main())",
+        "raise SystemExit(code)",
+        "bail(2)",
     ],
 )
 def test_a_computed_blocking_exit_code_escapes_the_source_check(statement: str) -> None:
@@ -404,5 +509,13 @@ def test_sandbox_drops_ambient_variables_that_steer_hooks(
     variable: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv(variable, "1")
+    (tmp_path / "env_probe.py").write_text(
+        "import json, os\nprint(json.dumps(sorted(os.environ)))\n", encoding="utf-8"
+    )
+    sandbox = Sandbox(tmp_path / "sandbox")
 
-    assert variable not in Sandbox(tmp_path).env
+    result = sandbox.run("env_probe.py", Invocation({}, hooks_dir=tmp_path))
+
+    child_variables = json.loads(result.stdout)
+    assert "PATH" in child_variables
+    assert variable not in child_variables

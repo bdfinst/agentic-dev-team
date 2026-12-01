@@ -39,7 +39,6 @@ def emit_boundary_event(*args, **kwargs) -> None:
     except Exception:  # noqa: BLE001, S110 - fail-open by design
         pass
 
-
 def _project_dir() -> Path:
     """Resolve the project root via git, not the possibly-unset/stale
     CLAUDE_PROJECT_DIR env var."""
@@ -68,15 +67,11 @@ def audit(
         "reason": reason,
     }
     try:
-        path = artifact_paths.resolve_file(
-            "metrics", "refactor-freeze.jsonl", project_dir
-        )
+        path = artifact_paths.resolve_file("metrics", "refactor-freeze.jsonl", project_dir)
         path.parent.mkdir(parents=True, exist_ok=True)
         append_line_locked(path, json.dumps(entry) + "\n", fail_open=False)
     except OSError as exc:
-        sys.stderr.write(
-            f"[refactor_test_freeze_guard] failed to write audit line: {exc}\n"
-        )
+        sys.stderr.write(f"[refactor_test_freeze_guard] failed to write audit line: {exc}\n")
 
 
 def _extract_file_path(payload: dict | None) -> str:
@@ -128,16 +123,10 @@ def main() -> int:
         file_path = _extract_file_path(payload)
         exit_code, lines = evaluate(file_path, project_dir)
         if exit_code == 2:
-            session_id = (
-                payload.get("session_id") if isinstance(payload, dict) else None
-            )
+            session_id = payload.get("session_id") if isinstance(payload, dict) else None
             emit_boundary_event(
-                project_dir,
-                "refactor_test_freeze_guard",
-                "Write",
-                "block",
-                "refactor-test-freeze",
-                session_id,
+                project_dir, "refactor_test_freeze_guard", "Write", "block",
+                "refactor-test-freeze", session_id,
             )
     except Exception as exc:  # noqa: BLE001  # fail open — a broken guard never blocks work
         audit(project_dir, "freeze", "fail-open", reason=f"internal error: {exc}")
