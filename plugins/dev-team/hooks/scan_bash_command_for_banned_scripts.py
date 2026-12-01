@@ -420,7 +420,7 @@ def main() -> int:
         "documented bootstrap-shim exceptions (plugins/dev-team/install.sh, "
         "plugins/dev-team/hooks/py.sh)."
     )
-    return block([message])
+    return block([message], user_remedy=True)
 
 
 if __name__ == "__main__":

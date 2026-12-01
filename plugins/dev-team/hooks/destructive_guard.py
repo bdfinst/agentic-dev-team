@@ -10,7 +10,8 @@ inline defaults when the commands config is absent.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with tool_input.command
-    Output: exit 0 = allow (optionally with CAUTION warning on stdout)
+    Output: exit 0 = allow (optionally with CAUTION warning on stdout, which
+            the model does not see)
             exit 2 = block; stdout and stderr contain the block message
 
 Stdlib-only (json/pathlib/sys). See ADR 0014.

@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-_BLOCK_EXIT_CODE = 2
+BLOCK_EXIT_CODE = 2
 _USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself."
 
 
@@ -37,4 +37,4 @@ def block(
     sys.stderr.write(reason)
     if stdout:
         sys.stdout.write(message)
-    return _BLOCK_EXIT_CODE
+    return BLOCK_EXIT_CODE

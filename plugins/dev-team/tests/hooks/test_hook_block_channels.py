@@ -15,10 +15,17 @@ An exit-code name has `code`, `exit`, `rc` or `returncode` among its
 `_`-separated words. A literal 2 anywhere else, such as `indent=2` or
 `argv[2:]`, passes.
 
-Computed values escape this source check: a name, arithmetic, or the result of a
+A hook with block cases must not return a bare literal 2, or pass one to an exit
+function, so that it blocks through `hook_output.block()`. The one exception is
+the `block` function that `stryker_xunit_shim_guard.py` defines for when
+`hooks/lib` cannot be imported. This second check allows a 2 inside a returned
+tuple and a 2 assigned to an exit-code name.
+
+Computed values escape both source checks: a name, arithmetic, or the result of a
 call. So do an exit function under another name, and any module other than
-`hook_output` that the hook imports, because the check reads only the hook's own
-file.
+`hook_output` that the hook imports, because each check reads only the hook's own
+file. A blocking hook can therefore still exit 2 without writing a reason, through
+a tuple or a name that holds 2, on a path that has no block case.
 """
 
 from __future__ import annotations
@@ -59,11 +66,15 @@ _REGISTRATION_FILES = (
 _HOOKS_PATH_RE = re.compile(r"hooks/([\w./-]+\.(?:py|sh))")
 _LAUNCHER = "py.sh"
 
-_BLOCKING_EXIT_CODE = 2
+# Literal on purpose too: the gate's own statement of the blocking exit code.
+BLOCK_EXIT_CODE = 2
 _BLOCK_WRITER_MODULE = "hook_output"
 _EXIT_CALLS = frozenset({"SystemExit", "exit", "os._exit", "sys.exit"})
 _EXIT_CODE_NAME_WORDS = frozenset({"code", "exit", "rc", "returncode"})
 _NEVER_BLOCKING_HOOKS = sorted(hook for hook, cases in REGISTRY.items() if not cases)
+_BLOCKING_HOOKS = sorted(hook for hook, cases in REGISTRY.items() if cases)
+# This hook defines its own `block()` for when `hooks/lib` cannot be imported.
+_FALLBACK_BLOCK_HOOK = "stryker_xunit_shim_guard.py"
 
 
 def _hook_script(command: str) -> str:
@@ -99,7 +110,7 @@ def _expected_stderr(case: BlockCase) -> str:
 def _assert_block_channels(hook: str, case: BlockCase, result: HookResult) -> None:
     label = f"{hook} [{case.name}]"
 
-    assert result.returncode == 2, f"{label}: {result.stderr}"
+    assert result.returncode == BLOCK_EXIT_CODE, f"{label}: {result.stderr}"
     assert result.stdout == (case.message if case.on_stdout else ""), label
     assert result.stderr == _expected_stderr(case), (
         f"{label}: stderr is not exactly the block reason"
@@ -157,7 +168,13 @@ def _exit_code_expressions(node: ast.AST) -> Iterator[ast.expr]:
             yield from _assigned_codes(target, node.value)
     elif isinstance(node, ast.AnnAssign) and node.value is not None:
         yield from _assigned_codes(node.target, node.value)
-    elif isinstance(node, ast.Call) and ast.unparse(node.func) in _EXIT_CALLS:
+    else:
+        yield from _exit_call_arguments(node)
+
+
+def _exit_call_arguments(node: ast.AST) -> Iterator[ast.expr]:
+    """The values `node` passes to an exit function."""
+    if isinstance(node, ast.Call) and ast.unparse(node.func) in _EXIT_CALLS:
         for argument in node.args:
             yield from _branches(argument)
 
@@ -167,7 +184,7 @@ def _is_literal_blocking_code(expression: ast.expr) -> bool:
     return (
         isinstance(expression, ast.Constant)
         and type(expression.value) is int
-        and expression.value == _BLOCKING_EXIT_CODE
+        and expression.value == BLOCK_EXIT_CODE
     )
 
 
@@ -179,6 +196,46 @@ def _literal_blocking_exit_lines(source: str) -> list[int]:
             for expression in _exit_code_expressions(node)
             if _is_literal_blocking_code(expression)
         }
+    )
+
+
+def _bare_exit_codes(node: ast.AST) -> Iterator[ast.expr]:
+    """The values `node` returns as they are, or passes to an exit function. A
+    returned tuple stays whole, so its first item is not one of them."""
+    if isinstance(node, ast.Return) and node.value is not None:
+        yield from _branches(node.value)
+    else:
+        yield from _exit_call_arguments(node)
+
+
+def _bare_blocking_exit_lines(source: str) -> set[int]:
+    return {
+        expression.lineno
+        for node in ast.walk(ast.parse(source))
+        for expression in _bare_exit_codes(node)
+        if _is_literal_blocking_code(expression)
+    }
+
+
+def _fallback_block_lines(source: str) -> set[int]:
+    """The lines of each `block` function defined in an `except` handler."""
+    return {
+        line
+        for handler in ast.walk(ast.parse(source))
+        if isinstance(handler, ast.ExceptHandler)
+        for statement in handler.body
+        if isinstance(statement, ast.FunctionDef) and statement.name == "block"
+        for line in range(statement.lineno, statement.end_lineno + 1)
+    }
+
+
+def _assert_no_bare_blocking_exit(hook: str, script: Path) -> None:
+    source = script.read_text(encoding="utf-8")
+    allowed = _fallback_block_lines(source) if hook == _FALLBACK_BLOCK_HOOK else set()
+    lines = sorted(_bare_blocking_exit_lines(source) - allowed)
+    assert lines == [], (
+        f"{hook} blocks with a literal 2 on lines {lines}; return block() from "
+        f"{_BLOCK_WRITER_MODULE} instead"
     )
 
 
@@ -451,6 +508,84 @@ def test_a_computed_blocking_exit_code_escapes_the_source_check(statement: str) 
     source = f"def main(lines):\n    {statement}\n"
 
     assert _literal_blocking_exit_lines(source) == []
+
+
+@pytest.mark.parametrize("hook", _BLOCKING_HOOKS)
+def test_a_blocking_hook_writes_no_bare_blocking_exit_code(hook: str) -> None:
+    _assert_no_bare_blocking_exit(hook, HOOKS_DIR / hook)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "return 2",
+        "return 0 if ok else 2",
+        "sys.exit(2)",
+        "raise SystemExit(2)",
+    ],
+)
+def test_a_bare_blocking_exit_fails_the_gate_naming_hook_and_line(
+    statement: str, tmp_path: Path
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(f"def main(ok):\n    {statement}\n", encoding="utf-8")
+
+    with pytest.raises(AssertionError, match=r"planted\.py .* on lines \[2\]"):
+        _assert_no_bare_blocking_exit("planted.py", script)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "return 2, lines",
+        "return (2, lines) if ok else (0, [])",
+        "return block(lines)",
+    ],
+)
+def test_a_tuple_or_writer_return_passes_the_blocking_hook_check(
+    statement: str, tmp_path: Path
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(f"def main(ok, lines):\n    {statement}\n", encoding="utf-8")
+
+    _assert_no_bare_blocking_exit("planted.py", script)
+
+
+_PLANTED_FALLBACK = """try:
+    from hook_output import block
+except ImportError:
+
+    def block(lines):
+        return 2
+"""
+
+
+def test_the_fallback_block_is_rejected_outside_the_shim_guard(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(_PLANTED_FALLBACK, encoding="utf-8")
+
+    with pytest.raises(AssertionError, match=r"planted\.py .* on lines \[6\]"):
+        _assert_no_bare_blocking_exit("planted.py", script)
+
+
+@pytest.mark.parametrize(
+    "outside_the_fallback",
+    [
+        "def main():\n    return 2\n",
+        "def block(lines):\n    return 2\n",
+    ],
+    ids=["another-function", "block-outside-the-import-fallback"],
+)
+def test_the_shim_guard_allows_only_its_fallback_block(
+    outside_the_fallback: str, tmp_path: Path
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(_PLANTED_FALLBACK + outside_the_fallback, encoding="utf-8")
+
+    with pytest.raises(AssertionError, match=r"on lines \[8\]"):
+        _assert_no_bare_blocking_exit(_FALLBACK_BLOCK_HOOK, script)
 
 
 def test_every_blocking_hook_has_an_allow_state() -> None:

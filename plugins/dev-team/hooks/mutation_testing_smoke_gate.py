@@ -10,7 +10,8 @@ Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
     Output: exit 2 + message on stdout and stderr to BLOCK
             exit 0 + no stdout for SILENT-PASS
-            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed / drift
+            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed /
+            drift, which the model does not see
     Env   : MUTATION_SMOKE_GATE_SKIP=1 → silent bypass + audit-log line
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -217,7 +218,7 @@ Then re-run this command. To bypass this gate for a legitimate exception,
 set MUTATION_SMOKE_GATE_SKIP=1 in the environment (audit-logged)."""
 
 
-def _block_run(diagnostic: str, rule_id: str, cwd: str, session_id) -> int:
+def _block_and_record(diagnostic: str, rule_id: str, cwd: str, session_id) -> int:
     """Refuse the whole-scope run: write the shared block message with the
     caller's diagnostic, record the decision, and return the exit code."""
     exit_code = block([_BLOCK_TEMPLATE.format(diagnostic=diagnostic)], user_remedy=True)
@@ -308,7 +309,7 @@ def main() -> int:
     session_id = payload.get("session_id")
 
     if not report_path.is_file():
-        return _block_run(
+        return _block_and_record(
             f"no smoke report at {report_path}",
             "mutation-smoke-report-missing",
             payload_cwd,
@@ -318,7 +319,7 @@ def main() -> int:
     try:
         report_text = report_path.read_text(encoding="utf-8")
     except OSError:
-        return _block_run(
+        return _block_and_record(
             f"no smoke report at {report_path}",
             "mutation-smoke-report-missing",
             payload_cwd,
@@ -352,7 +353,7 @@ def main() -> int:
 
     # Killed==0 && Survived>0 → mutation-switch not observing mutations.
     if survived > 0:
-        return _block_run(
+        return _block_and_record(
             f"killed=0 survived={survived} — mutation-switch not observing mutations at runtime "
             "(see #554, #557 and SKILL.md Step 1c diagnostic checklist)",
             "mutation-smoke-switch-not-observed",
@@ -361,7 +362,7 @@ def main() -> int:
         )
 
     # Killed==0 && Survived==0 → empty mutants[] or only NoCoverage/CompileError.
-    return _block_run(
+    return _block_and_record(
         "no scored mutants in smoke report — pick a different probe file with real test coverage",
         "mutation-smoke-no-scored-mutants",
         payload_cwd,

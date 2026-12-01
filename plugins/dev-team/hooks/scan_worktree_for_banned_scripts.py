@@ -230,7 +230,7 @@ def main() -> int:
     )
     if truncation_note:
         message += " " + truncation_note
-    return block([message])
+    return block([message], user_remedy=True)
 
 
 if __name__ == "__main__":

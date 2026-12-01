@@ -32,8 +32,9 @@ message says so rather than implying it is the only guarantee.
 On any setup failure — base-ref resolution fails, the branch-diff git call
 itself fails independently of that, or the detector module cannot be
 imported at all — this hook ALWAYS fails open to no-block (an ADVISORY
-line, exit 0). It never falls back to evaluating the unfiltered/unscoped
-findings as grounds to block: that would block on files the current PR
+line on stdout with exit 0, which the model does not see). It never falls
+back to evaluating the unfiltered/unscoped findings as grounds to block:
+that would block on files the current PR
 never touched, inverting the whole point of scoping. (Contrast this with
 `internal_double_detector.py`'s own `--changed-since --strict` CLI flag,
 which deliberately makes the OPPOSITE choice on a git failure — falling
@@ -48,7 +49,8 @@ established shared-stream convention, not a new audit file per gate.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Exit 0: allow the tool call (silent-pass, or an ADVISORY line)
+    Exit 0: allow the tool call (silent-pass, or an ADVISORY line the model
+            does not see)
     Exit 2: block the tool call (feedback returned to Claude on stderr,
             repeated on stdout)
 

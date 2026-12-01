@@ -65,7 +65,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
-from hook_output import block
+from hook_output import BLOCK_EXIT_CODE, block
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -399,7 +399,7 @@ def main() -> int:
 
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
     exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
-    if exit_code == 2:
+    if exit_code == BLOCK_EXIT_CODE:
         # Both blocks here (scope lock, sensitive path) need the user's decision.
         return block(lines, user_remedy=True)
     for line in lines:

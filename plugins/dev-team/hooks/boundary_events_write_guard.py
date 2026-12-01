@@ -247,7 +247,7 @@ def bash_command_writes_to_ledger(command: str) -> bool:
     return any(pattern.search(command) for pattern in _BASH_WRITE_SHAPE_PATTERNS)
 
 
-def _block(
+def _block_and_record(
     cwd: str,
     tool: str,
     session_id: str | None,
@@ -278,7 +278,7 @@ def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
         return 0
 
     events = "|".join(_cli_event_names())
-    return _block(
+    return _block_and_record(
         cwd,
         "Bash",
         session_id,
@@ -303,7 +303,7 @@ def _handle_write_edit_tool(
     if not targets_ledger(file_path, cwd):
         return 0
 
-    return _block(
+    return _block_and_record(
         cwd,
         tool,
         session_id,

@@ -16,10 +16,10 @@ blocked.
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin (hook_event_name, session_id,
             tool_input.command, cwd)
-    Output: Warning on stdout below threshold; `[BLOCK]`-prefixed message
-            on stdout and stderr at/above threshold (unless
-            DEV_TEAM_VERIFY_THRESHOLD=0)
-    Exit  : 0 below threshold, or when DEV_TEAM_VERIFY_THRESHOLD=0;
+    Output: silent below threshold; `[BLOCK]`-prefixed message on stdout and
+            stderr at/above a positive threshold. A threshold of 0 or less
+            prints a warning on stdout, which the model does not see.
+    Exit  : 0 below threshold, or when the threshold is 0 or less;
             2 (block) at/above threshold with threshold > 0
     Env   : DEV_TEAM_VERIFY_THRESHOLD (default 3), TMPDIR
 

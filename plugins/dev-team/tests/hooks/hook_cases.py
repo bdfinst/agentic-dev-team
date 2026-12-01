@@ -210,11 +210,11 @@ def _timestamp(age: timedelta = timedelta()) -> str:
     return (datetime.now(timezone.utc) - age).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _careful_mode(sandbox: Sandbox) -> None:
+def _enable_careful_mode(sandbox: Sandbox) -> None:
     sandbox.write_json(".claude/hooks/careful-state.json", {"active": True})
 
 
-def _refactor_phase(sandbox: Sandbox) -> None:
+def _enter_refactor_phase(sandbox: Sandbox) -> None:
     sandbox.write_json(
         ".claude/memory/build-phase.json",
         {"phase": "refactor", "step": "2.1", "written_at": _timestamp()},
@@ -239,7 +239,7 @@ def _sensitive_path(_sandbox: Sandbox) -> Invocation:
 
 
 def _destructive_in_careful_mode(sandbox: Sandbox) -> Invocation:
-    _careful_mode(sandbox)
+    _enable_careful_mode(sandbox)
     return _bash_call("rm -rf ./data")
 
 
@@ -254,12 +254,12 @@ def _force_push_to_default_branch(sandbox: Sandbox) -> Invocation:
 
 
 def _test_write_during_refactor(sandbox: Sandbox) -> Invocation:
-    _refactor_phase(sandbox)
+    _enter_refactor_phase(sandbox)
     return _write_call("tests/test_widget.py")
 
 
 def _test_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
-    _refactor_phase(sandbox)
+    _enter_refactor_phase(sandbox)
     return _bash_call("echo x > tests/test_widget.py")
 
 
@@ -304,35 +304,35 @@ def _stryker(
     return Invocation(payload, env={"DEV_TEAM_STRYKER_NET_VERSION": version})
 
 
-def _v3_project(sandbox: Sandbox) -> None:
+def _write_v3_project(sandbox: Sandbox) -> None:
     sandbox.write(f"{_V3_DIR}/{_V3_NAME}.csproj", _V3_CSPROJ)
 
 
 def _shim_exists(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     sandbox.write(_SHIM_CSPROJ, "<Project />\n")
     return _stryker(sandbox)
 
 
 def _shim_missing(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     return _stryker(sandbox)
 
 
 def _solution_root(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     sandbox.write("Acme.sln", "\n")
     return _stryker(sandbox, run_dir=".")
 
 
 def _unknown_version(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     sandbox.write(_SHIM_CSPROJ, "<Project />\n")
     return _stryker(sandbox, version="unknown")
 
 
 def _v3_only_sources(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     sandbox.write(f"{_V3_DIR}/WidgetTests.cs", _V3_ONLY_SOURCE)
     return _stryker(sandbox)
 
@@ -425,7 +425,7 @@ _LEDGER_WRITERS = {
 }
 
 
-def _ledger_row(
+def _write_ledger_row(
     sandbox: Sandbox,
     decision: str,
     subject_hash: str,
@@ -460,7 +460,7 @@ def _pr_without_ledger(sandbox: Sandbox) -> Invocation:
 
 def _pr_without_agent_registry(sandbox: Sandbox) -> Invocation:
     diff_hash = _create_reviewed_branch(sandbox)
-    _ledger_row(sandbox, "record", diff_hash)
+    _write_ledger_row(sandbox, "record", diff_hash)
     # A plugin copy that holds hooks but no `agents/` directory.
     hooks_dir = sandbox.copy_hooks(sandbox.project.parent / "plugin-copy")
     return _bash_call(_PR_CREATE, hooks_dir=hooks_dir)
@@ -474,7 +474,7 @@ def _pr_with_ledger(
 
     def arrange(sandbox: Sandbox) -> Invocation:
         diff_hash = _create_reviewed_branch(sandbox)
-        _ledger_row(sandbox, decision, subject_hash or diff_hash, age)
+        _write_ledger_row(sandbox, decision, subject_hash or diff_hash, age)
         return _bash_call(_PR_CREATE)
 
     return arrange
@@ -540,7 +540,7 @@ def _stale_knowledge_index(sandbox: Sandbox) -> Invocation:
 
 
 def _multi_file_grep_in_careful_mode(sandbox: Sandbox) -> Invocation:
-    _careful_mode(sandbox)
+    _enable_careful_mode(sandbox)
     sandbox.write("graphify-out/graph.json", "{}\n")
     (sandbox.project / ".codegraph").mkdir()
     (sandbox.project / ".repowise").mkdir()
@@ -578,12 +578,12 @@ def _destructive_outside_careful_mode(_sandbox: Sandbox) -> Invocation:
 
 
 def _source_write_during_refactor(sandbox: Sandbox) -> Invocation:
-    _refactor_phase(sandbox)
+    _enter_refactor_phase(sandbox)
     return _source_write(sandbox)
 
 
 def _source_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
-    _refactor_phase(sandbox)
+    _enter_refactor_phase(sandbox)
     return _bash_call("echo x > src/widget.py")
 
 
@@ -592,7 +592,7 @@ def _first_verify_run(_sandbox: Sandbox) -> Invocation:
 
 
 def _stryker_with_mtp_coverage(sandbox: Sandbox) -> Invocation:
-    _v3_project(sandbox)
+    _write_v3_project(sandbox)
     return _stryker(sandbox, version="5.0.0")
 
 
@@ -624,7 +624,7 @@ def _fresh_knowledge_index(sandbox: Sandbox) -> Invocation:
 
 
 def _grep_without_an_index(sandbox: Sandbox) -> Invocation:
-    _careful_mode(sandbox)
+    _enable_careful_mode(sandbox)
     return Invocation({"tool_name": "Grep", "tool_input": {"pattern": "widget"}})
 
 
@@ -1065,6 +1065,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "scan_bash_command_for_banned_scripts.py": (
         BlockCase(
             rule="banned-script-write",
+            user_remedy=True,
             arrange=_redirect_to_shell_script,
             message="[BLOCK] plugins/dev-team/hooks/new.sh is a shell-script write under plugins/dev-team/. Every shipped script there must be Python 3.10+ stdlib-only (ADR 0014/0015; repo CLAUDE.md § Script authoring). Write a .py module instead, or confirm this is genuinely one of the two documented bootstrap-shim exceptions (plugins/dev-team/install.sh, plugins/dev-team/hooks/py.sh).\n",
         ),
@@ -1072,6 +1073,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "scan_worktree_for_banned_scripts.py": (
         BlockCase(
             rule="banned-script-present",
+            user_remedy=True,
             arrange=_shell_script_in_worktree,
             message="[BLOCK] Shell script(s) present under plugins/dev-team/ — every shipped script there must be Python 3.10+ stdlib-only (ADR 0014/0015; repo CLAUDE.md § Script authoring): plugins/dev-team/hooks/new.sh. Remove or convert to .py, or confirm this is genuinely one of the two documented bootstrap-shim exceptions (plugins/dev-team/install.sh, plugins/dev-team/hooks/py.sh).\n",
         ),

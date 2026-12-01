@@ -78,7 +78,16 @@ Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
 
 Exit codes other than 0 and 2 do not block.
 
-Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
+These are the exceptions:
+
+- A hook registered with `onFailure: "block"` blocks on any of these codes.
+- Without that setting, if stdout is JSON that passes schema validation,
+  Claude Code ignores the exit code and the JSON fields decide.
+- On Windows without Git Bash, a shell-form `PreToolUse` command hook that
+  fails can block.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
+checked 2026-12-01.
 
 ## Environment variables
 
@@ -127,7 +136,11 @@ macOS + Linux + Windows Git Bash.
 
 On exit 2, stderr is the block reason.
 
-Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
+The exception: if stdout is also JSON that makes a blocking decision, Claude
+Code uses the reason in that decision.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
+checked 2026-12-01.
 
 To block, return `block()` from `hooks/lib/hook_output.py`. A hook puts
 `hooks/lib` on `sys.path` before it imports `hook_output`:
