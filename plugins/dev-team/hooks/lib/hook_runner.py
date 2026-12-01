@@ -14,7 +14,12 @@ nothing: `SystemExit` passes through untouched.
 
 The runner reads stdin once, then hands `main` an equivalent stream built from
 the same bytes with the same encoding, so the hook's verdict matches a run
-without the runner, including for input that is not valid UTF-8.
+without the runner, including for input that is not valid UTF-8. That fidelity
+covers Python-level `sys.stdin` only: the runner has consumed fd 0, so a child
+process that inherits it sees EOF. The stream's newline handling follows
+CPython's `create_stdio` (`Python/pylifecycle.c`): no translation on POSIX,
+universal newlines on Windows. Only the POSIX branch is tested; the Windows
+branch (`newline=None`) is not.
 
 Rule IDs are the only free-form field of the event, so each is constrained:
 a builtin exception class name or `other` for a crash (`exception_rule_id`),
@@ -28,6 +33,7 @@ Stdlib only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import builtins
+import contextlib
 import io
 import json
 import os
@@ -126,7 +132,12 @@ def _tool(payload: dict | None) -> str:
 
 
 def _record(hook: str, payload: dict | None, rule_ids: list[str]) -> None:
-    """Append one `fail-open` event per rule ID. Never raises, never prints."""
+    """Append one `fail-open` event per rule ID. Never raises, never prints.
+
+    `quiet_lock_notices` silences the lock helper's notice. `redirect_stderr`
+    silences the one other diagnostic on this path: the event library's
+    legacy-log migration prints a line when its move fails.
+    """
     try:
         import atomic_state
         import boundary_events
@@ -134,7 +145,10 @@ def _record(hook: str, payload: dict | None, rule_ids: list[str]) -> None:
 
         session_id = _field(payload, "session_id", _SESSION_ID)
         cwd = stdin_json.resolve_cwd(payload or {})
-        with atomic_state.quiet_lock_notices():
+        with (
+            atomic_state.quiet_lock_notices(),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             for rule_id in rule_ids:
                 boundary_events.emit_boundary_event(
                     cwd, hook, _tool(payload), DECISION, rule_id, session_id

@@ -30,10 +30,12 @@ from jsonl import read_jsonl  # type: ignore[import-not-found]
 _HOOK = "demo_hook"
 
 # The stand-in hook. `MODE` picks its behavior; `RUNNER` picks whether it
-# runs through `guarded`. `echo` and `text` print what it read from stdin.
+# runs through `guarded`. `echo`, `text`, `readline`, and `json` print what it
+# read from stdin, each by a different read path. `STDIN_STATE` replaces or
+# closes `sys.stdin` before the hook starts.
 _DRIVER = textwrap.dedent(
     """
-    import os, sys
+    import json, os, sys
     sys.path.insert(0, {lib!r})
     if os.environ.get("BLOCK_EVENT_LIBRARY") == "1":
         sys.modules["boundary_events"] = None  # import now raises ImportError
@@ -47,7 +49,15 @@ _DRIVER = textwrap.dedent(
         if mode == "text":
             sys.stdout.write(repr(sys.stdin.read()))
             return 0
-        data = sys.stdin.buffer.read()
+        if mode == "readline":
+            sys.stdout.write(repr(sys.stdin.readline()))
+            return 0
+        if mode == "json":
+            sys.stdout.write(repr(json.load(sys.stdin)))
+            return 0
+        if mode == "echo":
+            sys.stdout.write(repr(sys.stdin.buffer.read()))
+            return 0
         if mode == "crash":
             print("partial output")
             1 / 0
@@ -64,11 +74,22 @@ _DRIVER = textwrap.dedent(
         if mode == "block":
             sys.stderr.write("blocked\\n")
             sys.exit(2)
-        if mode == "echo":
-            sys.stdout.write(repr(data))
-        if mode == "queue":
+        if mode == "interrupt":
+            raise KeyboardInterrupt
+        if mode.startswith("queue"):
             hook_runner.queue_fail_open(os.environ["QUEUED"])
+            if mode == "queue_crash":
+                1 / 0
+            if mode == "queue_exit0":
+                sys.exit(0)
+            if mode == "queue_exit2":
+                sys.exit(2)
         return 0
+
+    if os.environ.get("STDIN_STATE") == "none":
+        sys.stdin = None
+    elif os.environ.get("STDIN_STATE") == "closed":
+        sys.stdin.close()
 
     if os.environ["RUNNER"] == "1":
         on_error = 0 if os.environ.get("ON_ERROR") == "1" else None
@@ -77,7 +98,7 @@ _DRIVER = textwrap.dedent(
     """
 )
 
-_CUSTOM_NAME = "ValueErrorUsers_bryan_secret_file_py"
+_CUSTOM_NAME = "ValueErrorLeakyCustomClassName"
 
 
 def _run(tmp_path: Path, mode: str, stdin: bytes, *, runner: bool, **env: str):
@@ -97,9 +118,23 @@ def _run(tmp_path: Path, mode: str, stdin: bytes, *, runner: bool, **env: str):
     )
 
 
+def _log_path(project: Path) -> Path:
+    return project / ".claude" / "metrics" / "boundary-events.jsonl"
+
+
 def _events(project: Path) -> list[dict]:
-    log = project / ".claude" / "metrics" / "boundary-events.jsonl"
+    log = _log_path(project)
     return read_jsonl(log) if log.exists() else []
+
+
+def _log_text(project: Path) -> str:
+    log = _log_path(project)
+    return log.read_text() if log.exists() else ""
+
+
+# Every event the runner writes has these keys; `session_id` is added when the
+# payload carries a usable one.
+_EVENT_KEYS = {"ts", "hook", "tool", "decision", "matched_rule", "plugin_version"}
 
 
 def _payload(project: Path, tool: str = "Write", session: str = "sess-1") -> bytes:
@@ -124,9 +159,11 @@ def test_crash_is_recorded_and_the_run_is_unchanged(tmp_path: Path) -> None:
     wrapped = _run(tmp_path, "crash", stdin, runner=True)
 
     assert wrapped.returncode == bare.returncode == 1
-    assert wrapped.stdout == bare.stdout
+    assert wrapped.stdout == bare.stdout == b"partial output\n"
     assert _final_line(wrapped.stderr) == _final_line(bare.stderr)
+    assert _final_line(wrapped.stderr) == b"ZeroDivisionError: division by zero"
     (event,) = _events(tmp_path)
+    assert set(event) == _EVENT_KEYS | {"session_id"}
     assert (
         event["hook"],
         event["tool"],
@@ -138,8 +175,34 @@ def test_crash_is_recorded_and_the_run_is_unchanged(tmp_path: Path) -> None:
 
 _NOT_UTF8 = b'{"tool_name": "Bash", "x": "\xff\xfe"}\r\n'
 
+_READ_MODES = ["echo", "text", "readline", "json"]
 
-@pytest.mark.parametrize("mode", ["echo", "text"])
+# What each read path must hand the hook, byte for byte, through the runner.
+_PASSTHROUGH = [
+    ("echo", b'{"tool_name": "Bash"}\n', repr(b'{"tool_name": "Bash"}\n')),
+    ("text", b"one\ntwo\n", repr("one\ntwo\n")),
+    ("readline", b"first\nsecond\n", repr("first\n")),
+    ("json", b'{"a": [1, 2]}', repr({"a": [1, 2]})),
+]
+
+
+@pytest.mark.parametrize(
+    ("mode", "stdin", "expected"), _PASSTHROUGH, ids=[p[0] for p in _PASSTHROUGH]
+)
+def test_hook_reads_exactly_what_was_sent_through_every_read_path(
+    tmp_path: Path, mode: str, stdin: bytes, expected: str
+) -> None:
+    result = _run(tmp_path, mode, stdin, runner=True)
+
+    assert (result.returncode, result.stdout, result.stderr) == (
+        0,
+        expected.encode(),
+        b"",
+    )
+    assert _events(tmp_path) == []
+
+
+@pytest.mark.parametrize("mode", _READ_MODES)
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8:surrogateescape"])
 @pytest.mark.parametrize(
     "stdin",
@@ -176,8 +239,8 @@ def test_exception_class_that_is_not_a_builtin_is_recorded_as_other(
     assert result.returncode == 1
     (event,) = _events(tmp_path)
     assert event["matched_rule"] == "other"
-    log = (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").read_text()
-    assert "secret" not in log and "bryan" not in log
+    assert "secret detail" not in _log_text(tmp_path)
+    assert _CUSTOM_NAME not in _log_text(tmp_path)
 
 
 def test_builtin_subclass_is_recorded_as_other(tmp_path: Path) -> None:
@@ -206,37 +269,77 @@ def _break_event_library(project: Path) -> dict[str, str]:
     return {"BLOCK_EVENT_LIBRARY": "1"}
 
 
-@pytest.mark.skipif(
-    os.name == "nt" or os.geteuid() == 0, reason="needs POSIX permissions as non-root"
+def _break_legacy_log_migration(project: Path) -> dict[str, str]:
+    # An untracked legacy log that the event library tries to move into
+    # `.claude/metrics/`, which it cannot write: the library prints a
+    # "failed to migrate" line for that.
+    legacy = project / "metrics"
+    legacy.mkdir()
+    (legacy / "boundary-events.jsonl").write_text("{}\n")
+    claude = project / ".claude"
+    claude.mkdir()
+    claude.chmod(0o500)
+    return {}
+
+
+def _restore_permissions(project: Path) -> None:
+    for directory in (project / ".claude", project / ".claude" / "metrics"):
+        with contextlib.suppress(FileNotFoundError):
+            directory.chmod(0o700)
+
+
+_NEEDS_POSIX_NON_ROOT = pytest.mark.skipif(
+    os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs POSIX permissions as non-root",
 )
+
+# The runner's three recording paths: a crash, a crash that returns `on_error`,
+# and a rule ID queued by an inner catch.
+_FAILURE_MODES = [
+    pytest.param("crash", {}, id="crash"),
+    pytest.param("crash", {"ON_ERROR": "1"}, id="crash-on-error"),
+    pytest.param("queue", {"QUEUED": "gate-state-unreadable"}, id="queue"),
+]
+
+
+@pytest.mark.parametrize(("mode", "mode_env"), _FAILURE_MODES)
 @pytest.mark.parametrize(
     ("break_recording", "still_recorded"),
     [
-        (_break_unwritable_metrics_dir, False),
+        pytest.param(
+            _break_unwritable_metrics_dir,
+            False,
+            id="unwritable-metrics-dir",
+            marks=_NEEDS_POSIX_NON_ROOT,
+        ),
         # The lock is advisory: without it the append still happens.
-        (_break_lock_file, True),
-        (_break_event_library, False),
-    ],
-    ids=[
-        "unwritable-metrics-dir",
-        "unopenable-lock-file",
-        "event-library-import-fails",
+        pytest.param(_break_lock_file, True, id="unopenable-lock-file"),
+        pytest.param(_break_event_library, False, id="event-library-import-fails"),
+        pytest.param(
+            _break_legacy_log_migration,
+            False,
+            id="legacy-log-cannot-be-migrated",
+            marks=_NEEDS_POSIX_NON_ROOT,
+        ),
     ],
 )
 def test_recording_problem_changes_no_output_or_exit_code(
-    tmp_path: Path, break_recording, still_recorded: bool
+    tmp_path: Path,
+    mode: str,
+    mode_env: dict[str, str],
+    break_recording,
+    still_recorded: bool,
 ) -> None:
     ok_project, bad_project = tmp_path / "ok", tmp_path / "bad"
     ok_project.mkdir()
     bad_project.mkdir()
-    env = break_recording(bad_project)
+    env = {**mode_env, **break_recording(bad_project)}
 
     try:
-        baseline = _run(tmp_path, "crash", _payload(ok_project), runner=True)
-        problem = _run(tmp_path, "crash", _payload(bad_project), runner=True, **env)
+        baseline = _run(tmp_path, mode, _payload(ok_project), runner=True, **mode_env)
+        problem = _run(tmp_path, mode, _payload(bad_project), runner=True, **env)
     finally:
-        with contextlib.suppress(FileNotFoundError):
-            (bad_project / ".claude" / "metrics").chmod(0o700)
+        _restore_permissions(bad_project)
 
     assert len(_events(ok_project)) == 1
     assert len(_events(bad_project)) == (1 if still_recorded else 0)
@@ -248,16 +351,41 @@ def test_recording_problem_changes_no_output_or_exit_code(
 
 
 @pytest.mark.parametrize(
-    ("mode", "exit_code"), [("echo", 0), ("block", 2)], ids=["allow", "block"]
+    ("mode", "exit_code", "stdout", "stderr"),
+    [
+        ("echo", 0, None, b""),
+        ("block", 2, b"", b"blocked\n"),
+        ("queue_exit0", 0, b"", b""),
+        ("queue_exit2", 2, b"", b""),
+    ],
+    ids=["allow", "block", "queue-then-allow", "queue-then-block"],
 )
-def test_deliberate_allow_or_block_records_nothing(
-    tmp_path: Path, mode: str, exit_code: int
+def test_deliberate_allow_or_block_passes_through(
+    tmp_path: Path, mode: str, exit_code: int, stdout: bytes | None, stderr: bytes
 ) -> None:
-    bare = _run(tmp_path, mode, _payload(tmp_path), runner=False)
-    wrapped = _run(tmp_path, mode, _payload(tmp_path), runner=True)
+    payload = _payload(tmp_path)
+    queued = {"QUEUED": "gate-state-unreadable"}
+    bare = _run(tmp_path, mode, payload, runner=False, **queued)
+    wrapped = _run(tmp_path, mode, payload, runner=True, **queued)
 
     assert wrapped.returncode == bare.returncode == exit_code
     assert (wrapped.stdout, wrapped.stderr) == (bare.stdout, bare.stderr)
+    assert wrapped.stderr == stderr
+    assert wrapped.stdout == (stdout if stdout is not None else repr(payload).encode())
+    # An exit does not discard what an inner catch queued; a bare allow or
+    # block queued nothing.
+    expected = ["gate-state-unreadable"] if mode.startswith("queue") else []
+    assert [e["matched_rule"] for e in _events(tmp_path)] == expected
+
+
+def test_keyboard_interrupt_passes_through_unrecorded(tmp_path: Path) -> None:
+    payload = _payload(tmp_path)
+    bare = _run(tmp_path, "interrupt", payload, runner=False)
+    wrapped = _run(tmp_path, "interrupt", payload, runner=True)
+
+    assert wrapped.returncode == bare.returncode != 0
+    assert _final_line(wrapped.stderr) == _final_line(bare.stderr)
+    assert _final_line(wrapped.stderr) == b"KeyboardInterrupt"
     assert _events(tmp_path) == []
 
 
@@ -277,14 +405,51 @@ def test_unreadable_input_records_tool_unknown_in_the_process_directory(
     assert "session_id" not in event
 
 
+@pytest.mark.parametrize("state", ["none", "closed"])
+def test_missing_or_closed_stdin_records_tool_unknown_and_changes_nothing(
+    tmp_path: Path, state: str
+) -> None:
+    bare = _run(tmp_path, "crash", b"", runner=False, STDIN_STATE=state)
+    wrapped = _run(tmp_path, "crash", b"", runner=True, STDIN_STATE=state)
+
+    assert wrapped.returncode == bare.returncode == 1
+    assert wrapped.stdout == bare.stdout == b"partial output\n"
+    assert _final_line(wrapped.stderr) == _final_line(bare.stderr)
+    (event,) = _events(tmp_path)
+    assert event["tool"] == "unknown"
+    assert "session_id" not in event
+    assert set(event) == _EVENT_KEYS
+
+
 def test_on_error_is_returned_instead_of_raising_and_still_records(
     tmp_path: Path,
 ) -> None:
     result = _run(tmp_path, "crash", _payload(tmp_path), runner=True, ON_ERROR="1")
 
     assert result.returncode == 0
+    assert result.stdout == b"partial output\n"
     assert result.stderr == b""
     assert [e["matched_rule"] for e in _events(tmp_path)] == ["ZeroDivisionError"]
+
+
+@pytest.mark.parametrize("on_error", ["0", "1"], ids=["raises", "on-error"])
+def test_queued_rule_id_and_crash_are_both_recorded_in_order(
+    tmp_path: Path, on_error: str
+) -> None:
+    result = _run(
+        tmp_path,
+        "queue_crash",
+        _payload(tmp_path),
+        runner=True,
+        QUEUED="gate-state-unreadable",
+        ON_ERROR=on_error,
+    )
+
+    assert result.returncode == (0 if on_error == "1" else 1)
+    assert [e["matched_rule"] for e in _events(tmp_path)] == [
+        "gate-state-unreadable",
+        "ZeroDivisionError",
+    ]
 
 
 def test_queued_rule_id_is_recorded_with_the_payload_context(tmp_path: Path) -> None:
@@ -298,35 +463,83 @@ def test_queued_rule_id_is_recorded_with_the_payload_context(tmp_path: Path) -> 
 
     assert result.returncode == 0
     (event,) = _events(tmp_path)
+    assert set(event) == _EVENT_KEYS | {"session_id"}
     assert (
         event["hook"],
         event["tool"],
         event["session_id"],
+        event["decision"],
         event["matched_rule"],
     ) == (
         _HOOK,
         "Bash",
         "sess-9",
+        "fail-open",
         "gate-state-unreadable",
     )
 
 
-@pytest.mark.parametrize(
-    "queued", ["/Users/bryan/secret.py", "ls -la", "Has Spaces", ""]
-)
+@pytest.mark.parametrize("queued", ["/tmp/leaky/secret.py", "ls -la", "Has Spaces", ""])
 def test_queued_rule_id_that_is_not_a_plain_token_is_recorded_as_other(
     tmp_path: Path, queued: str
 ) -> None:
     _run(tmp_path, "queue", _payload(tmp_path), runner=True, QUEUED=queued)
 
     assert [e["matched_rule"] for e in _events(tmp_path)] == ["other"]
+    if queued:
+        assert queued not in _log_text(tmp_path)
+
+
+@pytest.fixture
+def empty_queue():
+    import hook_runner  # type: ignore[import-not-found]
+
+    hook_runner._queued.clear()
+    yield hook_runner
+    hook_runner._queued.clear()
+
+
+@pytest.mark.parametrize(
+    "rule_id",
+    ["a" * 48, "a", "ab", "a-b", "gate-state-unreadable", "a1-2b"],
+    ids=["48-chars", "1-char", "2-chars", "dash", "typical", "digits"],
+)
+def test_queue_fail_open_keeps_a_valid_token(empty_queue, rule_id: str) -> None:
+    empty_queue.queue_fail_open(rule_id)
+
+    assert empty_queue._queued == [rule_id]
+
+
+@pytest.mark.parametrize(
+    "rule_id",
+    ["a" * 49, "Upper", "-lead", "trail-", "a--b", "a_b", "a.b", "", None, 7, b"abc"],
+    ids=[
+        "49-chars",
+        "upper",
+        "leading-dash",
+        "trailing-dash",
+        "double-dash",
+        "underscore",
+        "dot",
+        "empty",
+        "none",
+        "int",
+        "bytes",
+    ],
+)
+def test_queue_fail_open_records_anything_else_as_other(
+    empty_queue, rule_id: object
+) -> None:
+    empty_queue.queue_fail_open(rule_id)  # type: ignore[arg-type]
+
+    assert empty_queue._queued == ["other"]
 
 
 def test_payload_fields_that_are_not_names_are_not_recorded(tmp_path: Path) -> None:
     payload = json.dumps(
         {
-            "tool_name": "rm -rf /Users/bryan/secret",
-            "session_id": "/Users/bryan/secret.py",
+            "tool_name": "rm -rf /tmp/leaky-dir",
+            "session_id": "/tmp/leaky/session.py",
             "cwd": str(tmp_path),
         }
     ).encode()
@@ -336,6 +549,7 @@ def test_payload_fields_that_are_not_names_are_not_recorded(tmp_path: Path) -> N
     (event,) = _events(tmp_path)
     assert event["tool"] == "unknown"
     assert "session_id" not in event
+    assert "leaky" not in _log_text(tmp_path)
 
 
 def test_event_name_stands_in_when_the_payload_has_no_tool(tmp_path: Path) -> None:
@@ -387,6 +601,13 @@ def test_schema_and_event_library_document_the_fail_open_decision() -> None:
     schema = (
         _REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "telemetry-schema.md"
     ).read_text()
-    for text in (schema, boundary_events.emit_boundary_event.__doc__):
-        assert "fail-open" in text
-        assert "exception class name" in text
+    # The decision enum row lists `fail-open` last.
+    assert "`dispatch-failure` \\| `fail-open` |" in schema
+    # The rule-ID rule: a builtin class name, `other`, or a queued token.
+    assert (
+        "a builtin exception class name such as `ZeroDivisionError`, "
+        "`other` for any other class, or a lowercase dash-separated token"
+    ) in schema
+    doc = boundary_events.emit_boundary_event.__doc__
+    assert "fail-open" in doc
+    assert "exception class name" in doc
