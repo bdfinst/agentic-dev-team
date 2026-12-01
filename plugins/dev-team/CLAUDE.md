@@ -81,7 +81,7 @@ All agents apply the **[Quality Gate Pipeline](skills/quality-gate-pipeline/SKIL
 
 **Quality ownership.** Green means the whole suite, not the diff; fix or triage red — never step over it.
 
-Hooks: `pre_tool_guard.py` blocks sensitive path writes; `destructive_guard.py` warns on destructive commands.
+Hooks: `pre_tool_guard.py` blocks sensitive path writes; `destructive_guard.py` blocks careful-mode destructive commands and default-branch force-push, reset, branch-delete; other warnings go unseen.
 
 ## Performance Metrics
 
