@@ -19,60 +19,29 @@ sys.path.insert(0, str(_LIB))
 
 import stryker_invocation as si
 
+from tests.hooks import command_corpus as corpus
 
-@pytest.mark.parametrize(
-    "cmd",
-    [
-        "dotnet stryker",
-        "dotnet stryker --mutate src/Foo.cs",
-        "  dotnet   stryker  ",
-        "dotnet-stryker",
-        "dotnet-stryker --reporter json",
-        "cd repo && dotnet stryker --config-file config.json",
-        "cd tests/Acme.Widgets.Tests.Mutation && dotnet-stryker",
-        "true && dotnet stryker --mutate x.cs",
-        "bash plugins/dev-team/hooks/mutation-adapters/csharp-stryker-net-wrapper.sh --arg",
-        "/abs/path/to/csharp-stryker-net-wrapper.sh",
-        "csharp_stryker_net_wrapper",
-    ],
-)
+
+@pytest.mark.parametrize("cmd", corpus.STRYKER_REAL_INVOCATIONS)
 def test_matches_real_invocations(cmd: str) -> None:
     assert si.is_stryker_invocation(cmd) is True
 
 
-@pytest.mark.parametrize(
-    "cmd",
-    [
-        "",
-        "echo hi",
-        "dotnet build",
-        "dotnetstryker",  # no boundary
-        "pip install stryker",
-        'gh issue create --body "the docs say to run dotnet stryker -t mtp here"',
-        "grep -rn 'dotnet stryker' docs/",
-        'echo "never run dotnet stryker on main"',
-        'python3 -c "# dotnet stryker"',
-    ],
-)
+@pytest.mark.parametrize("cmd", corpus.STRYKER_NON_INVOCATIONS)
 def test_ignores_non_invocations(cmd: str) -> None:
     assert si.is_stryker_invocation(cmd) is False
 
 
 def test_heredoc_body_mentioning_tool_name_does_not_trigger() -> None:
-    cmd = (
-        "gh issue create --title x --body-file - <<'EOF'\n"
-        "the docs say to run dotnet stryker here\n"
-        "EOF"
-    )
-    assert si.is_stryker_invocation(cmd) is False
+    assert si.is_stryker_invocation(corpus.STRYKER_HEREDOC_MENTION) is False
 
 
 def test_unbalanced_quotes_fail_closed_to_permissive_scan() -> None:
     # shlex can't tokenize this (unterminated quote) — fall back to the old
     # permissive regex, which still finds the real invocation, rather than
     # silently letting a malformed command through unblocked.
-    assert si.is_stryker_invocation("dotnet stryker --config 'unclosed") is True
+    assert si.is_stryker_invocation(corpus.STRYKER_UNCLOSED_QUOTE) is True
 
 
 def test_unbalanced_quotes_without_the_tool_name_still_pass() -> None:
-    assert si.is_stryker_invocation("echo 'unclosed") is False
+    assert si.is_stryker_invocation(corpus.STRYKER_UNCLOSED_QUOTE_WITHOUT_TOOL) is False
