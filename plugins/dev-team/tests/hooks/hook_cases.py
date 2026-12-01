@@ -1016,6 +1016,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         BlockCase(
             rule="sensitive-path",
             matched_rule="sensitive-path",
+            user_remedy=True,
             arrange=_sensitive_path,
             message=(
                 "BLOCKED: Write to '.env' is not allowed.\n"

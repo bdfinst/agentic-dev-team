@@ -400,7 +400,8 @@ def main() -> int:
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
     exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
     if exit_code == 2:
-        return block(lines, user_remedy=_UNFREEZE_REMEDY in lines)
+        # Both blocks here (scope lock, sensitive path) need the user's decision.
+        return block(lines, user_remedy=True)
     for line in lines:
         print(line)
     return exit_code
