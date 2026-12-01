@@ -67,7 +67,9 @@ def test_is_git_commit_command_ignores_bypass_flags() -> None:
 def test_bypass_flag_name() -> None:
     assert detect.bypass_flag_name(corpus.COMMIT_WITH_MESSAGE) is None
     assert detect.bypass_flag_name(corpus.COMMIT_BARE_N_WITH_MESSAGE) == "-n"
-    assert detect.bypass_flag_name(corpus.COMMIT_NO_VERIFY_WITH_MESSAGE) == "--no-verify"
+    assert (
+        detect.bypass_flag_name(corpus.COMMIT_NO_VERIFY_WITH_MESSAGE) == "--no-verify"
+    )
     # Both present — --no-verify preferred.
     assert detect.bypass_flag_name(corpus.COMMIT_BOTH_BYPASS_FLAGS) == "--no-verify"
 
@@ -127,9 +129,7 @@ def test_third_round_negatives_and_disclosed_gaps(cmd: str) -> None:
 def test_extract_shell_dash_c_bodies_recurses_into_multiline_nested_command() -> None:
     """A `bash -c` argument that itself contains multiple newline-separated
     commands must still be scanned line-by-line for a nested commit."""
-    assert (
-        detect.is_git_commit_command(corpus.COMMIT_MULTILINE_SHELL_C) is True
-    )
+    assert detect.is_git_commit_command(corpus.COMMIT_MULTILINE_SHELL_C) is True
 
 
 @pytest.mark.parametrize("cmd", corpus.COMMIT_VALUE_TAKING_OPTION_FORMS)
@@ -142,12 +142,7 @@ def test_decoy_redirect_segment_still_detected_as_a_commit() -> None:
     half (target RESOLUTION was `resolve_commit_targets()`, deleted #1904):
     every matching segment in a multi-segment command must still be found,
     not just the first."""
-    assert (
-        detect.is_git_commit_command(
-            corpus.COMMIT_DECOY_THEN_REAL
-        )
-        is True
-    )
+    assert detect.is_git_commit_command(corpus.COMMIT_DECOY_THEN_REAL) is True
 
 
 # --- #1801 fourth round: security-review + correctness-review both found
@@ -171,12 +166,7 @@ def test_multiline_quoted_message_with_leading_semicolon_still_detected() -> Non
     quoted `-m` message made that line fail to tokenize (unbalanced
     quote), and the naive-split fallback then lost the semicolon as a
     recognized separator token entirely."""
-    assert (
-        detect.is_git_commit_command(
-            corpus.COMMIT_MULTILINE_MESSAGE
-        )
-        is True
-    )
+    assert detect.is_git_commit_command(corpus.COMMIT_MULTILINE_MESSAGE) is True
 
 
 def test_fourth_round_negatives_and_disclosed_gaps() -> None:
@@ -232,3 +222,8 @@ def test_detects_sixth_round_wrapper_option_forms(cmd: str) -> None:
 @pytest.mark.parametrize("cmd", corpus.COMMIT_EMPTY_ATTACHED_VALUE_FORMS)
 def test_empty_attached_value_does_not_swallow_commit(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is True
+
+
+@pytest.mark.parametrize("cmd", corpus.COMMIT_SPLIT_COMMAND_WORD_FORMS)
+def test_command_word_split_by_quotes_or_backslash_is_detected(cmd: str) -> None:
+    assert detect.is_git_commit_invocation(cmd) is True

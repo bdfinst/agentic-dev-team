@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 _LIB_DIR = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -19,10 +21,7 @@ def test_bare_gh_pr_create_is_detected():
 
 
 def test_gh_pr_create_with_flags_is_detected():
-    assert (
-        detect.is_gh_pr_create_command(corpus.GH_WITH_FLAGS)
-        is True
-    )
+    assert detect.is_gh_pr_create_command(corpus.GH_WITH_FLAGS) is True
 
 
 def test_path_qualified_gh_is_detected_by_basename():
@@ -69,10 +68,7 @@ def test_gh_issue_create_is_not_a_pr_create():
 
 def test_separator_inside_a_quoted_string_is_not_a_boundary():
     # The `;` inside the quoted title must not split the command.
-    assert (
-        detect.is_gh_pr_create_command(corpus.GH_QUOTED_SEMICOLON)
-        is True
-    )
+    assert detect.is_gh_pr_create_command(corpus.GH_QUOTED_SEMICOLON) is True
 
 
 def test_empty_command_is_not_detected():
@@ -100,10 +96,7 @@ def test_double_ampersand_still_matches_as_the_two_character_operator():
 
 
 def test_bare_ampersand_inside_a_quoted_string_is_not_a_boundary():
-    assert (
-        detect.is_gh_pr_create_command(corpus.GH_QUOTED_AMPERSAND)
-        is True
-    )
+    assert detect.is_gh_pr_create_command(corpus.GH_QUOTED_AMPERSAND) is True
 
 
 # --- issue #1904 Bug 3: single-quote escape semantics -----------------------
@@ -125,6 +118,12 @@ def test_double_quote_backslash_escape_still_exempts_the_closing_quote():
     """Regression guard: the backslash-escape exemption must still apply to
     DOUBLE quotes, where it is a real POSIX escape — `\\"` inside a
     double-quoted string is a literal quote character, not a closer."""
-    assert (
-        detect.is_gh_pr_create_command(corpus.GH_ESCAPED_DOUBLE_QUOTE) is True
-    )
+    assert detect.is_gh_pr_create_command(corpus.GH_ESCAPED_DOUBLE_QUOTE) is True
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    corpus.GH_SPLIT_COMMAND_WORD_FORMS + corpus.GH_SPLIT_WORD_IN_CONTEXT_FORMS,
+)
+def test_command_word_split_by_quotes_or_backslash_is_detected(cmd: str) -> None:
+    assert detect.is_gh_pr_create_command(cmd) is True

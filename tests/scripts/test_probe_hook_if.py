@@ -80,6 +80,21 @@ def test_corpus_hash_ignores_command_order(monkeypatch) -> None:
     assert command_corpus.corpus_hash() == before
 
 
+@pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
+def test_each_candidate_is_probed_with_a_command_that_hides_its_literal(
+    candidate,
+) -> None:
+    """A filter reads command text and a detector reads shell words, so the
+    evidence must cover acted-on commands where the two differ."""
+    literal = candidate.pattern.removeprefix("Bash(*").removesuffix("*)")
+    hidden = [
+        command
+        for command in command_corpus.corpus()[candidate.name]
+        if literal not in command and candidate.acts_on(command)
+    ]
+    assert hidden
+
+
 # --- case generation ---------------------------------------------------------
 
 
@@ -767,11 +782,13 @@ def test_timing_discards_a_warm_up_then_interleaves_configurations(
 
 
 def _simulated_markers(command: str) -> frozenset[str]:
-    """A client whose patterns are substring matches, except it misses `doas`."""
+    """A client that rejoins split words before a substring match, except it
+    misses `doas`."""
+    text = command.replace("\\\n", "").translate(str.maketrans("", "", "\\'\""))
     started = {probe.UNFILTERED}
     for candidate in probe.CANDIDATES:
         word = candidate.pattern.removeprefix("Bash(*").removesuffix("*)")
-        if word in command and not command.startswith("doas"):
+        if word in text and not command.startswith("doas"):
             started.add(candidate.name)
     return frozenset(started)
 

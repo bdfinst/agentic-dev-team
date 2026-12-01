@@ -44,6 +44,27 @@ GH_AFTER_BARE_AMPERSAND = "true & gh pr create --title x"
 GH_QUOTED_AMPERSAND = 'gh pr create --title "a & b" --body "x"'
 GH_AFTER_SINGLE_QUOTED_BACKSLASH = "echo 'a\\' ; gh pr create"
 GH_ESCAPED_DOUBLE_QUOTE = 'gh pr create --title "a\\" b"'
+#: The shell rejoins the command word, so the text never spells it.
+GH_SPLIT_COMMAND_WORD_FORMS = (
+    "g''h pr create",
+    'g""h pr create',
+    '"g"h pr create',
+    r"g\h pr create",
+)
+#: A split command word behind each other thing the detector sees through:
+#: separators, an env prefix, a path, and a heredoc body line.
+GH_SPLIT_WORD_IN_CONTEXT_FORMS = (
+    "true && g''h pr create",
+    "true || g''h pr create",
+    "echo done; g''h pr create",
+    "true | g''h pr create",
+    "true & g''h pr create",
+    "true\ng''h pr create",
+    "X=1 g''h pr create",
+    "/usr/local/bin/g''h pr create",
+    "'x\\g''h' pr create",  # backslash read as a path separator
+    "cat <<E\ng''h pr create\nE",
+)
 
 # --- `git commit` detector ---------------------------------------------------
 
@@ -206,6 +227,15 @@ COMMIT_EMPTY_ATTACHED_VALUE_FORMS = (
     "git --exec-path= commit -m x",
     "git -C= commit -m x",
 )
+#: The shell rejoins the command word, so the text never spells it.
+COMMIT_SPLIT_COMMAND_WORD_FORMS = (
+    "g''it commit -m x",
+    'g""it commit -m x',
+    '"g"it commit -m x',
+    r"g\it commit -m x",
+    "g\\\nit commit -m x",  # line continuation inside the command word
+    "bash -c \"g''it commit -m x\"",
+)
 
 # --- Stryker.NET detector ----------------------------------------------------
 
@@ -259,6 +289,30 @@ STRYKER_HOOK_TEST_FORMS = (
     "dotnet stryker -t mtp --reporter json",
     "dotnet stryker -t vstest",
     "cd Acme.Widgets.Tests.Mutation && dotnet-stryker",
+)
+#: The shell rejoins the tool name, so the text never spells it.
+STRYKER_SPLIT_NAME_FORMS = (
+    "dotnet st''ryker",
+    'dotnet st""ryker',
+    'dotnet "str"yker',
+    r"dotnet str\yker",
+    "dotnet-st''ryker",
+    r"dotnet-str\yker",
+    "bash csharp-str''yker-net-wrapper.sh",
+    r"/abs/path/to/csharp_st\ryker_net_wrapper",
+)
+#: A split tool name behind each other thing the detector sees through:
+#: separators, a comment line, heredocs, and the wrapper's argument position.
+STRYKER_SPLIT_NAME_IN_CONTEXT_FORMS = (
+    "true && dotnet st''ryker",
+    "true || dotnet st''ryker",
+    "cd repo; dotnet st''ryker",
+    "true | dotnet st''ryker",
+    "# mutate\ndotnet st''ryker",
+    "dotnet st''ryker <<E\nx\nE",
+    "dotnet <<E\nx\nE\nst''ryker",
+    "cd repo && bash csharp-str''yker-net-wrapper.sh",
+    "cat csharp-str''yker-net-wrapper.sh",
 )
 
 

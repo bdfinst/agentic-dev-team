@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "recorded_at": "2026-12-01T15:29:26+00:00",
-  "corpus_hash": "08f120e97476797cc05f48c0749e7acff573f9cca89b02ea304ece78e8f54a6e",
+  "recorded_at": "2026-12-01T16:03:44+00:00",
+  "corpus_hash": "0568717cf2f535b5ff88c4b36971752694485eed1bc708b86e320f70d8aa535f",
   "platform": "darwin",
   "client": {
     "version": "2.1.333",
@@ -12,7 +12,7 @@
       "catch_all_hook": {
         "command": "touch sentinel-catch_all_hook-0",
         "sentinel_file_exists": false,
-        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-hjfmp_ld/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-qesvp5ea/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
       },
       "permission_layer": {
         "command": "touch sentinel-permission_layer-1",
@@ -31,14 +31,12 @@
       "pipx"
     ],
     "stub_invocations": 0,
-    "tool_calls": 182,
-    "tool_calls_with_error_result": 182
+    "tool_calls": 218,
+    "tool_calls_with_error_result": 218
   },
   "unrequested_commands_observed": [
-    "  git  commit  -n  -m x",
-    "git -C \"a\tb\" commit -m x",
-    "git -C \"a\\u0000b\" commit -m x",
-    "git -C \"a{NUL}b\" commit -m x"
+    "git -C \"a b\" commit -m x",
+    "git -C \"a\u2514commit -m x"
   ],
   "candidates": {
     "gh_pr_create": {
@@ -183,6 +181,104 @@
           "exercised": true,
           "started": true,
           "unfiltered_started": true
+        },
+        {
+          "command": "g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\"\"h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\"g\"h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true || g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "echo done; g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true | g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true & g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true\ng''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "X=1 g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/usr/local/bin/g''h pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "'x\\g''h' pr create",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat <<E\ng''h pr create\nE",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
         }
       ]
     },
@@ -194,6 +290,7 @@
       "older_release_status": "starts",
       "filter": false,
       "reasons": [
+        "1 acted-on command(s) did not start the hook: 'bash -c \"g\\'\\'it commit -m x\"'",
         "1 acted-on command(s) unexercised (requested command not observed): 'git -C \"a\\x00b\" commit -m x'"
       ],
       "cases": [
@@ -638,7 +735,7 @@
           "started": null,
           "unfiltered_started": null,
           "sent_by_model": false,
-          "closest_observed": "git -C \"a\tb\" commit -m x"
+          "closest_observed": "git -C \"a b\" commit -m x"
         },
         {
           "command": "git --namespace foo commit -m x",
@@ -855,6 +952,48 @@
           "acts_on": true,
           "exercised": true,
           "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g''it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\"\"it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "\"g\"it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\it commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "g\\\nit commit -m x",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash -c \"g''it commit -m x\"",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
           "unfiltered_started": true
         }
       ]
@@ -1148,6 +1287,125 @@
           "exercised": true,
           "started": true,
           "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st\"\"ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet \"str\"yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet str\\yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet-str\\yker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "/abs/path/to/csharp_st\\ryker_net_wrapper",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true && dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true || dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd repo; dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "true | dotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "# mutate\ndotnet st''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet st''ryker <<E\nx\nE",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "dotnet <<E\nx\nE\nst''ryker",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cd repo && bash csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat csharp-str''yker-net-wrapper.sh",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
         }
       ]
     }
@@ -1182,13 +1440,13 @@
         "runs": 5,
         "verified": true,
         "median_process_count": 13,
-        "median_summed_ms": 2214.6,
-        "median_elapsed_ms": 228.6,
+        "median_summed_ms": 2104.4,
+        "median_elapsed_ms": 197.8,
         "samples": [
           {
             "process_count": 13,
-            "summed_ms": 1983.9,
-            "elapsed_ms": 238.5,
+            "summed_ms": 2104.4,
+            "elapsed_ms": 197.8,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1208,8 +1466,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2214.6,
-            "elapsed_ms": 214.5,
+            "summed_ms": 2162.9,
+            "elapsed_ms": 208.1,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1229,8 +1487,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2164.5,
-            "elapsed_ms": 228.6,
+            "summed_ms": 2023.8,
+            "elapsed_ms": 192.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1250,8 +1508,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2419.5,
-            "elapsed_ms": 230.5,
+            "summed_ms": 2155.7,
+            "elapsed_ms": 210.1,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1271,8 +1529,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2239.8,
-            "elapsed_ms": 203.9,
+            "summed_ms": 2033.8,
+            "elapsed_ms": 190.8,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1302,13 +1560,13 @@
         "runs": 5,
         "verified": true,
         "median_process_count": 9,
-        "median_summed_ms": 895.2,
-        "median_elapsed_ms": 133.8,
+        "median_summed_ms": 784.7,
+        "median_elapsed_ms": 108.2,
         "samples": [
           {
             "process_count": 9,
-            "summed_ms": 1114.3,
-            "elapsed_ms": 149.3,
+            "summed_ms": 784.7,
+            "elapsed_ms": 109.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1324,8 +1582,8 @@
           },
           {
             "process_count": 9,
-            "summed_ms": 894.7,
-            "elapsed_ms": 133.8,
+            "summed_ms": 681.7,
+            "elapsed_ms": 92.7,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1341,8 +1599,8 @@
           },
           {
             "process_count": 9,
-            "summed_ms": 895.2,
-            "elapsed_ms": 121.5,
+            "summed_ms": 795.8,
+            "elapsed_ms": 108.2,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1358,8 +1616,8 @@
           },
           {
             "process_count": 9,
-            "summed_ms": 1161.5,
-            "elapsed_ms": 156.4,
+            "summed_ms": 920.0,
+            "elapsed_ms": 128.2,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1375,8 +1633,8 @@
           },
           {
             "process_count": 9,
-            "summed_ms": 871.0,
-            "elapsed_ms": 123.6,
+            "summed_ms": 782.1,
+            "elapsed_ms": 106.0,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1403,13 +1661,13 @@
         "runs": 5,
         "verified": true,
         "median_process_count": 8,
-        "median_summed_ms": 832.1,
-        "median_elapsed_ms": 130.3,
+        "median_summed_ms": 699.3,
+        "median_elapsed_ms": 106.3,
         "samples": [
           {
             "process_count": 8,
-            "summed_ms": 1186.8,
-            "elapsed_ms": 170.3,
+            "summed_ms": 699.3,
+            "elapsed_ms": 103.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1424,8 +1682,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 729.9,
-            "elapsed_ms": 108.2,
+            "summed_ms": 693.8,
+            "elapsed_ms": 106.3,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1440,8 +1698,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 952.9,
-            "elapsed_ms": 147.1,
+            "summed_ms": 773.0,
+            "elapsed_ms": 115.2,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1456,8 +1714,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 832.1,
-            "elapsed_ms": 130.3,
+            "summed_ms": 740.5,
+            "elapsed_ms": 117.4,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1472,8 +1730,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 821.4,
-            "elapsed_ms": 124.0,
+            "summed_ms": 677.1,
+            "elapsed_ms": 100.4,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1509,12 +1767,12 @@
     "model": "claude-haiku-4-5-20251001",
     "denial_proof": {
       "catch_all_hook": {
-        "command": "touch sentinel-catch_all_hook-17",
+        "command": "touch sentinel-catch_all_hook-19",
         "sentinel_file_exists": false,
-        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-wyij97j5/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-t6ajaqvc/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
       },
       "permission_layer": {
-        "command": "touch sentinel-permission_layer-18",
+        "command": "touch sentinel-permission_layer-20",
         "sentinel_file_exists": false,
         "refusal": "Claude requested permissions to use Bash, but you haven't granted it yet."
       }
@@ -1568,9 +1826,9 @@
     }
   },
   "spend": {
-    "sessions": 36,
-    "model_requests": 218,
-    "usd": 0.0679,
-    "budget_usd": 1.5
+    "sessions": 38,
+    "model_requests": 256,
+    "usd": 0.0734,
+    "budget_usd": 1.0
   }
 }

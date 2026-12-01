@@ -27,6 +27,14 @@ def test_matches_real_invocations(cmd: str) -> None:
     assert si.is_stryker_invocation(cmd) is True
 
 
+@pytest.mark.parametrize(
+    "cmd",
+    corpus.STRYKER_SPLIT_NAME_FORMS + corpus.STRYKER_SPLIT_NAME_IN_CONTEXT_FORMS,
+)
+def test_matches_a_tool_name_split_by_quotes_or_backslash(cmd: str) -> None:
+    assert si.is_stryker_invocation(cmd) is True
+
+
 @pytest.mark.parametrize("cmd", corpus.STRYKER_NON_INVOCATIONS)
 def test_ignores_non_invocations(cmd: str) -> None:
     assert si.is_stryker_invocation(cmd) is False
