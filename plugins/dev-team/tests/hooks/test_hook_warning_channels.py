@@ -1,12 +1,13 @@
-"""Warning-channel gate for the `PreToolUse` hooks.
+"""Warning-channel gate for the `PreToolUse` and `PostToolUse` hooks.
 
 On exit 0 the model never sees plain text, so a warning that should reach it is
 one JSON object on stdout: the firing event, the warning in `additionalContext`,
 and `systemMessage` only when the developer should see it too. Every registered
-`PreToolUse` hook declares at least one non-block run in
-`hook_cases.NON_BLOCK_CASES`; each run must write exactly its declared warning,
-or nothing. The helper tests pin the cap, the once-per-key suppression and the
-fail-open state; the hook tests pin each row's frequency.
+`PreToolUse` hook, and each `PostToolUse` hook that warns or whose warning was
+deleted, declares at least one non-block run in `hook_cases.NON_BLOCK_CASES`;
+each run must write exactly its declared warning, or nothing. The helper tests
+pin the cap, the once-per-key suppression and the fail-open state; the hook
+tests pin each row's frequency.
 """
 
 from __future__ import annotations
@@ -41,10 +42,18 @@ from hook_cases import (  # type: ignore[import-not-found]
     _bash_call,
     _destructive_outside_careful_mode,
     _grep_in_a_codegraph_project,
+    _implementation_edit_without_a_test,
+    _js_file_with_an_array_mutation,
+    _long_source_file,
     _plan_write_with_check_off,
+    _plugin_install_behind_upstream,
     _protected_config_write,
     _repeated_command,
+    _test_file_edited_during_refactor,
+    _untracked_directory_over_the_scan_cap,
     _verify_command_with_threshold_zero,
+    agent_without_scope_boundaries,
+    weaken_the_baseline_test,
 )
 
 _CAP = 10_000
@@ -63,15 +72,20 @@ def _no_pending_findings():
     hook_output._pending.clear()
 
 
-def _pre_tool_use_hooks(registration: Path) -> set[str]:
-    events = json.loads(registration.read_text(encoding="utf-8"))["hooks"]
+def _hooks_on(registration: Path, *events: str) -> set[str]:
+    registered = json.loads(registration.read_text(encoding="utf-8"))["hooks"]
     return {
         Path(part).name
-        for group in events["PreToolUse"]
+        for event in events
+        for group in registered.get(event, ())
         for hook in group["hooks"]
         for part in hook["command"].replace('"', "").split()
         if part.endswith(".py")
     }
+
+
+def _pre_tool_use_hooks(registration: Path) -> set[str]:
+    return _hooks_on(registration, "PreToolUse")
 
 
 def _delivered(result: HookResult) -> dict:
@@ -123,8 +137,12 @@ def _imports_advise(hook: str) -> bool:
     return False
 
 
-def test_a_pre_tool_use_hook_that_advises_has_a_warning_case_and_the_reverse() -> None:
-    hooks = set().union(*map(_pre_tool_use_hooks, _REGISTRATION_FILES))
+def test_a_hook_that_advises_has_a_warning_case_and_the_reverse() -> None:
+    hooks = {
+        hook
+        for registration in _REGISTRATION_FILES
+        for hook in _hooks_on(registration, "PreToolUse", "PostToolUse")
+    }
     advising = {hook for hook in hooks if _imports_advise(hook)}
     with_a_warning = {
         hook
@@ -213,6 +231,166 @@ def test_verify_guard_at_threshold_zero_is_silent_and_still_records_the_warn_eve
     assert [(row["hook"], row["decision"]) for row in rows] == [
         ("verify_guard", "warn")
     ]
+
+
+def _ledger_rows(sandbox: Sandbox) -> list[dict]:
+    path = sandbox.project / _LEDGER
+    if not path.is_file():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_tdd_guard_is_silent_and_still_records_the_warn_event(tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path)
+
+    result = sandbox.run("tdd_guard.py", _implementation_edit_without_a_test(sandbox))
+
+    assert result == HookResult(0, "", "")
+    assert [(row["hook"], row["decision"]) for row in _ledger_rows(sandbox)] == [
+        ("tdd_guard", "warn")
+    ]
+
+
+def test_a_reverted_test_edit_is_delivered_to_the_user_every_time(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = _test_file_edited_during_refactor(sandbox)
+
+    first = sandbox.run("refactor_test_revert_guard.py", invocation)
+    weaken_the_baseline_test(sandbox)
+    again = sandbox.run("refactor_test_revert_guard.py", invocation)
+
+    assert "restored test file" in _warning_of(first)
+    assert again == first
+    assert _delivered(first)["systemMessage"] == _warning_of(first)
+
+
+def _long_function(name: str) -> str:
+    body = "\n".join(f"  console.log({i});" for i in range(60))
+    return f"\nfunction {name}() {{\n{body}\n}}\n"
+
+
+@pytest.mark.parametrize(
+    ("hook", "arrange", "grow", "new_finding"),
+    [
+        pytest.param(
+            "js_fp_review.py",
+            _js_file_with_an_array_mutation,
+            lambda text: text + "globalThis.flag = 1;\n",
+            "FP: Global state mutation detected",
+            id="js_fp_review",
+        ),
+        pytest.param(
+            "token_efficiency_review.py",
+            _long_source_file,
+            lambda text: text + _long_function("bigOne"),
+            "Token: Long functions detected",
+            id="token_efficiency_review",
+        ),
+    ],
+)
+def test_a_review_finding_is_delivered_once_per_file_and_finding(
+    hook: str, arrange, grow, new_finding: str, tmp_path: Path
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = arrange(sandbox)
+    edited = Path(invocation.payload["tool_input"]["file_path"])
+    first = sandbox.run(hook, invocation)
+    repeated = sandbox.run(hook, invocation)
+    other_agent = sandbox.run(hook, _as(invocation, agent_id="agent-b"))
+    edited.write_text(grow(edited.read_text(encoding="utf-8")), encoding="utf-8")
+    with_a_new_finding = sandbox.run(hook, invocation)
+
+    assert _warning_of(first)
+    assert repeated == HookResult(0, "", "")
+    assert _warning_of(other_agent) == _warning_of(first)
+    assert _warning_of(with_a_new_finding).startswith(new_finding)
+    assert _warning_of(first) not in _warning_of(with_a_new_finding)
+
+
+def test_an_agent_finding_is_delivered_once_per_file_and_finding(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = agent_without_scope_boundaries(sandbox)
+    agent = Path(invocation.payload["tool_input"]["file_path"])
+    sibling = _as(invocation, tool_input={"file_path": str(agent.with_name("b.md"))})
+    agent.with_name("b.md").write_text(agent.read_text(encoding="utf-8"))
+    first = sandbox.run("eval_compliance_check.py", invocation)
+    repeated = sandbox.run("eval_compliance_check.py", invocation)
+    other_agent = sandbox.run(
+        "eval_compliance_check.py", _as(invocation, agent_id="agent-b")
+    )
+    other_file = sandbox.run("eval_compliance_check.py", sibling)
+    agent.write_text(
+        agent.read_text(encoding="utf-8").replace("## Skip", "## Elsewhere"),
+        encoding="utf-8",
+    )
+    with_a_new_finding = sandbox.run("eval_compliance_check.py", invocation)
+
+    assert "Missing scope boundaries" in _warning_of(first)
+    assert repeated == HookResult(0, "", "")
+    assert _warning_of(other_agent) == _warning_of(first)
+    assert "Missing scope boundaries" in _warning_of(other_file)
+    assert _warning_of(with_a_new_finding).startswith(
+        "WARN: widget-review: Missing ## Skip"
+    )
+    assert "scope boundaries" not in _warning_of(with_a_new_finding)
+
+
+def test_an_update_notice_is_delivered_once_per_day_and_never_replayed(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = _plugin_install_behind_upstream(sandbox)
+    first = sandbox.run("version_check.py", invocation)
+    same_day_cache_hit = sandbox.run("version_check.py", invocation)
+    for cache in (tmp_path / "tmp").glob("adt-version-check-*"):
+        cache.unlink()
+    new_session_same_day = sandbox.run(
+        "version_check.py", _as(invocation, session_id="another-session")
+    )
+
+    assert "1 update(s) available" in _warning_of(first)
+    assert _delivered(first)["systemMessage"] == _warning_of(first)
+    assert same_day_cache_hit == HookResult(0, "", "")
+    assert new_session_same_day == HookResult(0, "", "")
+
+
+def test_a_truncated_worktree_scan_is_reported_once_per_session(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = _untracked_directory_over_the_scan_cap(sandbox)
+
+    first = sandbox.run("scan_worktree_for_banned_scripts.py", invocation)
+    repeated = sandbox.run("scan_worktree_for_banned_scripts.py", invocation)
+    new_session = sandbox.run(
+        "scan_worktree_for_banned_scripts.py", _as(invocation, session_id="other")
+    )
+
+    assert "stopped after 5000 entries" in _warning_of(first)
+    assert repeated == HookResult(0, "", "")
+    assert _warning_of(new_session) == _warning_of(first)
+
+
+def test_a_successful_rebuild_that_warns_delivers_the_warning_and_no_rebuilt_notice(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    arrange = next(
+        case.arrange
+        for case in NON_BLOCK_CASES["knowledge_index.py"]
+        if case.rule == "builder-warning"
+    )
+
+    result = sandbox.run("knowledge_index.py", arrange(sandbox))
+
+    assert result.returncode == 0
+    assert "refusing include target foo" in _warning_of(result)
+    assert "rebuilt" not in _warning_of(result)
+    assert result.stderr == ""
 
 
 def test_bash_retry_guard_warns_once_per_command_per_session(tmp_path: Path) -> None:

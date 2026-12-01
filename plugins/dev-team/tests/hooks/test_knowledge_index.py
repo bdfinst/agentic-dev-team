@@ -74,7 +74,7 @@ def test_edit_on_knowledge_md_triggers_builder(sentinel_builder) -> None:
     )
     assert r.returncode == 0
     assert sentinel.exists()
-    assert "[knowledge-index] rebuilt" in r.stderr
+    assert (r.stdout, r.stderr) == ("", "")
 
 
 def test_edit_on_skill_md_triggers_builder(sentinel_builder) -> None:
@@ -158,7 +158,7 @@ def test_non_edit_write_tools_silent(sentinel_builder) -> None:
         assert not sentinel.exists()
 
 
-def test_builder_warning_on_success_is_forwarded(sentinel_builder) -> None:
+def test_builder_warning_on_success_is_forwarded_without_a_rebuilt_notice(sentinel_builder) -> None:
     # A refused include target (symlink/escaping/unresolvable — see
     # build_knowledge_index.py's resolve_contained_target) is a *successful*
     # build that still prints a "warning: ..." line to stderr. That line
@@ -182,8 +182,12 @@ def test_builder_warning_on_success_is_forwarded(sentinel_builder) -> None:
         builder,
     )
     assert r.returncode == 0
-    assert "[knowledge-index] rebuilt" in r.stderr
-    assert "[knowledge-index] warning: refusing include target foo — symlink" in r.stderr
+    assert r.stderr == ""
+    output = json.loads(r.stdout)["hookSpecificOutput"]
+    assert output["hookEventName"] == "PostToolUse"
+    assert output["additionalContext"] == (
+        "[knowledge-index] warning: refusing include target foo — symlink"
+    )
 
 
 def test_builder_failure_still_exits_zero(sentinel_builder) -> None:
@@ -200,8 +204,10 @@ def test_builder_failure_still_exits_zero(sentinel_builder) -> None:
     )
     assert r.returncode == 0
     assert sentinel.exists()
-    assert "[knowledge-index] rebuild failed" in r.stderr
-    assert "boom" in r.stderr
+    assert r.stderr == ""
+    context = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "[knowledge-index] rebuild failed" in context
+    assert "boom" in context
 
 
 def test_malformed_stdin_fails_open(sentinel_builder) -> None:

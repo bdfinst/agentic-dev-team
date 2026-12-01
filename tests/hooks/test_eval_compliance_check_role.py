@@ -30,7 +30,11 @@ _HOOK_PY = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "eval_compliance_chec
 
 def _run(file_path: Path) -> subprocess.CompletedProcess:
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
-    payload = {"tool_input": {"file_path": str(file_path)}}
+    # `cwd` keeps the once-per-file suppression state inside the test directory.
+    payload = {
+        "cwd": str(file_path.parent),
+        "tool_input": {"file_path": str(file_path)},
+    }
     return subprocess.run(
         [sys.executable, str(_HOOK_PY)],
         input=json.dumps(payload).encode(),

@@ -19,7 +19,9 @@ silently to code review or CI.
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin (matcher "*" — any tool_name)
-    Output: exit 0 = clean; exit 2 = block (message on stdout AND stderr)
+    Output: exit 0 = clean; exit 2 = block (message on stdout AND stderr).
+            A clean run whose scan was cut short delivers a note as hook JSON
+            on stdout, once per session.
 
 Stdlib-only. See ADR 0014/0015.
 """
@@ -42,7 +44,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
-from hook_output import block
+from hook_output import advise, block, emit_advice
 from stdin_json import read_stdin_json
 
 _GIT_TIMEOUT_S = 10
@@ -216,8 +218,13 @@ def main() -> int:
         # exist" — surface the note even though this path still fails open
         # (exit 0), matching this hook's fail-open contract.
         if truncation_note:
-            sys.stdout.write(truncation_note + "\n")
-            sys.stderr.write(truncation_note + "\n")
+            advise(
+                "PostToolUse",
+                [truncation_note],
+                once_key="truncated-scan",
+                payload=payload,
+            )
+            emit_advice()
         return 0
 
     message = (

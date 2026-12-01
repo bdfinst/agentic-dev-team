@@ -1,7 +1,8 @@
 """Pytest port of hooks/version-check.sh behavior (#609 / #572 Phase 3).
 
 Covers the observable contract of the daily version-check hook:
-  1. Cache hit for today with content → echo cached message, exit 0.
+  1. Cache hit for today with content → silent-pass: a cached message is
+     never repeated.
   2. Cache hit for today, empty → silent-pass.
   3. Malformed stdin → still consumed, silent-pass.
   4. Runs to completion inside a git-repo plugin (integration smoke test —
@@ -66,11 +67,11 @@ def _run(stdin: bytes = b"{}", *, cache_dir: Path) -> subprocess.CompletedProces
     )
 
 
-def test_cache_hit_with_message_echoes_and_exits(cache_file: Path) -> None:
+def test_cache_hit_with_message_is_silent_pass(cache_file: Path) -> None:
     cache_file.write_text("cached notice line\n")
     r = _run(cache_dir=cache_file.parent)
     assert r.returncode == 0
-    assert r.stdout.decode() == "cached notice line\n"
+    assert (r.stdout, r.stderr) == (b"", b"")
 
 
 def test_cache_hit_empty_is_silent_pass(cache_file: Path) -> None:
@@ -93,24 +94,6 @@ def test_stdin_variants_all_exit_0(cache_file: Path) -> None:
         r = _run(stdin=payload, cache_dir=cache_file.parent)
         assert r.returncode == 0
         assert r.stdout == b""
-
-
-def test_cache_replayed_line_normalization(cache_file: Path) -> None:
-    """Bash's `CACHED=$(cat)` strips trailing newlines; `echo` adds exactly one
-    back when non-empty. Verify the port matches byte-for-byte."""
-    cache_file.write_text("notice\n\n\n")  # trailing whitespace
-    r = _run(cache_dir=cache_file.parent)
-    assert r.returncode == 0
-    assert r.stdout == b"notice\n"
-
-
-def test_cache_with_multi_line_message(cache_file: Path) -> None:
-    """A multi-line cache is echoed with each line preserved (bash `echo` on
-    a multi-line variable emits the whole thing plus one trailing LF)."""
-    cache_file.write_text("line1\nline2")
-    r = _run(cache_dir=cache_file.parent)
-    assert r.returncode == 0
-    assert r.stdout == b"line1\nline2\n"
 
 
 def test_cache_dir_falls_back_to_real_tmp_when_override_unset(

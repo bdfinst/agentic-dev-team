@@ -6,8 +6,9 @@ A case arranges state in a `Sandbox` and holds the message the hook prints.
 `ALLOW_STATES` arranges one allowed call for each hook that can block.
 `<PROJECT>` and `<PLUGIN>` in a message stand for the sandbox project and the
 plugin directory.
-`NON_BLOCK_CASES` declares, for each `PreToolUse` hook, runs that do not block:
-a silent one, or one that warns with the text the model and developer receive.
+`NON_BLOCK_CASES` declares, for each `PreToolUse` hook and each `PostToolUse`
+hook that warns, runs that do not block: a silent one, or one that warns with
+the text the model and developer receive.
 
 `NEVER_BLOCKS` is about exit 2 only. `bash_regulator`, `mutation_gate` and
 `post_lint` can still refuse through protocol JSON on exit 0.
@@ -19,8 +20,9 @@ deterministically:
   `dispatch-evidence-insufficient` are unreachable from `main()`.
 - `mutation_testing_smoke_gate`: an existing but unreadable report prints the
   report-missing message; forcing it needs file modes that root ignores.
-- `scan_worktree_for_banned_scripts`: the note appended after a truncated scan
-  needs more than 5000 untracked files.
+- `scan_worktree_for_banned_scripts`: the note appended to a block after a
+  truncated scan has no block case. The warning case `scan-truncated` reaches
+  the truncation with 5001 untracked files, so the path is reachable.
 
 Three `stryker_xunit_shim_guard` messages also have no case here, and
 `test_stryker_xunit_shim_guard.py` covers them: the two shim-generator failures
@@ -732,6 +734,174 @@ def _grep_in_a_codegraph_project(sandbox: Sandbox) -> Invocation:
 
 def _plan_write_with_check_off(_sandbox: Sandbox) -> Invocation:
     return _write_call("plans/p.md", env={"DEV_TEAM_FEATURE_RECORD_GUARD": "off"})
+
+
+# ---------------------------------------------------------------------------
+# Non-block runs of PostToolUse hooks
+# ---------------------------------------------------------------------------
+
+
+def _edited_file(path: Path, tool: str = "Write") -> Invocation:
+    return Invocation({"tool_name": tool, "tool_input": {"file_path": str(path)}})
+
+
+def _implementation_edit_without_a_test(sandbox: Sandbox) -> Invocation:
+    path = sandbox.write("src/calc.ts", "export const add = (a, b) => a + b;\n")
+    return _edited_file(path)
+
+
+_ARRAY_MUTATION = "function addItem(list, item) {\n  list.push(item);\n}\n"
+
+
+def _js_file_with_an_array_mutation(sandbox: Sandbox) -> Invocation:
+    return _edited_file(sandbox.write("src/widget.js", _ARRAY_MUTATION))
+
+
+def _claude_md_over_the_limit(sandbox: Sandbox) -> Invocation:
+    return _edited_file(sandbox.write("CLAUDE.md", "x" * 6000))
+
+
+def _long_source_file(sandbox: Sandbox) -> Invocation:
+    lines = "\n".join(f"// line {i}" for i in range(600))
+    return _edited_file(sandbox.write("src/long.js", lines))
+
+
+_COMPLIANT_AGENT = """---
+name: widget-review
+role: worker
+model tier: mid
+context needs: diff-only
+---
+
+# Widget Review
+
+## Detect
+Checks widgets.
+
+## Ignore
+Handled by other agents.
+
+## Skip
+Skip generated files.
+
+Output JSON with status/issues/summary.
+Severity: error, warning, suggestion.
+"""
+# The same agent with no scope boundaries section: exactly one WARN.
+_AGENT_WITHOUT_SCOPE = _COMPLIANT_AGENT.replace(
+    "## Ignore\nHandled by other agents.\n\n", ""
+)
+
+
+def _agent_file(sandbox: Sandbox, content: str) -> Invocation:
+    return _edited_file(sandbox.write("agents/widget-review.md", content), "Edit")
+
+
+def _compliant_agent(sandbox: Sandbox) -> Invocation:
+    return _agent_file(sandbox, _COMPLIANT_AGENT)
+
+
+def agent_without_scope_boundaries(sandbox: Sandbox) -> Invocation:
+    return _agent_file(sandbox, _AGENT_WITHOUT_SCOPE)
+
+
+def _compliant_agent_with_eval_fixtures(sandbox: Sandbox) -> Invocation:
+    sandbox.write_json("evals/expected/w.json", {"applicableAgents": ["widget-review"]})
+    return _compliant_agent(sandbox)
+
+
+def _skill_without_numbered_steps(sandbox: Sandbox) -> Invocation:
+    content = (
+        "---\nname: widget\nrole: worker\n---\n\n# Widget\n\n"
+        "## Constraints\n\nBe concise. Parse the arguments.\n"
+    )
+    return _edited_file(sandbox.write("skills/widget/SKILL.md", content), "Edit")
+
+
+def _config_file_edit(sandbox: Sandbox) -> Invocation:
+    return _edited_file(sandbox.write("CLAUDE.md", "# Project\n"), "Edit")
+
+
+def _other_file_edit(sandbox: Sandbox) -> Invocation:
+    return _edited_file(sandbox.write("src/widget.py", "x = 1\n"), "Edit")
+
+
+def _plugin_install_behind_upstream(sandbox: Sandbox) -> Invocation:
+    """A git install of the plugin that is one commit behind its `origin`. The
+    cache lives in the sandbox, not in the shared `/tmp`."""
+    install = sandbox.project.parent / "plugin-install"
+    hooks_dir = sandbox.copy_hooks(install)
+    sandbox.git("-C", str(install), "init", "-q", "-b", "main")
+    sandbox.git("-C", str(install), "add", "-A")
+    sandbox.git("-C", str(install), "commit", "-q", "-m", "release")
+    upstream = sandbox.project.parent / "plugin-upstream"
+    sandbox.git("clone", "-q", str(install), str(upstream))
+    sandbox.git("-C", str(upstream), "commit", "-q", "--allow-empty", "-m", "next")
+    sandbox.git("-C", str(install), "remote", "add", "origin", str(upstream))
+    return Invocation(
+        {"tool_name": "Read", "tool_input": {"file_path": "README.md"}},
+        env={"DEV_TEAM_VERSION_CHECK_CACHE_DIR": str(sandbox.project.parent / "tmp")},
+        hooks_dir=hooks_dir,
+    )
+
+
+def _untracked_directory_over_the_scan_cap(sandbox: Sandbox) -> Invocation:
+    """5001 untracked files in one new directory: one more than the scan walks."""
+    sandbox.write("plugins/dev-team/hooks/keep.py", "")
+    sandbox.init_repo()
+    crowded = sandbox.project / "plugins" / "dev-team" / "hooks" / "crowded"
+    crowded.mkdir()
+    for number in range(5001):
+        (crowded / f"f{number}.txt").touch()
+    return _bash_call("true")
+
+
+def _index_rebuild(
+    builder_variable: str, edited: str, builder_script: str
+) -> Callable[[Sandbox], Invocation]:
+    """An edit that triggers an index rebuild with a stand-in builder script."""
+
+    def arrange(sandbox: Sandbox) -> Invocation:
+        builder = sandbox.write("builder.sh", f"#!/usr/bin/env bash\n{builder_script}")
+        return Invocation(
+            {"tool_name": "Edit", "tool_input": {"file_path": edited}},
+            env={builder_variable: str(builder)},
+        )
+
+    return arrange
+
+
+_CORPUS_FILE = "plugins/dev-team/knowledge/owasp-detection.md"
+_SKILL_FILE = "plugins/dev-team/skills/foo/SKILL.md"
+_KNOWLEDGE_BUILDER = "KNOWLEDGE_INDEX_BUILDER"
+_SKILLS_BUILDER = "SKILLS_INDEX_BUILDER"
+_BUILDER_WARNING = "echo 'warning: refusing include target foo \u2014 symlink' >&2\n"
+
+
+_BASELINE_TEST = "test('carried over from TEST phase', () => {});\n"
+
+
+def weaken_the_baseline_test(sandbox: Sandbox) -> None:
+    """Edit the staged baseline test file during a REFACTOR phase."""
+    sandbox.write("src/thing.test.js", "test('weakened', () => {});\n")
+
+
+def _test_file_edited_during_refactor(sandbox: Sandbox) -> Invocation:
+    sandbox.write("src/thing.js", "export const x = 1;\n")
+    sandbox.init_repo()
+    sandbox.write("src/thing.test.js", _BASELINE_TEST)
+    sandbox.git("add", "src/thing.test.js")
+    sandbox.write_json(
+        ".claude/memory/build-phase.json",
+        {
+            "phase": "refactor",
+            "step": "1.2",
+            "written_at": _timestamp(),
+            "test_files_staged": ["src/thing.test.js"],
+        },
+    )
+    weaken_the_baseline_test(sandbox)
+    return _bash_call("sed -i.bak s/weakened/x/ src/thing.test.js")
 
 
 def _agent_dispatch(_sandbox: Sandbox) -> Invocation:
@@ -1475,6 +1645,166 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
     ),
 }
 
+_POST_TOOL_USE_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
+    # One run: the revert consumes the drift, so a second identical call has
+    # nothing to restore. The test file re-edits between runs to prove repeats.
+    # One run: the day's cache then skips the check. The test clears that cache
+    # to prove a second session on the same day is not told again.
+    "knowledge_index.py": (
+        NonBlockCase(
+            rule="builder-warning",
+            arrange=_index_rebuild(_KNOWLEDGE_BUILDER, _CORPUS_FILE, _BUILDER_WARNING),
+            event="PostToolUse",
+            repeats=2,
+            warning=(
+                "[knowledge-index] warning: refusing include target foo \u2014 symlink"
+            ),
+        ),
+        NonBlockCase(
+            rule="rebuild-failed",
+            arrange=_index_rebuild(
+                _KNOWLEDGE_BUILDER, _CORPUS_FILE, "echo boom >&2\nexit 1\n"
+            ),
+            event="PostToolUse",
+            repeats=2,
+            warning="[knowledge-index] rebuild failed: boom",
+        ),
+        NonBlockCase(
+            rule="clean-rebuild",
+            arrange=_index_rebuild(_KNOWLEDGE_BUILDER, _CORPUS_FILE, "exit 0\n"),
+            event="PostToolUse",
+            repeats=2,
+        ),
+    ),
+    "skills_index.py": (
+        NonBlockCase(
+            rule="rebuild-failed",
+            arrange=_index_rebuild(
+                _SKILLS_BUILDER, _SKILL_FILE, "echo boom >&2\nexit 1\n"
+            ),
+            event="PostToolUse",
+            repeats=2,
+            warning="[skills-index] rebuild failed: boom",
+        ),
+        NonBlockCase(
+            rule="clean-rebuild",
+            arrange=_index_rebuild(_SKILLS_BUILDER, _SKILL_FILE, "exit 0\n"),
+            event="PostToolUse",
+            repeats=2,
+        ),
+    ),
+    "scan_worktree_for_banned_scripts.py": (
+        NonBlockCase(
+            rule="scan-truncated",
+            arrange=_untracked_directory_over_the_scan_cap,
+            event="PostToolUse",
+            warning=(
+                "[NOTE] scan of plugins/dev-team/hooks/crowded/ stopped after 5000 "
+                "entries; result may be incomplete."
+            ),
+        ),
+    ),
+    "version_check.py": (
+        NonBlockCase(
+            rule="update-available",
+            arrange=_plugin_install_behind_upstream,
+            user=True,
+            event="PostToolUse",
+            warning=(
+                "\U0001f4e6 dev-team@bfinster: 1 update(s) available. "
+                "Run /upgrade to update."
+            ),
+        ),
+    ),
+    "eval_compliance_check.py": (
+        NonBlockCase(
+            rule="agent-without-scope-boundaries",
+            arrange=agent_without_scope_boundaries,
+            event="PostToolUse",
+            warning=(
+                "WARN: widget-review: Missing scope boundaries (what does this "
+                "agent NOT check?)."
+            ),
+        ),
+        NonBlockCase(
+            rule="eval-required",
+            arrange=_compliant_agent_with_eval_fixtures,
+            event="PostToolUse",
+            warning=(
+                "EVAL REQUIRED: this agent has eval fixtures \u2014 run /agent-eval "
+                "--agent widget-review and record the result before adopting this "
+                "change."
+            ),
+        ),
+        NonBlockCase(
+            rule="skill-without-numbered-steps",
+            arrange=_skill_without_numbered_steps,
+            event="PostToolUse",
+            warning="FAIL: SKILL: Missing numbered steps.",
+        ),
+        NonBlockCase(
+            rule="compliant-agent", arrange=_compliant_agent, event="PostToolUse"
+        ),
+        NonBlockCase(
+            rule="config-file", arrange=_config_file_edit, event="PostToolUse"
+        ),
+        NonBlockCase(rule="other-file", arrange=_other_file_edit, event="PostToolUse"),
+    ),
+    "js_fp_review.py": (
+        NonBlockCase(
+            rule="array-mutation",
+            arrange=_js_file_with_an_array_mutation,
+            event="PostToolUse",
+            warning=(
+                "FP: Array mutation detected \u2014 consider immutable alternatives "
+                "(spread, slice, toSorted, toReversed):\n"
+                "2:  list.push(item);"
+            ),
+        ),
+    ),
+    "token_efficiency_review.py": (
+        NonBlockCase(
+            rule="claude-md-size",
+            arrange=_claude_md_over_the_limit,
+            event="PostToolUse",
+            warning=(
+                "Token: CLAUDE.md is 6000 chars (limit: 5000). Move detailed "
+                "examples to docs/ or skills."
+            ),
+        ),
+        NonBlockCase(
+            rule="file-length",
+            arrange=_long_source_file,
+            event="PostToolUse",
+            warning=(
+                "Token: File is 600 lines (limit: 500). Large files require more "
+                "context tokens \u2014 consider splitting."
+            ),
+        ),
+    ),
+    "refactor_test_revert_guard.py": (
+        NonBlockCase(
+            rule="baseline-test-edited",
+            arrange=_test_file_edited_during_refactor,
+            user=True,
+            event="PostToolUse",
+            warning=(
+                "ADVISORY: restored test file 'src/thing.test.js' to its TEST-phase "
+                "baseline (tests are frozen during REFACTOR; return to the TEST "
+                "phase, make the change there, re-verify green, then re-enter "
+                "REFACTOR)."
+            ),
+        ),
+    ),
+    "tdd_guard.py": (
+        NonBlockCase(
+            rule="implementation-without-test",
+            arrange=_implementation_edit_without_a_test,
+            event="PostToolUse",
+        ),
+    ),
+}
+
 # Hooks that never write on a run that does not block.
 _SILENT_HOOKS = {
     "agent_dispatch_ledger.py": _agent_dispatch,
@@ -1497,15 +1827,19 @@ _QUIET_RUNS = {
     **_SILENT_HOOKS,
 }
 
-# Every registered `PreToolUse` hook has at least one case.
+# Every registered `PreToolUse` hook has at least one case, as has each
+# `PostToolUse` hook that warns or whose warning is deleted.
 NON_BLOCK_CASES: dict[str, tuple[NonBlockCase, ...]] = {
     hook: (
         *_WARNING_CASES.get(hook, ()),
+        *_POST_TOOL_USE_WARNING_CASES.get(hook, ()),
         *(
             (NonBlockCase(rule="quiet", arrange=_QUIET_RUNS[hook]),)
             if hook in _QUIET_RUNS
             else ()
         ),
     )
-    for hook in sorted(_WARNING_CASES.keys() | _QUIET_RUNS.keys())
+    for hook in sorted(
+        _WARNING_CASES.keys() | _POST_TOOL_USE_WARNING_CASES.keys() | _QUIET_RUNS.keys()
+    )
 }

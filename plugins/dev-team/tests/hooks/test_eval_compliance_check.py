@@ -184,9 +184,9 @@ Severity: error, warning, suggestion.
 
 
 def _ctx_warnings(ctx_value: str) -> str:
-    """Return the _agent_checks output for an agent with the given context needs value."""
+    """Return the _agent_checks findings for an agent with the given context needs value."""
     content = _AGENT_TEMPLATE.format(ctx=ctx_value)
-    return ecc._agent_checks(content, "test-agent", "agents/test-agent.md")
+    return "\n".join(ecc._agent_checks(content, "test-agent"))
 
 
 def test_context_needs_artifact_stream_alone_passes():

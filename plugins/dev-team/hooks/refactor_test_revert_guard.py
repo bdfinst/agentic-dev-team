@@ -13,6 +13,8 @@ the staged baseline `/build` captured at the TEST→REFACTOR transition
   baseline) is removed — no unreviewed test file is silently left in place.
 - Fails OPEN on unreadable/malformed state or git failure: never reverts on
   fail-open, one audit line in `metrics/refactor-freeze.jsonl`.
+- Each revert or removal is delivered every time as hook JSON on stdout, to
+  the model and to the developer.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import advise, emit_advice
 from refactor_test_freeze_guard import audit
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
@@ -72,7 +75,7 @@ def evaluate(
     now: float | None = None,
     session_id: str | None = None,
 ) -> tuple[int, list[str]]:
-    """Return (exit_code, stdout_lines). Always exits 0 — advisory only."""
+    """Return (exit_code, advisory_lines). Always exits 0 — advisory only."""
     state, error = read_build_phase(project_dir, now=now)
     if error is not None:
         audit(project_dir, "revert", "fail-open", reason=error)
@@ -177,8 +180,10 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - fail open — never revert, never block
         audit(project_dir, "revert", "fail-open", reason=f"internal error: {exc}")
         return 0
+    # The edit was already reverted, so the developer is told as well.
     for line in lines:
-        print(line)
+        advise("PostToolUse", [line], notify_user=True)
+    emit_advice()
     return exit_code
 
 

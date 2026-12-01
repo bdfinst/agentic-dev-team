@@ -6,7 +6,8 @@ and function length. Emits advisory warnings on stdout; never blocks.
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin
-    Output: Advisory warnings on stdout, or empty
+    Output: Advisory warnings as hook JSON on stdout, once per file and
+            finding per session and agent, or empty
     Exit  : Always 0
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -23,6 +24,8 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
+
+from hook_output import advise, emit_advice  # type: ignore[import-not-found]
 
 try:
     from token_efficiency_limits import (  # type: ignore[import-not-found]
@@ -135,12 +138,13 @@ def _long_functions_from_lines(lines: list[str], limit: int = 50) -> list[str]:
     return findings
 
 
-def _check_source_file(path: Path) -> list[str]:
-    """Return warning lines for source-file length + long functions.
+def _check_source_file(path: Path) -> list[tuple[str, str]]:
+    """Return `(rule, text)` for source-file length + long functions. The
+    rule stays the same as the counts in the text change.
 
     Reads the file's content exactly once and reuses the resulting lines for
     both checks (line-count, long-function scan)."""
-    warnings: list[str] = []
+    warnings: list[tuple[str, str]] = []
     if path.suffix.lower() not in _SOURCE_EXTS:
         return warnings
     try:
@@ -150,14 +154,24 @@ def _check_source_file(path: Path) -> list[str]:
     lc = _line_count_from_lines(lines)
     if lc > FILE_LINE_LIMIT:
         warnings.append(
-            f"Token: File is {lc} lines (limit: {FILE_LINE_LIMIT}). Large files "
-            "require more context tokens — consider splitting."
+            (
+                "file-length",
+                (
+                    f"Token: File is {lc} lines (limit: {FILE_LINE_LIMIT}). Large "
+                    "files require more context tokens — consider splitting."
+                ),
+            )
         )
     long_funcs = _long_functions_from_lines(lines)
     if long_funcs:
         warnings.append(
-            "Token: Long functions detected (limit: 50 lines). "
-            "Split into smaller units:\n" + "\n".join(long_funcs)
+            (
+                "long-functions",
+                (
+                    "Token: Long functions detected (limit: 50 lines). "
+                    "Split into smaller units:\n" + "\n".join(long_funcs)
+                ),
+            )
         )
     return warnings
 
@@ -175,18 +189,20 @@ def main() -> int:
     if not file_path.is_file():
         return 0
 
-    warnings: list[str] = []
+    findings: list[tuple[str, str]] = []
     claude_md_warning = _check_claude_md(file_path)
     if claude_md_warning:
-        warnings.append(claude_md_warning)
-    warnings.extend(_check_source_file(file_path))
+        findings.append(("claude-md-size", claude_md_warning))
+    findings.extend(_check_source_file(file_path))
 
-    if warnings:
-        # The .sh formats WARNINGS by concatenating each warning with a
-        # leading newline, then echoing $WARNINGS. That produces a leading
-        # newline before the first warning. Reproduce for byte-parity.
-        print()
-        print("\n".join(warnings))
+    for rule, text in findings:
+        advise(
+            "PostToolUse",
+            [text],
+            once_key=f"{file_path_str}:{rule}",
+            payload=payload,
+        )
+    emit_advice()
     return 0
 
 
