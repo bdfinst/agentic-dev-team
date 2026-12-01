@@ -1,15 +1,19 @@
 """Block-channel gate for the registered hooks.
 
 Every hook in either registration file must be declared in
-`hook_cases.REGISTRY`, and every declared block case must exit 2 with the
-block message it records.
+`hook_cases.REGISTRY`. Every declared block case must exit 2 with its block
+message on stderr, keep any stdout message unchanged, and address a guard
+lifting remedy to the user. Every hook that can block also has an allowed call
+that writes nothing to stderr.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import shutil
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -19,11 +23,17 @@ if str(_TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(_TESTS_DIR))
 
 from hook_cases import (  # type: ignore[import-not-found]
+    ALLOW_STATES,
     PLUGIN_ROOT,
     REGISTRY,
     BlockCase,
+    HookResult,
+    Invocation,
     Sandbox,
 )
+
+# Literal on purpose, like the baselines: never imported from the hooks.
+_USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself."
 
 _REGISTRATION_FILES = (
     PLUGIN_ROOT / "hooks" / "hooks.json",
@@ -53,6 +63,19 @@ def _registered_hooks(registration: Path) -> set[str]:
 
 def _undeclared_hooks(registration: Path) -> list[str]:
     return sorted(_registered_hooks(registration) - REGISTRY.keys())
+
+
+def _assert_block_channels(hook: str, case: BlockCase, result: HookResult) -> None:
+    label = f"{hook} [{case.name}]"
+    stderr_lines = result.stderr.splitlines()
+    missing = [line for line in case.message.splitlines() if line not in stderr_lines]
+
+    assert result.returncode == 2, f"{label}: {result.stderr}"
+    assert result.stdout == (case.message if case.on_stdout else ""), label
+    assert missing == [], f"{label}: stderr lacks lines of the block reason"
+    assert (_USER_REMEDY_LINE in stderr_lines) == case.user_remedy, (
+        f"{label}: the ask-the-user line on stderr must match `user_remedy`"
+    )
 
 
 def _registration_with(tmp_path: Path, command: str) -> Path:
@@ -117,16 +140,82 @@ def test_a_command_without_exactly_one_hook_script_is_rejected(
         for case in cases
     ],
 )
-def test_block_case_exits_2_with_its_baseline_message(
+def test_block_case_explains_itself_on_its_channels(
     hook: str, case: BlockCase, tmp_path: Path
 ) -> None:
     sandbox = Sandbox(tmp_path)
 
     result = sandbox.run(hook, case.arrange(sandbox))
 
-    assert result.returncode == 2, result.stderr
-    assert (result.stdout if case.on_stdout else result.stderr) == case.message
-    assert case.on_stdout or result.stdout == ""
+    _assert_block_channels(hook, case, result)
+
+
+def test_a_stdout_only_block_fails_the_gate_naming_hook_and_case(
+    tmp_path: Path,
+) -> None:
+    hooks_dir = tmp_path / "hooks"
+    hooks_dir.mkdir()
+    (hooks_dir / "print_only.py").write_text(
+        "import sys\nprint('BLOCKED: no.')\nsys.exit(2)\n", encoding="utf-8"
+    )
+    case = BlockCase(
+        rule="print-only",
+        arrange=lambda _sandbox: Invocation({}, hooks_dir=hooks_dir),
+        message="BLOCKED: no.\n",
+    )
+    sandbox = Sandbox(tmp_path / "sandbox")
+    result = sandbox.run("print_only.py", case.arrange(sandbox))
+
+    with pytest.raises(AssertionError, match=r"print_only\.py \[print-only\]"):
+        _assert_block_channels("print_only.py", case, result)
+
+
+def test_every_blocking_hook_has_an_allow_state() -> None:
+    blocking = {hook for hook, cases in REGISTRY.items() if cases}
+
+    assert ALLOW_STATES.keys() == blocking
+
+
+@pytest.mark.parametrize("hook", sorted(ALLOW_STATES))
+def test_an_allowed_call_stays_quiet_on_stderr(hook: str, tmp_path: Path) -> None:
+    sandbox = Sandbox(tmp_path)
+
+    result = sandbox.run(hook, ALLOW_STATES[hook](sandbox))
+
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+def _run_without_hooks_lib(hook: str, case: BlockCase, tmp_path: Path) -> HookResult:
+    """Run `case` from a copy of the hooks directory that has no `lib/`."""
+    sandbox = Sandbox(tmp_path)
+    invocation = case.arrange(sandbox)
+    hooks_dir = sandbox.copy_hooks(tmp_path / "plugin-without-lib")
+    shutil.rmtree(hooks_dir / "lib")
+    return sandbox.run(hook, replace(invocation, hooks_dir=hooks_dir))
+
+
+@pytest.mark.parametrize("rule", ["shim-exists", "version-unknown"])
+def test_shim_guard_without_hooks_lib_still_explains_its_block(
+    rule: str, tmp_path: Path
+) -> None:
+    hook = "stryker_xunit_shim_guard.py"
+    case = next(case for case in REGISTRY[hook] if case.rule == rule)
+
+    result = _run_without_hooks_lib(hook, case, tmp_path)
+
+    _assert_block_channels(hook, case, result)
+
+
+@pytest.mark.parametrize(
+    "hook",
+    ["internal_double_gate.py", "pre_commit_knowledge_index.py", "pre_pr_review.py"],
+)
+def test_a_gate_without_hooks_lib_fails_open_silently(
+    hook: str, tmp_path: Path
+) -> None:
+    result = _run_without_hooks_lib(hook, REGISTRY[hook][0], tmp_path)
+
+    assert result == HookResult(0, "", "")
 
 
 @pytest.mark.parametrize(

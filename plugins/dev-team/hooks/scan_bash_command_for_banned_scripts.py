@@ -44,6 +44,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
+from hook_output import block
 from stdin_json import read_stdin_json
 
 # `>|` is tolerated between the operator and its target (bash's
@@ -102,7 +103,9 @@ def _redirect_targets(command: str) -> list[str]:
     return targets
 
 
-def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_long_target_directory(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """`--target-directory=DIR` or the detached `--target-directory DIR`.
 
     Returns `(tokens_consumed, target_dir)` — `(0, None)` on no match, the
@@ -116,7 +119,9 @@ def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_abbreviated_long_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """An unambiguous abbreviation of `--target-directory=` (e.g.
     `--target-dir=DIR`) — cp/mv define no other `--target-*` long option,
     so any prefix is unambiguous (mirrors GNU getopt_long's own
@@ -131,7 +136,9 @@ def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int
     return 0, None
 
 
-def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_attached_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """GNU's attached-value form: the value is glued directly onto a
     short-option cluster ending in `t`, with no space (`-tDIR`, `-rtDIR`) —
     distinct from the detached `-t DIR` form (#1904 item 13)."""
@@ -144,7 +151,9 @@ def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_clustered_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_clustered_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """A single-dash cluster ending in `t` (`-t`, `-rt`, `-at`, `-vt`, ...)
     is GNU coreutils' clustered-short-option form of `-t DIR` — the
     unclustered `-t` alone was the only form recognized before, so
@@ -419,9 +428,7 @@ def main() -> int:
         "documented bootstrap-shim exceptions (plugins/dev-team/install.sh, "
         "plugins/dev-team/hooks/py.sh)."
     )
-    sys.stdout.write(message + "\n")
-    sys.stderr.write(message + "\n")
-    return 2
+    return block([message])
 
 
 if __name__ == "__main__":

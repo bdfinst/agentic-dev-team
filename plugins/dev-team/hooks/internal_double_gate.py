@@ -49,8 +49,8 @@ established shared-stream convention, not a new audit file per gate.
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
     Exit 0: allow the tool call (silent-pass, or an ADVISORY line)
-    Exit 2: block the tool call (feedback returned to Claude on stdout,
-            mirrored to stderr)
+    Exit 2: block the tool call (feedback returned to Claude on stderr,
+            repeated on stdout)
 
 Stdlib-only.
 """
@@ -83,6 +83,7 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
+    from hook_output import block  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
 
     def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
@@ -182,12 +183,9 @@ def _record_bypass_audit(reason: str, cwd: str) -> None:
             fail_open=False,
         )
     except OSError as exc:
-        sys.stderr.write(f"[internal_double_gate] failed to record bypass audit: {exc}\n")
-
-
-def _emit_block(message: str) -> None:
-    sys.stdout.write(message)
-    sys.stderr.write(message)
+        sys.stderr.write(
+            f"[internal_double_gate] failed to record bypass audit: {exc}\n"
+        )
 
 
 def _block_message(high_findings: list[dict]) -> str:
@@ -198,7 +196,7 @@ def _block_message(high_findings: list[dict]) -> str:
         f"{lines}\n\n"
         f"{_RECALL_BOUNDS_STATEMENT}\n\n"
         "This hook only flags findings among files changed in this diff; "
-        "the required \"Plugin content & hooks\" CI check re-scans the "
+        'the required "Plugin content & hooks" CI check re-scans the '
         "whole repo unfiltered on every PR and is the actual completeness "
         "guarantee, not this hook. Fix the double, or add an inline "
         "`double-waiver: B<n> — <reason>` comment naming one of the three "
@@ -213,7 +211,7 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     """Core evaluation, callable directly (no stdin/exit) so it's testable
     without going through `main()`. Returns (exit_code, message) — message
     may be empty (true silent-pass), an ADVISORY line (exit 0, printed),
-    or a [BLOCK] body (exit 2, printed to stdout+stderr by the caller)."""
+    or a [BLOCK] body (exit 2, written to stderr and stdout by the caller)."""
     if base_ref is None:
         message = (
             "ADVISORY: internal-double-gate: could not resolve the "
@@ -269,8 +267,12 @@ def main() -> int:
     if reason:
         _record_bypass_audit(reason, cwd)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "bypass",
-            "INTERNAL_DOUBLE_GATE_BYPASS_REASON", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "bypass",
+            "INTERNAL_DOUBLE_GATE_BYPASS_REASON",
+            session_id,
         )
         return 0
 
@@ -278,10 +280,14 @@ def main() -> int:
     exit_code, message = _evaluate(cwd, base_ref)
 
     if exit_code == 2:
-        _emit_block(message)
+        block(message, user_remedy=True)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "block",
-            "unwaived-high-finding", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "block",
+            "unwaived-high-finding",
+            session_id,
         )
     elif message:
         print(message)

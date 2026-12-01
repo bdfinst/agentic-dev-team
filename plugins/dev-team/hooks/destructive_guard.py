@@ -11,7 +11,7 @@ inline defaults when the commands config is absent.
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with tool_input.command
     Output: exit 0 = allow (optionally with CAUTION warning on stdout)
-            exit 2 = block; stdout contains the block message
+            exit 2 = block; stdout and stderr contain the block message
 
 Stdlib-only (json/pathlib/sys). See ADR 0014.
 
@@ -47,6 +47,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
@@ -57,6 +58,8 @@ def emit_boundary_event(*args, **kwargs) -> None:
         _emit_boundary_event(*args, **kwargs)
     except Exception:  # noqa: BLE001, S110 - fail-open by design
         pass
+
+
 _COMMANDS_FILE = _SCRIPT_DIR / "destructive-commands.json"
 
 _PROBE_TIMEOUT_SECONDS = 1.0
@@ -248,11 +251,6 @@ def _first_match(cmd_lower: str, groups: list[tuple[list[str], str]]) -> str | N
     return None
 
 
-def _emit(text: str) -> None:
-    """Print with trailing newline — matches the .sh's `echo` behavior."""
-    sys.stdout.write(text + "\n")
-
-
 def _matched_pattern_text(match: str) -> str:
     """Recover the raw pattern text from a `_first_match` "category: pattern" label."""
     _, _, pattern = match.partition(": ")
@@ -350,7 +348,9 @@ def _rule_escalates(
         command, command_lower, pattern, current_branch, default_branch
     ):
         return False
-    if when.get("current_branch") == "default" and not _condition_current_branch_default(
+    if when.get(
+        "current_branch"
+    ) == "default" and not _condition_current_branch_default(
         current_branch, default_branch
     ):
         return False
@@ -372,7 +372,9 @@ def main() -> int:
         return 0
 
     raw_cwd = payload.get("cwd")
-    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    cwd = (
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    )
     session_id = payload.get("session_id")
 
     lower_command = command.lower()
@@ -409,12 +411,19 @@ def main() -> int:
 
     careful = _careful_active(careful_path)
     if careful:
-        _emit(f"BLOCKED: Destructive command detected ({match}).")
-        _emit(f"Command: {command}")
-        _emit("Careful mode is active. This command has been blocked.")
-        _emit("Use /careful off to disable careful mode, or confirm with the user.")
-        emit_boundary_event(cwd, "destructive_guard", "Bash", "block", match, session_id)
-        return 2
+        exit_code = block(
+            [
+                f"BLOCKED: Destructive command detected ({match}).",
+                f"Command: {command}",
+                "Careful mode is active. This command has been blocked.",
+                "Use /careful off to disable careful mode, or confirm with the user.",
+            ],
+            user_remedy=True,
+        )
+        emit_boundary_event(
+            cwd, "destructive_guard", "Bash", "block", match, session_id
+        )
+        return exit_code
 
     # Escalation evaluator (#862) — only consulted for matched commands, and
     # only probes git/environment state when the matched pattern carries an
@@ -449,22 +458,26 @@ def main() -> int:
         )
 
     if escalated and not override:
-        _emit(f"BLOCKED: Destructive command detected ({match}).")
-        _emit(f"Command: {command}")
-        _emit(
-            f"This command targets the default branch ({default_branch}); "
-            "force-push, reset, and branch-delete are hard-blocked on the "
-            "default branch regardless of careful mode."
+        return block(
+            [
+                f"BLOCKED: Destructive command detected ({match}).",
+                f"Command: {command}",
+                (
+                    f"This command targets the default branch ({default_branch}); "
+                    "force-push, reset, and branch-delete are hard-blocked on the "
+                    "default branch regardless of careful mode."
+                ),
+                (
+                    f"Set {_OVERRIDE_ENV_VAR}=1 for this single command to override, "
+                    "or confirm with the user."
+                ),
+            ],
+            user_remedy=True,
         )
-        _emit(
-            f"Set {_OVERRIDE_ENV_VAR}=1 for this single command to override, "
-            "or confirm with the user."
-        )
-        return 2
 
-    _emit(f"CAUTION: Destructive command detected ({match}).")
-    _emit(f"Command: {command}")
-    _emit("This action is hard to reverse. Confirm with the user before proceeding.")
+    print(f"CAUTION: Destructive command detected ({match}).")
+    print(f"Command: {command}")
+    print("This action is hard to reverse. Confirm with the user before proceeding.")
     # An escalated-and-overridden match already emitted its own "bypass"
     # event above; only emit "warn" here for the plain, non-escalated case
     # so one decision never produces two events.

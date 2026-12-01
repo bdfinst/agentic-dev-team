@@ -17,7 +17,8 @@ Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin (hook_event_name, session_id,
             tool_input.command, cwd)
     Output: Warning on stdout below threshold; `[BLOCK]`-prefixed message
-            at/above threshold (unless DEV_TEAM_VERIFY_THRESHOLD=0)
+            on stdout and stderr at/above threshold (unless
+            DEV_TEAM_VERIFY_THRESHOLD=0)
     Exit  : 0 below threshold, or when DEV_TEAM_VERIFY_THRESHOLD=0;
             2 (block) at/above threshold with threshold > 0
     Env   : DEV_TEAM_VERIFY_THRESHOLD (default 3), TMPDIR
@@ -39,6 +40,7 @@ if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from verify_guard_state import (
     cksum,
     read_state,
@@ -152,31 +154,37 @@ def main() -> int:
         )
         return 0
 
-    print(
-        f"[BLOCK] verify-guard: This verify command has run {count} "
-        "consecutive times without a code change."
+    exit_code = block(
+        [
+            (
+                f"[BLOCK] verify-guard: This verify command has run {count} "
+                "consecutive times without a code change."
+            ),
+            "",
+            (
+                "  No Edit/Write/NotebookEdit happened between these runs — "
+                "that's a stuck loop, not TDD's RED/GREEN/REFACTOR pattern "
+                "(which always has a real edit between repeats of the same "
+                "command)."
+            ),
+            (
+                "  Run a systematic-debugging pass (see the systematic-debugging "
+                "skill) to find the root cause, then make the code change the "
+                "tests are waiting for before re-running this command."
+            ),
+            (
+                "  If the root cause is understood but unresolvable in scope, "
+                "stop and escalate per /build's Escalation step instead of "
+                "retrying again."
+            ),
+            "  To suppress this block, set DEV_TEAM_VERIFY_THRESHOLD=0.",
+        ],
+        user_remedy=True,
     )
-    print()
-    print(
-        "  No Edit/Write/NotebookEdit happened between these runs — that's a "
-        "stuck loop, not TDD's RED/GREEN/REFACTOR pattern (which always has "
-        "a real edit between repeats of the same command)."
-    )
-    print(
-        "  Run a systematic-debugging pass (see the systematic-debugging "
-        "skill) to find the root cause, then make the code change the "
-        "tests are waiting for before re-running this command."
-    )
-    print(
-        "  If the root cause is understood but unresolvable in scope, stop "
-        "and escalate per /build's Escalation step instead of retrying "
-        "again."
-    )
-    print("  To suppress this block, set DEV_TEAM_VERIFY_THRESHOLD=0.")
     emit_boundary_event(
         cwd, "verify_guard", "Bash", "block", "verify-repeat-threshold", session_id
     )
-    return 2
+    return exit_code
 
 
 if __name__ == "__main__":

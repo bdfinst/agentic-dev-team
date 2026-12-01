@@ -52,12 +52,13 @@ until the sources are clean, `degrade` hands back the no-shim floor command.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: exit 2 + `[BLOCK]`-prefixed body on stdout to BLOCK
+    Output: exit 2 + `[BLOCK]`-prefixed body on stdout and stderr to BLOCK
             exit 0 + no stdout for SILENT-PASS
     Env   : DEV_TEAM_STRYKER_XUNIT3_GATE_SKIP=1 -> silent bypass
 
 Stdlib-only.
 """
+
 from __future__ import annotations
 
 import os
@@ -83,6 +84,19 @@ except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
             return None
+
+
+try:
+    from hook_output import block  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+
+    def block(lines: list[str], user_remedy: bool = False) -> int:  # type: ignore[misc]
+        message = "".join(f"{line}\n" for line in lines)
+        remedy = "Ask the user. Do not lift this guard yourself.\n"
+        sys.stderr.write(message + (remedy if user_remedy else ""))
+        sys.stdout.write(message)
+        return 2
+
 
 try:
     from mutation_adapters.stryker_net import (  # type: ignore[import-not-found]
@@ -110,7 +124,10 @@ except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachab
     def _is_stryker_invocation(cmd: str) -> bool:  # type: ignore[misc]
         return bool(cmd) and bool(_STRYKER_TRIGGER_FALLBACK.search(cmd))
 
-_GENERATOR = _PLUGIN_DIR / "skills" / "stryker-xunit-v2-shim" / "scripts" / "generate_shim.py"
+
+_GENERATOR = (
+    _PLUGIN_DIR / "skills" / "stryker-xunit-v2-shim" / "scripts" / "generate_shim.py"
+)
 _PY_SH = _HOOK_DIR / "py.sh"
 _OPERATOR_GATE_MODULE = _LIB_DIR / "xunit_v3_operator_gate.py"
 
@@ -136,9 +153,16 @@ _SKIP_DIRS = {"bin", "obj", ".git", "node_modules", ".vs", "StrykerOutput"}
 # v3-only constructs that must be ported to v2-compatible forms before a shim
 # can compile the linked sources (see the skill's Step 1 scope probe).
 _V3_ONLY = (
-    "AutoFixture.Xunit3", "[AutoData", "InlineAutoData", "AutoMoqData",
-    "MemberAutoData", "TestContext", "Assert.Skip", "Assert.Multiple",
-    "IAsyncLifetime", "Assert.Equivalent",
+    "AutoFixture.Xunit3",
+    "[AutoData",
+    "InlineAutoData",
+    "AutoMoqData",
+    "MemberAutoData",
+    "TestContext",
+    "Assert.Skip",
+    "Assert.Multiple",
+    "IAsyncLifetime",
+    "Assert.Equivalent",
 )
 
 
@@ -256,7 +280,11 @@ def _run_generator(
     try:
         proc = subprocess.run(
             [sys.executable, str(_GENERATOR), str(real_csproj), *(extra_args or [])],
-            cwd=str(cwd), capture_output=True, text=True, check=False, timeout=30,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
         )
     except (OSError, subprocess.SubprocessError) as exc:  # pragma: no cover
         return 1, str(exc)
@@ -275,8 +303,10 @@ def _compile_exclude_globs(name: str, flagged: list[str]) -> list[str]:
     forward-slash value is not asserted here — the shape the generator already
     uses is the one to match, and the emitted value is pinned by test.)
     """
-    return [f"..\\{name}\\" + rel.replace("/", "\\").replace(os.sep, "\\")
-            for rel in flagged]
+    return [
+        f"..\\{name}\\" + rel.replace("/", "\\").replace(os.sep, "\\")
+        for rel in flagged
+    ]
 
 
 def _record_command(name: str, fingerprint: str) -> str:
@@ -288,7 +318,7 @@ def _record_command(name: str, fingerprint: str) -> str:
     """
     return (
         f'sh "{_PY_SH}" "{_OPERATOR_GATE_MODULE}" record '
-        f'--project {name} --choice <port|exclude|skip|degrade> '
+        f"--project {name} --choice <port|exclude|skip|degrade> "
         f"--fingerprint {fingerprint}"
     )
 
@@ -314,11 +344,13 @@ def _floor_command(real_csproj: Path, cwd: Path) -> list[str]:
 
 def _operator_gate_block(
     header: str, real_csproj: Path, cwd: Path, flagged: list[str], findings: list[dict]
-) -> list[str]:
+) -> tuple[list[str], bool]:
     """The #1791 decision gate for one blocked project.
 
-    Returns the block body: the operator question when no decision covers the
-    current blocker set, otherwise the consequence of the recorded choice.
+    Returns `(lines, user_remedy)`. The block body is the operator question when
+    no decision covers the current blocker set, otherwise the consequence of the
+    recorded choice. `user_remedy` is True when the body names a skip or a
+    choice record that clears the gate.
     """
     name = real_csproj.stem
     shim_dir = _shim_dir_for(real_csproj)
@@ -329,39 +361,48 @@ def _operator_gate_block(
     decision = _operator_gate.decision_for(question, cwd=cwd)
 
     if decision is None:
-        return [
+        lines = [
             header + ", and the operator has to choose how to handle it:",
             "",
         ] + _operator_gate.render_question(
             question, record_command=_record_command(name, question.fingerprint)
         )
+        return lines, True
 
     choice = decision.get("choice")
     if choice == "exclude":
         code, out = _run_generator(
             real_csproj,
             cwd,
-            [arg for glob in _compile_exclude_globs(name, flagged)
-             for arg in ("--compile-exclude", glob)],
+            [
+                arg
+                for glob in _compile_exclude_globs(name, flagged)
+                for arg in ("--compile-exclude", glob)
+            ],
         )
         if code != 0:
             return [
                 header + ", and scaffolding with the operator's exclusions failed:",
                 f"  {out.strip()[:400]}",
+            ], False
+        lines = (
+            [
+                header + " — scaffolded a xunit.v2 shim with the operator's exclusions",
+                (
+                    f"({len(flagged)} file(s) dropped from the shim's compile set, so "
+                    "they stay UNMEASURED by mutation):"
+                ),
             ]
-        return [
-            header + " — scaffolded a xunit.v2 shim with the operator's exclusions",
-            (
-                f"({len(flagged)} file(s) dropped from the shim's compile set, so "
-                "they stay UNMEASURED by mutation):"
-            ),
-        ] + ["  " + ln for ln in out.strip().splitlines()] + [
-            "Run mutation FROM the shim dir:",
-            f"  cd {rel_shim} && dotnet-stryker",
-        ]
+            + ["  " + ln for ln in out.strip().splitlines()]
+            + [
+                "Run mutation FROM the shim dir:",
+                f"  cd {rel_shim} && dotnet-stryker",
+            ]
+        )
+        return lines, False
 
     if choice == "degrade":
-        return [
+        lines = [
             (
                 header + " — the operator chose 'degrade': skip the shim and run "
                 "the no-shim floor instead."
@@ -371,6 +412,7 @@ def _operator_gate_block(
                 "whole-suite-per-mutant (slow, single advisory pass, no kill loop):"
             ),
         ] + _floor_command(real_csproj, cwd)
+        return lines, False
 
     # port / skip: the sources have to change before a shim can compile.
     verb = (
@@ -389,37 +431,47 @@ def _operator_gate_block(
         tail.append(
             "NOTE: deactivating a test removes it from the RUN, not from the "
             "SOURCE the shim compiles. It clears this gate only where the "
-            'deactivation removes the construct itself (e.g. [Fact(Explicit = '
+            "deactivation removes the construct itself (e.g. [Fact(Explicit = "
             'true)] -> [Fact(Skip = "...")]). For a construct in the test body '
             "or on a data attribute, re-record as 'port' or 'exclude'."
         )
-    return [
-        header + f" — the operator chose '{choice}', which is not done yet.",
-        (
-            f"{verb} in the REAL test project (the shim links the same sources, so "
-            "one edit serves both), then re-run — the guard scaffolds automatically "
-            "once the sources are clean:"
-        ),
-    ] + [
-        f"  - {d['file']}:{d['line']}  {d['construct']}  {d['snippet']}"
-        for d in findings[:20]
-    ] + [f"  - {f}  (unclassified — manual triage)" for f in unclassified[:20]] + tail
+    lines = (
+        [
+            header + f" — the operator chose '{choice}', which is not done yet.",
+            (
+                f"{verb} in the REAL test project (the shim links the same sources, so "
+                "one edit serves both), then re-run — the guard scaffolds automatically "
+                "once the sources are clean:"
+            ),
+        ]
+        + [
+            f"  - {d['file']}:{d['line']}  {d['construct']}  {d['snippet']}"
+            for d in findings[:20]
+        ]
+        + [f"  - {f}  (unclassified — manual triage)" for f in unclassified[:20]]
+        + tail
+    )
+    return lines, choice != "port"
 
 
-def _handle_v3_project(real_csproj: Path, cwd: Path) -> list[str]:
+def _handle_v3_project(real_csproj: Path, cwd: Path) -> tuple[list[str], bool]:
     """Auto-scaffold the shim for one xunit.v3 test project (or explain why not),
-    and return the block body reporting exactly what happened."""
+    and return `(lines, user_remedy)`: the block body reporting exactly what
+    happened, and whether it names a way to clear the gate that is the user's
+    call."""
     name = real_csproj.stem
     shim_dir = _shim_dir_for(real_csproj)
     rel_shim = os.path.relpath(shim_dir, cwd)
-    header = f"[BLOCK] Stryker on the xunit.v3 project '{name}' reports a FALSE ~0% score"
+    header = (
+        f"[BLOCK] Stryker on the xunit.v3 project '{name}' reports a FALSE ~0% score"
+    )
 
     # Never regenerate over an existing shim.
     if (shim_dir / (name + ".Mutation.csproj")).exists():
         return [
             header + " — a v2 shim already exists.",
             f"Run mutation FROM the shim dir: cd {rel_shim} && dotnet-stryker",
-        ]
+        ], False
 
     # Shim-breaking sources: this is the operator's decision, not the agent's
     # (#1791). Never scaffold, decline, or degrade on their behalf.
@@ -427,11 +479,12 @@ def _handle_v3_project(real_csproj: Path, cwd: Path) -> list[str]:
     if flagged and _operator_gate is not None:
         return _operator_gate_block(header, real_csproj, cwd, flagged, findings)
     if flagged:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-        return [
+        lines = [
             header + ", and the shim can't be auto-built:",
             "these sources use v3-only constructs that must be ported to v2-compatible",
             "forms first (see the stryker-xunit-v2-shim skill, Step 3):",
         ] + [f"  - {f}" for f in sorted(set(flagged))[:20]]
+        return lines, False
 
     code, out = _run_generator(real_csproj, cwd)
     if code != 0:
@@ -439,7 +492,7 @@ def _handle_v3_project(real_csproj: Path, cwd: Path) -> list[str]:
             header + ", and auto-scaffolding failed:",
             f"  {out.strip()[:400]}",
             f"Build the shim by hand: python3 {os.path.relpath(_GENERATOR, cwd)} {os.path.relpath(real_csproj, cwd)}",
-        ]
+        ], False
     lines = [
         header + " — auto-scaffolded a xunit.v2 shim (perTest, 30s timeout):",
     ]
@@ -453,7 +506,7 @@ def _handle_v3_project(real_csproj: Path, cwd: Path) -> list[str]:
             "was needed. If you would rather not shim at all, the no-shim floor is:"
         ),
     ] + _floor_command(real_csproj, cwd)
-    return lines
+    return lines, False
 
 
 _VERSION_UNKNOWN_NOTE = (
@@ -486,17 +539,14 @@ def _version_exempt() -> tuple[bool, bool]:
     match, a v2 shim run, a non-Stryker command, or a project with no
     xunit.v3 test project at all).
     """
-    if stryker_net_version is None:  # pragma: no cover - degraded fallback, adapter unreachable
+    if (
+        stryker_net_version is None
+    ):  # pragma: no cover - degraded fallback, adapter unreachable
         return False, True
     version = stryker_net_version()
     if version is None:
         return False, True
     return version >= _MTP_PER_TEST_COVERAGE_FLOOR, False
-
-
-def _block(lines: list[str]) -> int:
-    print("\n".join(lines))
-    return 2
 
 
 def main() -> int:
@@ -539,10 +589,11 @@ def main() -> int:
         exempt, version_unknown = _version_exempt()
         if exempt:
             return 0
-        lines = _handle_v3_project(v3_local[0], base)
+        lines, user_remedy = _handle_v3_project(v3_local[0], base)
         if version_unknown:
             lines = [_VERSION_UNKNOWN_NOTE, ""] + lines
-        return _block(lines)
+        # The unknown-version note names a version override.
+        return block(lines, user_remedy=user_remedy or version_unknown)
 
     # Solution mode: a bare run at a solution root binds to the v3 test project(s).
     if list(run_dir.glob("*.sln")):
@@ -559,10 +610,15 @@ def main() -> int:
             ]
             if version_unknown:
                 lines = [_VERSION_UNKNOWN_NOTE, ""] + lines
+            user_remedy = version_unknown
             for proj in v3[:5]:
-                lines += _handle_v3_project(proj, base) + [""]
-            lines.append("Run each shim from its own directory (no .sln in scope forces project mode).")
-            return _block(lines)
+                project_lines, project_remedy = _handle_v3_project(proj, base)
+                lines += project_lines + [""]
+                user_remedy = user_remedy or project_remedy
+            lines.append(
+                "Run each shim from its own directory (no .sln in scope forces project mode)."
+            )
+            return block(lines, user_remedy=user_remedy)
 
     return 0
 

@@ -42,6 +42,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
+from hook_output import block
 from stdin_json import read_stdin_json
 
 _GIT_TIMEOUT_S = 10
@@ -229,9 +230,7 @@ def main() -> int:
     )
     if truncation_note:
         message += " " + truncation_note
-    sys.stdout.write(message + "\n")
-    sys.stderr.write(message + "\n")
-    return 2
+    return block([message])
 
 
 if __name__ == "__main__":

@@ -198,7 +198,9 @@ def test_force_push_to_default_branch_blocks_without_careful_mode(monkeypatch, c
     out = capsys.readouterr().out
     assert "BLOCKED" in out
     assert "default branch" in out
-    assert "careful mode" not in out.lower() or "regardless of careful mode" in out.lower()
+    assert (
+        "careful mode" not in out.lower() or "regardless of careful mode" in out.lower()
+    )
     assert "/careful off" not in out
 
 
@@ -216,9 +218,7 @@ def test_bare_force_push_escalates_when_head_is_default_branch(monkeypatch, caps
 
 
 def test_force_push_on_feature_branch_keeps_warn_behavior(monkeypatch, capsys):
-    _feed(
-        monkeypatch, {"tool_input": {"command": "git push --force origin feature/x"}}
-    )
+    _feed(monkeypatch, {"tool_input": {"command": "git push --force origin feature/x"}})
     monkeypatch.setattr(destructive_guard, "_careful_active", lambda *a: False)
     monkeypatch.setattr(destructive_guard, "_current_branch", lambda: "feature/x")
     monkeypatch.setattr(destructive_guard, "_default_branch", lambda: "main")
@@ -654,11 +654,6 @@ def test_matches_any_skips_empty_patterns():
     assert destructive_guard._matches_any("safe cmd", ["", "nomatch"]) is None
 
 
-def test_emit_appends_newline(capsys):
-    destructive_guard._emit("hello")
-    assert capsys.readouterr().out == "hello\n"
-
-
 def test_load_escalations_filters_invalid_entries(monkeypatch, tmp_path):
     config = {
         "escalations": [
@@ -678,7 +673,10 @@ def test_load_escalations_filters_invalid_entries(monkeypatch, tmp_path):
 
 def test_find_escalation_rule_matches_by_pattern():
     rules = [{"pattern": "a"}, {"pattern": "b", "x": 1}]
-    assert destructive_guard._find_escalation_rule(rules, "b") == {"pattern": "b", "x": 1}
+    assert destructive_guard._find_escalation_rule(rules, "b") == {
+        "pattern": "b",
+        "x": 1,
+    }
     assert destructive_guard._find_escalation_rule(rules, "z") is None
 
 
@@ -832,7 +830,14 @@ def test_main_warn_full_output_and_boundary_event(monkeypatch, capsys):
         "This action is hard to reverse. Confirm with the user before proceeding.\n"
     )
     assert events == [
-        ("/wd", "destructive_guard", "Bash", "warn", "Process destruction: kill -9", "s1")
+        (
+            "/wd",
+            "destructive_guard",
+            "Bash",
+            "warn",
+            "Process destruction: kill -9",
+            "s1",
+        )
     ]
 
 
@@ -869,7 +874,14 @@ def test_main_careful_full_output_and_boundary_event(monkeypatch, capsys):
         "Use /careful off to disable careful mode, or confirm with the user.\n"
     )
     assert events == [
-        ("/wd", "destructive_guard", "Bash", "block", "Process destruction: kill -9", "s1")
+        (
+            "/wd",
+            "destructive_guard",
+            "Bash",
+            "block",
+            "Process destruction: kill -9",
+            "s1",
+        )
     ]
 
 

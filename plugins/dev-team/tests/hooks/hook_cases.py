@@ -3,6 +3,7 @@
 `REGISTRY` declares each hook of both registration files as `NEVER_BLOCKS`, or
 lists one `BlockCase` per block rule and per distinct message under that rule.
 A case arranges state in a `Sandbox` and holds the message the hook prints.
+`ALLOW_STATES` arranges one allowed call for each hook that can block.
 `<PROJECT>` and `<PLUGIN>` in a message stand for the sandbox project and the
 plugin directory.
 
@@ -156,14 +157,17 @@ class Sandbox:
 
 @dataclass(frozen=True, kw_only=True)
 class BlockCase:
-    """One way a hook blocks. `message` is the block message the hook prints
-    today, on stdout when `on_stdout`, otherwise on stderr only."""
+    """One way a hook blocks. `message` is the baseline block message: stderr
+    carries every line of it, and stdout equals it when `on_stdout` (otherwise
+    stdout is empty). `user_remedy` marks a message that names a way to lift
+    the guard, so stderr also tells the model to ask the user."""
 
     rule: str
     arrange: Callable[[Sandbox], Invocation]
     message: str
     variant: str = ""
     on_stdout: bool = True
+    user_remedy: bool = False
 
     @property
     def name(self) -> str:
@@ -502,16 +506,20 @@ def _contract_write(
 # ---------------------------------------------------------------------------
 
 
-def _stale_knowledge_index(sandbox: Sandbox) -> Invocation:
+def _commit_with_staged_corpus(sandbox: Sandbox, builder_source: str) -> Invocation:
     sandbox.init_repo()
     sandbox.write("plugins/dev-team/knowledge/sample.md", "# Sample\n")
     sandbox.git("add", "-A")
     # The hook's documented test seam: the real builder checks the real index.
-    builder = sandbox.write(
-        "stale_builder.py",
+    builder = sandbox.write("fake_builder.py", builder_source)
+    return _bash("git commit -m x", env={"KNOWLEDGE_INDEX_BUILDER": str(builder)})
+
+
+def _stale_knowledge_index(sandbox: Sandbox) -> Invocation:
+    return _commit_with_staged_corpus(
+        sandbox,
         "import sys\nsys.stderr.write('index differs\\n')\nsys.exit(1)\n",
     )
-    return _bash("git commit -m x", env={"KNOWLEDGE_INDEX_BUILDER": str(builder)})
 
 
 def _multi_file_grep_in_careful_mode(sandbox: Sandbox) -> Invocation:
@@ -533,6 +541,86 @@ def _shell_script_in_worktree(sandbox: Sandbox) -> Invocation:
     sandbox.write("plugins/dev-team/hooks/keep.py", "")
     sandbox.init_repo()
     sandbox.write("plugins/dev-team/hooks/new.sh", "echo hi\n")
+    return _bash("true")
+
+
+# ---------------------------------------------------------------------------
+# Allow states: for each hook that can block, a call it lets through. Each stays
+# clear of the paths that write a notice on stderr while allowing the call
+# (a code-intelligence nudge, a truncated worktree scan, a skipped feature
+# record check).
+# ---------------------------------------------------------------------------
+
+
+def _source_write(_sandbox: Sandbox) -> Invocation:
+    return _write("src/widget.py")
+
+
+def _destructive_outside_careful_mode(_sandbox: Sandbox) -> Invocation:
+    return _bash("rm -rf ./data")
+
+
+def _source_write_during_refactor(sandbox: Sandbox) -> Invocation:
+    _refactor_phase(sandbox)
+    return _source_write(sandbox)
+
+
+def _source_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
+    _refactor_phase(sandbox)
+    return _bash("echo x > src/widget.py")
+
+
+def _first_verify_run(_sandbox: Sandbox) -> Invocation:
+    return _bash("pytest -q")
+
+
+def _stryker_with_mtp_coverage(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    return _stryker(sandbox, version="5.0.0")
+
+
+def _ledger_read(_sandbox: Sandbox) -> Invocation:
+    return _bash(f"cat {_LEDGER}")
+
+
+def _pr_without_a_double(sandbox: Sandbox) -> Invocation:
+    _feature_branch(sandbox)
+    return _bash(_PR_CREATE)
+
+
+_COMPLETE_SPEC = "".join(
+    f"## {section}\n\nText.\n\n"
+    for section in (
+        "Intent Description",
+        "Architecture Specification",
+        "Acceptance Criteria",
+    )
+)
+
+
+def _complete_spec(_sandbox: Sandbox) -> Invocation:
+    return _write("docs/specs/widget.md", _COMPLETE_SPEC)
+
+
+def _fresh_knowledge_index(sandbox: Sandbox) -> Invocation:
+    return _commit_with_staged_corpus(sandbox, "")
+
+
+def _grep_without_an_index(sandbox: Sandbox) -> Invocation:
+    _careful_mode(sandbox)
+    return Invocation({"tool_name": "Grep", "tool_input": {"pattern": "widget"}})
+
+
+def _redirect_to_python_module(sandbox: Sandbox) -> Invocation:
+    sandbox.write("plugins/dev-team/hooks/keep.py", "")
+    sandbox.init_repo()
+    return _bash("echo hi > plugins/dev-team/hooks/new.py")
+
+
+def _python_module_in_worktree(sandbox: Sandbox) -> Invocation:
+    sandbox.write("plugins/dev-team/hooks/keep.py", "")
+    sandbox.init_repo()
+    sandbox.write("plugins/dev-team/hooks/new.py", "")
     return _bash("true")
 
 
@@ -640,6 +728,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "code_intelligence_nudge.py": (
         BlockCase(
             rule="careful-mode-exploration",
+            user_remedy=True,
             arrange=_multi_file_grep_in_careful_mode,
             on_stdout=False,
             message=(
@@ -691,6 +780,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "destructive_guard.py": (
         BlockCase(
             rule="careful-mode",
+            user_remedy=True,
             arrange=_destructive_in_careful_mode,
             message=(
                 "BLOCKED: Destructive command detected (File destruction: rm -rf).\n"
@@ -701,6 +791,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="default-branch-escalation",
+            user_remedy=True,
             arrange=_force_push_to_default_branch,
             message=(
                 "BLOCKED: Destructive command detected (Git destruction: git push --force).\n"
@@ -735,6 +826,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "internal_double_gate.py": (
         BlockCase(
             rule="unwaived-high-finding",
+            user_remedy=True,
             arrange=_unwaived_double_in_diff,
             message=(
                 "[BLOCK] internal-double-gate: unwaived internal-collaborator double(s) in this diff\n"
@@ -756,6 +848,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "mutation_testing_smoke_gate.py": (
         BlockCase(
             rule="mutation-smoke-report-missing",
+            user_remedy=True,
             arrange=_whole_scope_stryker,
             message=_smoke_block(
                 "no smoke report at <PROJECT>/StrykerOutput/smoke/reports/mutation-report.json"
@@ -763,6 +856,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="mutation-smoke-switch-not-observed",
+            user_remedy=True,
             arrange=_smoke_report("Survived"),
             message=_smoke_block(
                 "killed=0 survived=1 — mutation-switch not observing mutations at runtime (see #554, #557 and SKILL.md Step 1c diagnostic checklist)"
@@ -770,6 +864,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="mutation-smoke-no-scored-mutants",
+            user_remedy=True,
             arrange=_smoke_report("NoCoverage"),
             message=_smoke_block(
                 "no scored mutants in smoke report — pick a different probe file with real test coverage"
@@ -799,6 +894,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "pre_pr_review.py": (
         BlockCase(
             rule="pre-pr-review",
+            user_remedy=True,
             arrange=_pr_without_gate_file,
             message=_pr_block(
                 "BLOCKED: Code review required before opening a PR.\n"
@@ -809,6 +905,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="gate-setup-failure",
+            user_remedy=True,
             arrange=_pr_outside_a_repo,
             message=_pr_block(
                 "BLOCKED: Could not determine the review-gate's own state (the branch diff or the .claude/memory/.pr-review-passed path) — check that .claude/memory is a writable directory and the git repository is healthy; this is an infra problem, not evidence that no review happened."
@@ -816,6 +913,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-ledger-read-failure",
+            user_remedy=True,
             arrange=_pr_without_ledger,
             message=_pr_block(
                 "BLOCKED: Could not read the dispatch ledger (.claude/metrics/boundary-events.jsonl) — check hook registration; this is an infra problem, not evidence that no review happened."
@@ -823,6 +921,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="registry-read-failure",
+            user_remedy=True,
             arrange=_pr_without_agent_registry,
             message=_pr_block(
                 "BLOCKED: Could not read the registered review-agent set — cannot prove no dispatch failure exists for this content; this is an infra problem, not evidence that no review happened."
@@ -830,6 +929,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-failure-veto",
+            user_remedy=True,
             arrange=_pr_with_ledger("dispatch-failure"),
             message=_pr_block(
                 "BLOCKED: Dispatch failure recorded for security-review — this is a dispatch/infra failure, not a code-review finding.\n"
@@ -839,6 +939,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-stale",
+            user_remedy=True,
             arrange=_pr_with_ledger("record", age=timedelta(hours=2)),
             message=_pr_block(
                 "BLOCKED: Review-agent dispatch evidence found but outside the 1800s window — run /code-review again before opening a PR."
@@ -846,6 +947,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-different-content",
+            user_remedy=True,
             arrange=_pr_with_ledger("record", subject_hash="other-content"),
             message=_pr_block(
                 "BLOCKED: Review-agent dispatch evidence found, but for different branch-diff content (the branch changed since that review) — run /code-review again before opening a PR."
@@ -853,6 +955,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="dispatch-evidence-missing",
+            user_remedy=True,
             arrange=_pr_with_ledger("warn"),
             message=_pr_block(
                 "BLOCKED: No genuine review-agent dispatch found in the last 1800s — run /code-review (scoped to this branch's diff vs. its base) before opening a PR."
@@ -862,6 +965,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "pre_tool_guard.py": (
         BlockCase(
             rule="freeze-scope-lock",
+            user_remedy=True,
             arrange=_frozen_scope,
             message=(
                 "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.\n"
@@ -961,6 +1065,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="version-unknown",
+            user_remedy=True,
             arrange=_unknown_version,
             message=(
                 "Note: Stryker.NET's version could not be determined (`dotnet`/`dotnet stryker --version` unavailable or unparseable) — failing closed to the pre-5.0.0, shim-required assumption below. Set DEV_TEAM_STRYKER_NET_VERSION=<X.Y.Z> to override if the installed version is actually >= 5.0.0 (#2184).\n"
@@ -971,6 +1076,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="operator-decision-required",
+            user_remedy=True,
             arrange=_v3_only_sources,
             message=(
                 f"{_V3_BLOCK}, and the operator has to choose how to handle it:\n"
@@ -1030,6 +1136,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
         ),
         BlockCase(
             rule="operator-chose-skip",
+            user_remedy=True,
             arrange=_recorded_choice("skip"),
             message=(
                 f"{_V3_BLOCK} — the operator chose 'skip', which is not done yet.\n"
@@ -1049,6 +1156,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "verify_guard.py": (
         BlockCase(
             rule="verify-repeat-threshold",
+            user_remedy=True,
             arrange=_verify_command_at_threshold,
             message=(
                 "[BLOCK] verify-guard: This verify command has run 1 consecutive times without a code change.\n"
@@ -1062,4 +1170,26 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     ),
     "verify_guard_edit_marker.py": NEVER_BLOCKS,
     "version_check.py": NEVER_BLOCKS,
+}
+
+ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
+    "boundary_events_write_guard.py": _ledger_read,
+    "code_intelligence_nudge.py": _grep_without_an_index,
+    "contract_version_guard.py": _contract_write(
+        _CONTRACT_V1.replace("1.0.0", "1.0.1").replace("Original", "Changed"),
+        head=_CONTRACT_V1,
+    ),
+    "destructive_guard.py": _destructive_outside_careful_mode,
+    "feature_record_guard.py": _complete_spec,
+    "internal_double_gate.py": _pr_without_a_double,
+    "mutation_testing_smoke_gate.py": _smoke_report("Killed"),
+    "pre_commit_knowledge_index.py": _fresh_knowledge_index,
+    "pre_pr_review.py": _pr_with_ledger("record"),
+    "pre_tool_guard.py": _source_write,
+    "refactor_test_bash_guard.py": _source_redirect_during_refactor,
+    "refactor_test_freeze_guard.py": _source_write_during_refactor,
+    "scan_bash_command_for_banned_scripts.py": _redirect_to_python_module,
+    "scan_worktree_for_banned_scripts.py": _python_module_in_worktree,
+    "stryker_xunit_shim_guard.py": _stryker_with_mtp_coverage,
+    "verify_guard.py": _first_verify_run,
 }

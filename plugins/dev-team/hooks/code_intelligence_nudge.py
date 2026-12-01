@@ -34,6 +34,7 @@ _LIB_DIR = _HOOK_DIR / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
 import artifact_paths  # type: ignore[import-not-found]
+from hook_output import block  # type: ignore[import-not-found]
 
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -41,6 +42,7 @@ except ImportError:  # pragma: no cover
 
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
+
 
 try:
     from turn_identity import (  # type: ignore[import-not-found]
@@ -50,7 +52,6 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
-
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]
@@ -279,8 +280,9 @@ def main() -> int:
         "hooks", "careful-state.json", root=cwd, migrate=False
     )
     if _careful_active(careful_path):
-        print(f"{message} [blocked by /careful]", file=sys.stderr)
-        return 2
+        return block(
+            [f"{message} [blocked by /careful]"], stdout=False, user_remedy=True
+        )
 
     print(message, file=sys.stderr)
     return 0

@@ -133,8 +133,8 @@ disclosed scope decision, not an oversight.
 Contract (docs/python-hook-contract.md):
     Input : JSON on stdin (Claude Code PreToolUse:Bash payload)
     Exit 0: allow the tool call
-    Exit 2: block the tool call (feedback returned to Claude on stdout,
-            mirrored to stderr — see `_emit_block`)
+    Exit 2: block the tool call (feedback returned to Claude on stderr,
+            repeated on stdout)
 
 Stdlib-only.
 """
@@ -173,6 +173,7 @@ try:
         is_gh_pr_create_command,
     )
     from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
+    from hook_output import block  # type: ignore[import-not-found]
     from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
         is_doc_only_changeset as _is_doc_only_changeset,
     )
@@ -191,7 +192,7 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
-
+    # `block` has no stand-in: with no payload, `main()` returns before it.
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
 
@@ -370,11 +371,6 @@ def _dispatch_failure_message(agents: frozenset) -> str:
     )
 
 
-def _emit_block(message: str) -> None:
-    sys.stdout.write(message)
-    sys.stderr.write(message)
-
-
 def _branch_diff_names(base_ref: str, cwd: str | None) -> list[str] | None:
     """Return the branch-diff file list (`git diff <base>...HEAD
     --name-only`), or `None` when git could not be asked at all — same
@@ -486,7 +482,9 @@ def _hash_verdict(gate_file: Path, current_hash: str) -> GateVerdict | None:
     lenses".
     """
     if current_hash == _EMPTY_DIGEST:
-        return GateVerdict(False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest")
+        return GateVerdict(
+            False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest"
+        )
     if not gate_file.is_file():
         return GateVerdict(False, _BLOCK_MESSAGE, "pre-pr-review")
     stored = _stored_gate_hash(gate_file)
@@ -500,7 +498,9 @@ def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
     Takes priority over every exemption AND the terminal distinct-dispatch
     count."""
     if evidence.dispatch_failure_agents is None:
-        return GateVerdict(False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure")
+        return GateVerdict(
+            False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure"
+        )
     if evidence.dispatch_failure_agents:
         return GateVerdict(
             False,
@@ -523,7 +523,9 @@ def _doc_only_exemption_verdict(
 def _single_agent_exemption_verdict(
     cwd: str, before_ts: str, subject_hash: str, n: int
 ) -> GateVerdict | None:
-    if n >= 1 and _has_single_agent_exemption(cwd, before_ts, WINDOW_SECONDS, subject_hash):
+    if n >= 1 and _has_single_agent_exemption(
+        cwd, before_ts, WINDOW_SECONDS, subject_hash
+    ):
         return GateVerdict(True)
     return None
 
@@ -532,7 +534,9 @@ def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
     if n >= _MIN_DISTINCT_DISPATCHES:
         return GateVerdict(True)
     if n >= 1:
-        return GateVerdict(False, _insufficient_message(n), "dispatch-evidence-insufficient")
+        return GateVerdict(
+            False, _insufficient_message(n), "dispatch-evidence-insufficient"
+        )
     if evidence.same_subject_dispatch_ever:
         return GateVerdict(False, _STALE_MESSAGE, "dispatch-evidence-stale")
     if evidence.any_dispatch_ever:
@@ -564,7 +568,9 @@ def _evaluate_gate(
 
         evidence = _evaluate_ledger(cwd, before_ts, WINDOW_SECONDS, current_hash)
         if evidence.read_failure_reason is not None:
-            return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
+            return GateVerdict(
+                False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure"
+            )
 
         verdict = _dispatch_failure_verdict(evidence)
         if verdict is not None:
@@ -596,7 +602,9 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     if not reason:
         return None
     _record_bypass_audit(reason, file_count, cwd)
-    emit_boundary_event(cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id)
+    emit_boundary_event(
+        cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id
+    )
     return 0
 
 
@@ -669,9 +677,11 @@ def main() -> int:
         return bypass_exit_code
 
     if prepared is None:
-        _emit_block(_GATE_SETUP_FAILURE_MESSAGE)
-        emit_boundary_event(cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id)
-        return 2
+        exit_code = block(_GATE_SETUP_FAILURE_MESSAGE, user_remedy=True)
+        emit_boundary_event(
+            cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
+        )
+        return exit_code
     current_hash, files, gate_file = prepared
 
     verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
@@ -682,9 +692,12 @@ def main() -> int:
             pass
         return 0
 
-    _emit_block(verdict.message)
-    emit_boundary_event(cwd, "pre_pr_review", "Bash", "block", verdict.matched_rule, session_id)
-    return 2
+    # Every block message ends with the bypass hint, a remedy for the user.
+    exit_code = block(verdict.message, user_remedy=True)
+    emit_boundary_event(
+        cwd, "pre_pr_review", "Bash", "block", verdict.matched_rule, session_id
+    )
+    return exit_code
 
 
 if __name__ == "__main__":

@@ -43,6 +43,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from refactor_test_freeze_guard import audit
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
@@ -244,8 +245,8 @@ def main() -> int:
             reason=f"internal error: {exc}",
         )
         return 0
-    for line in lines:
-        print(line)
+    if exit_code == 2:
+        return block(lines)
     return exit_code
 
 
