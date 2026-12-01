@@ -140,7 +140,7 @@ def test_every_corpus_command_of_each_candidate_becomes_a_case() -> None:
         ("stryker", command_corpus.STRYKER_HEREDOC_MENTION, False),
     ],
 )
-def test_acts_on_follows_the_predicate_the_hook_uses(name, command, acts_on) -> None:
+def test_detector_follows_the_predicate_the_hook_uses(name, command, acts_on) -> None:
     cases = probe.build_cases(command_corpus.corpus())
     assert probe.Case(command, acts_on) in cases[name]
 
@@ -158,7 +158,9 @@ def test_shared_commands_are_requested_once() -> None:
     assert probe.unique_commands(cases) == ["x", "y"]
 
 
-def test_older_sample_is_ls_plus_one_acted_on_command_per_candidate() -> None:
+def test_older_release_commands_are_ls_plus_one_detected_command_per_candidate() -> (
+    None
+):
     cases = {
         "a": [probe.Case("a-ignored", False), probe.Case("a-acted", True)],
         "b": [probe.Case("b-acted", True), probe.Case("b-ignored", False)],
@@ -166,7 +168,7 @@ def test_older_sample_is_ls_plus_one_acted_on_command_per_candidate() -> None:
     assert probe.sample_older_release_commands(cases) == ["ls", "a-acted", "b-acted"]
 
 
-def test_batches_cover_every_command_in_order() -> None:
+def test_split_into_batches_covers_every_command_in_order() -> None:
     assert probe.split_into_batches(["a", "b", "c"], 2) == [["a", "b"], ["c"]]
 
 
@@ -619,10 +621,10 @@ def _fake_client(
     the recorded evidence. Returns the sessions as they happen."""
     sessions: list[_Session] = []
 
-    def run_npm(argv, **kwargs):
+    def fake_subprocess_run(argv, **kwargs):
         return npm(argv, kwargs["cwd"])
 
-    def run(argv, **kwargs):
+    def fake_run_client(argv, **kwargs):
         prompt = kwargs["input"]
         requested = json.loads(prompt[prompt.index("\n\n") :])
         settings = json.loads((kwargs["cwd"] / ".claude/settings.json").read_text())
@@ -644,9 +646,9 @@ def _fake_client(
         output = _stream_output(sent, is_error, refusal)
         return subprocess.CompletedProcess(argv, 0, output, "")
 
-    monkeypatch.setattr(probe, "run_client", run)
+    monkeypatch.setattr(probe, "run_client", fake_run_client)
     if npm is not None:
-        monkeypatch.setattr(probe.subprocess, "run", run_npm)
+        monkeypatch.setattr(probe.subprocess, "run", fake_subprocess_run)
     return sessions
 
 
@@ -738,29 +740,60 @@ def test_an_overrunning_session_aborts_without_reading_its_half_written_logs(
     assert runner.ledger.spent_usd == probe.SESSION_CAP_USD
 
 
-def _is_gone(pid: int, wait_s: float = 5.0) -> bool:
+CLIENT_TIMEOUT_S = 1
+GONE_WAIT_S = 5.0
+POLL_INTERVAL_S = 0.05
+LONG_RUNNING_HOOK = "sleep 300"
+
+
+def _is_gone(pid: int, wait_s: float = GONE_WAIT_S) -> bool:
+    """A zombie counts as gone: the process no longer runs."""
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        if not state or state.startswith("Z"):
             return True
-        time.sleep(0.05)
+        time.sleep(POLL_INTERVAL_S)
     return False
+
+
+def _run_timed_out_client(tmp_path: Path, hook_launch: str) -> list[int]:
+    pids = tmp_path / "pids"
+    quoted = shlex.quote(str(pids))
+    script = f'echo "$$" > {quoted}; {hook_launch} & echo "$!" >> {quoted}; wait'
+    with pytest.raises(subprocess.TimeoutExpired):
+        probe.run_client(
+            ["sh", "-c", script],
+            input="",
+            cwd=tmp_path,
+            env=os.environ,
+            timeout=CLIENT_TIMEOUT_S,
+        )
+    return [int(p) for p in pids.read_text().split()]
 
 
 def test_a_timed_out_client_and_the_hook_it_started_are_both_killed(
     tmp_path: Path,
 ) -> None:
-    pids = tmp_path / "pids"
-    script = f'echo "$$" > {shlex.quote(str(pids))}; sleep 300 & echo "$!" >> {shlex.quote(str(pids))}; wait'
-    with pytest.raises(subprocess.TimeoutExpired):
-        probe.run_client(
-            ["sh", "-c", script], input="", cwd=tmp_path, env=os.environ, timeout=1
-        )
-    client_pid, child_pid = (int(p) for p in pids.read_text().split())
+    client_pid, hook_pid = _run_timed_out_client(tmp_path, LONG_RUNNING_HOOK)
     assert _is_gone(client_pid)
-    assert _is_gone(child_pid)
+    assert _is_gone(hook_pid)
+
+
+def test_a_hook_that_left_the_client_group_cannot_hang_the_abort(
+    tmp_path: Path,
+) -> None:
+    started = time.monotonic()
+    pids = _run_timed_out_client(
+        tmp_path, "python3 -c 'import os,time; os.setsid(); time.sleep(300)'"
+    )
+    assert time.monotonic() - started < CLIENT_TIMEOUT_S + probe.KILL_REAP_TIMEOUT_S + 5
+    subprocess.run(["kill", "-9", str(pids[1])], check=False)
 
 
 def test_an_altered_command_is_requested_again_and_then_exercised(
@@ -955,7 +988,7 @@ def test_plain_ls_fails_otherwise(observations) -> None:
     assert probe.check_plain_ls_markers(observations)["passed"] is False
 
 
-def test_timing_sample_covers_only_ls_hooks() -> None:
+def test_ls_timing_covers_only_ls_hooks() -> None:
     def record(label, start, end, command="ls", code=0):
         return {
             "label": label,

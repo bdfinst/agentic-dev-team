@@ -84,8 +84,9 @@ EVIDENCE_SCHEMA_VERSION = 1
 DEFAULT_MODEL = "haiku"
 #: Environment variables that hold a credential. The first is the one the client
 #: gets; none may appear in the evidence.
-SECRET_ENV_NAMES = ("ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
-API_KEY_ENV = SECRET_ENV_NAMES[0]
+API_KEY_ENV = "ANTHROPIC_API_KEY"
+SECRET_ENV_NAMES = (API_KEY_ENV, "GH_TOKEN", "GITHUB_TOKEN")
+KILL_REAP_TIMEOUT_S = 5.0
 CATCH_ALL = "catchall"
 UNFILTERED = "unfiltered"
 DENY_MESSAGE = "probe-denied: nothing executes"
@@ -801,8 +802,10 @@ def run_client(
     env: Mapping[str, str],
     timeout: float,
 ) -> subprocess.CompletedProcess:
-    """Run the client in its own process group. On a timeout the whole group is
-    killed, so no hook the client started outlives the abort."""
+    """Run the client in its own process group. On a timeout or an interrupt the
+    group is killed, so the client and every hook that stayed in its group stop.
+    A timed hook starts in its own session and is not reached; it ends by its own
+    limit."""
     with subprocess.Popen(
         list(argv),
         stdin=subprocess.PIPE,
@@ -815,12 +818,15 @@ def run_client(
     ) as process:
         try:
             stdout, stderr = process.communicate(input, timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except BaseException:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            process.communicate()
+            try:
+                process.communicate(timeout=KILL_REAP_TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                pass
             raise
         return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 
