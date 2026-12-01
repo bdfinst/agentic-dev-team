@@ -9,7 +9,11 @@ In this document, the *integration checkout* is the linked worktree where `/buil
 
 ## Decision
 
-**Narrow slice 6.**
+**Slice 6 is dropped.** The maintainer made this decision on 2026-12-01, after
+this spike, and closed #2431 as not planned. The rest of this section is the
+spike's recommendation before that decision.
+
+**Recommendation: narrow slice 6.**
 
 The rule is: stop if the platform protects both checkouts, or if the hook fields cannot identify a leak. Narrow if it protects one. "Protects" here means in every tested case.
 
