@@ -11,15 +11,20 @@ the hook tests pin each row's frequency.
 
 The source scan of the output gate parses each registered hook with `ast` and
 lists every `print`, `sys.stdout.write`, `sys.stderr.write` and `os.write` to
-descriptor 1 or 2 by hook, function and line. Every write needs an exempt class
-in `_EXEMPT_WRITES`, and no write to stdout may remain outside the two named
-exempt functions. The disposition table rows are held in `_DISPOSITION_ROWS`.
+descriptor 1 or 2 by hook, function, line and the literal the written text
+starts with. Every write needs a row in `_EXEMPT_WRITES` that matches its hook,
+function, stream and text, every row needs a write, and a write to stdout needs
+an entry in `_STDOUT_ALLOWED`. The disposition table rows are held in
+`_DISPOSITION_ROWS`.
 
 What the scan does not see:
 
 - A write to descriptor 1 or 2 through a name it cannot resolve: an alias such
   as `out = sys.stdout`, `json.dump(obj, sys.stdout)`, a stream held in a
   variable, `os.write(fd, ...)` with a computed descriptor, or `os.dup2`.
+- A string handed to `emit_json`: the scan sees stream writes, not the helper.
+  `mutation_gate` and `post_lint` deliver their PostToolUse notices that way, so
+  they are listed in `_PROTOCOL_JSON_HOOKS` and covered by the runtime cases.
 - Output of code a hook imports or starts: the library modules under
   `hooks/lib`, `mutation_adapters`, and every subprocess the hook runs.
 - A hook that is not registered in `hooks.json` or `settings.json`.
@@ -146,11 +151,12 @@ def _hook_json_problem(stdout: str) -> str | None:
     unknown = sorted(set(output) - _HOOK_JSON_FIELDS)
     if unknown:
         return f"fields Claude Code does not read: {unknown}"
-    specific = output.get("hookSpecificOutput", {})
-    if not isinstance(specific, dict) or not isinstance(
-        specific.get("hookEventName", ""), str
-    ):
-        return "hookSpecificOutput is not an object with a string hookEventName"
+    if "hookSpecificOutput" in output:
+        specific = output["hookSpecificOutput"]
+        if not isinstance(specific, dict) or not isinstance(
+            specific.get("hookEventName"), str
+        ):
+            return "hookSpecificOutput is not an object with a string hookEventName"
     return None
 
 
@@ -175,11 +181,29 @@ def _as(invocation: Invocation, **payload: object) -> Invocation:
 # ---------------------------------------------------------------------------
 
 
+def _registered(event: str) -> set[str]:
+    return {hook for r in _REGISTRATION_FILES for hook in _hooks_on(r, event)}
+
+
+def _hooks_with_a_warning_on(event: str) -> set[str]:
+    """Hooks in `NON_BLOCK_CASES` with a case that warns on `event`. Quiet runs
+    carry the default event, so only a run that warns names a real one."""
+    return {
+        hook
+        for hook, cases in NON_BLOCK_CASES.items()
+        if any(case.event == event and case.warning is not None for case in cases)
+    }
+
+
 @pytest.mark.parametrize("registration", _REGISTRATION_FILES, ids=lambda p: p.name)
 def test_every_pre_tool_use_hook_declares_a_non_block_case(registration: Path) -> None:
     hooks = _pre_tool_use_hooks(registration)
 
+    assert hooks
     assert sorted(hooks - NON_BLOCK_CASES.keys()) == []
+    assert (
+        sorted(_hooks_with_a_warning_on("PreToolUse") - _registered("PreToolUse")) == []
+    )
 
 
 @pytest.mark.parametrize("registration", _REGISTRATION_FILES, ids=lambda p: p.name)
@@ -188,7 +212,12 @@ def test_every_post_tool_use_hook_declares_a_non_block_case(
 ) -> None:
     hooks = _post_tool_use_hooks(registration)
 
+    assert hooks
     assert sorted(hooks - NON_BLOCK_CASES.keys()) == []
+    assert (
+        sorted(_hooks_with_a_warning_on("PostToolUse") - _registered("PostToolUse"))
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -207,6 +236,8 @@ def test_every_post_tool_use_hook_declares_a_non_block_case(
         ('["systemMessage"]\n', "not an object"),
         ('{"additionalContext": "x"}\n', "additionalContext"),
         ('{"hookSpecificOutput": "x"}\n', "hookEventName"),
+        ('{"hookSpecificOutput": {"additionalContext": "x"}}\n', "hookEventName"),
+        ('{"hookSpecificOutput": {"hookEventName": 5}}\n', "hookEventName"),
     ],
     ids=[
         "silent",
@@ -217,6 +248,8 @@ def test_every_post_tool_use_hook_declares_a_non_block_case(
         "array",
         "misplaced-field",
         "malformed-specific-output",
+        "missing-event-name",
+        "non-string-event-name",
     ],
 )
 def test_the_output_check_accepts_nothing_or_one_hook_object_only(
@@ -227,25 +260,34 @@ def test_the_output_check_accepts_nothing_or_one_hook_object_only(
     assert (found is None) if problem is None else (problem in found)
 
 
-def _imports_advise(hook: str) -> bool:
-    """Whether the hook's source imports `advise` from `hook_output`, at any
-    depth, or calls it as `hook_output.advise`."""
+def _imports_helper(hook: str, name: str) -> bool:
+    """Whether the hook's source imports `name` from `hook_output`, at any
+    depth, or calls it as `hook_output.<name>`."""
     tree = ast.parse((HOOKS_DIR / hook).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.ImportFrom)
             and node.module == "hook_output"
-            and any(alias.name == "advise" for alias in node.names)
+            and any(alias.name == name for alias in node.names)
         ):
             return True
         if (
             isinstance(node, ast.Attribute)
-            and node.attr == "advise"
+            and node.attr == name
             and isinstance(node.value, ast.Name)
             and node.value.id == "hook_output"
         ):
             return True
     return False
+
+
+def _imports_advise(hook: str) -> bool:
+    return _imports_helper(hook, "advise")
+
+
+# Hooks that deliver their PostToolUse notices as protocol JSON through
+# `emit_json` rather than `advise`. The source scan cannot see those strings.
+_PROTOCOL_JSON_HOOKS = {"mutation_gate.py", "post_lint.py"}
 
 
 def test_a_hook_that_advises_has_a_warning_case_and_the_reverse() -> None:
@@ -262,7 +304,7 @@ def test_a_hook_that_advises_has_a_warning_case_and_the_reverse() -> None:
     }
 
     assert sorted(advising - with_a_warning) == []
-    assert sorted(with_a_warning - advising) == []
+    assert sorted(with_a_warning - advising - _PROTOCOL_JSON_HOOKS) == []
 
 
 @pytest.mark.parametrize(
@@ -321,6 +363,9 @@ class _Write:
     function: str
     line: int
     stream: str
+    # The literal the written string starts with; "" when it starts with a
+    # placeholder or is not a literal at all.
+    text: str
 
 
 def _stream_written(call: ast.Call) -> str | None:
@@ -346,6 +391,28 @@ def _stream_written(call: ast.Call) -> str | None:
     return None
 
 
+def _leading_literal(node: ast.expr) -> str:
+    """The string literal `node` starts with: the whole of a constant, the text
+    before the first placeholder of an f-string, or the left side of a `+`."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        leading = ""
+        for part in node.values:
+            if not (isinstance(part, ast.Constant) and isinstance(part.value, str)):
+                break
+            leading += part.value
+        return leading
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _leading_literal(node.left)
+    return ""
+
+
+def _written_text(call: ast.Call) -> str:
+    position = 1 if ast.unparse(call.func) == "os.write" else 0
+    return _leading_literal(call.args[position]) if len(call.args) > position else ""
+
+
 class _WriteFinder(ast.NodeVisitor):
     def __init__(self) -> None:
         self.writes: list[_Write] = []
@@ -361,7 +428,9 @@ class _WriteFinder(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         stream = _stream_written(node)
         if stream:
-            self.writes.append(_Write(self._scope[-1], node.lineno, stream))
+            self.writes.append(
+                _Write(self._scope[-1], node.lineno, stream, _written_text(node))
+            )
         self.generic_visit(node)
 
 
@@ -373,6 +442,33 @@ def _writes_in(source: str) -> list[_Write]:
 
 def _hook_writes(hook: str) -> list[_Write]:
     return _writes_in((HOOKS_DIR / hook).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("source", "text"),
+    [
+        ("print('plain')", "plain"),
+        ("print(f'lead {x} tail')", "lead "),
+        ("print(f'{x} tail')", ""),
+        ("sys.stderr.write('a' + b)", "a"),
+        ("sys.stdout.write(message)", ""),
+        ("os.write(2, 'x')", "x"),
+        ("print()", ""),
+    ],
+    ids=[
+        "constant",
+        "fstring-prefix",
+        "fstring-placeholder-first",
+        "concatenation",
+        "variable",
+        "os-write-data-argument",
+        "no-argument",
+    ],
+)
+def test_the_source_scan_records_the_literal_a_write_starts_with(
+    source: str, text: str
+) -> None:
+    assert [w.text for w in _writes_in(source)] == [text]
 
 
 @pytest.mark.parametrize(
@@ -425,137 +521,253 @@ _CLASS_STREAMS = {
 
 @dataclass(frozen=True)
 class _Exempt:
+    """One exempt write: the hook and function that make it, and the literal its
+    text starts with. An empty `text` exempts a write whose text is not a
+    literal, such as a message built by the caller."""
+
     hook: str
     function: str
     kind: str
     text: str
 
 
-# Every direct stream write left in a registered hook, by the string it writes.
-# The fallback `block()` writes only on a run that blocks, so the inventory of
-# warnings (runs that do not block) does not need it; it is listed so that no
+# Every direct stream write left in a registered hook, by the literal it starts
+# with. The fallback `block()` writes only on a run that blocks, so the inventory
+# of warnings (runs that do not block) does not need it; it is listed so that no
 # stdout write is unaccounted for.
 _EXEMPT_WRITES = (
+    _Exempt("bash_regulator.py", "_explain", _EXPLAIN, ""),
     _Exempt("bash_regulator.py", "_explain", _EXPLAIN, "=> "),
     _Exempt(
         "internal_double_gate.py",
         "_record_bypass_audit",
         _OWN_FAILURE,
-        "failed to record bypass audit",
+        "[internal_double_gate] failed to record bypass audit",
     ),
     _Exempt(
         "mutation_testing_smoke_gate.py",
         "log_bypass_audit",
         _OWN_FAILURE,
-        "cannot create",
+        "mutation-testing-smoke-gate: cannot create ",
     ),
     _Exempt(
         "mutation_testing_smoke_gate.py",
         "log_bypass_audit",
         _OWN_FAILURE,
-        "cannot write to",
+        "mutation-testing-smoke-gate: cannot write to ",
     ),
     _Exempt(
         "pre_pr_review.py",
         "_record_bypass_audit",
         _OWN_FAILURE,
-        "failed to record bypass audit",
+        "[pre_pr_review] failed to record bypass audit",
     ),
     _Exempt(
         "refactor_test_freeze_guard.py",
         "audit",
         _OWN_FAILURE,
-        "failed to write audit line",
+        "[refactor_test_freeze_guard] failed to write audit line",
     ),
-    _Exempt(
-        "stryker_xunit_shim_guard.py",
-        "block",
-        _BLOCK_FALLBACK,
-        "Ask the user. Do not lift this guard yourself.",
-    ),
+    _Exempt("stryker_xunit_shim_guard.py", "block", _BLOCK_FALLBACK, ""),
     _Exempt(
         "telemetry.py",
         "_notice_legacy_signal_once",
         _CONSENT,
         "NOTE: dev-team telemetry consent now lives only in",
     ),
-    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not create"),
-    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not write"),
+    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not create "),
+    _Exempt("telemetry.py", "_emit", _OWN_FAILURE, "WARN: could not write "),
     _Exempt(
-        "telemetry.py", "_upsert_artifact_usage", _OWN_FAILURE, "WARN: could not create"
+        "telemetry.py",
+        "_upsert_artifact_usage",
+        _OWN_FAILURE,
+        "WARN: could not create ",
     ),
     _Exempt(
         "telemetry.py",
         "_upsert_artifact_usage",
         _OWN_FAILURE,
-        "contained malformed JSON",
+        "WARN: ~/.claude/metrics/artifact-usage.json contained malformed JSON",
     ),
     _Exempt(
         "telemetry.py",
         "_upsert_artifact_usage",
         _OWN_FAILURE,
-        "could not create temp file",
+        "WARN: could not create temp file in ",
     ),
     _Exempt(
-        "telemetry.py", "_upsert_artifact_usage", _OWN_FAILURE, "WARN: could not write"
+        "telemetry.py",
+        "_upsert_artifact_usage",
+        _OWN_FAILURE,
+        "WARN: could not write ",
     ),
 )
 
-# The only functions that may write to stdout: the `bash_regulator` explain
-# command line, and the fallback `block()` that stands in for the helper's.
-_STDOUT_ALLOWED_IN = {
-    ("bash_regulator.py", "_explain"),
-    ("stryker_xunit_shim_guard.py", "block"),
-}
+# The only writes that may go to stdout, by hook, function and the literal the
+# write starts with: the `bash_regulator` explain command lines, and the fallback
+# `block()` that stands in for the helper's.
+_STDOUT_ALLOWED = (
+    ("bash_regulator.py", "_explain", ""),
+    ("bash_regulator.py", "_explain", "=> "),
+    ("stryker_xunit_shim_guard.py", "block", ""),
+)
 
 
-def _is_exempt(hook: str, write: _Write) -> bool:
-    return any(
-        (e.hook, e.function) == (hook, write.function)
+def _starts_with(written: str, literal: str) -> bool:
+    """Whether a write that starts with `written` matches an entry that starts
+    with `literal`: equal, or `written` begins with a non-empty `literal`."""
+    return written == literal or (literal != "" and written.startswith(literal))
+
+
+def _exempt_for(hook: str, write: _Write, exempts) -> list[_Exempt]:
+    return [
+        e
+        for e in exempts
+        if (e.hook, e.function) == (hook, write.function)
         and write.stream in _CLASS_STREAMS[e.kind]
-        for e in _EXEMPT_WRITES
-    )
+        and _starts_with(write.text, e.text)
+    ]
+
+
+def _writes_without_an_exempt_class(hook: str, writes, exempts) -> list[str]:
+    return [
+        f"{hook}:{w.line} {w.function}() writes {w.text!r} to {w.stream} with no "
+        "exempt class"
+        for w in writes
+        if not _exempt_for(hook, w, exempts)
+    ]
+
+
+def _exempt_rows_without_a_write(hook: str, writes, exempts) -> list[str]:
+    return [
+        f"{hook}: {e.function}() has no {e.kind} write starting with {e.text!r}"
+        for e in exempts
+        if e.hook == hook and not any(e in _exempt_for(hook, w, [e]) for w in writes)
+    ]
+
+
+def _stdout_writes_not_allowed(hook: str, writes, stdout_allowed) -> list[str]:
+    return [
+        f"{hook}:{w.line} {w.function}() writes {w.text!r} to stdout; call "
+        "emit_json, emit_advice or block"
+        for w in writes
+        if w.stream == "stdout"
+        and not any(
+            (h, f) == (hook, w.function) and _starts_with(w.text, literal)
+            for h, f, literal in stdout_allowed
+        )
+    ]
 
 
 @pytest.mark.parametrize("hook", _TOOL_EVENT_HOOKS)
 def test_every_write_in_a_tool_event_hook_has_an_exempt_class(hook: str) -> None:
-    unexplained = [
-        f"{hook}:{w.line} {w.function}() writes to {w.stream} with no exempt class"
-        for w in _hook_writes(hook)
-        if not _is_exempt(hook, w)
-    ]
-
-    assert unexplained == []
+    assert (
+        _writes_without_an_exempt_class(hook, _hook_writes(hook), _EXEMPT_WRITES) == []
+    )
 
 
 @pytest.mark.parametrize(
     "exempt", _EXEMPT_WRITES, ids=lambda e: f"{e.hook}:{e.function}:{e.text[:24]}"
 )
 def test_every_exempt_write_still_exists_in_a_registered_hook(exempt: _Exempt) -> None:
-    source = (HOOKS_DIR / exempt.hook).read_text(encoding="utf-8")
-    writes = [w for w in _hook_writes(exempt.hook) if w.function == exempt.function]
-
     assert exempt.hook in _TOOL_EVENT_HOOKS
-    assert exempt.text in source
-    assert any(w.stream in _CLASS_STREAMS[exempt.kind] for w in writes)
+    assert (
+        _exempt_rows_without_a_write(exempt.hook, _hook_writes(exempt.hook), [exempt])
+        == []
+    )
 
 
 @pytest.mark.parametrize("hook", _TOOL_EVENT_HOOKS)
 def test_a_tool_event_hook_does_not_print_or_write_to_stdout_directly(
     hook: str,
 ) -> None:
-    direct = [
-        f"{hook}:{w.line} {w.function}() writes to stdout; call emit_json, "
-        "emit_advice or block"
-        for w in _hook_writes(hook)
-        if w.stream == "stdout" and (hook, w.function) not in _STDOUT_ALLOWED_IN
-    ]
+    assert _stdout_writes_not_allowed(hook, _hook_writes(hook), _STDOUT_ALLOWED) == []
 
-    assert direct == []
+
+_SYNTHETIC_EXEMPT = (_Exempt("h.py", "f", _OWN_FAILURE, "[h] failed to record"),)
+_SYNTHETIC_STDOUT_ALLOWED = (("h.py", "f", "=> "),)
+
+
+@pytest.mark.parametrize(
+    ("gate", "source"),
+    [
+        pytest.param("exempt", "def f():\n    print('x')", id="unexempt-print"),
+        pytest.param(
+            "exempt",
+            "def f():\n    sys.stdout.write('x')",
+            id="unexempt-stdout-write",
+        ),
+        pytest.param(
+            "exempt",
+            "def f():\n    sys.stderr.write('a new, differently worded note')",
+            id="exempt-function-with-a-new-write",
+        ),
+        pytest.param(
+            "exempt",
+            "def g():\n    sys.stderr.write('[h] failed to record')",
+            id="exempt-text-in-another-function",
+        ),
+        pytest.param(
+            "exempt",
+            "def f():\n    print('[h] failed to record')",
+            id="exempt-text-to-a-stream-its-class-does-not-allow",
+        ),
+        pytest.param(
+            "stdout", "def f():\n    print('x')", id="stdout-print-outside-allowance"
+        ),
+        pytest.param(
+            "stdout",
+            "def f():\n    sys.stdout.write('x')",
+            id="stdout-write-outside-allowance",
+        ),
+        pytest.param(
+            "stdout",
+            "def f():\n    sys.stdout.write('=> ok')\n    sys.stdout.write('new')",
+            id="allowed-function-with-a-new-stdout-write",
+        ),
+        pytest.param("rows", "def f():\n    pass", id="exempt-row-with-no-write"),
+        pytest.param(
+            "rows",
+            "def f():\n    sys.stderr.write('another note')",
+            id="exempt-row-whose-write-was-reworded",
+        ),
+    ],
+)
+def test_the_gates_report_a_write_nobody_declared(gate: str, source: str) -> None:
+    writes = _writes_in(source)
+
+    problems = {
+        "exempt": lambda: _writes_without_an_exempt_class(
+            "h.py", writes, _SYNTHETIC_EXEMPT
+        ),
+        "stdout": lambda: _stdout_writes_not_allowed(
+            "h.py", writes, _SYNTHETIC_STDOUT_ALLOWED
+        ),
+        "rows": lambda: _exempt_rows_without_a_write("h.py", writes, _SYNTHETIC_EXEMPT),
+    }[gate]()
+
+    assert problems != []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def f():\n    sys.stderr.write(f'[h] failed to record {x}')",
+        "def f():\n    sys.stderr.write('[h] failed to record: ' + str(x))",
+    ],
+    ids=["fstring", "concatenation"],
+)
+def test_the_gates_accept_a_write_a_row_declares(source: str) -> None:
+    writes = _writes_in(source)
+
+    assert _writes_without_an_exempt_class("h.py", writes, _SYNTHETIC_EXEMPT) == []
+    assert _exempt_rows_without_a_write("h.py", writes, _SYNTHETIC_EXEMPT) == []
+    assert _stdout_writes_not_allowed("h.py", writes, _SYNTHETIC_STDOUT_ALLOWED) == []
 
 
 # The disposition table of the plan: what each hook's warnings are. A "deliver"
-# row goes through `advise`; a "delete" row writes nothing.
+# row goes through `advise`, or through `emit_json` for a hook in
+# `_PROTOCOL_JSON_HOOKS`; a "delete" row writes nothing.
 _DISPOSITION_ROWS = {
     "bash_retry_guard.py": ("deliver",),
     "code_intelligence_nudge.py": ("deliver",),
@@ -565,7 +777,9 @@ _DISPOSITION_ROWS = {
     "internal_double_gate.py": ("deliver",),
     "js_fp_review.py": ("deliver",),
     "knowledge_index.py": ("deliver", "delete"),
+    "mutation_gate.py": ("deliver",),
     "mutation_testing_smoke_gate.py": ("deliver",),
+    "post_lint.py": ("deliver",),
     "pre_tool_guard.py": ("deliver",),
     "refactor_test_revert_guard.py": ("deliver",),
     "scan_worktree_for_banned_scripts.py": ("deliver",),
@@ -579,10 +793,34 @@ _DISPOSITION_ROWS = {
 
 def test_a_hook_advises_exactly_when_the_disposition_table_says_deliver() -> None:
     advising = {hook for hook in _TOOL_EVENT_HOOKS if _imports_advise(hook)}
-    delivering = {hook for hook, rows in _DISPOSITION_ROWS.items() if "deliver" in rows}
+    delivering = {
+        hook
+        for hook, rows in _DISPOSITION_ROWS.items()
+        if "deliver" in rows and hook not in _PROTOCOL_JSON_HOOKS
+    }
 
     assert sorted(advising ^ delivering) == []
     assert sorted(_DISPOSITION_ROWS.keys() - set(_TOOL_EVENT_HOOKS)) == []
+
+
+def test_a_protocol_json_hook_delivers_through_emit_json_and_has_a_row() -> None:
+    assert sorted(_PROTOCOL_JSON_HOOKS - set(_TOOL_EVENT_HOOKS)) == []
+    assert sorted(h for h in _PROTOCOL_JSON_HOOKS if _imports_advise(h)) == []
+    assert (
+        sorted(h for h in _PROTOCOL_JSON_HOOKS if not _imports_helper(h, "emit_json"))
+        == []
+    )
+    assert all("deliver" in _DISPOSITION_ROWS[h] for h in _PROTOCOL_JSON_HOOKS)
+
+
+def test_the_mutation_gate_advisories_are_declared_post_tool_use_warnings() -> None:
+    warned = {
+        case.rule: case.event
+        for case in NON_BLOCK_CASES["mutation_gate.py"]
+        if case.warning is not None
+    }
+
+    assert warned == {"jq-missing": "PostToolUse", "no-adapter": "PostToolUse"}
 
 
 # ---------------------------------------------------------------------------
@@ -734,14 +972,42 @@ def test_an_agent_finding_is_delivered_once_per_file_and_finding(
     assert "scope boundaries" not in _warning_of(with_a_new_finding)
 
 
+def _utc_clock_frozen_at(directory: Path, moment: datetime) -> dict[str, str]:
+    """Environment that makes a Python run read `moment` as the time: a
+    `sitecustomize` on `PYTHONPATH` swaps in a `datetime` whose `now` is fixed,
+    so a run cannot straddle midnight."""
+    directory.mkdir()
+    fixed = ", ".join(
+        str(part)
+        for part in (moment.year, moment.month, moment.day, moment.hour, moment.minute)
+    )
+    (directory / "sitecustomize.py").write_text(
+        "import datetime as _d\n"
+        f"_FIXED = _d.datetime({fixed}, tzinfo=_d.timezone.utc)\n"
+        "class _Frozen(_d.datetime):\n"
+        "    @classmethod\n"
+        "    def now(cls, tz=None):\n"
+        "        return _FIXED if tz is None else _FIXED.astimezone(tz)\n"
+        "_d.datetime = _Frozen\n",
+        encoding="utf-8",
+    )
+    return {"PYTHONPATH": str(directory)}
+
+
 def test_an_update_notice_is_delivered_once_per_day_and_never_replayed(
     tmp_path: Path,
 ) -> None:
     sandbox = Sandbox(tmp_path)
-    invocation = _plugin_install_behind_upstream(sandbox)
+    behind = _plugin_install_behind_upstream(sandbox)
+    clock = _utc_clock_frozen_at(
+        tmp_path / "clock", datetime(2020, 1, 2, 12, 0, tzinfo=timezone.utc)
+    )
+    invocation = replace(behind, env={**behind.env, **clock})
     first = sandbox.run("version_check.py", invocation)
     same_day_cache_hit = sandbox.run("version_check.py", invocation)
-    for cache in (tmp_path / "tmp").glob("adt-version-check-*"):
+    caches = list((tmp_path / "tmp").glob("adt-version-check-*"))
+    assert [cache.name for cache in caches] == ["adt-version-check-2020-01-02"]
+    for cache in caches:
         cache.unlink()
     new_session_same_day = sandbox.run(
         "version_check.py", _as(invocation, session_id="another-session")
@@ -768,6 +1034,23 @@ def test_a_truncated_worktree_scan_is_reported_once_per_session(
     assert "stopped after 5000 entries" in _warning_of(first)
     assert repeated == HookResult(0, "", "")
     assert _warning_of(new_session) == _warning_of(first)
+
+
+def test_a_truncated_scan_of_another_directory_is_reported_again(
+    tmp_path: Path,
+) -> None:
+    sandbox = Sandbox(tmp_path)
+    invocation = _untracked_directory_over_the_scan_cap(sandbox)
+    hooks = sandbox.project / "plugins" / "dev-team" / "hooks"
+
+    first = sandbox.run("scan_worktree_for_banned_scripts.py", invocation)
+    repeated = sandbox.run("scan_worktree_for_banned_scripts.py", invocation)
+    (hooks / "crowded").rename(hooks / "other-crowded")
+    another_directory = sandbox.run("scan_worktree_for_banned_scripts.py", invocation)
+
+    assert "hooks/crowded/ stopped after" in _warning_of(first)
+    assert repeated == HookResult(0, "", "")
+    assert "hooks/other-crowded/ stopped after" in _warning_of(another_directory)
 
 
 def test_a_successful_rebuild_that_warns_delivers_the_warning_and_no_rebuilt_notice(

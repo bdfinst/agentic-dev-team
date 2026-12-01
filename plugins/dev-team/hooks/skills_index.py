@@ -11,8 +11,9 @@ Sibling of `knowledge_index.py` (rebuilds `knowledge/index.json`); kept
 separate so each index has its own trigger, builder, and test seam.
 
 Posture: fail-open. Any internal error (missing builder, malformed stdin,
-builder non-zero exit) → exit 0 with a single `[skills-index]`-tagged stderr
-line. The hook MUST never block an Edit.
+builder non-zero exit) → exit 0, with the failure delivered as one
+`[skills-index]`-tagged finding in hook JSON on stdout. The hook MUST never
+block an Edit.
 
 Feedback: `[skills-index] rebuild failed: <reason>` on failure, as hook JSON
 on stdout every time. A clean rebuild is silent, as is a touched file that is

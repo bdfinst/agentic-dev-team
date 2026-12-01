@@ -679,13 +679,41 @@ def _plain_command(_sandbox: Sandbox) -> Invocation:
     return _bash_call("ls")
 
 
-def _plain_command_with_jq_installed(sandbox: Sandbox) -> Invocation:
-    """A command that is not a test run, with a `jq` on `PATH` so the run does
-    not depend on whether the machine has one."""
+def _path_with_a_jq_stub(sandbox: Sandbox) -> str:
+    """A `PATH` with a `jq` on it, so a run does not depend on whether the
+    machine has one."""
     stub = sandbox.write("stub-bin/jq", "#!/bin/sh\n")
     stub.chmod(0o755)
-    path = f"{stub.parent}{os.pathsep}{sandbox.env['PATH']}"
-    return _bash_call("ls", env={"PATH": path})
+    return f"{stub.parent}{os.pathsep}{sandbox.env['PATH']}"
+
+
+def _plain_command_with_jq_installed(sandbox: Sandbox) -> Invocation:
+    """A command that is not a test run, with a `jq` on `PATH`."""
+    return _bash_call("ls", env={"PATH": _path_with_a_jq_stub(sandbox)})
+
+
+def _test_run_without_jq_on_path(sandbox: Sandbox) -> Invocation:
+    no_tools = sandbox.project.parent / "empty-bin"
+    no_tools.mkdir()
+    return _bash_call("npm test", env={"PATH": str(no_tools)})
+
+
+def _test_run(command: str, exit_code: int, env: Mapping[str, str]) -> Invocation:
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "tool_response": {"exit_code": exit_code, "output": ""},
+    }
+    return Invocation(payload, env=env)
+
+
+def _red_to_green_in_a_language_without_an_adapter(sandbox: Sandbox) -> Invocation:
+    """A failing then a passing `go test` run: the second is a RED-to-GREEN
+    transition for which the gate has no mutation adapter."""
+    env = {"PATH": _path_with_a_jq_stub(sandbox)}
+    red = sandbox.run("mutation_gate.py", _test_run("go test ./...", 1, env))
+    assert red == HookResult(0, "", "")
+    return _test_run("go test ./...", 0, env)
 
 
 def _malformed_smoke_report(sandbox: Sandbox) -> Invocation:
@@ -1655,10 +1683,6 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
 }
 
 _POST_TOOL_USE_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
-    # One run: the revert consumes the drift, so a second identical call has
-    # nothing to restore. The test file re-edits between runs to prove repeats.
-    # One run: the day's cache then skips the check. The test clears that cache
-    # to prove a second session on the same day is not told again.
     "knowledge_index.py": (
         NonBlockCase(
             rule="builder-warning",
@@ -1714,6 +1738,8 @@ _POST_TOOL_USE_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
         ),
     ),
     "version_check.py": (
+        # One run: the day's cache then skips the check. The test clears that
+        # cache to prove a second session on the same day is not told again.
         NonBlockCase(
             rule="update-available",
             arrange=_plugin_install_behind_upstream,
@@ -1792,6 +1818,9 @@ _POST_TOOL_USE_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
         ),
     ),
     "refactor_test_revert_guard.py": (
+        # One run: the revert consumes the drift, so a second identical call has
+        # nothing to restore. The test file re-edits between runs to prove
+        # repeats.
         NonBlockCase(
             rule="baseline-test-edited",
             arrange=_test_file_edited_during_refactor,
@@ -1810,6 +1839,29 @@ _POST_TOOL_USE_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
             rule="implementation-without-test",
             arrange=_implementation_edit_without_a_test,
             event="PostToolUse",
+        ),
+    ),
+    # Protocol JSON through `emit_json`, not `advise`.
+    "mutation_gate.py": (
+        NonBlockCase(
+            rule="jq-missing",
+            arrange=_test_run_without_jq_on_path,
+            event="PostToolUse",
+            warning=(
+                "MUTATION GATE ADVISORY: jq is required but not installed. Run "
+                "/setup to install it, or: brew install jq (macOS) / apt install "
+                "jq (Linux) / winget install jqlang.jq (Windows)."
+            ),
+        ),
+        NonBlockCase(
+            rule="no-adapter",
+            arrange=_red_to_green_in_a_language_without_an_adapter,
+            event="PostToolUse",
+            warning=(
+                "MUTATION GATE ADVISORY: no mutation testing adapter for this "
+                "language. Run /setup to install one (supports JS/TS via "
+                "Stryker, Java via pitest, C# via Stryker.NET)."
+            ),
         ),
     ),
 }

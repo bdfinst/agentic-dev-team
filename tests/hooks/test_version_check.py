@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -43,10 +43,10 @@ import version_check  # type: ignore[import-not-found]
 @pytest.fixture
 def cache_file(tmp_path: Path) -> Path:
     """This test's own cache file, inside its own `tmp_path` cache dir."""
-    # Must match version_check.py's own local-time `today` exactly (it
-    # mirrors the ported .sh's `date +%Y-%m-%d`) or the cache path this
-    # test reads/writes diverges from the one the hook under test uses.
-    today = datetime.now().strftime("%Y-%m-%d")  # noqa: DTZ005
+    # Must match version_check.py's own UTC `today` exactly, or the cache
+    # path this test reads/writes diverges from the one the hook under test
+    # uses.
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     return tmp_path / f"adt-version-check-{today}"
 
 
@@ -105,3 +105,23 @@ def test_cache_dir_falls_back_to_real_tmp_when_override_unset(
     effect. Pin it directly, without touching the real cache file."""
     monkeypatch.delenv("DEV_TEAM_VERSION_CHECK_CACHE_DIR", raising=False)
     assert version_check._cache_dir() == Path("/tmp")
+
+
+def test_cache_file_is_named_for_the_utc_day_not_the_local_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The daily notice is keyed on the UTC day, so the cache file must use the
+    same clock: on a local date ahead of UTC the two would otherwise disagree and
+    one local day's notice could be lost."""
+    utc_moment = datetime(2026, 12, 1, 23, 30, tzinfo=UTC)
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            # A local zone one day ahead of UTC.
+            return utc_moment if tz is UTC else utc_moment.replace(day=2, tzinfo=None)
+
+    monkeypatch.setattr(version_check, "datetime", _Clock)
+    monkeypatch.delenv("DEV_TEAM_VERSION_CHECK_CACHE_DIR", raising=False)
+
+    assert version_check._today_cache_file().name == "adt-version-check-2026-12-01"

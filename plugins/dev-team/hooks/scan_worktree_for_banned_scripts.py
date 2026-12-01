@@ -221,7 +221,7 @@ def main() -> int:
             advise(
                 "PostToolUse",
                 [truncation_note],
-                once_key="truncated-scan",
+                once_key="truncated-scan:" + ",".join(truncated_dirs),
                 payload=payload,
             )
             emit_advice()

@@ -41,9 +41,10 @@ def test_contract_names_stdout_format(text: str) -> None:
 
 def test_contract_names_exit_codes(text: str) -> None:
     assert re.search(r"^## Exit codes", text, re.MULTILINE)
-    assert re.search(r"\b0\b", text)
-    assert re.search(r"\b1\b", text)
-    assert re.search(r"\b2\b", text)
+    exit_codes = _section(text, "Exit codes")
+    assert re.search(r"\b0\b", exit_codes)
+    assert re.search(r"\b1\b", exit_codes)
+    assert re.search(r"\b2\b", exit_codes)
 
 
 def test_contract_names_environment_variables(text: str) -> None:
@@ -154,5 +155,31 @@ def test_contract_offers_no_plain_text_advisory_channel(text: str, phrase: str) 
 
 def test_contract_names_python_authoring_rules(text: str) -> None:
     assert re.search(r"^## Python authoring rules", text, re.MULTILINE)
-    assert "stdlib" in text.lower()
-    assert re.search(r"3\.10", text)
+    rules = _section(text, "Python authoring rules")
+    assert "stdlib" in rules.lower()
+    assert re.search(r"3\.10", rules)
+
+
+@pytest.mark.parametrize(
+    "exempt_class",
+    [
+        "protocol JSON",
+        "`bash_regulator.py --explain`",
+        "fallback `block()` in `stryker_xunit_shim_guard.py`",
+        "stderr diagnostics about the hook's own failure",
+        "telemetry consent notice",
+    ],
+    ids=["protocol-json", "explain", "stryker-fallback", "own-failure", "consent"],
+)
+def test_contract_names_every_class_exempt_from_the_stdout_ban(
+    text: str, exempt_class: str
+) -> None:
+    assert exempt_class.lower() in _section(text, "stdout").lower()
+
+
+def test_contract_states_the_write_ban_as_stdout_only(text: str) -> None:
+    stdout = _section(text, "stdout")
+
+    assert "Do not call `print` or `sys.stdout.write`" in stdout
+    assert "does not ban writes to stderr" in stdout
+    assert "The only exempt writes are" not in stdout

@@ -8,10 +8,10 @@ has upstream updates. If updates are available, delivers a notice suggesting
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin (`cwd` locates the once-per-day state)
     Output: Update notice as hook JSON on stdout, shown to the model and the
-            developer once per day, or nothing if up-to-date. A repeat run on
+            developer once per UTC day, or nothing if up-to-date. A repeat run on
             the same day writes nothing.
-    Cache : /tmp/adt-version-check-<date> — daily cache prevents repeated
-            checks
+    Cache : /tmp/adt-version-check-<UTC date> — daily cache prevents
+            repeated checks
     Exit  : Always 0 (advisory, never blocks)
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 _LIB_DIR = Path(__file__).resolve().parent / "lib"
@@ -52,9 +52,9 @@ def _cache_dir() -> Path:
 
 
 def _today_cache_file() -> Path:
-    # Local wall-clock date for a daily cache filename, not a comparison —
-    # mirrors the ported .sh's `date +%Y-%m-%d`, which also uses local time.
-    today = datetime.now().strftime("%Y-%m-%d")  # noqa: DTZ005
+    # UTC, the same clock `advise(daily=True)` keys the notice on, so the cache
+    # file and the once-per-day suppression turn over at the same moment.
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     return _cache_dir() / f"adt-version-check-{today}"
 
 

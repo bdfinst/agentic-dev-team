@@ -67,10 +67,18 @@ Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
 - Do not call `print` or `sys.stdout.write` in a `PreToolUse` or `PostToolUse`
   hook. Write through the helpers in `hooks/lib/hook_output.py`: `advise` and
   `emit_advice` for a warning, `emit_json` for other JSON, and `block()` for a
-  block ([Warnings](#warnings)).
-- `test_hook_warning_channels.py` enforces the ban on `print` and
-  `sys.stdout.write` by source scan. The only exempt writes are the `bash_regulator.py --explain` command line and
-  the fallback `block()` in `stryker_xunit_shim_guard.py`.
+  block ([Warnings](#warnings)). The ban covers stdout only. It does not ban
+  writes to stderr.
+- `test_hook_warning_channels.py` enforces the ban by source scan. Every direct
+  stream write in a registered hook must match a row of its exempt table by
+  hook, function, stream, and the start of the written text. The classes of
+  exempt write are:
+  - Protocol JSON, written through `emit_json`. It has no direct write.
+  - The `bash_regulator.py --explain` command line, on stdout.
+  - The fallback `block()` in `stryker_xunit_shim_guard.py`, on stdout and
+    stderr.
+  - Stderr diagnostics about the hook's own failure.
+  - The telemetry consent notice, on stderr.
 - Encoding is UTF-8. On Windows, do not rely on the code-page default. Set
   `PYTHONIOENCODING=utf-8` in the hook when it cannot afford mojibake.
 
