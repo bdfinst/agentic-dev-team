@@ -229,6 +229,19 @@ def test_timed_settings_wrap_only_bash_hooks_and_filter_by_script(
     assert catch_all["command"].endswith("exit 2")
 
 
+def test_timed_settings_drop_filters_the_registration_already_carries(
+    tmp_path: Path,
+) -> None:
+    """The unfiltered baseline must stay unfiltered once filters are registered."""
+    registration = _registration()
+    for entry in registration["hooks"]["PreToolUse"][1]["hooks"]:
+        entry["if"] = "Bash(*gh*)"
+    settings = probe.timed_settings(
+        registration, {}, tmp_path, tmp_path, tmp_path / "w.py", "/bin"
+    )
+    assert [h.get("if") for h in _hooks(settings)] == [None, None, None]
+
+
 def test_the_real_registration_yields_every_candidate_hook(tmp_path: Path) -> None:
     registration = json.loads(
         (REPO_ROOT / "plugins/dev-team/hooks/hooks.json").read_text()
@@ -929,6 +942,22 @@ def test_report_states_verdict_reasons_and_unverified_results() -> None:
     assert "1 acted-on command(s) unexercised" in report
     assert "| `registered` | 0 | unverified | unverified | unverified |" in report
     assert '`` "git commit \\| cat `x`" ``' in report
+
+
+def test_report_states_the_minimum_client_and_that_it_was_not_observed() -> None:
+    report = probe.render_markdown(_evidence())
+    assert "Filtered hooks need client 2.1.89 or later." in report
+    assert probe.MIN_FILTER_CLIENT_ENTRY in report
+    assert "This probe did not observe that behavior" in report
+
+
+def test_committed_report_is_what_the_generator_writes_from_the_committed_json() -> (
+    None
+):
+    spikes = REPO_ROOT / "docs" / "spikes"
+    evidence = json.loads((spikes / "hook-if-filter.json").read_text(encoding="utf-8"))
+    committed = (spikes / "hook-if-filter.md").read_text(encoding="utf-8")
+    assert committed == probe.render_markdown(evidence)
 
 
 def test_evidence_is_written_as_json_and_markdown(tmp_path: Path) -> None:

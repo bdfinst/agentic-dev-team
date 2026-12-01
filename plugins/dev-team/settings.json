@@ -122,11 +122,13 @@
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/pre_pr_review.py"
+            "command": "sh hooks/py.sh hooks/pre_pr_review.py",
+            "if": "Bash(*gh*)"
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/internal_double_gate.py"
+            "command": "sh hooks/py.sh hooks/internal_double_gate.py",
+            "if": "Bash(*gh*)"
           },
           {
             "type": "command",
@@ -146,11 +148,13 @@
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/stryker_xunit_shim_guard.py"
+            "command": "sh hooks/py.sh hooks/stryker_xunit_shim_guard.py",
+            "if": "Bash(*stryker*)"
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/mutation_testing_smoke_gate.py"
+            "command": "sh hooks/py.sh hooks/mutation_testing_smoke_gate.py",
+            "if": "Bash(*stryker*)"
           },
           {
             "type": "command",

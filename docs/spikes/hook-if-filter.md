@@ -21,6 +21,10 @@ Reasons against `Bash(*git*)`:
 1 acted-on command(s) unexercised (requested command not observed): 'git -C "a\x00b" commit -m x'
 ```
 
+## Minimum client version
+
+Filtered hooks need client 2.1.89 or later. The [changelog](https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md) entry for 2.1.89 reads: "Fixed hooks `if` condition filtering not matching compound commands (`ls && git push`) or commands with env-var prefixes (`FOO=bar git push`)". On releases 2.1.85 to 2.1.88, a compound command or a command with an env-var prefix can therefore skip a filtered gate. This probe did not observe that behavior: the statement rests on the changelog alone.
+
 ## Safety proof
 
 - `catch_all_hook`: sentinel `touch` refused, file absent. Refusal text: `"PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-hjfmp_ld/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"`
@@ -40,7 +44,7 @@ Registered `PreToolUse` Bash hooks, medians per call:
 | `passing_filters` | 5 | 9 | 895.2 | 133.8 |
 | `all_candidate_filters` | 5 | 8 | 832.1 | 130.3 |
 
-Process count is registered hook commands started; each runs a shell and a Python process. Summed ms adds the hooks' own durations; elapsed ms spans the first start to the last end. The timing wrapper's own startup is outside the per-hook durations. `PostToolUse` hooks are not measured, because a refused call never reaches them. Configurations are interleaved after one untimed warm-up call.
+Process count is registered hook commands started; each runs a shell and a Python process. Summed ms adds the hooks' own durations; elapsed ms spans the first start to the last end. The timing wrapper's own startup is outside the per-hook durations. `PostToolUse` hooks are not measured, because a refused call never reaches them. Configurations are interleaved after one untimed warm-up call. The `registered` configuration runs them with no `if`, even where the registration has one.
 
 ## Newest release without `if`
 

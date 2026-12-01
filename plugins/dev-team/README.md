@@ -8,7 +8,7 @@ For the workflow overview, team philosophy, and three-phase (Research â†’ Plan â
 
 Install takes three commands: register the marketplace, install the plugin, then run `/setup` in your project.
 
-**Prerequisite:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code), installed and authenticated. You do not install anything else by hand. `/setup` installs the tools your stack needs.
+**Prerequisite:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 2.1.89 or later, installed and authenticated. Some gates use a command filter, and the Claude Code changelog reports that on releases 2.1.85 to 2.1.88 the filter misses compound and env-var-prefixed commands, so a gate can be skipped. You do not install anything else by hand. `/setup` installs the tools your stack needs.
 
 ### Install
 

@@ -60,6 +60,13 @@ CHANGELOG_URL = (
 #: description a client bundle carries once it supports it.
 CHANGELOG_IF_PHRASE = "Added conditional `if` field"
 BUNDLE_IF_TEXT = b"Permission rule syntax to filter when this hook runs"
+#: The first release the changelog reports as matching `if` against compound and
+#: env-prefixed commands, and that entry's wording.
+MIN_FILTER_CLIENT = "2.1.89"
+MIN_FILTER_CLIENT_ENTRY = (
+    "Fixed hooks `if` condition filtering not matching compound commands "
+    "(`ls && git push`) or commands with env-var prefixes (`FOO=bar git push`)"
+)
 
 LS = "ls"
 RUNS = 5
@@ -249,8 +256,9 @@ def timed_settings(
     wrapper: Path,
     hook_path: str,
 ) -> dict:
-    """The registered PreToolUse:Bash hooks, each timed, with `filters` applied
-    by script name, followed by the untimed catch-all."""
+    """The registered PreToolUse:Bash hooks, each timed, followed by the untimed
+    catch-all. Only `filters` (by script name) apply: any `if` already in the
+    registration is dropped, so empty `filters` give the unfiltered baseline."""
     hooks = []
     for group in registration["hooks"]["PreToolUse"]:
         if not _matches_bash(group.get("matcher")):
@@ -271,7 +279,7 @@ def timed_settings(
                     str(HOOK_TIMEOUT_S),
                 ]
             )
-            hooks.append(_hook(timed, filters.get(label, entry.get("if"))))
+            hooks.append(_hook(timed, filters.get(label)))
     hooks.append(deny_hook(log_dir))
     return _project_settings(hooks)
 
@@ -1090,6 +1098,21 @@ def _verdict_lines(evidence: Mapping) -> list[str]:
     return lines
 
 
+def _minimum_client_lines(_evidence: Mapping) -> list[str]:
+    return [
+        "## Minimum client version",
+        "",
+        (
+            f"Filtered hooks need client {MIN_FILTER_CLIENT} or later. The "
+            f"[changelog]({CHANGELOG_URL}) entry for {MIN_FILTER_CLIENT} reads: "
+            f'"{MIN_FILTER_CLIENT_ENTRY}". On releases 2.1.85 to 2.1.88, a '
+            "compound command or a command with an env-var prefix can therefore "
+            "skip a filtered gate. This probe did not observe that behavior: the "
+            "statement rests on the changelog alone."
+        ),
+    ]
+
+
 def _safety_lines(evidence: Mapping) -> list[str]:
     safety = evidence["safety"]
     lines = ["## Safety proof", ""]
@@ -1146,7 +1169,8 @@ def _ls_lines(evidence: Mapping) -> list[str]:
             "spans the first start to the last end. The timing wrapper's own startup "
             "is outside the per-hook durations. `PostToolUse` hooks are not measured, "
             "because a refused call never reaches them. Configurations are interleaved "
-            "after one untimed warm-up call."
+            "after one untimed warm-up call. The `registered` configuration runs "
+            "them with no `if`, even where the registration has one."
         ),
     ]
     return lines
@@ -1250,6 +1274,7 @@ def render_markdown(evidence: Mapping) -> str:
     ]
     for section in (
         _verdict_lines,
+        _minimum_client_lines,
         _safety_lines,
         _ls_lines,
         _older_lines,
