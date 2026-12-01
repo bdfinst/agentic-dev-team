@@ -8,8 +8,11 @@ shim directory pass untouched.
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +22,8 @@ import pytest
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "stryker_xunit_shim_guard.py"
+
+_USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself."
 
 _V3_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -43,7 +48,9 @@ _V2_SHIM_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
 """
 
 
-def _run(payload: dict, extra_env: dict | None = None) -> subprocess.CompletedProcess:
+def _run(
+    payload: dict, extra_env: dict | None = None, hook: Path = _HOOK
+) -> subprocess.CompletedProcess:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -57,7 +64,7 @@ def _run(payload: dict, extra_env: dict | None = None) -> subprocess.CompletedPr
         **(extra_env or {}),
     }
     return subprocess.run(
-        ["python3", str(_HOOK)],
+        ["python3", str(hook)],
         input=json.dumps(payload),
         env=proc_env,
         capture_output=True,
@@ -441,7 +448,55 @@ def test_exclude_scaffold_failure_is_reported_not_swallowed(tmp_path):
     proc = _run_in(d)
     assert proc.returncode == 2
     assert "exclusions failed" in proc.stdout, proc.stdout
-    assert shim_dir.is_file(), "scaffold failure must not replace the blocking path with a directory"
+    assert "and scaffolding with the operator's exclusions failed:" in proc.stderr
+    assert _USER_REMEDY_LINE not in proc.stderr.splitlines()
+    assert shim_dir.is_file(), (
+        "scaffold failure must not replace the blocking path with a directory"
+    )
+
+
+def test_auto_scaffold_failure_is_reported_without_a_user_remedy(tmp_path):
+    d = _v3_project(tmp_path)
+    # A regular file where the shim directory must go makes the generator fail.
+    (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation").write_text("not a directory")
+
+    proc = _run_in(d)
+
+    assert proc.returncode == 2
+    assert "and auto-scaffolding failed:" in proc.stderr
+    assert "Build the shim by hand:" in proc.stderr
+    assert _USER_REMEDY_LINE not in proc.stderr.splitlines()
+
+
+def test_v3_only_sources_without_hooks_lib_cannot_be_auto_built(tmp_path):
+    d = _v3_project(tmp_path)
+    (d / "SkipTests.cs").write_text(
+        'public class S {\n    [Fact]\n    public void Y() { Assert.Skip("x"); }\n}\n'
+    )
+    hooks = tmp_path / "plugin-without-lib" / "hooks"
+    shutil.copytree(
+        _HOOK.parent, hooks, ignore=shutil.ignore_patterns("__pycache__", "lib")
+    )
+
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
+        hook=hooks / _HOOK.name,
+    )
+
+    assert proc.returncode == 2
+    # The whole of stderr, so no ask-the-user line follows.
+    assert proc.stderr == (
+        "[BLOCK] Stryker on the xunit.v3 project 'Acme.Widgets.Tests' reports a "
+        "FALSE ~0% score, and the shim can't be auto-built:\n"
+        "these sources use v3-only constructs that must be ported to v2-compatible\n"
+        "forms first (see the stryker-xunit-v2-shim skill, Step 3):\n"
+        "  - SkipTests.cs\n"
+    )
+    assert not (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation").exists()
 
 
 def test_recorded_degrade_hands_back_the_no_shim_floor_command(tmp_path):
@@ -644,6 +699,42 @@ def test_solution_mode_with_blockers_asks_the_operator_too(tmp_path):
     assert not (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation").exists()
 
 
+def test_solution_mode_keeps_the_user_remedy_when_a_later_project_needs_none(
+    tmp_path,
+):
+    blocked = _blocked_project(tmp_path)
+    # Nested, so the top-down project walk always handles it after the blocked one.
+    clean = blocked / "Nested"
+    clean.mkdir()
+    (clean / "Clean.Tests.csproj").write_text(_V3_CSPROJ)
+    (tmp_path / "Acme.sln").write_text("")
+
+    proc = _run_in(tmp_path)
+
+    assert proc.returncode == 2
+    assert proc.stdout.index("Acme.Widgets.Tests'") < proc.stdout.index("Clean.Tests'")
+    assert _USER_REMEDY_LINE in proc.stderr.splitlines()
+    assert _USER_REMEDY_LINE not in proc.stdout
+
+
+def test_solution_mode_with_an_unknown_version_asks_the_user(tmp_path):
+    _v3_project(tmp_path)
+    (tmp_path / "Acme.sln").write_text("")
+
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path),
+            "tool_input": {"command": "dotnet stryker"},
+        },
+        extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "not-a-version"},
+    )
+
+    assert proc.returncode == 2
+    assert _USER_REMEDY_LINE in proc.stderr.splitlines()
+    assert _USER_REMEDY_LINE not in proc.stdout
+
+
 def test_floor_command_cds_into_the_project_when_run_from_elsewhere(tmp_path):
     # The omission of a no-op `cd .` was pinned; the presence and content of a
     # real `cd <relpath>` was not. Solution mode runs from the repo root, so the
@@ -666,6 +757,27 @@ def test_solution_root_without_v3_passes(tmp_path):
     proc = _run({"tool_name": "Bash", "cwd": str(tmp_path),
                  "tool_input": {"command": "dotnet stryker"}})
     assert proc.returncode == 0
+
+
+@pytest.mark.parametrize("user_remedy", [False, True])
+def test_the_no_lib_fallback_block_matches_hook_output_block(
+    user_remedy, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(str(_HOOK.parent / "lib"))
+    shared_block = importlib.import_module("hook_output").block
+    # A `None` entry makes `import hook_output` raise, as when hooks/lib is
+    # unreachable, so loading the guard defines its fallback.
+    monkeypatch.setitem(sys.modules, "hook_output", None)
+    spec = importlib.util.spec_from_file_location("shim_guard_without_lib", _HOOK)
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    assert guard.block.__module__ == "shim_guard_without_lib"
+    lines = ["[BLOCK] no.", "", "Why."]
+
+    fallback = guard.block(lines, user_remedy=user_remedy), capsys.readouterr()
+    shared = shared_block(lines, user_remedy=user_remedy), capsys.readouterr()
+
+    assert fallback == shared
 
 
 def test_skip_env_bypasses(tmp_path):

@@ -272,7 +272,10 @@ def test_careful_mode_blocks(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 2
-    assert r.stderr.strip() == f"{EXPECTED_WARN_MSG} [blocked by /careful]"
+    assert r.stderr == (
+        f"{EXPECTED_WARN_MSG} [blocked by /careful]\n"
+        "Ask the user. Do not lift this guard yourself.\n"
+    )
 
 
 def test_warns_when_careful_inactive(tmp_path: Path) -> None:

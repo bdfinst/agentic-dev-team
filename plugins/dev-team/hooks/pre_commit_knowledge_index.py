@@ -38,13 +38,15 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
 try:
+    from hook_output import block  # type: ignore[import-not-found]
     from knowledge_index_paths import is_corpus_path  # type: ignore[import-not-found]
     from pre_commit_detect import (
         is_git_commit_invocation,  # type: ignore[import-not-found]
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
-    # Fail-open on missing shared libs.
+    # Fail-open on missing shared libs. `block` has no stand-in: with no
+    # payload, `main()` returns before it.
     def is_corpus_path(_: str) -> bool:  # type: ignore[misc]
         return False
 
@@ -116,9 +118,7 @@ def main() -> int:
         return 0
 
     stderr_text = (completed.stderr or b"").decode("utf-8", errors="replace")
-    sys.stderr.write(_REMEDIATION)
-    sys.stderr.write(stderr_text)
-    return 2
+    return block(_REMEDIATION + stderr_text, stdout=False)
 
 
 if __name__ == "__main__":

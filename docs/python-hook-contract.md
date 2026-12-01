@@ -55,29 +55,39 @@ Canonical (partial) shape:
 
 ## stdout
 
-- Stdout is the **user-visible channel**. Every non-empty line renders in
-  the terminal. Treat stdout as UI, not logging.
+On `PreToolUse` and `PostToolUse`, the model never sees exit-0 plain text.
+This plugin reaches the model on those two events only through
+`hookSpecificOutput.additionalContext`, `permissionDecisionReason`, and a block
+`reason`.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
+
 - Do not print trailing whitespace. Do not emit ANSI color escapes.
-- Prefix advisory messages with `ADVISORY:` on the same line, and end them
-  with a newline.
-- Prefix block messages with `[BLOCK]` on the first line of a multi-line body.
 - Silent-pass hooks emit nothing at all.
 - Encoding is UTF-8. On Windows, do not rely on the code-page default. Set
   `PYTHONIOENCODING=utf-8` in the hook when it cannot afford mojibake.
 
 ## Exit codes
 
-The bash hooks use a four-tier convention that Claude Code understands:
+| Code | Use |
+| ------ | ----- |
+| `0` | Pass, or reply with JSON on [stdout](#stdout) |
+| `1` | Failure. Does not block |
+| `2` | Block. [stderr](#stderr) carries the reason |
+| `≥ 3` | Reserved for the hook's own consumers. Does not block |
 
-| Code | Meaning | UX |
-| ------ | --------- | ----- |
-| `0` | pass (silent or advisory) | Claude Code proceeds |
-| `1` | soft-fail / advisory error | Claude Code proceeds but surfaces the message |
-| `2` | **block** — Claude Code halts the tool call | required for gate hooks |
-| `≥ 3` | tool-specific | reserved for the hook's own consumers |
+Exit codes other than 0 and 2 do not block.
 
-`0` combined with non-empty stdout prefixed `ADVISORY:` is the standard
-"warn but do not block" pattern (see `mutation-testing-smoke-gate.sh`).
+These are the exceptions:
+
+- A hook registered with `onFailure: "block"` blocks on any of these codes.
+- Without that setting, if stdout is JSON that passes schema validation,
+  Claude Code ignores the exit code and the JSON fields decide.
+- On Windows without Git Bash, a shell-form `PreToolUse` command hook that
+  fails can block.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
+checked 2026-12-01.
 
 ## Environment variables
 
@@ -124,29 +134,44 @@ macOS + Linux + Windows Git Bash.
 
 ## stderr
 
-- Stderr is for **advisory diagnostics that should not appear in the
-  terminal UI**. Examples are filesystem errors, JSON parse warnings on
-  degenerate inputs, and timing traces during `DEV_TEAM_DEBUG=1`.
-- Never write user-actionable messages to stderr alone. Duplicate them to
-  stdout with the `ADVISORY:` prefix if the operator needs to see them.
-- **Exception — exit-2 (block) messages: mirror to stderr in addition to
-  stdout** (`pre_commit_review.py`, #1367). Some Claude Code hook-error
-  wrappers surface only stderr on a nonzero hook exit. A stdout-only block
-  message can go completely unseen there. The operator sees only a generic
-  "hook error, no stderr output" with no actionable reason.
-- Stdout stays the canonical, primary UI channel. Stderr is additive
-  duplication for block paths specifically. It is not a general license to
-  move messages to stderr.
-- Treat dual-write as the standard for any new exit-2 hook, or any existing
-  one you touch.
-- Hooks not yet converged write to stderr only today
-  (`contract_version_guard.py`, `pre_commit_knowledge_index.py`) or to stdout
-  only today (`destructive_guard.py`, `eval_compliance_check.py`). Converging
-  them is a separate cleanup. This note does not imply it.
-- The parity harness normalizes stderr before comparison. It strips ISO-8601
-  timestamps, PIDs, and tmpdir path prefixes. It strips nothing else. If two
-  implementations diverge on anything past those three axes, that is a
-  real divergence. Fix the hook. Do not widen the normalization.
+On exit 2, stderr is the block reason.
+
+The exception: if stdout is also JSON that makes a blocking decision, Claude
+Code uses the reason in that decision.
+
+Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
+checked 2026-12-01.
+
+To block, return `block()` from `hooks/lib/hook_output.py`. A hook puts
+`hooks/lib` on `sys.path` before it imports `hook_output`:
+
+```python
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+
+from hook_output import block
+
+
+def main() -> int:
+    return block(["[BLOCK] Write to '.env' is not allowed."])
+```
+
+- `block()` writes the message to stderr and returns `2`.
+- Only `stryker_xunit_shim_guard.py` defines a local `block()`. It is the
+  fallback for when `hooks/lib` cannot be imported.
+- By default, `block()` also writes the message to stdout. Pass `stdout=False`
+  to write to stderr only.
+- Start the first line of a new block message with `[BLOCK]`. Existing hooks
+  whose message starts with `BLOCKED:` do not need to change.
+- Pass `user_remedy=True` when the message names a way past a guard that needs
+  a user decision. Stderr then ends with
+  `Ask the user. Do not lift this guard yourself.`
+
+On exit 0, write diagnostics about the hook's own failure to stderr. Examples
+are filesystem errors and JSON parse warnings on degenerate inputs. On
+`PreToolUse` and `PostToolUse`, the model does not see them.
 
 ## Python authoring rules
 

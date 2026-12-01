@@ -281,11 +281,10 @@ def _check() -> int:
     if not found:
         return 0
     tool = payload.get("tool_name")
-    message = format_refusal(target[1], found, tool)
-    # Stderr is what Claude Code surfaces on a block; stdout mirrors it as the
-    # hook contract asks of an exit-2 hook.
-    sys.stderr.write(message)
-    sys.stdout.write(message)
+    # Local import: an allowed write never pays it.
+    from hook_output import block
+
+    exit_code = block(format_refusal(target[1], found, tool))
     cwd = payload.get("cwd")
     session_id = payload.get("session_id")
     emit_boundary_event(
@@ -296,7 +295,7 @@ def _check() -> int:
         RULE_ID,
         session_id if isinstance(session_id, str) else None,
     )
-    return 2
+    return exit_code
 
 
 # ---------------------------------------------------------------------------

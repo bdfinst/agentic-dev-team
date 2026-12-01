@@ -25,7 +25,7 @@ Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin — for Write/Edit, `tool_input.file_path`
             or `tool_input.path`, resolved relative to `cwd` when not
             absolute; for Bash, `tool_input.command`
-    Output: block message on stdout. The Write/Edit-path message names
+    Output: block message on stdout and stderr. The Write/Edit-path message names
             `emit_boundary_event()` (`hooks/lib/boundary_events.py`) as the
             remedy — a Python-only function unreachable from a shell
             command. The Bash-path message instead names the
@@ -76,6 +76,7 @@ import artifact_paths
 from boundary_events import LOG_NAME as _LEDGER_NAME
 from boundary_events import cli_event_names as _cli_event_names
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import block
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
@@ -246,7 +247,7 @@ def bash_command_writes_to_ledger(command: str) -> bool:
     return any(pattern.search(command) for pattern in _BASH_WRITE_SHAPE_PATTERNS)
 
 
-def _block(
+def _block_and_record(
     cwd: str,
     tool: str,
     session_id: str | None,
@@ -255,31 +256,20 @@ def _block(
 ) -> int:
     """Shared block sequence for both `main()` branches: record the guard's
     own decision (every sibling guard does — see the module docstring),
-    print the block explanation, and return the block exit code.
-
-    Mirrors every line to stderr in addition to stdout (docs/python-hook-
-    contract.md § stderr, "Exception — exit-2 (block) messages"): some
-    Claude Code hook-error wrappers surface only stderr on a nonzero hook
-    exit, so a stdout-only block message can go unseen there. Stdout stays
-    the canonical channel; stderr is additive duplication for this exit-2
-    path only — this is a new hook, so it converges to the documented
-    standard from the start rather than joining the stdout-only legacy list."""
+    write the block explanation, and return the block exit code."""
     emit_boundary_event(
         cwd, "boundary_events_write_guard", tool, "block", "ledger-write-blocked", session_id
     )
-    lines = (
-        blocked_message,
+    return block(
         (
-            "This file is the boundary-events accountability ledger (#859) — "
-            "it is append-only from the session's perspective."
-        ),
-        remedy_message,
+            blocked_message,
+            (
+                "This file is the boundary-events accountability ledger (#859) — "
+                "it is append-only from the session's perspective."
+            ),
+            remedy_message,
+        )
     )
-    for line in lines:
-        print(line)
-    for line in lines:
-        print(line, file=sys.stderr)
-    return 2
 
 
 def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
@@ -288,7 +278,7 @@ def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
         return 0
 
     events = "|".join(_cli_event_names())
-    return _block(
+    return _block_and_record(
         cwd,
         "Bash",
         session_id,
@@ -313,7 +303,7 @@ def _handle_write_edit_tool(
     if not targets_ledger(file_path, cwd):
         return 0
 
-    return _block(
+    return _block_and_record(
         cwd,
         tool,
         session_id,
