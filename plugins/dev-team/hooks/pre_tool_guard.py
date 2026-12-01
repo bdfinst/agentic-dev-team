@@ -248,7 +248,7 @@ class GuardPaths(NamedTuple):
 def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
     allowed_display = "\n".join(allowed)
     emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
-    return 2, [
+    return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
         f"Allowed: {allowed_display}",
@@ -336,7 +336,7 @@ def evaluate(
         lower_path, blocked_patterns
     ):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
-        return 2, [
+        return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
             "If this write is intentional, confirm with the user before proceeding.",

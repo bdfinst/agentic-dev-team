@@ -159,6 +159,8 @@ def main() -> int:
 ```
 
 - `block()` writes the message to stderr and returns `2`.
+- Only `stryker_xunit_shim_guard.py` defines a local `block()`. It is the
+  fallback for when `hooks/lib` cannot be imported.
 - By default, `block()` also writes the message to stdout. Pass `stdout=False`
   to write to stderr only.
 - Start the first line of a new block message with `[BLOCK]`. Existing hooks

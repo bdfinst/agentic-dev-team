@@ -2,6 +2,8 @@
 
 On exit 2 Claude Code gives the model stderr as the reason for the block, so
 every blocking hook writes its message there through `block()`.
+`stryker_xunit_shim_guard` also keeps a local fallback `block()` for when
+this module cannot be imported.
 Source: https://code.claude.com/docs/en/hooks.md
 
 Stdlib-only. See docs/python-hook-contract.md.

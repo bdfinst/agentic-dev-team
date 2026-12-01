@@ -197,7 +197,7 @@ def evaluate(
         audit(project_dir, "bash-freeze", "block", file=rel_target, step=step)
         step_label = f" (step {step})" if step else ""
         return (
-            2,
+            BLOCK_EXIT_CODE,
             [
                 f"[BLOCK] Tests are frozen during REFACTOR{step_label}.",
                 "A refactor step must never change a test — refactoring is",
@@ -225,7 +225,7 @@ def main() -> int:
             if isinstance(raw, str):
                 command = raw
         exit_code, lines, rule_id = evaluate(command, project_dir)
-        if exit_code == 2:
+        if exit_code == BLOCK_EXIT_CODE:
             session_id = (
                 payload.get("session_id") if isinstance(payload, dict) else None
             )

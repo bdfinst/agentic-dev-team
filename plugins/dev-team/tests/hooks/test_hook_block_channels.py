@@ -15,13 +15,13 @@ An exit-code name has `code`, `exit`, `rc` or `returncode` among its
 `_`-separated words. A literal 2 anywhere else, such as `indent=2` or
 `argv[2:]`, passes.
 
-A hook with block cases must not return a bare literal 2, or pass one to an exit
-function, so that it blocks through `hook_output.block()`. The one exception is
+A hook with block cases must not return a bare literal 2 or `BLOCK_EXIT_CODE`, or
+pass either to an exit function, so that it blocks through `hook_output.block()`. The one exception is
 the `block` function that `stryker_xunit_shim_guard.py` defines for when
 `hooks/lib` cannot be imported. This second check allows a 2 inside a returned
 tuple and a 2 assigned to an exit-code name.
 
-Computed values escape both source checks: a name, arithmetic, or the result of a
+Computed values escape both source checks: another name, arithmetic, or the result of a
 call. So do an exit function under another name, and any module other than
 `hook_output` that the hook imports, because each check reads only the hook's own
 file. A blocking hook can therefore still exit 2 without writing a reason, through
@@ -188,6 +188,11 @@ def _is_literal_blocking_code(expression: ast.expr) -> bool:
     )
 
 
+def _is_blocking_code_name(expression: ast.expr) -> bool:
+    name = getattr(expression, "id", getattr(expression, "attr", None))
+    return name == "BLOCK_EXIT_CODE"
+
+
 def _literal_blocking_exit_lines(source: str) -> list[int]:
     return sorted(
         {
@@ -213,7 +218,7 @@ def _bare_blocking_exit_lines(source: str) -> set[int]:
         expression.lineno
         for node in ast.walk(ast.parse(source))
         for expression in _bare_exit_codes(node)
-        if _is_literal_blocking_code(expression)
+        if _is_literal_blocking_code(expression) or _is_blocking_code_name(expression)
     }
 
 
@@ -234,7 +239,7 @@ def _assert_no_bare_blocking_exit(hook: str, script: Path) -> None:
     allowed = _fallback_block_lines(source) if hook == _FALLBACK_BLOCK_HOOK else set()
     lines = sorted(_bare_blocking_exit_lines(source) - allowed)
     assert lines == [], (
-        f"{hook} blocks with a literal 2 on lines {lines}; return block() from "
+        f"{hook} blocks with a bare exit code on lines {lines}; return block() from "
         f"{_BLOCK_WRITER_MODULE} instead"
     )
 
@@ -522,6 +527,8 @@ def test_a_blocking_hook_writes_no_bare_blocking_exit_code(hook: str) -> None:
         "return 0 if ok else 2",
         "sys.exit(2)",
         "raise SystemExit(2)",
+        "return BLOCK_EXIT_CODE",
+        "return hook_output.BLOCK_EXIT_CODE",
     ],
 )
 def test_a_bare_blocking_exit_fails_the_gate_naming_hook_and_line(

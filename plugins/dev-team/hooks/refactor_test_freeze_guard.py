@@ -104,7 +104,7 @@ def evaluate(
     step = state.get("step") if isinstance(state.get("step"), str) else None
     audit(project_dir, "freeze", "block", file=file_path, step=step)
     step_label = f" (step {step})" if step else ""
-    return 2, [
+    return BLOCK_EXIT_CODE, [
         f"[BLOCK] Tests are frozen during REFACTOR{step_label}.",
         "A refactor step must never change a test — refactoring is",
         "behavior-preserving by definition (tests-frozen invariant, Rec 4,",
@@ -122,7 +122,7 @@ def main() -> int:
         payload = read_stdin_json()
         file_path = _extract_file_path(payload)
         exit_code, lines = evaluate(file_path, project_dir)
-        if exit_code == 2:
+        if exit_code == BLOCK_EXIT_CODE:
             session_id = payload.get("session_id") if isinstance(payload, dict) else None
             emit_boundary_event(
                 project_dir, "refactor_test_freeze_guard", "Write", "block",

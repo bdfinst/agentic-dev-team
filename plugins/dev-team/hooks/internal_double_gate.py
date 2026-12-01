@@ -85,8 +85,12 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
-    from hook_output import block  # type: ignore[import-not-found]
+    from hook_output import (  # type: ignore[import-not-found]
+        BLOCK_EXIT_CODE,
+        block,
+    )
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
+    BLOCK_EXIT_CODE = 2
 
     def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
         return False
@@ -244,7 +248,7 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     if not high:
         return 0, ""
 
-    return 2, _block_message(high)
+    return BLOCK_EXIT_CODE, _block_message(high)
 
 
 def main() -> int:
@@ -275,7 +279,7 @@ def main() -> int:
     base_ref = default_base_ref(cwd)
     exit_code, message = _evaluate(cwd, base_ref)
 
-    if exit_code == 2:
+    if exit_code == BLOCK_EXIT_CODE:
         block(message, user_remedy=True)
         emit_boundary_event(
             cwd, "internal_double_gate", "Bash", "block",
