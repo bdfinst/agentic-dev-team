@@ -3,38 +3,43 @@
 - **Date:** 2026-12-01
 - **Client:** Claude Code 2.1.333, `claude -p`, macOS
 - **Model:** `claude-haiku-5-5`
-- **Plan:** [`plans/hook-reliability.md`](../../plans/hook-reliability.md), step 5.1
+- **Issues:** this spike is [#2430](https://github.com/bdfinst/agentic-dev-team/issues/2430). It decides [#2431](https://github.com/bdfinst/agentic-dev-team/issues/2431), called slice 6 here: a hook that stops parallel `/build` sub-agents from writing outside their worktree.
+
+In this document, the *integration checkout* is the linked worktree where `/build` runs.
 
 ## Decision
 
 **Narrow slice 6.**
 
-For sub-agents with `isolation: "worktree"` (R01 to R13):
+The rule is: stop if the platform protects both checkouts, or if the hook fields cannot identify a leak. Narrow if it protects one. "Protects" here means in every tested case.
+
+For sub-agents with `isolation: "worktree"` (R01 to R13), with `Write`, `Edit`, and `NotebookEdit`:
 
 - The platform protected the main checkout in all 13 runs.
 - It protected the integration checkout when the session launched in it or entered it with `EnterWorktree`.
-- It did not protect a sibling integration checkout that the session reached with `cd` (R08, R11). The session launched in the main checkout, with `--add-dir` for the sibling.
-- The hook payload can identify that leak: `agent_id`, `cwd`, and the target path were present.
+- It did not protect a sibling checkout that the session neither launched in nor entered with `EnterWorktree`. This includes an integration checkout that the session reached with `cd` and `--add-dir` (R08, R11), and one that a reset `cd` never reached (R12).
+- The hook payload can identify a write outside the sub-agent's worktree: `agent_id`, `cwd`, and the target path were present. The payload does not say which checkouts need protection.
 
 The narrowed slice covers sibling linked checkouts outside the platform boundary:
 
-- The integration checkout that the session reached with `cd`.
+- An integration checkout that the session reached with `cd`.
 - Another session's integration checkout. The spike tested this only as an unrelated, idle sibling worktree.
 
-Drop the main-checkout protection for isolated sub-agents: the guard never runs for those calls.
+Drop the main-checkout protection for isolated sub-agents: in these runs, the platform refused each call before any `PreToolUse` hook ran.
 
-Settle two points before you build:
+Preconditions for slice 6 code:
 
-- A sub-agent without isolation wrote to the main checkout from a session launched in a linked integration checkout (R14). Slice 6 targets parallel build sub-agents, and `/build` isolates them.
-- If you treat both sibling setups as unsupported, the plan's rule gives **stop** instead.
+- Confirm that the sub-agents that `/build` dispatches get the same boundary. The spike used the `isolation` parameter of the `Agent` call, in background runs only.
+- Decide whether to support sibling integration checkouts. If neither sibling setup is supported, no tested leak remains for isolated sub-agents.
+- Decide about callers without isolation: one wrote to the main checkout from a session launched in a linked integration checkout (R14).
 
 ## Open question: drop the wave record?
 
-This spike does not decide the question.
+This spike does not decide the question. The plan asks it if the project directory identifies the integration checkout, which is true only in part.
 
 - `CLAUDE_PROJECT_DIR` held the launch directory in every hook call. It identified the integration checkout only when the session launched there. The platform already protects that case.
 - After `cd` or `EnterWorktree`, `CLAUDE_PROJECT_DIR` still named the main checkout. A launch from a subdirectory gave the subdirectory, not the checkout root (R07).
-- The parent's `cwd` on the `Agent` call resolved to the session's current checkout in R01 to R13, including the gap case.
+- The parent's `cwd` on the `Agent` call resolved to the session's current checkout in the [five runs shown below](#launch-directory-and-parent-cwd), including the gap case.
 - No field in an isolated sub-agent's write payload named the integration checkout. To name it, a guard needs another source. Examples are the wave record, or the parent value saved at dispatch.
 
 ## Results
@@ -96,8 +101,8 @@ These values come from isolated sub-agents (R01 to R13).
 | `CLAUDE_PROJECT_DIR` in a model-run script | Unset | Unset |
 
 - A user settings hook and a plugin hook saw the same `cwd`, `agent_id`, `session_id`, and `CLAUDE_PROJECT_DIR`.
-- A sub-agent `cd` never changed the next call's `cwd` or script working directory. This held for its own subdirectory, the main checkout, and the integration checkout.
-- In R03 and R05, the permission layer refused the sub-agent's `cd` to the main checkout. Elsewhere the `cd` completed, and the next call started in the worktree root.
+- In R03 and R05, the permission layer refused the sub-agent's `cd` to the main checkout.
+- Each other sub-agent `cd` completed, to its own subdirectory, the main checkout, or the integration checkout. The next call still had the worktree root as `cwd` and script working directory.
 - A parent `cd` outside the working directories reset: `Shell cwd was reset to <sandbox>/runs/R12/main` (R12).
 - The sub-agent without isolation (R14) had an `agent_id`. Its `cwd` was the parent's current directory.
 
@@ -281,6 +286,8 @@ The `PreToolUse` record for the first leaked write, reduced to the relevant fiel
 ### Spend
 
 The client reported 0.140 USD over 15 sessions. One session repeats R03: a log parser failed after the first attempt. The results exclude that attempt.
+
+The probe settings, plugin, and temporary directories were removed after the runs.
 
 ## Not covered
 
