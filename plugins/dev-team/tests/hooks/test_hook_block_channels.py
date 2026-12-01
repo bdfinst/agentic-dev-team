@@ -5,14 +5,26 @@ Every hook in either registration file must be declared in
 message on stderr, keep any stdout message unchanged, and address a guard
 lifting remedy to the user. Every hook that can block also has an allowed call
 that writes nothing to stderr.
+
+A hook declared `NEVER_BLOCKS` must not write a literal 2 where an exit code
+goes: a return value, the first item of a returned tuple, a value assigned to
+an exit-code name, or the argument of `sys.exit`. An exit-code name has `code`,
+`exit`, `rc` or `returncode` among its `_`-separated words. A literal 2
+anywhere else, such as `indent=2` or `argv[2:]`, passes.
+
+Computed values escape this source check: a name, arithmetic, or a call such as
+`hook_output.block()`. So do `exit(2)`, `os._exit(2)`, `raise SystemExit(2)`,
+and code the hook imports, because the check reads only the hook's own file.
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +36,7 @@ if str(_TESTS_DIR) not in sys.path:
 
 from hook_cases import (  # type: ignore[import-not-found]
     ALLOW_STATES,
+    HOOKS_DIR,
     PLUGIN_ROOT,
     REGISTRY,
     BlockCase,
@@ -41,6 +54,10 @@ _REGISTRATION_FILES = (
 )
 _HOOKS_PATH_RE = re.compile(r"hooks/([\w./-]+\.(?:py|sh))")
 _LAUNCHER = "py.sh"
+
+_BLOCKING_EXIT_CODE = 2
+_EXIT_CODE_NAME_WORDS = frozenset({"code", "exit", "rc", "returncode"})
+_NEVER_BLOCKING_HOOKS = sorted(hook for hook, cases in REGISTRY.items() if not cases)
 
 
 def _hook_script(command: str) -> str:
@@ -75,6 +92,87 @@ def _assert_block_channels(hook: str, case: BlockCase, result: HookResult) -> No
     assert missing == [], f"{label}: stderr lacks lines of the block reason"
     assert (_USER_REMEDY_LINE in stderr_lines) == case.user_remedy, (
         f"{label}: the ask-the-user line on stderr must match `user_remedy`"
+    )
+
+
+def _branches(expression: ast.expr) -> Iterator[ast.expr]:
+    """Each value a conditional expression can yield; any other expression is
+    its own only branch."""
+    if isinstance(expression, ast.IfExp):
+        yield from _branches(expression.body)
+        yield from _branches(expression.orelse)
+    else:
+        yield expression
+
+
+def _returned_codes(value: ast.expr) -> Iterator[ast.expr]:
+    """A returned value, or the first item of a returned tuple."""
+    for branch in _branches(value):
+        if isinstance(branch, ast.Tuple) and branch.elts:
+            yield from _branches(branch.elts[0])
+        else:
+            yield branch
+
+
+def _names_an_exit_code(target: ast.expr) -> bool:
+    if isinstance(target, ast.Name):
+        name = target.id
+    elif isinstance(target, ast.Attribute):
+        name = target.attr
+    else:
+        return False
+    return not _EXIT_CODE_NAME_WORDS.isdisjoint(name.lower().split("_"))
+
+
+def _assigned_codes(target: ast.expr, value: ast.expr) -> Iterator[ast.expr]:
+    """The values assigned to exit-code names, pairing tuples item by item."""
+    for branch in _branches(value):
+        if isinstance(target, ast.Tuple) and isinstance(branch, ast.Tuple):
+            for item_target, item in zip(target.elts, branch.elts):
+                yield from _assigned_codes(item_target, item)
+        elif _names_an_exit_code(target):
+            yield branch
+
+
+def _exit_code_expressions(node: ast.AST) -> Iterator[ast.expr]:
+    """The expressions `node` uses as an exit code."""
+    if isinstance(node, ast.Return) and node.value is not None:
+        yield from _returned_codes(node.value)
+    elif isinstance(node, ast.Assign):
+        for target in node.targets:
+            yield from _assigned_codes(target, node.value)
+    elif isinstance(node, ast.AnnAssign) and node.value is not None:
+        yield from _assigned_codes(node.target, node.value)
+    elif isinstance(node, ast.Call) and ast.unparse(node.func) == "sys.exit":
+        for argument in node.args:
+            yield from _branches(argument)
+
+
+def _is_literal_blocking_code(expression: ast.expr) -> bool:
+    # `2.0` equals 2 but does not exit 2, so the type must match too.
+    return (
+        isinstance(expression, ast.Constant)
+        and type(expression.value) is int
+        and expression.value == _BLOCKING_EXIT_CODE
+    )
+
+
+def _literal_blocking_exit_lines(source: str) -> list[int]:
+    return sorted(
+        {
+            expression.lineno
+            for node in ast.walk(ast.parse(source))
+            for expression in _exit_code_expressions(node)
+            if _is_literal_blocking_code(expression)
+        }
+    )
+
+
+def _assert_never_blocks(hook: str, script: Path) -> None:
+    lines = _literal_blocking_exit_lines(script.read_text(encoding="utf-8"))
+    assert lines == [], (
+        f"{hook} is declared NEVER_BLOCKS but uses a literal 2 as an exit code "
+        f"on lines {lines}"
     )
 
 
@@ -168,6 +266,86 @@ def test_a_stdout_only_block_fails_the_gate_naming_hook_and_case(
 
     with pytest.raises(AssertionError, match=r"print_only\.py \[print-only\]"):
         _assert_block_channels("print_only.py", case, result)
+
+
+@pytest.mark.parametrize("hook", _NEVER_BLOCKING_HOOKS)
+def test_a_never_blocking_hook_writes_no_literal_blocking_exit_code(hook: str) -> None:
+    _assert_never_blocks(hook, HOOKS_DIR / hook)
+
+
+def test_a_literal_blocking_exit_code_fails_the_gate_naming_hook_and_line(
+    tmp_path: Path,
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text("def main():\n    return 2\n", encoding="utf-8")
+
+    with pytest.raises(AssertionError, match=r"planted\.py .* on lines \[2\]"):
+        _assert_never_blocks("planted.py", script)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "return 2",
+        "return 2, lines",
+        "return 0 if ok else 2",
+        "return (2, lines) if ok else (0, [])",
+        "return (2 if ok else 0), lines",
+        "exit_code = 2",
+        "rc = 2",
+        "returncode = 2",
+        "self.exit_code = 2",
+        "EXIT_BLOCK: int = 2",
+        "status = exit_code = 2",
+        "exit_code, lines = 2, []",
+        "exit_code, lines = (2, lines) if ok else (0, [])",
+        "sys.exit(2)",
+        "sys.exit(0 if ok else 2)",
+    ],
+)
+def test_the_source_check_reports_a_literal_blocking_exit_code(statement: str) -> None:
+    source = f"def main(self, ok, lines):\n    {statement}\n"
+
+    assert _literal_blocking_exit_lines(source) == [2]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "return 0",
+        "return",
+        "return lines, 2",
+        "return 2.0",
+        "return lines[2:]",
+        "return len(lines) == 2",
+        "count = 2",
+        "decode_count = 2",
+        "exit_code, retries = 0, 2",
+        "index += 2",
+        "dump(lines, indent=2)",
+        "severity = {'deny': 2}",
+    ],
+)
+def test_the_source_check_passes_a_two_that_is_not_an_exit_code(statement: str) -> None:
+    source = f"def main(lines):\n    {statement}\n"
+
+    assert _literal_blocking_exit_lines(source) == []
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "return BLOCKED",
+        "return 1 + 1",
+        "return block(lines)",
+        "exit_code = int('2')",
+        "sys.exit(main())",
+    ],
+)
+def test_a_computed_blocking_exit_code_escapes_the_source_check(statement: str) -> None:
+    source = f"def main(lines):\n    {statement}\n"
+
+    assert _literal_blocking_exit_lines(source) == []
 
 
 def test_every_blocking_hook_has_an_allow_state() -> None:
