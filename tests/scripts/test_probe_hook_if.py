@@ -745,6 +745,23 @@ def test_an_altered_command_is_requested_again_and_then_exercised(
     assert run.unrequested == ["git commit"]
 
 
+def test_retries_stop_at_the_limit_and_leave_the_command_unexercised(
+    monkeypatch, tmp_path
+) -> None:
+    def always_strips(_session, _argv, requested):
+        return [c.strip() for c in requested]
+
+    commands = [f"  echo {i}" for i in range(7)]
+    sessions = _fake_client(monkeypatch, sends=always_strips)
+    run = _runner(tmp_path).exercise(["claude"], commands)
+    first = [len(b) for b in probe.batches(commands, probe.BATCH_SIZE)]
+    retry = [len(b) for b in probe.batches(commands, probe.RETRY_BATCH_SIZE)]
+    assert [len(s.requested) for s in sessions] == first + retry * probe.RETRY_ROUNDS
+    assert {c: g.exercised for c, g in run.graded.items()} == dict.fromkeys(
+        commands, False
+    )
+
+
 # --- grading -----------------------------------------------------------------
 
 
@@ -1026,9 +1043,17 @@ def test_a_timed_hook_may_read_the_repository_root(monkeypatch, tmp_path) -> Non
     script = f"git {probe.HOOK_GIT_QUERY} > root.txt 2>&1\necho $? > status.txt\n"
     monkeypatch.setattr(probe, "PLUGIN_DIR", _fake_plugin(tmp_path, script=script))
     runner = _runner(tmp_path)
+    project = runner.sandbox.project
+    # A from-scratch environment, so no inherited GIT_DIR redirects the init.
+    _REAL_RUN(
+        ["git", "init", "--quiet", str(project)],
+        env={"PATH": os.environ["PATH"], "HOME": runner.env["HOME"]},
+        timeout=30,
+        check=True,
+    )
     probe.measure_timing(runner, ["claude"], {})
-    status = (runner.sandbox.project / "status.txt").read_text().strip()
-    assert status != str(probe.STUB_EXIT_CODE)
+    assert (project / "status.txt").read_text().strip() == "0"
+    assert (project / "root.txt").read_text().strip() == str(project)
     assert runner.sandbox.stub_calls() == ""
 
 
@@ -1169,6 +1194,15 @@ def test_unproven_denial_sends_no_corpus_to_the_older_release(
     assert set(statuses.values()) == {"unverified"}
     [sentinel] = sessions
     assert sentinel.requested[0].startswith("touch sentinel-")
+
+
+def test_an_older_release_that_executes_aborts_instead_of_reading_unverified(
+    monkeypatch, tmp_path
+) -> None:
+    npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
+    _fake_client(monkeypatch, creates_file=True, npm=npm)
+    with pytest.raises(probe.ProbeAbort, match="sentinel file appeared"):
+        probe.probe_older(_runner(tmp_path), ["ls"])
 
 
 # --- evidence ----------------------------------------------------------------

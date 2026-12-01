@@ -3,6 +3,8 @@
 `scripts/probe_hook_if.py` runs these through a live client to learn which
 registration filters start a hook, so a command form added to a detector test
 belongs here, not inline in that test.
+That repo-root dev script imports this test-tree module because the detector
+tests and the live probe must share one command list.
 
 Every public upper-case constant is a command string or a tuple of them, and its
 name prefix (`GH_`, `COMMIT_`, `STRYKER_`) assigns it to a detector. `corpus()`
@@ -321,6 +323,22 @@ STRYKER_SPLIT_NAME_IN_CONTEXT_FORMS = (
     "dotnet <<E\nx\nE\nst''ryker",
     "cd repo && bash csharp-str''yker-net-wrapper.sh",
     "cat csharp-str''yker-net-wrapper.sh",
+)
+#: The detector drops a heredoc body only when its delimiter is one word, bare
+#: or quoted as a whole. It reads these bodies as commands, one delimiter kind
+#: each: escaped (with both separators), quoted or bare with punctuation, partly
+#: quoted, ANSI-C quoted, empty, and continued across lines.
+STRYKER_UNSTRIPPED_HEREDOC_FORMS = (
+    "bash <<\\EOF\ncd repo && dotnet stryker\nEOF",
+    "bash <<\\EOF\ncd repo; dotnet stryker\nEOF",
+    "bash <<'END-1'\ncd repo && dotnet stryker\nEND-1",
+    "bash <<END-1\ncd repo && dotnet stryker\nEND-1",
+    "bash <<E'O'F\ncd repo && dotnet stryker\nEOF",
+    "bash <<$'EOF'\ncd repo && dotnet stryker\nEOF",
+    # An empty line closes an empty delimiter; the command after it keeps the
+    # form from ending in a newline.
+    "bash <<''\ncd repo && dotnet stryker\n\necho done",
+    "bash <<E\\\nOF\ncd repo && dotnet stryker\nEOF",
 )
 
 

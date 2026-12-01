@@ -146,13 +146,11 @@
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/stryker_xunit_shim_guard.py",
-            "if": "Bash(*stryker*)"
+            "command": "sh hooks/py.sh hooks/stryker_xunit_shim_guard.py"
           },
           {
             "type": "command",
-            "command": "sh hooks/py.sh hooks/mutation_testing_smoke_gate.py",
-            "if": "Bash(*stryker*)"
+            "command": "sh hooks/py.sh hooks/mutation_testing_smoke_gate.py"
           },
           {
             "type": "command",

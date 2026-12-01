@@ -17,9 +17,10 @@ These tests pin five things:
   4. Every `if` filter is backed by the probe evidence in
      docs/spikes/hook-if-filter.json for the current command corpus, and
      every probed hook either carries its pattern or has a recorded reason.
-  5. That evidence still agrees with the probe's own code: its rows are the
-     corpus, today's detectors act on the same commands, and each stored
-     verdict follows from its rows.
+  5. That evidence still agrees with the probe's own code: its candidates are
+     the probe's, its rows are the corpus, today's detectors act on the same
+     commands, and each stored verdict, older-release status, and plain `ls`
+     result follows from what was recorded.
 
 ADR 0026 retired `hooks/agent_model_resolve.py` (agents now declare
 `model:`/`effort:` directly in frontmatter, resolved natively by the
@@ -187,6 +188,14 @@ def test_filter_evidence_matches_the_current_corpus() -> None:
     )
 
 
+def test_evidence_candidates_are_the_probes_candidates() -> None:
+    recorded = {
+        name: (candidate["pattern"], tuple(candidate["hooks"]))
+        for name, candidate in _load_evidence()["candidates"].items()
+    }
+    assert recorded == {c.name: (c.pattern, c.hooks) for c in probe.CANDIDATES}
+
+
 @pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
 def test_evidence_rows_are_the_current_corpus_commands(candidate) -> None:
     recorded = [row["command"] for row in _candidate_evidence(candidate)["cases"]]
@@ -213,6 +222,35 @@ def test_stored_verdict_follows_from_the_recorded_rows(candidate) -> None:
     evidence = _candidate_evidence(candidate)
     stored = {"filter": evidence["filter"], "reasons": evidence["reasons"]}
     assert stored == probe.verdict(evidence["cases"], evidence["older_release_status"])
+
+
+def _status_on_older_release(candidate: probe.Candidate) -> str:
+    """The candidate's status as the recorded older-release run implies it."""
+    older = _load_evidence()["older_release"]
+    if "unverified" in older:
+        return probe.UNVERIFIED
+    graded = {
+        case["command"]: probe.Graded(
+            case["exercised"], frozenset(case["markers_started"])
+        )
+        for case in older["cases"]
+    }
+    return probe.older_status(candidate, graded)
+
+
+@pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
+def test_stored_older_release_status_follows_from_its_run(candidate) -> None:
+    stored = _candidate_evidence(candidate)["older_release_status"]
+    assert stored == _status_on_older_release(candidate)
+
+
+def test_stored_ls_result_follows_from_the_recorded_markers() -> None:
+    markers = _load_evidence()["ls"]["markers"]
+    observations = [
+        probe.Observation(str(index), probe.LS, frozenset(started))
+        for index, started in enumerate(markers["markers_per_observation"])
+    ]
+    assert markers["passed"] == probe.quiet_check(observations)["passed"]
 
 
 @pytest.mark.parametrize("path", REGISTRATION_FILES, ids=lambda p: p.name)
