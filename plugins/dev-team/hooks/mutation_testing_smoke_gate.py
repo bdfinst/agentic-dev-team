@@ -8,9 +8,10 @@ StrykerOutput/smoke/reports/ with at least one Killed mutant.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: exit 2 + message on stdout to BLOCK
+    Output: exit 2 + message on stdout and stderr to BLOCK
             exit 0 + no stdout for SILENT-PASS
-            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed / drift
+            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed /
+            drift, which the model does not see
     Env   : MUTATION_SMOKE_GATE_SKIP=1 → silent bypass + audit-log line
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -35,6 +36,7 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
 import artifact_paths  # type: ignore[import-not-found]
+from hook_output import block  # type: ignore[import-not-found]
 
 try:
     from atomic_state import (  # type: ignore[import-not-found]
@@ -216,9 +218,14 @@ Then re-run this command. To bypass this gate for a legitimate exception,
 set MUTATION_SMOKE_GATE_SKIP=1 in the environment (audit-logged)."""
 
 
-def print_block_message(diagnostic: str) -> None:
-    """Write the shared block-message body with the caller's diagnostic."""
-    print(_BLOCK_TEMPLATE.format(diagnostic=diagnostic))
+def _block_and_record(diagnostic: str, rule_id: str, cwd: str, session_id) -> int:
+    """Refuse the whole-scope run: write the shared block message with the
+    caller's diagnostic, record the decision, and return the exit code."""
+    exit_code = block([_BLOCK_TEMPLATE.format(diagnostic=diagnostic)], user_remedy=True)
+    emit_boundary_event(
+        cwd, "mutation_testing_smoke_gate", "Bash", "block", rule_id, session_id
+    )
+    return exit_code
 
 
 # ---------------------------------------------------------------------------
@@ -302,22 +309,22 @@ def main() -> int:
     session_id = payload.get("session_id")
 
     if not report_path.is_file():
-        print_block_message(f"no smoke report at {report_path}")
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-report-missing", session_id,
+        return _block_and_record(
+            f"no smoke report at {report_path}",
+            "mutation-smoke-report-missing",
+            payload_cwd,
+            session_id,
         )
-        return 2
 
     try:
         report_text = report_path.read_text(encoding="utf-8")
     except OSError:
-        print_block_message(f"no smoke report at {report_path}")
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-report-missing", session_id,
+        return _block_and_record(
+            f"no smoke report at {report_path}",
+            "mutation-smoke-report-missing",
+            payload_cwd,
+            session_id,
         )
-        return 2
 
     try:
         report = json.loads(report_text)
@@ -346,25 +353,21 @@ def main() -> int:
 
     # Killed==0 && Survived>0 → mutation-switch not observing mutations.
     if survived > 0:
-        print_block_message(
+        return _block_and_record(
             f"killed=0 survived={survived} — mutation-switch not observing mutations at runtime "
-            "(see #554, #557 and SKILL.md Step 1c diagnostic checklist)"
+            "(see #554, #557 and SKILL.md Step 1c diagnostic checklist)",
+            "mutation-smoke-switch-not-observed",
+            payload_cwd,
+            session_id,
         )
-        emit_boundary_event(
-            payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-            "mutation-smoke-switch-not-observed", session_id,
-        )
-        return 2
 
     # Killed==0 && Survived==0 → empty mutants[] or only NoCoverage/CompileError.
-    print_block_message(
-        "no scored mutants in smoke report — pick a different probe file with real test coverage"
+    return _block_and_record(
+        "no scored mutants in smoke report — pick a different probe file with real test coverage",
+        "mutation-smoke-no-scored-mutants",
+        payload_cwd,
+        session_id,
     )
-    emit_boundary_event(
-        payload_cwd, "mutation_testing_smoke_gate", "Bash", "block",
-        "mutation-smoke-no-scored-mutants", session_id,
-    )
-    return 2
 
 
 if __name__ == "__main__":

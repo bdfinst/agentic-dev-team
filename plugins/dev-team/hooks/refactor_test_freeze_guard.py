@@ -26,6 +26,7 @@ sys.path.insert(0, str(_LIB_DIR))
 import artifact_paths
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import BLOCK_EXIT_CODE, block
 from stdin_json import read_stdin_json
 from test_file_classify import is_test_file, read_build_phase
 
@@ -103,7 +104,7 @@ def evaluate(
     step = state.get("step") if isinstance(state.get("step"), str) else None
     audit(project_dir, "freeze", "block", file=file_path, step=step)
     step_label = f" (step {step})" if step else ""
-    return 2, [
+    return BLOCK_EXIT_CODE, [
         f"[BLOCK] Tests are frozen during REFACTOR{step_label}.",
         "A refactor step must never change a test — refactoring is",
         "behavior-preserving by definition (tests-frozen invariant, Rec 4,",
@@ -121,7 +122,7 @@ def main() -> int:
         payload = read_stdin_json()
         file_path = _extract_file_path(payload)
         exit_code, lines = evaluate(file_path, project_dir)
-        if exit_code == 2:
+        if exit_code == BLOCK_EXIT_CODE:
             session_id = payload.get("session_id") if isinstance(payload, dict) else None
             emit_boundary_event(
                 project_dir, "refactor_test_freeze_guard", "Write", "block",
@@ -130,8 +131,8 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001  # fail open — a broken guard never blocks work
         audit(project_dir, "freeze", "fail-open", reason=f"internal error: {exc}")
         return 0
-    for line in lines:
-        print(line)
+    if exit_code == BLOCK_EXIT_CODE:
+        return block(lines)
     return exit_code
 
 

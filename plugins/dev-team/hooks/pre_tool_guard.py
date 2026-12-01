@@ -6,7 +6,8 @@ Runs before Write and Edit tool calls. Blocks writes to sensitive paths
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
 Input : JSON on stdin with `tool_input.file_path` or `tool_input.path`.
-Output: message on stdout; exit 2 to block, exit 0 to allow.
+Output: message on stdout; exit 2 to block (message on stderr too), exit 0
+to allow.
 Config: `hooks/guards.json` (same directory as the hook itself — shared
 across sessions deliberately; sensitive-path patterns are global, not
 per-repo).
@@ -64,6 +65,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
+from hook_output import BLOCK_EXIT_CODE, block
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -90,6 +92,7 @@ _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
 ]
+_UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
 
 # ---------------------------------------------------------------------------
@@ -245,11 +248,11 @@ class GuardPaths(NamedTuple):
 def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
     allowed_display = "\n".join(allowed)
     emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
-    return 2, [
+    return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
         f"Allowed: {allowed_display}",
-        "Use /unfreeze to lift the scope lock.",
+        _UNFREEZE_REMEDY,
     ]
 
 
@@ -333,7 +336,7 @@ def evaluate(
         lower_path, blocked_patterns
     ):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
-        return 2, [
+        return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
             "If this write is intentional, confirm with the user before proceeding.",
@@ -396,6 +399,9 @@ def main() -> int:
 
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
     exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
+    if exit_code == BLOCK_EXIT_CODE:
+        # Both blocks here (scope lock, sensitive path) need the user's decision.
+        return block(lines, user_remedy=True)
     for line in lines:
         print(line)
     return exit_code

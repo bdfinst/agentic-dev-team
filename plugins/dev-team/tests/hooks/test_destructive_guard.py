@@ -654,11 +654,6 @@ def test_matches_any_skips_empty_patterns():
     assert destructive_guard._matches_any("safe cmd", ["", "nomatch"]) is None
 
 
-def test_emit_appends_newline(capsys):
-    destructive_guard._emit("hello")
-    assert capsys.readouterr().out == "hello\n"
-
-
 def test_load_escalations_filters_invalid_entries(monkeypatch, tmp_path):
     config = {
         "escalations": [

@@ -154,7 +154,9 @@ def test_block_on_unwaived_high_finding_in_the_diff(tmp_path):
     assert "test_new.py" in result.stdout
     assert "Recall bounds" in result.stdout
     assert "Plugin content & hooks" in result.stdout
-    assert result.stderr == result.stdout
+    assert result.stderr == (
+        f"{result.stdout}\nAsk the user. Do not lift this guard yourself.\n"
+    )
 
 
 def test_multi_finding_message_enumeration(tmp_path):

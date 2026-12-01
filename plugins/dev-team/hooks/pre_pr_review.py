@@ -133,8 +133,8 @@ disclosed scope decision, not an oversight.
 Contract (docs/python-hook-contract.md):
     Input : JSON on stdin (Claude Code PreToolUse:Bash payload)
     Exit 0: allow the tool call
-    Exit 2: block the tool call (feedback returned to Claude on stdout,
-            mirrored to stderr — see `_emit_block`)
+    Exit 2: block the tool call (feedback returned to Claude on stderr,
+            repeated on stdout)
 
 Stdlib-only.
 """
@@ -173,6 +173,7 @@ try:
         is_gh_pr_create_command,
     )
     from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
+    from hook_output import block  # type: ignore[import-not-found]
     from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
         is_doc_only_changeset as _is_doc_only_changeset,
     )
@@ -191,7 +192,7 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
-
+    # `block` has no stand-in: with no payload, `main()` returns before it.
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
 
@@ -368,11 +369,6 @@ def _dispatch_failure_message(agents: frozenset) -> str:
         "a clean rerun clears this block.\n"
         "\n" + _BYPASS_HINT
     )
-
-
-def _emit_block(message: str) -> None:
-    sys.stdout.write(message)
-    sys.stderr.write(message)
 
 
 def _branch_diff_names(base_ref: str, cwd: str | None) -> list[str] | None:
@@ -669,9 +665,11 @@ def main() -> int:
         return bypass_exit_code
 
     if prepared is None:
-        _emit_block(_GATE_SETUP_FAILURE_MESSAGE)
-        emit_boundary_event(cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id)
-        return 2
+        exit_code = block(_GATE_SETUP_FAILURE_MESSAGE, user_remedy=True)
+        emit_boundary_event(
+            cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
+        )
+        return exit_code
     current_hash, files, gate_file = prepared
 
     verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
@@ -682,9 +680,12 @@ def main() -> int:
             pass
         return 0
 
-    _emit_block(verdict.message)
-    emit_boundary_event(cwd, "pre_pr_review", "Bash", "block", verdict.matched_rule, session_id)
-    return 2
+    # Every block message ends with the bypass hint, a remedy for the user.
+    exit_code = block(verdict.message, user_remedy=True)
+    emit_boundary_event(
+        cwd, "pre_pr_review", "Bash", "block", verdict.matched_rule, session_id
+    )
+    return exit_code
 
 
 if __name__ == "__main__":

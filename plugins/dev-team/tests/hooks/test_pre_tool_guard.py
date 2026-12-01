@@ -17,13 +17,19 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _PLUGIN_DIR = _REPO_ROOT / "plugins" / "dev-team"
 _TESTS_LIB = _PLUGIN_DIR / "tests" / "lib"
+_TESTS_DIR = Path(__file__).resolve().parent
 
-for _p in (_PLUGIN_DIR / "hooks", _TESTS_LIB):
+for _p in (_PLUGIN_DIR / "hooks", _TESTS_LIB, _TESTS_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
 import pre_tool_guard
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
+from hook_cases import (  # type: ignore[import-not-found]
+    HookResult,
+    Invocation,
+    Sandbox,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -565,3 +571,20 @@ def test_freeze_in_one_repo_does_not_gate_a_different_concurrent_repo(tmp_path):
     )
     assert code == 0
     assert lines == []
+
+
+def test_main_prints_the_protected_config_warning_and_allows_the_write(tmp_path):
+    sandbox = Sandbox(tmp_path)
+    tool_input = {"file_path": ".claude/settings.json", "content": "{}\n"}
+
+    result = sandbox.run(
+        "pre_tool_guard.py",
+        Invocation({"tool_name": "Write", "tool_input": tool_input}),
+    )
+
+    assert result == HookResult(
+        0,
+        "WARNING: '.claude/settings.json' is a protected configuration file.\n"
+        "Verify this change is intentional before writing.\n",
+        "",
+    )

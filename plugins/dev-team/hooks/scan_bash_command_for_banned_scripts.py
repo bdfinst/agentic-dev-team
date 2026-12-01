@@ -44,6 +44,7 @@ from banned_scripts_policy import (
     SCOPED_PREFIX,
     looks_like_monorepo_checkout,
 )
+from hook_output import block
 from stdin_json import read_stdin_json
 
 # `>|` is tolerated between the operator and its target (bash's
@@ -419,9 +420,7 @@ def main() -> int:
         "documented bootstrap-shim exceptions (plugins/dev-team/install.sh, "
         "plugins/dev-team/hooks/py.sh)."
     )
-    sys.stdout.write(message + "\n")
-    sys.stderr.write(message + "\n")
-    return 2
+    return block([message], user_remedy=True)
 
 
 if __name__ == "__main__":
