@@ -1,0 +1,1065 @@
+"""Block-case registry: what every registered hook does when it exits 2.
+
+`REGISTRY` declares each hook of both registration files as `NEVER_BLOCKS`, or
+lists one `BlockCase` per block rule and per distinct message under that rule.
+A case arranges state in a `Sandbox` and holds the message the hook prints.
+`<PROJECT>` and `<PLUGIN>` in a message stand for the sandbox project and the
+plugin directory.
+
+`NEVER_BLOCKS` is about exit 2 only. `bash_regulator`, `mutation_gate` and
+`post_lint` can still refuse through protocol JSON on exit 0.
+
+Block paths with no case, because a subprocess run cannot reach them
+deterministically:
+
+- `pre_pr_review`: `gate-setup-failure-empty-digest` and
+  `dispatch-evidence-insufficient` are unreachable from `main()`.
+- `stryker_xunit_shim_guard`: the two scaffolding-failure messages and the
+  missing-detector fallback need a filesystem or import failure.
+- `mutation_testing_smoke_gate`: an existing but unreadable report prints the
+  report-missing message; forcing it needs file modes that root ignores.
+- `scan_worktree_for_banned_scripts`: the note appended after a truncated scan
+  needs more than 5000 untracked files.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+HOOKS_DIR = PLUGIN_ROOT / "hooks"
+_TIMEOUT_SECONDS = 60
+_SESSION_ID = "block-case-session"
+
+
+@dataclass(frozen=True)
+class Invocation:
+    """One hook run: the stdin payload, extra environment, and the hooks
+    directory to run from (a sandbox copy for hooks that resolve state
+    relative to their own location)."""
+
+    payload: Mapping[str, object]
+    env: Mapping[str, str] = field(default_factory=dict)
+    hooks_dir: Path = HOOKS_DIR
+
+
+@dataclass(frozen=True)
+class HookResult:
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+class Sandbox:
+    """An isolated project, HOME and TMPDIR for one hook run. The inherited
+    environment is dropped except `PATH`, so no ambient bypass variable,
+    git redirect or user config reaches a hook."""
+
+    def __init__(self, base: Path) -> None:
+        root = base.resolve()
+        self.project = root / "project"
+        home, tmp, bin_dir = root / "home", root / "tmp", root / "bin"
+        for directory in (self.project, home, tmp, bin_dir):
+            directory.mkdir(parents=True)
+        # The smoke gate stands down when `jq` is not on PATH.
+        jq = bin_dir / "jq"
+        jq.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        jq.chmod(0o755)
+        self.env = {
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
+            "HOME": str(home),
+            "TMPDIR": str(tmp),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+            "GIT_CEILING_DIRECTORIES": str(root),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+        }
+
+    def write(self, relpath: str, text: str) -> Path:
+        path = self.project / relpath
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def write_json(self, relpath: str, data: object) -> Path:
+        return self.write(relpath, json.dumps(data))
+
+    def _check_output(self, argv: list[str]) -> str:
+        return subprocess.run(
+            argv,
+            cwd=self.project,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=_TIMEOUT_SECONDS,
+        ).stdout
+
+    def git(self, *args: str) -> None:
+        identity = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        self._check_output(["git", *identity, *args])
+
+    def commit_all(self, message: str) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def init_repo(self) -> None:
+        self.git("init", "-q", "-b", "main")
+        self.commit_all("initial")
+
+    def run_script(self, script: Path, *args: str) -> str:
+        return self._check_output([sys.executable, str(script), *args])
+
+    def copy_hooks(self, plugin_dir: Path) -> Path:
+        """Copy the shipped hooks under `plugin_dir` and return the copy."""
+        target = plugin_dir / "hooks"
+        shutil.copytree(HOOKS_DIR, target, ignore=shutil.ignore_patterns("__pycache__"))
+        return target
+
+    def run(self, hook: str, invocation: Invocation) -> HookResult:
+        payload = {
+            "cwd": str(self.project),
+            "session_id": _SESSION_ID,
+            **invocation.payload,
+        }
+        completed = subprocess.run(
+            [sys.executable, str(invocation.hooks_dir / hook)],
+            input=json.dumps(payload).encode("utf-8"),
+            cwd=self.project,
+            env={**self.env, **invocation.env},
+            capture_output=True,
+            check=False,
+            timeout=_TIMEOUT_SECONDS,
+        )
+        return HookResult(
+            completed.returncode,
+            self._portable(completed.stdout),
+            self._portable(completed.stderr),
+        )
+
+    def _portable(self, output: bytes) -> str:
+        """Decode output and replace machine-specific directories."""
+        text = output.decode("utf-8")
+        return text.replace(str(self.project), "<PROJECT>").replace(
+            str(PLUGIN_ROOT), "<PLUGIN>"
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class BlockCase:
+    """One way a hook blocks. `message` is the block message the hook prints
+    today, on stdout when `on_stdout`, otherwise on stderr only."""
+
+    rule: str
+    arrange: Callable[[Sandbox], Invocation]
+    message: str
+    variant: str = ""
+    on_stdout: bool = True
+
+    @property
+    def name(self) -> str:
+        return f"{self.rule}[{self.variant}]" if self.variant else self.rule
+
+
+# ---------------------------------------------------------------------------
+# Shared payloads and state
+# ---------------------------------------------------------------------------
+
+
+def _bash(command: str, **invocation: object) -> Invocation:
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+    return Invocation(payload, **invocation)
+
+
+def _write(file_path: str, content: str = "x\n", **invocation: object) -> Invocation:
+    tool_input = {"file_path": file_path, "content": content}
+    return Invocation({"tool_name": "Write", "tool_input": tool_input}, **invocation)
+
+
+def _timestamp(age: timedelta = timedelta()) -> str:
+    return (datetime.now(timezone.utc) - age).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _careful_mode(sandbox: Sandbox) -> None:
+    sandbox.write_json(".claude/hooks/careful-state.json", {"active": True})
+
+
+def _refactor_phase(sandbox: Sandbox) -> None:
+    sandbox.write_json(
+        ".claude/memory/build-phase.json",
+        {"phase": "refactor", "step": "2.1", "written_at": _timestamp()},
+    )
+
+
+# ---------------------------------------------------------------------------
+# pre_tool_guard, destructive_guard
+# ---------------------------------------------------------------------------
+
+
+def _frozen_scope(sandbox: Sandbox) -> Invocation:
+    sandbox.write_json(
+        ".claude/hooks/freeze-state.json",
+        {"active": True, "allowed_patterns": ["src/*", "docs/*"]},
+    )
+    return _write("README.md")
+
+
+def _sensitive_path(_sandbox: Sandbox) -> Invocation:
+    return _write(".env")
+
+
+def _destructive_in_careful_mode(sandbox: Sandbox) -> Invocation:
+    _careful_mode(sandbox)
+    return _bash("rm -rf ./data")
+
+
+def _force_push_to_default_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    return _bash("git push --force origin main")
+
+
+# ---------------------------------------------------------------------------
+# refactor guards, verify_guard
+# ---------------------------------------------------------------------------
+
+
+def _test_write_during_refactor(sandbox: Sandbox) -> Invocation:
+    _refactor_phase(sandbox)
+    return _write("tests/test_widget.py")
+
+
+def _test_redirect_during_refactor(sandbox: Sandbox) -> Invocation:
+    _refactor_phase(sandbox)
+    return _bash("echo x > tests/test_widget.py")
+
+
+def _verify_command_at_threshold(_sandbox: Sandbox) -> Invocation:
+    return _bash("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "1"})
+
+
+# ---------------------------------------------------------------------------
+# stryker_xunit_shim_guard
+# ---------------------------------------------------------------------------
+
+_V3_NAME = "Acme.Widgets.Tests"
+_V3_DIR = f"tests/{_V3_NAME}"
+_SHIM_CSPROJ = f"tests/{_V3_NAME}.Mutation/{_V3_NAME}.Mutation.csproj"
+_BLOCKER_FINGERPRINT = "1d1cfeb15c800116"
+_V3_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="1.0.0" />
+    <ProjectReference Include="../../src/Acme.Widgets/Acme.Widgets.csproj" />
+  </ItemGroup>
+</Project>
+"""
+_V3_ONLY_SOURCE = """public class WidgetTests
+{
+    [Fact]
+    public void Skips() { Assert.Skip("not here"); }
+}
+"""
+
+
+def _stryker(
+    sandbox: Sandbox, run_dir: str = _V3_DIR, version: str = "4.16.0"
+) -> Invocation:
+    payload = {
+        "cwd": str(sandbox.project / run_dir),
+        "tool_name": "Bash",
+        "tool_input": {"command": "dotnet stryker"},
+    }
+    return Invocation(payload, env={"DEV_TEAM_STRYKER_NET_VERSION": version})
+
+
+def _v3_project(sandbox: Sandbox) -> None:
+    sandbox.write(f"{_V3_DIR}/{_V3_NAME}.csproj", _V3_CSPROJ)
+
+
+def _shim_exists(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    sandbox.write(_SHIM_CSPROJ, "<Project />\n")
+    return _stryker(sandbox)
+
+
+def _shim_missing(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    return _stryker(sandbox)
+
+
+def _solution_root(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    sandbox.write("Acme.sln", "\n")
+    return _stryker(sandbox, run_dir=".")
+
+
+def _unknown_version(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    sandbox.write(_SHIM_CSPROJ, "<Project />\n")
+    return _stryker(sandbox, version="unknown")
+
+
+def _v3_only_sources(sandbox: Sandbox) -> Invocation:
+    _v3_project(sandbox)
+    sandbox.write(f"{_V3_DIR}/WidgetTests.cs", _V3_ONLY_SOURCE)
+    return _stryker(sandbox)
+
+
+def _recorded_choice(choice: str) -> Callable[[Sandbox], Invocation]:
+    def arrange(sandbox: Sandbox) -> Invocation:
+        # The record CLI and the guard agree on the store only inside a repo.
+        sandbox.init_repo()
+        invocation = _v3_only_sources(sandbox)
+        sandbox.run_script(
+            HOOKS_DIR / "lib" / "xunit_v3_operator_gate.py",
+            "record",
+            "--project",
+            _V3_NAME,
+            "--choice",
+            choice,
+            "--fingerprint",
+            _BLOCKER_FINGERPRINT,
+        )
+        return invocation
+
+    return arrange
+
+
+# ---------------------------------------------------------------------------
+# mutation_testing_smoke_gate
+# ---------------------------------------------------------------------------
+
+
+def _whole_scope_stryker(_sandbox: Sandbox) -> Invocation:
+    return _bash("dotnet stryker")
+
+
+def _smoke_report(*statuses: str) -> Callable[[Sandbox], Invocation]:
+    def arrange(sandbox: Sandbox) -> Invocation:
+        sandbox.write_json(
+            "StrykerOutput/smoke/reports/mutation-report.json",
+            {"mutants": [{"status": status} for status in statuses]},
+        )
+        return _whole_scope_stryker(sandbox)
+
+    return arrange
+
+
+# ---------------------------------------------------------------------------
+# boundary_events_write_guard
+# ---------------------------------------------------------------------------
+
+_LEDGER = ".claude/metrics/boundary-events.jsonl"
+
+
+def _ledger_write(_sandbox: Sandbox) -> Invocation:
+    return _write(_LEDGER)
+
+
+def _ledger_redirect(_sandbox: Sandbox) -> Invocation:
+    return _bash(f"echo x >> {_LEDGER}")
+
+
+# ---------------------------------------------------------------------------
+# pre_pr_review
+# ---------------------------------------------------------------------------
+
+_PR_CREATE = "gh pr create --title x --body y"
+
+
+def _feature_branch(sandbox: Sandbox) -> str:
+    """A feature branch one commit ahead of `main`; returns its diff hash."""
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "-b", "feature")
+    sandbox.write("a.ts", "v1\n")
+    sandbox.commit_all("feature work")
+    hash_cli = HOOKS_DIR / "lib" / "review_gate_hash.py"
+    return sandbox.run_script(hash_cli, "--branch-diff").strip()
+
+
+def _reviewed_branch(sandbox: Sandbox) -> str:
+    """A feature branch whose gate file matches its current diff."""
+    diff_hash = _feature_branch(sandbox)
+    sandbox.write(".claude/memory/.pr-review-passed", diff_hash)
+    return diff_hash
+
+
+# (hook, tool) of the shipped writer of each ledger decision; the gate counts a
+# dispatch failure only from `code-review`.
+_LEDGER_WRITERS = {
+    "record": ("agent_dispatch_ledger", "Agent"),
+    "dispatch-failure": ("code-review", "Skill"),
+    "warn": ("destructive_guard", "Bash"),
+}
+
+
+def _ledger_row(
+    sandbox: Sandbox,
+    decision: str,
+    subject_hash: str,
+    age: timedelta = timedelta(),
+) -> None:
+    hook, tool = _LEDGER_WRITERS[decision]
+    row = {
+        "ts": _timestamp(age),
+        "hook": hook,
+        "tool": tool,
+        "decision": decision,
+        "matched_rule": "security-review",
+        "plugin_version": "0.0.0",
+        "subject_hash": subject_hash,
+    }
+    sandbox.write(_LEDGER, json.dumps(row) + "\n")
+
+
+def _pr_without_gate_file(sandbox: Sandbox) -> Invocation:
+    _feature_branch(sandbox)
+    return _bash(_PR_CREATE)
+
+
+def _pr_outside_a_repo(_sandbox: Sandbox) -> Invocation:
+    return _bash(_PR_CREATE)
+
+
+def _pr_without_ledger(sandbox: Sandbox) -> Invocation:
+    _reviewed_branch(sandbox)
+    return _bash(_PR_CREATE)
+
+
+def _pr_without_agent_registry(sandbox: Sandbox) -> Invocation:
+    diff_hash = _reviewed_branch(sandbox)
+    _ledger_row(sandbox, "record", diff_hash)
+    # A plugin copy that holds hooks but no `agents/` directory.
+    hooks_dir = sandbox.copy_hooks(sandbox.project.parent / "plugin-copy")
+    return _bash(_PR_CREATE, hooks_dir=hooks_dir)
+
+
+def _pr_with_ledger(
+    decision: str, *, subject_hash: str | None = None, age: timedelta = timedelta()
+) -> Callable[[Sandbox], Invocation]:
+    """A reviewed branch whose ledger holds one row for `security-review`,
+    bound to the branch's own diff unless `subject_hash` says otherwise."""
+
+    def arrange(sandbox: Sandbox) -> Invocation:
+        diff_hash = _reviewed_branch(sandbox)
+        _ledger_row(sandbox, decision, subject_hash or diff_hash, age)
+        return _bash(_PR_CREATE)
+
+    return arrange
+
+
+# ---------------------------------------------------------------------------
+# internal_double_gate, feature_record_guard, contract_version_guard
+# ---------------------------------------------------------------------------
+
+
+def _unwaived_double_in_diff(sandbox: Sandbox) -> Invocation:
+    sandbox.write("src/gateway.py", "class SmtpGateway:\n    pass\n")
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "-b", "feature")
+    sandbox.write("tests/test_new.py", "m = MagicMock(spec=SmtpGateway)\n")
+    sandbox.commit_all("add an unwaived double")
+    return _bash(_PR_CREATE)
+
+
+def _spec_without_sections(_sandbox: Sandbox) -> Invocation:
+    return _write("docs/specs/widget.md", "# Widget\n")
+
+
+_CONTRACT = "plugins/dev-team/knowledge/security-primitives-contract.md"
+_CONTRACT_V1 = "---\nversion: 1.0.0\n---\n\nOriginal body.\n"
+
+
+def _contract_write(
+    content: str, *, head: str | None
+) -> Callable[[Sandbox], Invocation]:
+    """A write to the contract in a sandbox checkout whose HEAD holds `head`
+    (`None`: not committed yet). The guard reads the checkout it runs from."""
+
+    def arrange(sandbox: Sandbox) -> Invocation:
+        hooks_dir = sandbox.copy_hooks(sandbox.project / "plugins" / "dev-team")
+        if head is not None:
+            sandbox.write(_CONTRACT, head)
+        sandbox.init_repo()
+        return _write(_CONTRACT, content, hooks_dir=hooks_dir)
+
+    return arrange
+
+
+# ---------------------------------------------------------------------------
+# pre_commit_knowledge_index, code_intelligence_nudge, banned-script scans
+# ---------------------------------------------------------------------------
+
+
+def _stale_knowledge_index(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.write("plugins/dev-team/knowledge/sample.md", "# Sample\n")
+    sandbox.git("add", "-A")
+    # The hook's documented test seam: the real builder checks the real index.
+    builder = sandbox.write(
+        "stale_builder.py",
+        "import sys\nsys.stderr.write('index differs\\n')\nsys.exit(1)\n",
+    )
+    return _bash("git commit -m x", env={"KNOWLEDGE_INDEX_BUILDER": str(builder)})
+
+
+def _multi_file_grep_in_careful_mode(sandbox: Sandbox) -> Invocation:
+    _careful_mode(sandbox)
+    sandbox.write("graphify-out/graph.json", "{}\n")
+    (sandbox.project / ".codegraph").mkdir()
+    (sandbox.project / ".repowise").mkdir()
+    return Invocation({"tool_name": "Grep", "tool_input": {"pattern": "widget"}})
+
+
+def _redirect_to_shell_script(sandbox: Sandbox) -> Invocation:
+    sandbox.write("plugins/dev-team/hooks/keep.py", "")
+    sandbox.init_repo()
+    return _bash("echo hi > plugins/dev-team/hooks/new.sh")
+
+
+def _shell_script_in_worktree(sandbox: Sandbox) -> Invocation:
+    # A tracked sibling keeps git from collapsing the new file into its parent.
+    sandbox.write("plugins/dev-team/hooks/keep.py", "")
+    sandbox.init_repo()
+    sandbox.write("plugins/dev-team/hooks/new.sh", "echo hi\n")
+    return _bash("true")
+
+
+# ---------------------------------------------------------------------------
+# Message fragments shared between cases. Literal on purpose: a baseline never
+# imports its text from the hook it pins.
+# ---------------------------------------------------------------------------
+
+_PR_BYPASS_HINT = "To bypass: set PR_GATE_BYPASS_REASON as a real, inherited environment variable before this command runs (e.g. `export PR_GATE_BYPASS_REASON=<reason>`) — NOT as an inline `PR_GATE_BYPASS_REASON=<reason> gh pr create ...` prefix on the same line, which this hook cannot see and will not honor.\n"
+_V3_BLOCK = "[BLOCK] Stryker on the xunit.v3 project 'Acme.Widgets.Tests' reports a FALSE ~0% score"
+_FLOOR_COMMAND = (
+    '  # set "coverage-analysis": "off" in stryker-config.json (config-file-only — there is no CLI flag)\n'
+    "  dotnet-stryker -t mtp\n"
+)
+
+
+def _pr_block(reason: str) -> str:
+    return f"{reason}\n\n{_PR_BYPASS_HINT}"
+
+
+def _smoke_block(diagnostic: str) -> str:
+    return (
+        "[BLOCK] mutation-testing-smoke-gate: whole-scope Stryker.NET run detected\n"
+        "\n"
+        f"{diagnostic}\n"
+        "\n"
+        "The Step 1c smoke gate (see SKILL.md § Step 1c) requires a single-file\n"
+        "mutation probe with Killed > 0 before authorizing a full run. This\n"
+        "prevents the silent 0.00 % failure mode (see #554, #557).\n"
+        "\n"
+        "To run the smoke probe:\n"
+        "\n"
+        "  dotnet stryker --config-file stryker-config.json \\\n"
+        "    --mutate 'path/to/one/covered/file.cs' \\\n"
+        "    -O StrykerOutput/smoke\n"
+        "\n"
+        "Then re-run this command. To bypass this gate for a legitimate exception,\n"
+        "set MUTATION_SMOKE_GATE_SKIP=1 in the environment (audit-logged).\n"
+    )
+
+
+def _shim_report(shim_dir: str) -> str:
+    """The shim generator's output, as the guard indents it."""
+    return (
+        f"  Wrote {shim_dir}/Acme.Widgets.Tests.Mutation.csproj\n"
+        f"  Wrote {shim_dir}/stryker-config.json\n"
+        "  \n"
+        "  Next (see SKILL.md / references/shim-howto.md):\n"
+        '    1. If the product uses InternalsVisibleTo, add [assembly: InternalsVisibleTo("Acme.Widgets.Tests.Mutation")].\n'
+        f"    2. Green baseline:  dotnet build {shim_dir} -c Release  &&  dotnet test {shim_dir} -c Release --no-build\n"
+        "       (expect the SAME test count as Acme.Widgets.Tests, 0 failed)\n"
+        f"    3. Kills-register gate: scope mutate to one small covered file, then  cd {shim_dir} && dotnet-stryker\n"
+        f"    4. Widen mutate, then run the full mutation FROM the shim dir:  cd {shim_dir} && dotnet-stryker\n"
+    )
+
+
+def _scaffolded(shim_dir: str, floor_cd: str = "") -> str:
+    """The message for a shim the guard has just scaffolded."""
+    return (
+        f"{_V3_BLOCK} — auto-scaffolded a xunit.v2 shim (perTest, 30s timeout):\n"
+        f"{_shim_report(shim_dir)}"
+        "Review the generated shim, then run mutation FROM it:\n"
+        f"  cd {shim_dir} && dotnet-stryker\n"
+        'If the product uses InternalsVisibleTo, add [assembly: InternalsVisibleTo("Acme.Widgets.Tests.Mutation")].\n'
+        "Nothing in these sources blocked the shim, so no operator decision was needed. If you would rather not shim at all, the no-shim floor is:\n"
+        f"{floor_cd}{_FLOOR_COMMAND}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+NEVER_BLOCKS: tuple[BlockCase, ...] = ()
+
+REGISTRY: dict[str, tuple[BlockCase, ...]] = {
+    "acceptance_examination_recorder.py": NEVER_BLOCKS,
+    "agent_dispatch_ledger.py": NEVER_BLOCKS,
+    "autocompact_setup_nudge.py": NEVER_BLOCKS,
+    "bash_regulator.py": NEVER_BLOCKS,
+    "bash_retry_guard.py": NEVER_BLOCKS,
+    "boundary_events_write_guard.py": (
+        BlockCase(
+            rule="ledger-write-blocked",
+            variant="write",
+            arrange=_ledger_write,
+            message=(
+                "BLOCKED: Direct write to '.claude/metrics/boundary-events.jsonl' is not allowed.\n"
+                "This file is the boundary-events accountability ledger (#859) — it is append-only from the session's perspective.\n"
+                "Use emit_boundary_event() in plugins/dev-team/hooks/lib/boundary_events.py instead of writing to it directly.\n"
+            ),
+        ),
+        BlockCase(
+            rule="ledger-write-blocked",
+            variant="bash",
+            arrange=_ledger_redirect,
+            message=(
+                "BLOCKED: This Bash command writes to '.claude/metrics/boundary-events.jsonl', which is not allowed.\n"
+                "This file is the boundary-events accountability ledger (#859) — it is append-only from the session's perspective.\n"
+                "Use 'python3 plugins/dev-team/hooks/lib/boundary_events.py --event <dispatch-failure|doc-only|gate-ran|single-agent> --subject-hash <hash> ...' instead of writing to it from Bash — an arbitrary row isn't CLI-constructible by design (that CLI only accepts a closed --event vocabulary); this exact row needs a Python-side hook change instead.\n"
+            ),
+        ),
+    ),
+    "checkpoint_dispatch_instrument.py": NEVER_BLOCKS,
+    "code_intelligence_nudge.py": (
+        BlockCase(
+            rule="careful-mode-exploration",
+            arrange=_multi_file_grep_in_careful_mode,
+            on_stdout=False,
+            message=(
+                "[code-intelligence-nudge] Multiple code-intelligence indexes found. Pick whichever matches your question:\n"
+                '- graphify query "<question>" — cross-artifact: code + docs + schemas + infra (non-code content; not a faster CodeGraph/Repowise)\n'
+                "- repowise get_context / get_risk / get_why — risk, rationale, code health, dead code (not raw call-graph structure)\n"
+                "- codegraph_explore — structure, call graph, blast radius (not risk, rationale, or non-code content)\n"
+                "Grep/Glob/Read for confirming a specific detail. [blocked by /careful]\n"
+            ),
+        ),
+    ),
+    "code_intelligence_turn_mark.py": NEVER_BLOCKS,
+    "codegraph_bootstrap.py": NEVER_BLOCKS,
+    "contract_version_guard.py": (
+        BlockCase(
+            rule="contract-version-missing",
+            arrange=_contract_write("No frontmatter.\n", head=None),
+            on_stdout=False,
+            message="contract-version-guard: initial add of plugins/dev-team/knowledge/security-primitives-contract.md must include a 'version:' field in frontmatter.\n",
+        ),
+        BlockCase(
+            rule="contract-version-removed",
+            arrange=_contract_write("No frontmatter.\n", head=_CONTRACT_V1),
+            on_stdout=False,
+            message="contract-version-guard: proposed edit removes or blanks the 'version:' field. The contract MUST carry a semver version string.\n",
+        ),
+        BlockCase(
+            rule="contract-version-missing-bump",
+            arrange=_contract_write(
+                _CONTRACT_V1.replace("Original", "Changed"), head=_CONTRACT_V1
+            ),
+            on_stdout=False,
+            message=(
+                "contract-version-guard: edit to plugins/dev-team/knowledge/security-primitives-contract.md changes the body without bumping 'version:'.\n"
+                "\n"
+                "  current HEAD version: 1.0.0\n"
+                "  proposed version:     1.0.0\n"
+                "\n"
+                "Per the contract's semver policy:\n"
+                "  - PATCH (1.0.0 → next) for typos / clarifications / doc polish\n"
+                "  - MINOR (e.g. 1.x → 1.(x+1)) for additive changes (new optional fields, new enum values, new agent/skill IDs)\n"
+                "  - MAJOR (e.g. 1.y → 2.0.0) for breaking changes (renamed/removed fields, new required fields)\n"
+                "\n"
+                "Bump the version to match your change, then retry the edit.\n"
+            ),
+        ),
+    ),
+    "cost_meter.py": NEVER_BLOCKS,
+    "destructive_guard.py": (
+        BlockCase(
+            rule="careful-mode",
+            arrange=_destructive_in_careful_mode,
+            message=(
+                "BLOCKED: Destructive command detected (File destruction: rm -rf).\n"
+                "Command: rm -rf ./data\n"
+                "Careful mode is active. This command has been blocked.\n"
+                "Use /careful off to disable careful mode, or confirm with the user.\n"
+            ),
+        ),
+        BlockCase(
+            rule="default-branch-escalation",
+            arrange=_force_push_to_default_branch,
+            message=(
+                "BLOCKED: Destructive command detected (Git destruction: git push --force).\n"
+                "Command: git push --force origin main\n"
+                "This command targets the default branch (main); force-push, reset, and branch-delete are hard-blocked on the default branch regardless of careful mode.\n"
+                "Set DEV_TEAM_GUARD_OVERRIDE=1 for this single command to override, or confirm with the user.\n"
+            ),
+        ),
+    ),
+    "eval_compliance_check.py": NEVER_BLOCKS,
+    "feature_record_guard.py": (
+        BlockCase(
+            rule="feature-record-violation",
+            arrange=_spec_without_sections,
+            message=(
+                "[BLOCK] feature record: docs/specs/widget.md - 3 violation(s) introduced\n"
+                "\n"
+                'WHAT: The spec has no "## Intent Description" section, or it is empty. [spec-missing-section]\n'
+                "WHY: A plan built on an incomplete spec has no intent or criteria to check against.\n"
+                'HOW: Add "## Intent Description" with at least one line of text.\n'
+                "\n"
+                'WHAT: The spec has no "## Architecture Specification" section, or it is empty. [spec-missing-section]\n'
+                "WHY: A plan built on an incomplete spec has no intent or criteria to check against.\n"
+                'HOW: Add "## Architecture Specification" with at least one line of text.\n'
+                "\n"
+                'WHAT: The spec has no "## Acceptance Criteria" section, or it is empty. [spec-missing-section]\n'
+                "WHY: A plan built on an incomplete spec has no intent or criteria to check against.\n"
+                'HOW: Add "## Acceptance Criteria" with at least one line of text.\n'
+            ),
+        ),
+    ),
+    "internal_double_gate.py": (
+        BlockCase(
+            rule="unwaived-high-finding",
+            arrange=_unwaived_double_in_diff,
+            message=(
+                "[BLOCK] internal-double-gate: unwaived internal-collaborator double(s) in this diff\n"
+                "\n"
+                "<PROJECT>/tests/test_new.py:1: high — mock_construct of 'SmtpGateway'. add a `double-waiver: B<n> — <reason>` comment at the double site naming why SmtpGateway can't stay real, or use the real collaborator. See knowledge/internal-collaborator-doubling.md.\n"
+                "\n"
+                "Recall bounds: type resolution is name-based, not fully-qualified — a same-named third-party type can false-positive, and a re-exported/aliased first-party type can be missed. Waiver checks verify syntax for B1/B3 (undecidable per the epic) and one mechanical ambient-API evidence check for B2 only — never full waiver truth. test-smell-review owns the final judgment call in every case.\n"
+                "\n"
+                'This hook only flags findings among files changed in this diff; the required "Plugin content & hooks" CI check re-scans the whole repo unfiltered on every PR and is the actual completeness guarantee, not this hook. Fix the double, or add an inline `double-waiver: B<n> — <reason>` comment naming one of the three blockers — see knowledge/internal-collaborator-doubling.md.\n'
+                "\n"
+                "To bypass this gate for a legitimate exception, set INTERNAL_DOUBLE_GATE_BYPASS_REASON in the environment (audit-logged)."
+            ),
+        ),
+    ),
+    "js_fp_review.py": NEVER_BLOCKS,
+    "knowledge_index.py": NEVER_BLOCKS,
+    "mcp_json_repowise_nudge.py": NEVER_BLOCKS,
+    "mutation_gate.py": NEVER_BLOCKS,
+    "mutation_testing_smoke_gate.py": (
+        BlockCase(
+            rule="mutation-smoke-report-missing",
+            arrange=_whole_scope_stryker,
+            message=_smoke_block(
+                "no smoke report at <PROJECT>/StrykerOutput/smoke/reports/mutation-report.json"
+            ),
+        ),
+        BlockCase(
+            rule="mutation-smoke-switch-not-observed",
+            arrange=_smoke_report("Survived"),
+            message=_smoke_block(
+                "killed=0 survived=1 — mutation-switch not observing mutations at runtime (see #554, #557 and SKILL.md Step 1c diagnostic checklist)"
+            ),
+        ),
+        BlockCase(
+            rule="mutation-smoke-no-scored-mutants",
+            arrange=_smoke_report("NoCoverage"),
+            message=_smoke_block(
+                "no scored mutants in smoke report — pick a different probe file with real test coverage"
+            ),
+        ),
+    ),
+    "pending_review_notify.py": NEVER_BLOCKS,
+    "phase_marker.py": NEVER_BLOCKS,
+    "post_compact_state_reinject.py": NEVER_BLOCKS,
+    "post_lint.py": NEVER_BLOCKS,
+    "pre_commit_knowledge_index.py": (
+        BlockCase(
+            rule="stale-knowledge-index",
+            arrange=_stale_knowledge_index,
+            on_stdout=False,
+            message=(
+                "knowledge/index.json is stale; the auto-rebuild ran but you must stage the result.\n"
+                "\n"
+                "  1. python3 plugins/dev-team/hooks/lib/build_knowledge_index.py\n"
+                "  2. git add plugins/dev-team/knowledge/index.json\n"
+                "\n"
+                "Diff (expected vs working tree):\n"
+                "index differs\n"
+            ),
+        ),
+    ),
+    "pre_pr_review.py": (
+        BlockCase(
+            rule="pre-pr-review",
+            arrange=_pr_without_gate_file,
+            message=_pr_block(
+                "BLOCKED: Code review required before opening a PR.\n"
+                "\n"
+                "Run /code-review scoped to this branch's diff vs. its base, then\n"
+                "retry `gh pr create` — the PR will be allowed once review passes."
+            ),
+        ),
+        BlockCase(
+            rule="gate-setup-failure",
+            arrange=_pr_outside_a_repo,
+            message=_pr_block(
+                "BLOCKED: Could not determine the review-gate's own state (the branch diff or the .claude/memory/.pr-review-passed path) — check that .claude/memory is a writable directory and the git repository is healthy; this is an infra problem, not evidence that no review happened."
+            ),
+        ),
+        BlockCase(
+            rule="dispatch-ledger-read-failure",
+            arrange=_pr_without_ledger,
+            message=_pr_block(
+                "BLOCKED: Could not read the dispatch ledger (.claude/metrics/boundary-events.jsonl) — check hook registration; this is an infra problem, not evidence that no review happened."
+            ),
+        ),
+        BlockCase(
+            rule="registry-read-failure",
+            arrange=_pr_without_agent_registry,
+            message=_pr_block(
+                "BLOCKED: Could not read the registered review-agent set — cannot prove no dispatch failure exists for this content; this is an infra problem, not evidence that no review happened."
+            ),
+        ),
+        BlockCase(
+            rule="dispatch-failure-veto",
+            arrange=_pr_with_ledger("dispatch-failure"),
+            message=_pr_block(
+                "BLOCKED: Dispatch failure recorded for security-review — this is a dispatch/infra failure, not a code-review finding.\n"
+                "\n"
+                "Run /code-review again against this same, unchanged branch diff — a clean rerun clears this block."
+            ),
+        ),
+        BlockCase(
+            rule="dispatch-evidence-stale",
+            arrange=_pr_with_ledger("record", age=timedelta(hours=2)),
+            message=_pr_block(
+                "BLOCKED: Review-agent dispatch evidence found but outside the 1800s window — run /code-review again before opening a PR."
+            ),
+        ),
+        BlockCase(
+            rule="dispatch-evidence-different-content",
+            arrange=_pr_with_ledger("record", subject_hash="other-content"),
+            message=_pr_block(
+                "BLOCKED: Review-agent dispatch evidence found, but for different branch-diff content (the branch changed since that review) — run /code-review again before opening a PR."
+            ),
+        ),
+        BlockCase(
+            rule="dispatch-evidence-missing",
+            arrange=_pr_with_ledger("warn"),
+            message=_pr_block(
+                "BLOCKED: No genuine review-agent dispatch found in the last 1800s — run /code-review (scoped to this branch's diff vs. its base) before opening a PR."
+            ),
+        ),
+    ),
+    "pre_tool_guard.py": (
+        BlockCase(
+            rule="freeze-scope-lock",
+            arrange=_frozen_scope,
+            message=(
+                "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.\n"
+                "File: README.md\n"
+                "Allowed: src/*\n"
+                "docs/*\n"
+                "Use /unfreeze to lift the scope lock.\n"
+            ),
+        ),
+        BlockCase(
+            rule="sensitive-path",
+            arrange=_sensitive_path,
+            message=(
+                "BLOCKED: Write to '.env' is not allowed.\n"
+                "This path matches a sensitive-file pattern in .claude/hooks/guards.json.\n"
+                "If this write is intentional, confirm with the user before proceeding.\n"
+            ),
+        ),
+    ),
+    "refactor_test_bash_guard.py": (
+        BlockCase(
+            rule="redirect",
+            arrange=_test_redirect_during_refactor,
+            message=(
+                "[BLOCK] Tests are frozen during REFACTOR (step 2.1).\n"
+                "A refactor step must never change a test — refactoring is\n"
+                "behavior-preserving by definition (tests-frozen invariant, Rec 4,\n"
+                "docs/experiments/RECOMMENDATIONS.md).\n"
+                "File: tests/test_widget.py\n"
+                "Recovery: leave REFACTOR and return to the TEST phase, make the\n"
+                "test change there, re-verify the full suite green (pasted\n"
+                "evidence), then re-enter REFACTOR.\n"
+            ),
+        ),
+    ),
+    "refactor_test_freeze_guard.py": (
+        BlockCase(
+            rule="refactor-test-freeze",
+            arrange=_test_write_during_refactor,
+            message=(
+                "[BLOCK] Tests are frozen during REFACTOR (step 2.1).\n"
+                "A refactor step must never change a test — refactoring is\n"
+                "behavior-preserving by definition (tests-frozen invariant, Rec 4,\n"
+                "docs/experiments/RECOMMENDATIONS.md).\n"
+                "File: tests/test_widget.py\n"
+                "Recovery: leave REFACTOR and return to the TEST phase, make the test\n"
+                "change there, re-verify the full suite green (pasted evidence), then\n"
+                "re-enter REFACTOR.\n"
+            ),
+        ),
+    ),
+    "refactor_test_revert_guard.py": NEVER_BLOCKS,
+    "repo_review_nudge.py": NEVER_BLOCKS,
+    "review_verdict_recorder.py": NEVER_BLOCKS,
+    "scan_bash_command_for_banned_scripts.py": (
+        BlockCase(
+            rule="banned-script-write",
+            arrange=_redirect_to_shell_script,
+            message="[BLOCK] plugins/dev-team/hooks/new.sh is a shell-script write under plugins/dev-team/. Every shipped script there must be Python 3.10+ stdlib-only (ADR 0014/0015; repo CLAUDE.md § Script authoring). Write a .py module instead, or confirm this is genuinely one of the two documented bootstrap-shim exceptions (plugins/dev-team/install.sh, plugins/dev-team/hooks/py.sh).\n",
+        ),
+    ),
+    "scan_worktree_for_banned_scripts.py": (
+        BlockCase(
+            rule="banned-script-present",
+            arrange=_shell_script_in_worktree,
+            message="[BLOCK] Shell script(s) present under plugins/dev-team/ — every shipped script there must be Python 3.10+ stdlib-only (ADR 0014/0015; repo CLAUDE.md § Script authoring): plugins/dev-team/hooks/new.sh. Remove or convert to .py, or confirm this is genuinely one of the two documented bootstrap-shim exceptions (plugins/dev-team/install.sh, plugins/dev-team/hooks/py.sh).\n",
+        ),
+    ),
+    "session_learning_trigger.py": NEVER_BLOCKS,
+    "skills_index.py": NEVER_BLOCKS,
+    "stryker_xunit_shim_guard.py": (
+        BlockCase(
+            rule="shim-exists",
+            arrange=_shim_exists,
+            message=f"{_V3_BLOCK} — a v2 shim already exists.\nRun mutation FROM the shim dir: cd ../Acme.Widgets.Tests.Mutation && dotnet-stryker\n",
+        ),
+        BlockCase(
+            rule="shim-scaffolded",
+            arrange=_shim_missing,
+            message=_scaffolded("../Acme.Widgets.Tests.Mutation"),
+        ),
+        BlockCase(
+            rule="solution-mode",
+            arrange=_solution_root,
+            message=(
+                "[BLOCK] `dotnet stryker` at this solution root enters solution mode and binds to\n"
+                "xunit.v3 test project(s), reporting a FALSE ~0% score (Stryker.NET can't observe\n"
+                "kills through xunit.v3 — MTP; stryker-net #3237/#3629/#3094). Handling each:\n"
+                "\n"
+                + _scaffolded(
+                    "tests/Acme.Widgets.Tests.Mutation",
+                    floor_cd="  cd tests/Acme.Widgets.Tests\n",
+                )
+                + "\n"
+                "Run each shim from its own directory (no .sln in scope forces project mode).\n"
+            ),
+        ),
+        BlockCase(
+            rule="version-unknown",
+            arrange=_unknown_version,
+            message=(
+                "Note: Stryker.NET's version could not be determined (`dotnet`/`dotnet stryker --version` unavailable or unparseable) — failing closed to the pre-5.0.0, shim-required assumption below. Set DEV_TEAM_STRYKER_NET_VERSION=<X.Y.Z> to override if the installed version is actually >= 5.0.0 (#2184).\n"
+                "\n"
+                f"{_V3_BLOCK} — a v2 shim already exists.\n"
+                "Run mutation FROM the shim dir: cd ../Acme.Widgets.Tests.Mutation && dotnet-stryker\n"
+            ),
+        ),
+        BlockCase(
+            rule="operator-decision-required",
+            arrange=_v3_only_sources,
+            message=(
+                f"{_V3_BLOCK}, and the operator has to choose how to handle it:\n"
+                "\n"
+                "1 test file in 'Acme.Widgets.Tests' use assert-skip, which the xunit.v2 shim can't compile.\n"
+                "\n"
+                "What's blocking:\n"
+                "  - assert-skip (no-v2-equivalent, coverage-bearing) — 1 hit(s) in 1 file(s)\n"
+                '      WidgetTests.cs:4  public void Skips() { Assert.Skip("not here"); }\n'
+                "\n"
+                "1 of these hit(s) are coverage-BEARING: excluding them leaves their lines unmeasured, so mutants there will report as survivors.\n"
+                "\n"
+                "Your options (pick one — this is the operator's call):\n"
+                "  port: Port the flagged files to v2-compatible syntax\n"
+                "      Tradeoff: Cheapest when only a couple of files/constructs are flagged, and the only option that leaves mutation coverage complete. Costs test edits in the real project (the shim links the same sources, so one edit serves both) and each replacement must still compile under v3.\n"
+                "  exclude: Exclude the flagged files from the shim's compile set\n"
+                "      Tradeoff: No test edits — generate_shim.py --compile-exclude drops them and the shim measures the rest. The excluded files stay UNMEASURED by mutation, so every mutant they alone would have killed shows up as a survivor. Safe for coverage-neutral hits, blinding for coverage-bearing ones.\n"
+                "  skip: Temporarily deactivate/skip just the offending tests\n"
+                '      Tradeoff: Deactivate the tests instead of rewriting what they assert — a smaller edit than a full port. It clears the gate ONLY where the deactivation itself removes the offending construct, e.g. [Fact(Explicit = true)] becoming [Fact(Skip = "...")]. A construct in the test BODY (Assert.Skip, TestContext) or on a data attribute ([AutoData], TheoryDataRow) stays in the source the shim links, so deactivating alone will not make it compile — those need port or exclude. The deactivated tests stop protecting their code meanwhile: scaffolding to undo at teardown, not a permanent change.\n'
+                "  degrade: Degrade to the no-shim floor (single slow advisory pass)\n"
+                "      Tradeoff: Drives the REAL v3 suite (dotnet-stryker -t mtp with coverage-analysis off), so nothing is excluded and nothing is edited — but it is whole-suite-per-mutant, so expect a single, much slower advisory pass and no mutant-kill loop.\n"
+                "\n"
+                "Present these four options to the operator (AskUserQuestion) and let them pick. Do NOT choose on their behalf, and do not silently take the degrade path — that is the failure this gate exists to prevent.\n"
+                "Then record their choice so this gate can let the run through:\n"
+                '  sh "<PLUGIN>/hooks/py.sh" "<PLUGIN>/hooks/lib/xunit_v3_operator_gate.py" record --project Acme.Widgets.Tests --choice <port|exclude|skip|degrade> --fingerprint 1d1cfeb15c800116\n'
+            ),
+        ),
+        BlockCase(
+            rule="operator-chose-exclude",
+            arrange=_recorded_choice("exclude"),
+            message=(
+                f"{_V3_BLOCK} — scaffolded a xunit.v2 shim with the operator's exclusions\n"
+                "(1 file(s) dropped from the shim's compile set, so they stay UNMEASURED by mutation):\n"
+                f"{_shim_report('../Acme.Widgets.Tests.Mutation')}"
+                "Run mutation FROM the shim dir:\n"
+                "  cd ../Acme.Widgets.Tests.Mutation && dotnet-stryker\n"
+            ),
+        ),
+        BlockCase(
+            rule="operator-chose-degrade",
+            arrange=_recorded_choice("degrade"),
+            message=(
+                f"{_V3_BLOCK} — the operator chose 'degrade': skip the shim and run the no-shim floor instead.\n"
+                "It drives the real xunit.v3 suite, so the score is real but whole-suite-per-mutant (slow, single advisory pass, no kill loop):\n"
+                f"{_FLOOR_COMMAND}"
+            ),
+        ),
+        BlockCase(
+            rule="operator-chose-port",
+            arrange=_recorded_choice("port"),
+            message=(
+                f"{_V3_BLOCK} — the operator chose 'port', which is not done yet.\n"
+                "Port these to v2-compatible forms in the REAL test project (the shim links the same sources, so one edit serves both), then re-run — the guard scaffolds automatically once the sources are clean:\n"
+                '  - WidgetTests.cs:4  assert-skip  public void Skips() { Assert.Skip("not here"); }\n'
+                "See the stryker-xunit-v2-shim skill, Step 3 for the v3->v2 replacements.\n"
+            ),
+        ),
+        BlockCase(
+            rule="operator-chose-skip",
+            arrange=_recorded_choice("skip"),
+            message=(
+                f"{_V3_BLOCK} — the operator chose 'skip', which is not done yet.\n"
+                "Deactivate/skip these tests for the duration of the measurement in the REAL test project (the shim links the same sources, so one edit serves both), then re-run — the guard scaffolds automatically once the sources are clean:\n"
+                '  - WidgetTests.cs:4  assert-skip  public void Skips() { Assert.Skip("not here"); }\n'
+                "See the stryker-xunit-v2-shim skill, Step 3 for the v3->v2 replacements.\n"
+                "NOTE: deactivating a test removes it from the RUN, not from the SOURCE the shim compiles. It clears this gate only where the deactivation removes the construct itself (e.g. [Fact(Explicit = true)] -> [Fact(Skip = \"...\")]). For a construct in the test body or on a data attribute, re-record as 'port' or 'exclude'.\n"
+            ),
+        ),
+    ),
+    "subagent_completion_guard.py": NEVER_BLOCKS,
+    "subagent_skill_context.py": NEVER_BLOCKS,
+    "task_completion_metrics.py": NEVER_BLOCKS,
+    "tdd_guard.py": NEVER_BLOCKS,
+    "telemetry.py": NEVER_BLOCKS,
+    "token_efficiency_review.py": NEVER_BLOCKS,
+    "verify_guard.py": (
+        BlockCase(
+            rule="verify-repeat-threshold",
+            arrange=_verify_command_at_threshold,
+            message=(
+                "[BLOCK] verify-guard: This verify command has run 1 consecutive times without a code change.\n"
+                "\n"
+                "  No Edit/Write/NotebookEdit happened between these runs — that's a stuck loop, not TDD's RED/GREEN/REFACTOR pattern (which always has a real edit between repeats of the same command).\n"
+                "  Run a systematic-debugging pass (see the systematic-debugging skill) to find the root cause, then make the code change the tests are waiting for before re-running this command.\n"
+                "  If the root cause is understood but unresolvable in scope, stop and escalate per /build's Escalation step instead of retrying again.\n"
+                "  To suppress this block, set DEV_TEAM_VERIFY_THRESHOLD=0.\n"
+            ),
+        ),
+    ),
+    "verify_guard_edit_marker.py": NEVER_BLOCKS,
+    "version_check.py": NEVER_BLOCKS,
+}
