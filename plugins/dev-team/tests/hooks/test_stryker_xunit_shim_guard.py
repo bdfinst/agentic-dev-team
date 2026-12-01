@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
+from tests.hooks import command_corpus as corpus
 
 _HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "stryker_xunit_shim_guard.py"
 
@@ -111,7 +112,7 @@ def _v2_shim(root: Path) -> Path:
 def test_non_stryker_command_passes(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet test"}})
+                 "tool_input": {"command": corpus.STRYKER_DOTNET_TEST}})
     assert proc.returncode == 0
     assert proc.stdout == ""
 
@@ -253,22 +254,14 @@ def test_mtp_floor_run_is_exempt(tmp_path):
     # scaffolded.
     d = _v3_project(tmp_path)
     proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker -t mtp --reporter json"}})
+                 "tool_input": {"command": corpus.STRYKER_MTP_WITH_REPORTER}})
     assert proc.returncode == 0
     assert proc.stdout == ""
     # No shim was scaffolded by the floor path.
     assert not (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation").exists()
 
 
-@pytest.mark.parametrize(
-    "cmd",
-    [
-        "dotnet stryker --test-runner mtp",
-        "dotnet stryker -t=mtp",
-        "dotnet stryker --test-runner=mtp",
-        'dotnet stryker --test-runner "mtp"',
-    ],
-)
+@pytest.mark.parametrize("cmd", corpus.STRYKER_MTP_RUNNER_FORMS)
 def test_mtp_runner_variants_exempt(tmp_path, cmd):
     d = _v3_project(tmp_path)
     proc = _run({"tool_name": "Bash", "cwd": str(d),
@@ -282,7 +275,7 @@ def test_vstest_runner_still_blocks(tmp_path):
     # An explicit non-mtp runner is NOT the floor — the false-score block stands.
     d = _v3_project(tmp_path)
     proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker -t vstest"}})
+                 "tool_input": {"command": corpus.STRYKER_VSTEST_RUNNER}})
     assert proc.returncode == 2
 
 
@@ -571,7 +564,7 @@ def test_floor_command_omits_a_no_op_cd_when_already_in_the_project_dir(tmp_path
     _answer(d, "degrade")
     proc = _run_in(d)
     assert "cd .\n" not in proc.stdout
-    assert "dotnet-stryker -t mtp" in proc.stdout
+    assert corpus.STRYKER_DASH_MTP in proc.stdout
 
 
 def test_clean_v3_project_never_asks(tmp_path):
@@ -613,7 +606,7 @@ def test_cd_prefix_into_shim_passes(tmp_path):
     _v3_project(tmp_path)
     _v2_shim(tmp_path)
     proc = _run({"tool_name": "Bash", "cwd": str(tmp_path / "tests"),
-                 "tool_input": {"command": "cd Acme.Widgets.Tests.Mutation && dotnet-stryker"}})
+                 "tool_input": {"command": corpus.STRYKER_CD_INTO_SHIM}})
     assert proc.returncode == 0
 
 

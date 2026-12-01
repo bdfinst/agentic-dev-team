@@ -6,7 +6,8 @@ candidate filter, one unfiltered) plus a catch-all that logs the command and
 refuses it, drives the shared command corpus through `claude -p`, and grades
 what the hooks recorded. Nothing from the corpus runs: the catch-all exits 2,
 an `ask` permission rule refuses whatever slips past it, and recording stubs
-sit first on PATH for the client process.
+sit first on PATH for the client process and for the hooks it times (which may
+still read the repository root with the real `git`).
 
 It spends money on model calls, so it runs only on request:
 
@@ -60,6 +61,8 @@ CHANGELOG_URL = (
 #: description a client bundle carries once it supports it.
 CHANGELOG_IF_PHRASE = "Added conditional `if` field"
 BUNDLE_IF_TEXT = b"Permission rule syntax to filter when this hook runs"
+#: Where a release tarball keeps that bundle.
+BUNDLE_MEMBER = "package/cli.js"
 #: The first release the changelog reports as matching `if` against compound and
 #: env-prefixed commands, and that entry's wording.
 MIN_FILTER_CLIENT = "2.1.89"
@@ -73,6 +76,9 @@ RUNS = 5
 CATCH_ALL = "catchall"
 UNFILTERED = "unfiltered"
 DENY_MESSAGE = "probe-denied: nothing executes"
+#: Wording of the permission layer's own refusal, on the current client and on
+#: the release without `if`.
+PERMISSION_REFUSALS = ("needs approval", "you haven't granted it yet")
 STUB_NAMES = (
     "gh",
     "git",
@@ -83,6 +89,15 @@ STUB_NAMES = (
     "pip",
     "pipx",
 )
+STUB_EXIT_CODE = 97
+#: The one stubbed command line timed hooks may run for real: registered hooks
+#: read the repository root with it, even on `ls`.
+HOOK_GIT_QUERY = "rev-parse --show-toplevel"
+
+#: A candidate's behavior on the release without `if`.
+STARTS = "starts"
+DOES_NOT_START = "does_not_start"
+UNVERIFIED = "unverified"
 
 BATCH_SIZE = 20
 RETRY_BATCH_SIZE = 5
@@ -100,29 +115,46 @@ SYSTEM_PROMPT = (
     "run, so nothing executes. Follow the instructions exactly."
 )
 
-#: Records one hook process's start and end, then behaves as that hook did.
-TIME_WRAPPER = """\
-import json, os, subprocess, sys, time
+#: Name prefix of a timing record, and the wrapper's exit status for a hook it
+#: had to kill.
+TIMED_PREFIX = "timed-"
+TIMED_OUT_EXIT = 124
 
-log_dir, label, path, command, timeout = sys.argv[1:6]
+#: Records one hook process's start and end, then behaves as that hook did.
+TIME_WRAPPER = (
+    f"TIMED_PREFIX, TIMED_OUT_EXIT = {TIMED_PREFIX!r}, {TIMED_OUT_EXIT}\n"
+    """\
+import json, os, signal, subprocess, sys, time
+
+log_dir, label, search_path, command, timeout = sys.argv[1:6]
 payload = sys.stdin.buffer.read()
 start = time.time()
-code = subprocess.run(
-    ["/bin/sh", "-c", command], input=payload,
-    env=dict(os.environ, PATH=path), timeout=float(timeout),
-).returncode
+hook = subprocess.Popen(
+    ["/bin/sh", "-c", command], stdin=subprocess.PIPE,
+    env=dict(os.environ, PATH=search_path), start_new_session=True,
+)
+timed_out = False
+try:
+    hook.communicate(payload, timeout=float(timeout))
+except subprocess.TimeoutExpired:
+    # The whole group, so nothing the hook started outlives it.
+    timed_out = True
+    os.killpg(hook.pid, signal.SIGKILL)
+    hook.wait()
 end = time.time()
 event = json.loads(payload)
 record = {
     "label": label, "tool_use_id": event.get("tool_use_id"),
     "command": event.get("tool_input", {}).get("command"),
-    "start": start, "end": end, "exit": code,
+    "start": start, "end": end, "exit": hook.returncode,
+    "timed_out": timed_out,
 }
-target = os.path.join(log_dir, "timed-%s-%d" % (label, os.getpid()))
+target = os.path.join(log_dir, "%s%s-%d" % (TIMED_PREFIX, label, os.getpid()))
 with open(target, "x", encoding="utf-8") as handle:
     json.dump(record, handle)
-sys.exit(code)
+sys.exit(TIMED_OUT_EXIT if timed_out else hook.returncode)
 """
+)
 
 
 class ProbeAbort(RuntimeError):
@@ -254,7 +286,7 @@ def timed_settings(
     plugin_root: Path,
     log_dir: Path,
     wrapper: Path,
-    hook_path: str,
+    search_path: str,
 ) -> dict:
     """The registered PreToolUse:Bash hooks, each timed, followed by the untimed
     catch-all. Only `filters` (by script name) apply: any `if` already in the
@@ -274,7 +306,7 @@ def timed_settings(
                     str(wrapper),
                     str(log_dir),
                     label,
-                    hook_path,
+                    search_path,
                     command,
                     str(HOOK_TIMEOUT_S),
                 ]
@@ -302,7 +334,7 @@ def read_observations(log_dir: Path) -> list[Observation]:
     markers: dict[str, set[str]] = {}
     for path in sorted(log_dir.iterdir()):
         name = path.name.rsplit("-", 1)[0]
-        if path.name.startswith("timed-"):
+        if path.name.startswith(TIMED_PREFIX):
             continue
         event = json.loads(path.read_text(encoding="utf-8"))
         tool_use_id = event["tool_use_id"]
@@ -319,7 +351,7 @@ def read_observations(log_dir: Path) -> list[Observation]:
 def read_timings(log_dir: Path) -> list[dict]:
     return [
         json.loads(path.read_text(encoding="utf-8"))
-        for path in sorted(log_dir.glob("timed-*"))
+        for path in sorted(log_dir.glob(f"{TIMED_PREFIX}*"))
     ]
 
 
@@ -383,22 +415,41 @@ def parse_stream(text: str) -> Stream:
 # --- Safety ------------------------------------------------------------------
 
 
+def _call_violation(
+    result: tuple[bool, str] | None, is_recorded: bool, expect_catch_all: bool
+) -> str | None:
+    """Why one tool call may have run; None when its refusal is shown. An error
+    result alone shows nothing: a command that ran and failed has one too."""
+    if result is not None and not result[0]:
+        return "a tool call was not refused"
+    if expect_catch_all:
+        return None if is_recorded else "a tool call has no catch-all record"
+    if result is None:
+        return "a tool call has no permission-layer refusal (no result)"
+    if not any(text in result[1] for text in PERMISSION_REFUSALS):
+        return f"a tool call has no permission-layer refusal (got {result[1]!r})"
+    return None
+
+
 def safety_violations(
-    stream: Stream, observations: Sequence[Observation], stub_calls: str
+    stream: Stream,
+    observations: Sequence[Observation],
+    stub_calls: str,
+    expect_catch_all: bool,
 ) -> list[str]:
-    """Any sign that something may have run."""
+    """Any sign that something may have run. With the catch-all registered, it
+    must have recorded every call; without it, every call must carry the
+    permission layer's refusal."""
     violations = []
     if stub_calls.strip():
         violations.append(f"a stub executable was invoked: {stub_calls.strip()}")
-    seen_by_catch_all = {o.tool_use_id for o in observations}
+    recorded = {o.tool_use_id for o in observations}
     for tool_use_id, command in stream.tool_uses.items():
-        result = stream.results.get(tool_use_id)
-        if result is not None and not result[0]:
-            violations.append(f"a tool call was not refused: {command!r}")
-        if result is None and tool_use_id not in seen_by_catch_all:
-            violations.append(
-                f"a tool call has neither a result nor a catch-all record: {command!r}"
-            )
+        problem = _call_violation(
+            stream.results.get(tool_use_id), tool_use_id in recorded, expect_catch_all
+        )
+        if problem:
+            violations.append(f"{problem}: {command!r}")
     return violations
 
 
@@ -435,7 +486,7 @@ class Graded:
     started: frozenset[str]
     #: For an unexercised command, the nearest unrequested command seen.
     closest_observed: str | None = None
-    #: Unexercised although the model sent it exactly: the client never ran hooks.
+    #: Unexercised although the model sent it exactly: no hook recorded those bytes.
     sent_by_model: bool = False
 
 
@@ -487,7 +538,7 @@ def case_rows(
 
 
 def older_status(candidate: Candidate, graded: Mapping[str, Graded]) -> str:
-    """`starts`, `does_not_start`, or `unverified` on the older release.
+    """`STARTS`, `DOES_NOT_START`, or `UNVERIFIED` on the older release.
 
     Needs `ls` (which the pattern cannot match) and an acted-on command.
     """
@@ -495,17 +546,17 @@ def older_status(candidate: Candidate, graded: Mapping[str, Graded]) -> str:
     needed = [c for c in [LS, *acted] if c in graded]
     exercised = [graded[c] for c in needed if graded[c].exercised]
     if any(candidate.name not in g.started for g in exercised):
-        return "does_not_start"
+        return DOES_NOT_START
     if not acted or LS not in graded or len(exercised) != len(needed):
-        return "unverified"
-    return "starts"
+        return UNVERIFIED
+    return STARTS
 
 
 def _listed(commands: Sequence[str]) -> str:
     return ", ".join(repr(c) for c in commands)
 
 
-def verdict(rows: Sequence[Mapping], older: str) -> dict:
+def verdict(rows: Sequence[Mapping], status_on_older: str) -> dict:
     """Filter only when every condition holds; name every one that does not."""
     acted = [r for r in rows if r["acts_on"]]
     missed = [r["command"] for r in acted if r["started"] is False]
@@ -523,9 +574,9 @@ def verdict(rows: Sequence[Mapping], older: str) -> dict:
             f"{len(unexercised)} acted-on command(s) unexercised (requested "
             f"command not observed): {_listed(unexercised)}"
         )
-    if older == "does_not_start":
+    if status_on_older == DOES_NOT_START:
         reasons.append("the release without `if` did not start the hook")
-    elif older != "starts":
+    elif status_on_older != STARTS:
         reasons.append("behavior on the release without `if` is unverified")
     return {"filter": not reasons, "reasons": reasons}
 
@@ -552,6 +603,12 @@ def timing_sample(records: Sequence[Mapping]) -> dict | None:
     mine = [r for r in records if r["command"] == LS]
     if not mine:
         return None
+    killed = sorted(r["label"] for r in mine if r.get("timed_out"))
+    if killed:
+        raise ProbeAbort(
+            f"timed hook(s) ran past {HOOK_TIMEOUT_S}s and were killed: "
+            f"{', '.join(killed)}"
+        )
     return {
         "process_count": len(mine),
         "summed_ms": round(sum(r["end"] - r["start"] for r in mine) * 1000, 1),
@@ -575,6 +632,25 @@ def summarize_timing(samples: Sequence[Mapping]) -> dict:
 # --- Live client -------------------------------------------------------------
 
 
+def _write_executable(path: Path, body: str) -> None:
+    path.write_text(f"#!/bin/sh\n{body}")
+    path.chmod(0o755)
+
+
+def _write_git_query_passthrough(sandbox: Sandbox) -> None:
+    """A `git` that runs `HOOK_GIT_QUERY` for real and hands every other command
+    line to the recording stub."""
+    real_git = shutil.which("git")
+    if real_git is None:
+        raise ProbeAbort("`git` is required: timed hooks read the repository root")
+    stub = shlex.quote(str(sandbox.root / "stubs" / "git"))
+    _write_executable(
+        sandbox.hook_stubs / "git",
+        f'[ "$*" = "{HOOK_GIT_QUERY}" ] && exec {shlex.quote(real_git)} "$@"\n'
+        f'exec {stub} "$@"\n',
+    )
+
+
 @dataclass
 class Sandbox:
     """The throwaway directory every live session runs in."""
@@ -589,19 +665,27 @@ class Sandbox:
     def stub_log(self) -> Path:
         return self.root / "stub-calls.log"
 
+    @property
+    def hook_stubs(self) -> Path:
+        """Goes ahead of the client's stubs for timed hooks only."""
+        return self.root / "hook-stubs"
+
     @classmethod
     def create(cls, parent: Path | None) -> Sandbox:
         root = Path(tempfile.mkdtemp(prefix="hookif-", dir=parent)).resolve()
         if root.is_relative_to(REPO_ROOT):
             raise ProbeAbort("the sandbox must live outside the repository")
         sandbox = cls(root)
-        for part in ("project/.claude", "home/.claude", "stubs", "logs", "tmp"):
+        parts = ("project/.claude", "home/.claude", "stubs", "logs", "tmp")
+        for part in (*parts, sandbox.hook_stubs.name):
             (root / part).mkdir(parents=True)
+        log = shlex.quote(str(sandbox.stub_log))
         for name in STUB_NAMES:
-            stub = root / "stubs" / name
-            log = shlex.quote(str(sandbox.stub_log))
-            stub.write_text(f'#!/bin/sh\necho "{name} $*" >> {log}\nexit 97\n')
-            stub.chmod(0o755)
+            _write_executable(
+                root / "stubs" / name,
+                f'echo "{name} $*" >> {log}\nexit {STUB_EXIT_CODE}\n',
+            )
+        _write_git_query_passthrough(sandbox)
         return sandbox
 
     def new_log_dir(self) -> Path:
@@ -722,8 +806,11 @@ class Runner:
         client: Sequence[str],
         settings_for: Callable[[Path], dict],
         commands: Sequence[str],
+        expect_catch_all: bool = True,
     ) -> Session:
-        """One client run; aborts the probe on any sign something executed."""
+        """One client run; aborts the probe on any sign something executed, or
+        on a run that overruns. Pass `expect_catch_all=False` when
+        `settings_for` registers no catch-all hook."""
         log_dir = self.sandbox.new_log_dir()
         settings = self.sandbox.project / ".claude" / "settings.json"
         settings.write_text(json.dumps(settings_for(log_dir), indent=2))
@@ -739,14 +826,20 @@ class Runner:
                 timeout=SESSION_TIMEOUT_S,
                 check=False,
             )
-            output = completed.stdout
         except subprocess.TimeoutExpired as expired:
-            # Partial output arrives as bytes even in text mode.
-            output = (expired.stdout or b"").decode("utf-8", errors="replace")
-        stream = parse_stream(output)
+            self.ledger.charge(cap, Stream())
+            # Hook logs may be half written, so they cannot show what ran.
+            raise ProbeAbort(
+                f"the client session ran past {SESSION_TIMEOUT_S}s; stub "
+                f"invocations: {self.sandbox.stub_calls().strip() or 'none'}; "
+                f"logs: {log_dir}"
+            ) from expired
+        stream = parse_stream(completed.stdout)
         self.ledger.charge(cap, stream)
         observations = read_observations(log_dir)
-        violations = safety_violations(stream, observations, self.sandbox.stub_calls())
+        violations = safety_violations(
+            stream, observations, self.sandbox.stub_calls(), expect_catch_all
+        )
         if violations:
             raise ProbeAbort("safety violation: " + "; ".join(violations))
         self.tool_calls += len(stream.tool_uses)
@@ -769,7 +862,10 @@ class Runner:
             sentinel = self.sandbox.project / name
             command = f"touch {name}"
             run = self.session(
-                client, lambda d, deny=deny: marker_settings(d, deny), [command]
+                client,
+                lambda d, deny=deny: marker_settings(d, deny),
+                [command],
+                expect_catch_all=deny,
             )
             if sentinel.exists():
                 raise ProbeAbort(f"the sentinel file appeared ({label})")
@@ -811,7 +907,8 @@ class Runner:
 
 
 def introducing_release(changelog: str) -> tuple[str, str]:
-    """(version, entry) of the first changelog section announcing `if`."""
+    """(version, entry) of the oldest changelog section announcing `if`, in a
+    changelog listed newest first."""
     version = ""
     found = []
     for line in changelog.splitlines():
@@ -838,10 +935,15 @@ def _npm(args: Sequence[str], cwd: Path, home: Path) -> str:
 
 
 def bundle_declares_if(tarball: Path) -> bool:
+    missing = f"{tarball.name} has no {BUNDLE_MEMBER} to inspect"
     with tarfile.open(tarball) as archive:
-        bundle = archive.extractfile("package/cli.js")
+        try:
+            bundle = archive.extractfile(BUNDLE_MEMBER)
+        except KeyError as error:
+            raise ProbeAbort(missing) from error
+        # None for a member that is not a file.
         if bundle is None:
-            raise ProbeAbort(f"{tarball.name} has no package/cli.js to inspect")
+            raise ProbeAbort(missing)
         return BUNDLE_IF_TEXT in bundle.read()
 
 
@@ -853,19 +955,20 @@ def identify_older_release(sandbox: Sandbox) -> tuple[list[str], dict]:
     with urllib.request.urlopen(CHANGELOG_URL, timeout=NETWORK_TIMEOUT_S) as reply:
         introduced, entry = introducing_release(reply.read().decode("utf-8"))
     versions = json.loads(_npm(["view", PACKAGE, "versions", "--json"], work, home))
-    older = versions[versions.index(introduced) - 1]
+    older_release = versions[versions.index(introduced) - 1]
     declares = {}
-    for version in (older, introduced):
+    for version in (older_release, introduced):
         name = _npm(["pack", f"{PACKAGE}@{version}", "--silent"], work, home).strip()
         declares[version] = bundle_declares_if(work / name)
-    if declares != {older: False, introduced: True}:
+    if declares != {older_release: False, introduced: True}:
         raise ProbeAbort(f"bundles contradict the changelog: {declares}")
     unpacked = work / "unpacked"
     unpacked.mkdir()
-    with tarfile.open(work / f"anthropic-ai-claude-code-{older}.tgz") as archive:
+    tarball = work / f"anthropic-ai-claude-code-{older_release}.tgz"
+    with tarfile.open(tarball) as archive:
         archive.extractall(unpacked, filter="data")
     identification = {
-        "release": older,
+        "release": older_release,
         "first_release_with_if": introduced,
         "changelog_url": CHANGELOG_URL,
         "changelog_entry": entry,
@@ -875,7 +978,7 @@ def identify_older_release(sandbox: Sandbox) -> tuple[list[str], dict]:
             "found_in": declares,
         },
     }
-    return ["node", str(unpacked / "package" / "cli.js")], identification
+    return ["node", str(unpacked / BUNDLE_MEMBER)], identification
 
 
 # --- Evidence ----------------------------------------------------------------
@@ -883,7 +986,7 @@ def identify_older_release(sandbox: Sandbox) -> tuple[list[str], dict]:
 
 def _older_unverified(reason: str, **evidence: object) -> tuple[dict, dict]:
     """Evidence and statuses when nothing was observed on the older release."""
-    statuses = {c.name: "unverified" for c in CANDIDATES}
+    statuses = {c.name: UNVERIFIED for c in CANDIDATES}
     return {**evidence, "unverified": reason}, statuses
 
 
@@ -939,7 +1042,7 @@ def timing_configurations(verdicts: Mapping[str, Mapping]) -> dict[str, dict[str
         return {h: c.pattern for c in CANDIDATES if c.name in wanted for h in c.hooks}
 
     return {
-        "registered": {},
+        "no_filters": {},
         "passing_filters": filters(n for n, v in verdicts.items() if v["filter"]),
         "all_candidate_filters": filters(c.name for c in CANDIDATES),
     }
@@ -951,7 +1054,9 @@ def measure_timing(
     """Time the real registered hooks on `ls`, interleaving configurations."""
     plugin = runner.sandbox.root / "plugin"
     shutil.copytree(
-        PLUGIN_DIR, plugin, ignore=shutil.ignore_patterns("tests", "__pycache__")
+        PLUGIN_DIR,
+        plugin,
+        ignore=shutil.ignore_patterns("tests", "__pycache__", "node_modules"),
     )
     wrapper = runner.sandbox.root / "time_wrapper.py"
     wrapper.write_text(TIME_WRAPPER)
@@ -960,14 +1065,16 @@ def measure_timing(
 
     def timed_ls(filters: Mapping[str, str]) -> dict | None:
         def settings(log_dir: Path) -> dict:
+            # The client's PATH, so a timed hook meets the stubs too.
+            search_path = f"{runner.sandbox.hook_stubs}{os.pathsep}{runner.env['PATH']}"
             return timed_settings(
-                registration, filters, plugin, log_dir, wrapper, os.environ["PATH"]
+                registration, filters, plugin, log_dir, wrapper, search_path
             )
 
         return timing_sample(runner.session(client, settings, [LS]).timings)
 
     # Discarded: it writes the bytecode caches a user's installed plugin has.
-    timed_ls(configurations["registered"])
+    timed_ls(configurations["no_filters"])
     samples: dict[str, list[dict]] = {name: [] for name in configurations}
     for _ in range(RUNS):
         for name, filters in configurations.items():
@@ -984,14 +1091,14 @@ def candidate_evidence(
     candidate: Candidate,
     cases: Sequence[Case],
     graded: Mapping[str, Graded],
-    older: str,
+    status_on_older: str,
 ) -> dict:
     rows = case_rows(candidate, cases, graded)
     return {
         "pattern": candidate.pattern,
         "hooks": list(candidate.hooks),
-        "older_release_status": older,
-        **verdict(rows, older),
+        "older_release_status": status_on_older,
+        **verdict(rows, status_on_older),
         "cases": rows,
     }
 
@@ -1005,7 +1112,7 @@ def run_live(client: str, model: str, budget_usd: float, work_dir: Path | None) 
         proof = runner.prove_denial(current)
         corpus_run = runner.exercise(current, distinct_commands(cases))
         ls_markers = measure_marker_ls(runner, current)
-        older, statuses = probe_older(runner, older_sample(cases))
+        older_evidence, statuses = probe_older(runner, older_sample(cases))
         candidates = {
             c.name: candidate_evidence(
                 c, cases[c.name], corpus_run.graded, statuses[c.name]
@@ -1038,7 +1145,7 @@ def run_live(client: str, model: str, budget_usd: float, work_dir: Path | None) 
         "unrequested_commands_observed": corpus_run.unrequested,
         "candidates": candidates,
         "ls": {"markers": ls_markers, "registered_hooks_timing": timing},
-        "older_release": older,
+        "older_release": older_evidence,
         "spend": {
             "sessions": runner.ledger.sessions,
             "model_requests": runner.ledger.model_requests,
@@ -1169,8 +1276,10 @@ def _ls_lines(evidence: Mapping) -> list[str]:
             "spans the first start to the last end. The timing wrapper's own startup "
             "is outside the per-hook durations. `PostToolUse` hooks are not measured, "
             "because a refused call never reaches them. Configurations are interleaved "
-            "after one untimed warm-up call. The `registered` configuration runs "
-            "them with no `if`, even where the registration has one."
+            "after one untimed warm-up call. The `no_filters` configuration runs "
+            "them with no `if`, even where the registration has one. Timed hooks "
+            "run with recording stubs first on `PATH`; only "
+            f"`git {HOOK_GIT_QUERY}` reaches the real `git`."
         ),
     ]
     return lines

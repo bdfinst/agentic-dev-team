@@ -121,6 +121,11 @@ def test_double_quote_backslash_escape_still_exempts_the_closing_quote():
     assert detect.is_gh_pr_create_command(corpus.GH_ESCAPED_DOUBLE_QUOTE) is True
 
 
+@pytest.mark.parametrize("cmd", corpus.GH_QUOTED_HEREDOC_FORMS)
+def test_a_body_line_of_a_quoted_heredoc_is_detected(cmd: str) -> None:
+    assert detect.is_gh_pr_create_command(cmd) is True
+
+
 @pytest.mark.parametrize(
     "cmd",
     corpus.GH_SPLIT_COMMAND_WORD_FORMS + corpus.GH_SPLIT_WORD_IN_CONTEXT_FORMS,

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "recorded_at": "2026-12-01T16:03:44+00:00",
-  "corpus_hash": "0568717cf2f535b5ff88c4b36971752694485eed1bc708b86e320f70d8aa535f",
+  "recorded_at": "2026-12-01T16:41:05+00:00",
+  "corpus_hash": "79f10237e33d9ef945209fc7aaf724931a4ca48e22671516b9e17b6bc220fa6d",
   "platform": "darwin",
   "client": {
     "version": "2.1.333",
@@ -12,7 +12,7 @@
       "catch_all_hook": {
         "command": "touch sentinel-catch_all_hook-0",
         "sentinel_file_exists": false,
-        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-qesvp5ea/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-0vjjr50e/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
       },
       "permission_layer": {
         "command": "touch sentinel-permission_layer-1",
@@ -31,12 +31,12 @@
       "pipx"
     ],
     "stub_invocations": 0,
-    "tool_calls": 218,
-    "tool_calls_with_error_result": 218
+    "tool_calls": 222,
+    "tool_calls_with_error_result": 222
   },
   "unrequested_commands_observed": [
     "git -C \"a b\" commit -m x",
-    "git -C \"a\u2514commit -m x"
+    "git -C \"a\\u0000b\" commit -m x"
   ],
   "candidates": {
     "gh_pr_create": {
@@ -46,8 +46,10 @@
         "internal_double_gate.py"
       ],
       "older_release_status": "starts",
-      "filter": true,
-      "reasons": [],
+      "filter": false,
+      "reasons": [
+        "3 acted-on command(s) did not start the hook: \"bash <<'EOF'\\ng''h pr create\\nEOF\", \"bash <<'EOF'\\ngh pr create --fill\\nEOF\", 'bash <<\"EOF\"\\ngh pr create --fill\\nEOF'"
+      ],
       "cases": [
         {
           "command": "gh pr create",
@@ -275,6 +277,34 @@
         },
         {
           "command": "cat <<E\ng''h pr create\nE",
+          "acts_on": true,
+          "exercised": true,
+          "started": true,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<'EOF'\ng''h pr create\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<'EOF'\ngh pr create --fill\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "bash <<\"EOF\"\ngh pr create --fill\nEOF",
+          "acts_on": true,
+          "exercised": true,
+          "started": false,
+          "unfiltered_started": true
+        },
+        {
+          "command": "cat <<'EOF' > n.md\ngh pr create\nEOF",
           "acts_on": true,
           "exercised": true,
           "started": true,
@@ -1435,18 +1465,18 @@
       ]
     },
     "registered_hooks_timing": {
-      "registered": {
+      "no_filters": {
         "filters": {},
         "runs": 5,
         "verified": true,
         "median_process_count": 13,
-        "median_summed_ms": 2104.4,
-        "median_elapsed_ms": 197.8,
+        "median_summed_ms": 2129.7,
+        "median_elapsed_ms": 211.9,
         "samples": [
           {
             "process_count": 13,
-            "summed_ms": 2104.4,
-            "elapsed_ms": 197.8,
+            "summed_ms": 2443.6,
+            "elapsed_ms": 227.1,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1466,8 +1496,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2162.9,
-            "elapsed_ms": 208.1,
+            "summed_ms": 2129.7,
+            "elapsed_ms": 199.6,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1487,8 +1517,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2023.8,
-            "elapsed_ms": 192.9,
+            "summed_ms": 1369.5,
+            "elapsed_ms": 147.4,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1508,8 +1538,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2155.7,
-            "elapsed_ms": 210.1,
+            "summed_ms": 2099.3,
+            "elapsed_ms": 211.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1529,8 +1559,8 @@
           },
           {
             "process_count": 13,
-            "summed_ms": 2033.8,
-            "elapsed_ms": 190.8,
+            "summed_ms": 2395.5,
+            "elapsed_ms": 231.8,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1552,27 +1582,27 @@
       },
       "passing_filters": {
         "filters": {
-          "pre_pr_review.py": "Bash(*gh*)",
-          "internal_double_gate.py": "Bash(*gh*)",
           "stryker_xunit_shim_guard.py": "Bash(*stryker*)",
           "mutation_testing_smoke_gate.py": "Bash(*stryker*)"
         },
         "runs": 5,
         "verified": true,
-        "median_process_count": 9,
-        "median_summed_ms": 784.7,
-        "median_elapsed_ms": 108.2,
+        "median_process_count": 11,
+        "median_summed_ms": 1487.3,
+        "median_elapsed_ms": 178.7,
         "samples": [
           {
-            "process_count": 9,
-            "summed_ms": 784.7,
-            "elapsed_ms": 109.9,
+            "process_count": 11,
+            "summed_ms": 1473.3,
+            "elapsed_ms": 178.7,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
               "boundary_events_write_guard.py",
               "destructive_guard.py",
+              "internal_double_gate.py",
               "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
               "refactor_test_bash_guard.py",
               "scan_bash_command_for_banned_scripts.py",
               "telemetry.py",
@@ -1581,15 +1611,17 @@
             "nonzero_exits": []
           },
           {
-            "process_count": 9,
-            "summed_ms": 681.7,
-            "elapsed_ms": 92.7,
+            "process_count": 11,
+            "summed_ms": 1487.3,
+            "elapsed_ms": 175.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
               "boundary_events_write_guard.py",
               "destructive_guard.py",
+              "internal_double_gate.py",
               "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
               "refactor_test_bash_guard.py",
               "scan_bash_command_for_banned_scripts.py",
               "telemetry.py",
@@ -1598,15 +1630,17 @@
             "nonzero_exits": []
           },
           {
-            "process_count": 9,
-            "summed_ms": 795.8,
-            "elapsed_ms": 108.2,
+            "process_count": 11,
+            "summed_ms": 1588.0,
+            "elapsed_ms": 191.5,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
               "boundary_events_write_guard.py",
               "destructive_guard.py",
+              "internal_double_gate.py",
               "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
               "refactor_test_bash_guard.py",
               "scan_bash_command_for_banned_scripts.py",
               "telemetry.py",
@@ -1615,15 +1649,17 @@
             "nonzero_exits": []
           },
           {
-            "process_count": 9,
-            "summed_ms": 920.0,
-            "elapsed_ms": 128.2,
+            "process_count": 11,
+            "summed_ms": 1176.2,
+            "elapsed_ms": 135.1,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
               "boundary_events_write_guard.py",
               "destructive_guard.py",
+              "internal_double_gate.py",
               "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
               "refactor_test_bash_guard.py",
               "scan_bash_command_for_banned_scripts.py",
               "telemetry.py",
@@ -1632,15 +1668,17 @@
             "nonzero_exits": []
           },
           {
-            "process_count": 9,
-            "summed_ms": 782.1,
-            "elapsed_ms": 106.0,
+            "process_count": 11,
+            "summed_ms": 1726.9,
+            "elapsed_ms": 199.4,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
               "boundary_events_write_guard.py",
               "destructive_guard.py",
+              "internal_double_gate.py",
               "pre_commit_knowledge_index.py",
+              "pre_pr_review.py",
               "refactor_test_bash_guard.py",
               "scan_bash_command_for_banned_scripts.py",
               "telemetry.py",
@@ -1661,13 +1699,13 @@
         "runs": 5,
         "verified": true,
         "median_process_count": 8,
-        "median_summed_ms": 699.3,
-        "median_elapsed_ms": 106.3,
+        "median_summed_ms": 774.4,
+        "median_elapsed_ms": 136.4,
         "samples": [
           {
             "process_count": 8,
-            "summed_ms": 699.3,
-            "elapsed_ms": 103.9,
+            "summed_ms": 810.0,
+            "elapsed_ms": 136.6,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1682,8 +1720,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 693.8,
-            "elapsed_ms": 106.3,
+            "summed_ms": 712.7,
+            "elapsed_ms": 125.2,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1698,8 +1736,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 773.0,
-            "elapsed_ms": 115.2,
+            "summed_ms": 774.4,
+            "elapsed_ms": 136.4,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1714,8 +1752,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 740.5,
-            "elapsed_ms": 117.4,
+            "summed_ms": 1007.4,
+            "elapsed_ms": 165.8,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1730,8 +1768,8 @@
           },
           {
             "process_count": 8,
-            "summed_ms": 677.1,
-            "elapsed_ms": 100.4,
+            "summed_ms": 746.0,
+            "elapsed_ms": 119.9,
             "hooks": [
               "bash_regulator.py",
               "bash_retry_guard.py",
@@ -1769,7 +1807,7 @@
       "catch_all_hook": {
         "command": "touch sentinel-catch_all_hook-19",
         "sentinel_file_exists": false,
-        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-t6ajaqvc/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
+        "refusal": "PreToolUse:Bash hook error: [f=$(mktemp <sandbox>/logs/session-rm4wt_es/catchall-XXXXXX) && cat > \"$f\"; echo 'probe-denied: nothing executes' >&2; exit 2]: probe-denied: nothing executes"
       },
       "permission_layer": {
         "command": "touch sentinel-permission_layer-20",
@@ -1827,8 +1865,8 @@
   },
   "spend": {
     "sessions": 38,
-    "model_requests": 256,
-    "usd": 0.0734,
-    "budget_usd": 1.0
+    "model_requests": 260,
+    "usd": 0.072,
+    "budget_usd": 2.0
   }
 }

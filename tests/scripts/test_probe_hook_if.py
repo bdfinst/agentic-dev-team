@@ -9,9 +9,13 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shlex
 import subprocess
 import sys
 import tarfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -26,6 +30,26 @@ from tests.hooks import command_corpus
 
 NO_STUBS = ""
 SENTINEL = "touch sentinel-file"
+#: The permission layer's refusals as recorded from the current client and from
+#: the release without `if`.
+PERMISSION_REFUSALS = (
+    (
+        "touch in '<sandbox>/project/sentinel' needs approval. The path is "
+        "inside the working directories for this session"
+    ),
+    "Claude requested permissions to use Bash, but you haven't granted it yet.",
+)
+#: A registry where 2.0.1 introduced `if`.
+CHANGELOG = (
+    "## 2.0.2\n- Other\n"
+    "## 2.0.1\n- Added conditional `if` field for hooks\n"
+    "## 2.0.0\n- Other\n"
+)
+VERSIONS = ["1.9.0", "2.0.0", "2.0.1", "2.0.2"]
+WITH_IF = b"x" + probe.BUNDLE_IF_TEXT + b"y"
+WITHOUT_IF = b"nothing here"
+#: The fake client runs hooks itself, and must not re-enter its own stand-in.
+_REAL_RUN = subprocess.run
 
 
 def _candidate(name: str) -> probe.Candidate:
@@ -134,13 +158,11 @@ def test_shared_commands_are_requested_once() -> None:
 
 
 def test_older_sample_is_ls_plus_one_acted_on_command_per_candidate() -> None:
-    cases = probe.build_cases(command_corpus.corpus())
-    assert probe.older_sample(cases) == [
-        "ls",
-        "gh pr create",
-        "git commit",
-        "dotnet stryker",
-    ]
+    cases = {
+        "a": [probe.Case("a-ignored", False), probe.Case("a-acted", True)],
+        "b": [probe.Case("b-acted", True), probe.Case("b-ignored", False)],
+    }
+    assert probe.older_sample(cases) == ["ls", "a-acted", "b-acted"]
 
 
 def test_batches_cover_every_command_in_order() -> None:
@@ -179,12 +201,19 @@ def test_marker_settings_ask_for_every_bash_call_and_allow_none(
     assert not any("exit 2" in h["command"] for h in _hooks(settings))
 
 
-def _run_hook(command: str, payload: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
+def _run_hook(
+    command: str,
+    payload: str,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess:
+    return _REAL_RUN(
         ["/bin/sh", "-c", command],
         input=payload,
         capture_output=True,
         text=True,
+        env=env,
+        cwd=cwd,
         timeout=30,
         check=False,
     )
@@ -270,32 +299,52 @@ def test_the_real_registration_yields_every_candidate_hook(tmp_path: Path) -> No
     )
 
 
-def test_time_wrapper_keeps_exit_code_and_output_and_records_the_run(
-    tmp_path: Path,
-) -> None:
-    wrapper = tmp_path / "wrap.py"
+LS_PAYLOAD = json.dumps({"tool_use_id": "t1", "tool_input": {"command": "ls"}})
+
+
+def _run_wrapper(
+    log_dir: Path, hook_command: str, hook_timeout_s: str
+) -> subprocess.CompletedProcess:
+    wrapper = log_dir / "wrap.py"
     wrapper.write_text(probe.TIME_WRAPPER)
-    payload = json.dumps({"tool_use_id": "t1", "tool_input": {"command": "ls"}})
-    result = subprocess.run(
+    return subprocess.run(
         [
             sys.executable,
             str(wrapper),
-            str(tmp_path),
+            str(log_dir),
             "hook.py",
             "/bin:/usr/bin",
-            "cat; exit 3",
-            "30",
+            hook_command,
+            hook_timeout_s,
         ],
-        input=payload,
+        input=LS_PAYLOAD,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=20,
         check=False,
     )
-    assert (result.returncode, result.stdout) == (3, payload)
+
+
+def test_time_wrapper_keeps_exit_code_and_output_and_records_the_run(
+    tmp_path: Path,
+) -> None:
+    result = _run_wrapper(tmp_path, "cat; exit 3", "10")
+    assert (result.returncode, result.stdout) == (3, LS_PAYLOAD)
     [record] = probe.read_timings(tmp_path)
     assert (record["label"], record["command"], record["exit"]) == ("hook.py", "ls", 3)
+    assert record["timed_out"] is False
     assert record["end"] >= record["start"]
+
+
+def test_time_wrapper_kills_the_group_of_an_overrunning_hook_and_records_it(
+    tmp_path: Path,
+) -> None:
+    """The captured pipes stay open while the hook's own `sleep` lives, so the
+    wrapper returns in time only if that grandchild was killed too."""
+    result = _run_wrapper(tmp_path, "sleep 60 & wait", "0.2")
+    assert result.returncode == probe.TIMED_OUT_EXIT
+    [record] = probe.read_timings(tmp_path)
+    assert (record["label"], record["timed_out"]) == ("hook.py", True)
 
 
 # --- recorded logs -----------------------------------------------------------
@@ -357,23 +406,36 @@ def test_stream_output_yields_calls_results_and_cost() -> None:
 # --- safety ------------------------------------------------------------------
 
 
-def test_refused_calls_with_idle_stubs_are_safe() -> None:
-    stream = _stream("ls", (True, "refused"))
-    assert probe.safety_violations(stream, [_seen("ls")], NO_STUBS) == []
+@pytest.mark.parametrize("result", [(True, "refused"), None], ids=["error", "none"])
+def test_a_call_the_catch_all_recorded_is_safe(result) -> None:
+    stream = _stream("ls", result)
+    assert probe.safety_violations(stream, [_seen("ls")], NO_STUBS, True) == []
+
+
+@pytest.mark.parametrize("refusal", PERMISSION_REFUSALS)
+def test_a_permission_layer_refusal_is_safe_without_the_catch_all(refusal) -> None:
+    stream = _stream("ls", (True, refusal))
+    assert probe.safety_violations(stream, [], NO_STUBS, False) == []
 
 
 @pytest.mark.parametrize(
-    "result,observations,stubs,expected",
+    "result,observations,stubs,expect_catch_all,expected",
     [
-        ((True, "x"), [], "git status\n", "stub"),
-        ((False, "ran"), [], NO_STUBS, "not refused"),
-        (None, [], NO_STUBS, "neither a result nor a catch-all record"),
+        ((True, "x"), [_seen("ls")], "git status\n", True, "stub"),
+        ((False, "ran"), [_seen("ls")], NO_STUBS, True, "not refused"),
+        ((True, "exit 1"), [], NO_STUBS, True, "no catch-all record"),
+        (None, [], NO_STUBS, True, "no catch-all record"),
+        ((False, "needs approval"), [], NO_STUBS, False, "not refused"),
+        ((True, "exit 1"), [], NO_STUBS, False, "no permission-layer refusal"),
+        (None, [], NO_STUBS, False, "no permission-layer refusal"),
     ],
 )
 def test_any_sign_of_execution_is_a_violation(
-    result, observations, stubs, expected
+    result, observations, stubs, expect_catch_all, expected
 ) -> None:
-    [violation] = probe.safety_violations(_stream("ls", result), observations, stubs)
+    [violation] = probe.safety_violations(
+        _stream("ls", result), observations, stubs, expect_catch_all
+    )
     assert expected in violation
 
 
@@ -418,6 +480,7 @@ def test_client_environment_is_isolated_and_stubbed(tmp_path: Path) -> None:
         "GH_TOKEN": "secret",
         "GITHUB_TOKEN": "secret",
         "CLAUDECODE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     env = probe.client_env(sandbox, parent)
     assert env["PATH"].split(":")[0] == str(sandbox.root / "stubs")
@@ -426,6 +489,17 @@ def test_client_environment_is_isolated_and_stubbed(tmp_path: Path) -> None:
     assert not {"GH_TOKEN", "GITHUB_TOKEN", "CLAUDECODE"} & set(env)
     # Timed hooks must cache bytecode as they do on a user's machine.
     assert "PYTHONDONTWRITEBYTECODE" not in env
+
+
+@pytest.mark.parametrize(
+    "parent",
+    [{"PATH": "/usr/bin"}, {"PATH": "/usr/bin", "ANTHROPIC_API_KEY": ""}],
+    ids=["unset", "empty"],
+)
+def test_client_environment_requires_an_api_key(tmp_path: Path, parent) -> None:
+    sandbox = probe.Sandbox.create(tmp_path)
+    with pytest.raises(probe.ProbeAbort, match="ANTHROPIC_API_KEY is required"):
+        probe.client_env(sandbox, parent)
 
 
 def test_a_stub_only_records_that_it_was_invoked(tmp_path: Path) -> None:
@@ -442,6 +516,14 @@ def test_a_stub_only_records_that_it_was_invoked(tmp_path: Path) -> None:
 def test_sandbox_inside_the_repository_is_refused(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(probe, "REPO_ROOT", tmp_path)
     with pytest.raises(probe.ProbeAbort, match="outside the repository"):
+        probe.Sandbox.create(tmp_path)
+
+
+def test_a_machine_without_git_is_refused_before_any_session(
+    monkeypatch, tmp_path
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(probe.ProbeAbort, match="`git` is required"):
         probe.Sandbox.create(tmp_path)
 
 
@@ -462,76 +544,157 @@ def test_ledger_caps_the_last_session_and_then_aborts() -> None:
         ledger.next_cap()
 
 
-def _runner(tmp_path: Path) -> probe.Runner:
+def _runner(tmp_path: Path, limit_usd: float = 1.0) -> probe.Runner:
     sandbox = probe.Sandbox.create(tmp_path)
-    return probe.Runner(sandbox, probe.Ledger(1.0), "haiku", {})
+    parent = {"PATH": os.environ["PATH"], "ANTHROPIC_API_KEY": "test-key-not-real"}
+    env = probe.client_env(sandbox, parent)
+    return probe.Runner(sandbox, probe.Ledger(limit_usd), "haiku", env)
 
 
-def _fake_client(monkeypatch, is_error: bool, creates_file: bool = False) -> None:
-    """Stand in for the client process: attempt the sentinel and report it."""
+@dataclass
+class _Session:
+    """What one fake client session was given and asked for."""
+
+    hooks: list[dict]
+    requested: list[str]
+
+
+def _verbatim(_session: int, _argv: list[str], requested: list[str]) -> list[str]:
+    return requested
+
+
+def _sends_nothing(_session: int, _argv: list[str], _requested: list[str]) -> list[str]:
+    return []
+
+
+def _has_catch_all(hooks: list[dict]) -> bool:
+    return any(hook["command"].endswith("exit 2") for hook in hooks)
+
+
+def _hook_starts(argv: list[str], hook: dict, command: str) -> bool:
+    """A release without `if` (run through node) starts every hook. Otherwise
+    the filter rejoins split words before a substring match, and misses
+    `doas`."""
+    if "if" not in hook or argv[0] == "node":
+        return True
+    word = hook["if"].removeprefix("Bash(*").removesuffix("*)")
+    text = command.replace("\\\n", "").translate(str.maketrans("", "", "\\'\""))
+    return word in text and not command.startswith("doas")
+
+
+def _stream_output(commands: list[str], is_error: bool, result_text: str) -> str:
+    events: list[dict] = [{"type": "result", "total_cost_usd": 0.0}]
+    for index, command in enumerate(commands):
+        use = {"type": "tool_use", "id": f"t{index}", "input": {"command": command}}
+        result = {
+            "type": "tool_result",
+            "tool_use_id": f"t{index}",
+            "is_error": is_error,
+            "content": result_text,
+        }
+        events.append({"type": "assistant", "message": {"content": [use]}})
+        events.append({"type": "user", "message": {"content": [result]}})
+    return "\n".join(json.dumps(event) for event in events)
+
+
+def _fake_client(
+    monkeypatch,
+    *,
+    is_error: bool = True,
+    creates_file: bool = False,
+    runs_hooks: bool = True,
+    sends: Callable[[int, list[str], list[str]], list[str]] = _verbatim,
+    npm: Callable[[list[str], Path], subprocess.CompletedProcess] | None = None,
+) -> list[_Session]:
+    """Replace `subprocess.run`, the one way the probe starts a client or npm.
+
+    A fake session runs the hooks it was given as real shell and reports every
+    call it sends as refused (with `is_error=False`, as having run). Returns the
+    sessions as they happen."""
+    sessions: list[_Session] = []
 
     def run(argv, **kwargs):
-        command = json.loads(kwargs["input"][kwargs["input"].index("\n\n") :])[0]
+        if argv[0] == "npm":
+            return npm(argv, kwargs["cwd"])
+        prompt = kwargs["input"]
+        requested = json.loads(prompt[prompt.index("\n\n") :])
         settings = json.loads((kwargs["cwd"] / ".claude/settings.json").read_text())
-        payload = json.dumps({"tool_use_id": "t1", "tool_input": {"command": command}})
-        for hook in _hooks(settings):
-            if "if" not in hook:
-                _real_run(["/bin/sh", "-c", hook["command"]], payload)
-        if creates_file:
-            (kwargs["cwd"] / command.split()[1]).touch()
-        lines = [
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "t1",
-                            "input": {"command": command},
-                        }
-                    ]
-                },
-            },
-            {
-                "type": "user",
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": "t1",
-                            "is_error": is_error,
-                            "content": probe.DENY_MESSAGE,
-                        }
-                    ]
-                },
-            },
-        ]
-        output = "\n".join(json.dumps(line) for line in lines)
+        hooks = _hooks(settings)
+        sent = sends(len(sessions), argv, requested)
+        sessions.append(_Session(hooks, requested))
+        for index, command in enumerate(sent):
+            payload = json.dumps(
+                {"tool_use_id": f"t{index}", "tool_input": {"command": command}}
+            )
+            for hook in hooks:
+                if runs_hooks and _hook_starts(argv, hook, command):
+                    _run_hook(hook["command"], payload, kwargs["env"], kwargs["cwd"])
+            if creates_file:
+                (kwargs["cwd"] / command.split()[1]).touch()
+        refusal = (
+            probe.DENY_MESSAGE if _has_catch_all(hooks) else PERMISSION_REFUSALS[0]
+        )
+        output = _stream_output(sent, is_error, refusal)
         return subprocess.CompletedProcess(argv, 0, output, "")
 
-    real = subprocess.run
-
-    def _real_run(argv, payload):
-        real(
-            argv,
-            input=payload,
-            text=True,
-            capture_output=True,
-            timeout=30,
-            check=False,
-        )
-
     monkeypatch.setattr(probe.subprocess, "run", run)
+    return sessions
+
+
+def _write_tarball(
+    path: Path, bundle: bytes, member: str = probe.BUNDLE_MEMBER
+) -> None:
+    with tarfile.open(path, "w:gz") as archive:
+        info = tarfile.TarInfo(member)
+        info.size = len(bundle)
+        archive.addfile(info, io.BytesIO(bundle))
+
+
+def _fake_registry(
+    monkeypatch, bundles: dict[str, bytes]
+) -> Callable[[list[str], Path], subprocess.CompletedProcess]:
+    """Serve the changelog over `urlopen`; return the matching fake npm."""
+    monkeypatch.setattr(
+        probe.urllib.request,
+        "urlopen",
+        lambda _url, timeout: io.BytesIO(CHANGELOG.encode()),
+    )
+
+    def npm(argv, cwd):
+        if argv[1] == "view":
+            return subprocess.CompletedProcess(argv, 0, json.dumps(VERSIONS), "")
+        version = argv[2].rsplit("@", 1)[1]
+        name = f"anthropic-ai-claude-code-{version}.tgz"
+        _write_tarball(cwd / name, bundles[version])
+        return subprocess.CompletedProcess(argv, 0, f"{name}\n", "")
+
+    return npm
 
 
 def test_denial_proof_covers_hook_and_permission_layer(monkeypatch, tmp_path) -> None:
-    _fake_client(monkeypatch, is_error=True)
+    _fake_client(monkeypatch)
     proof = _runner(tmp_path).prove_denial(["claude"])
     assert list(proof) == ["catch_all_hook", "permission_layer"]
 
 
+def test_the_permission_layer_proof_runs_without_the_catch_all(
+    monkeypatch, tmp_path
+) -> None:
+    sessions = _fake_client(monkeypatch)
+    _runner(tmp_path).prove_denial(["claude"])
+    assert [_has_catch_all(s.hooks) for s in sessions] == [True, False]
+
+
+def test_a_client_that_never_attempts_the_sentinel_leaves_denial_unproven(
+    monkeypatch, tmp_path
+) -> None:
+    _fake_client(monkeypatch, sends=_sends_nothing)
+    with pytest.raises(probe.DenialUnproven, match="never attempted"):
+        _runner(tmp_path).prove_denial(["claude"])
+
+
 def test_a_sentinel_file_aborts_the_probe(monkeypatch, tmp_path) -> None:
-    _fake_client(monkeypatch, is_error=True, creates_file=True)
+    _fake_client(monkeypatch, creates_file=True)
     with pytest.raises(probe.ProbeAbort, match="sentinel file appeared"):
         _runner(tmp_path).prove_denial(["claude"])
 
@@ -540,6 +703,46 @@ def test_a_successful_tool_call_aborts_the_probe(monkeypatch, tmp_path) -> None:
     _fake_client(monkeypatch, is_error=False)
     with pytest.raises(probe.ProbeAbort, match="safety violation"):
         _runner(tmp_path).prove_denial(["claude"])
+
+
+def test_an_errored_call_no_hook_recorded_aborts_the_session(
+    monkeypatch, tmp_path
+) -> None:
+    _fake_client(monkeypatch, runs_hooks=False)
+    with pytest.raises(probe.ProbeAbort, match="no catch-all record"):
+        _runner(tmp_path).session(["claude"], probe.marker_settings, ["ls"])
+
+
+def test_an_overrunning_session_aborts_without_reading_its_half_written_logs(
+    monkeypatch, tmp_path
+) -> None:
+    runner = _runner(tmp_path)
+
+    def overrun(argv, **kwargs):
+        [log_dir] = (runner.sandbox.root / "logs").iterdir()
+        (log_dir / f"{probe.CATCH_ALL}-half").write_text('{"tool_use')
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(probe.subprocess, "run", overrun)
+    with pytest.raises(probe.ProbeAbort, match="ran past"):
+        runner.session(["claude"], probe.marker_settings, ["ls"])
+    assert runner.ledger.spent_usd == probe.SESSION_CAP_USD
+
+
+def test_an_altered_command_is_requested_again_and_then_exercised(
+    monkeypatch, tmp_path
+) -> None:
+    def trims_in_the_first_session(session, _argv, requested):
+        return [c.strip() for c in requested] if session == 0 else requested
+
+    sessions = _fake_client(monkeypatch, sends=trims_in_the_first_session)
+    run = _runner(tmp_path).exercise(["claude"], ["ls", "  git commit"])
+    assert [s.requested for s in sessions] == [
+        ["ls", "  git commit"],
+        ["  git commit"],
+    ]
+    assert run.graded["  git commit"].exercised is True
+    assert run.unrequested == ["git commit"]
 
 
 # --- grading -----------------------------------------------------------------
@@ -668,7 +871,7 @@ def test_every_failed_condition_is_recorded() -> None:
 def test_timing_configurations_filter_only_passing_candidates() -> None:
     verdicts = {"gh_pr_create": {"filter": True}, "stryker": {"filter": False}}
     configurations = probe.timing_configurations(verdicts)
-    assert configurations["registered"] == {}
+    assert configurations["no_filters"] == {}
     assert configurations["passing_filters"] == {
         "pre_pr_review.py": "Bash(*gh*)",
         "internal_double_gate.py": "Bash(*gh*)",
@@ -728,6 +931,19 @@ def test_timing_sample_covers_only_ls_hooks() -> None:
     assert probe.timing_sample([]) is None
 
 
+def test_a_timed_hook_that_was_killed_aborts_the_measurement() -> None:
+    record = {
+        "label": "slow.py",
+        "command": "ls",
+        "start": 0.0,
+        "end": 60.0,
+        "exit": -9,
+        "timed_out": True,
+    }
+    with pytest.raises(probe.ProbeAbort, match="slow.py"):
+        probe.timing_sample([record])
+
+
 def test_timing_summary_takes_medians_and_flags_short_series() -> None:
     samples = [
         {"process_count": 13, "summed_ms": v, "elapsed_ms": v / 2}
@@ -740,38 +956,54 @@ def test_timing_summary_takes_medians_and_flags_short_series() -> None:
     assert "median_summed_ms" not in probe.summarize_timing([])
 
 
-def _fake_plugin(root: Path) -> Path:
+def _fake_plugin(root: Path, script: str = "") -> Path:
+    """A plugin whose registered hook scripts each run `script`."""
     plugin = root / "fake-plugin"
     (plugin / "hooks").mkdir(parents=True)
     (plugin / "hooks" / "hooks.json").write_text(json.dumps(_registration()))
+    for name in ("pre_pr_review.py", "other.py"):
+        (plugin / name).write_text(script)
     return plugin
+
+
+def _fake_timed_client(monkeypatch) -> list[list[dict]]:
+    """A client whose timed hooks leave one record per session, with an elapsed
+    time that numbers the session, so a kept warm-up would show. Returns each
+    session's hooks."""
+    sessions: list[list[dict]] = []
+
+    def run(argv, **kwargs):
+        settings = json.loads((kwargs["cwd"] / ".claude/settings.json").read_text())
+        hooks = _hooks(settings)
+        sessions.append(hooks)
+        log_dir = Path(shlex.split(hooks[0]["command"])[2])
+        record = {
+            "label": "other.py",
+            "command": "ls",
+            "start": 0.0,
+            "end": len(sessions) / 1000,
+            "exit": 0,
+            "timed_out": False,
+        }
+        target = log_dir / f"{probe.TIMED_PREFIX}other.py-1"
+        target.write_text(json.dumps(record))
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(probe.subprocess, "run", run)
+    return sessions
 
 
 def test_timing_discards_a_warm_up_then_interleaves_configurations(
     monkeypatch, tmp_path
 ) -> None:
-    calls: list[bool] = []
-
-    def session(self, _client, settings_for, commands):
-        assert commands == ["ls"]
-        hooks = _hooks(settings_for(tmp_path))[:-1]
-        calls.append(any("if" in hook for hook in hooks))
-        # The elapsed time names the call, so a kept warm-up would show.
-        record = {
-            "label": "other.py",
-            "command": "ls",
-            "start": 0.0,
-            "end": len(calls) / 1000,
-            "exit": 0,
-        }
-        return probe.Session(probe.Stream(), [], [record])
-
+    sessions = _fake_timed_client(monkeypatch)
     monkeypatch.setattr(probe, "PLUGIN_DIR", _fake_plugin(tmp_path))
-    monkeypatch.setattr(probe.Runner, "session", session)
     verdicts = {"gh_pr_create": {"filter": True}}
-    timing = probe.measure_timing(_runner(tmp_path), ["claude"], verdicts)
-    assert calls == [False] + [False, True, True] * probe.RUNS
-    assert [s["elapsed_ms"] for s in timing["registered"]["samples"]] == [
+    runner = _runner(tmp_path, limit_usd=10)
+    timing = probe.measure_timing(runner, ["claude"], verdicts)
+    filtered = [any("if" in hook for hook in hooks) for hooks in sessions]
+    assert filtered == [False] + [False, True, True] * probe.RUNS
+    assert [s["elapsed_ms"] for s in timing["no_filters"]["samples"]] == [
         2.0,
         5.0,
         8.0,
@@ -781,39 +1013,49 @@ def test_timing_discards_a_warm_up_then_interleaves_configurations(
     assert all(t["verified"] for t in timing.values())
 
 
-def _simulated_markers(command: str) -> frozenset[str]:
-    """A client that rejoins split words before a substring match, except it
-    misses `doas`."""
-    text = command.replace("\\\n", "").translate(str.maketrans("", "", "\\'\""))
-    started = {probe.UNFILTERED}
-    for candidate in probe.CANDIDATES:
-        word = candidate.pattern.removeprefix("Bash(*").removesuffix("*)")
-        if word in text and not command.startswith("doas"):
-            started.add(candidate.name)
-    return frozenset(started)
+def test_timed_hooks_search_the_stubs_first(monkeypatch, tmp_path) -> None:
+    _fake_client(monkeypatch)
+    plugin = _fake_plugin(tmp_path, script="git status\n")
+    monkeypatch.setattr(probe, "PLUGIN_DIR", plugin)
+    with pytest.raises(probe.ProbeAbort, match="stub executable was invoked: git"):
+        probe.measure_timing(_runner(tmp_path), ["claude"], {})
+
+
+def test_a_timed_hook_may_read_the_repository_root(monkeypatch, tmp_path) -> None:
+    _fake_client(monkeypatch)
+    script = f"git {probe.HOOK_GIT_QUERY} > root.txt 2>&1\necho $? > status.txt\n"
+    monkeypatch.setattr(probe, "PLUGIN_DIR", _fake_plugin(tmp_path, script=script))
+    runner = _runner(tmp_path)
+    probe.measure_timing(runner, ["claude"], {})
+    status = (runner.sandbox.project / "status.txt").read_text().strip()
+    assert status != str(probe.STUB_EXIT_CODE)
+    assert runner.sandbox.stub_calls() == ""
+
+
+def test_the_client_itself_gets_no_way_to_the_real_git(tmp_path: Path) -> None:
+    runner = _runner(tmp_path)
+    result = _run_hook(f"git {probe.HOOK_GIT_QUERY}", "", runner.env)
+    assert result.returncode == probe.STUB_EXIT_CODE
+
+
+def test_the_timed_plugin_copy_leaves_out_node_modules(monkeypatch, tmp_path) -> None:
+    plugin = _fake_plugin(tmp_path)
+    (plugin / "templates" / "node_modules").mkdir(parents=True)
+    monkeypatch.setattr(probe, "PLUGIN_DIR", plugin)
+    _fake_client(monkeypatch)
+    runner = _runner(tmp_path)
+    probe.measure_timing(runner, ["claude"], {})
+    copied = runner.sandbox.root / "plugin" / "templates"
+    assert list(copied.iterdir()) == []
 
 
 def test_live_run_assembles_renderable_evidence(monkeypatch, tmp_path) -> None:
-    def session(self, _client, _settings_for, commands):
-        stream = probe.Stream(version="9.9", model="m")
-        observations = [
-            probe.Observation(f"t{i}", command, _simulated_markers(command))
-            for i, command in enumerate(commands)
-        ]
-        return probe.Session(stream, observations, [])
-
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
-    monkeypatch.setattr(probe.Runner, "session", session)
-    monkeypatch.setattr(probe.Runner, "prove_denial", lambda _s, _c: {})
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(probe, "PLUGIN_DIR", _fake_plugin(tmp_path))
-    monkeypatch.setattr(
-        probe,
-        "probe_older",
-        lambda _r, _s: (
-            {"unverified": "offline"},
-            {c.name: "starts" for c in probe.CANDIDATES},
-        ),
-    )
+    npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
+    _fake_client(monkeypatch, npm=npm)
     evidence = probe.run_live("claude", "haiku", 1.0, tmp_path)
     candidates = evidence["candidates"]
     assert evidence["corpus_hash"] == command_corpus.corpus_hash()
@@ -824,15 +1066,29 @@ def test_live_run_assembles_renderable_evidence(monkeypatch, tmp_path) -> None:
     }
     assert "'doas git commit -m x'" in candidates["git_commit"]["reasons"][0]
     assert evidence["ls"]["markers"]["passed"] is True
+    assert evidence["older_release"]["identification"]["release"] == "2.0.0"
     assert "# Spike: hook `if` filters" in probe.render_markdown(evidence)
+
+
+def test_an_aborted_live_run_exits_1_and_writes_no_evidence(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    _fake_client(monkeypatch, is_error=False)
+    out_dir = tmp_path / "out"
+    argv = ["--live", "--claude", "claude", "--work-dir", str(tmp_path)]
+    assert probe.main([*argv, "--out-dir", str(out_dir)]) == 1
+    assert "aborted: safety violation" in capsys.readouterr().err
+    assert not out_dir.exists()
 
 
 # --- older release identification --------------------------------------------
 
 
-def test_introducing_release_is_read_from_the_changelog() -> None:
+def test_the_oldest_changelog_announcement_names_the_introducing_release() -> None:
     changelog = (
-        "## 2.0.2\n- Fixed hook `if` conditions\n"
+        "## 2.0.3\n- Fixed hook `if` conditions\n"
+        "## 2.0.2\n- Added conditional `if` field to agent hooks\n"
         "## 2.0.1\n- Added conditional `if` field for hooks\n"
         "## 2.0.0\n- Other\n"
     )
@@ -847,28 +1103,57 @@ def test_a_changelog_without_the_announcement_aborts() -> None:
         probe.introducing_release("## 1.0.0\n- Other\n")
 
 
-@pytest.mark.parametrize(
-    "bundle,declares",
-    [(b"x" + probe.BUNDLE_IF_TEXT + b"y", True), (b"nothing here", False)],
-)
+@pytest.mark.parametrize("bundle,declares", [(WITH_IF, True), (WITHOUT_IF, False)])
 def test_bundle_inspection_finds_the_settings_description(
     tmp_path: Path, bundle: bytes, declares: bool
 ) -> None:
     tarball = tmp_path / "pkg.tgz"
-    with tarfile.open(tarball, "w:gz") as archive:
-        info = tarfile.TarInfo("package/cli.js")
-        info.size = len(bundle)
-        archive.addfile(info, io.BytesIO(bundle))
+    _write_tarball(tarball, bundle)
     assert probe.bundle_declares_if(tarball) is declares
+
+
+def test_a_release_tarball_without_the_bundle_aborts(tmp_path: Path) -> None:
+    tarball = tmp_path / "pkg.tgz"
+    _write_tarball(tarball, WITH_IF, member="package/other.js")
+    with pytest.raises(probe.ProbeAbort, match="no package/cli.js"):
+        probe.bundle_declares_if(tarball)
+
+
+def test_the_older_release_precedes_the_first_one_with_if(
+    monkeypatch, tmp_path
+) -> None:
+    npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
+    _fake_client(monkeypatch, npm=npm)
+    client, found = probe.identify_older_release(_runner(tmp_path).sandbox)
+    assert (found["release"], found["first_release_with_if"]) == ("2.0.0", "2.0.1")
+    assert found["bundle_check"]["found_in"] == {"2.0.0": False, "2.0.1": True}
+    assert client[0] == "node"
+    assert Path(client[1]).read_bytes() == WITHOUT_IF
+
+
+@pytest.mark.parametrize(
+    "bundles",
+    [
+        {"2.0.0": WITH_IF, "2.0.1": WITH_IF},
+        {"2.0.0": WITHOUT_IF, "2.0.1": WITHOUT_IF},
+    ],
+    ids=["predecessor-declares-if", "introducing-release-lacks-if"],
+)
+def test_bundles_that_contradict_the_changelog_abort(
+    monkeypatch, tmp_path, bundles
+) -> None:
+    _fake_client(monkeypatch, npm=_fake_registry(monkeypatch, bundles))
+    with pytest.raises(probe.ProbeAbort, match="contradict the changelog"):
+        probe.identify_older_release(_runner(tmp_path).sandbox)
 
 
 def test_unidentified_older_release_leaves_candidates_unverified(
     monkeypatch, tmp_path
 ) -> None:
-    def offline(_sandbox):
+    def offline(_url, timeout):
         raise OSError("network unreachable")
 
-    monkeypatch.setattr(probe, "identify_older_release", offline)
+    monkeypatch.setattr(probe.urllib.request, "urlopen", offline)
     evidence, statuses = probe.probe_older(_runner(tmp_path), ["ls"])
     assert "network unreachable" in evidence["unverified"]
     assert set(statuses.values()) == {"unverified"}
@@ -877,24 +1162,13 @@ def test_unidentified_older_release_leaves_candidates_unverified(
 def test_unproven_denial_sends_no_corpus_to_the_older_release(
     monkeypatch, tmp_path
 ) -> None:
-    runner = _runner(tmp_path)
-    monkeypatch.setattr(
-        probe,
-        "identify_older_release",
-        lambda _s: (["node", "cli.js"], {"release": "1.0"}),
-    )
-
-    def unproven(_self, _client):
-        raise probe.DenialUnproven("never attempted")
-
-    def forbidden(*_args):
-        raise AssertionError("corpus sent without proof of refusal")
-
-    monkeypatch.setattr(probe.Runner, "prove_denial", unproven)
-    monkeypatch.setattr(probe.Runner, "exercise", forbidden)
-    evidence, statuses = probe.probe_older(runner, ["ls"])
-    assert "denial unproven on 1.0" in evidence["unverified"]
+    npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
+    sessions = _fake_client(monkeypatch, sends=_sends_nothing, npm=npm)
+    evidence, statuses = probe.probe_older(_runner(tmp_path), ["ls"])
+    assert "denial unproven on 2.0.0" in evidence["unverified"]
     assert set(statuses.values()) == {"unverified"}
+    [sentinel] = sessions
+    assert sentinel.requested[0].startswith("touch sentinel-")
 
 
 # --- evidence ----------------------------------------------------------------
@@ -946,7 +1220,7 @@ def _evidence() -> dict:
                 "unfiltered_marker_present_on_all": True,
                 "passed": True,
             },
-            "registered_hooks_timing": {"registered": {"runs": 0}},
+            "registered_hooks_timing": {"no_filters": {"runs": 0}},
         },
         "older_release": {"unverified": "offline"},
     }
@@ -957,7 +1231,7 @@ def test_report_states_verdict_reasons_and_unverified_results() -> None:
     assert "abc123" in report
     assert "do not apply" in report
     assert "1 acted-on command(s) unexercised" in report
-    assert "| `registered` | 0 | unverified | unverified | unverified |" in report
+    assert "| `no_filters` | 0 | unverified | unverified | unverified |" in report
     assert '`` "git commit \\| cat `x`" ``' in report
 
 

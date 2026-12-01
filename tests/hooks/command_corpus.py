@@ -52,7 +52,8 @@ GH_SPLIT_COMMAND_WORD_FORMS = (
     r"g\h pr create",
 )
 #: A split command word behind each other thing the detector sees through:
-#: separators, an env prefix, a path, and a heredoc body line.
+#: separators, an env prefix, a path, and a body line of a heredoc with an
+#: unquoted or a quoted delimiter.
 GH_SPLIT_WORD_IN_CONTEXT_FORMS = (
     "true && g''h pr create",
     "true || g''h pr create",
@@ -64,6 +65,13 @@ GH_SPLIT_WORD_IN_CONTEXT_FORMS = (
     "/usr/local/bin/g''h pr create",
     "'x\\g''h' pr create",  # backslash read as a path separator
     "cat <<E\ng''h pr create\nE",
+    "bash <<'EOF'\ng''h pr create\nEOF",
+)
+#: The detector reads a body line even when the delimiter is quoted.
+GH_QUOTED_HEREDOC_FORMS = (
+    "bash <<'EOF'\ngh pr create --fill\nEOF",
+    'bash <<"EOF"\ngh pr create --fill\nEOF',
+    "cat <<'EOF' > n.md\ngh pr create\nEOF",
 )
 
 # --- `git commit` detector ---------------------------------------------------
@@ -270,26 +278,26 @@ STRYKER_HEREDOC_MENTION = (
 )
 STRYKER_UNCLOSED_QUOTE = "dotnet stryker --config 'unclosed"
 STRYKER_UNCLOSED_QUOTE_WITHOUT_TOOL = "echo 'unclosed"
-#: Forms the two Stryker hooks' own tests drive, beyond the detector's.
-STRYKER_HOOK_TEST_FORMS = (
-    "dotnet test",
-    "dotnet stryker --whole-scope",
-    "dotnet stryker --config-file c.json",
-    "dotnet stryker --mutate=src/Foo.cs",
-    "dotnet stryker -m src/Foo.cs",
-    "dotnet stryker --mutate 'src/Has Space.cs'",
-    'dotnet stryker --mutate "src/Foo.cs"',
-    "dotnet stryker --mutate",
-    "dotnet stryker --mutate 'unclosed",
+# Forms the two Stryker hooks' own tests drive, beyond the detector's.
+STRYKER_DOTNET_TEST = "dotnet test"
+STRYKER_WHOLE_SCOPE = "dotnet stryker --whole-scope"
+STRYKER_CONFIG_FILE = "dotnet stryker --config-file c.json"
+STRYKER_MUTATE_EQUALS = "dotnet stryker --mutate=src/Foo.cs"
+STRYKER_MUTATE_SHORT_FLAG = "dotnet stryker -m src/Foo.cs"
+STRYKER_MUTATE_SINGLE_QUOTED = "dotnet stryker --mutate 'src/Has Space.cs'"
+STRYKER_MUTATE_DOUBLE_QUOTED = 'dotnet stryker --mutate "src/Foo.cs"'
+STRYKER_MUTATE_WITHOUT_VALUE = "dotnet stryker --mutate"
+STRYKER_MUTATE_UNCLOSED_QUOTE = "dotnet stryker --mutate 'unclosed"
+STRYKER_MTP_RUNNER_FORMS = (
     "dotnet stryker --test-runner mtp",
     "dotnet stryker -t=mtp",
     "dotnet stryker --test-runner=mtp",
     'dotnet stryker --test-runner "mtp"',
-    "dotnet-stryker -t mtp",
-    "dotnet stryker -t mtp --reporter json",
-    "dotnet stryker -t vstest",
-    "cd Acme.Widgets.Tests.Mutation && dotnet-stryker",
 )
+STRYKER_DASH_MTP = "dotnet-stryker -t mtp"
+STRYKER_MTP_WITH_REPORTER = "dotnet stryker -t mtp --reporter json"
+STRYKER_VSTEST_RUNNER = "dotnet stryker -t vstest"
+STRYKER_CD_INTO_SHIM = "cd Acme.Widgets.Tests.Mutation && dotnet-stryker"
 #: The shell rejoins the tool name, so the text never spells it.
 STRYKER_SPLIT_NAME_FORMS = (
     "dotnet st''ryker",

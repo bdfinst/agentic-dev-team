@@ -3,7 +3,7 @@
 Current Claude Code loads plugin hooks from `hooks/hooks.json` (the
 documented plugin-hooks mechanism), NOT from a plugin-root `settings.json`
 — so a registration that exists only in settings.json is silently dead.
-These tests pin four things:
+These tests pin five things:
 
   1. hooks.json exists, is valid, and every command routes through
      ${CLAUDE_PLUGIN_ROOT} (plugin hooks run with the project dir as CWD,
@@ -17,6 +17,9 @@ These tests pin four things:
   4. Every `if` filter is backed by the probe evidence in
      docs/spikes/hook-if-filter.json for the current command corpus, and
      every probed hook either carries its pattern or has a recorded reason.
+  5. That evidence still agrees with the probe's own code: its rows are the
+     corpus, today's detectors act on the same commands, and each stored
+     verdict follows from its rows.
 
 ADR 0026 retired `hooks/agent_model_resolve.py` (agents now declare
 `model:`/`effort:` directly in frontmatter, resolved natively by the
@@ -29,12 +32,18 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
 from _repo_root import REPO_ROOT
+
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import probe_hook_if as probe
+
 from tests.hooks import command_corpus
 
 PLUGIN = REPO_ROOT / "plugins" / "dev-team"
@@ -88,6 +97,10 @@ def _filtered_handlers(path: Path) -> list[tuple]:
 
 def _load_evidence() -> dict:
     return json.loads(FILTER_EVIDENCE_JSON.read_text(encoding="utf-8"))
+
+
+def _candidate_evidence(candidate: probe.Candidate) -> dict:
+    return _load_evidence()["candidates"][candidate.name]
 
 
 def test_hooks_json_exists_and_has_hooks_key() -> None:
@@ -174,6 +187,42 @@ def test_filter_evidence_matches_the_current_corpus() -> None:
     )
 
 
+@pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
+def test_evidence_rows_are_the_current_corpus_commands(candidate) -> None:
+    recorded = [row["command"] for row in _candidate_evidence(candidate)["cases"]]
+    assert sorted(recorded) == sorted(command_corpus.corpus()[candidate.name]), (
+        f"{candidate.name}: evidence rows differ from the corpus; re-probe"
+    )
+
+
+@pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
+def test_recorded_acts_on_matches_the_current_detector(candidate) -> None:
+    drifted = [
+        row["command"]
+        for row in _candidate_evidence(candidate)["cases"]
+        if row["acts_on"] != bool(candidate.acts_on(row["command"]))
+    ]
+    assert not drifted, (
+        f"{candidate.name}: the detector changed its answer since the probe ran; "
+        f"re-probe: {drifted}"
+    )
+
+
+@pytest.mark.parametrize("candidate", probe.CANDIDATES, ids=lambda c: c.name)
+def test_stored_verdict_follows_from_the_recorded_rows(candidate) -> None:
+    evidence = _candidate_evidence(candidate)
+    stored = {"filter": evidence["filter"], "reasons": evidence["reasons"]}
+    assert stored == probe.verdict(evidence["cases"], evidence["older_release_status"])
+
+
+@pytest.mark.parametrize("path", REGISTRATION_FILES, ids=lambda p: p.name)
+def test_a_registered_filter_requires_quiet_ls_markers(path: Path) -> None:
+    passed = _load_evidence()["ls"]["markers"]["passed"]
+    assert passed or not _filtered_handlers(path), (
+        f"{path.name}: filters registered although the plain `ls` check failed"
+    )
+
+
 @pytest.mark.parametrize("path", REGISTRATION_FILES, ids=lambda p: p.name)
 def test_every_filter_has_passing_evidence(path: Path) -> None:
     proven = {
@@ -207,7 +256,7 @@ def test_every_probed_hook_is_filtered_or_has_a_recorded_reason(path: Path) -> N
 @pytest.mark.parametrize("path", REGISTRATION_FILES, ids=lambda p: p.name)
 def test_each_filtered_hook_is_registered_once(path: Path) -> None:
     """A second registration would run the hook's side effects twice."""
-    registrations = Counter(row[3] for row in _shape(_load_hooks(path)))
+    registrations = Counter(script for _, _, _, script, _ in _shape(_load_hooks(path)))
     repeated = {
         script: registrations[script]
         for _, _, script, _ in _filtered_handlers(path)
