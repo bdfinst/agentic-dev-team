@@ -965,6 +965,9 @@ def identify_older_release(sandbox: Sandbox) -> tuple[list[str], dict]:
     unpacked = work / "unpacked"
     unpacked.mkdir()
     tarball = work / f"anthropic-ai-claude-code-{older_release}.tgz"
+    # The "data" filter refuses absolute paths, "..", and links that leave the
+    # destination, which is the traversal the suppressed rule looks for.
+    # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
     with tarfile.open(tarball) as archive:
         archive.extractall(unpacked, filter="data")
     identification = {
