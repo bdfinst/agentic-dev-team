@@ -9,7 +9,8 @@ write introduces; it never judges the commit invariant.
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with cwd, tool_name and
             tool_input.{file_path, content | old_string, new_string}
-    Output: exit 0 = allow
+    Output: exit 0 = allow; a skipped check is announced once per session as
+            hook JSON on stdout
             exit 2 = block; the message is on stderr
     Env   : DEV_TEAM_FEATURE_RECORD_GUARD=off allows every write
 
@@ -260,10 +261,21 @@ def emit_boundary_event(*args, **kwargs) -> None:
         pass
 
 
-def _skip(reason: str) -> int:
+def _skip(reason: str, payload: dict | None = None) -> int:
+    """Allow the write and tell the model and the developer, once per session,
+    that the check did not run."""
     try:
-        sys.stderr.write(f"feature record check skipped: {reason}\n")
-    except (OSError, ValueError):  # stderr closed: still allow
+        from hook_output import advise, emit_advice
+
+        advise(
+            "PreToolUse",
+            [f"feature record check skipped: {reason}"],
+            once_key="skip",
+            notify_user=True,
+            payload=payload,
+        )
+        emit_advice()
+    except Exception:  # noqa: BLE001, S110 - the notice must never block the write
         pass
     return 0
 
@@ -276,7 +288,7 @@ def _check() -> int:
     if target is None or matches(target[1]) is None:
         return 0
     if os.environ.get(ESCAPE_ENV, "").strip().lower() == "off":
-        return _skip(f"{ESCAPE_ENV}=off")
+        return _skip(f"{ESCAPE_ENV}=off", payload)
     found = decide(payload, _read_text)
     if not found:
         return 0

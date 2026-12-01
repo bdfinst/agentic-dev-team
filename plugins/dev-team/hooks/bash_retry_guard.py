@@ -7,7 +7,8 @@ rather than re-running the same failing command.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: advisory nudge on stdout when threshold reached
+    Output: advisory nudge as hook JSON on stdout when threshold reached, once
+            per command per session
     Exit  : always 0 (advisory — never blocks)
     Env   : DEV_TEAM_BASH_RETRY_THRESHOLD (default 3; 0 disables)
 
@@ -44,9 +45,16 @@ try:
     from boundary_events import (  # type: ignore[import-not-found]
         emit_boundary_event as _emit_boundary_event,
     )
+    from hook_output import advise, emit_advice  # type: ignore[import-not-found]
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
     import contextlib as _contextlib
+
+    def advise(*_args, **_kwargs) -> bool:  # type: ignore[misc]
+        return False
+
+    def emit_advice() -> None:  # type: ignore[misc]
+        return None
 
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
@@ -216,9 +224,17 @@ def main() -> int:
         _write_state(state_path, {"hash": cur_hash, "count": count})
 
     if count >= threshold:
-        print(f"bash-retry-guard: This command has run {count} consecutive times.")
-        print("  If it keeps failing, investigate the root cause rather than retrying.")
-        print("  Set DEV_TEAM_BASH_RETRY_THRESHOLD=0 to disable this warning.")
+        advise(
+            "PreToolUse",
+            [
+                f"bash-retry-guard: This command has run {count} consecutive times.",
+                "  If it keeps failing, investigate the root cause rather than retrying.",
+                "  Set DEV_TEAM_BASH_RETRY_THRESHOLD=0 to disable this warning.",
+            ],
+            once_key=cur_hash,
+            payload=payload,
+        )
+        emit_advice()
         emit_boundary_event(cwd, "bash_retry_guard", "Bash", "warn", "bash-retry-threshold", session_id)
 
     return 0

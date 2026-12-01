@@ -155,6 +155,15 @@ def _run_main(monkeypatch, stdin_str: str, env: dict) -> tuple[int, str]:
     return rc, buf.getvalue()
 
 
+def _delivered(stdout: str) -> str:
+    """The notice the gate delivered to the model; the developer sees the same."""
+    output = json.loads(stdout)
+    notice = output["hookSpecificOutput"]["additionalContext"]
+    assert output["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+    assert output["systemMessage"] == notice
+    return notice
+
+
 def _make_stdin(text: str):
     from io import StringIO
 
@@ -263,8 +272,9 @@ def test_main_advisory_on_malformed_json(tmp_path: Path, monkeypatch) -> None:  
     )
     rc, out = _run_main(monkeypatch, payload, {})
     assert rc == 0
-    assert out.startswith("ADVISORY:")
-    assert "not valid JSON" in out
+    notice = _delivered(out)
+    assert notice.startswith("ADVISORY:")
+    assert "not valid JSON" in notice
 
 
 def test_main_advisory_on_missing_mutants_key(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -279,8 +289,9 @@ def test_main_advisory_on_missing_mutants_key(tmp_path: Path, monkeypatch) -> No
     )
     rc, out = _run_main(monkeypatch, payload, {})
     assert rc == 0
-    assert "lacks the mutants[] key" in out
-    assert out.startswith("ADVISORY:")
+    notice = _delivered(out)
+    assert "lacks the mutants[] key" in notice
+    assert notice.startswith("ADVISORY:")
 
 
 def test_main_escape_hatch_bypasses_and_audits(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -297,12 +308,17 @@ def test_main_escape_hatch_bypasses_and_audits(tmp_path: Path, monkeypatch) -> N
     assert audit.is_file()
 
 
-def test_main_advisory_on_missing_jq(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(
-        gate.shutil, "which", lambda name: None if name == "jq" else "/usr/bin/" + name
+def test_main_blocks_a_whole_scope_run_without_jq_on_path(
+    monkeypatch, tmp_path: Path
+) -> None:  # type: ignore[no-untyped-def]
+    empty_bin = tmp_path / "bin"
+    empty_bin.mkdir()
+    payload = json.dumps(
+        {
+            "tool_input": {"command": corpus.STRYKER_CONFIG_FILE},
+            "cwd": str(tmp_path),
+        }
     )
-    payload = json.dumps({"tool_input": {"command": "dotnet stryker"}})
-    rc, out = _run_main(monkeypatch, payload, {})
-    assert rc == 0
-    assert out.startswith("ADVISORY:")
-    assert "jq is required" in out
+    rc, out = _run_main(monkeypatch, payload, {"PATH": str(empty_bin)})
+    assert rc == 2
+    assert "no smoke report" in out

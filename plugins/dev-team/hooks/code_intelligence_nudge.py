@@ -13,8 +13,8 @@ a file `path`, and Glob with a literal `pattern` pass silently.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Output: warning on stderr when exploration is detected. On exit 0 the
-            model does not see it; in careful mode it is the block reason.
+    Output: when exploration is detected, a warning as hook JSON on stdout,
+            once per session; in careful mode the block reason on stderr.
     Exit  : 0 = allow (silent or warn). 2 = block (careful mode only).
 
 Posture: fail-open. Any internal error → exit 0. The hook is a nudge,
@@ -35,7 +35,7 @@ _LIB_DIR = _HOOK_DIR / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
 import artifact_paths  # type: ignore[import-not-found]
-from hook_output import block  # type: ignore[import-not-found]
+from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -285,7 +285,8 @@ def main() -> int:
             [f"{message} [blocked by /careful]"], stdout=False, user_remedy=True
         )
 
-    print(message, file=sys.stderr)
+    advise("PreToolUse", [message], once_key="nudge", payload=payload)
+    emit_advice()
     return 0
 
 

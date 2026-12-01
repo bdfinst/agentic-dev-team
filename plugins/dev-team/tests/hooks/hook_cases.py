@@ -6,6 +6,8 @@ A case arranges state in a `Sandbox` and holds the message the hook prints.
 `ALLOW_STATES` arranges one allowed call for each hook that can block.
 `<PROJECT>` and `<PLUGIN>` in a message stand for the sandbox project and the
 plugin directory.
+`NON_BLOCK_CASES` declares, for each `PreToolUse` hook, runs that do not block:
+a silent one, or one that warns with the text the model and developer receive.
 
 `NEVER_BLOCKS` is about exit 2 only. `bash_regulator`, `mutation_gate` and
 `post_lint` can still refuse through protocol JSON on exit 0.
@@ -70,15 +72,11 @@ class Sandbox:
     def __init__(self, base: Path) -> None:
         root = base.resolve()
         self.project = root / "project"
-        home, tmp, bin_dir = root / "home", root / "tmp", root / "bin"
-        for directory in (self.project, home, tmp, bin_dir):
+        home, tmp = root / "home", root / "tmp"
+        for directory in (self.project, home, tmp):
             directory.mkdir(parents=True)
-        # The smoke gate stands down when `jq` is not on PATH.
-        jq = bin_dir / "jq"
-        jq.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        jq.chmod(0o755)
         self.env = {
-            "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
+            "PATH": os.environ.get("PATH", os.defpath),
             "HOME": str(home),
             "TMPDIR": str(tmp),
             "GIT_CONFIG_GLOBAL": os.devnull,
@@ -187,6 +185,20 @@ class BlockCase:
     @property
     def name(self) -> str:
         return f"{self.rule}[{self.variant}]" if self.variant else self.rule
+
+
+@dataclass(frozen=True, kw_only=True)
+class NonBlockCase:
+    """One run that does not block. `warning` is the exact `additionalContext`
+    the hook delivers (None: the hook writes nothing). `user` marks a warning
+    that is also shown to the developer as `systemMessage`; `event` is the hook
+    event the output must name."""
+
+    rule: str
+    arrange: Callable[[Sandbox], Invocation]
+    warning: str | None = None
+    user: bool = False
+    event: str = "PreToolUse"
 
 
 # ---------------------------------------------------------------------------
@@ -639,6 +651,47 @@ def _python_module_in_worktree(sandbox: Sandbox) -> Invocation:
     sandbox.init_repo()
     sandbox.write("plugins/dev-team/hooks/new.py", "")
     return _bash_call("true")
+
+
+# ---------------------------------------------------------------------------
+# Non-block runs of PreToolUse hooks
+# ---------------------------------------------------------------------------
+
+
+def _protected_config_write(_sandbox: Sandbox) -> Invocation:
+    return _write_call(".claude/settings.json")
+
+
+def _repeated_command(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("npm install", env={"DEV_TEAM_BASH_RETRY_THRESHOLD": "1"})
+
+
+def _verify_command_with_threshold_zero(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "0"})
+
+
+def _plain_command(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("ls")
+
+
+def _malformed_smoke_report(sandbox: Sandbox) -> Invocation:
+    sandbox.write("StrykerOutput/smoke/reports/mutation-report.json", "{not json")
+    return _whole_scope_stryker(sandbox)
+
+
+def _grep_in_a_codegraph_project(sandbox: Sandbox) -> Invocation:
+    (sandbox.project / ".codegraph").mkdir()
+    return Invocation({"tool_name": "Grep", "tool_input": {"pattern": "widget"}})
+
+
+def _plan_write_with_check_off(_sandbox: Sandbox) -> Invocation:
+    return _write_call("plans/p.md", env={"DEV_TEAM_FEATURE_RECORD_GUARD": "off"})
+
+
+def _agent_dispatch(_sandbox: Sandbox) -> Invocation:
+    # An unknown agent type: `subagent_skill_context` has no skills to add.
+    tool_input = {"subagent_type": "unknown-agent", "prompt": "Build it."}
+    return Invocation({"tool_name": "Agent", "tool_input": tool_input})
 
 
 # ---------------------------------------------------------------------------
@@ -1237,4 +1290,130 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "scan_worktree_for_banned_scripts.py": _python_module_in_worktree,
     "stryker_xunit_shim_guard.py": _stryker_with_mtp_coverage,
     "verify_guard.py": _first_verify_run,
+}
+
+
+_NOT_HELD = "This command was not held. The action is hard to reverse. Tell the user what changed."
+
+# Hooks that warn: the exact text each delivers. Literal on purpose, like the
+# block baselines.
+_WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
+    "pre_tool_guard.py": (
+        NonBlockCase(
+            rule="protected-config",
+            arrange=_protected_config_write,
+            user=True,
+            warning=(
+                "WARNING: '.claude/settings.json' is a protected configuration file.\n"
+                "This write was not held. Tell the user what changed in it."
+            ),
+        ),
+    ),
+    "destructive_guard.py": (
+        NonBlockCase(
+            rule="caution",
+            arrange=_destructive_outside_careful_mode,
+            user=True,
+            warning=(
+                "CAUTION: Destructive command detected (File destruction: rm -rf).\n"
+                "Command: rm -rf ./data\n"
+                f"{_NOT_HELD}"
+            ),
+        ),
+        NonBlockCase(rule="ordinary-command", arrange=_plain_command),
+    ),
+    "bash_retry_guard.py": (
+        NonBlockCase(
+            rule="repeated-command",
+            arrange=_repeated_command,
+            warning=(
+                "bash-retry-guard: This command has run 1 consecutive times.\n"
+                "  If it keeps failing, investigate the root cause rather than retrying.\n"
+                "  Set DEV_TEAM_BASH_RETRY_THRESHOLD=0 to disable this warning."
+            ),
+        ),
+    ),
+    "verify_guard.py": (
+        NonBlockCase(
+            rule="threshold-zero", arrange=_verify_command_with_threshold_zero
+        ),
+    ),
+    "internal_double_gate.py": (
+        NonBlockCase(
+            rule="gate-not-enforced",
+            arrange=_pr_outside_a_repo,
+            user=True,
+            warning=(
+                "ADVISORY: internal-double-gate: could not resolve the branch's base "
+                "ref \u2014 gate not enforced this run"
+            ),
+        ),
+    ),
+    "mutation_testing_smoke_gate.py": (
+        NonBlockCase(
+            rule="malformed-report",
+            arrange=_malformed_smoke_report,
+            user=True,
+            warning=(
+                "ADVISORY: mutation-testing-smoke-gate: report at "
+                "<PROJECT>/StrykerOutput/smoke/reports/mutation-report.json is not "
+                "valid JSON \u2014 cannot enforce gate; command not blocked"
+            ),
+        ),
+    ),
+    "code_intelligence_nudge.py": (
+        NonBlockCase(
+            rule="exploration-nudge",
+            arrange=_grep_in_a_codegraph_project,
+            warning=(
+                "[code-intelligence-nudge] CodeGraph is initialized in this project. "
+                "Prefer codegraph_explore \u2014 structure, call graph, blast radius "
+                "(not risk, rationale, or non-code content) for multi-file "
+                "exploration; Grep/Glob/Read for confirming a specific detail."
+            ),
+        ),
+    ),
+    "feature_record_guard.py": (
+        NonBlockCase(
+            rule="check-skipped",
+            arrange=_plan_write_with_check_off,
+            user=True,
+            warning="feature record check skipped: DEV_TEAM_FEATURE_RECORD_GUARD=off",
+        ),
+    ),
+}
+
+# Hooks that never write on a run that does not block.
+_SILENT_HOOKS = {
+    "agent_dispatch_ledger.py": _agent_dispatch,
+    "bash_regulator.py": _plain_command,
+    "bash_retry_guard.py": _plain_command,
+    "checkpoint_dispatch_instrument.py": _agent_dispatch,
+    "subagent_skill_context.py": _agent_dispatch,
+    "telemetry.py": _plain_command,
+    "verify_guard_edit_marker.py": _source_write,
+}
+
+# One run per hook that writes nothing. `destructive_guard`'s allowed state is
+# the CAUTION case above, so it has no entry here.
+_QUIET_RUNS = {
+    **{
+        hook: arrange
+        for hook, arrange in ALLOW_STATES.items()
+        if hook != "destructive_guard.py"
+    },
+    **_SILENT_HOOKS,
+}
+
+# Every registered `PreToolUse` hook has at least one case.
+NON_BLOCK_CASES: dict[str, tuple[NonBlockCase, ...]] = {
+    hook: (
+        *_WARNING_CASES.get(hook, ()),
+        *(
+            (NonBlockCase(rule="quiet", arrange=_QUIET_RUNS[hook]),)
+            if hook in _QUIET_RUNS
+            else ()
+        ),
+    )
+    for hook in sorted(_WARNING_CASES.keys() | _QUIET_RUNS.keys())
 }

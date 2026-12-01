@@ -821,11 +821,19 @@ def test_main_warn_full_output_and_boundary_event(monkeypatch, capsys):
         {"tool_input": {"command": "kill -9 1234"}, "cwd": "/wd", "session_id": "s1"},
     )
     assert destructive_guard.main() == 0
-    assert capsys.readouterr().out == (
+    warning = (
         "CAUTION: Destructive command detected (Process destruction: kill -9).\n"
         "Command: kill -9 1234\n"
-        "This action is hard to reverse. Confirm with the user before proceeding.\n"
+        "This command was not held. The action is hard to reverse. "
+        "Tell the user what changed."
     )
+    assert json.loads(capsys.readouterr().out) == {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": warning,
+        },
+        "systemMessage": warning,
+    }
     assert events == [
         ("/wd", "destructive_guard", "Bash", "warn", "Process destruction: kill -9", "s1")
     ]
