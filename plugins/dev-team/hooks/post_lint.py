@@ -55,6 +55,7 @@ from atomic_state import (  # type: ignore[import-not-found]
 from boundary_events import (  # type: ignore[import-not-found]
     emit_boundary_event as _emit_boundary_event,
 )
+from hook_output import emit_json  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 ENV_ENABLE = "DEVTEAM_POST_LINT"
@@ -589,7 +590,7 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - a lint hook must never break an edit
         return 0
     if result.output:
-        sys.stdout.write(json.dumps(result.output) + "\n")
+        emit_json(result.output)
     return 0
 
 

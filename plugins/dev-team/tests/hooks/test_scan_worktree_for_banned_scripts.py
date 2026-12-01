@@ -385,5 +385,8 @@ def test_truncated_scan_with_no_hits_still_exits_clean_but_notes_incompleteness(
     exit_code = scan_worktree_for_banned_scripts.main()
     captured = capsys.readouterr()
     assert exit_code == 0
-    assert "stopped after 0 entries" in captured.out
-    assert "result may be incomplete" in captured.out
+    assert captured.err == ""
+    delivered = json.loads(captured.out)["hookSpecificOutput"]
+    assert delivered["hookEventName"] == "PostToolUse"
+    assert "stopped after 0 entries" in delivered["additionalContext"]
+    assert "result may be incomplete" in delivered["additionalContext"]

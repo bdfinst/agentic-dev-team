@@ -50,6 +50,7 @@ import artifact_paths
 import bash_segments
 import destructive_guard as _guard
 import instrument_log
+from hook_output import emit_json
 from stdin_json import read_stdin_json
 
 _RULES_FILE = _SCRIPT_DIR / "regulator_rules.json"
@@ -498,18 +499,15 @@ def main() -> int:
             return 0
         if permission_mode == "bypassPermissions" and decision != "deny":
             return 0
-        sys.stdout.write(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": decision,
-                        "permissionDecisionReason": result["reason"]
-                        or f"regulator: {decision}",
-                    }
+        emit_json(
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": decision,
+                    "permissionDecisionReason": result["reason"]
+                    or f"regulator: {decision}",
                 }
-            )
-            + "\n"
+            }
         )
     except Exception:  # noqa: BLE001 — fail open: a regulator fault never blocks a call
         return 0

@@ -9,7 +9,8 @@ write introduces; it never judges the commit invariant.
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with cwd, tool_name and
             tool_input.{file_path, content | old_string, new_string}
-    Output: exit 0 = allow
+    Output: exit 0 = allow; a skipped check is announced once per session as
+            hook JSON on stdout
             exit 2 = block; the message is on stderr
     Env   : DEV_TEAM_FEATURE_RECORD_GUARD=off allows every write
 
@@ -260,23 +261,33 @@ def emit_boundary_event(*args, **kwargs) -> None:
         pass
 
 
-def _skip(reason: str) -> int:
+def _skip(reason: str, payload: dict | None = None) -> int:
+    """Allow the write and tell the model and the developer, once per session,
+    that the check did not run."""
     try:
-        sys.stderr.write(f"feature record check skipped: {reason}\n")
-    except (OSError, ValueError):  # stderr closed: still allow
+        from hook_output import advise, emit_advice
+
+        advise(
+            "PreToolUse",
+            [f"feature record check skipped: {reason}"],
+            once_key="skip",
+            notify_user=True,
+            payload=payload,
+        )
+        emit_advice()
+    except Exception:  # noqa: BLE001, S110 - the notice must never block the write
         pass
     return 0
 
 
-def _check() -> int:
-    payload = read_stdin_json()
+def _check(payload: dict | None) -> int:
     if payload is None:
         return 0
     target = target_path(payload)
     if target is None or matches(target[1]) is None:
         return 0
     if os.environ.get(ESCAPE_ENV, "").strip().lower() == "off":
-        return _skip(f"{ESCAPE_ENV}=off")
+        return _skip(f"{ESCAPE_ENV}=off", payload)
     found = decide(payload, _read_text)
     if not found:
         return 0
@@ -307,12 +318,15 @@ def main() -> int:
     """Check one write. Any error, in reading the payload, resolving the
     working directory, judging the write or printing the refusal, allows the
     write with a one-line notice. `SystemExit` and `KeyboardInterrupt` are not
-    swallowed."""
+    swallowed. The notice is keyed on the payload's session whenever the
+    payload was read."""
+    payload = None
     try:
-        return _check()
+        payload = read_stdin_json()
+        return _check(payload)
     except Exception as exc:  # noqa: BLE001 - fail open by design
         detail = (str(exc).splitlines() or [""])[0]
-        return _skip(f"{type(exc).__name__}: {detail}".rstrip(": "))
+        return _skip(f"{type(exc).__name__}: {detail}".rstrip(": "), payload)
 
 
 if __name__ == "__main__":  # pragma: no cover

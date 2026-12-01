@@ -62,29 +62,105 @@ This plugin reaches the model on those two events only through
 
 Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md).
 
-- Do not print trailing whitespace. Do not emit ANSI color escapes.
-- Silent-pass hooks emit nothing at all.
+- On exit 0, write nothing, or write one JSON object and one newline. Do not
+  write plain text, a second object, or ANSI color escapes.
+- Do not call `print` or `sys.stdout.write` in a `PreToolUse` or `PostToolUse`
+  hook. Write through the helpers in `hooks/lib/hook_output.py`: `advise` and
+  `emit_advice` for a warning, `emit_json` for other JSON, and `block()` for a
+  block ([Warnings](#warnings)). The ban covers stdout only. It does not ban
+  writes to stderr.
+- `test_hook_warning_channels.py` enforces the ban by source scan. Every direct
+  stream write in a registered hook must match a row of its exempt table by
+  hook, function, stream, and the start of the written text. The classes of
+  exempt write are:
+  - Protocol JSON, written through `emit_json`. It has no direct write.
+  - The `bash_regulator.py --explain` command line, on stdout.
+  - The fallback `block()` in `stryker_xunit_shim_guard.py`, on stdout and
+    stderr.
+  - Stderr diagnostics about the hook's own failure.
+  - The telemetry consent notice, on stderr.
 - Encoding is UTF-8. On Windows, do not rely on the code-page default. Set
   `PYTHONIOENCODING=utf-8` in the hook when it cannot afford mojibake.
+
+The JSON fields that this plugin writes:
+
+| Field | Reaches | Written by |
+| ----- | ------- | ---------- |
+| `hookSpecificOutput.additionalContext` | The model | `advise` and `emit_advice` |
+| `systemMessage` | The developer, not the model | `emit_advice`, for a finding marked for the user |
+| `hookSpecificOutput.permissionDecision` and `permissionDecisionReason` | The decision on a `PreToolUse` call, with its reason | `bash_regulator.py` |
+| `decision: "block"` and `reason` | The model, on `PostToolUse` | `mutation_gate.py` |
+| `hookSpecificOutput.updatedInput` | The tool call itself | `subagent_skill_context.py` |
+
+### Warnings
+
+A hook that warns the model collects each finding with `advise` and writes them
+once at the end with `emit_advice`:
+
+```python
+from hook_output import advise, emit_advice
+
+advise(
+    "PostToolUse",
+    ["WARN: widget.js mutates its argument."],
+    once_key=f"{path}:array-mutation",
+    payload=payload,
+)
+emit_advice()
+```
+
+- `advise(event, lines, once_key=None, notify_user=False, *, payload=None,
+  daily=False)` queues one finding. It returns `True` when it queued the
+  finding and `False` when suppression dropped it. `event` is the hook event
+  that fires.
+- `emit_advice()` writes every queued finding as one JSON object, and writes
+  nothing when none is queued.
+- `emit_json(payload)` writes one JSON object and one newline. Use it for JSON
+  that is not a warning, such as a permission decision or a block `reason`.
+
+Delivery rules:
+
+- **Envelope.** The object holds `hookSpecificOutput.hookEventName`, which is
+  the firing event, and the findings joined by newlines in
+  `hookSpecificOutput.additionalContext`. It sets no permission decision.
+- **Cap.** `additionalContext` stays under 10,000 characters. Over the cap,
+  whole findings stay in order until the next finding no longer fits. A first
+  finding that alone exceeds the cap is shortened. The last line states what
+  the cut removed.
+- **`systemMessage`.** Only a finding that `advise` marks with
+  `notify_user=True` sets it. It holds those findings, under the same cap.
+- **Suppression.** With `once_key`, a finding repeats at most once for each
+  session and agent id. Build the key from what makes the finding new: the
+  command for a per-command warning, and the file and the finding for a
+  per-file warning. With `daily=True`, the finding repeats at most once for each
+  UTC day, whatever the session or agent. `advise` reads the session id, agent
+  id, and `cwd` from `payload`.
+- **Lost state.** Suppression state lives under `.claude/memory/hook-advice/`.
+  State that cannot be read or written never suppresses a warning.
+- **A run that blocks.** `block()` appends the queued findings to stderr only.
+  Stdout stays the block message.
 
 ## Exit codes
 
 | Code | Use |
 | ------ | ----- |
-| `0` | Pass, or reply with JSON on [stdout](#stdout) |
+| `0` | Pass, or reply with one JSON object on [stdout](#stdout) |
 | `1` | Failure. Does not block |
 | `2` | Block. [stderr](#stderr) carries the reason |
 | `≥ 3` | Reserved for the hook's own consumers. Does not block |
 
 Exit codes other than 0 and 2 do not block.
 
-These are the exceptions:
+Claude Code has two exceptions. This plugin relies on neither:
 
 - A hook registered with `onFailure: "block"` blocks on any of these codes.
-- Without that setting, if stdout is JSON that passes schema validation,
-  Claude Code ignores the exit code and the JSON fields decide.
+  This plugin registers no hook with that setting.
 - On Windows without Git Bash, a shell-form `PreToolUse` command hook that
   fails can block.
+
+Valid JSON on stdout takes precedence over the exit code. A hook that blocks
+through JSON, such as `mutation_gate.py`, exits 0. A hook that blocks through
+stderr, such as `pre_tool_guard.py`, exits 2.
 
 Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
 checked 2026-12-01.
@@ -115,8 +191,8 @@ plugin's own settings.json sets them:
 - `MUTATION_SMOKE_GATE_SKIP` — hook-specific escape hatch (see the
   smoke-gate hook).
 - `DEV_TEAM_FEATURE_RECORD_GUARD` — escape hatch for `feature_record_guard.py`.
-  The value `off` (case-insensitive) allows every plan and spec write; the
-  hook prints a one-line notice on stderr.
+  The value `off` (case-insensitive) allows every plan and spec write. The
+  hook warns the model and the developer once for each session.
 - `DEVTEAM_POST_LINT` — opt-in switch for `post_lint.py`. The hook does nothing
   unless the value is `1`.
 - `DEVTEAM_POST_LINT_TIMEOUT` — seconds `post_lint.py` waits for ESLint, above
@@ -171,7 +247,8 @@ def main() -> int:
 
 On exit 0, write diagnostics about the hook's own failure to stderr. Examples
 are filesystem errors and JSON parse warnings on degenerate inputs. On
-`PreToolUse` and `PostToolUse`, the model does not see them.
+`PreToolUse` and `PostToolUse`, the model does not see them. Do not use stderr
+to warn the model on exit 0. Call `advise` instead ([Warnings](#warnings)).
 
 ## Python authoring rules
 

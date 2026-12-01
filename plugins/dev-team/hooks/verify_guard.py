@@ -18,7 +18,7 @@ Contract (docs/python-hook-contract.md):
             tool_input.command, cwd)
     Output: silent below threshold; `[BLOCK]`-prefixed message on stdout and
             stderr at/above a positive threshold. A threshold of 0 or less
-            prints a warning on stdout, which the model does not see.
+            writes nothing and records a warn event.
     Exit  : 0 below threshold, or when the threshold is 0 or less;
             2 (block) at/above threshold with threshold > 0
     Env   : DEV_TEAM_VERIFY_THRESHOLD (default 3), TMPDIR
@@ -131,24 +131,14 @@ def main() -> int:
     write_state(path, {"hash": norm_hash, "count": count, "edited": False})
 
     # Match the historical `[ "$count" -ge "$THRESHOLD" ]` semantics —
-    # threshold=0 always fires on the first run too. The "set to 0 to
-    # suppress" message is technically misleading for the advisory (byte
-    # parity with the original .sh is the contract there), but threshold=0
-    # DOES fully suppress the new block below: escalating a hook whose own
-    # docs claim to be a full opt-out would violate that opt-out.
+    # threshold=0 always fires on the first run too, and fully suppresses the
+    # block below: escalating a hook whose own docs claim to be a full opt-out
+    # would violate that opt-out.
     if count < threshold:
         return 0
 
     if threshold <= 0:
-        print(
-            f"verify-guard: This verify command has run {count} consecutive "
-            "times without a code change."
-        )
-        print(
-            "  If the tests are still failing, change the code rather than "
-            "re-running the same command."
-        )
-        print("  To suppress this warning, set DEV_TEAM_VERIFY_THRESHOLD=0.")
+        # Threshold 0 opts out of the hook: record the repeat, say nothing.
         emit_boundary_event(
             cwd, "verify_guard", "Bash", "warn", "verify-repeat-threshold", session_id
         )

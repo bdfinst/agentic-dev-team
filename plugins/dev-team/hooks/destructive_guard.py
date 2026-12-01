@@ -10,8 +10,8 @@ inline defaults when the commands config is absent.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin with tool_input.command
-    Output: exit 0 = allow (optionally with CAUTION warning on stdout, which
-            the model does not see)
+    Output: exit 0 = allow (optionally with a CAUTION warning as hook JSON on
+            stdout, shown to the model and the developer)
             exit 2 = block; stdout and stderr contain the block message
 
 Stdlib-only (json/pathlib/sys). See ADR 0014.
@@ -48,7 +48,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
-from hook_output import block
+from hook_output import advise, block, emit_advice
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 
@@ -470,9 +470,19 @@ def main() -> int:
             user_remedy=True,
         )
 
-    print(f"CAUTION: Destructive command detected ({match}).")
-    print(f"Command: {command}")
-    print("This action is hard to reverse. Confirm with the user before proceeding.")
+    advise(
+        "PreToolUse",
+        [
+            f"CAUTION: Destructive command detected ({match}).",
+            f"Command: {command}",
+            (
+                "This command was not held. The action is hard to reverse. "
+                "Tell the user what changed."
+            ),
+        ],
+        notify_user=True,
+    )
+    emit_advice()
     # An escalated-and-overridden match already emitted its own "bypass"
     # event above; only emit "warn" here for the plain, non-escalated case
     # so one decision never produces two events.

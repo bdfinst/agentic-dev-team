@@ -6,8 +6,9 @@ block message on stderr, keep any stdout message unchanged, and address a guard
 lifting remedy to the user. Every hook that can block also has an allowed call
 that writes nothing to stderr.
 
-A hook declared `NEVER_BLOCKS` must not import `hook_output`, the block writer.
-It also must not write a literal 2 where an exit code goes: a return value, the
+A hook declared `NEVER_BLOCKS` must not import the block writer from `hook_output`:
+`block`, `BLOCK_EXIT_CODE`, a star import, or the module itself. Importing the warning
+helpers `advise` and `emit_advice` is fine. It also must not write a literal 2 where an exit code goes: a return value, the
 first item of a returned tuple, a value assigned to an exit-code name, or the
 argument of `sys.exit`, `exit`, `os._exit` or `SystemExit`. Each side of a
 conditional expression and each operand of `and` or `or` counts as such a value.
@@ -69,6 +70,7 @@ _LAUNCHER = "py.sh"
 # Literal on purpose too: the gate's own statement of the blocking exit code.
 BLOCK_EXIT_CODE = 2
 _BLOCK_WRITER_MODULE = "hook_output"
+_BLOCK_WRITER_NAMES = frozenset({"block", "BLOCK_EXIT_CODE", "*"})
 _EXIT_CALLS = frozenset({"SystemExit", "exit", "os._exit", "sys.exit"})
 _EXIT_CODE_NAME_WORDS = frozenset({"code", "exit", "rc", "returncode"})
 _NEVER_BLOCKING_HOOKS = sorted(hook for hook, cases in REGISTRY.items() if not cases)
@@ -244,22 +246,27 @@ def _assert_no_bare_blocking_exit(hook: str, script: Path) -> None:
     )
 
 
-def _imported_names(node: ast.AST) -> list[str]:
-    """The module and member names an import statement mentions."""
+def _imports_block_writer(node: ast.AST) -> bool:
+    """Whether an import statement brings in the module `hook_output`, or the
+    block writer's `block` or `BLOCK_EXIT_CODE` from it."""
     if isinstance(node, ast.Import):
-        return [alias.name for alias in node.names]
+        return any(
+            _BLOCK_WRITER_MODULE in alias.name.split(".") for alias in node.names
+        )
     if isinstance(node, ast.ImportFrom):
-        return [node.module or "", *(alias.name for alias in node.names)]
-    return []
+        names = {alias.name for alias in node.names}
+        from_writer = _BLOCK_WRITER_MODULE in (node.module or "").split(".")
+        return _BLOCK_WRITER_MODULE in names or (
+            from_writer and not names.isdisjoint(_BLOCK_WRITER_NAMES)
+        )
+    return False
 
 
 def _block_writer_import_lines(source: str) -> list[int]:
     return sorted(
         node.lineno
         for node in ast.walk(ast.parse(source))
-        if any(
-            _BLOCK_WRITER_MODULE in name.split(".") for name in _imported_names(node)
-        )
+        if _imports_block_writer(node)
     )
 
 
@@ -272,8 +279,8 @@ def _assert_never_blocks(hook: str, script: Path) -> None:
     )
     imports = _block_writer_import_lines(source)
     assert imports == [], (
-        f"{hook} is declared NEVER_BLOCKS but imports {_BLOCK_WRITER_MODULE}, "
-        f"the block writer, on lines {imports}"
+        f"{hook} is declared NEVER_BLOCKS but imports the block writer from "
+        f"{_BLOCK_WRITER_MODULE} on lines {imports}"
     )
 
 
@@ -458,6 +465,8 @@ def test_the_source_check_reports_a_literal_blocking_exit_code(statement: str) -
         "import hook_output",
         "from lib import hook_output",
         "from lib.hook_output import block",
+        "from hook_output import advise, BLOCK_EXIT_CODE",
+        "from hook_output import *",
     ],
 )
 def test_a_never_blocking_hook_that_imports_the_block_writer_fails_the_gate(
@@ -469,9 +478,25 @@ def test_a_never_blocking_hook_that_imports_the_block_writer_fails_the_gate(
     )
 
     with pytest.raises(
-        AssertionError, match=r"planted\.py .* imports hook_output.* \[1\]"
+        AssertionError, match=r"planted\.py .* imports the block writer .* \[1\]"
     ):
         _assert_never_blocks("planted.py", script)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from hook_output import advise, emit_advice",
+        "from lib.hook_output import emit_json",
+    ],
+)
+def test_a_never_blocking_hook_may_import_the_warning_helpers(
+    statement: str, tmp_path: Path
+) -> None:
+    script = tmp_path / "planted.py"
+    script.write_text(f"{statement}\n", encoding="utf-8")
+
+    _assert_never_blocks("planted.py", script)
 
 
 @pytest.mark.parametrize(

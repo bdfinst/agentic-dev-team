@@ -32,7 +32,7 @@ message says so rather than implying it is the only guarantee.
 On any setup failure — base-ref resolution fails, the branch-diff git call
 itself fails independently of that, or the detector module cannot be
 imported at all — this hook ALWAYS fails open to no-block (an ADVISORY
-line on stdout with exit 0, which the model does not see). It never falls
+line as hook JSON with exit 0, shown to the model and the developer). It never falls
 back to evaluating the unfiltered/unscoped findings as grounds to block:
 that would block on files the current PR
 never touched, inverting the whole point of scoping. (Contrast this with
@@ -49,8 +49,8 @@ established shared-stream convention, not a new audit file per gate.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
-    Exit 0: allow the tool call (silent-pass, or an ADVISORY line the model
-            does not see)
+    Exit 0: allow the tool call (silent-pass, or an ADVISORY line in hook JSON
+            for the model and the developer)
     Exit 2: block the tool call (feedback returned to Claude on stderr,
             repeated on stdout)
 
@@ -87,7 +87,9 @@ try:
     )
     from hook_output import (  # type: ignore[import-not-found]
         BLOCK_EXIT_CODE,
+        advise,
         block,
+        emit_advice,
     )
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
     BLOCK_EXIT_CODE = 2
@@ -214,7 +216,7 @@ def _block_message(high_findings: list[dict]) -> str:
 def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     """Core evaluation, callable directly (no stdin/exit) so it's testable
     without going through `main()`. Returns (exit_code, message) — message
-    may be empty (true silent-pass), an ADVISORY line (exit 0, printed),
+    may be empty (true silent-pass), an ADVISORY line (exit 0, delivered),
     or a [BLOCK] body (exit 2, written to stderr and stdout by the caller)."""
     if base_ref is None:
         message = (
@@ -251,6 +253,19 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     return BLOCK_EXIT_CODE, _block_message(high)
 
 
+def _evaluate_branch(cwd: str) -> tuple[int, str]:
+    """Resolve the base ref and evaluate the diff. A raise on the way becomes
+    the same advisory as any other setup failure, so the gate never goes
+    silent."""
+    try:
+        return _evaluate(cwd, default_base_ref(cwd))
+    except Exception as exc:  # noqa: BLE001 - fail-open: advise, never block
+        return 0, (
+            f"ADVISORY: internal-double-gate: could not evaluate the diff: {exc!r} "
+            "\u2014 gate not enforced this run"
+        )
+
+
 def main() -> int:
     payload = read_stdin_json()
     if payload is None:
@@ -276,8 +291,7 @@ def main() -> int:
         )
         return 0
 
-    base_ref = default_base_ref(cwd)
-    exit_code, message = _evaluate(cwd, base_ref)
+    exit_code, message = _evaluate_branch(cwd)
 
     if exit_code == BLOCK_EXIT_CODE:
         block(message, user_remedy=True)
@@ -286,7 +300,8 @@ def main() -> int:
             "unwaived-high-finding", session_id,
         )
     elif message:
-        print(message)
+        advise("PreToolUse", [message], notify_user=True)
+        emit_advice()
 
     return exit_code
 

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """tdd_guard.py — PostToolUse advisory hook (Python port of tdd-guard.sh).
 
-Tracks RED-GREEN-REFACTOR state and warns when implementation code is
-written without a preceding test file edit in the same session. State is
-tracked in a temp file per project (`$TMPDIR/tdd-guard/session-<hash>`),
-purged after 4 hours.
+Tracks RED-GREEN-REFACTOR state and records a `warn` boundary event when
+implementation code is written without a preceding test file edit in the
+same session. State is tracked in a temp file per project
+(`$TMPDIR/tdd-guard/session-<hash>`), purged after 4 hours.
 
-Advisory-only: always exits 0. Message on stdout follows the bash format
-byte-for-byte so consumers grepping the output keep working.
+Advisory-only: always exits 0 and writes nothing to stdout or stderr. The
+code-first build cadence does not require a test edit before the code edit,
+so telling the model to write the test first would contradict it.
 """
 
 from __future__ import annotations
@@ -215,13 +216,9 @@ def main() -> int:
         # Recent test edit — GREEN phase is fine.
         return 0
 
-    basename = os.path.basename(file_path)
-    print()
-    print("  TDD: Implementation file edited without a recent test edit.")
-    print(f"  File: {basename}")
-    print("  Write a failing test FIRST, then implement. RED before GREEN.")
-    print("  If this is a refactor with passing tests, run the test suite to confirm.")
-    emit_boundary_event(cwd, "tdd_guard", "Write", "warn", "tdd-red-before-green", session_id)
+    emit_boundary_event(
+        cwd, "tdd_guard", "Write", "warn", "tdd-red-before-green", session_id
+    )
     return 0
 
 

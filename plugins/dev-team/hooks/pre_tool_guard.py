@@ -6,8 +6,8 @@ Runs before Write and Edit tool calls. Blocks writes to sensitive paths
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
 Input : JSON on stdin with `tool_input.file_path` or `tool_input.path`.
-Output: message on stdout; exit 2 to block (message on stderr too), exit 0
-to allow.
+Output: exit 2 to block (message on stderr and stdout); exit 0 to allow,
+with a protected-file warning as hook JSON on stdout.
 Config: `hooks/guards.json` (same directory as the hook itself — shared
 across sessions deliberately; sensitive-path patterns are global, not
 per-repo).
@@ -65,7 +65,7 @@ if str(_LIB_DIR) not in sys.path:
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
-from hook_output import BLOCK_EXIT_CODE, block
+from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -346,7 +346,7 @@ def evaluate(
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
-            "Verify this change is intentional before writing.",
+            "This write was not held. Tell the user what changed in it.",
         ]
 
     return 0, []
@@ -402,8 +402,9 @@ def main() -> int:
     if exit_code == BLOCK_EXIT_CODE:
         # Both blocks here (scope lock, sensitive path) need the user's decision.
         return block(lines, user_remedy=True)
-    for line in lines:
-        print(line)
+    if lines:
+        advise("PreToolUse", lines, notify_user=True)
+        emit_advice()
     return exit_code
 
 

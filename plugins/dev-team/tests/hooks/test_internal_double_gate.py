@@ -15,6 +15,7 @@ direct `importlib` exec of the hook module for tests that need to call
 from __future__ import annotations
 
 import importlib.util as _importlib_util
+import io
 import json
 import os
 import subprocess
@@ -250,6 +251,38 @@ def test_degraded_import_fallback_never_crashes():
 
     assert exit_code == 0
     assert "unavailable" in message
+
+
+def _run_main_in_process(monkeypatch, capsys, payload: dict) -> tuple[int, str]:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    monkeypatch.delenv("INTERNAL_DOUBLE_GATE_BYPASS_REASON", raising=False)
+    code = _gate.main()
+    return code, capsys.readouterr().out
+
+
+def test_a_failure_resolving_the_base_ref_is_advisory_and_delivered(
+    monkeypatch, capsys, tmp_path
+):
+    """A raise before the diff is evaluated must reach the model and the
+    developer as the same advisory, never as silence."""
+
+    def broken(_cwd):
+        raise RuntimeError("no git")
+
+    monkeypatch.setattr(_gate, "default_base_ref", broken)
+
+    code, out = _run_main_in_process(
+        monkeypatch, capsys, _pr_create_payload(str(tmp_path))
+    )
+
+    expected = (
+        "ADVISORY: internal-double-gate: could not evaluate the diff: "
+        "RuntimeError('no git') \u2014 gate not enforced this run"
+    )
+    delivered = json.loads(out)
+    assert code == 0
+    assert delivered["hookSpecificOutput"]["additionalContext"] == expected
+    assert delivered["systemMessage"] == expected
 
 
 # --- Bypass + audit log -------------------------------------------------------

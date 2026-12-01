@@ -59,34 +59,48 @@ def _hermetic_tmpdir(monkeypatch, tmp_path):
         os.environ.pop(key, None)
 
 
-def test_main_returns_zero_on_empty_stdin(monkeypatch):
+def test_main_returns_zero_on_empty_stdin(monkeypatch, capsys):
     _feed(monkeypatch, "")
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_returns_zero_on_malformed_stdin(monkeypatch):
+def test_main_returns_zero_on_malformed_stdin(monkeypatch, capsys):
     _feed(monkeypatch, "not-json")
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_returns_zero_when_command_missing(monkeypatch):
+def test_main_returns_zero_when_command_missing(monkeypatch, capsys):
     _feed(monkeypatch, "{}")
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_returns_zero_when_skip_env(monkeypatch):
+def test_main_returns_zero_when_skip_env(monkeypatch, capsys):
     monkeypatch.setenv("MUTATION_GATE_SKIP", "1")
     _feed(monkeypatch, '{"tool_input":{"command":"npm test"}}')
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_returns_zero_on_non_test_command(monkeypatch):
+def test_main_returns_zero_on_non_test_command(monkeypatch, capsys):
     _feed(monkeypatch, '{"tool_input":{"command":"npm run build"}}')
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
-def test_main_records_result_but_no_transition_on_first_red(monkeypatch, tmp_path):
+def test_main_records_result_but_no_transition_on_first_red(
+    monkeypatch, tmp_path, capsys
+):
     # No prior state — a fail on first touch cannot be a RED→GREEN transition.
+    adapter_runs = []
+    monkeypatch.setattr(mutation_gate.stryker, "stryker_detect", lambda: True)
+    monkeypatch.setattr(
+        mutation_gate.stryker,
+        "stryker_run",
+        lambda path: adapter_runs.append(path) or 0,
+    )
     payload = json.dumps(
         {
             "tool_input": {"command": "npm test"},
@@ -95,6 +109,8 @@ def test_main_records_result_but_no_transition_on_first_red(monkeypatch, tmp_pat
     )
     _feed(monkeypatch, payload)
     assert mutation_gate.main() == 0
+    assert adapter_runs == []
+    assert capsys.readouterr().out == ""
     # State file created under the mocked TMPDIR.
     state_files = list((tmp_path / "mutation-gate").glob("session-*"))
     assert state_files, "expected a state file to be recorded"
@@ -115,10 +131,13 @@ def test_main_transitions_dispatches_and_emits_no_block_when_zero_kills_empty(
 
     # Stub the adapter dispatch — pretend Stryker was detected but produced
     # an empty zero-kill list (all mutants killed). No block should emit.
+    adapter_runs = []
+
     def fake_detect():
         return True
 
     def fake_run(output_path):
+        adapter_runs.append(output_path)
         Path(output_path).write_text("[]")
         return 0
 
@@ -136,6 +155,7 @@ def test_main_transitions_dispatches_and_emits_no_block_when_zero_kills_empty(
     )
     assert mutation_gate.main() == 0
     out = capsys.readouterr().out
+    assert len(adapter_runs) == 1  # the adapter ran, and found nothing to block
     assert "decision" not in out  # no block emitted
 
 
@@ -240,28 +260,19 @@ def test_jq_guard_checks_for_jq(monkeypatch, capsys):
     assert "jq" in probed
 
 
-def test_emit_advisory_pretty_structure_and_indent(capsys):
-    mutation_gate._emit_advisory_pretty("hello world")
+def test_emit_advisory_is_one_json_object_on_one_line(capsys):
+    mutation_gate._emit_advisory("hello world")
     out = capsys.readouterr().out
     payload = json.loads(out)
     assert payload["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
     assert payload["hookSpecificOutput"]["additionalContext"] == "hello world"
-    # indent=2 produces a two-space-indented key.
-    assert '\n  "hookSpecificOutput"' in out
+    assert out.endswith("}\n") and out.count("\n") == 1
 
 
-def test_emit_block_pretty_structure_and_indent(capsys):
-    mutation_gate._emit_block_pretty("because reasons")
-    out = capsys.readouterr().out
-    payload = json.loads(out)
-    assert payload["decision"] == "block"
-    assert payload["reason"] == "because reasons"
-    assert '\n  "decision"' in out
-
-
-def test_main_returns_zero_on_non_dict_payload(monkeypatch):
+def test_main_returns_zero_on_non_dict_payload(monkeypatch, capsys):
     _feed(monkeypatch, "[1, 2, 3]")
     assert mutation_gate.main() == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_no_adapter_advisory_names_supported_tools(monkeypatch, capsys):
@@ -610,13 +621,16 @@ def test_invalid_zero_kills_json_emits_no_block(monkeypatch, capsys):
 
     _seed_red(adapter_lib)
     monkeypatch.setattr(mutation_gate.stryker, "stryker_detect", lambda: True)
-    monkeypatch.setattr(
-        mutation_gate.stryker,
-        "stryker_run",
-        lambda path: Path(path).write_text("{ not valid json"),
-    )
+    adapter_runs = []
+
+    def fake_run(path):
+        adapter_runs.append(path)
+        Path(path).write_text("{ not valid json")
+
+    monkeypatch.setattr(mutation_gate.stryker, "stryker_run", fake_run)
     _feed(monkeypatch, _green("npm test"))
     assert mutation_gate.main() == 0
+    assert len(adapter_runs) == 1
     assert "decision" not in capsys.readouterr().out
 
 

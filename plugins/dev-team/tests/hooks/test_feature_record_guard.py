@@ -311,6 +311,23 @@ def test_read_text_translates_crlf_so_an_lf_old_string_can_match(
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _own_working_directory(monkeypatch, tmp_path: Path) -> None:
+    """A payload without `cwd` keeps its once-per-session state under the
+    process directory; keep that out of the checkout."""
+    monkeypatch.chdir(tmp_path)
+
+
+def _skip_notice(stdout: str) -> str:
+    """The notice the hook delivered to the model; the developer sees the same."""
+    output = json.loads(stdout)
+    notice = output["hookSpecificOutput"]["additionalContext"]
+    assert output["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
+    assert output["systemMessage"] == notice
+    assert "permissionDecision" not in output["hookSpecificOutput"]
+    return notice
+
+
 def _run_main(monkeypatch, capsys, payload: object, env: dict[str, str] | None = None):
     """Run `hook.main()` on one payload (a dict, text, or raw bytes for stdin)."""
     if isinstance(payload, bytes):
@@ -341,9 +358,11 @@ def test_main_allows_a_non_utf8_stdin_payload_with_one_notice(
     monkeypatch, capsys
 ) -> None:
     code, out, err = _run_main(monkeypatch, capsys, b'{"tool_input": "\xff\xfe"}')
-    assert (code, out) == (0, "")
-    assert err.startswith("feature record check skipped: UnicodeDecodeError")
-    assert err.count("\n") == 1
+    assert (code, err) == (0, "")
+    assert _skip_notice(out).startswith(
+        "feature record check skipped: UnicodeDecodeError"
+    )
+    assert out.count("\n") == 1
 
 
 def test_main_allows_a_write_when_the_working_directory_is_gone(
@@ -355,9 +374,11 @@ def test_main_allows_a_write_when_the_working_directory_is_gone(
     doomed.rmdir()
     payload = _payload("plans/p.md", content="x\n")  # no cwd: needs os.getcwd()
     code, out, err = _run_main(monkeypatch, capsys, payload)
-    assert (code, out) == (0, "")
-    assert err.startswith("feature record check skipped: FileNotFoundError")
-    assert err.count("\n") == 1
+    assert (code, err) == (0, "")
+    assert _skip_notice(out).startswith(
+        "feature record check skipped: FileNotFoundError"
+    )
+    assert out.count("\n") == 1
 
 
 def test_main_allows_a_path_that_cannot_be_opened_with_one_notice(
@@ -367,9 +388,34 @@ def test_main_allows_a_path_that_cannot_be_opened_with_one_notice(
     the fail-open notice, naming the exception."""
     payload = _payload("plans/p\x00.md", cwd=tmp_path, content="x\n")
     code, out, err = _run_main(monkeypatch, capsys, payload)
-    assert (code, out) == (0, "")
-    assert err.startswith("feature record check skipped: ValueError")
-    assert err.count("\n") == 1
+    assert (code, err) == (0, "")
+    assert _skip_notice(out).startswith("feature record check skipped: ValueError")
+    assert out.count("\n") == 1
+
+
+def test_a_fault_notice_repeats_in_a_second_session(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    """The fail-open notice is once per session: a fault after the payload was
+    read must still key on that payload's session, not on an empty one."""
+
+    def broken(_payload, _read_text):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(hook, "decide", broken)
+
+    def run(session_id: str) -> str:
+        payload = _payload("plans/p.md", cwd=tmp_path, content="x\n")
+        payload["session_id"] = session_id
+        code, out, err = _run_main(monkeypatch, capsys, payload)
+        assert (code, err) == (0, "")
+        return out
+
+    first, repeated, second_session = run("s1"), run("s1"), run("s2")
+
+    assert _skip_notice(first) == "feature record check skipped: RuntimeError: boom"
+    assert repeated == ""
+    assert _skip_notice(second_session) == _skip_notice(first)
 
 
 def test_main_allows_a_matching_write_when_the_record_module_is_missing(
@@ -380,19 +426,20 @@ def test_main_allows_a_matching_write_when_the_record_module_is_missing(
     tree = tmp_path / "plugin" / "hooks"
     (tree / "lib").mkdir(parents=True)
     (tree / "feature_record_guard.py").write_text(HOOK_PATH.read_text(encoding="utf-8"))
-    (tree / "lib" / "stdin_json.py").write_text(
-        (_HOOKS_DIR / "lib" / "stdin_json.py").read_text(encoding="utf-8")
-    )
+    for module in ("stdin_json.py", "hook_output.py"):
+        (tree / "lib" / module).write_text(
+            (_HOOKS_DIR / "lib" / module).read_text(encoding="utf-8")
+        )
     work = tmp_path / "work"
     work.mkdir()
     payload = _payload("plans/p.md", cwd=work, content=build_plan())
     done = _run_hook(tree / "feature_record_guard.py", payload, work)
     assert done.returncode == 0
-    assert done.stdout == ""
-    assert done.stderr.startswith(
+    assert done.stderr == ""
+    assert _skip_notice(done.stdout).startswith(
         "feature record check skipped: ModuleNotFoundError: No module named"
     )
-    assert done.stderr.count("\n") == 1
+    assert done.stdout.count("\n") == 1
 
 
 def test_main_escape_hatch_allows_a_violating_plan(
@@ -403,7 +450,8 @@ def test_main_escape_hatch_allows_a_violating_plan(
     events_after_refusal = _events(tmp_path)
     assert len(events_after_refusal) == 1
     code, out, _ = _run_main(monkeypatch, capsys, payload, {hook.ESCAPE_ENV: "off"})
-    assert (code, out) == (0, "")
+    assert code == 0
+    assert _skip_notice(out) == f"feature record check skipped: {hook.ESCAPE_ENV}=off"
     assert _events(tmp_path) == events_after_refusal  # no second event
 
 
@@ -411,8 +459,24 @@ def test_main_escape_hatch_prints_one_notice(
     monkeypatch, capsys, tmp_path: Path
 ) -> None:
     payload = _payload("plans/p.md", cwd=tmp_path, content="anything\n")
-    _, _, err = _run_main(monkeypatch, capsys, payload, {hook.ESCAPE_ENV: "off"})
-    assert err == f"feature record check skipped: {hook.ESCAPE_ENV}=off\n"
+    _, out, err = _run_main(monkeypatch, capsys, payload, {hook.ESCAPE_ENV: "off"})
+    assert err == ""
+    assert _skip_notice(out) == f"feature record check skipped: {hook.ESCAPE_ENV}=off"
+
+
+def test_main_escape_hatch_notice_repeats_once_per_session(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    payload = {
+        **_payload("plans/p.md", cwd=tmp_path, content="x\n"),
+        "session_id": "s1",
+    }
+    env = {hook.ESCAPE_ENV: "off"}
+    first = _run_main(monkeypatch, capsys, payload, env)
+    second = _run_main(monkeypatch, capsys, payload, env)
+    other_session = _run_main(monkeypatch, capsys, {**payload, "session_id": "s2"}, env)
+    assert first[1] != "" and other_session[1] != ""
+    assert second == (0, "", "")
 
 
 def test_main_escape_hatch_is_silent_for_a_path_it_never_checks(

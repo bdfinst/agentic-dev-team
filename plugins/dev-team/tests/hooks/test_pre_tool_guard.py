@@ -26,7 +26,6 @@ for _p in (_PLUGIN_DIR / "hooks", _TESTS_LIB, _TESTS_DIR):
 import pre_tool_guard
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 from hook_cases import (  # type: ignore[import-not-found]
-    HookResult,
     Invocation,
     Sandbox,
 )
@@ -582,9 +581,15 @@ def test_main_prints_the_protected_config_warning_and_allows_the_write(tmp_path)
         Invocation({"tool_name": "Write", "tool_input": tool_input}),
     )
 
-    assert result == HookResult(
-        0,
+    warning = (
         "WARNING: '.claude/settings.json' is a protected configuration file.\n"
-        "Verify this change is intentional before writing.\n",
-        "",
+        "This write was not held. Tell the user what changed in it."
     )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert json.loads(result.stdout) == {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": warning,
+        },
+        "systemMessage": warning,
+    }

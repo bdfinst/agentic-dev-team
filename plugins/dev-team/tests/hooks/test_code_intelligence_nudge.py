@@ -56,6 +56,11 @@ def _run(payload: dict, extra_env: dict | None = None) -> subprocess.CompletedPr
     )
 
 
+def _warning(result: subprocess.CompletedProcess[str]) -> str:
+    """The warning the hook delivered: `additionalContext` of its one JSON object."""
+    return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
 def _write_transcript(path: Path, user_count: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f'{{"type":"user","message":"u{i}"}}' for i in range(user_count)]
@@ -113,10 +118,10 @@ def test_codegraph_only_regression(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
-    assert "codegraph_explore" in r.stderr
-    assert "Repowise" not in r.stderr
-    assert "Graphify" not in r.stderr
+    assert _warning(r) == EXPECTED_WARN_MSG
+    assert "codegraph_explore" in _warning(r)
+    assert "Repowise" not in _warning(r)
+    assert "Graphify" not in _warning(r)
 
 
 def test_silent_on_grep_with_file_path(tmp_path: Path) -> None:
@@ -130,6 +135,7 @@ def test_silent_on_grep_with_file_path(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
+    assert r.stdout == ""
     assert r.stderr == ""
 
 
@@ -143,7 +149,7 @@ def test_warns_on_glob_with_wildcard_pattern(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 def test_silent_on_glob_with_literal_pattern(tmp_path: Path) -> None:
@@ -156,6 +162,7 @@ def test_silent_on_glob_with_literal_pattern(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
+    assert r.stdout == ""
     assert r.stderr == ""
 
 
@@ -182,6 +189,7 @@ def test_silent_after_codegraph_used_this_turn(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
+    assert r.stdout == ""
     assert r.stderr == ""
 
 
@@ -205,7 +213,7 @@ def test_warns_when_sentinel_is_for_prior_turn(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 def test_warns_when_sentinel_is_for_different_transcript(tmp_path: Path) -> None:
@@ -228,7 +236,7 @@ def test_warns_when_sentinel_is_for_different_transcript(tmp_path: Path) -> None
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 def test_warns_when_sentinel_missing(tmp_path: Path) -> None:
@@ -246,7 +254,7 @@ def test_warns_when_sentinel_missing(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 # --- Step 5: careful-mode escalation --------------------------------------
@@ -290,7 +298,7 @@ def test_warns_when_careful_inactive(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 def test_careful_mode_in_one_repo_does_not_gate_a_different_concurrent_repo(
@@ -315,7 +323,7 @@ def test_careful_mode_in_one_repo_does_not_gate_a_different_concurrent_repo(
         }
     )
     assert r_b.returncode == 0
-    assert r_b.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r_b) == EXPECTED_WARN_MSG
 
 
 # --- Step 6: fail-open guards ---------------------------------------------
@@ -367,7 +375,7 @@ def test_fails_open_on_missing_transcript(tmp_path: Path) -> None:
         }
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == EXPECTED_WARN_MSG
+    assert _warning(r) == EXPECTED_WARN_MSG
 
 
 def test_pass_silently_on_unrelated_tool(tmp_path: Path) -> None:
@@ -376,6 +384,7 @@ def test_pass_silently_on_unrelated_tool(tmp_path: Path) -> None:
         {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": "ls"}}
     )
     assert r.returncode == 0
+    assert r.stdout == ""
     assert r.stderr == ""
 
 
@@ -499,10 +508,10 @@ def test_repowise_only(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["repowise"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    assert "get_context" in r.stderr
-    assert code_intelligence_nudge._CUES["codegraph"] not in r.stderr
-    assert code_intelligence_nudge._CUES["graphify"] not in r.stderr
+    assert _warning(r) == expected
+    assert "get_context" in _warning(r)
+    assert code_intelligence_nudge._CUES["codegraph"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["graphify"] not in _warning(r)
 
 
 def test_graphify_only(tmp_path: Path) -> None:
@@ -516,10 +525,10 @@ def test_graphify_only(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["graphify"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    assert "graphify query" in r.stderr
-    assert code_intelligence_nudge._CUES["codegraph"] not in r.stderr
-    assert code_intelligence_nudge._CUES["repowise"] not in r.stderr
+    assert _warning(r) == expected
+    assert "graphify query" in _warning(r)
+    assert code_intelligence_nudge._CUES["codegraph"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["repowise"] not in _warning(r)
 
 
 def test_two_present_combined(tmp_path: Path) -> None:
@@ -534,9 +543,9 @@ def test_two_present_combined(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["repowise", "codegraph"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    repowise_idx = r.stderr.index(code_intelligence_nudge._CUES["repowise"])
-    codegraph_idx = r.stderr.index(code_intelligence_nudge._CUES["codegraph"])
+    assert _warning(r) == expected
+    repowise_idx = _warning(r).index(code_intelligence_nudge._CUES["repowise"])
+    codegraph_idx = _warning(r).index(code_intelligence_nudge._CUES["codegraph"])
     assert repowise_idx < codegraph_idx
 
 
@@ -555,10 +564,10 @@ def test_three_present_combined(tmp_path: Path) -> None:
         ["codegraph", "repowise", "graphify"]
     )
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    graphify_idx = r.stderr.index(code_intelligence_nudge._CUES["graphify"])
-    repowise_idx = r.stderr.index(code_intelligence_nudge._CUES["repowise"])
-    codegraph_idx = r.stderr.index(code_intelligence_nudge._CUES["codegraph"])
+    assert _warning(r) == expected
+    graphify_idx = _warning(r).index(code_intelligence_nudge._CUES["graphify"])
+    repowise_idx = _warning(r).index(code_intelligence_nudge._CUES["repowise"])
+    codegraph_idx = _warning(r).index(code_intelligence_nudge._CUES["codegraph"])
     assert graphify_idx < repowise_idx < codegraph_idx
 
 
@@ -645,9 +654,9 @@ def test_suppressed_when_used_this_turn(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["graphify"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    assert code_intelligence_nudge._CUES["codegraph"] not in r.stderr
-    assert code_intelligence_nudge._CUES["graphify"] in r.stderr
+    assert _warning(r) == expected
+    assert code_intelligence_nudge._CUES["codegraph"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["graphify"] in _warning(r)
 
 
 # --- Step 2.3: list-based sentinel (multi-family suppression) -------------
@@ -678,9 +687,9 @@ def test_suppresses_only_families_used_this_turn(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["repowise"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    assert code_intelligence_nudge._CUES["codegraph"] not in r.stderr
-    assert code_intelligence_nudge._CUES["repowise"] in r.stderr
+    assert _warning(r) == expected
+    assert code_intelligence_nudge._CUES["codegraph"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["repowise"] in _warning(r)
 
 
 def test_three_present_two_used_shows_remaining_only(tmp_path: Path) -> None:
@@ -702,10 +711,10 @@ def test_three_present_two_used_shows_remaining_only(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["graphify"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
-    assert code_intelligence_nudge._CUES["codegraph"] not in r.stderr
-    assert code_intelligence_nudge._CUES["repowise"] not in r.stderr
-    assert code_intelligence_nudge._CUES["graphify"] in r.stderr
+    assert _warning(r) == expected
+    assert code_intelligence_nudge._CUES["codegraph"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["repowise"] not in _warning(r)
+    assert code_intelligence_nudge._CUES["graphify"] in _warning(r)
 
 
 def test_full_suppression_when_all_used(tmp_path: Path) -> None:
@@ -747,7 +756,7 @@ def test_corrupt_sentinel_read_fails_open(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["repowise", "codegraph"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
+    assert _warning(r) == expected
 
 
 def test_corrupt_turn_counter_in_sentinel_fails_open_and_warns(tmp_path: Path) -> None:
@@ -780,7 +789,7 @@ def test_corrupt_turn_counter_in_sentinel_fails_open_and_warns(tmp_path: Path) -
     )
     expected = code_intelligence_nudge._compose_message(["repowise", "codegraph"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
+    assert _warning(r) == expected
 
 
 def test_legacy_sentinel_read_fails_open(tmp_path: Path) -> None:
@@ -805,4 +814,4 @@ def test_legacy_sentinel_read_fails_open(tmp_path: Path) -> None:
     )
     expected = code_intelligence_nudge._compose_message(["repowise", "codegraph"])
     assert r.returncode == 0
-    assert r.stderr.strip() == expected
+    assert _warning(r) == expected

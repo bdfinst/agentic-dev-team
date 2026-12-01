@@ -41,11 +41,12 @@ def test_array_mutation_warns(tmp_path: Path) -> None:
     js_file = tmp_path / "widget.js"
     js_file.write_text("function addItem(list, item) {\n  list.push(item);\n}\n")
 
-    r = _run({"tool_input": {"file_path": str(js_file)}})
+    r = _run({"cwd": str(tmp_path), "tool_input": {"file_path": str(js_file)}})
 
     assert r.returncode == 0
-    assert b"FP: Array mutation detected" in r.stdout
-    assert b"list.push" in r.stdout
+    context = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+    assert "FP: Array mutation detected" in context
+    assert "list.push" in context
 
 
 def test_clean_file_passes_through(tmp_path: Path) -> None:

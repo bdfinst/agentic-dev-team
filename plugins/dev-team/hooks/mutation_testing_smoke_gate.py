@@ -10,8 +10,8 @@ Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
     Output: exit 2 + message on stdout and stderr to BLOCK
             exit 0 + no stdout for SILENT-PASS
-            exit 0 + ADVISORY-prefixed stdout for missing-dep / malformed /
-            drift, which the model does not see
+            exit 0 + one hook JSON object holding an ADVISORY line for a
+            malformed or drifted report, shown to the model and the developer
     Env   : MUTATION_SMOKE_GATE_SKIP=1 → silent bypass + audit-log line
 
 Stdlib-only. See docs/python-hook-contract.md.
@@ -26,7 +26,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -36,7 +35,7 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
 import artifact_paths  # type: ignore[import-not-found]
-from hook_output import block  # type: ignore[import-not-found]
+from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
 try:
     from atomic_state import (  # type: ignore[import-not-found]
@@ -228,6 +227,18 @@ def _block_and_record(diagnostic: str, rule_id: str, cwd: str, session_id) -> in
     return exit_code
 
 
+def _advise_not_enforced(reason: str) -> int:
+    """Tell the model and the developer the gate is off for this run, and
+    allow the command."""
+    advise(
+        "PreToolUse",
+        [f"ADVISORY: mutation-testing-smoke-gate: {reason}"],
+        notify_user=True,
+    )
+    emit_advice()
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # Report parsing
 # ---------------------------------------------------------------------------
@@ -245,20 +256,6 @@ def count_mutants_by_status(report: dict, status: str) -> int:
 
 
 def main() -> int:
-    # -------------------------------------------------------------------
-    # Dependency guards — a missing dep must NOT become a de facto gate.
-    # -------------------------------------------------------------------
-    if shutil.which("jq") is None:
-        # Preserve parity with the .sh, which uses jq for JSON parsing.
-        # The Python port does not itself use jq, but flags the missing
-        # dep to keep the failure mode identical across ports.
-        print(
-            "ADVISORY: mutation-testing-smoke-gate: jq is required but not installed; gate not enforced"
-        )
-        return 0
-    # python3 is always present by construction in a .py hook; the .sh's
-    # python3 dep check is a no-op here.
-
     # -------------------------------------------------------------------
     # Parse PreToolUse payload
     # -------------------------------------------------------------------
@@ -330,19 +327,17 @@ def main() -> int:
         report = json.loads(report_text)
     except json.JSONDecodeError:
         # Malformed JSON — advisory (not block, not silent-pass). Matches .sh.
-        print(
-            f"ADVISORY: mutation-testing-smoke-gate: report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
+        return _advise_not_enforced(
+            f"report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
         )
-        return 0
 
     # Schema drift — valid JSON without mutants[]. Advisory. ORDERING NOTE
     # (from .sh): schema-drift advisory MUST run before counting logic;
     # otherwise a schema-drift report incorrectly reports "no scored mutants".
     if not isinstance(report, dict) or "mutants" not in report:
-        print(
-            f"ADVISORY: mutation-testing-smoke-gate: report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
+        return _advise_not_enforced(
+            f"report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
         )
-        return 0
 
     killed = count_mutants_by_status(report, "Killed")
     survived = count_mutants_by_status(report, "Survived")

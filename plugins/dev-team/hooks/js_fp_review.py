@@ -8,7 +8,8 @@ the obvious cases inline.
 
 Contract (docs/python-hook-contract.md):
     Input : PostToolUse JSON on stdin with tool_input.file_path
-    Output: advisory feedback on stdout
+    Output: advisory feedback as hook JSON on stdout, once per file and
+            pattern per session and agent
     Exit  : 0 always (advisory)
 
 Stdlib-only (json/pathlib/re/sys). See ADR 0014.
@@ -24,6 +25,7 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+from hook_output import advise, emit_advice  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 # Suffixes that trigger the check.
@@ -106,14 +108,11 @@ def _lines_from_matches(matches: list[str]) -> str:
     return "\n".join(matches)
 
 
-def _build_warnings(content: str) -> str:
-    """Assemble the .sh's WARNINGS string byte-for-byte.
-
-    Each detection contributes a heredoc-style block prefixed with a
-    leading newline, matching the .sh's `WARNINGS="${WARNINGS}\\n..."`
-    accumulator shape.
-    """
-    warnings = ""
+def _findings(content: str) -> list[tuple[str, str]]:
+    """Return `(rule, text)` for each pattern found in `content`, in order.
+    `rule` is stable across edits, so it keys the once-per-file delivery;
+    `text` holds the matching lines, which shift as the file changes."""
+    findings: list[tuple[str, str]] = []
 
     array_lines = _lines_from_matches(
         _matching_lines(
@@ -123,10 +122,15 @@ def _build_warnings(content: str) -> str:
         )
     )
     if array_lines:
-        warnings += (
-            "\nFP: Array mutation detected — consider immutable "
-            "alternatives (spread, slice, toSorted, toReversed):\n"
-            f"{array_lines}"
+        findings.append(
+            (
+                "array-mutation",
+                (
+                    "FP: Array mutation detected — consider immutable "
+                    "alternatives (spread, slice, toSorted, toReversed):\n"
+                    f"{array_lines}"
+                ),
+            )
         )
 
     global_lines = _lines_from_matches(
@@ -146,10 +150,15 @@ def _build_warnings(content: str) -> str:
     if global_lines or env_lines:
         # The .sh concatenates the two captures back-to-back, exactly as
         # `${GLOBAL_MUTATIONS}${PROCESS_ENV}`.
-        warnings += (
-            "\nFP: Global state mutation detected — use module-level state "
-            "or dependency injection:\n"
-            f"{global_lines}{env_lines}"
+        findings.append(
+            (
+                "global-mutation",
+                (
+                    "FP: Global state mutation detected — use module-level state "
+                    "or dependency injection:\n"
+                    f"{global_lines}{env_lines}"
+                ),
+            )
         )
 
     assign_lines = _lines_from_matches(
@@ -160,10 +169,15 @@ def _build_warnings(content: str) -> str:
         )
     )
     if assign_lines:
-        warnings += (
-            "\nFP: Object.assign mutates target in place — use spread or "
-            "Object.assign({}, ...):\n"
-            f"{assign_lines}"
+        findings.append(
+            (
+                "object-assign",
+                (
+                    "FP: Object.assign mutates target in place — use spread or "
+                    "Object.assign({}, ...):\n"
+                    f"{assign_lines}"
+                ),
+            )
         )
 
     param_lines = _lines_from_matches(
@@ -174,13 +188,18 @@ def _build_warnings(content: str) -> str:
         )
     )
     if param_lines:
-        warnings += (
-            "\nFP: Possible parameter mutation — create a new object with "
-            "spread instead:\n"
-            f"{param_lines}"
+        findings.append(
+            (
+                "parameter-mutation",
+                (
+                    "FP: Possible parameter mutation — create a new object with "
+                    "spread instead:\n"
+                    f"{param_lines}"
+                ),
+            )
         )
 
-    return warnings
+    return findings
 
 
 def main() -> int:
@@ -198,13 +217,14 @@ def main() -> int:
     except OSError:
         return 0
 
-    warnings = _build_warnings(content)
-    if warnings:
-        # The .sh's `echo "$WARNINGS"` collapses the leading `\n` in the
-        # WARNINGS string to an empty first line then appends the block +
-        # a trailing newline. Reproduce byte-for-byte.
-        sys.stdout.write(warnings + "\n")
-
+    for rule, text in _findings(content):
+        advise(
+            "PostToolUse",
+            [text],
+            once_key=f"{file_path_str}:{rule}",
+            payload=payload,
+        )
+    emit_advice()
     return 0
 
 
