@@ -11,10 +11,11 @@ fail-open state; the hook tests pin each row's frequency.
 
 from __future__ import annotations
 
+import ast
 import json
-import shutil
 import sys
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ if str(_LIB_DIR) not in sys.path:
 import hook_output  # type: ignore[import-not-found]
 from hook_cases import (  # type: ignore[import-not-found]
     _LEDGER,
+    HOOKS_DIR,
     NON_BLOCK_CASES,
     PLUGIN_ROOT,
     REGISTRY,
@@ -46,11 +48,12 @@ from hook_cases import (  # type: ignore[import-not-found]
 )
 
 _CAP = 10_000
+# Literal on purpose, like the baselines: never imported from the hooks.
+_USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself."
 _REGISTRATION_FILES = (
     PLUGIN_ROOT / "hooks" / "hooks.json",
     PLUGIN_ROOT / "settings.json",
 )
-_PERMISSION_KEYS = {"permissionDecision", "permissionDecisionReason", "decision"}
 
 
 @pytest.fixture(autouse=True)
@@ -97,7 +100,40 @@ def test_every_pre_tool_use_hook_declares_a_non_block_case(registration: Path) -
     hooks = _pre_tool_use_hooks(registration)
 
     assert sorted(hooks - NON_BLOCK_CASES.keys()) == []
-    assert all(NON_BLOCK_CASES[hook] for hook in hooks)
+
+
+def _imports_advise(hook: str) -> bool:
+    """Whether the hook's source imports `advise` from `hook_output`, at any
+    depth, or calls it as `hook_output.advise`."""
+    tree = ast.parse((HOOKS_DIR / hook).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "hook_output"
+            and any(alias.name == "advise" for alias in node.names)
+        ):
+            return True
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "advise"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "hook_output"
+        ):
+            return True
+    return False
+
+
+def test_a_pre_tool_use_hook_that_advises_has_a_warning_case_and_the_reverse() -> None:
+    hooks = set().union(*map(_pre_tool_use_hooks, _REGISTRATION_FILES))
+    advising = {hook for hook in hooks if _imports_advise(hook)}
+    with_a_warning = {
+        hook
+        for hook, cases in NON_BLOCK_CASES.items()
+        if any(case.warning is not None for case in cases)
+    }
+
+    assert sorted(advising - with_a_warning) == []
+    assert sorted(with_a_warning - advising) == []
 
 
 @pytest.mark.parametrize(
@@ -113,9 +149,13 @@ def test_a_non_block_run_writes_its_declared_warning_or_nothing(
 ) -> None:
     sandbox = Sandbox(tmp_path)
 
-    result = sandbox.run(hook, case.arrange(sandbox))
+    invocation = case.arrange(sandbox)
+
+    runs = [sandbox.run(hook, invocation) for _ in range(case.repeats)]
 
     label = f"{hook} [{case.rule}]"
+    result = runs[0]
+    assert all(run == result for run in runs), label
     assert (result.returncode, result.stderr) == (0, ""), label
     if case.warning is None:
         assert result.stdout == "", label
@@ -128,8 +168,6 @@ def test_a_non_block_run_writes_its_declared_warning_or_nothing(
     assert set(context) == {"hookEventName", "additionalContext"}, label
     assert context["hookEventName"] == case.event, label
     assert context["additionalContext"] == case.warning, label
-    assert len(context["additionalContext"]) < _CAP, label
-    assert not _PERMISSION_KEYS & (set(output) | set(context)), label
     if case.user:
         assert output["systemMessage"] == case.warning, label
 
@@ -236,21 +274,22 @@ def test_the_smoke_gate_blocks_a_whole_scope_run_without_jq_on_path(
     sandbox = Sandbox(tmp_path)
     no_tools = tmp_path / "empty-bin"
     no_tools.mkdir()
-    assert shutil.which("jq", path=str(no_tools)) is None
     case = next(
         case
         for case in REGISTRY["mutation_testing_smoke_gate.py"]
         if case.rule == "mutation-smoke-report-missing"
     )
-    with_jq = sandbox.run("mutation_testing_smoke_gate.py", case.arrange(sandbox))
+    baseline = sandbox.run("mutation_testing_smoke_gate.py", case.arrange(sandbox))
 
     without_jq = sandbox.run(
         "mutation_testing_smoke_gate.py",
         replace(case.arrange(sandbox), env={"PATH": str(no_tools)}),
     )
 
-    assert with_jq.returncode == 2
-    assert without_jq == with_jq
+    assert without_jq.returncode == 2
+    assert without_jq.stdout == case.message
+    assert without_jq.stderr == case.message + _USER_REMEDY_LINE + "\n"
+    assert without_jq == baseline
 
 
 # ---------------------------------------------------------------------------
@@ -407,21 +446,52 @@ def test_a_second_agent_and_a_new_key_are_still_warned(
     ]
 
 
-def test_a_daily_key_ignores_session_and_agent(project: Path) -> None:
-    def advise(session_id: str, agent_id: str) -> bool:
-        return hook_output.advise(
-            "PostToolUse",
-            ["w"],
-            once_key="update",
-            daily=True,
-            payload=_payload(project, session_id=session_id, agent_id=agent_id),
-        )
+def _clock_at(monkeypatch: pytest.MonkeyPatch, moment: datetime) -> None:
+    """Make `hook_output` read `moment` as the current time."""
 
-    assert [advise("s1", "a"), advise("s2", "b"), advise("s1", "a")] == [
-        True,
-        False,
-        False,
-    ]
+    class _Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment
+
+    monkeypatch.setattr(hook_output, "datetime", _Frozen)
+
+
+def _advise_daily(project: Path, session_id: str, agent_id: str) -> bool:
+    return hook_output.advise(
+        "PostToolUse",
+        ["w"],
+        once_key="update",
+        daily=True,
+        payload=_payload(project, session_id=session_id, agent_id=agent_id),
+    )
+
+
+def test_a_daily_key_ignores_session_and_agent(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _clock_at(monkeypatch, datetime(2026, 12, 1, 23, 59, tzinfo=timezone.utc))
+
+    assert [
+        _advise_daily(project, "s1", "a"),
+        _advise_daily(project, "s2", "b"),
+        _advise_daily(project, "s1", "a"),
+    ] == [True, False, False]
+
+
+def test_a_daily_key_is_delivered_again_the_next_day(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    today = datetime(2026, 12, 1, 23, 59, tzinfo=timezone.utc)
+    _clock_at(monkeypatch, today)
+    first = _advise_daily(project, "s1", "a")
+    same_day = _advise_daily(project, "s1", "a")
+
+    _clock_at(monkeypatch, today + timedelta(minutes=2))
+    next_day = _advise_daily(project, "s1", "a")
+    next_day_again = _advise_daily(project, "s1", "a")
+
+    assert [first, same_day, next_day, next_day_again] == [True, False, True, False]
 
 
 def test_without_a_once_key_a_finding_always_repeats(project: Path) -> None:

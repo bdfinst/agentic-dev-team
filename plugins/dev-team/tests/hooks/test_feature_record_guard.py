@@ -393,6 +393,31 @@ def test_main_allows_a_path_that_cannot_be_opened_with_one_notice(
     assert out.count("\n") == 1
 
 
+def test_a_fault_notice_repeats_in_a_second_session(
+    monkeypatch, capsys, tmp_path: Path
+) -> None:
+    """The fail-open notice is once per session: a fault after the payload was
+    read must still key on that payload's session, not on an empty one."""
+
+    def broken(_payload, _read_text):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(hook, "decide", broken)
+
+    def run(session_id: str) -> str:
+        payload = _payload("plans/p.md", cwd=tmp_path, content="x\n")
+        payload["session_id"] = session_id
+        code, out, err = _run_main(monkeypatch, capsys, payload)
+        assert (code, err) == (0, "")
+        return out
+
+    first, repeated, second_session = run("s1"), run("s1"), run("s2")
+
+    assert _skip_notice(first) == "feature record check skipped: RuntimeError: boom"
+    assert repeated == ""
+    assert _skip_notice(second_session) == _skip_notice(first)
+
+
 def test_main_allows_a_matching_write_when_the_record_module_is_missing(
     tmp_path: Path,
 ) -> None:

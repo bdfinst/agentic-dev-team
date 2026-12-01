@@ -253,6 +253,19 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     return BLOCK_EXIT_CODE, _block_message(high)
 
 
+def _evaluate_branch(cwd: str) -> tuple[int, str]:
+    """Resolve the base ref and evaluate the diff. A raise on the way becomes
+    the same advisory as any other setup failure, so the gate never goes
+    silent."""
+    try:
+        return _evaluate(cwd, default_base_ref(cwd))
+    except Exception as exc:  # noqa: BLE001 - fail-open: advise, never block
+        return 0, (
+            f"ADVISORY: internal-double-gate: could not evaluate the diff: {exc!r} "
+            "\u2014 gate not enforced this run"
+        )
+
+
 def main() -> int:
     payload = read_stdin_json()
     if payload is None:
@@ -278,8 +291,7 @@ def main() -> int:
         )
         return 0
 
-    base_ref = default_base_ref(cwd)
-    exit_code, message = _evaluate(cwd, base_ref)
+    exit_code, message = _evaluate_branch(cwd)
 
     if exit_code == BLOCK_EXIT_CODE:
         block(message, user_remedy=True)

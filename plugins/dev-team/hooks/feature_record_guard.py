@@ -280,8 +280,7 @@ def _skip(reason: str, payload: dict | None = None) -> int:
     return 0
 
 
-def _check() -> int:
-    payload = read_stdin_json()
+def _check(payload: dict | None) -> int:
     if payload is None:
         return 0
     target = target_path(payload)
@@ -319,12 +318,15 @@ def main() -> int:
     """Check one write. Any error, in reading the payload, resolving the
     working directory, judging the write or printing the refusal, allows the
     write with a one-line notice. `SystemExit` and `KeyboardInterrupt` are not
-    swallowed."""
+    swallowed. The notice is keyed on the payload's session whenever the
+    payload was read."""
+    payload = None
     try:
-        return _check()
+        payload = read_stdin_json()
+        return _check(payload)
     except Exception as exc:  # noqa: BLE001 - fail open by design
         detail = (str(exc).splitlines() or [""])[0]
-        return _skip(f"{type(exc).__name__}: {detail}".rstrip(": "))
+        return _skip(f"{type(exc).__name__}: {detail}".rstrip(": "), payload)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -192,13 +192,16 @@ class NonBlockCase:
     """One run that does not block. `warning` is the exact `additionalContext`
     the hook delivers (None: the hook writes nothing). `user` marks a warning
     that is also shown to the developer as `systemMessage`; `event` is the hook
-    event the output must name."""
+    event the output must name. `repeats` is how many times the same call runs
+    in one session; every run must write the same output, so a warning that
+    must arrive every time declares 2."""
 
     rule: str
     arrange: Callable[[Sandbox], Invocation]
     warning: str | None = None
     user: bool = False
     event: str = "PreToolUse"
+    repeats: int = 1
 
 
 # ---------------------------------------------------------------------------
@@ -677,6 +680,49 @@ def _plain_command(_sandbox: Sandbox) -> Invocation:
 def _malformed_smoke_report(sandbox: Sandbox) -> Invocation:
     sandbox.write("StrykerOutput/smoke/reports/mutation-report.json", "{not json")
     return _whole_scope_stryker(sandbox)
+
+
+def _smoke_report_of(content: object) -> Callable[[Sandbox], Invocation]:
+    """A smoke report that is valid JSON of any shape."""
+
+    def arrange(sandbox: Sandbox) -> Invocation:
+        sandbox.write_json("StrykerOutput/smoke/reports/mutation-report.json", content)
+        return _whole_scope_stryker(sandbox)
+
+    return arrange
+
+
+def _pr_on_a_branch_unrelated_to_main(sandbox: Sandbox) -> Invocation:
+    """`main` resolves as the base ref, but `feature` shares no history with it,
+    so the diff against it cannot be computed."""
+    sandbox.write("base.txt", "base\n")
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "--orphan", "feature")
+    sandbox.write("a.ts", "v1\n")
+    sandbox.commit_all("unrelated root")
+    return _bash_call(_PR_CREATE)
+
+
+_DETECTOR_THAT_RAISES = (
+    "_RECALL_BOUNDS_STATEMENT = ''\n"
+    "\n"
+    "\n"
+    "def analyze_since(_root, _ref):\n"
+    "    raise RuntimeError('detector failed')\n"
+)
+
+
+def _pr_with_a_failing_detector(sandbox: Sandbox) -> Invocation:
+    """A plugin copy whose double detector raises, run against a real branch."""
+    _create_feature_branch(sandbox)
+    plugin_copy = sandbox.project.parent / "plugin-copy"
+    hooks_dir = sandbox.copy_hooks(plugin_copy)
+    detector = plugin_copy / "skills" / "test-design" / "scripts"
+    detector.mkdir(parents=True)
+    (detector / "internal_double_detector.py").write_text(
+        _DETECTOR_THAT_RAISES, encoding="utf-8"
+    )
+    return _bash_call(_PR_CREATE, hooks_dir=hooks_dir)
 
 
 def _grep_in_a_codegraph_project(sandbox: Sandbox) -> Invocation:
@@ -1293,6 +1339,13 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
 }
 
 
+_SMOKE_SCHEMA_DRIFT = (
+    "ADVISORY: mutation-testing-smoke-gate: report at "
+    "<PROJECT>/StrykerOutput/smoke/reports/mutation-report.json lacks the "
+    "mutants[] key \u2014 not the mutation-testing-elements shape; cannot "
+    "enforce gate"
+)
+
 _NOT_HELD = "This command was not held. The action is hard to reverse. Tell the user what changed."
 
 # Hooks that warn: the exact text each delivers. Literal on purpose, like the
@@ -1303,6 +1356,7 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
             rule="protected-config",
             arrange=_protected_config_write,
             user=True,
+            repeats=2,
             warning=(
                 "WARNING: '.claude/settings.json' is a protected configuration file.\n"
                 "This write was not held. Tell the user what changed in it."
@@ -1314,6 +1368,7 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
             rule="caution",
             arrange=_destructive_outside_careful_mode,
             user=True,
+            repeats=2,
             warning=(
                 "CAUTION: Destructive command detected (File destruction: rm -rf).\n"
                 "Command: rm -rf ./data\n"
@@ -1343,9 +1398,31 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
             rule="gate-not-enforced",
             arrange=_pr_outside_a_repo,
             user=True,
+            repeats=2,
             warning=(
                 "ADVISORY: internal-double-gate: could not resolve the branch's base "
                 "ref \u2014 gate not enforced this run"
+            ),
+        ),
+        NonBlockCase(
+            rule="changed-files-unresolved",
+            arrange=_pr_on_a_branch_unrelated_to_main,
+            user=True,
+            repeats=2,
+            warning=(
+                "ADVISORY: internal-double-gate: could not resolve changed files "
+                "since 'main' \u2014 gate not enforced this run (never falls back to "
+                "blocking on the unscoped/unfiltered result)"
+            ),
+        ),
+        NonBlockCase(
+            rule="detector-raised",
+            arrange=_pr_with_a_failing_detector,
+            user=True,
+            repeats=2,
+            warning=(
+                "ADVISORY: internal-double-gate: detector raised "
+                "RuntimeError('detector failed') \u2014 gate not enforced this run"
             ),
         ),
     ),
@@ -1354,11 +1431,26 @@ _WARNING_CASES: dict[str, tuple[NonBlockCase, ...]] = {
             rule="malformed-report",
             arrange=_malformed_smoke_report,
             user=True,
+            repeats=2,
             warning=(
                 "ADVISORY: mutation-testing-smoke-gate: report at "
                 "<PROJECT>/StrykerOutput/smoke/reports/mutation-report.json is not "
                 "valid JSON \u2014 cannot enforce gate; command not blocked"
             ),
+        ),
+        NonBlockCase(
+            rule="report-without-mutants",
+            arrange=_smoke_report_of({}),
+            user=True,
+            repeats=2,
+            warning=_SMOKE_SCHEMA_DRIFT,
+        ),
+        NonBlockCase(
+            rule="report-is-a-list",
+            arrange=_smoke_report_of([]),
+            user=True,
+            repeats=2,
+            warning=_SMOKE_SCHEMA_DRIFT,
         ),
     ),
     "code_intelligence_nudge.py": (

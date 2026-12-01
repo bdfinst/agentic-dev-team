@@ -54,9 +54,11 @@ def _cut_notice(cut_chars: int, cut_findings: int) -> str:
 
 
 def _cap(findings: Sequence[str]) -> str:
-    """Join `findings`, keeping the text under `ADVICE_CAP` characters. The
-    first finding stays whole unless it alone exceeds the cap; a cut ends with
-    a line that says what was cut."""
+    """Join `findings`, keeping the text under `ADVICE_CAP` characters. When the
+    join is too long, whole findings are kept in order until the next one no
+    longer fits beside the cut notice; that one and all after it are dropped.
+    A first finding longer than the cap minus the cut notice is truncated to
+    fit. A cut ends with a line that says what was cut."""
     whole = "\n".join(findings)
     if len(whole) < ADVICE_CAP:
         return whole
