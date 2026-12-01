@@ -564,7 +564,7 @@ def test_floor_command_omits_a_no_op_cd_when_already_in_the_project_dir(tmp_path
     _answer(d, "degrade")
     proc = _run_in(d)
     assert "cd .\n" not in proc.stdout
-    assert corpus.STRYKER_DASH_MTP in proc.stdout
+    assert "dotnet-stryker -t mtp" in proc.stdout
 
 
 def test_clean_v3_project_never_asks(tmp_path):

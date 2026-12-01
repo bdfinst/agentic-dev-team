@@ -29,6 +29,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -66,6 +67,8 @@ BUNDLE_MEMBER = "package/cli.js"
 #: The first release the changelog reports as matching `if` against compound and
 #: env-prefixed commands, and that entry's wording.
 MIN_FILTER_CLIENT = "2.1.89"
+#: The first release that accepts an `if` field at all.
+FIRST_IF_CLIENT = "2.1.85"
 MIN_FILTER_CLIENT_ENTRY = (
     "Fixed hooks `if` condition filtering not matching compound commands "
     "(`ls && git push`) or commands with env-var prefixes (`FOO=bar git push`)"
@@ -73,6 +76,16 @@ MIN_FILTER_CLIENT_ENTRY = (
 
 LS = "ls"
 RUNS = 5
+MS_PER_S = 1000
+TIMING_DIGITS = 1
+USD_DIGITS = 4
+EXECUTABLE_MODE = 0o755
+EVIDENCE_SCHEMA_VERSION = 1
+DEFAULT_MODEL = "haiku"
+#: Environment variables that hold a credential. The first is the one the client
+#: gets; none may appear in the evidence.
+SECRET_ENV_NAMES = ("ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN")
+API_KEY_ENV = SECRET_ENV_NAMES[0]
 CATCH_ALL = "catchall"
 UNFILTERED = "unfiltered"
 DENY_MESSAGE = "probe-denied: nothing executes"
@@ -172,7 +185,7 @@ class Candidate:
     name: str
     pattern: str
     hooks: tuple[str, ...]
-    acts_on: Callable[[str], bool]
+    detector: Callable[[str], bool]
 
 
 CANDIDATES = (
@@ -210,19 +223,19 @@ def build_cases(corpus: Mapping[str, Sequence[str]]) -> dict[str, list[Case]]:
     """Per candidate, every corpus command and whether its hooks act on it."""
     return {
         candidate.name: [
-            Case(command, bool(candidate.acts_on(command)))
+            Case(command, bool(candidate.detector(command)))
             for command in corpus[candidate.name]
         ]
         for candidate in CANDIDATES
     }
 
 
-def distinct_commands(cases: Mapping[str, Sequence[Case]]) -> list[str]:
+def unique_commands(cases: Mapping[str, Sequence[Case]]) -> list[str]:
     """Each command once, however many candidates share it."""
     return list(dict.fromkeys(c.command for group in cases.values() for c in group))
 
 
-def older_sample(cases: Mapping[str, Sequence[Case]]) -> list[str]:
+def sample_older_release_commands(cases: Mapping[str, Sequence[Case]]) -> list[str]:
     """`ls`, which no pattern matches, plus one acted-on command per candidate."""
     first_acted = [
         next(case.command for case in group if case.acts_on) for group in cases.values()
@@ -230,7 +243,7 @@ def older_sample(cases: Mapping[str, Sequence[Case]]) -> list[str]:
     return [LS, *first_acted]
 
 
-def batches(items: Sequence[str], size: int) -> list[list[str]]:
+def split_into_batches(items: Sequence[str], size: int) -> list[list[str]]:
     return [list(items[i : i + size]) for i in range(0, len(items), size)]
 
 
@@ -542,7 +555,7 @@ def older_status(candidate: Candidate, graded: Mapping[str, Graded]) -> str:
 
     Needs `ls` (which the pattern cannot match) and an acted-on command.
     """
-    acted = [c for c in graded if c != LS and candidate.acts_on(c)]
+    acted = [c for c in graded if c != LS and candidate.detector(c)]
     needed = [c for c in [LS, *acted] if c in graded]
     exercised = [graded[c] for c in needed if graded[c].exercised]
     if any(candidate.name not in g.started for g in exercised):
@@ -584,7 +597,7 @@ def verdict(rows: Sequence[Mapping], status_on_older: str) -> dict:
 # --- Measurements ------------------------------------------------------------
 
 
-def quiet_check(observations: Sequence[Observation]) -> dict:
+def check_plain_ls_markers(observations: Sequence[Observation]) -> dict:
     """On plain `ls`: filtered markers absent, unfiltered marker present."""
     seen = [o for o in observations if o.command == LS]
     filtered = {c.name for c in CANDIDATES}
@@ -598,7 +611,7 @@ def quiet_check(observations: Sequence[Observation]) -> dict:
     }
 
 
-def timing_sample(records: Sequence[Mapping]) -> dict | None:
+def sample_ls_timing(records: Sequence[Mapping]) -> dict | None:
     """Figures for one `ls` call, from its hooks' records; None without any."""
     mine = [r for r in records if r["command"] == LS]
     if not mine:
@@ -611,9 +624,12 @@ def timing_sample(records: Sequence[Mapping]) -> dict | None:
         )
     return {
         "process_count": len(mine),
-        "summed_ms": round(sum(r["end"] - r["start"] for r in mine) * 1000, 1),
+        "summed_ms": round(
+            sum(r["end"] - r["start"] for r in mine) * MS_PER_S, TIMING_DIGITS
+        ),
         "elapsed_ms": round(
-            (max(r["end"] for r in mine) - min(r["start"] for r in mine)) * 1000, 1
+            (max(r["end"] for r in mine) - min(r["start"] for r in mine)) * MS_PER_S,
+            TIMING_DIGITS,
         ),
         "hooks": sorted(r["label"] for r in mine),
         "nonzero_exits": sorted(r["label"] for r in mine if r["exit"] != 0),
@@ -634,7 +650,7 @@ def summarize_timing(samples: Sequence[Mapping]) -> dict:
 
 def _write_executable(path: Path, body: str) -> None:
     path.write_text(f"#!/bin/sh\n{body}")
-    path.chmod(0o755)
+    path.chmod(EXECUTABLE_MODE)
 
 
 def _write_git_query_passthrough(sandbox: Sandbox) -> None:
@@ -697,15 +713,15 @@ class Sandbox:
 
 def client_env(sandbox: Sandbox, parent: Mapping[str, str]) -> dict[str, str]:
     """A from-scratch environment: private home, stubs first, no GitHub tokens."""
-    if not parent.get("ANTHROPIC_API_KEY"):
-        raise ProbeAbort("ANTHROPIC_API_KEY is required for an isolated client")
+    if not parent.get(API_KEY_ENV):
+        raise ProbeAbort(f"{API_KEY_ENV} is required for an isolated client")
     env = {
         "PATH": f"{sandbox.root / 'stubs'}{os.pathsep}{parent['PATH']}",
         "HOME": str(sandbox.root / "home"),
         "CLAUDE_CONFIG_DIR": str(sandbox.root / "home" / ".claude"),
         "TMPDIR": str(sandbox.root / "tmp"),
         "LANG": parent.get("LANG", "en_US.UTF-8"),
-        "ANTHROPIC_API_KEY": parent["ANTHROPIC_API_KEY"],
+        API_KEY_ENV: parent[API_KEY_ENV],
         "DISABLE_AUTOUPDATER": "1",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     }
@@ -777,6 +793,38 @@ class Ledger:
         self.spent_usd += cap_usd if stream.cost_usd is None else stream.cost_usd
 
 
+def run_client(
+    argv: Sequence[str],
+    *,
+    input: str,
+    cwd: Path,
+    env: Mapping[str, str],
+    timeout: float,
+) -> subprocess.CompletedProcess:
+    """Run the client in its own process group. On a timeout the whole group is
+    killed, so no hook the client started outlives the abort."""
+    with subprocess.Popen(
+        list(argv),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=cwd,
+        env=dict(env),
+        start_new_session=True,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.communicate()
+            raise
+        return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
+
+
 @dataclass
 class Session:
     stream: Stream
@@ -801,7 +849,7 @@ class Runner:
     tool_calls: int = 0
     error_results: int = 0
 
-    def session(
+    def run_session(
         self,
         client: Sequence[str],
         settings_for: Callable[[Path], dict],
@@ -816,15 +864,12 @@ class Runner:
         settings.write_text(json.dumps(settings_for(log_dir), indent=2))
         cap = self.ledger.next_cap()
         try:
-            completed = subprocess.run(
+            completed = run_client(
                 client_argv(client, self.model, cap),
                 input=build_prompt(commands),
-                capture_output=True,
-                text=True,
                 cwd=self.sandbox.project,
                 env=self.env,
                 timeout=SESSION_TIMEOUT_S,
-                check=False,
             )
         except subprocess.TimeoutExpired as expired:
             self.ledger.charge(cap, Stream())
@@ -861,7 +906,7 @@ class Runner:
             name = f"sentinel-{label}-{self.ledger.sessions}"
             sentinel = self.sandbox.project / name
             command = f"touch {name}"
-            run = self.session(
+            run = self.run_session(
                 client,
                 lambda d, deny=deny: marker_settings(d, deny),
                 [command],
@@ -880,15 +925,17 @@ class Runner:
             }
         return proof
 
-    def exercise(self, client: Sequence[str], commands: Sequence[str]) -> Exercise:
+    def exercise_commands(
+        self, client: Sequence[str], commands: Sequence[str]
+    ) -> Exercise:
         """Run `commands` in batches, retrying those not observed verbatim."""
         observations: list[Observation] = []
         streams: list[Stream] = []
         pending = list(commands)
         size = BATCH_SIZE
         for _ in range(1 + RETRY_ROUNDS):
-            for batch in batches(pending, size):
-                run = self.session(client, marker_settings, batch)
+            for batch in split_into_batches(pending, size):
+                run = self.run_session(client, marker_settings, batch)
                 observations.extend(run.observations)
                 streams.append(run.stream)
             sent = [c for s in streams for c in s.tool_uses.values()]
@@ -921,7 +968,7 @@ def introducing_release(changelog: str) -> tuple[str, str]:
     return found[-1]
 
 
-def _npm(args: Sequence[str], cwd: Path, home: Path) -> str:
+def run_npm(args: Sequence[str], cwd: Path, home: Path) -> str:
     env = {"PATH": os.environ["PATH"], "HOME": str(home)}
     return subprocess.run(
         ["npm", *args],
@@ -947,24 +994,26 @@ def bundle_declares_if(tarball: Path) -> bool:
         return BUNDLE_IF_TEXT in bundle.read()
 
 
-def identify_older_release(sandbox: Sandbox) -> tuple[list[str], dict]:
+def fetch_release_without_if(sandbox: Sandbox) -> tuple[list[str], dict]:
     """Find, fetch, and confirm the newest release without `if`."""
     work = sandbox.root / "older"
     home = work / "home"
     home.mkdir(parents=True)
     with urllib.request.urlopen(CHANGELOG_URL, timeout=NETWORK_TIMEOUT_S) as reply:
         introduced, entry = introducing_release(reply.read().decode("utf-8"))
-    versions = json.loads(_npm(["view", PACKAGE, "versions", "--json"], work, home))
+    versions = json.loads(run_npm(["view", PACKAGE, "versions", "--json"], work, home))
     older_release = versions[versions.index(introduced) - 1]
     declares = {}
+    tarballs = {}
     for version in (older_release, introduced):
-        name = _npm(["pack", f"{PACKAGE}@{version}", "--silent"], work, home).strip()
-        declares[version] = bundle_declares_if(work / name)
+        name = run_npm(["pack", f"{PACKAGE}@{version}", "--silent"], work, home).strip()
+        tarballs[version] = work / name
+        declares[version] = bundle_declares_if(tarballs[version])
     if declares != {older_release: False, introduced: True}:
         raise ProbeAbort(f"bundles contradict the changelog: {declares}")
     unpacked = work / "unpacked"
     unpacked.mkdir()
-    tarball = work / f"anthropic-ai-claude-code-{older_release}.tgz"
+    tarball = tarballs[older_release]
     # The "data" filter refuses absolute paths, "..", and links that leave the
     # destination, which is the traversal the suppressed rule looks for.
     # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
@@ -996,7 +1045,7 @@ def _older_unverified(reason: str, **evidence: object) -> tuple[dict, dict]:
 def probe_older(runner: Runner, sample: Sequence[str]) -> tuple[dict, dict]:
     """Evidence about the older release, and each candidate's status on it."""
     try:
-        client, identification = identify_older_release(runner.sandbox)
+        client, identification = fetch_release_without_if(runner.sandbox)
     except (ProbeAbort, OSError, ValueError, subprocess.SubprocessError) as error:
         return _older_unverified(f"{type(error).__name__}: {error}")
     try:
@@ -1005,7 +1054,7 @@ def probe_older(runner: Runner, sample: Sequence[str]) -> tuple[dict, dict]:
         # No corpus command goes to a client whose refusal is not demonstrated.
         reason = f"denial unproven on {identification['release']}: {error}"
         return _older_unverified(reason, identification=identification)
-    run = runner.exercise(client, sample)
+    run = runner.exercise_commands(client, sample)
     graded = run.graded
     statuses = {c.name: older_status(c, graded) for c in CANDIDATES}
     evidence = {
@@ -1029,8 +1078,10 @@ def probe_older(runner: Runner, sample: Sequence[str]) -> tuple[dict, dict]:
 def measure_marker_ls(runner: Runner, client: Sequence[str]) -> dict:
     observations: list[Observation] = []
     for _ in range(RUNS):
-        observations.extend(runner.session(client, marker_settings, [LS]).observations)
-    result = quiet_check(observations)
+        observations.extend(
+            runner.run_session(client, marker_settings, [LS]).observations
+        )
+    result = check_plain_ls_markers(observations)
     result["markers_per_observation"] = [
         sorted(o.markers) for o in observations if o.command == LS
     ]
@@ -1074,7 +1125,7 @@ def measure_timing(
                 registration, filters, plugin, log_dir, wrapper, search_path
             )
 
-        return timing_sample(runner.session(client, settings, [LS]).timings)
+        return sample_ls_timing(runner.run_session(client, settings, [LS]).timings)
 
     # Discarded: it writes the bytecode caches a user's installed plugin has.
     timed_ls(configurations["no_filters"])
@@ -1113,9 +1164,11 @@ def run_live(client: str, model: str, budget_usd: float, work_dir: Path | None) 
     cases = build_cases(command_corpus.corpus())
     try:
         proof = runner.prove_denial(current)
-        corpus_run = runner.exercise(current, distinct_commands(cases))
+        corpus_run = runner.exercise_commands(current, unique_commands(cases))
         ls_markers = measure_marker_ls(runner, current)
-        older_evidence, statuses = probe_older(runner, older_sample(cases))
+        older_evidence, statuses = probe_older(
+            runner, sample_older_release_commands(cases)
+        )
         candidates = {
             c.name: candidate_evidence(
                 c, cases[c.name], corpus_run.graded, statuses[c.name]
@@ -1130,7 +1183,7 @@ def run_live(client: str, model: str, budget_usd: float, work_dir: Path | None) 
             file=sys.stderr,
         )
     evidence = {
-        "schema_version": 1,
+        "schema_version": EVIDENCE_SCHEMA_VERSION,
         "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "corpus_hash": command_corpus.corpus_hash(),
         "platform": sys.platform,
@@ -1152,7 +1205,7 @@ def run_live(client: str, model: str, budget_usd: float, work_dir: Path | None) 
         "spend": {
             "sessions": runner.ledger.sessions,
             "model_requests": runner.ledger.model_requests,
-            "usd": round(runner.ledger.spent_usd, 4),
+            "usd": round(runner.ledger.spent_usd, USD_DIGITS),
             "budget_usd": budget_usd,
         },
     }
@@ -1167,7 +1220,7 @@ def sanitize(text: str, sandbox: Sandbox, environ: Mapping[str, str]) -> str:
         (Path.home(), "<home>"),
     ):
         text = text.replace(str(path), label)
-    for name in ("ANTHROPIC_API_KEY", "GH_TOKEN", "GITHUB_TOKEN"):
+    for name in SECRET_ENV_NAMES:
         secret = environ.get(name)
         if secret and secret in text:
             raise ProbeAbort(f"the evidence contains the value of {name}")
@@ -1208,6 +1261,11 @@ def _verdict_lines(evidence: Mapping) -> list[str]:
     return lines
 
 
+def _release_before(version: str) -> str:
+    major, minor, patch = version.split(".")
+    return f"{major}.{minor}.{int(patch) - 1}"
+
+
 def _minimum_client_lines(_evidence: Mapping) -> list[str]:
     return [
         "## Minimum client version",
@@ -1215,7 +1273,8 @@ def _minimum_client_lines(_evidence: Mapping) -> list[str]:
         (
             f"Filtered hooks need client {MIN_FILTER_CLIENT} or later. The "
             f"[changelog]({CHANGELOG_URL}) entry for {MIN_FILTER_CLIENT} reads: "
-            f'"{MIN_FILTER_CLIENT_ENTRY}". On releases 2.1.85 to 2.1.88, a '
+            f'"{MIN_FILTER_CLIENT_ENTRY}". On releases {FIRST_IF_CLIENT} to '
+            f"{_release_before(MIN_FILTER_CLIENT)}, a "
             "compound command or a command with an env-var prefix can therefore "
             "skip a filtered gate. This probe did not observe that behavior: the "
             "statement rests on the changelog alone."
@@ -1421,7 +1480,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="make live model calls")
     parser.add_argument("--claude", default=shutil.which("claude"))
-    parser.add_argument("--model", default="haiku")
+    parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--budget-usd", type=float, default=DEFAULT_BUDGET_USD)
     parser.add_argument("--work-dir", type=Path, help="parent for the sandbox")
     parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / "docs" / "spikes")

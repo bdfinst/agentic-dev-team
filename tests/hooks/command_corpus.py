@@ -153,7 +153,7 @@ COMMIT_QUOTED_MENTIONS = (
     'echo "run git commit -m x"',
     "echo 'a; git commit'",
 )
-COMMIT_THIRD_ROUND_FORMS = (
+COMMIT_QUOTED_VALUE_AND_SHELL_FLAG_FORMS = (
     'git -c user.name="A; B" commit -m x',  # quoted `;` in a git-option value
     'git -c "core.pager=less|cat" commit -m x',  # quoted `|`
     'bash -lc "git commit -m x"',  # clustered shell flag ending in c
@@ -165,7 +165,7 @@ COMMIT_THIRD_ROUND_FORMS = (
     "true || git commit -m x",  # `||` separator
     "cd sub && git commit -m x",  # `&&` separator via the new tokenizer path
 )
-COMMIT_THIRD_ROUND_NEGATIVES = (
+COMMIT_QUOTED_SEPARATOR_AND_PIPEFAIL_NEGATIVES = (
     # A quoted separator inside an UNRELATED command's string must not
     # get bisected into a false match either (the over-block direction
     # of the same underlying fix).
@@ -178,11 +178,7 @@ COMMIT_THIRD_ROUND_NEGATIVES = (
 )
 COMMIT_MULTILINE_SHELL_C = "bash -c 'echo hi\ngit commit -m x'"
 COMMIT_VALUE_TAKING_OPTION_FORMS = (
-    # Backtick and NUL-byte -C values used to be exercised via
-    # resolve_commit_targets() (deleted #1904, orphaned once its sole
-    # caller — pre_commit_review.py's per-target commit-gating — was
-    # retired to a no-op by #1886). Detection itself is unaffected by
-    # what -C's value contains.
+    # Detection does not depend on what a -C value contains, backtick or NUL.
     "git -C '`whoami`' commit -m x",
     'git -C "a\x00b" commit -m x',
     # A value-taking global option other than -c, exercised in both its
@@ -193,7 +189,7 @@ COMMIT_VALUE_TAKING_OPTION_FORMS = (
 COMMIT_DECOY_THEN_REAL = (
     "git -C /tmp/decoy commit --allow-empty -m x; git commit -m real"
 )
-COMMIT_FOURTH_ROUND_FORMS = (
+COMMIT_SEPARATOR_AND_PATH_QUALIFIED_FORMS = (
     "true a#b; git commit -m x",  # unquoted `#` must not truncate the line
     "true;(git commit -m x)",  # separator glued to adjacent punctuation
     "true && (git commit -m x)",
@@ -210,24 +206,23 @@ COMMIT_FOURTH_ROUND_FORMS = (
 )
 COMMIT_MULTILINE_MESSAGE = 'git add -A; git commit -m "line1\nline2"'
 COMMIT_PIPEFAIL_SHELL_C = "bash -o pipefail -c 'git commit -m x'"
-COMMIT_FIFTH_ROUND_FORMS = (
+COMMIT_LINE_CONTINUATION_AND_WRAPPER_FORMS = (
     "git add -A && \\\ngit commit -m x",  # line continuation before &&
     "git \\\ncommit -m x",  # line continuation splitting git/commit
     "setsid git commit -m x",
     "doas git commit -m x",
 )
 COMMIT_ESCAPED_COMMAND_WORD = r"\git commit -m x"
-COMMIT_FIFTH_ROUND_GAPS = (
+COMMIT_UNDETECTED_FORMS = (
     # Redirection before the command word, command substitution, and
-    # `env -S` are disclosed residual gaps (KNOWN RESIDUAL GAPS item 5
-    # in pre_commit_review.py), pinned here as documented CURRENT
-    # behavior rather than asserted as correct.
+    # `env -S` are disclosed residual gaps, pinned here as documented
+    # current behavior rather than asserted as correct.
     ">/dev/null git commit -m x",
     "2>&1 git commit -m x",
     "echo $(git commit -m x)",
     "env -S 'git commit -m x'",
 )
-COMMIT_SIXTH_ROUND_WRAPPER_FORMS = (
+COMMIT_WRAPPER_OPTION_FORMS = (
     "doas -u dev git commit -m x",
     "doas -u dev -C /tmp git commit -m x",
     "time -o /tmp/t git commit -m x",

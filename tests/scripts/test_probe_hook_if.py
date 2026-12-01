@@ -14,7 +14,8 @@ import shlex
 import subprocess
 import sys
 import tarfile
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,7 +115,7 @@ def test_each_candidate_is_probed_with_a_command_that_hides_its_literal(
     hidden = [
         command
         for command in command_corpus.corpus()[candidate.name]
-        if literal not in command and candidate.acts_on(command)
+        if literal not in command and candidate.detector(command)
     ]
     assert hidden
 
@@ -154,7 +155,7 @@ def test_shared_commands_are_requested_once() -> None:
         "a": [probe.Case("x", True), probe.Case("y", False)],
         "b": [probe.Case("y", True)],
     }
-    assert probe.distinct_commands(cases) == ["x", "y"]
+    assert probe.unique_commands(cases) == ["x", "y"]
 
 
 def test_older_sample_is_ls_plus_one_acted_on_command_per_candidate() -> None:
@@ -162,11 +163,11 @@ def test_older_sample_is_ls_plus_one_acted_on_command_per_candidate() -> None:
         "a": [probe.Case("a-ignored", False), probe.Case("a-acted", True)],
         "b": [probe.Case("b-acted", True), probe.Case("b-ignored", False)],
     }
-    assert probe.older_sample(cases) == ["ls", "a-acted", "b-acted"]
+    assert probe.sample_older_release_commands(cases) == ["ls", "a-acted", "b-acted"]
 
 
 def test_batches_cover_every_command_in_order() -> None:
-    assert probe.batches(["a", "b", "c"], 2) == [["a", "b"], ["c"]]
+    assert probe.split_into_batches(["a", "b", "c"], 2) == [["a", "b"], ["c"]]
 
 
 def test_prompt_carries_control_characters_losslessly() -> None:
@@ -571,15 +572,17 @@ def _has_catch_all(hooks: list[dict]) -> bool:
     return any(hook["command"].endswith("exit 2") for hook in hooks)
 
 
-def _hook_starts(argv: list[str], hook: dict, command: str) -> bool:
+def _hook_starts(
+    argv: list[str], hook: dict, command: str, misses: Collection[str] = ()
+) -> bool:
     """A release without `if` (run through node) starts every hook. Otherwise
-    the filter rejoins split words before a substring match, and misses
-    `doas`."""
+    the filter rejoins split words before a substring match, and starts nothing
+    for a command listed in `misses`."""
     if "if" not in hook or argv[0] == "node":
         return True
     word = hook["if"].removeprefix("Bash(*").removesuffix("*)")
     text = command.replace("\\\n", "").translate(str.maketrans("", "", "\\'\""))
-    return word in text and not command.startswith("doas")
+    return word in text and command not in misses
 
 
 def _stream_output(commands: list[str], is_error: bool, result_text: str) -> str:
@@ -605,17 +608,21 @@ def _fake_client(
     runs_hooks: bool = True,
     sends: Callable[[int, list[str], list[str]], list[str]] = _verbatim,
     npm: Callable[[list[str], Path], subprocess.CompletedProcess] | None = None,
+    misses: Collection[str] = (),
 ) -> list[_Session]:
-    """Replace `subprocess.run`, the one way the probe starts a client or npm.
+    """Replace `probe.run_client` and `subprocess.run`, the two ways the probe
+    starts a client or npm.
 
     A fake session runs the hooks it was given as real shell and reports every
-    call it sends as refused (with `is_error=False`, as having run). Returns the
-    sessions as they happen."""
+    call it sends as refused (with `is_error=False`, as having run). The client is
+    scripted: its verdicts come from `misses` and a substring rule, never from
+    the recorded evidence. Returns the sessions as they happen."""
     sessions: list[_Session] = []
 
+    def run_npm(argv, **kwargs):
+        return npm(argv, kwargs["cwd"])
+
     def run(argv, **kwargs):
-        if argv[0] == "npm":
-            return npm(argv, kwargs["cwd"])
         prompt = kwargs["input"]
         requested = json.loads(prompt[prompt.index("\n\n") :])
         settings = json.loads((kwargs["cwd"] / ".claude/settings.json").read_text())
@@ -627,7 +634,7 @@ def _fake_client(
                 {"tool_use_id": f"t{index}", "tool_input": {"command": command}}
             )
             for hook in hooks:
-                if runs_hooks and _hook_starts(argv, hook, command):
+                if runs_hooks and _hook_starts(argv, hook, command, misses):
                     _run_hook(hook["command"], payload, kwargs["env"], kwargs["cwd"])
             if creates_file:
                 (kwargs["cwd"] / command.split()[1]).touch()
@@ -637,7 +644,9 @@ def _fake_client(
         output = _stream_output(sent, is_error, refusal)
         return subprocess.CompletedProcess(argv, 0, output, "")
 
-    monkeypatch.setattr(probe.subprocess, "run", run)
+    monkeypatch.setattr(probe, "run_client", run)
+    if npm is not None:
+        monkeypatch.setattr(probe.subprocess, "run", run_npm)
     return sessions
 
 
@@ -710,7 +719,7 @@ def test_an_errored_call_no_hook_recorded_aborts_the_session(
 ) -> None:
     _fake_client(monkeypatch, runs_hooks=False)
     with pytest.raises(probe.ProbeAbort, match="no catch-all record"):
-        _runner(tmp_path).session(["claude"], probe.marker_settings, ["ls"])
+        _runner(tmp_path).run_session(["claude"], probe.marker_settings, ["ls"])
 
 
 def test_an_overrunning_session_aborts_without_reading_its_half_written_logs(
@@ -723,10 +732,35 @@ def test_an_overrunning_session_aborts_without_reading_its_half_written_logs(
         (log_dir / f"{probe.CATCH_ALL}-half").write_text('{"tool_use')
         raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
 
-    monkeypatch.setattr(probe.subprocess, "run", overrun)
+    monkeypatch.setattr(probe, "run_client", overrun)
     with pytest.raises(probe.ProbeAbort, match="ran past"):
-        runner.session(["claude"], probe.marker_settings, ["ls"])
+        runner.run_session(["claude"], probe.marker_settings, ["ls"])
     assert runner.ledger.spent_usd == probe.SESSION_CAP_USD
+
+
+def _is_gone(pid: int, wait_s: float = 5.0) -> bool:
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def test_a_timed_out_client_and_the_hook_it_started_are_both_killed(
+    tmp_path: Path,
+) -> None:
+    pids = tmp_path / "pids"
+    script = f'echo "$$" > {shlex.quote(str(pids))}; sleep 300 & echo "$!" >> {shlex.quote(str(pids))}; wait'
+    with pytest.raises(subprocess.TimeoutExpired):
+        probe.run_client(
+            ["sh", "-c", script], input="", cwd=tmp_path, env=os.environ, timeout=1
+        )
+    client_pid, child_pid = (int(p) for p in pids.read_text().split())
+    assert _is_gone(client_pid)
+    assert _is_gone(child_pid)
 
 
 def test_an_altered_command_is_requested_again_and_then_exercised(
@@ -736,7 +770,7 @@ def test_an_altered_command_is_requested_again_and_then_exercised(
         return [c.strip() for c in requested] if session == 0 else requested
 
     sessions = _fake_client(monkeypatch, sends=trims_in_the_first_session)
-    run = _runner(tmp_path).exercise(["claude"], ["ls", "  git commit"])
+    run = _runner(tmp_path).exercise_commands(["claude"], ["ls", "  git commit"])
     assert [s.requested for s in sessions] == [
         ["ls", "  git commit"],
         ["  git commit"],
@@ -753,9 +787,9 @@ def test_retries_stop_at_the_limit_and_leave_the_command_unexercised(
 
     commands = [f"  echo {i}" for i in range(7)]
     sessions = _fake_client(monkeypatch, sends=always_strips)
-    run = _runner(tmp_path).exercise(["claude"], commands)
-    first = [len(b) for b in probe.batches(commands, probe.BATCH_SIZE)]
-    retry = [len(b) for b in probe.batches(commands, probe.RETRY_BATCH_SIZE)]
+    run = _runner(tmp_path).exercise_commands(["claude"], commands)
+    first = [len(b) for b in probe.split_into_batches(commands, probe.BATCH_SIZE)]
+    retry = [len(b) for b in probe.split_into_batches(commands, probe.RETRY_BATCH_SIZE)]
     assert [len(s.requested) for s in sessions] == first + retry * probe.RETRY_ROUNDS
     assert {c: g.exercised for c, g in run.graded.items()} == dict.fromkeys(
         commands, False
@@ -904,7 +938,7 @@ def _ls_calls(*markers: str) -> list[probe.Observation]:
 
 
 def test_plain_ls_passes_when_only_unfiltered_markers_start() -> None:
-    assert probe.quiet_check(_ls_calls(probe.UNFILTERED))["passed"] is True
+    assert probe.check_plain_ls_markers(_ls_calls(probe.UNFILTERED))["passed"] is True
 
 
 @pytest.mark.parametrize(
@@ -918,7 +952,7 @@ def test_plain_ls_passes_when_only_unfiltered_markers_start() -> None:
     ids=["filtered-started", "unfiltered-absent", "too-few-runs", "nothing"],
 )
 def test_plain_ls_fails_otherwise(observations) -> None:
-    assert probe.quiet_check(observations)["passed"] is False
+    assert probe.check_plain_ls_markers(observations)["passed"] is False
 
 
 def test_timing_sample_covers_only_ls_hooks() -> None:
@@ -931,7 +965,7 @@ def test_timing_sample_covers_only_ls_hooks() -> None:
             "exit": code,
         }
 
-    sample = probe.timing_sample(
+    sample = probe.sample_ls_timing(
         [
             record("a", 1.0, 1.1),
             record("b", 1.05, 1.25, code=2),
@@ -945,7 +979,7 @@ def test_timing_sample_covers_only_ls_hooks() -> None:
         "hooks": ["a", "b"],
         "nonzero_exits": ["b"],
     }
-    assert probe.timing_sample([]) is None
+    assert probe.sample_ls_timing([]) is None
 
 
 def test_a_timed_hook_that_was_killed_aborts_the_measurement() -> None:
@@ -958,7 +992,7 @@ def test_a_timed_hook_that_was_killed_aborts_the_measurement() -> None:
         "timed_out": True,
     }
     with pytest.raises(probe.ProbeAbort, match="slow.py"):
-        probe.timing_sample([record])
+        probe.sample_ls_timing([record])
 
 
 def test_timing_summary_takes_medians_and_flags_short_series() -> None:
@@ -1006,7 +1040,7 @@ def _fake_timed_client(monkeypatch) -> list[list[dict]]:
         target.write_text(json.dumps(record))
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    monkeypatch.setattr(probe.subprocess, "run", run)
+    monkeypatch.setattr(probe, "run_client", run)
     return sessions
 
 
@@ -1079,8 +1113,15 @@ def test_live_run_assembles_renderable_evidence(monkeypatch, tmp_path) -> None:
     monkeypatch.delenv("GH_TOKEN", raising=False)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(probe, "PLUGIN_DIR", _fake_plugin(tmp_path))
+    missed = "git commit -m missed"
+    corpus = {
+        "gh_pr_create": ["gh pr create --fill"],
+        "git_commit": ["git commit -m kept", missed],
+        "stryker": ["dotnet-stryker -t mtp"],
+    }
+    monkeypatch.setattr(command_corpus, "corpus", lambda: corpus)
     npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
-    _fake_client(monkeypatch, npm=npm)
+    _fake_client(monkeypatch, npm=npm, misses={missed})
     evidence = probe.run_live("claude", "haiku", 1.0, tmp_path)
     candidates = evidence["candidates"]
     assert evidence["corpus_hash"] == command_corpus.corpus_hash()
@@ -1089,7 +1130,8 @@ def test_live_run_assembles_renderable_evidence(monkeypatch, tmp_path) -> None:
         "git_commit": False,
         "stryker": True,
     }
-    assert "'doas git commit -m x'" in candidates["git_commit"]["reasons"][0]
+    assert "did not start the hook" in candidates["git_commit"]["reasons"][0]
+    assert repr(missed) in candidates["git_commit"]["reasons"][0]
     assert evidence["ls"]["markers"]["passed"] is True
     assert evidence["older_release"]["identification"]["release"] == "2.0.0"
     assert "# Spike: hook `if` filters" in probe.render_markdown(evidence)
@@ -1149,7 +1191,7 @@ def test_the_older_release_precedes_the_first_one_with_if(
 ) -> None:
     npm = _fake_registry(monkeypatch, {"2.0.0": WITHOUT_IF, "2.0.1": WITH_IF})
     _fake_client(monkeypatch, npm=npm)
-    client, found = probe.identify_older_release(_runner(tmp_path).sandbox)
+    client, found = probe.fetch_release_without_if(_runner(tmp_path).sandbox)
     assert (found["release"], found["first_release_with_if"]) == ("2.0.0", "2.0.1")
     assert found["bundle_check"]["found_in"] == {"2.0.0": False, "2.0.1": True}
     assert client[0] == "node"
@@ -1169,7 +1211,7 @@ def test_bundles_that_contradict_the_changelog_abort(
 ) -> None:
     _fake_client(monkeypatch, npm=_fake_registry(monkeypatch, bundles))
     with pytest.raises(probe.ProbeAbort, match="contradict the changelog"):
-        probe.identify_older_release(_runner(tmp_path).sandbox)
+        probe.fetch_release_without_if(_runner(tmp_path).sandbox)
 
 
 def test_unidentified_older_release_leaves_candidates_unverified(
@@ -1297,5 +1339,6 @@ def test_without_live_nothing_is_run(monkeypatch, capsys) -> None:
         raise AssertionError("a dry run must not start a process")
 
     monkeypatch.setattr(probe.subprocess, "run", forbidden)
+    monkeypatch.setattr(probe.subprocess, "Popen", forbidden)
     assert probe.main([]) == 0
     assert "no model call made" in capsys.readouterr().out

@@ -91,10 +91,8 @@ def test_still_rejects_non_gates_with_widened_detection() -> None:
     assert detect.is_git_commit_command(corpus.COMMIT_PIPX) is False
 
 
-# --- #1801 second round: correctness-review + security-review both FAILED
-# the first (regex-only) attempt at the widening above. These pin the
-# specific adversarial forms that attempt confirmed as false negatives, now
-# closed by shlex-tokenizing each segment instead of regex-matching raw text.
+# --- Quoting and wrapper evasion forms, closed by shlex-tokenizing each
+# segment instead of regex-matching raw text.
 
 
 @pytest.mark.parametrize("cmd", corpus.COMMIT_QUOTING_AND_WRAPPER_FORMS)
@@ -107,22 +105,20 @@ def test_quoted_mentions_outside_a_shell_c_wrapper_are_not_flagged(cmd: str) -> 
     assert detect.is_git_commit_command(cmd) is False
 
 
-# --- #1801 third round: correctness-review + security-review both FAILED the
-# second (per-segment shlex-tokenizing) attempt too — splitting on raw-string
-# separator characters BEFORE tokenizing let a quoted separator inside a git
-# option's value bisect the invocation, and the narrowed shell-`-c` regex
-# couldn't see a clustered shell flag (`bash -lc`). Closed by tokenizing each
-# physical line ONCE (quote-aware) and splitting on the resulting SEPARATOR
-# TOKENS instead of raw characters.
+# --- Quoted separators inside an option value, clustered shell flags, and
+# wrapper options. Detection tokenizes each line once, quote-aware, and splits
+# on separator tokens rather than raw characters.
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_THIRD_ROUND_FORMS)
-def test_detects_third_round_evasion_forms(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_QUOTED_VALUE_AND_SHELL_FLAG_FORMS)
+def test_detects_quoted_option_values_shell_flags_and_wrapper_options(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is True
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_THIRD_ROUND_NEGATIVES)
-def test_third_round_negatives_and_disclosed_gaps(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_QUOTED_SEPARATOR_AND_PIPEFAIL_NEGATIVES)
+def test_quoted_separator_mention_and_pipefail_wrapper_are_not_detected(
+    cmd: str,
+) -> None:
     assert detect.is_git_commit_command(cmd) is False
 
 
@@ -138,30 +134,22 @@ def test_detects_commits_with_value_taking_global_options(cmd: str) -> None:
 
 
 def test_decoy_redirect_segment_still_detected_as_a_commit() -> None:
-    """Re-pin the second/third-round decoy-redirect finding's DETECTION
-    half (target RESOLUTION was `resolve_commit_targets()`, deleted #1904):
-    every matching segment in a multi-segment command must still be found,
+    """Pin that every matching segment in a multi-segment command must still be found,
     not just the first."""
     assert detect.is_git_commit_command(corpus.COMMIT_DECOY_THEN_REAL) is True
 
 
-# --- #1801 fourth round: security-review + correctness-review both found
-# real false negatives in the third round's tokenize-once-per-line design
-# too — a re-enabled shlex comment stripper, separator tokens glued to
-# adjacent punctuation, path-qualified interpreters, one-level-only nesting
-# despite the docstring claiming recursion, a shared (rather than per-
-# wrapper) value-taking-option table, and a per-line split that broke a
-# multi-line quoted value while a bare newline with no line-split at all
-# would have missed a second real commit on its own line.
+# --- Comments, separators glued to punctuation, path-qualified interpreters,
+# nested shells, and multi-line quoted values.
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_FOURTH_ROUND_FORMS)
-def test_detects_fourth_round_evasion_forms(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_SEPARATOR_AND_PATH_QUALIFIED_FORMS)
+def test_detects_glued_separators_and_path_qualified_commands(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is True
 
 
 def test_multiline_quoted_message_with_leading_semicolon_still_detected() -> None:
-    """The third round's per-line pre-split broke exactly this shape: a
+    """A per-line pre-split would break exactly this shape: a
     semicolon on the SAME physical line as the start of a multi-line
     quoted `-m` message made that line fail to tokenize (unbalanced
     quote), and the naive-split fallback then lost the semicolon as a
@@ -169,26 +157,19 @@ def test_multiline_quoted_message_with_leading_semicolon_still_detected() -> Non
     assert detect.is_git_commit_command(corpus.COMMIT_MULTILINE_MESSAGE) is True
 
 
-def test_fourth_round_negatives_and_disclosed_gaps() -> None:
+def test_pipefail_before_shell_c_is_a_disclosed_gap() -> None:
     # `-o pipefail` (a separate-value option) before `-c` remains a
     # disclosed gap — pinned as documented current behavior, not asserted
     # as correct, so a future change to it is a deliberate decision.
     assert detect.is_git_commit_command(corpus.COMMIT_PIPEFAIL_SHELL_C) is False
 
 
-# --- #1801 fifth round: a closing-pass re-review found an error-severity
-# bug in the fourth round's own fix (`_mask_bare_newlines` preserved a
-# POSIX line-continuation pair verbatim instead of deleting it, exactly
-# like a real shell does) plus several genuinely new, narrower evasion
-# forms now explicitly disclosed in KNOWN RESIDUAL GAPS rather than fixed
-# (redirection before the command word, command substitution, `env -S`,
-# a clustered shell flag with `c` not last, and bypass-flag detection
-# staying quote-unaware) — a regex/token heuristic converges but never
-# fully completes; see this module's own docstring.
+# --- Line continuations and further wrappers. Redirection before the command
+# word, command substitution, and `env -S` are disclosed gaps.
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_FIFTH_ROUND_FORMS)
-def test_detects_fifth_round_evasion_forms(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_LINE_CONTINUATION_AND_WRAPPER_FORMS)
+def test_detects_line_continuations_and_extra_wrappers(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is True
 
 
@@ -198,24 +179,17 @@ def test_line_continuation_does_not_break_a_real_escaped_character() -> None:
     assert detect.is_git_commit_command(corpus.COMMIT_ESCAPED_COMMAND_WORD) is True
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_FIFTH_ROUND_GAPS)
-def test_fifth_round_disclosed_gaps(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_UNDETECTED_FORMS)
+def test_known_undetected_forms_are_not_detected(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is False
 
 
-# --- #1801 sixth round: a final gate-corroboration pass found two more
-# convergent (both security-review and correctness-review independently
-# raised the `doas` one), cheap, well-specified bugs: `doas` was added to
-# `_WRAPPER_WORDS` without a matching `_WRAPPER_VALUE_TAKING_OPTS` entry
-# (unlike its sibling `sudo`), and `_match_commit_tokens` decided "was
-# this option's value `=`-attached?" from the TRUTHINESS of the
-# partitioned value rather than whether `=` was actually present — an
-# option with a present-but-EMPTY attached value (`--namespace=`) was
-# misparsed as needing a separate-token value and swallowed `commit`.
+# --- Wrapper options that take a value, and options with an empty attached
+# value that must not swallow `commit`.
 
 
-@pytest.mark.parametrize("cmd", corpus.COMMIT_SIXTH_ROUND_WRAPPER_FORMS)
-def test_detects_sixth_round_wrapper_option_forms(cmd: str) -> None:
+@pytest.mark.parametrize("cmd", corpus.COMMIT_WRAPPER_OPTION_FORMS)
+def test_detects_wrapper_option_forms(cmd: str) -> None:
     assert detect.is_git_commit_command(cmd) is True
 
 

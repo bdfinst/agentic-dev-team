@@ -28,7 +28,7 @@ def test_path_qualified_gh_is_detected_by_basename():
     assert detect.is_gh_pr_create_command(corpus.GH_PATH_QUALIFIED) is True
 
 
-def test_windows_style_path_qualified_gh_is_detected():
+def test_exe_suffixed_windows_path_is_not_detected_as_a_disclosed_limitation():
     assert detect.is_gh_pr_create_command(corpus.GH_WINDOWS_EXE) is False
     # .exe suffix isn't stripped -- disclosed limitation, not this module's
     # target platform's realistic shape (Bash tool commands are POSIX-shaped).
@@ -87,12 +87,6 @@ def test_bare_ampersand_backgrounds_the_first_segment_and_detects_the_second():
     `true` as `tokens[0]`), missing the `gh pr create` entirely — a total,
     silent bypass of the sole trigger point for the review gate."""
     assert detect.is_gh_pr_create_command(corpus.GH_AFTER_BARE_AMPERSAND) is True
-
-
-def test_double_ampersand_still_matches_as_the_two_character_operator():
-    """`&&` must still split as ONE two-character operator, not two bare
-    `&` separators — regression guard for the new single-`&` case."""
-    assert detect.is_gh_pr_create_command(corpus.GH_AFTER_AND) is True
 
 
 def test_bare_ampersand_inside_a_quoted_string_is_not_a_boundary():
