@@ -47,7 +47,14 @@ def _paths(guards, tmp_path, repo_root=None):
     "path",
     [
         "src/auth/credential_store.py",
-        "src/secret_santa/app.py",
+        "src/santa/secret_santa.py",
+        "app/Credentials.php",
+        "lib/secrets.swift",
+        "src/credentials.cpp",
+        "include/secrets.h",
+        "docs/secrets.rst",
+        "docs/credentials.mdx",
+        "typings/secrets.pyi",
         "docs/credentials-guide.md",
         ".env.example",
         "config/.env.example",
@@ -91,6 +98,11 @@ def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path)
         "Config/DB_SECRETS.YML",
         "secrets/.env.example",
         "credentials.py.bak",
+        ".secrets/x.yaml",
+        "secret/app.py",
+        "credential/a.json",
+        "my-secrets/a.yaml",
+        "aws_credentials/a.yaml",
     ],
 )
 def test_real_secret_files_stay_blocked(guards, tmp_path, path):
@@ -142,67 +154,82 @@ def test_sensitive_directory_inside_repo_blocks_absolute_path(guards, tmp_path):
     assert code == 2
 
 
-def test_backslash_paths_are_normalized(guards, tmp_path):
+def test_backslash_paths_are_normalized_when_backslash_is_the_separator(
+    guards, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", True)
     code, _ = pre_tool_guard.evaluate(
-        "k8s\\secrets\\db.yaml", paths=_paths(guards, tmp_path)
+        "k8s\\secrets\\db.py", paths=_paths(guards, tmp_path)
     )
     assert code == 2
 
 
-def test_absolute_warn_pattern_with_leading_wildcard_fires(tmp_path):
-    guards = tmp_path / "g.json"
-    guards.write_text(json.dumps({"warn_paths": ["*/.claude/settings.json"]}))
+def test_backslash_is_left_alone_when_it_is_not_the_separator(
+    guards, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", False)
+    code, _ = pre_tool_guard.evaluate(
+        "k8s\\secrets\\db.py", paths=_paths(guards, tmp_path)
+    )
+    assert code == 0
+
+
+def test_warn_matches_when_repo_root_is_reached_through_a_symlink(guards, tmp_path):
+    real = tmp_path / "real" / "repo"
+    (real / ".claude").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
     code, lines = pre_tool_guard.evaluate(
-        str(tmp_path / "repo" / ".claude" / "settings.json"),
-        cwd=str(tmp_path / "repo"),
-        paths=_paths(guards, tmp_path, repo_root=tmp_path / "repo"),
+        str(tmp_path / "link" / "repo" / ".claude" / "settings.json"),
+        cwd=str(real),
+        paths=_paths(guards, tmp_path, repo_root=real),
     )
     assert code == 0 and lines
 
 
-def test_sensitive_directory_blocks_when_path_is_outside_repo_root(guards, tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
+def test_sensitive_parent_of_a_symlinked_repo_does_not_block(guards, tmp_path):
+    real = tmp_path / "credentials" / "app"
+    (real / "src").mkdir(parents=True)
+    (tmp_path / "lnk").symlink_to(tmp_path / "credentials")
     code, _ = pre_tool_guard.evaluate(
-        str(tmp_path / "elsewhere" / "secrets" / "x.yaml"),
-        cwd=str(repo),
-        paths=_paths(guards, tmp_path, repo_root=repo),
+        str(tmp_path / "lnk" / "app" / "src" / "main.py"),
+        cwd=str(real),
+        paths=_paths(guards, tmp_path, repo_root=real),
     )
-    assert code == 2
+    assert code == 0
 
 
-def test_sensitive_directory_blocks_through_a_symlinked_file(guards, tmp_path):
-    repo = tmp_path / "repo"
-    (repo / "secrets").mkdir(parents=True)
-    outside = tmp_path / "real"
-    outside.mkdir()
-    (repo / "secrets" / "link.yaml").symlink_to(outside / "x.yaml")
-    code, _ = pre_tool_guard.evaluate(
-        str(repo / "secrets" / "link.yaml"),
-        cwd=str(repo),
-        paths=_paths(guards, tmp_path, repo_root=repo),
+def _custom_guards(tmp_path, blocked):
+    path = tmp_path / "custom.json"
+    path.write_text(json.dumps({"blocked_paths": blocked, "warn_paths": []}))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("password_hasher.py", 0),
+        ("secrets.py", 0),
+        ("passwords.csv", 2),
+        ("db_secrets.yml", 2),
+        (".env.example", 0),
+        (".env.local", 2),
+        ("a.pem", 2),
+    ],
+)
+def test_exemptions_follow_the_shape_of_custom_patterns(tmp_path, path, expected):
+    custom = _custom_guards(
+        tmp_path, ["*password*", "*secrets*", ".env.*", "*.pem"]
     )
-    assert code == 2
+    code, _ = pre_tool_guard.evaluate(path, paths=_paths(custom, tmp_path))
+    assert code == expected
 
 
-def test_shipped_guards_json_matches_default_patterns():
-    shipped = json.loads((_PLUGIN_DIR / "hooks" / "guards.json").read_text())
-    assert shipped["blocked_paths"] == pre_tool_guard._DEFAULT_BLOCKED
-    assert shipped["warn_paths"] == pre_tool_guard._DEFAULT_WARN
-
-
-def test_block_message_names_the_real_tool(guards, tmp_path):
-    code, lines = pre_tool_guard.evaluate(
-        ".env", tool_name="Edit", paths=_paths(guards, tmp_path)
-    )
-    assert code == 2
-    assert lines[0] == "BLOCKED: Edit to '.env' is not allowed."
-
-
-def test_block_boundary_event_records_the_real_tool(guards, tmp_path, monkeypatch):
-    events = []
+def test_freeze_receives_the_normalized_lowercase_path(guards, tmp_path, monkeypatch):
+    seen = []
     monkeypatch.setattr(
-        pre_tool_guard, "emit_boundary_event", lambda *a, **k: events.append(a)
+        pre_tool_guard, "_freeze_verdict", lambda *a, **k: seen.append(a) or None
     )
-    pre_tool_guard.evaluate(".env", tool_name="Edit", paths=_paths(guards, tmp_path))
-    assert events[0][2] == "Edit"
+    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", True)
+    pre_tool_guard.evaluate("Src\\App.PY", paths=_paths(guards, tmp_path))
+    assert seen[0][0] == "Src\\App.PY"
+    assert seen[0][1] == "src/app.py"

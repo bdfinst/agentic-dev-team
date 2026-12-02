@@ -173,13 +173,18 @@ checked 2026-12-01.
   with `/` matches the full path. The default patterns block any name with
   `credential` or `secret` in it, plus `.env`, `.env.*`, and key and token
   files.
-- Two exemptions apply. A file name that ends in a source or doc suffix (`.py`,
-  `.ts`, `.js`, `.md`, and similar) skips only the `credential` and `secret`
-  patterns, so `credential_store.py` passes and `credentials.json.bak` blocks.
-  The name `.env.example` skips only the `.env` and `.env.*` patterns.
-- A file under a directory named `secrets` or `credentials` blocks. The check
-  reads the repo-relative path, without resolving symlinks. A path outside
-  the repo root is judged on its own absolute directories.
+- Two exemptions apply, both to the file name only. A name that ends in a
+  source or doc suffix (`.py`, `.ts`, `.js`, `.php`, `.swift`, `.c`, `.cpp`,
+  `.h`, `.md`, `.mdx`, `.rst`, and similar) skips the word patterns, which have
+  the shape `*word*` in any spelling, such as `*secrets*` or `*password*`.
+  `credential_store.py` and `secrets.py` pass, because code that reads secrets
+  holds none. `secrets.sh`, `secrets.txt`, and `credentials.json.bak` block.
+  The name `.env.example` skips only the patterns `.env` and `.env.*`.
+- A file under a directory whose name contains `secret` or `credential` blocks.
+  The suffix exemption never applies to it, so `src/secrets_handling/x.py`
+  blocks. The check reads the repo-relative path. A path counts as inside the
+  repo when it is inside the root lexically or after symlinks resolve on both
+  sides. A path outside the repo root is judged on its own absolute directories.
 - The block message and the boundary event name the real tool (`Write` or
   `Edit`).
 - `hooks/guards.json` repeats `_DEFAULT_BLOCKED` and `_DEFAULT_WARN`. A test

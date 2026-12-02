@@ -102,20 +102,36 @@ _DEFAULT_BLOCKED = [
     "*credential*",
     "*secret*",
 ]
-# Ordinary source and doc files may carry `credential`/`secret` in the name
-# (`credential_store.py`); only the word patterns in `_WORD_PATTERNS` yield to
-# them. Anything else, such as `secrets.sh` or `credentials.json.bak`, blocks.
-_WORD_PATTERNS = ("*credential*", "*secret*")
+# A word pattern has the shape `*word*`. Source and doc files may carry the
+# word in the name (`credential_store.py`, `secrets.py`: code that reads or
+# defines secrets holds none), so a file name with a suffix below skips word
+# patterns only. Anything else, such as `secrets.sh`, `secrets.txt` or
+# `credentials.json.bak`, still blocks. The directory rule never yields.
 _SOURCE_SUFFIXES = (
-    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt",
-    ".go", ".rb", ".cs", ".rs", ".md",
+    ".py", ".pyi", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java",
+    ".kt", ".go", ".rb", ".cs", ".rs", ".php", ".swift", ".c", ".cc", ".cpp",
+    ".h", ".hpp", ".md", ".mdx", ".rst",
 )  # fmt: skip
-# `.env.example` carries no secrets; the exemption covers only the `.env`
-# family of patterns, never the directory rule or another pattern.
+# `.env.example` carries no secrets. It skips only the `.env` family of
+# patterns, never the directory rule or another pattern.
 _ENV_TEMPLATE = ".env.example"
-_ENV_FAMILY = (".env", ".env.*")
-# A directory with one of these names holds secrets whatever the file inside.
-_SENSITIVE_DIRS = frozenset({"secrets", "credentials"})
+# A directory whose name holds one of these words holds secrets, whatever the
+# file inside.
+_SENSITIVE_DIR_WORDS = ("secret", "credential")
+_BACKSLASH_IS_SEPARATOR = os.sep == "\\"
+
+
+def _is_word_pattern(pattern: str) -> bool:
+    inner = pattern[1:-1]
+    return (
+        len(pattern) > 2
+        and pattern[0] == pattern[-1] == "*"
+        and not any(c in inner for c in "*?[]./")
+    )
+
+
+def _is_env_pattern(pattern: str) -> bool:
+    return pattern == ".env" or pattern.startswith(".env.")
 _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
@@ -338,18 +354,26 @@ def _guard_subjects(
     """Return the lowercased repo-relative path and the directory parts to
     test against the sensitive-directory rule.
 
-    The relativization is lexical (no symlink resolution), so a symlinked
-    file still reports where the tool says it lives. A path outside the repo
-    root has no repo-relative form: its own absolute directory parts count.
+    The path counts as inside the repo when it is inside the root either
+    lexically or after symlinks resolve on both sides, so `/tmp/r` and
+    `/private/tmp/r` agree and a symlinked file still reports where the tool
+    says it lives. Only the repo-relative parts are judged then, so a repo that
+    sits under a `secrets` parent directory still works. A path outside the
+    repo root has no repo-relative form: its own absolute directories count.
     """
-    root = repo_root if repo_root is not None else Path(cwd)
-    absolute = Path(os.path.abspath(os.path.join(cwd or ".", path)))
-    try:
-        relative = absolute.relative_to(os.path.abspath(root))
-    except ValueError:
-        parts = [p.lower() for p in absolute.parts[:-1]]
-        return absolute.as_posix().lower(), parts
-    return relative.as_posix().lower(), [p.lower() for p in relative.parts[:-1]]
+    root = repo_root if repo_root is not None else Path(cwd or ".")
+    absolute = os.path.abspath(os.path.join(cwd or ".", path))
+    for candidate, base in (
+        (absolute, os.path.abspath(root)),
+        (os.path.realpath(absolute), os.path.realpath(root)),
+    ):
+        try:
+            relative = Path(candidate).relative_to(base)
+        except ValueError:
+            continue
+        return relative.as_posix().lower(), [p.lower() for p in relative.parts[:-1]]
+    parts = Path(absolute).parts[:-1]
+    return Path(absolute).as_posix().lower(), [p.lower() for p in parts]
 
 
 def evaluate(
@@ -377,14 +401,16 @@ def evaluate(
         return 0, []
 
     # Windows reports backslash paths; on POSIX a backslash is a legal name character.
-    normalized_path = file_path.replace("\\", "/") if os.sep == "\\" else file_path
+    normalized_path = (
+        file_path.replace("\\", "/") if _BACKSLASH_IS_SEPARATOR else file_path
+    )
     lower_filename = os.path.basename(normalized_path).lower()
     lower_path = normalized_path.lower()
 
     # Freeze mode first — scope lock trumps allow list.
     verdict = _freeze_verdict(
         file_path,
-        file_path.lower(),
+        lower_path,
         paths.freeze_path,
         cwd,
         paths.repo_root,
@@ -399,12 +425,12 @@ def evaluate(
     repo_path, dir_parts = _guard_subjects(normalized_path, cwd, paths.repo_root)
     name_patterns = list(blocked_patterns)
     if lower_filename == _ENV_TEMPLATE:
-        name_patterns = [p for p in name_patterns if p not in _ENV_FAMILY]
+        name_patterns = [p for p in name_patterns if not _is_env_pattern(p)]
     if lower_filename.endswith(_SOURCE_SUFFIXES):
-        name_patterns = [p for p in name_patterns if p not in _WORD_PATTERNS]
+        name_patterns = [p for p in name_patterns if not _is_word_pattern(p)]
     path_patterns = [p for p in blocked_patterns if "/" in p]
     if (
-        any(part in _SENSITIVE_DIRS for part in dir_parts)
+        any(w in part for part in dir_parts for w in _SENSITIVE_DIR_WORDS)
         or _matches_any(lower_filename, name_patterns)
         or _matches_any(lower_path, path_patterns)
     ):
