@@ -119,6 +119,10 @@ def ci_local() -> str:
     return CI_LOCAL.read_text(encoding="utf-8")
 
 
+CEILING_TARGET_ARGS = CEILING_PYTEST_ARGS[:12]
+TARGETS_ARRAY = '"${PYTEST_TARGETS[@]}"'
+
+
 def _ceiling_check_body(ci_local: str) -> str:
     """The text of `chk_python_ceiling`'s function body. Thin wrapper over
     the shared `check_body()` in `_ci_local_invocation`."""
@@ -272,13 +276,35 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
         byte-identical while reducing — or eliminating — what actually
         executes; only comparing the full ordered list against
         CEILING_PYTEST_ARGS catches every one of those the same way."""
-        assert _ceiling_invocation_args(ci_local) == list(CEILING_PYTEST_ARGS), (
+        # The targets come from `_pytest_targets`, so a sharded CI job and an
+        # unsharded local run share one invocation. The test below pins what
+        # that helper expands to; here the rest of the line stays pinned.
+        assert _ceiling_invocation_args(ci_local) == [
+            TARGETS_ARRAY,
+            *CEILING_PYTEST_ARGS[len(CEILING_TARGET_ARGS):],
+        ], (
             "chk_python_ceiling's pytest arguments differ from "
             "CEILING_PYTEST_ARGS. If a new directory or --ignore= entry is "
             "genuinely wanted, add it to both — but check first that no "
             "change narrows what actually executes (--collect-only, -k, "
             "--deselect, or a second -m all do, silently)."
         )
+
+    def test_the_target_helper_expands_to_the_declared_directories(self, ci_local):
+        """`_pytest_targets` is where the directory list and `--ignore=` pair
+        now live. Unsharded it must hold exactly the declared targets, and the
+        sharded call must be handed the same directories and ignores, or a
+        shard would silently run a narrower suite than the ceiling gate."""
+        body = ci_local.split("_pytest_targets() {", 1)[1].split("\n}\n", 1)[0]
+        default = body.split("PYTEST_TARGETS=(", 1)[1].split(")", 1)[0].split()
+        assert default == list(CEILING_TARGET_ARGS)
+        call = body.split("pytest_shard.py", 1)[1].replace("\\\n", " ")
+        call = call.split(")\" ||", 1)[0].split()[2:]
+        ignores = [a for a in CEILING_TARGET_ARGS if a.startswith("--ignore=")]
+        dirs = [a for a in CEILING_TARGET_ARGS if not a.startswith("--ignore=")]
+        shard_ignores = [call[i + 1] for i, a in enumerate(call) if a == "--ignore"]
+        assert [a for a in call if a not in ("--ignore", *shard_ignores)] == dirs
+        assert [f"--ignore={p}" for p in shard_ignores] == ignores
 
     def test_the_check_does_not_suppress_its_own_verdict(self, ci_local):
         """Same shape as chk_python_floor's own pin

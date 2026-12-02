@@ -452,6 +452,30 @@ _check_doctor_probe_below_floor() {
   done
 }
 
+# CI_LOCAL_SHARD=i/N (CI matrix jobs) runs one slice of the full pytest
+# directory list, chosen by scripts/pytest_shard.py; unset runs every test.
+# Fills the global PYTEST_TARGETS array. A shard that cannot be resolved fails
+# the check: running zero files and exiting 0 would be a silent green.
+_pytest_targets() {
+  PYTEST_TARGETS=(
+    plugins/dev-team/tests tests/repo tests/agents tests/commands
+    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks
+    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py
+    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py
+  )
+  [ -n "${CI_LOCAL_SHARD:-}" ] || return 0
+  local listed line
+  listed="$(python3 scripts/pytest_shard.py --shard "$CI_LOCAL_SHARD" \
+    plugins/dev-team/tests tests/repo tests/agents tests/commands \
+    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
+    --ignore tests/scripts/test_csharp_stryker_net_wrapper.py \
+    --ignore tests/scripts/test_csharp_stryker_net_status_loop.py)" || return 1
+  PYTEST_TARGETS=()
+  while IFS= read -r line; do PYTEST_TARGETS+=("$line"); done <<EOT
+$listed
+EOT
+}
+
 chk_python_floor() {
   local py310
   if ! py310="$(_resolve_python310)" || [ -z "$py310" ]; then
@@ -619,14 +643,12 @@ chk_python_ceiling() {
   # #1832 class of regression and is `exempt` (advisory-only) in
   # .github/required-status-checks.json, so nothing else catches a silently
   # neutralized run of it (#1876).
+  _pytest_targets || return 1
   PYTEST_ADDOPTS= PYTEST_DISABLE_PLUGIN_AUTOLOAD= uv run --python "$pyceil" \
     --with 'pytest>=7.0' --with 'pytest-asyncio>=0.23' --with 'pytest-xdist>=3.0' \
     --with 'jsonschema>=4.0' --with 'PyYAML>=6.0' --with 'hypothesis>=6.0' \
     -m pytest \
-    plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+    "${PYTEST_TARGETS[@]}" \
     -q -n auto --dist loadgroup
 }
 
@@ -764,7 +786,7 @@ chk_hook_units() {
   # runs the suite rather than skipping it.
   #
   # Opt out with CI_LOCAL_NO_TREE_CACHE=1.
-  if [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] \
+  if [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ] \
     && python3 scripts/ci_tree_cache.py is-fresh chk_hook_units >/dev/null 2>&1; then
     printf '%s∼ skipped (tree unchanged since this suite last passed; CI_LOCAL_NO_TREE_CACHE=1 to force)%s\n' \
       "$yellow" "$reset"
@@ -830,15 +852,14 @@ chk_hook_units() {
     # it when scheduled to different workers concurrently.
     parallel=(-n "$workers" --dist loadgroup)
   fi
-  python3 -m pytest plugins/dev-team/tests tests/repo tests/agents tests/commands \
-    tests/docs tests/knowledge tests/stack_aware tests/skills tests/scripts tests/hooks \
-    --ignore=tests/scripts/test_csharp_stryker_net_wrapper.py \
-    --ignore=tests/scripts/test_csharp_stryker_net_status_loop.py \
+  _pytest_targets || return 1
+  python3 -m pytest "${PYTEST_TARGETS[@]}" \
     ${parallel[@]+"${parallel[@]}"}
   local rc=$?
   # Record ONLY on green (#2002): a red run must never poison the cache into
   # skipping the very failure it just found.
-  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ]; then
+  # A passing shard says nothing about the other shards, so it never records.
+  if [ "$rc" -eq 0 ] && [ "${CI_LOCAL_NO_TREE_CACHE:-0}" != "1" ] && [ -z "${CI_LOCAL_SHARD:-}" ]; then
     python3 scripts/ci_tree_cache.py record chk_hook_units >/dev/null 2>&1 || true
   fi
   return "$rc"

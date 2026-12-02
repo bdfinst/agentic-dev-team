@@ -38,6 +38,9 @@
     "PMD checksum verify": "Path-filtered to the PMD installer + its checksum verifier (plus the shared weekly schedule). Same deadlock shape as the Stryker.NET signal tests above — a path-filtered workflow reports no status on unrelated PRs.",
     "Orchestrator real-subprocess test": "Schedule and workflow_dispatch only — it shells out to the real `claude` CLI, whose outcome, latency, and cost vary by host. It reports no status on a PR at all.",
     "ESLint templates (Node)": "Advisory while the gate is new. Not path-filtered: it reports a real status on every PR and could be required once it has proven stable. The CI job runs on ubuntu only; the pre-push run covers macOS. Windows is not covered.",
-    "Pytest on native Windows": "Path-filtered to the mutation wrapper for cost reasons (Windows runners), so it reports no status on unrelated PRs — same deadlock as the Stryker.NET signal tests above."
+    "Pytest on native Windows": "Path-filtered to the mutation wrapper for cost reasons (Windows runners), so it reports no status on unrelated PRs — same deadlock as the Stryker.NET signal tests above.",
+    "Plugin hook unit tests (shard ${{ matrix.shard }}/4)": "A shard of a split job. Not a status-check context to require: the matching aggregate job (Plugin content & hooks) keeps the required name and fails when any shard fails.",
+    "Plugin content checks": "A part of a split job. Not a status-check context to require: the matching aggregate job (Plugin content & hooks) keeps the required name and fails when any shard fails.",
+    "Python ceiling (shard ${{ matrix.shard }}/4)": "A shard of a split job. Not a status-check context to require: the matching aggregate job (Python ceiling) keeps the required name and fails when any shard fails."
   }
 }
