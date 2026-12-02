@@ -1,6 +1,7 @@
 """Unit tests for hooks/{{name}}.py, scaffolded by /hook-add.
 
-The hook is advisory: it exits 0 on every path, and it reaches the model only
+The hook is advisory: it exits 0 on every handled path (an uncaught crash
+re-raises (exit 1) and is recorded as fail-open), and it reaches the model only
 as one JSON object on stdout. Replace these tests with ones for the real check.
 """
 

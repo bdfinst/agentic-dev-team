@@ -9,7 +9,8 @@ When the warning text changes, change its row in `hook_cases._WARNING_CASES`
 Contract (docs/python-hook-contract.md):
     Input : {{event}} JSON on stdin
     Output: the warning as hook JSON on stdout, through `advise` and `emit_advice`
-    Exit  : 0 always (advisory)
+    Exit  : 0 on every handled path; an uncaught crash re-raises (exit 1) and is
+            recorded as fail-open.
 """
 
 from __future__ import annotations

@@ -6,14 +6,18 @@ reads and imports, so a run never touches the real registries.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import textwrap
+import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -78,14 +82,6 @@ KEY_SUFFIX = {
     "_CRASH_ROWS": "",
 }
 ADVISORY_TARGETS = ("REGISTRY", "_WARNING_CASES", "_DISPOSITION_ROWS", "_CRASH_ROWS")
-UNSORTED = ("_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES")
-# The neighbors of `mid_hook.py` in the two tables that are not sorted: the row
-# goes before the first key that sorts after it.
-UNSORTED_NEIGHBORS = {
-    "_WARNING_CASES": (None, "pre_tool_guard.py"),
-    "_POST_TOOL_USE_WARNING_CASES": ("knowledge_index.py", "skills_index.py"),
-}
-
 VALID = {
     "plugin": "dev-team",
     "name": "fresh_hook",
@@ -122,9 +118,15 @@ def tree(pristine: Path, tmp_path: Path) -> Path:
     return shutil.copytree(pristine, tmp_path / "repo")
 
 
-def _snapshot(root: Path) -> dict[str, bytes | None]:
+def _snapshot(root: Path) -> dict[str, tuple[bytes, int] | None]:
+    """Every path under `root`: a file's bytes and permission bits, a directory
+    as None."""
     return {
-        str(path.relative_to(root)): path.read_bytes() if path.is_file() else None
+        str(path.relative_to(root)): (
+            (path.read_bytes(), stat.S_IMODE(path.stat().st_mode))
+            if path.is_file()
+            else None
+        )
         for path in sorted(root.rglob("*"))
     }
 
@@ -141,7 +143,13 @@ def _check(
     for key, value in request.items():
         if value is not None:
             argv += [flags.get(key, f"--{key}"), value]
-    return subprocess.run(argv, capture_output=True, text=True, check=False)
+    return subprocess.run(
+        argv,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    )
 
 
 def _replace_in(root: Path, rel: Path, old: str, new: str) -> None:
@@ -257,155 +265,203 @@ def _registered_in_both(root: Path) -> None:
     _registered_in(SETTINGS_JSON, _SETTINGS_COMMAND)(root)
 
 
+def _lib_module_exists(root: Path) -> None:
+    (root / PLUGIN_REL / "hooks" / "lib" / "fresh_hook.py").write_text(
+        "", encoding="utf-8"
+    )
+
+
+def _param(overrides, arrange, code, reason, id):
+    return pytest.param(overrides, arrange, code, reason, id=id)
+
+
+# `reason` is the stable token on the REFUSED line; the prose beside it may change.
 REFUSALS = [
-    pytest.param({"name": "../x"}, None, "invalid-name", None, id="name-with-path"),
-    pytest.param(
-        {"name": "My-Hook"}, None, "invalid-name", None, id="name-not-snake-case"
+    _param({"name": "../x"}, None, "invalid-name", "not-snake-case", "name-with-path"),
+    _param(
+        {"name": "My-Hook"},
+        None,
+        "invalid-name",
+        "not-snake-case",
+        "name-not-snake-case",
     ),
-    pytest.param({"name": ""}, None, "invalid-name", None, id="name-empty"),
-    pytest.param(
-        {"name": "9hook"}, None, "invalid-name", None, id="name-leading-digit"
+    _param({"name": ""}, None, "invalid-name", "not-snake-case", "name-empty"),
+    _param(
+        {"name": "9hook"}, None, "invalid-name", "not-snake-case", "name-leading-digit"
     ),
-    pytest.param(
-        {"name": "_hook"}, None, "invalid-name", None, id="name-leading-underscore"
+    _param(
+        {"name": "_hook"},
+        None,
+        "invalid-name",
+        "not-snake-case",
+        "name-leading-underscore",
     ),
-    pytest.param({"name": "HOOK"}, None, "invalid-name", None, id="name-uppercase"),
-    pytest.param(
-        {"name": "fresh_hook\n"}, None, "invalid-name", None, id="name-trailing-newline"
+    _param({"name": "HOOK"}, None, "invalid-name", "not-snake-case", "name-uppercase"),
+    _param(
+        {"name": "fresh_hook\n"},
+        None,
+        "invalid-name",
+        "not-snake-case",
+        "name-trailing-newline",
     ),
-    pytest.param({"plugin": "nope"}, None, "unknown-plugin", None, id="unknown-plugin"),
-    pytest.param(
+    _param(
+        {"name": "json"}, None, "invalid-name", "stdlib-module", "name-stdlib-module"
+    ),
+    _param({"name": "class"}, None, "invalid-name", "keyword", "name-keyword"),
+    _param(
+        {"name": "stdin_json"},
+        None,
+        "invalid-name",
+        "hooks-lib-module",
+        "name-hooks-lib-module",
+    ),
+    _param(
+        {},
+        _lib_module_exists,
+        "invalid-name",
+        "hooks-lib-module",
+        "name-lib-module-added",
+    ),
+    _param(
+        {"plugin": "nope"}, None, "unknown-plugin", "plugin-missing", "unknown-plugin"
+    ),
+    _param(
         {"plugin": "security-assessment"},
         None,
         "no-shared-hook-library",
-        None,
-        id="other-plugin",
+        "other-plugin",
+        "other-plugin",
     ),
-    pytest.param({"event": "Stop"}, None, "unsupported-event", None, id="event-stop"),
-    pytest.param(
-        {"filter": "Bash(git *)"}, None, "unsupported-filter", None, id="if-filter"
+    _param({"event": "Stop"}, None, "unsupported-event", "event", "event-stop"),
+    _param(
+        {"filter": "Bash(git *)"}, None, "unsupported-filter", "if-filter", "if-filter"
     ),
-    pytest.param(
+    _param(
         {},
         _hook_file_exists,
         "duplicate-hook",
-        "fresh_hook.py exists",
-        id="hook-file-exists",
+        "file-exists:fresh_hook.py",
+        "hook-file-exists",
     ),
-    pytest.param(
+    _param(
         {},
         _unit_test_file_exists,
         "duplicate-hook",
-        "test_fresh_hook.py exists",
-        id="unit-test-file-exists",
+        "file-exists:test_fresh_hook.py",
+        "unit-test-file-exists",
     ),
-    pytest.param(
+    _param(
         {},
         _registered_in_both,
         "duplicate-hook",
-        "registered in hooks.json",
-        id="registered-without-file",
+        "registered:hooks.json",
+        "registered-without-file",
     ),
-    pytest.param(
+    _param(
         {},
         _registered_in(HOOKS_JSON, _HOOKS_JSON_COMMAND),
         "duplicate-hook",
-        "registered in hooks.json",
-        id="registered-in-hooks-json-only",
+        "registered:hooks.json",
+        "registered-in-hooks-json-only",
     ),
-    pytest.param(
+    _param(
         {},
         _registered_in(SETTINGS_JSON, _SETTINGS_COMMAND),
         "duplicate-hook",
-        "registered in settings.json",
-        id="registered-in-settings-json-only",
+        "registered:settings.json",
+        "registered-in-settings-json-only",
     ),
     *[
-        pytest.param(
+        _param(
             {},
             _add_row(target),
             "duplicate-hook",
-            f"{target} has a row for it",
-            id=f"row-only-in-{target}",
+            f"row-exists:{target}",
+            f"row-only-in-{target}",
         )
         for target in TABLE_FILES
     ],
     *[
-        pytest.param(
+        _param(
             {},
             _rename_table(target),
             "registry-unparseable",
-            f"{target} is not assigned at module level",
-            id=f"table-renamed-{target}",
+            f"table-missing:{target}",
+            f"table-renamed-{target}",
         )
         for target in TABLE_FILES
     ],
     *[
-        pytest.param(
+        _param(
             {},
             _remove(rel),
             "registry-unparseable",
-            rel.name,
-            id=f"deleted-{rel.name}",
+            f"unreadable:{rel.name}",
+            f"deleted-{rel.name}",
         )
         for rel in (CASES, CHANNELS, WIRING, HOOKS_JSON, SETTINGS_JSON)
     ],
-    pytest.param(
+    _param(
         {},
         _truncate(HOOKS_JSON),
         "registry-unparseable",
-        "hooks.json",
-        id="truncated-hooks-json",
+        "not-json:hooks.json",
+        "truncated-hooks-json",
     ),
-    pytest.param(
+    _param(
         {},
         _truncate(SETTINGS_JSON),
         "registry-unparseable",
-        "settings.json",
-        id="truncated-settings-json",
+        "not-json:settings.json",
+        "truncated-settings-json",
     ),
-    pytest.param(
+    _param(
         {},
         lambda root: _rewrite_json(root, SETTINGS_JSON, indent=4),
         "registry-unparseable",
-        "settings.json is not formatted as json.dumps(indent=2) writes it",
-        id="settings-json-reindented",
+        "json-not-canonical:settings.json",
+        "settings-json-reindented",
     ),
-    pytest.param(
+    _param(
         {},
         lambda root: _replace_in(
             root, HOOKS_JSON, '"matcher": "Bash"', '"matcher":"Bash"'
         ),
         "registry-unparseable",
-        "hooks.json is not formatted as json.dumps(indent=2) writes it",
-        id="hooks-json-compacted-line",
+        "json-not-canonical:hooks.json",
+        "hooks-json-compacted-line",
     ),
-    pytest.param(
+    _param(
         {},
         lambda root: (root / SETTINGS_JSON).write_bytes(
             (root / SETTINGS_JSON).read_bytes().rstrip(b"\n")
         ),
         "registry-unparseable",
-        "settings.json is not formatted as json.dumps(indent=2) writes it",
-        id="settings-json-without-final-newline",
+        "json-not-canonical:settings.json",
+        "settings-json-without-final-newline",
     ),
-    # Refusals that only a dry run of the row insertion can see.
+    # Refusals that only a dry run of the row insertion can see. A PostToolUse
+    # request plans its warning row in a different table from a PreToolUse one.
     *[
-        pytest.param(
-            {},
+        _param(
+            {"event": event, "matcher": matcher},
             _set_table(target, body),
             "registry-unparseable",
-            f"{target} {fragment}",
-            id=f"{label}-in-{target}",
+            f"{reason}:{target}",
+            f"{label}-in-{target}",
         )
-        for target in ADVISORY_TARGETS
-        for label, body, fragment in (
-            ("empty", "", "is empty"),
-            ("shared-line", '    "a": 1, "z": 2,\n', "entries share a line"),
-            ("no-trailing-comma", '    "a": 1\n', "lacks a trailing comma"),
+        for event, matcher, targets in (
+            ("PreToolUse", "Bash", ADVISORY_TARGETS),
+            ("PostToolUse", "Edit", ("_POST_TOOL_USE_WARNING_CASES",)),
+        )
+        for target in targets
+        for label, body, reason in (
+            ("empty", "", "table-empty"),
+            ("shared-line", '    "a": 1, "z": 2,\n', "entries-share-a-line"),
+            ("no-trailing-comma", '    "a": 1\n', "no-trailing-comma"),
         )
     ],
-    pytest.param(
+    _param(
         {},
         lambda root: _replace_in(
             root,
@@ -414,40 +470,82 @@ REFUSALS = [
             "from __future__ import annotations\n\nimport hook_add_missing_module\n",
         ),
         "registry-unparseable",
-        "test_hook_warning_channels.py does not import before any change",
-        id="unmodified-source-does-not-import",
+        "import-fails-before-change:test_hook_warning_channels.py",
+        "unmodified-source-does-not-import",
     ),
 ]
+
+# `check` runs every row. `scaffold` runs one row per cause code, one dry-run
+# refusal, and one registry-unparseable refusal: it shares `check`'s planning, so
+# what it adds is that it writes nothing before refusing.
+_SCAFFOLD_ROWS = {
+    "name-with-path",
+    "unknown-plugin",
+    "other-plugin",
+    "event-stop",
+    "if-filter",
+    "hook-file-exists",
+    "shared-line-in-_CRASH_ROWS",
+    "settings-json-reindented",
+}
 
 
 def _run_refusal(
     script: Path,
-    tree: Path,
+    root: Path,
     overrides: dict,
     arrange,
     code: str,
-    fragment: str | None,
+    reason: str,
     command: str = "check",
 ) -> None:
     if arrange:
-        arrange(tree)
-    before = _snapshot(tree)
+        arrange(root)
+    before = _snapshot(root)
 
-    result = _check(tree, overrides, script, command)
+    result = _check(root, overrides, script, command)
 
     assert result.returncode != 0
-    assert f"REFUSED {code}:" in result.stderr
-    if fragment:
-        assert fragment in result.stderr
-    assert _snapshot(tree) == before, "tree changed"
+    line = re.search(
+        r"^REFUSED (\S+): .*\[reason=(\S+)\]$", result.stderr, re.MULTILINE
+    )
+    assert line, result.stderr
+    assert line.groups() == (code, reason)
+    assert _snapshot(root) == before, "tree changed"
 
 
-@pytest.mark.parametrize("command", ["check", "scaffold"])
-@pytest.mark.parametrize(("overrides", "arrange", "code", "fragment"), REFUSALS)
-def test_an_invalid_request_is_refused_and_changes_nothing(
-    tree: Path, overrides: dict, arrange, code: str, fragment: str | None, command: str
+def _in_a_tree(pristine: Path, tmp_path: Path, arrange) -> Path:
+    """The tree a refusal runs in: the shared copy when the request alone is
+    refused, because a refusal that writes fails the snapshot check; a private
+    copy when the tree must first be made wrong."""
+    return shutil.copytree(pristine, tmp_path / "repo") if arrange else pristine
+
+
+@pytest.mark.parametrize(("overrides", "arrange", "code", "reason"), REFUSALS)
+def test_check_refuses_an_invalid_request_and_changes_nothing(
+    pristine: Path, tmp_path: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    _run_refusal(SCRIPT, tree, overrides, arrange, code, fragment, command)
+    root = _in_a_tree(pristine, tmp_path, arrange)
+
+    _run_refusal(SCRIPT, root, overrides, arrange, code, reason)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "arrange", "code", "reason"),
+    [row for row in REFUSALS if row.id in _SCAFFOLD_ROWS],
+)
+def test_scaffold_refuses_an_invalid_request_and_changes_nothing(
+    pristine: Path, tmp_path: Path, overrides: dict, arrange, code: str, reason: str
+) -> None:
+    root = _in_a_tree(pristine, tmp_path, arrange)
+
+    _run_refusal(SCRIPT, root, overrides, arrange, code, reason, "scaffold")
+
+
+def test_every_refusal_cause_code_is_run_through_scaffold() -> None:
+    covered = {row.values[2] for row in REFUSALS if row.id in _SCAFFOLD_ROWS}
+
+    assert covered == set(hook_add.CAUSES)
 
 
 _STRAY_WRITES = {
@@ -472,8 +570,41 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
 
     with pytest.raises(AssertionError, match="tree changed"):
         _run_refusal(
-            mutated, tree, {"name": "../x"}, None, "invalid-name", None, command
+            mutated,
+            tree,
+            {"name": "../x"},
+            None,
+            "invalid-name",
+            "not-snake-case",
+            command,
         )
+
+
+def test_the_refusal_reason_check_fails_when_the_reason_is_wrong(
+    pristine: Path,
+) -> None:
+    with pytest.raises(AssertionError):
+        _run_refusal(
+            SCRIPT, pristine, {"name": "../x"}, None, "invalid-name", "stdlib-module"
+        )
+
+
+def test_every_refusal_the_script_raises_names_its_reason() -> None:
+    tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
+    raised = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Raise)
+        and isinstance(node.exc, ast.Call)
+        and getattr(node.exc.func, "id", None) == "Refusal"
+    ]
+
+    assert raised
+    assert [
+        node.lineno
+        for node in raised
+        if len(node.exc.args) < 3 and not node.exc.keywords
+    ] == []
 
 
 def test_a_valid_request_passes_and_changes_nothing(tree: Path) -> None:
@@ -594,13 +725,6 @@ def test_the_tables_are_the_seven_the_gates_read_with_their_key_spelling() -> No
 # --- registry row insertion ---------------------------------------------------
 
 
-def _keys(root: Path, target: str) -> list[str]:
-    source = (root / TABLE_FILES[target]).read_text(encoding="utf-8")
-    return [
-        k.value for k in hook_add.find_table(hook_add.ast.parse(source), target).keys
-    ]
-
-
 def _lines_other_than(new: str, old: str, added: int) -> list[str]:
     """The lines of `new` once the `added` consecutive lines that differ from
     `old` are removed."""
@@ -612,33 +736,49 @@ def _lines_other_than(new: str, old: str, added: int) -> list[str]:
     return new_lines[:first] + new_lines[first + added :]
 
 
+def _synthetic_table(target: str, keys: list[str]) -> str:
+    suffix = KEY_SUFFIX[target]
+    rows = "".join(f'    "{key}{suffix}": 1,\n' for key in keys)
+    return f"{target}: dict[str, int] = {{\n{rows}}}\n"
+
+
+def _source_keys(source: str, target: str) -> list[str]:
+    return [k.value for k in hook_add.find_table(ast.parse(source), target).keys]
+
+
+# The row goes before the first existing key that sorts after it. In a sorted
+# table that is the sorted position; in the two unsorted tables it can be first
+# or ahead of a key that sorts before it.
+PLACEMENTS = [
+    pytest.param(["a_hook", "z_hook"], ["a_hook", "mid_hook", "z_hook"], id="middle"),
+    pytest.param(["a_hook", "b_hook"], ["a_hook", "b_hook", "mid_hook"], id="last"),
+    pytest.param(["n_hook", "z_hook"], ["mid_hook", "n_hook", "z_hook"], id="first"),
+    pytest.param(
+        ["z_hook", "a_hook"], ["mid_hook", "z_hook", "a_hook"], id="unsorted-first"
+    ),
+    pytest.param(
+        ["a_hook", "z_hook", "c_hook"],
+        ["a_hook", "mid_hook", "z_hook", "c_hook"],
+        id="unsorted-before-the-first-greater-key",
+    ),
+]
+
+
+@pytest.mark.parametrize(("keys", "expected"), PLACEMENTS)
 @pytest.mark.parametrize("target", sorted(TABLE_FILES))
-def test_a_row_lands_at_its_sorted_position_and_no_other_line_changes(
-    tree: Path, target: str
+def test_a_row_lands_before_the_first_key_that_sorts_after_it_and_no_other_line_changes(
+    target: str, keys: list[str], expected: list[str]
 ) -> None:
-    path = tree / TABLE_FILES[target]
-    old_source = path.read_text(encoding="utf-8")
-    old_keys = _keys(tree, target)
-    key = f"mid_hook{KEY_SUFFIX[target]}"
+    source = _synthetic_table(target, keys)
+    suffix = KEY_SUFFIX[target]
     row = hook_add.row_text(target, ADVISORY_BASH)
 
-    hook_add.insert_row(tree, target, key, row)
+    result = hook_add.with_row(source, target, f"mid_hook{suffix}", row)
 
-    new_source = path.read_text(encoding="utf-8")
-    after = next((i for i, k in enumerate(old_keys) if k > key), len(old_keys))
-    new_keys = _keys(tree, target)
-    assert new_keys == [*old_keys[:after], key, *old_keys[after:]]
-    assert _lines_other_than(new_source, old_source, len(row.splitlines())) == (
-        old_source.splitlines(True)
+    assert _source_keys(result, target) == [f"{k}{suffix}" for k in expected]
+    assert _lines_other_than(result, source, len(row.splitlines())) == (
+        source.splitlines(True)
     )
-    if target in UNSORTED:
-        before_key = new_keys[new_keys.index(key) - 1] if after else None
-        assert (before_key, new_keys[new_keys.index(key) + 1]) == (
-            UNSORTED_NEIGHBORS[target]
-        )
-    else:
-        assert 0 < after < len(old_keys), "the key sorts into the middle"
-        assert new_keys == sorted(new_keys)
 
 
 def _table(body: str) -> str:
@@ -929,6 +1069,34 @@ GROUP_STATES = [
 ]
 
 
+def _group(matcher: str, command: str) -> dict:
+    return {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
+
+
+def _registration_root(tmp_path: Path) -> Path:
+    """Both registration files and nothing else: each event holds groups the
+    request can join and groups it cannot, each file in its own command form."""
+    root = tmp_path / "registrations"
+    for rel, form in _FORMS.items():
+        command = form.replace('\\"', '"').replace("fresh_hook", "existing_hook")
+        data = {
+            "env": {"KEEP": "1"},
+            "hooks": {
+                "PreToolUse": [_group(m, command) for m in ("Write", "Bash", "Read")],
+                "PostToolUse": [_group(m, command) for m in ("Edit|Write", "Bash")],
+                "Stop": [{"hooks": [{"type": "command", "command": command}]}],
+            },
+        }
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def registrations(tmp_path: Path) -> Path:
+    return _registration_root(tmp_path)
+
+
 def _request(event: str, matcher: str) -> hook_add.Request:
     return hook_add.Request("dev-team", "fresh_hook", event, matcher, "advisory")
 
@@ -953,15 +1121,15 @@ def _added_lines(old: list[str], new: list[str]) -> list[str]:
 
 @pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
 def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
-    tree: Path, event: str, matcher: str, state: str
+    registrations: Path, event: str, matcher: str, state: str
 ) -> None:
-    before = {rel: (tree / rel).read_text(encoding="utf-8") for rel in _FORMS}
-    before_matchers = {rel: _matchers(tree / rel, event) for rel in _FORMS}
+    before = {rel: (registrations / rel).read_text(encoding="utf-8") for rel in _FORMS}
+    before_matchers = {rel: _matchers(registrations / rel, event) for rel in _FORMS}
 
-    hook_add.register_hook(_request(event, matcher), tree)
+    hook_add.register_hook(_request(event, matcher), registrations)
 
     for rel in _FORMS:
-        after = (tree / rel).read_text(encoding="utf-8")
+        after = (registrations / rel).read_text(encoding="utf-8")
         expected = (
             _entry_lines(rel)
             if state == "existing-group"
@@ -971,14 +1139,16 @@ def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
         added = _added_lines(before[rel].splitlines(), after.splitlines())
         assert sorted(added) == sorted(expected), rel.name
         assert after.endswith("\n")
-        after_matchers = _matchers(tree / rel, event)
+        after_matchers = _matchers(registrations / rel, event)
         if state == "existing-group":
             assert after_matchers == before_matchers[rel]
         else:
             assert sorted(after_matchers, key=str) == sorted(
                 [*before_matchers[rel], matcher], key=str
             )
-    assert _matchers(tree / HOOKS_JSON, event) == _matchers(tree / SETTINGS_JSON, event)
+    assert _matchers(registrations / HOOKS_JSON, event) == _matchers(
+        registrations / SETTINGS_JSON, event
+    )
 
 
 def test_the_added_lines_check_fails_when_a_line_is_changed() -> None:
@@ -988,12 +1158,12 @@ def test_the_added_lines_check_fails_when_a_line_is_changed() -> None:
 
 @pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
 def test_each_file_holds_one_entry_in_its_own_command_form(
-    tree: Path, event: str, matcher: str, state: str
+    registrations: Path, event: str, matcher: str, state: str
 ) -> None:
-    hook_add.register_hook(_request(event, matcher), tree)
+    hook_add.register_hook(_request(event, matcher), registrations)
 
     for rel, form in _FORMS.items():
-        data = json.loads((tree / rel).read_text(encoding="utf-8"))
+        data = json.loads((registrations / rel).read_text(encoding="utf-8"))
         found = [
             (event_name, group.get("matcher"), hook["command"])
             for event_name, groups in data["hooks"].items()
@@ -1011,44 +1181,49 @@ def test_each_file_holds_one_entry_in_its_own_command_form(
             assert groups[-1]["matcher"] == matcher
 
 
-def test_a_group_with_a_different_matcher_is_left_as_it_was(tree: Path) -> None:
+def test_a_group_with_a_different_matcher_is_left_as_it_was(
+    registrations: Path,
+) -> None:
     def group(root: Path) -> dict:
         groups = json.loads((root / HOOKS_JSON).read_text(encoding="utf-8"))["hooks"]
         return next(g for g in groups["PostToolUse"] if g["matcher"] == "Edit|Write")
 
-    before = group(tree)
+    before = group(registrations)
 
-    hook_add.register_hook(_request("PostToolUse", "Edit"), tree)
+    hook_add.register_hook(_request("PostToolUse", "Edit"), registrations)
 
-    assert group(tree) == before
+    assert group(registrations) == before
 
 
 def test_nothing_is_written_when_the_second_file_cannot_be_edited_safely(
-    tree: Path,
+    registrations: Path,
 ) -> None:
-    _rewrite_json(tree, SETTINGS_JSON, indent=4)
-    before = _snapshot(tree)
+    _rewrite_json(registrations, SETTINGS_JSON, indent=4)
+    before = _snapshot(registrations)
     writes: list[Path] = []
 
     with pytest.raises(hook_add.Refusal) as refused:
         hook_add.register_hook(
             _request("PreToolUse", "Bash"),
-            tree,
+            registrations,
             write=lambda path, data: writes.append(path),
         )
 
     assert refused.value.code == "registry-unparseable"
     assert writes == []
-    assert _snapshot(tree) == before
+    assert _snapshot(registrations) == before
 
 
-def test_files_that_disagree_on_the_groups_are_refused(tree: Path) -> None:
+def test_files_that_disagree_on_the_groups_are_refused(registrations: Path) -> None:
     _rewrite_json(
-        tree, SETTINGS_JSON, indent=2, edit=lambda d: d["hooks"]["PostToolUse"].pop()
+        registrations,
+        SETTINGS_JSON,
+        indent=2,
+        edit=lambda d: d["hooks"]["PostToolUse"].pop(),
     )
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.registration_edits(_request("PostToolUse", "Edit"), tree)
+        hook_add.registration_edits(_request("PostToolUse", "Edit"), registrations)
 
     assert refused.value.code == "registry-unparseable"
     assert "disagree on the PostToolUse groups" in refused.value.message
@@ -1065,12 +1240,14 @@ def test_files_that_disagree_on_the_groups_are_refused(tree: Path) -> None:
         ),
     ],
 )
-def test_an_event_list_that_cannot_be_edited_is_refused(tree: Path, edit) -> None:
+def test_an_event_list_that_cannot_be_edited_is_refused(
+    registrations: Path, edit
+) -> None:
     for rel in (HOOKS_JSON, SETTINGS_JSON):
-        _rewrite_json(tree, rel, indent=2, edit=edit)
+        _rewrite_json(registrations, rel, indent=2, edit=edit)
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.registration_edits(_request("PreToolUse", "Bash"), tree)
+        hook_add.registration_edits(_request("PreToolUse", "Bash"), registrations)
 
     assert refused.value.code == "registry-unparseable"
     assert "has no usable PreToolUse list" in refused.value.message
@@ -1123,41 +1300,40 @@ def test_the_registration_gate_fails_when_only_one_file_registers_the_hook(
 
 # --- the advisory scaffold, end to end -------------------------------------------
 
-import ast
-import time
-from dataclasses import dataclass
-
 # The gate tests the scaffold must satisfy, by file. A test named here without a
 # parameter runs for every hook and is cheap. The tests that run each hook are
 # selected by the new hook's name, so the copy does not run the other 50 hooks.
 _NAME = VALID["name"]
+_REGISTERED_DECLARED = "test_every_registered_hook_is_declared"
+_DECLARED_REGISTERED = "test_every_declared_hook_is_registered"
+_BLOCKING_ALLOW_STATE = "test_every_blocking_hook_has_an_allow_state"
+_PRE_CASE = "test_every_pre_tool_use_hook_declares_a_non_block_case"
+_POST_CASE = "test_every_post_tool_use_hook_declares_a_non_block_case"
+_ADVISES_HAS_CASE = "test_a_hook_that_advises_has_a_warning_case_and_the_reverse"
+_DISPOSITION = "test_a_hook_advises_exactly_when_the_disposition_table_says_deliver"
+_SAME_REGISTRATIONS = "test_registration_files_list_the_same_hooks"
+_CRASH_ROW = "test_every_registered_hook_has_a_crash_row"
+_MIRRORS = "test_hooks_json_mirrors_settings_json_registrations"
+_WARNS = "test_it_warns_through_one_json_object_naming_the_event"
 _GATE_TESTS = {
-    BLOCK_CHANNELS: (
-        "test_every_registered_hook_is_declared",
-        "test_every_declared_hook_is_registered",
-        "test_every_blocking_hook_has_an_allow_state",
-    ),
-    CHANNELS: (
-        "test_every_pre_tool_use_hook_declares_a_non_block_case",
-        "test_every_post_tool_use_hook_declares_a_non_block_case",
-        "test_a_hook_that_advises_has_a_warning_case_and_the_reverse",
-        "test_a_hook_advises_exactly_when_the_disposition_table_says_deliver",
-    ),
-    WIRING: (
-        "test_registration_files_list_the_same_hooks",
-        "test_every_registered_hook_has_a_crash_row",
-    ),
+    BLOCK_CHANNELS: (_REGISTERED_DECLARED, _DECLARED_REGISTERED, _BLOCKING_ALLOW_STATE),
+    CHANNELS: (_PRE_CASE, _POST_CASE, _ADVISES_HAS_CASE, _DISPOSITION),
+    WIRING: (_SAME_REGISTRATIONS, _CRASH_ROW),
 }
 _UNIT_TEST = UNIT_TESTS_REL / f"test_{_NAME}.py"
-# What a passing run must show, so that a selection that matched nothing fails.
+# Every test a full run must show passing: the gates above, plus the two files
+# the full run adds whole.
+_EXPECTED_PASSING = {
+    **_GATE_TESTS,
+    REGISTRATION_GATE: (_MIRRORS,),
+    _UNIT_TEST: (_WARNS,),
+}
+# The parametrized tests that run the new hook itself.
 _MUST_PASS = (
-    f"{_UNIT_TEST.name}::test_it_warns_through_one_json_object_naming_the_event",
-    f"{REGISTRATION_GATE.name}::test_hooks_json_mirrors_settings_json_registrations",
     (
         f"{CHANNELS.name}::test_a_non_block_run_writes_its_declared_warning_or_nothing"
         f"[{_NAME}:placeholder]"
     ),
-    f"{CHANNELS.name}::test_a_hook_advises_exactly_when_the_disposition_table_says_deliver",
     (
         f"{BLOCK_CHANNELS.name}::test_a_never_blocking_hook_writes_no_literal_blocking_exit_code"
         f"[{_NAME}.py]"
@@ -1177,9 +1353,24 @@ class Gates:
     output: str
 
 
+def _base(test_id: str) -> str:
+    """`file::test` of `file::test[param]`."""
+    return test_id.split("[", 1)[0]
+
+
 def _pytest(root: Path, args: list[str]) -> Gates:
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", *args],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-v",
+            "--tb=short",
+            "-rf",
+            "-p",
+            "no:cacheprovider",
+            *args,
+        ],
         cwd=root,
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         capture_output=True,
@@ -1193,11 +1384,15 @@ def _pytest(root: Path, args: list[str]) -> Gates:
     return Gates(done.returncode, status, done.stdout + done.stderr)
 
 
-def _run_gates(root: Path, name: str, tests: dict[Path, tuple[str, ...]]) -> Gates:
-    """The tests of `tests`, plus every test of those files that names `name`."""
+def _run_gates(
+    root: Path, name: str, tests: dict[Path, tuple[str, ...]], full: bool = False
+) -> Gates:
+    """The tests of `tests`, plus every test of those files that names `name`.
+    A `full` run also runs the hook's own unit test file and the registration
+    gate whole."""
     selection = " or ".join([name, *(t for names in tests.values() for t in names)])
     runs = [_pytest(root, [str(rel) for rel in tests] + ["-k", selection])]
-    if tests is _GATE_TESTS:
+    if full:
         runs.append(_pytest(root, [str(UNIT_TESTS_REL / f"test_{name}.py")]))
         runs.append(_pytest(root, [str(REGISTRATION_GATE)]))
     return Gates(
@@ -1207,12 +1402,21 @@ def _run_gates(root: Path, name: str, tests: dict[Path, tuple[str, ...]]) -> Gat
     )
 
 
+def _failure_sections(output: str) -> dict[str, str]:
+    """`test name[param] -> its own report section` of a `--tb=short` run."""
+    parts = re.split(r"^_{3,} (.+?) _{3,}$", output, flags=re.MULTILINE)
+    return {
+        parts[i]: re.split(r"^={3,}", parts[i + 1], flags=re.MULTILINE)[0]
+        for i in range(1, len(parts), 2)
+    }
+
+
 @dataclass(frozen=True)
 class Scaffolded:
     request: hook_add.Request
     root: Path
-    before: dict[str, bytes | None]
-    after: dict[str, bytes | None]
+    before: dict[str, tuple[bytes, int] | None]
+    after: dict[str, tuple[bytes, int] | None]
     gates: Gates
     seconds: float
 
@@ -1231,8 +1435,22 @@ def scaffolded(request, pristine: Path, tmp_path_factory) -> Scaffolded:
     asked = hook_add.Request("dev-team", _NAME, event, matcher, "advisory")
     hook_add.scaffold(asked, root)
     after = _snapshot(root)
-    gates = _run_gates(root, _NAME, _GATE_TESTS)
+    gates = _run_gates(root, _NAME, _GATE_TESTS, full=True)
     return Scaffolded(asked, root, before, after, gates, time.perf_counter() - started)
+
+
+def _gates_not_passing(
+    status: dict[str, str], expected: dict[Path, tuple[str, ...]]
+) -> list[str]:
+    """The `file::test` of every expected gate with no PASSED result: a name
+    that matches no test (a typo, a rename) is listed, not skipped."""
+    passed = {_base(key) for key, value in status.items() if value == "PASSED"}
+    return [
+        f"{rel.name}::{name}"
+        for rel, names in expected.items()
+        for name in names
+        if f"{rel.name}::{name}" not in passed
+    ]
 
 
 def test_scaffold_output_passes_the_hook_registration_and_channel_gates(
@@ -1241,8 +1459,26 @@ def test_scaffold_output_passes_the_hook_registration_and_channel_gates(
     gates = scaffolded.gates
 
     assert gates.returncode == 0, gates.output
+    assert _gates_not_passing(gates.status, _EXPECTED_PASSING) == []
     assert [key for key in _MUST_PASS if gates.status.get(key) != "PASSED"] == []
     assert {v for v in gates.status.values()} == {"PASSED"}, "a gate was skipped"
+
+
+def test_a_gate_name_that_matches_no_test_is_reported_not_skipped() -> None:
+    status = {f"{CHANNELS.name}::{_DISPOSITION}": "PASSED"}
+    expected = {CHANNELS: (_DISPOSITION, f"{_DISPOSITION}_typo")}
+
+    assert _gates_not_passing(status, expected) == [
+        f"{CHANNELS.name}::{_DISPOSITION}_typo"
+    ]
+
+
+def test_a_gate_that_ran_but_did_not_pass_is_reported() -> None:
+    status = {f"{CHANNELS.name}::{_DISPOSITION}[x]": "FAILED"}
+
+    assert _gates_not_passing(status, {CHANNELS: (_DISPOSITION,)}) == [
+        f"{CHANNELS.name}::{_DISPOSITION}"
+    ]
 
 
 def test_running_the_gates_leaves_the_copy_as_the_scaffold_wrote_it(
@@ -1267,8 +1503,8 @@ def test_the_scaffold_adds_two_files_and_only_lines_to_five_others(
     }
     for path in changed:
         _added_lines(
-            before[path].decode("utf-8").splitlines(),
-            after[path].decode("utf-8").splitlines(),
+            before[path][0].decode("utf-8").splitlines(),
+            after[path][0].decode("utf-8").splitlines(),
         )
 
 
@@ -1279,6 +1515,25 @@ def test_the_new_hook_file_is_executable_like_the_others(
     other = scaffolded.root / PLUGIN_REL / "hooks" / "bash_retry_guard.py"
 
     assert hook.stat().st_mode & 0o777 == other.stat().st_mode & 0o777
+
+
+def test_each_registration_file_holds_one_entry_with_the_requested_event_and_matcher(
+    scaffolded: Scaffolded,
+) -> None:
+    asked = scaffolded.request
+
+    for rel, form in _FORMS.items():
+        data = json.loads((scaffolded.root / rel).read_text(encoding="utf-8"))
+        found = [
+            (event, group.get("matcher"), hook["command"])
+            for event, groups in data["hooks"].items()
+            for group in groups
+            for hook in group["hooks"]
+            if _NAME in hook["command"]
+        ]
+        assert found == [(asked.event, asked.matcher, form.replace('\\"', '"'))], (
+            rel.name
+        )
 
 
 def _drop_row(root: Path, asked: hook_add.Request, target: str) -> None:
@@ -1297,56 +1552,81 @@ def _warning_target(asked: hook_add.Request) -> str:
     )
 
 
-@pytest.mark.parametrize("row", ["registry", "warning-case", "disposition", "crash"])
-def test_removing_a_declared_row_fails_the_matching_gate_naming_the_hook(
+def _assert_removal_fails_its_gate(
     scaffolded: Scaffolded, tmp_path: Path, row: str
 ) -> None:
     asked = scaffolded.request
-    event_gate = (
-        "test_every_pre_tool_use_hook_declares_a_non_block_case"
-        if asked.event == "PreToolUse"
-        else "test_every_post_tool_use_hook_declares_a_non_block_case"
-    )
     target, gate_file, gate_test = {
-        "registry": (
-            "REGISTRY",
-            BLOCK_CHANNELS,
-            "test_every_registered_hook_is_declared",
-        ),
-        "warning-case": (_warning_target(asked), CHANNELS, event_gate),
-        "disposition": (
-            "_DISPOSITION_ROWS",
+        "registry": ("REGISTRY", BLOCK_CHANNELS, _REGISTERED_DECLARED),
+        "warning-case": (
+            _warning_target(asked),
             CHANNELS,
-            "test_a_hook_advises_exactly_when_the_disposition_table_says_deliver",
+            _PRE_CASE if asked.event == "PreToolUse" else _POST_CASE,
         ),
-        "crash": ("_CRASH_ROWS", WIRING, "test_every_registered_hook_has_a_crash_row"),
+        "disposition": ("_DISPOSITION_ROWS", CHANNELS, _DISPOSITION),
+        "crash": ("_CRASH_ROWS", WIRING, _CRASH_ROW),
     }[row]
+    assert gate_test in _GATE_TESTS[gate_file], (
+        "the removal test names a gate the run omits"
+    )
     copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
     _drop_row(copy, asked, target)
 
     gates = _run_gates(copy, _NAME, {gate_file: (gate_test,)})
 
     assert gates.returncode != 0
-    failed = [key for key, value in gates.status.items() if value == "FAILED"]
-    assert failed, gates.output
-    assert all(key.startswith(f"{gate_file.name}::{gate_test}") for key in failed)
-    assert f"{_NAME}.py" in gates.output or f"'{_NAME}'" in gates.output
+    failed = {key for key, value in gates.status.items() if value == "FAILED"}
+    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
+        gates.output
+    )
+    sections = _failure_sections(gates.output)
+    for key in failed:
+        own = sections.get(key.split("::", 1)[1], "")
+        assert _NAME in own, f"{key} does not name the hook:\n{own}"
 
 
-def test_the_generated_hook_reaches_the_model_only_through_helpers(
+# One event runs the rows that do not depend on it; the warning case row lands in
+# a different table per event, so it runs for both.
+_FIRST_EVENT = [pytest.param(("PreToolUse", "Bash"), id="pre-tool-use-bash")]
+
+
+@pytest.mark.parametrize("row", ["registry", "disposition", "crash"])
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+def test_removing_a_declared_row_fails_the_matching_gate_naming_the_hook(
+    scaffolded: Scaffolded, tmp_path: Path, row: str
+) -> None:
+    _assert_removal_fails_its_gate(scaffolded, tmp_path, row)
+
+
+def test_removing_the_warning_case_row_fails_the_matching_gate_naming_the_hook(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
-    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
-    payloads = ["", "   ", "{not json", "[]", '{"cwd": "x"}', '{"tool_name": "Bash"}']
+    _assert_removal_fails_its_gate(scaffolded, tmp_path, "warning-case")
 
-    for stdin in payloads:
+
+# Payloads the hook must take without failing: none, blank, not JSON, JSON that
+# is not an object, and objects with and without the usual fields.
+_PAYLOADS = ["", "   ", "{not json", "[]", '{"cwd": "x"}', '{"tool_name": "Bash"}']
+
+
+def test_the_generated_hook_exits_zero_and_writes_at_most_one_json_object_for_any_payload(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    hook = copy / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+
+    for stdin in _PAYLOADS:
         done = subprocess.run(
             [sys.executable, str(hook)],
             input=stdin,
             capture_output=True,
             text=True,
             cwd=tmp_path,
-            env={**os.environ, "CLAUDE_PROJECT_DIR": str(tmp_path)},
+            env={
+                **os.environ,
+                "CLAUDE_PROJECT_DIR": str(tmp_path),
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
             check=False,
         )
         assert done.returncode == 0, stdin
@@ -1355,20 +1635,57 @@ def test_the_generated_hook_reaches_the_model_only_through_helpers(
             assert done.stdout.count("\n") == 1 and done.stdout.endswith("\n")
             assert set(json.loads(done.stdout)) == {"hookSpecificOutput"}
 
-    source = hook.read_text(encoding="utf-8")
+
+def test_the_generated_hook_never_writes_to_a_stream_itself(
+    scaffolded: Scaffolded,
+) -> None:
+    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    tree = ast.parse(hook.read_text(encoding="utf-8"))
+
     direct_writes = [
         node.lineno
-        for node in ast.walk(ast.parse(source))
+        for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and (
             (isinstance(node.func, ast.Name) and node.func.id == "print")
             or (isinstance(node.func, ast.Attribute) and node.func.attr == "write")
         )
     ]
+
     assert direct_writes == []
-    assert "guarded(main," in source and "on_error" not in source.split("def main")[1]
+
+
+def _guarded_calls(tree: ast.Module) -> list[ast.Call]:
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "guarded"
+        and node.args
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id == "main"
+    ]
+
+
+def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
+    scaffolded: Scaffolded,
+) -> None:
+    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    tree = ast.parse(hook.read_text(encoding="utf-8"))
     crash = f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_NAME}]"
+
+    (entry,) = _guarded_calls(tree)
+
+    assert [a.value for a in entry.args[1:] if isinstance(a, ast.Constant)] == [_NAME]
+    assert entry.keywords == [], "on_error would swallow a crash"
     assert scaffolded.gates.status[crash] == "PASSED"
+
+
+def test_the_guarded_entry_check_sees_a_hook_that_calls_main_directly() -> None:
+    tree = ast.parse("if __name__ == '__main__':\n    sys.exit(main())\n")
+
+    assert _guarded_calls(tree) == []
 
 
 def test_the_scaffold_command_prints_the_files_it_wrote(
@@ -1404,60 +1721,193 @@ def test_the_templates_leave_no_placeholder_unfilled(tmp_path: Path) -> None:
         hook_add.render("advisory_hook.py.tmpl", {"name": "x_hook"})
 
 
+def test_the_templates_state_what_the_crash_gate_proves() -> None:
+    values = {"name": "x_hook", "event": "PreToolUse", "warning": '"w"'}
+
+    for template in ("advisory_hook.py.tmpl", "hook_test.py.tmpl"):
+        doc = " ".join(
+            ast.get_docstring(
+                ast.parse(hook_add.render(template, values)), clean=True
+            ).split()
+        )
+        assert "an uncaught crash re-raises (exit 1)" in doc, template
+        assert "always" not in doc, template
+
+
+# --- a blocking request -----------------------------------------------------------
+
+
+def test_check_for_a_blocking_hook_says_the_registry_rows_were_not_checked(
+    pristine: Path,
+) -> None:
+    result = _check(pristine, {"disposition": "blocking"})
+
+    assert (result.returncode, result.stdout, result.stderr) == (
+        0,
+        "OK (not checked: registry rows)\n",
+        "",
+    )
+
+
+def test_check_for_a_blocking_hook_ignores_a_bad_row_table_that_an_advisory_one_refuses(
+    pristine: Path, tmp_path: Path
+) -> None:
+    root = shutil.copytree(pristine, tmp_path / "repo")
+    _set_table("_CRASH_ROWS", '    "a": 1, "z": 2,\n')(root)
+
+    blocking = _check(root, {"disposition": "blocking"})
+    advisory = _check(root, {})
+
+    assert blocking.returncode == 0
+    assert "registry rows" in blocking.stdout
+    assert advisory.returncode != 0
+    assert "[reason=entries-share-a-line:_CRASH_ROWS]" in advisory.stderr
+
+
+def test_check_for_a_blocking_hook_still_refuses_a_request_that_cannot_be_scaffolded(
+    pristine: Path,
+) -> None:
+    result = _check(pristine, {"disposition": "blocking", "event": "Stop"})
+
+    assert result.returncode != 0
+    assert "REFUSED unsupported-event:" in result.stderr
+
+
+def test_scaffold_refuses_a_blocking_hook_and_writes_nothing(tree: Path) -> None:
+    before = _snapshot(tree)
+
+    with pytest.raises(ValueError, match="only an advisory hook"):
+        hook_add.scaffold(
+            hook_add.Request(**{**VALID, "disposition": "blocking"}), tree
+        )
+
+    assert _snapshot(tree) == before
+
+
+def test_the_scaffold_command_does_not_offer_a_blocking_hook(pristine: Path) -> None:
+    result = _check(pristine, {"disposition": "blocking"}, SCRIPT, "scaffold")
+
+    assert result.returncode == 2
+    assert "invalid choice: 'blocking'" in result.stderr
+
+
 # --- a failed write restores every file ---------------------------------------------
 
 
-class _FailOnLast:
-    """A `write` that fails on the last file of the plan, before or after it
-    has written that file."""
+class _FailAt:
+    """A `write` that fails on call number `index` (1-based), before or after it
+    has written that file; earlier calls write normally."""
 
-    def __init__(self, files: int, after_writing: bool) -> None:
-        self.files, self.after_writing, self.calls = files, after_writing, 0
+    def __init__(self, index: int, after_writing: bool) -> None:
+        self.index, self.after_writing, self.calls = index, after_writing, 0
         self.writer = hook_add.write_atomic
 
     def __call__(self, path: Path, data: bytes) -> None:
         self.calls += 1
-        if self.calls < self.files or self.after_writing:
-            self.writer(path, data)
-        if self.calls >= self.files:
+        if self.calls == self.index:
+            if self.after_writing:
+                self.writer(path, data)
             raise OSError("disk full")
+        self.writer(path, data)
+
+
+@pytest.fixture(scope="module")
+def planned_files(pristine: Path) -> int:
+    asked = hook_add.Request(**VALID)
+    return len(hook_add.plan_scaffold(asked, pristine))
 
 
 @pytest.mark.parametrize("after_writing", [False, True], ids=["before", "after"])
-def test_a_forced_last_write_failure_leaves_the_copy_byte_identical(
-    pristine: Path, tmp_path: Path, after_writing: bool
+@pytest.mark.parametrize("position", ["first", "middle", "last"])
+def test_a_forced_write_failure_leaves_the_copy_byte_identical_with_the_same_modes(
+    pristine: Path,
+    tmp_path: Path,
+    planned_files: int,
+    position: str,
+    after_writing: bool,
 ) -> None:
     root = shutil.copytree(pristine, tmp_path / "repo")
     before = _snapshot(root)
-    asked = hook_add.Request(**{**VALID, "plugin": "dev-team"})
-    write = _FailOnLast(files=7, after_writing=after_writing)
+    index = {"first": 1, "middle": planned_files // 2 + 1, "last": planned_files}[
+        position
+    ]
+    write = _FailAt(index, after_writing)
 
     with pytest.raises(OSError, match="disk full"):
-        hook_add.scaffold(asked, root, write=write)
+        hook_add.scaffold(hook_add.Request(**VALID), root, write=write)
 
-    assert write.calls == 7
+    assert write.calls == index
     assert _snapshot(root) == before
 
 
-def test_a_failure_to_restore_is_reported_with_the_files_left_behind(
+def test_a_failure_to_set_the_hook_mode_after_every_write_leaves_the_copy_unchanged(
     pristine: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = shutil.copytree(pristine, tmp_path / "repo")
-    asked = hook_add.Request(**{**VALID, "plugin": "dev-team"})
-    forward = _FailOnLast(files=7, after_writing=False)
+    before = _snapshot(root)
 
-    def cannot_restore(path: Path, data: bytes) -> None:
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError("chmod denied")
+
+    monkeypatch.setattr(Path, "chmod", refuse)
+    with pytest.raises(PermissionError, match="chmod denied"):
+        hook_add.scaffold(hook_add.Request(**VALID), root)
+
+    assert _snapshot(root) == before
+
+
+_CHANGED_BY_A_SCAFFOLD = (HOOKS_JSON, SETTINGS_JSON, CASES, CHANNELS, WIRING)
+
+
+def _break_restore_and_the_last_step(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The forward writes use `write_atomic` as bound when `scaffold` was
+    defined; the restore looks it up by name. Failing the mode change after
+    every write has succeeded, then every restore, leaves all five changed files
+    behind."""
+
+    def cannot(*_args: object, **_kwargs: object) -> None:
         raise OSError("read-only")
 
-    monkeypatch.setattr(hook_add, "write_atomic", cannot_restore)
+    monkeypatch.setattr(Path, "chmod", cannot)
+    monkeypatch.setattr(hook_add, "write_atomic", cannot)
 
-    with pytest.raises(RuntimeError, match="could not restore") as failed:
-        hook_add.scaffold(asked, root, write=forward)
 
-    for rel in (HOOKS_JSON, SETTINGS_JSON, CASES, CHANNELS):
-        assert str(root / rel) in str(failed.value)
+def test_a_failure_to_restore_is_reported_with_every_file_left_behind(
+    pristine: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = shutil.copytree(pristine, tmp_path / "repo")
+    _break_restore_and_the_last_step(monkeypatch)
+
+    with pytest.raises(hook_add.Unrestored) as failed:
+        hook_add.scaffold(hook_add.Request(**VALID), root)
+
+    assert sorted(failed.value.paths) == sorted(
+        str(root / rel) for rel in _CHANGED_BY_A_SCAFFOLD
+    )
     assert not (root / PLUGIN_REL / "hooks" / f"{_NAME}.py").exists()
     assert not (root / UNIT_TESTS_REL / f"test_{_NAME}.py").exists()
+
+
+def test_the_command_reports_the_files_it_could_not_restore_and_not_that_all_is_well(
+    pristine: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = shutil.copytree(pristine, tmp_path / "repo")
+    _break_restore_and_the_last_step(monkeypatch)
+
+    code = hook_add.main(
+        ["scaffold", "--root", str(root), "--name", _NAME]
+        + ["--event", "PreToolUse", "--matcher", "Bash", "--disposition", "advisory"]
+    )
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("FAILED ")
+    assert "every file is as it was" not in err
+    left = err.split("these files were left changed: ", 1)[1].strip().split(", ")
+    assert sorted(left) == sorted(str(root / rel) for rel in _CHANGED_BY_A_SCAFFOLD)
 
 
 def test_a_failed_write_exits_non_zero_through_the_command(

@@ -2,19 +2,25 @@
 to the case registries.
 
 `check` reads the request and refuses it, before anything is written, when it
-cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>` on
-stderr and exits 1. Every cause code is a key of `CAUSES`.
+cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>
+[reason=<token>]` on stderr and exits 1. Every cause code is a key of `CAUSES`.
+The token names the exact condition and stays the same when the wording of the
+detail changes; read it, not the prose.
 
 `apply_rows` adds rows to registry dict literals: it finds each assignment with
 `ast`, places the row, chains every row of one file on one in-memory buffer,
 imports the unmodified and the changed source of each file, and only then
-replaces the files, each atomically. `validate` runs the same steps without the
-write, so every refusal fires before the first write.
+replaces the files, each atomically. For an advisory request `validate` runs the
+same steps without the write, so every refusal fires before the first write. For
+a blocking request it checks the request and the registration files only: the
+rows a blocking hook needs are not planned yet, and `check` says so.
 
 `scaffold` writes an advisory hook, its unit test, both registrations, and its
 registry rows. It plans every file in memory first, holds the original bytes of
 each file it replaces, and on any write failure restores them and removes the
-files it created.
+files it created. A process that is killed part way through the writes leaves
+the files it had written: there is no crash-recovery journal. A failed restore
+is reported, with the files left changed, and exits non-zero.
 
 `registration_edits` adds the hook to both registration files: it appends to
 the group with the request's matcher, or appends a group to the event's list. It
@@ -29,6 +35,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import keyword
 import os
 import re
 import shutil
@@ -72,10 +79,22 @@ TABLES = {
 
 
 class Refusal(Exception):
-    def __init__(self, code: str, detail: str = "") -> None:
+    """A request that cannot be scaffolded. `code` is a key of `CAUSES`;
+    `reason` names the exact condition and is stable where `message` is prose."""
+
+    def __init__(self, code: str, detail: str = "", reason: str = "") -> None:
         self.code = code
+        self.reason = reason
         self.message = f"{CAUSES[code]}: {detail}" if detail else CAUSES[code]
         super().__init__(f"{code}: {self.message}")
+
+
+class Unrestored(RuntimeError):
+    """A write failed and the files in `paths` could not be put back."""
+
+    def __init__(self, failure: BaseException, paths: list[str]) -> None:
+        self.failure, self.paths = failure, paths
+        super().__init__(f"{failure!r}; could not restore {', '.join(paths)}")
 
 
 @dataclass(frozen=True)
@@ -118,22 +137,38 @@ def find_table(tree: ast.Module, target: str) -> ast.Dict:
             continue
         value = node.value
         if not isinstance(value, ast.Dict):
-            raise Refusal("registry-unparseable", f"{target} is not a dict literal")
+            raise Refusal(
+                "registry-unparseable",
+                f"{target} is not a dict literal",
+                f"table-not-a-dict:{target}",
+            )
         for key in value.keys:
             if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
                 raise Refusal(
-                    "registry-unparseable", f"{target} has a key that is not a string"
+                    "registry-unparseable",
+                    f"{target} has a key that is not a string",
+                    f"table-key-not-a-string:{target}",
                 )
         return value
-    raise Refusal("registry-unparseable", f"{target} is not assigned at module level")
+    raise Refusal(
+        "registry-unparseable",
+        f"{target} is not assigned at module level",
+        f"table-missing:{target}",
+    )
 
 
 def parse_source(path: Path) -> tuple[str, ast.Module]:
     try:
         source = path.read_text(encoding="utf-8")
         return source, ast.parse(source)
-    except (OSError, SyntaxError, ValueError) as exc:
-        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+    except OSError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
+        ) from exc
+    except (SyntaxError, ValueError) as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"not-python:{path.name}"
+        ) from exc
 
 
 def table_keys(root: Path) -> dict[str, set[str]]:
@@ -162,8 +197,14 @@ def _commands(node: object) -> Iterator[str]:
 def registers(path: Path, name: str) -> bool:
     try:
         commands = list(_commands(json.loads(path.read_text(encoding="utf-8"))))
-    except (OSError, ValueError) as exc:
-        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+    except OSError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
+        ) from exc
+    except ValueError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"not-json:{path.name}"
+        ) from exc
     suffix = f"hooks/{name}.py"
     return any(
         token.strip('"').endswith(suffix)
@@ -186,11 +227,14 @@ def _load_exact(path: Path) -> dict:
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"not-json:{path.name}"
+        ) from exc
     if json.dumps(data, indent=2) + "\n" != text:
         raise Refusal(
             "registry-unparseable",
             f"{path.name} is not formatted as json.dumps(indent=2) writes it",
+            f"json-not-canonical:{path.name}",
         )
     return data
 
@@ -202,7 +246,11 @@ def _groups(data: object, event: str, path: Path) -> list[dict]:
         isinstance(group, dict) and isinstance(group.get("hooks"), list)
         for group in groups
     ):
-        raise Refusal("registry-unparseable", f"{path.name} has no usable {event} list")
+        raise Refusal(
+            "registry-unparseable",
+            f"{path.name} has no usable {event} list",
+            f"no-event-list:{path.name}",
+        )
     return groups
 
 
@@ -218,6 +266,7 @@ def registration_edits(request: Request, root: Path) -> dict[Path, str]:
         raise Refusal(
             "registry-unparseable",
             f"the registration files disagree on the {request.event} groups",
+            "registration-groups-disagree",
         )
     edited: dict[Path, str] = {}
     for path, form in zip(files, _COMMAND_FORMS):
@@ -245,38 +294,71 @@ def _check_request(request: Request, root: Path) -> None:
     """Raise `Refusal` for the first condition on the request itself that stops
     a scaffold. Reads only."""
     if not _NAME.fullmatch(request.name):
-        raise Refusal("invalid-name", repr(request.name))
+        raise Refusal("invalid-name", repr(request.name), "not-snake-case")
+    if keyword.iskeyword(request.name):
+        raise Refusal("invalid-name", f"{request.name} is a keyword", "keyword")
+    if request.name in sys.stdlib_module_names:
+        raise Refusal(
+            "invalid-name",
+            f"{request.name} is a standard-library module; hooks run with hooks/ "
+            "first on sys.path, so it would shadow the module for every hook",
+            "stdlib-module",
+        )
+    if (plugin_dir(root) / "hooks" / "lib" / f"{request.name}.py").exists():
+        raise Refusal(
+            "invalid-name",
+            f"{request.name} is a module in hooks/lib, which hooks import by name",
+            "hooks-lib-module",
+        )
     plugins = root / "plugins"
     known = (
         {p.name for p in plugins.iterdir() if p.is_dir()} if plugins.is_dir() else set()
     )
     if request.plugin not in known:
-        raise Refusal("unknown-plugin", repr(request.plugin))
+        raise Refusal("unknown-plugin", repr(request.plugin), "plugin-missing")
     if request.plugin != PLUGIN:
-        raise Refusal("no-shared-hook-library", repr(request.plugin))
+        raise Refusal("no-shared-hook-library", repr(request.plugin), "other-plugin")
     if request.event not in EVENTS:
-        raise Refusal("unsupported-event", repr(request.event))
+        raise Refusal("unsupported-event", repr(request.event), "event")
     if request.filter is not None:
-        raise Refusal("unsupported-filter", repr(request.filter))
+        raise Refusal("unsupported-filter", repr(request.filter), "if-filter")
     for existing in (hook_path(root, request.name), unit_test_path(root, request.name)):
         if existing.exists():
-            raise Refusal("duplicate-hook", f"{existing.name} exists")
+            raise Refusal(
+                "duplicate-hook",
+                f"{existing.name} exists",
+                f"file-exists:{existing.name}",
+            )
     for registration in registration_files(root):
         if registers(registration, request.name):
-            raise Refusal("duplicate-hook", f"registered in {registration.name}")
+            raise Refusal(
+                "duplicate-hook",
+                f"registered in {registration.name}",
+                f"registered:{registration.name}",
+            )
     for target, keys in table_keys(root).items():
         if table_key(target, request.name) in keys:
-            raise Refusal("duplicate-hook", f"{target} has a row for it")
+            raise Refusal(
+                "duplicate-hook", f"{target} has a row for it", f"row-exists:{target}"
+            )
 
 
-def validate(request: Request, root: Path) -> None:
+# What `validate` does not check for a blocking request: its rows are added by
+# a later slice.
+UNCHECKED_FOR_BLOCKING = ("registry rows",)
+
+
+def validate(request: Request, root: Path) -> tuple[str, ...]:
     """Raise `Refusal` for the first condition that stops a scaffold, by
-    planning every write of one. Reads only; writes nothing."""
+    planning every write of one. Reads only; writes nothing. Returns what it did
+    not check: nothing for an advisory request, the registry rows for a blocking
+    one."""
     if request.disposition == "advisory":
         plan_scaffold(request, root)
-    else:
-        _check_request(request, root)
-        registration_edits(request, root)
+        return ()
+    _check_request(request, root)
+    registration_edits(request, root)
+    return UNCHECKED_FOR_BLOCKING
 
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
@@ -339,7 +421,7 @@ def _parse_text(source: str) -> ast.Module:
     try:
         return ast.parse(source)
     except (SyntaxError, ValueError) as exc:
-        raise Refusal("registry-unparseable", str(exc)) from exc
+        raise Refusal("registry-unparseable", str(exc), "not-python:candidate") from exc
 
 
 def _row_line(lines: list[str], table: ast.Dict, index: int, target: str) -> int:
@@ -348,7 +430,11 @@ def _row_line(lines: list[str], table: ast.Dict, index: int, target: str) -> int
     if index < len(table.keys):
         node = table.keys[index]
         if _split_at(lines[node.lineno - 1], node.col_offset)[0].strip():
-            raise Refusal("registry-unparseable", f"{target} entries share a line")
+            raise Refusal(
+                "registry-unparseable",
+                f"{target} entries share a line",
+                f"entries-share-a-line:{target}",
+            )
         at = node.lineno - 1
         while at > 0 and lines[at - 1].lstrip().startswith("#"):
             at -= 1
@@ -356,7 +442,11 @@ def _row_line(lines: list[str], table: ast.Dict, index: int, target: str) -> int
     last = table.values[-1]
     after_last = _split_at(lines[last.end_lineno - 1], last.end_col_offset)[1]
     if not after_last.startswith(","):
-        raise Refusal("registry-unparseable", f"{target} lacks a trailing comma")
+        raise Refusal(
+            "registry-unparseable",
+            f"{target} lacks a trailing comma",
+            f"no-trailing-comma:{target}",
+        )
     return last.end_lineno
 
 
@@ -368,9 +458,15 @@ def with_row(source: str, target: str, key: str, row: str) -> str:
     table = find_table(_parse_text(source), target)
     keys = [node.value for node in table.keys]
     if not keys:
-        raise Refusal("registry-unparseable", f"{target} is empty; no layout to follow")
+        raise Refusal(
+            "registry-unparseable",
+            f"{target} is empty; no layout to follow",
+            f"table-empty:{target}",
+        )
     if key in keys:
-        raise Refusal("duplicate-hook", f"{target} has a row for it")
+        raise Refusal(
+            "duplicate-hook", f"{target} has a row for it", f"row-exists:{target}"
+        )
     lines = re.findall(r"[^\n]*\n|[^\n]+", source)
     first = table.keys[0]
     indent = _split_at(lines[first.lineno - 1], first.col_offset)[0]
@@ -380,7 +476,11 @@ def with_row(source: str, target: str, key: str, row: str) -> str:
     result = "".join(lines[:at]) + block + "".join(lines[at:])
     landed = [node.value for node in find_table(_parse_text(result), target).keys]
     if landed != [*keys[:index], key, *keys[index:]]:
-        raise Refusal("registry-unparseable", f"the row did not land in {target}")
+        raise Refusal(
+            "registry-unparseable",
+            f"the row did not land in {target}",
+            f"row-did-not-land:{target}",
+        )
     return result
 
 
@@ -412,7 +512,11 @@ def _import_error(path: Path, source: str, root: Path) -> str | None:
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise Refusal("registry-unparseable", f"{path.name} import timed out") from exc
+        raise Refusal(
+            "registry-unparseable",
+            f"{path.name} import timed out",
+            f"import-timed-out:{path.name}",
+        ) from exc
     if not done.returncode:
         return None
     lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
@@ -422,8 +526,14 @@ def _import_error(path: Path, source: str, root: Path) -> str | None:
 def read_source(path: Path) -> str:
     try:
         return path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+    except OSError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"not-utf8:{path.name}"
+        ) from exc
 
 
 def prepare_rows(
@@ -449,17 +559,22 @@ def verify_imports(root: Path, changes: dict[Path, tuple[str, str]]) -> None:
                 "registry-unparseable",
                 f"{path.name} does not import before any change ({error}); "
                 "fix the environment, for example install pytest",
+                f"import-fails-before-change:{path.name}",
             )
     for path, (_, result) in changes.items():
         if (error := _import_error(path, result, root)) is not None:
             raise Refusal(
-                "registry-unparseable", f"{path.name} no longer imports: {error}"
+                "registry-unparseable",
+                f"{path.name} no longer imports: {error}",
+                f"import-fails-after-change:{path.name}",
             )
 
 
 def write_atomic(path: Path, data: bytes) -> None:
     """Replace `path` with `data`: a temporary file in the same directory, then
-    `os.replace`, so a reader sees the old or the new bytes and never a mix."""
+    `os.replace`. The Python documentation for `os.replace` guarantees an atomic
+    rename only where the OS does (POSIX); elsewhere a reader may see a failure,
+    but not a half-written `path`, because `data` is complete before the call."""
     temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         temp.write_bytes(data)
@@ -559,9 +674,7 @@ def scaffold(
     except BaseException as failure:
         unrestored = _restore(attempted, originals)
         if unrestored:
-            raise RuntimeError(
-                f"{failure!r}; could not restore {', '.join(unrestored)}"
-            ) from failure
+            raise Unrestored(failure, unrestored) from failure
         raise
     return list(plan)
 
@@ -611,15 +724,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         if args.command == "check":
-            validate(request, args.root)
-            print("OK")
+            unchecked = validate(request, args.root)
+            print(f"OK (not checked: {', '.join(unchecked)})" if unchecked else "OK")
         else:
             written = scaffold(request, args.root)
             print(f"OK scaffolded {request.name}")
             for path in written:
                 print(f"  {path.relative_to(args.root)}")
     except Refusal as refusal:
-        print(f"REFUSED {refusal.code}: {refusal.message}", file=sys.stderr)
+        token = f" [reason={refusal.reason}]" if refusal.reason else ""
+        print(f"REFUSED {refusal.code}: {refusal.message}{token}", file=sys.stderr)
+        return 1
+    except Unrestored as failure:
+        print(
+            f"FAILED {failure.failure!r}; these files were left changed: "
+            f"{', '.join(failure.paths)}",
+            file=sys.stderr,
+        )
         return 1
     except (OSError, RuntimeError) as failure:
         print(f"FAILED {failure}; every file is as it was", file=sys.stderr)
