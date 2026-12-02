@@ -164,7 +164,7 @@ This guard keeps autonomous commits off the default branch. Run it after 1a, so 
    1. Run `git status --porcelain`. When it prints anything, stop with `BRANCH_GUARD_FAILED`; do not carry edits onto a new branch.
    2. Run `git fetch origin <default>`.
    3. Run `git rev-list --count origin/<default>..HEAD`. When it prints more than 0, local commits are unpushed: stop and ask the user. Do not branch from them silently.
-   4. Target exists (`git show-ref --verify --quiet refs/heads/<target>` exits 0): run `git switch <target>` — switch only. Do not merge `origin/<default>` into it, because a resumed branch can have an open PR.
+   4. Target exists (`git show-ref --verify --quiet refs/heads/<target>` exits 0): when `git branch --merged origin/<default>` lists it, its work already landed, so ask the user whether to reuse it, recreate it from `origin/<default>`, or stop; do not reuse it silently. Otherwise run `git switch <target>` — switch only. Do not merge `origin/<default>` into it, because a resumed branch can have an open PR.
    5. Target absent: run `git switch -c <target> origin/<default>`.
    Any command in this step that exits non-zero (for example `git switch` refused) stops the guard with `BRANCH_GUARD_FAILED`.
 4. Run `git branch --show-current` again. When it still equals `<default>` or is empty, print `BRANCH_GUARD_FAILED` and stop. Never commit autonomously on the default branch.

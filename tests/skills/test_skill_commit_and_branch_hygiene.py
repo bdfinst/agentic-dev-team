@@ -56,9 +56,10 @@ def test_build_checkpoint_stages_explicit_paths_from_a_named_source():
     assert text.count("git add -A -- <paths>") >= 2
     assert ".claude/memory/**" in text
     assert "overlap" in text
-    assert "git diff --name-only <build-start-sha>" in text
-    assert "git ls-files --others --exclude-standard" in text
-    assert "git status --porcelain" in text
+    assert "git diff --name-only -z <build-start-sha>" in text
+    assert "git ls-files -z --others --exclude-standard" in text
+    assert "git status --porcelain -z" in text
+    assert "also modified" in text
     assert ".claude/memory/build-start-<plan-slug>.json" in text
 
 
@@ -67,11 +68,11 @@ def test_build_guard_follows_plan_discovery_and_persists_start_state():
     assert text.index("### 1. Find the plan") < text.index("### 1.2. Branch guard")
     guard = _section(text, "### 1.2. Branch guard", "### 1.5.")
     assert "git rev-list --count origin/<default>..HEAD" in guard
-    assert "git merge --no-edit origin/<default>" in guard
+    assert "git merge" not in guard.replace("git merge-base", ""), "switch only"
+    assert "behind origin/<default>" in guard
     assert "git merge-base --is-ancestor <sha> HEAD" in guard
-    assert "git merge --abort" in guard
     assert "BRANCH_GUARD_FAILED" in guard
-    assert "git status --porcelain" in guard
+    assert "git status --porcelain -z" in guard
     assert "rm .claude/memory/build-start-<plan-slug>.json" in text
 
 
@@ -92,7 +93,9 @@ def test_pr_names_plan_slug_source_and_missing_file_behavior():
 def test_fix_verifies_the_record_is_staged_and_retries_with_force():
     text = _text("fix")
     assert "git diff --cached --quiet -- <record-path>" in text
-    assert "git check-ignore -q -- <record-path>" in text
+    assert "git check-ignore -v -- <record-path>" in text
+    assert "/.dev-team-reports/*" in text
+    assert "ask the user once" in text
     assert "nothing to commit" in text.lower()
 
 
@@ -129,14 +132,12 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
 
 def test_build_start_state_is_written_only_when_missing_or_stale():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
-    assert "Write the file and truncate the decisions file only when" in guard
+    assert "To reset, write the file and truncate the decisions file" in guard
     assert "otherwise leave both untouched" in guard
-    assert "git branch --show-current" in guard.split("Start state")[0].split("never continue")[1] or (
-        guard.count("git branch --show-current") >= 2
-    )
+    assert guard.count("git branch --show-current") >= 2
     pre = guard.split("Start state")[0]
     assert pre.index("git status --porcelain") < pre.index("git switch")
-    assert "recorded `branch` equals the current branch" in guard
+    assert "its recorded `branch` equals the current branch" in guard
     assert "`**Status**: in-progress`" in guard
     assert "Bash" in _frontmatter("build").split("allowed-tools:")[1].split("\n")[0]
     assert "overlap escalates by design" in _text("build")
@@ -152,3 +153,26 @@ def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
     assert "`resume` verdict still runs" in guard
     assert "autoship" not in guard.lower()
     assert "any other non-default branch is left as it is" in guard
+
+
+def test_build_dirty_check_ignores_only_plan_files_and_memory():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    rule = guard.split("2. When the current branch equals")[1].split("2. Run `git fetch")[0]
+    assert "git status --porcelain -z" in rule
+    assert "the discovered plan file" in rule
+    assert "`plans/`" in rule
+    assert "`.claude/memory/`" in rule
+    assert "any other dirty path" in rule
+    assert "rename" in rule
+
+
+def test_build_resets_start_state_on_a_non_resume_entry_and_records_a_run_marker():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert '"run"' in guard
+    assert "status at entry is not `**Status**: in-progress`" in guard
+
+
+def test_ship_asks_before_reusing_a_branch_already_merged_into_default():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "git branch --merged origin/<default>" in guard
+    assert "ask the user" in guard.split("git branch --merged origin/<default>")[1]

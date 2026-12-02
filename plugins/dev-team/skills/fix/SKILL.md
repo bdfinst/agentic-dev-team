@@ -325,7 +325,7 @@ summarizing:
   confirmed root cause — carrying that caveat forward rather than dropping
   it now that the record is closing
 
-**Commit the closure.** Run `git check-ignore -q -- <record-path>`: exit 0 means `/setup`'s `.gitignore` block ignores `.dev-team-reports/`, so run `git add -f -- <record-path>`; any other exit (1, or 128 on error) runs a plain `git add -- <record-path>`. Either way operate on the exact triage record file, never a directory or glob. Then verify with `git diff --cached --quiet -- <record-path>`: exit 1 means it is staged; exit 0 means nothing is staged, so retry once with `git add -f -- <record-path>`. The record is intentionally tracked as the closure evidence — then commit via
+**Commit the closure.** Run `git add -- <record-path>` on the exact triage record file (never a directory or glob), then verify with `git diff --cached --quiet -- <record-path>`: exit 1 means it is staged. On exit 0 nothing is staged; run `git check-ignore -v -- <record-path>` and read its source. When the matching pattern is `/.dev-team-reports/*` from the `.gitignore` block `/setup` writes, run `git add -f -- <record-path>`. For any other ignore source, or when `git check-ignore` exits 1 or 128, ask the user once before forcing it. The record is intentionally tracked as the closure evidence — then commit via
 `git commit -m "<message>"` naming the record closure, as its own commit —
 separate from each cycle's Step 4 commit. Same reasoning as Step 4(d): a
 bare commit is sufficient, since `hooks/pre_commit_review.py`'s
