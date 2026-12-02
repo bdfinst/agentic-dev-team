@@ -1,8 +1,13 @@
-"""Validate a request to add a hook to the `dev-team` plugin.
+"""Validate a request to add a hook to the `dev-team` plugin, and add its rows
+to the case registries.
 
 `check` reads the request and refuses it, before anything is written, when it
 cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>` on
 stderr and exits 1. Every cause code is a key of `CAUSES`.
+
+`insert_row` adds one row to a registry dict literal: it finds the assignment
+with `ast`, writes the row at the sorted position, then re-parses and
+re-imports the result before it replaces the file.
 
 Stdlib only. The contract a hook honors is `docs/python-hook-contract.md`.
 """
@@ -12,7 +17,9 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
+import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -174,6 +181,160 @@ def validate(request: Request, root: Path) -> None:
     for target, keys in table_keys(root).items():
         if table_key(target, request.name) in keys:
             raise Refusal("duplicate-hook", f"{target} has a row for it")
+
+
+PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
+
+# The case helpers in `hook_cases.py` that run a hook on a plain call.
+_BASH_CALL = "_plain_command"
+_TOOL_CALL = "_source_write"
+
+
+def row_text(target: str, request: Request) -> str:
+    """The row for `request.name` in `target`, as source at indent 0. Reuses
+    the helpers `hook_cases.py` already defines by name."""
+    arrange = _BASH_CALL if request.matcher == "Bash" else _TOOL_CALL
+    key = f'"{table_key(target, request.name)}"'
+    if target == "REGISTRY":
+        return f"{key}: NEVER_BLOCKS,"
+    if target in ("ALLOW_STATES", "_SILENT_HOOKS"):
+        return f"{key}: {arrange},"
+    if target in ("_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES"):
+        warning = PLACEHOLDER_WARNING.format(name=request.name)
+        event = (
+            '        event="PostToolUse",\n' if request.event == "PostToolUse" else ""
+        )
+        return (
+            f"{key}: (\n"
+            "    NonBlockCase(\n"
+            '        rule="placeholder",\n'
+            f"        arrange={arrange},\n"
+            f"        warning={json.dumps(warning)},\n"
+            f"{event}"
+            "    ),\n"
+            "),"
+        )
+    if target == "_DISPOSITION_ROWS":
+        return f'{key}: ("deliver",),'
+    return f"{key}: CrashRow(),"
+
+
+def advisory_rows(request: Request) -> list[tuple[str, str, str]]:
+    """`(target, key, row)` for each registry row an advisory hook needs."""
+    warning_table = (
+        "_WARNING_CASES"
+        if request.event == "PreToolUse"
+        else "_POST_TOOL_USE_WARNING_CASES"
+    )
+    targets = ("REGISTRY", warning_table, "_DISPOSITION_ROWS", "_CRASH_ROWS")
+    return [
+        (target, table_key(target, request.name), row_text(target, request))
+        for target in targets
+    ]
+
+
+def _split_at(line: str, column: int) -> tuple[str, str]:
+    """Split `line` at an `ast` column, which counts UTF-8 bytes."""
+    raw = line.encode("utf-8")
+    return raw[:column].decode("utf-8"), raw[column:].decode("utf-8")
+
+
+def _parse_text(source: str) -> ast.Module:
+    try:
+        return ast.parse(source)
+    except (SyntaxError, ValueError) as exc:
+        raise Refusal("registry-unparseable", str(exc)) from exc
+
+
+def _row_line(lines: list[str], table: ast.Dict, index: int, target: str) -> int:
+    """The 0-based line to insert at: above row `index` and the comments
+    attached to it, or below the last row when `index` is past the end."""
+    if index < len(table.keys):
+        node = table.keys[index]
+        if _split_at(lines[node.lineno - 1], node.col_offset)[0].strip():
+            raise Refusal("registry-unparseable", f"{target} entries share a line")
+        at = node.lineno - 1
+        while at > 0 and lines[at - 1].lstrip().startswith("#"):
+            at -= 1
+        return at
+    last = table.values[-1]
+    after_last = _split_at(lines[last.end_lineno - 1], last.end_col_offset)[1]
+    if not after_last.startswith(","):
+        raise Refusal("registry-unparseable", f"{target} lacks a trailing comma")
+    return last.end_lineno
+
+
+def with_row(source: str, target: str, key: str, row: str) -> str:
+    """`source` with `row` added to the `target` dict. The row goes before the
+    first key that sorts after `key`, or last when none does. Every other line
+    is unchanged. Refuses when the dict is missing or computed, when `key` is
+    present, or when the result does not hold the key at that position."""
+    table = find_table(_parse_text(source), target)
+    keys = [node.value for node in table.keys]
+    if not keys:
+        raise Refusal("registry-unparseable", f"{target} is empty; no layout to follow")
+    if key in keys:
+        raise Refusal("duplicate-hook", f"{target} has a row for it")
+    lines = re.findall(r"[^\n]*\n|[^\n]+", source)
+    first = table.keys[0]
+    indent = _split_at(lines[first.lineno - 1], first.col_offset)[0]
+    index = next((i for i, existing in enumerate(keys) if existing > key), len(keys))
+    at = _row_line(lines, table, index, target)
+    block = "".join(f"{indent}{line}\n" if line else "\n" for line in row.splitlines())
+    result = "".join(lines[:at]) + block + "".join(lines[at:])
+    landed = [node.value for node in find_table(_parse_text(result), target).keys]
+    if landed != [*keys[:index], key, *keys[index:]]:
+        raise Refusal("registry-unparseable", f"the row did not land in {target}")
+    return result
+
+
+# Runs the candidate source as a module, with the siblings it imports and the
+# repo root on `sys.path`, so an import error or a bad name in a row surfaces.
+_IMPORT_CHECK = """
+import sys, types
+from pathlib import Path
+path, root = sys.argv[1:3]
+sys.path[:0] = [str(Path(path).parent), root]
+module = types.ModuleType("hook_add_candidate")
+module.__file__ = path
+sys.modules[module.__name__] = module
+source = sys.stdin.buffer.read().decode("utf-8")
+exec(compile(source, path, "exec"), module.__dict__)
+"""
+
+
+def check_imports(path: Path, source: str, root: Path) -> None:
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c", _IMPORT_CHECK, str(path), str(root)],
+            input=source.encode("utf-8"),
+            capture_output=True,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise Refusal("registry-unparseable", f"{path.name} import timed out") from exc
+    if done.returncode:
+        reason = " ".join(
+            done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
+        )
+        raise Refusal(
+            "registry-unparseable", f"{path.name} no longer imports: {reason}"
+        )
+
+
+def insert_row(root: Path, target: str, key: str, row: str) -> None:
+    """Add `row` to `target` in its file under `root`; the file is rewritten
+    only when the result parses and imports."""
+    path = table_file(root, target)
+    try:
+        source = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+    result = with_row(source, target, key, row)
+    check_imports(path, result, root)
+    path.write_bytes(result.encode("utf-8"))
 
 
 def _parser() -> argparse.ArgumentParser:
