@@ -4,7 +4,8 @@ description: User interface design, UX optimization, and accessibility complianc
 tools: Read, Write, Grep, Glob, Skill
 model: sonnet
 effort: high
-color: cyan
+color: yellow
+memory: project
 skills:
   - quality-gate-pipeline
   - design-doc

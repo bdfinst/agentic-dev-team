@@ -4,7 +4,8 @@ description: Requirements clarification, priority management, and stakeholder al
 tools: Read, Write, Grep, Glob, Skill
 model: haiku
 effort: high
-color: cyan
+color: yellow
+memory: project
 skills:
   - design-doc
   - domain-driven-design

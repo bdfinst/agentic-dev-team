@@ -5,6 +5,7 @@ tools: Read, Write, Grep, Glob, Agent, Skill
 model: sonnet
 effort: high
 color: purple
+memory: project
 skills:
   - context-loading-protocol
   - handoff
