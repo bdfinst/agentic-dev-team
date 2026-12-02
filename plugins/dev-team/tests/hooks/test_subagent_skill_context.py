@@ -88,12 +88,15 @@ def test_known_agent_type_with_skills_emits_additional_context(
     emitted = json.loads(stdout)
     updated_input = emitted["hookSpecificOutput"]["updatedInput"]
     assert emitted["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
-    assert "test-driven-development" in updated_input["additionalContext"]
-    assert "systematic-debugging" in updated_input["additionalContext"]
-    # Original tool_input keys preserved unchanged, not replaced.
+    # The note rides in `prompt` (the only key a subagent receives), and the
+    # decision is explicit so auto mode cannot deny the rewrite.
+    assert "test-driven-development" in updated_input["prompt"]
+    assert "systematic-debugging" in updated_input["prompt"]
+    assert updated_input["prompt"].startswith("original dispatch prompt")
+    assert "additionalContext" not in updated_input
+    assert emitted["hookSpecificOutput"]["permissionDecision"] == "allow"
     assert updated_input["subagent_type"] == "fixture-agent"
     assert updated_input["description"] == "do the thing"
-    assert updated_input["prompt"] == "original dispatch prompt"
 
 
 def test_plugin_qualified_dispatch_form_resolves_same_as_bare_name(
@@ -127,7 +130,7 @@ def test_plugin_qualified_dispatch_form_resolves_same_as_bare_name(
     assert stdout.strip()
     emitted = json.loads(stdout)
     updated_input = emitted["hookSpecificOutput"]["updatedInput"]
-    assert "test-driven-development" in updated_input["additionalContext"]
+    assert "test-driven-development" in updated_input["prompt"]
     # Original tool_input key preserved unchanged, including the
     # plugin-qualified subagent_type itself.
     assert updated_input["subagent_type"] == "dev-team:fixture-agent"

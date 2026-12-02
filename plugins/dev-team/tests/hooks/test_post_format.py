@@ -101,10 +101,8 @@ def test_python_prefers_ruff_over_black(mocked):
     which_map["ruff"] = "/usr/bin/ruff"
     which_map["black"] = "/usr/bin/black"
     post_format.format_file("app.py")
-    assert calls == [
-        ["ruff", "format", "app.py"],
-        ["ruff", "check", "--fix", "app.py"],
-    ]
+    # `ruff check --fix` is never run: it deletes imports the author kept.
+    assert calls == [["ruff", "format", "app.py"]]
 
 
 def test_python_falls_back_to_black(mocked):
@@ -202,3 +200,28 @@ def test_main_dispatches_when_file_exists(monkeypatch, tmp_path):
     )
     assert post_format.main() == 0
     assert dispatched == [str(src)]
+
+
+def test_python_black_config_beats_ruff(mocked, tmp_path):
+    """A project that configures black must be formatted by black, not
+    rewrapped to ruff's default 88 columns."""
+    which_map, calls = mocked
+    which_map["ruff"] = "/usr/bin/ruff"
+    which_map["black"] = "/usr/bin/black"
+    (tmp_path / "pyproject.toml").write_text("[tool.black]\nline-length = 120\n")
+    target = tmp_path / "pkg" / "app.py"
+    target.parent.mkdir()
+    target.write_text("x = 1\n")
+    post_format.format_file(str(target))
+    assert calls == [["black", str(target)]]
+
+
+def test_python_ruff_config_selects_ruff(mocked, tmp_path):
+    which_map, calls = mocked
+    which_map["ruff"] = "/usr/bin/ruff"
+    which_map["black"] = "/usr/bin/black"
+    (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 120\n")
+    target = tmp_path / "app.py"
+    target.write_text("x = 1\n")
+    post_format.format_file(str(target))
+    assert calls == [["ruff", "format", str(target)]]

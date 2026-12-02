@@ -598,3 +598,30 @@ def test_format_blocking_reason_uses_unknown_and_zero_defaults(tmp_path):
     lines = lib.format_blocking_reason(zk, "npm test").split("\n")
     assert "  - <unknown>  (<unknown>:<unknown>)" in lines
     assert "    Covered 0 mutants, killed 0" in lines
+
+
+# Documented PostToolUse keys (docs/python-hook-contract.md): exitCode/stdout/stderr.
+
+
+def test_detect_result_documented_exit_code_zero_is_pass():
+    body = json.dumps({"tool_response": {"exitCode": 0, "stdout": "", "stderr": ""}})
+    assert lib.detect_result(body) == "pass"
+
+
+def test_detect_result_documented_exit_code_nonzero_is_fail():
+    body = json.dumps({"tool_response": {"exitCode": 1, "stdout": "5 passing"}})
+    assert lib.detect_result(body) == "fail"
+
+
+def test_detect_result_documented_stdout_pass_pattern():
+    body = json.dumps({"tool_response": {"stdout": "5 passing", "stderr": ""}})
+    assert lib.detect_result(body) == "pass"
+
+
+def test_write_state_captures_documented_stdout(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    body = json.dumps({"tool_response": {"stdout": "RUNNER OUT", "stderr": "ERR"}})
+    lib.write_state("pass", body, tmp_path)
+    state = json.loads(lib.read_state(tmp_path))
+    assert "RUNNER OUT" in state["runner_stdout"]
+    assert "ERR" in state["runner_stdout"]

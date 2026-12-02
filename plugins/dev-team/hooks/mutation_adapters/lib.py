@@ -166,6 +166,27 @@ def _purge_stale_states(state_dir: Path) -> None:
             pass
 
 
+def _response_output(tool_response: dict) -> str:
+    """Runner output from a PostToolUse `tool_response`.
+
+    Documented keys are `stdout`/`stderr` (docs/python-hook-contract.md);
+    the legacy `output` key is kept as a fallback.
+    """
+    parts = [tool_response.get("stdout"), tool_response.get("stderr")]
+    text = "\n".join(p for p in parts if isinstance(p, str) and p)
+    if text:
+        return text
+    legacy = tool_response.get("output")
+    return legacy if isinstance(legacy, str) else ""
+
+
+def _response_exit_code(tool_response: dict):
+    for key in ("exitCode", "exit_code"):
+        if key in tool_response:
+            return tool_response[key]
+    return None
+
+
 def write_state(result: str, event_json: str, cwd: Path | None = None) -> None:
     """Write the state file from a PostToolUse event body.
 
@@ -181,7 +202,7 @@ def write_state(result: str, event_json: str, cwd: Path | None = None) -> None:
     except (TypeError, ValueError):
         event = {}
     tool_response = event.get("tool_response") or {}
-    runner_stdout = tool_response.get("output") or ""
+    runner_stdout = _response_output(tool_response)
     if len(runner_stdout) > 65536:
         runner_stdout = runner_stdout[:65536]
     payload = {
@@ -234,7 +255,7 @@ _FAIL_PATTERNS = re.compile(
 def detect_result(event_json: str) -> str:
     """Return "pass" or "fail" for a PostToolUse event.
 
-    Primary signal: `tool_response.exit_code`. Secondary: stdout patterns —
+    Primary signal: `tool_response.exitCode` (legacy `exit_code`). Secondary: stdout patterns —
     used for runners that always exit 0. Default: "fail" when uncertain (the
     bash lib does the same).
     """
@@ -243,12 +264,12 @@ def detect_result(event_json: str) -> str:
     except (TypeError, ValueError):
         event = {}
     tool_response = event.get("tool_response") or {}
-    exit_code = tool_response.get("exit_code")
+    exit_code = _response_exit_code(tool_response)
     if exit_code == 0:
         return "pass"
     if exit_code is not None and exit_code != -1:
         return "fail"
-    output = tool_response.get("output") or ""
+    output = _response_output(tool_response)
     if _PASS_PATTERNS.search(output):
         return "pass"
     if _FAIL_PATTERNS.search(output):

@@ -146,7 +146,7 @@ def _run_main(tmp_path, transcript_path: str) -> int:
     that internal collaborator, matching
     `test_subagent_skill_context.py`'s `_run_hook()` convention."""
     payload = {
-        "transcript_path": transcript_path,
+        "agent_transcript_path": transcript_path,
         "session_id": "sess-1",
         "cwd": str(tmp_path),
     }
@@ -221,7 +221,7 @@ def test_main_records_agent_id_on_the_stop_row(tmp_path):
         tmp_path, [_assistant_row([{"type": "text", "text": "Done."}], "end_turn")]
     )
     payload = {
-        "transcript_path": str(transcript),
+        "agent_transcript_path": str(transcript),
         "session_id": "sess-1",
         "cwd": str(tmp_path),
         "agent_id": "a1b2c3",
@@ -234,3 +234,25 @@ def test_main_records_agent_id_on_the_stop_row(tmp_path):
         for line in log.read_text().splitlines()
     ]
     assert [r["agent_id"] for r in rows] == ["a1b2c3"]
+
+
+def test_main_reads_agent_transcript_not_the_parent_transcript(tmp_path):
+    """At SubagentStop `transcript_path` is the parent's; the subagent's own
+    transcript is `agent_transcript_path`."""
+    parent = tmp_path / "parent.jsonl"
+    parent.write_text("not json\n")
+    agent = _write_transcript(tmp_path, [_assistant_row([], "end_turn")])
+    payload = {
+        "transcript_path": str(parent),
+        "agent_transcript_path": str(agent),
+        "session_id": "sess-1",
+        "cwd": str(tmp_path),
+    }
+    assert _run_hook(json.dumps(payload).encode()).returncode == 0
+
+    rows = [
+        json.loads(line)
+        for log in tmp_path.rglob("subagent-stops.jsonl")
+        for line in log.read_text().splitlines()
+    ]
+    assert [r["classification"] for r in rows] == ["empty-final-turn"]

@@ -7,8 +7,8 @@ Registered in the existing `PreToolUse` `"Agent|Task"` matcher (alongside
 `tool_input.subagent_type`, resolves its declared skills via
 `hooks/lib/agent_skill_hints.py::skills_for_agent_type` (frontmatter
 `skills:` is the single source of truth — ADR 0028), and when that list is
-non-empty, emits `hookSpecificOutput.updatedInput` naming those skills as an
-`additionalContext` note appended to the dispatch's `tool_input` — the
+non-empty, emits `hookSpecificOutput.updatedInput` naming those skills in a
+note appended to the dispatch's `prompt` — the
 original `tool_input` keys are preserved unchanged, never replaced.
 
 No collision with the other hooks on this matcher: none emits
@@ -102,7 +102,11 @@ def resolve_updated_input(
     if not skills:
         return None
 
-    return {**tool_input, "additionalContext": _build_note(skills)}
+    # A subagent receives only the dispatch `prompt`; an extra key is dropped.
+    prompt = tool_input.get("prompt")
+    prompt = prompt if isinstance(prompt, str) else ""
+    note = _build_note(skills)
+    return {**tool_input, "prompt": f"{prompt}\n\n{note}" if prompt else note}
 
 
 def main() -> int:
@@ -125,7 +129,8 @@ def main() -> int:
                 strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
                 _DEFAULT_AGENTS_DIR,
             ),
-            "added_chars": len(updated_input["additionalContext"]),
+            "added_chars": len(updated_input["prompt"])
+            - len(payload["tool_input"].get("prompt") or ""),
         },
         cwd=payload.get("cwd"),
         session_id=payload.get("session_id"),
@@ -134,6 +139,8 @@ def main() -> int:
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
+                # updatedInput without a decision can be denied in auto mode.
+                "permissionDecision": "allow",
                 "updatedInput": updated_input,
             }
         }

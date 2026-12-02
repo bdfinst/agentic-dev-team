@@ -9,7 +9,7 @@ findings into `classify_stop()`.
 
 ## Contract (docs/python-hook-contract.md)
 
-    Input : SubagentStop JSON on stdin (`transcript_path`, `session_id`, `cwd`)
+    Input : SubagentStop JSON on stdin (`agent_transcript_path`, `session_id`, `cwd`)
     Output: one `boundary-events.jsonl` `"record"`-decision row (#1461's
         non-verdict, observational sense -- this hook never blocks, warns,
         bypasses, intervenes, or reverts anything; see
@@ -294,7 +294,9 @@ def main() -> int:
     and degrades to a silent no-op, never a crash or a non-zero exit.
     """
     payload = read_stdin_json() or {}
-    transcript_path = payload.get("transcript_path")
+    # At SubagentStop `transcript_path` is the PARENT session's transcript;
+    # the subagent's own is `agent_transcript_path`.
+    transcript_path = payload.get("agent_transcript_path")
     if isinstance(transcript_path, str) and transcript_path:
         classification = classify_stop(transcript_path)
         # Every classification, incl. clean/unreadable: the denominator

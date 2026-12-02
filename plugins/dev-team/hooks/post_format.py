@@ -20,6 +20,22 @@ import subprocess
 import sys
 from pathlib import Path
 
+_LIB_DIR = Path(__file__).resolve().parent / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 
 def _run(argv: list[str]) -> None:
     """Best-effort formatter invocation — swallow all errors, discard output."""
@@ -51,6 +67,29 @@ def _extract_file_path(raw: str) -> str | None:
 _JS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 
 
+def _python_formatter(file_path: str) -> str | None:
+    """Formatter the nearest project config selects ("black"/"ruff"), or None."""
+    for directory in Path(file_path).resolve().parents:
+        pyproject = directory / "pyproject.toml"
+        text = ""
+        if pyproject.is_file():
+            try:
+                text = pyproject.read_text(encoding="utf-8")
+            except OSError:
+                text = ""
+        if "[tool.black]" in text:
+            return "black"
+        if (
+            "[tool.ruff" in text
+            or (directory / "ruff.toml").is_file()
+            or (directory / ".ruff.toml").is_file()
+        ):
+            return "ruff"
+        if pyproject.is_file() or (directory / ".git").exists():
+            return None
+    return None
+
+
 def format_file(file_path: str) -> None:
     """Dispatch to the formatter that matches `file_path`'s extension."""
     suffix = Path(file_path).suffix.lower()
@@ -62,9 +101,12 @@ def format_file(file_path: str) -> None:
         return
 
     if suffix == ".py":
-        if shutil.which("ruff"):
+        # Never `ruff check --fix`: it deletes imports the author kept.
+        formatter = _python_formatter(file_path)
+        if formatter == "black" and shutil.which("black"):
+            _run(["black", file_path])
+        elif shutil.which("ruff") and formatter != "black":
             _run(["ruff", "format", file_path])
-            _run(["ruff", "check", "--fix", file_path])
         elif shutil.which("black"):
             _run(["black", file_path])
         return
@@ -112,4 +154,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "post_format", on_error=0))

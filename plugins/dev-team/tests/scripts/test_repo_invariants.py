@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
@@ -892,3 +893,40 @@ class TestDetectBulletsTagged:
         repo_invariants._load_check_detect_tags()
 
         assert sys.path == before
+
+
+class TestEveryHookRegistered:
+    def _plugin(self, tmp_path, monkeypatch, hooks, hooks_json, settings):
+        (tmp_path / "hooks").mkdir()
+        for name in hooks:
+            (tmp_path / "hooks" / name).write_text("")
+        (tmp_path / "hooks" / "hooks.json").write_text(hooks_json)
+        (tmp_path / "settings.json").write_text(settings)
+        monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path)
+
+    def test_clean_in_the_real_repo(self):
+        assert repo_invariants.check_every_hook_registered() == []
+
+    def test_registered_in_checks(self):
+        assert repo_invariants.check_every_hook_registered in repo_invariants.CHECKS
+
+    def test_flags_a_hook_missing_from_either_registration(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path,
+            monkeypatch,
+            ["a.py", "b.py"],
+            "hooks/a.py hooks/b.py",
+            "hooks/a.py",
+        )
+
+        findings = repo_invariants.check_every_hook_registered()
+
+        assert [(Path(f["file"]).name, f["invariant"]) for f in findings] == [
+            ("b.py", "every-hook-registered")
+        ]
+        assert "settings.json" in findings[0]["message"]
+
+    def test_exempts_the_documented_noop(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["pre_commit_review.py"], "", "")
+
+        assert repo_invariants.check_every_hook_registered() == []
