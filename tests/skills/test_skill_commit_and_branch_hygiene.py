@@ -43,7 +43,12 @@ def test_ship_guard_commands_are_all_allowed_tools():
     text = _text("ship")
     guard = _section(text, "#### 1c. Branch guard", "### 2. Spec")
     commands = _guard_commands(guard)
-    assert {"git symbolic-ref", "gh repo view", "git rev-list", "git status"} <= commands
+    assert {
+        "git symbolic-ref",
+        "gh repo view",
+        "git rev-list",
+        "git status",
+    } <= commands
     allowed = _frontmatter("ship")
     for command in commands:
         assert f"Bash({command} *)" in allowed, command
@@ -73,7 +78,7 @@ def test_build_guard_follows_plan_discovery_and_persists_start_state():
     assert "git merge-base --is-ancestor <sha> HEAD" in guard
     assert "BRANCH_GUARD_FAILED" in guard
     assert "git status --porcelain -z" in guard
-    assert "rm .claude/memory/build-start-<plan-slug>.json" in text
+    assert "rm -f .claude/memory/build-start-<plan-slug>.json" in text
 
 
 def test_build_decisions_file_has_one_writer_and_resets_per_build():
@@ -118,7 +123,9 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
     assert "git switch -c <target> origin/<default>" in guard
     assert "ship/<slug>" in guard and "<slug>" in guard.split("ship/<slug>")[1]
     assert "git rev-list --count origin/<default>..HEAD" in guard
-    assert "git merge" not in guard, "resume must not merge into a branch with an open PR"
+    assert "git merge" not in guard, (
+        "resume must not merge into a branch with an open PR"
+    )
     assert "switch only" in guard
     assert "issue-<first>" in guard
     assert "`untitled`" in guard
@@ -128,12 +135,10 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
     assert guard.lstrip().split("\n")[2][0].isalpha(), "open with a prose sentence"
 
 
-
-
 def test_build_start_state_is_written_only_when_missing_or_stale():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
     assert "To reset, write the file and truncate the decisions file" in guard
-    assert "otherwise leave both untouched" in guard
+    assert "on a resume leave both untouched" in guard
     assert guard.count("git branch --show-current") >= 2
     pre = guard.split("Start state")[0]
     assert pre.index("git status --porcelain") < pre.index("git switch")
@@ -157,7 +162,9 @@ def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
 
 def test_build_dirty_check_ignores_only_plan_files_and_memory():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
-    rule = guard.split("2. When the current branch equals")[1].split("2. Run `git fetch")[0]
+    rule = guard.split("2. When the current branch equals")[1].split(
+        "2. Run `git fetch"
+    )[0]
     assert "git status --porcelain -z" in rule
     assert "the discovered plan file" in rule
     assert "`plans/`" in rule
@@ -169,10 +176,51 @@ def test_build_dirty_check_ignores_only_plan_files_and_memory():
 def test_build_resets_start_state_on_a_non_resume_entry_and_records_a_run_marker():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
     assert '"run"' in guard
-    assert "status at entry is not `**Status**: in-progress`" in guard
+    assert "Any other entry is a non-resume entry" in guard
 
 
 def test_ship_asks_before_reusing_a_branch_already_merged_into_default():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     assert "git branch --merged origin/<default>" in guard
     assert "ask the user" in guard.split("git branch --merged origin/<default>")[1]
+
+
+def test_build_resume_keys_on_progress_or_the_status_transition_point():
+    text = _text("build")
+    guard = _section(text, "### 1.2. Branch guard", "### 1.5.")
+    assert "at least one `[x]` step under `## Build Progress`" in guard
+    assert "reads the plan file itself" in guard
+    assert "read in Step 2" not in guard
+    # Status flips to in-progress only after every slice is [x]; the guard
+    # must not rely on that status alone for a mid-build resume.
+    assert "only after every slice is `[x]`" in guard
+
+
+def test_build_overlap_is_computed_from_the_actual_diff_not_declared_files():
+    text = _text("build")
+    assert "intersection of `dirty` and the actual" in text
+    assert "no step's **Files:** list names" in text
+
+
+def test_build_step8_removes_state_with_rm_f_and_keeps_decisions_for_pr():
+    text = _text("build")
+    assert "rm -f .claude/memory/build-start-<plan-slug>.json" in text
+    assert "decisions-<plan-slug>.md` stays for `/pr`" in text
+
+
+def test_build_behind_origin_is_a_visible_notice_and_confirm_when_interactive():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "print a visible notice" in guard
+    assert "ask the user whether to continue" in guard
+
+
+def test_ship_merged_check_requires_branch_tip_to_differ_from_default():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "git rev-parse <target>" in guard
+    assert "git rev-parse origin/<default>" in guard
+
+
+def test_ship_dirty_check_applies_the_same_ignore_rules():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "under `plans/`" in guard
+    assert "under `.claude/memory/`" in guard

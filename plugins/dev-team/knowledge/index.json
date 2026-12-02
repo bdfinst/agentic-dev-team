@@ -2839,7 +2839,7 @@
       "anchor": "75-assemble-the-evidence-bundle"
     },
     "8. Update plan status": {
-      "summary": "Use the Edit tool to change `**Status**: in-progress` to `**Status**: implemented` in the plan file, then run `rm .claude/memory/build-start-<plan-slug>.json` so a later build starts from a fresh baseline.",
+      "summary": "Use the Edit tool to change `**Status**: in-progress` to `**Status**: implemented` in the plan file, then run `rm -f .claude/memory/build-start-<plan-slug>.json` so a later build starts from a fresh baseline.",
       "anchor": "8-update-plan-status"
     },
     "9. Learning loop": {
