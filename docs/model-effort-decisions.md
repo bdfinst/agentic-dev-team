@@ -4,7 +4,7 @@ Per-agent record of the Haiku 5.5 re-evaluation (issues #2250, #2251). Agent fro
 
 ## Feasibility findings (2026-10-08)
 
-- Candidates evaluated: 37
+- Candidates evaluated: 36
 - Alias resolved: claude-haiku-5-5
 - Alias check: `claude -p --model haiku` reports `modelUsage` key `claude-haiku-5-5`.
 - Effort variable: yes
