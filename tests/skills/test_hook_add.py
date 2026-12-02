@@ -7,10 +7,12 @@ reads and imports, so a run never touches the real registries.
 from __future__ import annotations
 
 import ast
+import fnmatch
 import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from skill_doc_helpers import fenced_blocks, frontmatter_fields
 
 from _repo_root import REPO_ROOT
 
@@ -2202,3 +2205,91 @@ def test_a_hook_that_cannot_be_restored_keeps_its_backup_and_the_next_proof_repa
     hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
     assert _snapshot(root) == before
+
+
+# --- the skill text -------------------------------------------------------------------
+
+SKILL = REPO_ROOT / ".claude" / "skills" / "hook-add" / "SKILL.md"
+CONTRACT = REPO_ROOT / "docs" / "python-hook-contract.md"
+_LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def _linked_files(text: str, base: Path) -> set[Path]:
+    """The files `text` links to with a relative path, resolved against `base`."""
+    targets = (match.split("#", 1)[0] for match in _LINK.findall(text))
+    return {
+        (base / target).resolve()
+        for target in targets
+        if target and "://" not in target
+    }
+
+
+def test_the_skill_is_user_invocable_and_named_for_its_directory() -> None:
+    fields = frontmatter_fields(SKILL.read_text(encoding="utf-8"))
+
+    assert fields["name"] == SKILL.parent.name == "hook-add"
+    assert fields["user-invocable"] == "true"
+    assert fields["description"]
+
+
+def test_the_skill_links_the_hook_contract_and_the_file_exists() -> None:
+    linked = _linked_files(SKILL.read_text(encoding="utf-8"), SKILL.parent)
+
+    assert CONTRACT.resolve() in linked
+    assert CONTRACT.is_file()
+
+
+def test_the_contract_link_check_fails_when_the_link_is_removed() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    without = _LINK.sub(lambda match: match.group(0).split("]")[0][1:], text)
+
+    assert CONTRACT.resolve() not in _linked_files(without, SKILL.parent)
+
+
+def _skill_calls() -> list[str]:
+    return [
+        line.strip()
+        for block in fenced_blocks(SKILL.read_text(encoding="utf-8"), "bash")
+        for line in block.splitlines()
+        if line.strip()
+    ]
+
+
+_FILLED = {"<name>": "fresh_hook", "<event>": "PreToolUse", "<matcher>": "Bash"}
+
+
+def test_the_skill_calls_check_scaffold_and_prove() -> None:
+    commands = [shlex.split(call)[2] for call in _skill_calls()]
+
+    assert commands == ["check", "scaffold", "prove"]
+
+
+@pytest.mark.parametrize("call", _skill_calls())
+def test_each_call_in_the_skill_is_covered_by_its_bash_grant(call: str) -> None:
+    grant = frontmatter_fields(SKILL.read_text(encoding="utf-8"))["allowed-tools"]
+    (pattern,) = re.findall(r"Bash\(([^)]*)\)", grant)
+
+    assert fnmatch.fnmatchcase(call, pattern), call
+
+
+@pytest.mark.parametrize("call", _skill_calls())
+def test_each_call_in_the_skill_parses_with_the_script_and_names_it(call: str) -> None:
+    for placeholder, value in _FILLED.items():
+        call = call.replace(placeholder, value)
+    interpreter, script, *argv = shlex.split(call)
+
+    assert interpreter == "python3"
+    assert (REPO_ROOT / script).resolve() == SCRIPT.resolve()
+    hook_add._parser().parse_args(argv)
+
+
+def test_the_skill_states_its_role_right_after_the_heading_and_has_a_colon_free_description() -> (
+    None
+):
+    text = SKILL.read_text(encoding="utf-8")
+    body = text.split("\n---\n", 1)[1].splitlines()
+    heading = next(i for i, line in enumerate(body) if line.startswith("# "))
+    role = next(line for line in body[heading + 1 :] if line.strip())
+
+    assert ":" not in frontmatter_fields(text)["description"]
+    assert role.startswith("Role: worker")
