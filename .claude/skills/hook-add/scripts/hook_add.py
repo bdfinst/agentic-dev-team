@@ -22,6 +22,13 @@ files it created. A process that is killed part way through the writes leaves
 the files it had written: there is no crash-recovery journal. A failed restore
 is reported, with the files left changed, and exits non-zero.
 
+`prove` shows that a hook's channel gate can fail. It breaks the hook, runs the
+gate and requires it to fail, restores the hook's original bytes, runs the gate
+again and requires it to pass, and only then prints `PROOF:`. A copy of the
+original sits next to the hook while it is broken; `prove` and `scaffold` put a
+leftover copy back before they do anything else, so a killed proof is repaired
+by the next run.
+
 `registration_edits` adds the hook to both registration files: it appends to
 the group with the request's matcher, or appends a group to the event's list. It
 refuses when either file is not what `json.dumps(indent=2)` would write, so no
@@ -658,9 +665,11 @@ def scaffold(
     write: Callable[[Path, bytes], None] = write_atomic,
 ) -> list[Path]:
     """Write an advisory hook, its test, its registrations, and its rows, and
-    return the files written. Every file is planned first, so a refusal writes
+    return the files written. A hook that a killed proof left broken is put back
+    first. Every file is planned first, so a refusal writes
     nothing. When a write fails, every file already written is restored to its
     original bytes, every file created is removed, and the failure is raised."""
+    restore_leftover_backups(root)
     if request.disposition != "advisory":
         raise ValueError("only an advisory hook can be scaffolded")
     plan = plan_scaffold(request, root)
@@ -693,6 +702,154 @@ def _restore(attempted: list[Path], originals: dict[Path, bytes]) -> list[str]:
     return unrestored
 
 
+# --- proving that a gate can fail -------------------------------------------------
+
+
+class ProofFailure(Exception):
+    """The proof did not hold. The hook is back as it was, unless `Unrestored`."""
+
+
+@dataclass(frozen=True)
+class Mutation:
+    """One way to break a hook's channel. `find` must occur exactly once in the
+    hook; `{event}` in `find` or `replace` is the request's event. `gate` is the
+    test file of the gate that must then fail."""
+
+    name: str
+    find: str
+    replace: str
+    gate: str
+
+
+MUTATIONS = {
+    "advisory": Mutation(
+        "bare-print",
+        'advise("{event}", WARNING)',
+        "print(WARNING)",
+        "test_hook_warning_channels.py",
+    ),
+}
+
+BACKUP_SUFFIX = ".prove-backup"
+GATE_TIMEOUT_SECONDS = 600
+
+
+@dataclass(frozen=True)
+class GateRun:
+    status: dict[str, str]  # "path::test[param]" -> PASSED, FAILED, ERROR
+    output: str
+
+
+_GATE_RESULT = re.compile(r"^(PASSED|FAILED|ERROR) (\S+?::\S+)", re.MULTILINE)
+
+
+def run_gate(root: Path, name: str, mutation: Mutation) -> GateRun:
+    """Run the tests of `mutation.gate` that name the hook, in `root`."""
+    gate = plugin_dir(root) / "tests" / "hooks" / mutation.gate
+    argv = [sys.executable, "-m", "pytest", "-q", "-rA", "--tb=short"]
+    argv += ["-p", "no:cacheprovider", str(gate), "-k", name]
+    try:
+        done = subprocess.run(
+            argv,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            timeout=GATE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ProofFailure(
+            f"{mutation.gate} ran longer than {GATE_TIMEOUT_SECONDS} seconds"
+        ) from exc
+    status = {test: result for result, test in _GATE_RESULT.findall(done.stdout)}
+    return GateRun(status, done.stdout + done.stderr)
+
+
+def _hook_results(run: GateRun, name: str, result: str) -> list[str]:
+    """The tests of `run` that run this hook, with `result`."""
+    return sorted(
+        test
+        for test, got in run.status.items()
+        if got == result and (f"[{name}:" in test or f"[{name}.py]" in test)
+    )
+
+
+def backup_path(hook: Path) -> Path:
+    return hook.with_name(hook.name + BACKUP_SUFFIX)
+
+
+def restore_leftover_backups(root: Path) -> list[Path]:
+    """Put back every hook that a killed proof left broken, from its backup, and
+    remove the backup. Returns the hooks restored."""
+    restored = []
+    for backup in sorted((plugin_dir(root) / "hooks").glob(f"*{BACKUP_SUFFIX}")):
+        hook = backup.with_name(backup.name.removesuffix(BACKUP_SUFFIX))
+        write_atomic(hook, backup.read_bytes())
+        backup.unlink()
+        print(f"RESTORED {hook.name} from {backup.name}", file=sys.stderr)
+        restored.append(hook)
+    return restored
+
+
+def _mutated(source: str, mutation: Mutation, event: str) -> str:
+    find = mutation.find.replace("{event}", event)
+    found = source.count(find)
+    if found != 1:
+        raise ProofFailure(
+            f"the text to replace, {find!r}, occurs {found} times in the hook; "
+            "it must occur exactly once"
+        )
+    return source.replace(find, mutation.replace.replace("{event}", event))
+
+
+def prove(
+    name: str,
+    event: str,
+    root: Path,
+    mutation: Mutation,
+    gate: Callable[[Path, str, Mutation], GateRun] = run_gate,
+) -> str:
+    """Break the hook's channel, require its gate to fail, restore the hook, and
+    require the gate to pass. Returns the `PROOF:` line. A hook that cannot be
+    restored raises `Unrestored`; its backup stays, and the next run restores it."""
+    restore_leftover_backups(root)
+    hook = hook_path(root, name)
+    if not hook.is_file():
+        raise ProofFailure(f"there is no hook file at {hook}")
+    original = hook.read_bytes()
+    mutated = _mutated(original.decode("utf-8"), mutation, event)
+    backup = backup_path(hook)
+    backup.write_bytes(original)
+    try:
+        write_atomic(hook, mutated.encode("utf-8"))
+        broken = gate(root, name, mutation)
+    finally:
+        try:
+            write_atomic(hook, original)
+        except OSError as exc:
+            raise Unrestored(exc, [str(hook)]) from exc
+        backup.unlink()
+    if not broken.status:
+        raise ProofFailure(
+            f"no test of {mutation.gate} was selected for {name}:\n"
+            f"{broken.output[-2000:]}"
+        )
+    if not _hook_results(broken, name, "FAILED"):
+        raise ProofFailure(
+            f"the gate in {mutation.gate} did not fail for {name} under the "
+            f"{mutation.name} mutation, so it cannot catch that break"
+        )
+    healthy = gate(root, name, mutation)
+    unhealthy = [t for t, result in healthy.status.items() if result != "PASSED"]
+    if unhealthy or not _hook_results(healthy, name, "PASSED"):
+        raise ProofFailure(
+            f"the gate in {mutation.gate} does not pass for {name} after the hook "
+            f"was restored: {', '.join(unhealthy) or 'no test selected'}"
+        )
+    return "PROOF: gate failed under mutation, passed after restore"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -714,15 +871,31 @@ def _parser() -> argparse.ArgumentParser:
         sub.add_argument(
             "--root", type=Path, default=Path(__file__).resolve().parents[4]
         )
+    proof = commands.add_parser(
+        "prove", help="show that the hook's channel gate fails when the hook is broken"
+    )
+    proof.add_argument("--name", required=True)
+    proof.add_argument("--event", required=True)
+    proof.add_argument("--disposition", choices=("advisory",), required=True)
+    proof.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4])
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    request = Request(
-        args.plugin, args.name, args.event, args.matcher, args.disposition, args.filter
-    )
     try:
+        if args.command == "prove":
+            mutation = MUTATIONS[args.disposition]
+            print(prove(args.name, args.event, args.root, mutation))
+            return 0
+        request = Request(
+            args.plugin,
+            args.name,
+            args.event,
+            args.matcher,
+            args.disposition,
+            args.filter,
+        )
         if args.command == "check":
             unchecked = validate(request, args.root)
             print(f"OK (not checked: {', '.join(unchecked)})" if unchecked else "OK")
@@ -731,6 +904,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"OK scaffolded {request.name}")
             for path in written:
                 print(f"  {path.relative_to(args.root)}")
+    except ProofFailure as failure:
+        print(f"NOT PROVEN: {failure}", file=sys.stderr)
+        return 1
     except Refusal as refusal:
         token = f" [reason={refusal.reason}]" if refusal.reason else ""
         print(f"REFUSED {refusal.code}: {refusal.message}{token}", file=sys.stderr)
