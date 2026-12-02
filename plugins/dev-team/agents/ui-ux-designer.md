@@ -1,7 +1,7 @@
 ---
 name: ui-ux-designer
 description: User interface design, UX optimization, and accessibility compliance
-tools: Read, Grep, Glob, Skill
+tools: Read, Write, Grep, Glob, Skill
 model: sonnet
 effort: high
 color: cyan

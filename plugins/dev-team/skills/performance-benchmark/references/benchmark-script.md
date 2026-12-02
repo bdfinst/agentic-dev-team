@@ -7,8 +7,13 @@ This script template collects all performance metrics for a single page. The `/b
 ```javascript
 const { chromium } = require('playwright');
 
+const THROTTLE_PROFILES = {
+  mobile: { cpu: 4, download: 1.5 * 1024 * 1024 / 8, upload: 750 * 1024 / 8, latency: 40 },
+  '3g': { cpu: 4, download: 400 * 1024 / 8, upload: 400 * 1024 / 8, latency: 400 }
+};
+
 async function benchmark(url, options = {}) {
-  const { runs = 3, device = 'desktop', throttle = false } = options;
+  const { runs = 3, device = 'desktop', throttle = false } = options; // throttle: false | true/'mobile' | '3g'
   const results = [];
 
   for (let i = 0; i < runs; i++) {
@@ -25,18 +30,21 @@ async function benchmark(url, options = {}) {
         : undefined
     });
 
+    const page = await context.newPage();
+
+    // Throttle the page that is measured, not a throwaway page
     if (throttle) {
-      const cdp = await context.newCDPSession(await context.newPage());
+      const profile = THROTTLE_PROFILES[throttle === true ? 'mobile' : throttle];
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Network.enable');
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
-        downloadThroughput: 1.5 * 1024 * 1024 / 8, // 1.5 Mbps
-        uploadThroughput: 750 * 1024 / 8,            // 750 Kbps
-        latency: 40
+        downloadThroughput: profile.download,
+        uploadThroughput: profile.upload,
+        latency: profile.latency
       });
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu });
     }
-
-    const page = await context.newPage();
 
     // Inject Performance Observer before navigation
     await page.addInitScript(() => {
@@ -72,11 +80,26 @@ async function benchmark(url, options = {}) {
       }).observe({ type: 'layout-shift', buffered: true });
     });
 
+    // INP: worst interaction latency (needs at least one interaction; null otherwise)
+    await page.addInitScript(() => {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.interactionId) {
+            window.__perfMetrics.INP = Math.max(window.__perfMetrics.INP || 0, entry.duration);
+          }
+        }
+      }).observe({ type: 'event', durationThreshold: 16, buffered: true });
+    });
+
     // Navigate and wait for network idle
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
 
     // Wait for metrics to stabilize
     await page.waitForTimeout(2000);
+
+    // One synthetic interaction so INP has a sample
+    await page.mouse.click(10, 10);
+    await page.waitForTimeout(500);
 
     // Collect all metrics
     const metrics = await page.evaluate(() => {
@@ -94,6 +117,7 @@ async function benchmark(url, options = {}) {
           LCP: window.__perfMetrics.LCP || null,
           FCP: window.__perfMetrics.FCP || null,
           CLS: window.__perfMetrics.CLS || 0,
+          INP: window.__perfMetrics.INP || null,
           TTFB: timing.responseStart - timing.navigationStart,
           domInteractive: timing.domInteractive - timing.navigationStart,
           loadComplete: timing.loadEventEnd - timing.navigationStart

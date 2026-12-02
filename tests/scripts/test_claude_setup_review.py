@@ -86,17 +86,36 @@ def test_1_1_missing_name_field_is_exit_1(plugin_root: Path) -> None:
     assert any("name" in m for m in msgs), msgs
 
 
-def test_1_1_missing_effort_field_is_exit_1(plugin_root: Path) -> None:
+def test_1_1_missing_effort_field_is_accepted(plugin_root: Path) -> None:
     make_valid_claude_md(plugin_root)
     (plugin_root / "agents" / "my-agent.md").write_text(
         "---\nname: my-agent\ndescription: does stuff\n---\n\nBody.\n"
     )
     result = run_review(plugin_root, "--skip-llm")
+    data = json.loads(result.stdout)
+    assert not any("effort" in i["message"] for i in data["issues"]), data
+
+
+@pytest.mark.parametrize("effort", ["xhigh", "max"])
+def test_1_1_native_effort_levels_are_accepted(plugin_root: Path, effort: str) -> None:
+    make_valid_claude_md(plugin_root)
+    (plugin_root / "agents" / "my-agent.md").write_text(
+        f"---\nname: my-agent\ndescription: does stuff\neffort: {effort}\n---\n\nBody.\n"
+    )
+    result = run_review(plugin_root, "--skip-llm")
+    data = json.loads(result.stdout)
+    assert not any("effort" in i["message"] for i in data["issues"]), data
+
+
+def test_1_1_dot_claude_agents_are_scanned(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "mine.md").write_text("---\nname: mine\n---\n\nBody.\n")
+    result = run_review(plugin_root, "--skip-llm")
     assert result.returncode == 1
     data = json.loads(result.stdout)
-    assert data["status"] == "fail", data
-    msgs = [i["message"] for i in data["issues"]]
-    assert any("effort" in m for m in msgs), msgs
+    assert any("description" in i["message"] for i in data["issues"]), data
 
 
 def test_1_1_invalid_effort_value_ultra_is_exit_1(plugin_root: Path) -> None:

@@ -46,6 +46,10 @@ from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
 def _classify(file_path: str) -> str:
     """Return "agent", "skill", or "other" (a file with no structural check)."""
+    # A user's own subagents (.claude/agents/) are not dev-team review agents
+    # and are not held to their structural rules.
+    if re.search(r"/\.claude/agents/[^/]+\.md$", file_path):
+        return "other"
     if re.search(r"/agents/[^/]+\.md$", file_path):
         return "agent"
     if re.search(r"/skills/[^/]+/SKILL\.md$", file_path):
@@ -185,13 +189,6 @@ def _agent_checks(
         warn(
             f"{agent_name}: Missing ## Skip section "
             f"(must define when agent is inapplicable)."
-        )
-
-    # 8. Model tier (WARN)
-    if not _grep_i_matches(content, r"model tier:\s*(small|mid|frontier)"):
-        warn(
-            f"{agent_name}: Missing 'Model tier' field "
-            f"(must be small, mid, or frontier)."
         )
 
     # 9. Context needs (WARN)

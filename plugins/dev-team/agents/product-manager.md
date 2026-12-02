@@ -1,7 +1,7 @@
 ---
 name: product-manager
 description: Requirements clarification, priority management, and stakeholder alignment
-tools: Read, Grep, Glob, Skill
+tools: Read, Write, Grep, Glob, Skill
 model: haiku
 effort: high
 color: cyan

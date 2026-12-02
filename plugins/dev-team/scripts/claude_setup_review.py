@@ -2,8 +2,8 @@
 
 Checks:
   - CLAUDE.md present in plugin root
-  - Agent frontmatter: required fields (name, description, effort)
-  - Effort value membership in VALID_EFFORT
+  - Agent frontmatter: required fields (name, description)
+  - Effort value membership in VALID_EFFORT, when present
   - Unsupported top-level fields (hooks/mcpServers/permissionMode → warning)
   - Filename kebab-case convention
   - name field matches filename stem
@@ -37,9 +37,11 @@ from minimal_yaml import YamlError, parse_yaml
 # Module-level constants (REFACTOR: extracted here for easy maintenance)
 # ---------------------------------------------------------------------------
 
-REQUIRED_FIELDS: list[str] = ["name", "description", "effort"]
+# Only name and description are required by the native agent contract
+# (agent-contract.json); effort is optional (ADR 0026).
+REQUIRED_FIELDS: list[str] = ["name", "description"]
 
-VALID_EFFORT: list[str] = ["low", "medium", "high"]
+VALID_EFFORT: list[str] = ["low", "medium", "high", "xhigh", "max"]
 
 # Fields that are valid in native Claude Code agents but silently ignored
 # when an agent is shipped as part of a plugin — warn, do not error. `model`
@@ -377,7 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.plugin_root).resolve()
     print(f"plugin-root: {root}", file=sys.stderr)
 
-    agents_dir = root / "agents"
+    # Plugin agents plus a project's own subagents under .claude/agents.
+    agents_dirs = [root / "agents", root / ".claude" / "agents"]
 
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -390,14 +393,14 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    frontmatter_issues = check_frontmatter(agents_dir)
+    frontmatter_issues = [i for d in agents_dirs for i in check_frontmatter(d)]
     for issue in frontmatter_issues:
         if issue["severity"] == "error":
             errors.append(issue)
         else:
             warnings.append(issue)
 
-    naming_issues = check_naming(agents_dir)
+    naming_issues = [i for d in agents_dirs for i in check_naming(d)]
     for issue in naming_issues:
         if issue["severity"] == "error":
             errors.append(issue)
@@ -411,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    dup_issues = check_duplicate_names(agents_dir)
+    dup_issues = [i for d in agents_dirs for i in check_duplicate_names(d)]
     for issue in dup_issues:
         if issue["severity"] == "error":
             errors.append(issue)

@@ -30,7 +30,6 @@ A running dev server (or accessible URL) for the pages being benchmarked.
 | Metric | API | Budget Default | Measures |
 |---|---|---|---|
 | **LCP** (Largest Contentful Paint) | `PerformanceObserver('largest-contentful-paint')` | ≤ 2500ms | When main content is visible |
-| **FID** (First Input Delay) | `PerformanceObserver('first-input')` | ≤ 100ms | First-interaction responsiveness |
 | **CLS** (Cumulative Layout Shift) | `PerformanceObserver('layout-shift')` | ≤ 0.1 | Visual stability during load |
 | **INP** (Interaction to Next Paint) | `PerformanceObserver('event')` | ≤ 200ms | Responsiveness across lifecycle |
 
@@ -67,7 +66,7 @@ Run a Playwright script that:
 
 Full script template: `references/benchmark-script.md`.
 
-**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No network throttling by default; `--3g` flag for mobile simulation.
+**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` throttles the measured page (4x CPU, 1.5 Mbps), `--3g` is the slow-3G profile (4x CPU, 400 Kbps / 400ms). INP needs an interaction; the script issues one click and reports null if none registers.
 
 ## Modes
 
