@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"autoship_discover: {exc}", file=sys.stderr)
         return 1
 
-    selected = eligible[: args.max_issues]
+    selected = autoship_state.select_with_blockers(eligible, args.max_issues)
     print(render_selection(selected))
     return 0
 

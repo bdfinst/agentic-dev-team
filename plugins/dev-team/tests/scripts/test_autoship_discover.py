@@ -295,3 +295,33 @@ def test_gh_fetch_success_flows_into_select_eligible_identically_to_input_file(
     assert argv[:3] == ["gh", "issue", "list"]
     assert "--state" in argv and "open" in argv
     assert "--label" in argv and "autoship:ready" in argv
+
+
+def _blocked_pair(tmp_path):
+    older_dependent = _issue(
+        number=5,
+        createdAt="2026-07-01T00:00:00Z",
+        blockedBy=[{"number": 9, "state": "OPEN"}],
+    )
+    newer_blocker = _issue(number=9, createdAt="2026-07-02T00:00:00Z")
+    fixture = tmp_path / "issues.json"
+    fixture.write_text(json.dumps([older_dependent, newer_blocker]), encoding="utf-8")
+    return str(fixture)
+
+
+def test_max_issues_one_selects_the_blocker_not_its_older_dependent(
+    tmp_path, capsys
+) -> None:
+    fixture = _blocked_pair(tmp_path)
+    autoship_discover.main(
+        ["--max-issues", "1", "--max-cost-usd", "10", "--input-file", fixture]
+    )
+    assert [i["number"] for i in json.loads(capsys.readouterr().out)] == [9]
+
+
+def test_max_issues_two_selects_blocker_then_dependent(tmp_path, capsys) -> None:
+    fixture = _blocked_pair(tmp_path)
+    autoship_discover.main(
+        ["--max-issues", "2", "--max-cost-usd", "10", "--input-file", fixture]
+    )
+    assert [i["number"] for i in json.loads(capsys.readouterr().out)] == [9, 5]

@@ -537,3 +537,48 @@ def test_gh_rejection_match_is_case_insensitive(monkeypatch, capsys) -> None:
         "autoship:ready", extra_fields=("blockedBy",), allow_missing_blocked_by=True
     )
     assert result == []
+
+
+def test_eligible_issues_are_ordered_blocker_first_then_oldest(tmp_path) -> None:
+    issues = [
+        _issue(
+            number=5,
+            createdAt="2026-07-01T00:00:00Z",
+            blockedBy=[{"number": 9, "state": "OPEN"}],
+        ),
+        _issue(number=9, createdAt="2026-07-03T00:00:00Z"),
+        _issue(number=7, createdAt="2026-07-02T00:00:00Z"),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert [i["number"] for i in result] == [7, 9, 5]
+
+
+def test_blocked_by_cycle_members_and_their_dependents_are_dropped(tmp_path) -> None:
+    issues = [
+        _issue(number=1, blockedBy=[{"number": 2, "state": "OPEN"}]),
+        _issue(number=2, blockedBy=[{"number": 1, "state": "OPEN"}]),
+        _issue(number=3, blockedBy=[{"number": 1, "state": "OPEN"}]),
+        _issue(number=4),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert [i["number"] for i in result] == [4]
+
+
+def test_select_skips_a_dependent_whose_blocker_was_not_selected() -> None:
+    eligible = [
+        _issue(number=9),
+        _issue(number=5, blockedBy=[{"number": 9, "state": "OPEN"}]),
+    ]
+    assert [i["number"] for i in autoship_state.select_with_blockers(eligible, 1)] == [9]
+    assert [i["number"] for i in autoship_state.select_with_blockers(eligible, 2)] == [
+        9,
+        5,
+    ]
+    with_unrelated = [*eligible, _issue(number=20)]
+    assert [
+        i["number"] for i in autoship_state.select_with_blockers(with_unrelated, 1)
+    ] == [9]

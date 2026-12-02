@@ -139,8 +139,9 @@ mkdir -p "$root/.claude/hooks" && python3 -c 'import json,time; print(json.dumps
 ```
 
 This writes to the main checkout, wherever the round runs; the hook finds
-that file from a linked worktree too. Re-run the same command at the start
-of each issue in Step 3 to refresh `armed_at`. The hook ignores the file when `armed_at` is missing, invalid, in the future, or older than 12 hours, so a crashed round
+that file from a linked worktree too. Re-run the same full command (it
+defines `root` itself) before each `/ship` dispatch in Step 3c to refresh
+`armed_at`; one issue must finish within 12 hours or the guard lapses. The hook ignores the file when `armed_at` is missing, invalid, in the future, or older than 12 hours, so a crashed round
 cannot leave the guard on. A human can clear a stale one with
 `rm <main-checkout>/.claude/hooks/autonomous-state.json`; the hook also
 logs an `autonomous-state-expired` boundary event when it ignores an expired file.
@@ -150,7 +151,8 @@ While that file exists, `pre_tool_guard.py` blocks writes to
 `.githooks/`, `.claude-plugin/`, `plugins/*/hooks/`, `plugins/*/settings.json`,
 `.mcp.json`, `.pre-commit-config.yaml`, `scripts/ci-local.sh`, and `.claude/`
 settings, hooks, agents, skills, and commands. Remove the file in Step 4
-and on every early exit: `rm -f "$root/.claude/hooks/autonomous-state.json"`.
+and on every early exit, in one command (shell variables do not persist
+between Bash calls, so each command defines `root` itself): `root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"; rm -f "$root/.claude/hooks/autonomous-state.json"`.
 Only this file arms the guard; exporting `DEV_TEAM_AUTO_APPROVE=1` does
 not, so a human can still edit plugin files. Run one `/autoship` round at a
 time per repo: they share the one state file.
@@ -729,8 +731,6 @@ Process each entry in the `queue` array — each a **dispatch unit**, either
 
 ### 3a — Cost cap check
 
-Refresh the write guard first: re-run the arming command from
-"Autonomous-run guard" so `armed_at` is current for this issue.
 
 Before starting a dispatch unit, read the current round cost:
 
@@ -790,6 +790,9 @@ issue's current labels first, then pass the full `labels` list with
 read-labels-first pattern as the solo path above.
 
 ### 3c — Invoke /ship
+
+First re-run the full arming command from "Autonomous-run guard" so
+`armed_at` is current for this dispatch.
 
 Before invoking `/ship` — solo or batch — capture the current ISO-8601
 timestamp as `<start_iso>`; 3e passes it to the classifier as `--since`.
@@ -1061,7 +1064,7 @@ Skip the log write in `--dry-run` mode.
 
 ## Step 4 — Round summary
 
-First disarm the write guard: `rm -f "$root/.claude/hooks/autonomous-state.json"`.
+First disarm the write guard: `root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"; rm -f "$root/.claude/hooks/autonomous-state.json"`.
 
 After the loop ends — all dispatch units processed, cost cap reached,
 dry-run, or one of Step 2's three early-exit stops (no eligible issues at

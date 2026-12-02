@@ -484,7 +484,64 @@ def fetch_eligible_issues(
             break
         eligible = kept
     eligible.sort(key=lambda issue: issue["createdAt"])
-    return eligible
+    return _blockers_first(eligible)
+
+
+def _open_blocker_numbers(issue: dict[str, Any]) -> set[int]:
+    """Numbers of the issues in `blockedBy` that are not known closed."""
+    field = issue.get("blockedBy")
+    if isinstance(field, dict):
+        field = field.get("nodes") or []
+    numbers: set[int] = set()
+    for entry in field or []:
+        if isinstance(entry, dict):
+            if entry.get("state") != "CLOSED" and isinstance(entry.get("number"), int):
+                numbers.add(entry["number"])
+        elif isinstance(entry, int) and not isinstance(entry, bool):
+            numbers.add(entry)
+    return numbers
+
+
+def _blockers_first(eligible: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Order `eligible` (oldest-first) so each in-pool blocker precedes the
+    issue it blocks, oldest-first otherwise. Issues in a blocked-by cycle,
+    and their dependents, can never start, so they are dropped."""
+    pool = {issue["number"] for issue in eligible}
+    remaining = list(eligible)
+    ordered: list[dict[str, Any]] = []
+    placed: set[int] = set()
+    while True:
+        ready = next(
+            (
+                issue
+                for issue in remaining
+                if (_open_blocker_numbers(issue) & pool) <= placed
+            ),
+            None,
+        )
+        if ready is None:
+            return ordered
+        remaining.remove(ready)
+        ordered.append(ready)
+        placed.add(ready["number"])
+
+
+def select_with_blockers(
+    eligible: list[dict[str, Any]], max_issues: int
+) -> list[dict[str, Any]]:
+    """Pick up to `max_issues` from `eligible` (blocker-first order), skipping
+    a dependent whose in-pool blocker was not itself selected earlier, so a
+    cap never dispatches an issue ahead of the work that blocks it."""
+    pool = {issue["number"] for issue in eligible}
+    selected: list[dict[str, Any]] = []
+    chosen: set[int] = set()
+    for issue in eligible:
+        if len(selected) >= max_issues:
+            break
+        if (_open_blocker_numbers(issue) & pool) <= chosen:
+            selected.append(issue)
+            chosen.add(issue["number"])
+    return selected
 
 
 def add_input_seam_args(parser: argparse.ArgumentParser) -> None:

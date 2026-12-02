@@ -254,10 +254,15 @@ def test_evaluate_blocks_execution_config_writes_in_autonomous_mode(
     assert "autonomous" in lines[0].lower()
 
 
-def test_evaluate_ignores_the_env_flag_without_a_state_file(default_guards, monkeypatch):
+def test_evaluate_ignores_the_env_flag_without_a_state_file(
+    default_guards, monkeypatch, tmp_path
+):
     guards, freeze = default_guards
     monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
-    code, _ = pre_tool_guard.evaluate(".mcp.json", paths=_paths(guards, freeze))
+    code, _ = pre_tool_guard.evaluate(
+        ".mcp.json",
+        paths=_paths(guards, freeze, autonomous=tmp_path / "missing.json"),
+    )
     assert code == 0
 
 
@@ -306,21 +311,26 @@ def test_main_reads_the_autonomous_state_file_from_the_repo(tmp_path, monkeypatc
     "path", [".claude/memory/plan.md", ".claude/metrics/x.jsonl", "src/app.py"]
 )
 def test_evaluate_allows_autoship_working_dirs_in_autonomous_mode(
-    default_guards, monkeypatch, path
+    default_guards, monkeypatch, tmp_path, path
 ):
     guards, freeze = default_guards
-    monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
-    code, _ = pre_tool_guard.evaluate(path, paths=_paths(guards, freeze))
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    code, _ = pre_tool_guard.evaluate(
+        path, paths=_paths(guards, freeze, autonomous=state)
+    )
     assert code == 0
 
 
 def test_evaluate_allows_workflow_writes_when_not_autonomous(
-    default_guards, monkeypatch
+    default_guards, monkeypatch, tmp_path
 ):
     guards, freeze = default_guards
     monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
     code, _ = pre_tool_guard.evaluate(
-        ".github/workflows/ci.yml", paths=_paths(guards, freeze)
+        ".github/workflows/ci.yml",
+        paths=_paths(guards, freeze, autonomous=tmp_path / "missing.json"),
     )
     assert code == 0
 

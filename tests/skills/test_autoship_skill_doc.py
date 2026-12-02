@@ -1180,3 +1180,21 @@ def test_step_2c_exists_immediately_after_step_2b(skill_text: str) -> None:
     assert b_pos != -1
     assert c_pos != -1
     assert b_pos < c_pos
+
+
+def test_every_command_using_root_defines_it_in_the_same_command(
+    skill_text: str,
+) -> None:
+    """Shell variables do not persist between Bash calls, so a command that
+    expands `$root` must assign it itself."""
+    import re
+
+    fenced = re.findall(r"```[a-z]*\n(.*?)```", skill_text, flags=re.DOTALL)
+    prose = re.sub(r"```[a-z]*\n.*?```", "", skill_text, flags=re.DOTALL)
+    inline = re.findall(r"`([^`\n]+)`", prose)
+    offenders = [
+        snippet
+        for snippet in [*fenced, *inline]
+        if "$root" in snippet and "root=" not in snippet
+    ]
+    assert offenders == []

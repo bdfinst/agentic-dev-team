@@ -2569,7 +2569,7 @@
       "anchor": "step-3-per-dispatch-unit-processing-loop"
     },
     "3a — Cost cap check": {
-      "summary": "Refresh the write guard first: re-run the arming command from",
+      "summary": "Before starting a dispatch unit, read the current round cost:",
       "anchor": "3a-cost-cap-check"
     },
     "3b — Label in-progress": {
@@ -2577,7 +2577,7 @@
       "anchor": "3b-label-in-progress"
     },
     "3c — Invoke /ship": {
-      "summary": "Before invoking `/ship` — solo or batch — capture the current ISO-8601",
+      "summary": "First re-run the full arming command from \"Autonomous-run guard\" so",
       "anchor": "3c-invoke-ship"
     },
     "3d — Detect stakeholder-input blocker": {
@@ -2601,7 +2601,7 @@
       "anchor": "3f-append-round-record"
     },
     "Step 4 — Round summary": {
-      "summary": "First disarm the write guard: `rm -f \"$root/.claude/hooks/autonomous-state.json\"`.",
+      "summary": "First disarm the write guard: `root=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"; rm -f \"$root/.claude/hooks/autonomous-state.json\"`.",
       "anchor": "step-4-round-summary"
     },
     "Notes": {
