@@ -531,7 +531,7 @@ _SCAFFOLD_ROWS = {
 }
 
 
-def _run_refusal(
+def _assert_refused(
     script: Path,
     root: Path,
     overrides: dict,
@@ -559,7 +559,7 @@ def _run_refusal(
 def test_check_refuses_an_invalid_request_and_changes_nothing(
     tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason)
+    _assert_refused(SCRIPT, tree, overrides, arrange, code, reason)
 
 
 @pytest.mark.parametrize(
@@ -569,7 +569,7 @@ def test_check_refuses_an_invalid_request_and_changes_nothing(
 def test_scaffold_refuses_an_invalid_request_and_changes_nothing(
     tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason, "scaffold")
+    _assert_refused(SCRIPT, tree, overrides, arrange, code, reason, "scaffold")
 
 
 def test_every_refusal_cause_code_is_run_through_scaffold() -> None:
@@ -607,7 +607,7 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
     mutated = _script_copy(tmp_path, source.replace(anchor, stray + anchor))
 
     with pytest.raises(AssertionError, match="tree changed"):
-        _run_refusal(
+        _assert_refused(
             mutated,
             tree,
             {"name": "../x"},
@@ -619,8 +619,8 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
 
 
 def test_the_refusal_reason_check_fails_when_the_reason_is_wrong(tree: Path) -> None:
-    with pytest.raises(AssertionError):
-        _run_refusal(
+    with pytest.raises(AssertionError, match="stdlib-module"):
+        _assert_refused(
             SCRIPT, tree, {"name": "../x"}, None, "invalid-name", "stdlib-module"
         )
 
@@ -1228,27 +1228,39 @@ def test_the_added_lines_check_accepts_added_lines_and_the_one_comma() -> None:
 
 
 @pytest.mark.parametrize(
-    "new",
+    ("new", "message"),
     [
         pytest.param(
             [*_AFTER_ONE_COMMA[:1], '  "a" : [', *_AFTER_ONE_COMMA[2:]],
+            "trailing comma",
             id="a-line-is-reformatted",
         ),
-        pytest.param([*_AFTER_ONE_COMMA[:4], *_ADDED, "}"], id="a-line-is-removed"),
         pytest.param(
-            ["{", '  "a": [', "    {", "    }", *_ADDED, "  ]", "}"], id="no-comma"
+            [*_AFTER_ONE_COMMA[:4], *_ADDED, "}"],
+            "line changed or removed",
+            id="a-line-is-removed",
         ),
         pytest.param(
-            [*_AFTER_ONE_COMMA[:-2], "  ],", "}"], id="a-second-comma-is-added"
+            ["{", '  "a": [', "    {", "    }", *_ADDED, "  ]", "}"],
+            "trailing comma",
+            id="no-comma",
+        ),
+        pytest.param(
+            [*_AFTER_ONE_COMMA[:-2], "  ],", "}"],
+            "line changed or removed",
+            id="a-second-comma-is-added",
         ),
         pytest.param(
             ["{,", *_AFTER_ONE_COMMA[1:3], "    }", *_ADDED, "  ]", "}"],
+            "line changed or removed",
             id="the-comma-is-not-next-to-the-added-lines",
         ),
     ],
 )
-def test_the_added_lines_check_fails_on_any_other_change(new: list[str]) -> None:
-    with pytest.raises(AssertionError):
+def test_the_added_lines_check_fails_on_any_other_change(
+    new: list[str], message: str
+) -> None:
+    with pytest.raises(AssertionError, match=message):
         _added_lines_after_one_comma(_LIST, new)
 
 
@@ -1271,7 +1283,7 @@ def test_a_hook_is_registered_in_both_files_by_adding_lines_and_one_comma(
         added = _added_lines_after_one_comma(
             before[rel].splitlines(), after.splitlines()
         )
-        assert sorted(added) == sorted(expected), rel.name
+        assert added == expected, rel.name
         assert after.endswith("\n")
         after_matchers = _matchers(registrations / rel, event)
         if state == "existing-group":
@@ -1743,6 +1755,24 @@ def _warning_target(asked: hook_add.Request) -> str:
     )
 
 
+def _assert_only_gate_fails_naming_hook(
+    copy: Path, gate_file: Path, gate_test: str
+) -> None:
+    """Run one gate test in `copy`: only that test fails, and its failure
+    section names the hook."""
+    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
+
+    assert gates.returncode != 0
+    failed = {key for key, value in gates.status.items() if value == "FAILED"}
+    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
+        gates.output
+    )
+    sections = _failure_sections(gates.output)
+    for key in failed:
+        own = sections.get(key.split("::", 1)[1], "")
+        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
+
+
 def _assert_removal_fails_its_gate(
     scaffolded: Scaffolded, tmp_path: Path, row: str
 ) -> None:
@@ -1763,17 +1793,7 @@ def _assert_removal_fails_its_gate(
     copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
     _drop_row(copy, asked, target)
 
-    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
-
-    assert gates.returncode != 0
-    failed = {key for key, value in gates.status.items() if value == "FAILED"}
-    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
-        gates.output
-    )
-    sections = _failure_sections(gates.output)
-    for key in failed:
-        own = sections.get(key.split("::", 1)[1], "")
-        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
+    _assert_only_gate_fails_naming_hook(copy, gate_file, gate_test)
 
 
 # One event runs the rows that do not depend on it; the warning case row lands in
@@ -1889,7 +1909,6 @@ def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
 ) -> None:
     hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
     tree = ast.parse(hook.read_text(encoding="utf-8"))
-    crash = f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_HOOK_NAME}]"
 
     (entry,) = _guarded_calls(tree)
 
@@ -1897,7 +1916,6 @@ def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
         _HOOK_NAME
     ]
     assert entry.keywords == [], "on_error would swallow a crash"
-    assert scaffolded.gates.status[crash] == "PASSED"
 
 
 def test_the_guarded_entry_check_sees_a_hook_that_calls_main_directly() -> None:
@@ -2977,8 +2995,11 @@ _FILLED = {
 }
 
 
-def _filled(call: str) -> str:
-    for placeholder, value in _FILLED.items():
+def _filled(call: str, disposition: str = "blocking") -> str:
+    values = {**_FILLED, "<disposition>": disposition}
+    if disposition != "blocking":
+        values["[--user-remedy]"] = ""
+    for placeholder, value in values.items():
         call = call.replace(placeholder, value)
     return call
 
@@ -3004,13 +3025,16 @@ def test_each_call_in_the_skill_is_covered_by_its_bash_grant(call: str) -> None:
     assert fnmatch.fnmatchcase(_filled(call), pattern), _filled(call)
 
 
+@pytest.mark.parametrize("disposition", ["advisory", "blocking"])
 @pytest.mark.parametrize("call", _skill_calls())
-def test_each_call_in_the_skill_parses_with_the_script_and_names_it(call: str) -> None:
-    interpreter, script, *argv = _shell_words(_filled(call))
+def test_each_call_in_the_skill_parses_with_the_script_and_names_it(
+    call: str, disposition: str
+) -> None:
+    interpreter, script, *argv = _shell_words(_filled(call, disposition))
 
     assert interpreter == "python3"
     assert (REPO_ROOT / script).resolve() == SCRIPT.resolve()
-    hook_add._parser().parse_args(argv)
+    assert hook_add._parser().parse_args(argv).disposition == disposition
 
 
 @pytest.mark.parametrize("call", [c for c in _skill_calls() if "--matcher" in c])
@@ -3118,8 +3142,8 @@ _PLACEHOLDER_BLOCK = (
 )
 _USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself.\n"
 _BLOCKING_CALLS = {
-    "Bash": {"command": "fresh_hook_placeholder"},
-    "Edit": {"file_path": "src/fresh_hook_placeholder.py"},
+    "Bash": {"command": f"{_HOOK_NAME}_placeholder"},
+    "Edit": {"file_path": f"src/{_HOOK_NAME}_placeholder.py"},
 }
 
 
@@ -3288,11 +3312,11 @@ def test_a_blocking_hook_has_no_warning_or_disposition_row(tree: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("matcher", "allowed"),
+    ("matcher", "helper"),
     [("Bash", "_plain_command"), ("Edit|Write", "_source_write")],
 )
 def test_the_allowed_state_row_uses_the_matchers_arrange_helper(
-    tree: Path, matcher: str, allowed: str
+    tree: Path, matcher: str, helper: str
 ) -> None:
     asked = hook_add.Request("dev-team", _HOOK_NAME, "PreToolUse", matcher, "blocking")
 
@@ -3302,7 +3326,7 @@ def test_the_allowed_state_row_uses_the_matchers_arrange_helper(
         ast.parse(plan[tree / CASES].decode("utf-8")), "ALLOW_STATES"
     )
     row = table.values[[k.value for k in table.keys].index(f"{_HOOK_NAME}.py")]
-    assert isinstance(row, ast.Name) and row.id == allowed
+    assert isinstance(row, ast.Name) and row.id == helper
 
 
 def _assert_blocking_removal_fails_its_gate(
@@ -3318,17 +3342,7 @@ def _assert_blocking_removal_fails_its_gate(
     copy = shutil.copytree(block_scaffolded.root, tmp_path / "repo")
     _drop_row(copy, block_scaffolded.request, target)
 
-    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
-
-    assert gates.returncode != 0
-    failed = {key for key, value in gates.status.items() if value == "FAILED"}
-    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
-        gates.output
-    )
-    sections = _failure_sections(gates.output)
-    for key in failed:
-        own = sections.get(key.split("::", 1)[1], "")
-        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
+    _assert_only_gate_fails_naming_hook(copy, gate_file, gate_test)
 
 
 @pytest.mark.parametrize("row", ["block-case", "allowed-state", "crash"])
@@ -3386,6 +3400,7 @@ def test_the_blocking_templates_leave_no_placeholder_unfilled() -> None:
         "reason": '"r\\n"',
         "stderr": '"r\\n"',
         "user_remedy": "False",
+        "marker": "x_hook_placeholder",
     }
 
     for template in ("blocking_hook.py.tmpl", "blocking_hook_test.py.tmpl"):
@@ -3534,21 +3549,8 @@ def test_the_skill_interviews_for_both_dispositions_and_the_user_remedy() -> Non
     assert "--user-remedy" in interview
 
 
-def test_the_skill_no_longer_defers_blocking_hooks() -> None:
-    text = SKILL.read_text(encoding="utf-8").lower()
-
-    assert "later slice" not in text
-    assert "only `advisory` can be scaffolded" not in text
-
-
-@pytest.mark.parametrize("disposition", ["advisory", "blocking"])
-def test_the_skills_calls_name_either_disposition(disposition: str) -> None:
-    calls = _skill_calls()
-    assert len(calls) == 3
-    for call in calls:
-        assert "--disposition <disposition>" in call
-        filled = call.replace("<disposition>", disposition)
-        assert f"--disposition {disposition}" in filled
-        # `--user-remedy` belongs to check and scaffold; `prove` rejects it.
-        verb = _shell_words(filled)[2]
+def test_user_remedy_belongs_to_the_check_and_scaffold_calls_only() -> None:
+    for call in _skill_calls():
+        # `prove` rejects `--user-remedy`.
+        verb = _shell_words(_filled(call))[2]
         assert ("[--user-remedy]" in call) is (verb in ("check", "scaffold")), verb

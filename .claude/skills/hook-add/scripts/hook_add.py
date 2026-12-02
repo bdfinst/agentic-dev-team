@@ -419,14 +419,20 @@ _BASH_ARRANGE_HELPER = "_plain_command"
 _TOOL_ARRANGE_HELPER = "_source_write"
 
 
+def _marker(name: str) -> str:
+    """The text a call must carry for the placeholder condition to block it."""
+    return f"{name}_placeholder"
+
+
 def _block_case_row(key: str, request: Request) -> str:
     """The `REGISTRY` row of a blocking hook: one placeholder block case whose
     call carries the hook's marker, the way the template's condition expects."""
+    marker = _marker(request.name)
     call = (
-        '_bash_call("{name}_placeholder")'
+        f'_bash_call("{marker}")'
         if request.matcher == "Bash"
-        else '_write_call("src/{name}_placeholder.py")'
-    ).format(name=request.name)
+        else f'_write_call("src/{marker}.py")'
+    )
     remedy = "        user_remedy=True,\n" if request.user_remedy else ""
     message = PLACEHOLDER_BLOCK.format(name=request.name)
     return (
@@ -684,6 +690,7 @@ def plan_scaffold(request: Request, root: Path) -> dict[Path, bytes]:
             "reason": json.dumps(reason),
             "stderr": json.dumps(stderr),
             "user_remedy": repr(request.user_remedy),
+            "marker": _marker(request.name),
         }
         hook_template, test_template = (
             "blocking_hook.py.tmpl",

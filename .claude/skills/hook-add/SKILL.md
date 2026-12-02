@@ -37,7 +37,7 @@ Ask for each value the user has not already given.
 | Value | Accepted |
 | --- | --- |
 | Event | `PreToolUse` or `PostToolUse` |
-| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write`; not empty |
+| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write`; not empty, and no single quote (ask for another if it has one) |
 | Name | A snake_case identifier, without `.py` |
 | Disposition | `advisory` (warns) or `blocking` (stops the call) |
 | User remedy | Blocking only: whether the block reason names a way to lift the guard, yes or no |
@@ -49,7 +49,7 @@ block then tells the model to ask the user. Never pass it for an advisory hook.
 ## 2. Check
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher "<matcher>" --disposition <disposition> [--user-remedy]
+python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher '<matcher>' --disposition <disposition> [--user-remedy]
 ```
 
 `check` writes nothing. It prints `OK`, or `REFUSED <cause code>: <detail>
@@ -72,7 +72,7 @@ is the problem or the request is out of scope; do not work around it.
 ## 3. Scaffold
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher "<matcher>" --disposition <disposition> [--user-remedy]
+python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher '<matcher>' --disposition <disposition> [--user-remedy]
 ```
 
 It prints `OK scaffolded <name>` and the files it wrote. It plans every file

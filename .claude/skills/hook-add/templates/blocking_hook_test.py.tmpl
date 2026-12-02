@@ -21,7 +21,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "{{name}}.py"
 # Literal on purpose: the hook's own constants are not the oracle.
 _STDERR = {{stderr}}
-_BLOCKING_INPUT = "{{name}}_placeholder"
+_MARKER = "{{marker}}"
 _TIMEOUT_SECONDS = 120
 
 
@@ -60,7 +60,7 @@ def test_it_allows_a_call_that_does_not_trigger_it(tmp_path: Path) -> None:
 
 
 def test_it_blocks_with_the_reason_on_stderr_only(tmp_path: Path) -> None:
-    done = _run(_payload({"command": _BLOCKING_INPUT}, tmp_path), tmp_path)
+    done = _run(_payload({"command": _MARKER}, tmp_path), tmp_path)
 
     assert done.returncode == 2
     assert done.stdout == ""
