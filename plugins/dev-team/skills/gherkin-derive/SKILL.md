@@ -1,11 +1,11 @@
 ---
 name: gherkin-derive
-description: "Derive Gherkin scenarios directly from a codebase — standalone, with no prior legacy-modernization analysis. Use it on its own to capture intended behavior before changing tests, or as Phase 3 of `/test-improve`."
+description: "Derive Gherkin scenarios directly from a codebase — standalone. Use it on its own to capture intended behavior before changing tests, or as Phase 3 of `/test-improve`."
 argument-hint: "<repo-path> [--mode none|xunit-with-annotations|bdd-runner] [--repo-slug <slug>]"
 role: worker
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
-disable-model-invocation: true
+
 ---
 
 # Gherkin Derive

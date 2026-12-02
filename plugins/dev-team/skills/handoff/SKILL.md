@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: "Compress or split off context for another session to pick up. Use to compress conversation history when context utilization approaches 40% (continue mode), or to split off a distinguishable out-of-scope side-task to an independent session (fork mode)."
+description: "Compress or split off context for another session to pick up. Use to compress conversation history when context utilization approaches 40% (continue mode)."
 role: orchestrator
 user-invocable: true
 ---

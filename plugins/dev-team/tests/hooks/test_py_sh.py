@@ -229,3 +229,14 @@ def test_error_message_names_the_shipped_floor(sandbox):
     r = run()
     assert r.returncode == 2
     assert "Python 3.10+" in r.stderr
+
+
+def test_cached_interpreter_below_the_floor_is_not_trusted(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))
+    _fake_valid(bindir / "python", "python")
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\n")  # left by an older py.sh
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python"
+    assert Path(env["DEV_TEAM_PY_CACHE"]).read_text().strip() == "python"  # cache repaired

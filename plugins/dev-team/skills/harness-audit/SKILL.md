@@ -1,10 +1,10 @@
 ---
 name: harness-audit
-description: "Analyze review agent effectiveness, model routing, and orchestration complexity against actual usage data. Use periodically to prevent harness staleness as model capabilities improve."
+description: "Analyze review agent effectiveness, model routing. Use periodically to prevent harness staleness as model capabilities improve."
 argument-hint: "[--output <path>] [--pdf]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(date *, python3 *, jq *), Write
-disable-model-invocation: true
+
 ---
 
 # Harness Audit

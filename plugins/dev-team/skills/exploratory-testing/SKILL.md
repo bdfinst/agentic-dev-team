@@ -1,6 +1,6 @@
 ---
 name: exploratory-testing
-description: "Charter-driven exploratory testing — probe a running feature/endpoint with structured heuristics, evaluate charter quality, run adversarial expansion, classify defects. Use when: \"explore this endpoint\", \"poke at this feature\", \"find bugs in the running app\"."
+description: "Charter-driven exploratory testing — probe a running feature/endpoint with structured heuristics, evaluate charter quality, run adversarial expansion, classify defects. Use when: \"explore this endpoint\", \"poke at this feature\"."
 role: worker
 user-invocable: true
 ---

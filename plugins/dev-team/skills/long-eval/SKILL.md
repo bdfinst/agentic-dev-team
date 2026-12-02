@@ -1,6 +1,6 @@
 ---
 name: long-eval
-description: "Run an eval that takes longer than one cloud-session container lifetime — agent calibration, prompt A/B sweeps, judge-panel scoring. Use when: \"run this long eval\", \"the eval keeps dying on restart\", \"make the eval survive restarts\", \"resume the eval\"."
+description: "Run an eval that takes longer than one cloud-session container lifetime — agent calibration, prompt A/B sweeps, judge-panel scoring. Use when: \"run this long eval\", \"the eval keeps dying on restart\", \"make the eval survive restarts\"."
 argument-hint: "[status|ensure-alive] --module <file> --out <dir>"
 user-invocable: true
 allowed-tools: >-

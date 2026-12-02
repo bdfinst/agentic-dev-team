@@ -1152,36 +1152,54 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
 
 
 #: The session skill listing has a fixed character budget; past it, later
-#: skills appear with no description at all. Measured on the pre-fix tree:
-#: the listing described skills up to `freeze` (15.4K cumulative description
-#: chars) and stopped at `guard` (17.5K), so the budget sits between 15.4K
-#: and 17.5K. Only model-invocable skills count: a skill with
+#: skills appear with no description at all.
+#:
+#: How the budget was measured: in the orchestrating session's listing (the
+#: pre-fix tree), `dev-team:` skills were described alphabetically up to
+#: `freeze` and appeared with no description from `guard` on. Summing each
+#: listed entry as `len(description) + len(name) + 13` (the `dev-team:`
+#: prefix, `: ` and line break) gives 16,482 chars through `freeze` and
+#: 18,788 through `guard`. The real boundary lies in between, so the only
+#: size known to display in full is 16,482. The total below sits 5% under
+#: that, as a margin for the other plugins that share the listing.
+SKILL_LISTING_KNOWN_DISPLAYED_CHARS = 16_482
+SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_650
+SKILL_LISTING_ENTRY_OVERHEAD_CHARS = 13
+#: Only model-invocable skills count: a skill with
 #: `disable-model-invocation: true` is not listed.
 SKILL_DESCRIPTION_MAX_CHARS = 300
-SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_400
-#: `project-init` keeps its long description: its tests pin the trigger
-#: phrases and tool names that it carries. Its 1,380 chars are inside the
-#: total above.
-SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 1400}
+#: `project-init` keeps a longer description: its tests pin the trigger
+#: phrases and tool names that it carries. It is counted in the total.
+SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 700}
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
 _BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\n")
-_DOUBLE_QUOTE_ESCAPES = {"n": " ", "t": " ", '"': '"', "\\": "\\", "/": "/"}
 
 
 def _unquote_yaml_scalar(raw: str) -> str:
-    """Decode a one-line YAML plain, single-quoted or double-quoted scalar."""
+    """Decode a one-line plain, single-quoted or double-quoted YAML scalar.
+
+    Double-quoted scalars support only the `\\"` and `\\\\` escapes; any other
+    escape (`\\n`, `\\uXXXX`, ...) and any quoted scalar that spans lines
+    raise `ValueError` rather than decode wrongly.
+    """
+    if raw[:1] in ("'", '"') and "\n" in raw:
+        raise ValueError("a multi-line quoted scalar is not supported")
     if len(raw) >= 2 and raw[0] == raw[-1] == "'":
         return raw[1:-1].replace("''", "'")
     if len(raw) >= 2 and raw[0] == raw[-1] == '"':
         body = raw[1:-1]
-        return re.sub(
-            r"\\(.)", lambda m: _DOUBLE_QUOTE_ESCAPES.get(m.group(1), m.group(1)), body
-        )
+        if re.search(r'\\[^"\\]', body):
+            raise ValueError("only the \\\" and \\\\ escapes are supported")
+        return re.sub(r'\\(["\\])', r"\1", body)
     return raw
 
 
 def _skill_description(text: str) -> str | None:
+    """The skill's `description`, or None when there is none.
+
+    Raises `ValueError` for a quoted form this parser does not decode.
+    """
     fm = _FRONTMATTER_RE.match(text)
     if not fm:
         return None
@@ -1191,29 +1209,46 @@ def _skill_description(text: str) -> str | None:
     value = d.group(1).strip("\n").lstrip(" ")
     block = _BLOCK_SCALAR_RE.match(value)
     if block:
-        value = value[block.end():]
-    value = re.sub(r"\s+", " ", value).strip()
-    return value if block else _unquote_yaml_scalar(value)
+        return re.sub(r"\s+", " ", value[block.end():]).strip()
+    return _unquote_yaml_scalar(value.strip())
 
 
 def _is_model_invocable(text: str) -> bool:
     fm = _FRONTMATTER_RE.match(text)
-    return not (fm and re.search(r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE))
+    return not (
+        fm
+        and re.search(r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE)
+    )
 
 
 def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict]:
-    """Each shipped skill description stays short, and all together stay
-    under the listing budget. Corpus-wide: `changed_files` is ignored.
+    """Each shipped skill description stays short, and the model-invocable
+    skills together stay under the listing budget. Corpus-wide:
+    `changed_files` is ignored.
     """
     findings = []
     total = 0
     for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
         text = _read_text(path)
-        desc = _skill_description(text)
+        try:
+            desc = _skill_description(text)
+        except ValueError as err:
+            findings.append(
+                {
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description cannot be measured: "
+                        f"{err}. Use a plain, '...' or \"...\" one-line scalar, "
+                        "or a `>-` block."
+                    ),
+                }
+            )
+            continue
         if desc is None:
             continue
         if _is_model_invocable(text):
-            total += len(desc)
+            total += len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
         cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
         if len(desc) > cap:
             findings.append(
@@ -1222,9 +1257,9 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                     "file": _repo_relative(path),
                     "message": (
                         f"{_repo_relative(path)} description is {len(desc)} "
-                        f"chars; the cap is {cap}. "
-                        "Overflowing the skill listing hides later skills' "
-                        "descriptions. Move detail into the skill body."
+                        f"chars; the cap is {cap}. Overflowing the skill listing "
+                        "hides later skills' descriptions. Move detail into the "
+                        "skill body."
                     ),
                 }
             )
@@ -1234,8 +1269,10 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                 "invariant": "skill-descriptions-fit-listing-budget",
                 "file": "plugins/dev-team/skills",
                 "message": (
-                    f"model-invocable skill descriptions total {total} chars; "
-                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS}. Shorten "
+                    f"model-invocable skill listing entries total {total} chars; "
+                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS} (the "
+                    f"largest size known to display in full is "
+                    f"{SKILL_LISTING_KNOWN_DISPLAYED_CHARS}). Shorten "
                     "descriptions or set `disable-model-invocation: true` on "
                     "user-only skills."
                 ),
@@ -1244,24 +1281,86 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
     return findings
 
 
+_DISPATCH_VERBS = (
+    r"(?:invoke|invokes|invoking|dispatch|dispatches|dispatching|delegate|delegates"
+    r"|call|calls|run|runs|launch|launches)"
+)
+
+
+def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
+    """A skill with `disable-model-invocation: true` cannot be invoked by the
+    model, so no other skill or agent may depend on dispatching it: no
+    `Skill(name ...)` grant, no `invoke|dispatch|run ... /name` instruction,
+    and no row in an agent's command table. Corpus-wide: `changed_files` is ignored.
+    """
+    skills_dir = _PLUGIN_ROOT / "skills"
+    disabled = sorted(
+        p.parent.name
+        for p in skills_dir.glob("*/SKILL.md")
+        if not _is_model_invocable(_read_text(p))
+    )
+    if not disabled:
+        return []
+    docs = [
+        p
+        for root in ("skills", "agents")
+        for p in sorted((_PLUGIN_ROOT / root).rglob("*.md"))
+    ]
+    findings = []
+    for name in disabled:
+        esc = re.escape(name)
+        patterns = [
+            re.compile(rf"Skill\((?:dev-team:)?{esc}(?![\w-])"),
+            re.compile(rf"\b{_DISPATCH_VERBS}\s+(?:the\s+)?`?/(?:dev-team:)?{esc}(?![\w-])", re.IGNORECASE),
+        ]
+        agent_table_row = re.compile(rf"^\|\s*`/{esc}(?:\s[^`]*)?`\s*\|", re.MULTILINE)
+        own = skills_dir / name
+        for path in docs:
+            if own in path.parents:
+                continue
+            text = _read_text(path)
+            in_agents = (_PLUGIN_ROOT / "agents") in path.parents
+            if any(pat.search(text) for pat in patterns) or (
+                in_agents and agent_table_row.search(text)
+            ):
+                findings.append(
+                    {
+                        "invariant": "disabled-skills-are-not-dispatched",
+                        "file": _repo_relative(path),
+                        "message": (
+                            f"{_repo_relative(path)} dispatches `{name}`, which sets "
+                            "`disable-model-invocation: true`, so the model cannot "
+                            "invoke it. Re-enable the skill or drop the dependency."
+                        ),
+                    }
+                )
+    return findings
+
+
 _SH_REF_RE = re.compile(r"`([\w./-]*[\w-]\.sh)`")
 _SH_REF_ROOTS = ("skills", "knowledge", "docs", "agents")
 
 
 def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
-    """A backticked `*.sh` name in plugin docs must match a real file by
-    basename. Shipped scripts are Python (ADR 0015), so a dangling `.sh`
-    name is stale. Corpus-wide: `changed_files` is ignored.
+    """A backticked `*.sh` name in plugin docs must resolve to a real file:
+    a plugin `.sh` by basename, an existing repo- or plugin-relative path, or
+    a script in the repo's own `scripts/` directory (maintainer docs name
+    those). Shipped scripts are
+    Python (ADR 0015), so any other `.sh` name is stale. Corpus-wide:
+    `changed_files` is ignored.
     """
     names = {p.name for p in _PLUGIN_ROOT.rglob("*.sh")}
-    tracked = _tracked_files() if _is_marketplace_checkout() else None
-    if tracked:
-        names |= {Path(r).name for r in tracked if r.endswith(".sh")}
     findings = []
     for root in _SH_REF_ROOTS:
         for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):
             for name in sorted(set(_SH_REF_RE.findall(_read_text(path)))):
                 if Path(name).name in names:
+                    continue
+                if "/" in name and (
+                    (_REPO_ROOT / name).is_file() or (_PLUGIN_ROOT / name).is_file()
+                ):
+                    continue
+                if (_REPO_ROOT / "scripts" / Path(name).name).is_file():
                     continue
                 findings.append(
                     {
@@ -1294,6 +1393,7 @@ CHECKS = [
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
     check_skill_descriptions_fit_listing_budget,
+    check_disabled_skills_are_not_dispatched,
     check_no_dangling_sh_script_refs,
 ]
 

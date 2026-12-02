@@ -1,6 +1,6 @@
 ---
 name: docker-image-audit
-description: "Audit Docker images and Dockerfiles for security vulnerabilities, bloat, and best-practice violations using hadolint, Trivy, and Grype. Use when: \"is this Dockerfile secure?\", \"scan my image\", \"check my container for vulnerabilities\", \"how can I make this image smaller?\"."
+description: "Audit Docker images and Dockerfiles for security vulnerabilities, bloat, and best-practice violations using hadolint, Trivy, and Grype. Use when: \"is this Dockerfile secure?\", \"scan my image\", \"check my container for vulnerabilities\"."
 role: worker
 user-invocable: true
 disable-model-invocation: true

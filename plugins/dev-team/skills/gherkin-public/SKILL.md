@@ -1,10 +1,10 @@
 ---
 name: gherkin-public
-description: "Author Gherkin scenarios for the entire public interface of a repository — every API endpoint, UI screen, batch-job entry point, library export, and event type. The scenarios become the executable specification of intended behavior before any test or production-code change lands."
+description: "Author Gherkin scenarios for the entire public interface of a repository."
 argument-hint: "<repo-path> [--repo-slug <slug>] [--parent <issue-url>] [--create-stories]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
-disable-model-invocation: true
+
 ---
 
 # Gherkin Public

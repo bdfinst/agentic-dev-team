@@ -1,10 +1,10 @@
 ---
 name: test-audit-disable
-description: "Standalone worker. Audits the existing test suite for tests that cannot fail — no assertions, assertions on constants, expect-true, swallowed exceptions, self-equality — and disables each one by skip-and-tag (never deletes)."
+description: "Standalone worker."
 argument-hint: "<repo-path> [--repo-slug <slug>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write
-disable-model-invocation: true
+
 ---
 
 # Test Audit + Disable

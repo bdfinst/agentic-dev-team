@@ -40,12 +40,15 @@ valid() {
         >/dev/null 2>&1
 }
 
-# Fast path: trust a cached interpreter if its first token still resolves.
+# Fast path: reuse a cached interpreter if it still passes the version probe.
 # Skipped when DEV_TEAM_PYTHON is set so an explicit override always wins over a
 # stale cache.
 if [ -z "${DEV_TEAM_PYTHON:-}" ] && [ -f "$CACHE" ]; then
     read -r PY <"$CACHE" 2>/dev/null || PY=""
-    if [ -n "$PY" ] && command -v "${PY%% *}" >/dev/null 2>&1; then
+    # Re-validate: a cache written by an older py.sh may name an interpreter
+    # below the floor. The word-split is intentional, as for DEV_TEAM_PYTHON.
+    # shellcheck disable=SC2086
+    if [ -n "$PY" ] && valid $PY; then
         exec $PY "$@"
     fi
 fi

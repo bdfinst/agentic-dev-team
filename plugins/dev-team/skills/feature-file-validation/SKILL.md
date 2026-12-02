@@ -1,6 +1,6 @@
 ---
 name: feature-file-validation
-description: "Validate Gherkin feature files for structural quality, determinism, and implementation independence, then verify each scenario has matching test automation. Use when: \"check my feature files\", \"validate my Gherkin\", \"are my scenarios testable\", \"do my feature files have tests\"."
+description: "Validate Gherkin feature files for structural quality, determinism, and implementation independence, then verify each scenario has matching test automation. Use when: \"check my feature files\", \"validate my Gherkin\"."
 role: worker
 user-invocable: true
 ---

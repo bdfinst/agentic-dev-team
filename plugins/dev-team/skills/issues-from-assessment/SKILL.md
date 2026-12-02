@@ -1,10 +1,10 @@
 ---
 name: issues-from-assessment
-description: "Convert a `/cd-test-architecture` assessment into a parent + Phase-tagged child issues on the tracker the operator points at (ADO, GitHub, GitLab, Jira). Dispatches by parent URL host to the tracker's own CLI (`az boards`, `gh`, `glab`, `acli`)."
+description: "Convert a `/cd-test-architecture` assessment into a parent + Phase-tagged child issues on."
 argument-hint: "<assessment-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--refactor-mode <no-refactor|refactor-allowed>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
-disable-model-invocation: true
+
 ---
 
 # Issues from Assessment

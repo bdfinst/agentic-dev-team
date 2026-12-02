@@ -1,6 +1,6 @@
 ---
 name: system-test-design
-description: "Test design for a distributed system — an entry-point deployable plus the deployables it calls or that call it. Use when: \"which E2Es do we need\", \"are we over-testing\", \"which tests duplicate a cheaper layer\", \"is this entangled with service X\"."
+description: "Test design for a distributed system — an entry-point deployable plus the deployables it calls or that call it. Use when: \"which E2Es do we need\", \"are we over-testing\", \"which tests duplicate a cheaper layer\"."
 role: worker
 user-invocable: true
 argument-hint: "<entry-repo> [related-repo...] [--coverage <repo>=<path>]... [--mutation <repo>=<path>]... [--aliases <path>] [--e2e-only] [--overlap-only]"

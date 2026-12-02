@@ -57,15 +57,15 @@ def test_block_scalar_indicator_is_not_part_of_the_description():
 
 def test_project_init_keeps_its_override_but_others_do_not(monkeypatch, tmp_path):
     _plugin(monkeypatch, tmp_path)
-    _skill(tmp_path, "project-init", "x" * 1300)
-    _skill(tmp_path, "other", "x" * 1300)
+    _skill(tmp_path, "project-init", "x" * 600)
+    _skill(tmp_path, "other", "x" * 600)
     found = repo_invariants.check_skill_descriptions_fit_listing_budget()
     assert [f["file"].endswith("other/SKILL.md") for f in found if "SKILL.md" in f["file"]] == [True]
 
 
 def test_user_only_skill_does_not_count_toward_the_total(monkeypatch, tmp_path):
     _plugin(monkeypatch, tmp_path)
-    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 10)
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 8 + 1 + repo_invariants.SKILL_LISTING_ENTRY_OVERHEAD_CHARS)
     _quoted_skill(tmp_path, "a", '"' + "x" * 8 + '"')
     _quoted_skill(tmp_path, "b", '"' + "y" * 8 + '"', "disable-model-invocation: true\n")
     assert repo_invariants.check_skill_descriptions_fit_listing_budget() == []
@@ -77,6 +77,91 @@ def test_total_over_budget_is_flagged(monkeypatch, tmp_path):
     _skill(tmp_path, "a", "x" * 8)
     _skill(tmp_path, "b", "y" * 8)
     assert len(repo_invariants.check_skill_descriptions_fit_listing_budget()) == 1
+
+
+def test_unsupported_quoted_forms_are_rejected_not_miscounted(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    for bad in ('"a\\nb"', '"caf\\u00e9"'):
+        _quoted_skill(tmp_path, "esc", bad)
+        found = repo_invariants.check_skill_descriptions_fit_listing_budget()
+        assert len(found) == 1 and "cannot be measured" in found[0]["message"]
+        (tmp_path / "skills" / "esc" / "SKILL.md").unlink()
+        (tmp_path / "skills" / "esc").rmdir()
+    d = tmp_path / "skills" / "multi"
+    d.mkdir(parents=True)
+    (d / "SKILL.md").write_text('---\nname: multi\ndescription: "one\n  two"\n---\n')
+    found = repo_invariants.check_skill_descriptions_fit_listing_budget()
+    assert len(found) == 1 and "cannot be measured" in found[0]["message"]
+
+
+def test_entry_overhead_counts_toward_the_total(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _quoted_skill(tmp_path, "abc", '"xx"')
+    overhead = len("abc") + repo_invariants.SKILL_LISTING_ENTRY_OVERHEAD_CHARS
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 2 + overhead)
+    assert repo_invariants.check_skill_descriptions_fit_listing_budget() == []
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 1 + overhead)
+    assert len(repo_invariants.check_skill_descriptions_fit_listing_budget()) == 1
+
+
+def test_budget_sits_below_the_largest_size_known_to_display():
+    assert (
+        repo_invariants.SKILL_DESCRIPTION_TOTAL_MAX_CHARS
+        <= 0.95 * repo_invariants.SKILL_LISTING_KNOWN_DISPLAYED_CHARS + 1
+    )
+
+
+def _dispatcher(tmp_path, target_flag, body):
+    for name, extra, text in (
+        ("target", target_flag, "x"),
+        ("caller", "", body),
+    ):
+        d = tmp_path / "skills" / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: d\n{extra}---\n{text}\n"
+        )
+
+
+def test_dispatching_a_disabled_skill_is_flagged(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "Invoke `/target` on yes.")
+    found = repo_invariants.check_disabled_skills_are_not_dispatched()
+    assert [f["file"].endswith("caller/SKILL.md") for f in found] == [True]
+
+
+def test_skill_grant_of_a_disabled_skill_is_flagged_but_a_prefix_name_is_not(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "allowed: Skill(target *)")
+    assert len(repo_invariants.check_disabled_skills_are_not_dispatched()) == 1
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "allowed: Skill(target-agent *)")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+
+
+def test_dispatching_an_enabled_skill_is_fine(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "", "Invoke `/target` on yes.")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+
+
+def test_mentioning_a_disabled_skill_as_advice_is_fine(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "See `/target` for details.")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+
+
+def test_sh_ref_resolves_against_repo_scripts_dir_only(monkeypatch, tmp_path):
+    plugin = tmp_path / "plugin"
+    (plugin / "knowledge").mkdir(parents=True)
+    monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "real.sh").write_text("#!/bin/sh\n")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "elsewhere.sh").write_text("#!/bin/sh\n")  # neither plugin nor scripts/
+    (plugin / "knowledge" / "k.md").write_text("`real.sh` and `elsewhere.sh`\n")
+    found = repo_invariants.check_no_dangling_sh_script_refs()
+    assert [("elsewhere.sh" in f["message"]) for f in found] == [True]
 
 
 def test_dangling_sh_ref_is_flagged_and_real_one_is_not(monkeypatch, tmp_path):

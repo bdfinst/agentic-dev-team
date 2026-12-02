@@ -1,6 +1,6 @@
 ---
 name: lane
-description: "Work in an isolated lane (a linked worktree and branch), then land it on local trunk only when the reviewed tree still matches. Use when asked to \"open a lane\" or \"land this locally without a PR\"."
+description: "Work in an isolated lane (linked worktree and branch), then land it on local trunk when the reviewed tree still matches. Use when asked to \"open a lane\", \"integrate the lane\", or \"land this locally without a PR\"."
 role: worker
 user-invocable: true
 argument-hint: "open <name> [--path <dir>] [--trunk <ref>] | compose [--trunk <ref>] | integrate --expected-trunk <sha> --expected-tree <sha> [--trunk <ref>] [--local-trunk]"

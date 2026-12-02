@@ -4,7 +4,7 @@ description: "Break a plan into independently-grabbable GitHub issues. Use when:
 argument-hint: "[plan file path]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
-disable-model-invocation: true
+
 ---
 
 # Issues from Plan
