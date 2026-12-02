@@ -29,18 +29,12 @@ def test_scoped_bash_is_not_write_capable():
     assert not any(t in WRITING_TOOLS for t in _tools("tools: Read, Bash(graphify *)\n"))
 
 
-def test_claude_setup_review_runs_no_code_and_its_skill_runs_the_script():
+def test_claude_setup_review_agent_and_skill_run_no_code_and_claim_no_script():
     agent = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
     assert not any(t.startswith("Bash") for t in _tools(agent))
+    assert "Enforcement: script" not in agent
+    assert "Implemented by" not in agent
+    assert "maintainer" in agent
     skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
-    assert "claude_setup_review.py" in skill
-    assert "Bash(python3" in skill.split("---")[1]
-
-
-def test_setup_review_skill_grant_pins_exact_flags_with_braced_plugin_root():
-    skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
-    front = skill.split("---")[1]
-    assert (
-        'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" '
-        "--plugin-root * --project-root * --skip-llm)"
-    ) in front
+    assert "Bash" not in skill.split("---")[1]
+    assert "claude_setup_review.py" not in skill

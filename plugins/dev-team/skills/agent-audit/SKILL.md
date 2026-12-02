@@ -442,10 +442,10 @@ operator-authored hook code; see [`docs/python-hook-contract.md`](../../../../do
 # Agent Audit Report
 
 ## Agents
-| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Model Tier | Context Needs | Skills-Tool | No-Colon Desc | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | PASS | OK |
-| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
+| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Context Needs | Skills-Tool | No-Colon Desc | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | OK |
+| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
 | ... | | | | | | | | | | |
 
 ## Skills

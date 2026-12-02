@@ -806,7 +806,6 @@ def _long_source_file(sandbox: Sandbox) -> Invocation:
 _COMPLIANT_AGENT = """---
 name: widget-review
 role: worker
-model tier: mid
 context needs: diff-only
 ---
 

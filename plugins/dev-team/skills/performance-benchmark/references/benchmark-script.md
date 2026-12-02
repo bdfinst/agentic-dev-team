@@ -178,6 +178,7 @@ async function benchmark(url, options = {}) {
       };
     });
 
+    metrics.interfered = Boolean(interferedWith);
     metrics.warnings = [];
     if (interferedWith) {
       metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
@@ -208,30 +209,47 @@ function p95(values) {
   return sorted[Math.ceil(sorted.length * 0.95) - 1];
 }
 
-// Aggregate runs into per-metric stats. A metric no run measured (INP with no
-// interaction) is reported as measured:false, never as a number.
-function summarize(runs, metricNames = ['LCP', 'FCP', 'CLS', 'INP', 'TTFB']) {
+const VITALS = ['LCP', 'FCP', 'CLS', 'INP', 'TTFB', 'domInteractive', 'loadComplete'];
+const RESOURCES = ['totalTransferSize', 'jsSize', 'cssSize', 'imageSize', 'requestCount'];
+
+// Aggregate runs into per-metric stats. Runs flagged `interfered` (the page
+// navigated or opened a dialog during the INP key press) are excluded. A metric
+// no clean run measured (INP with no interaction) is measured:false, never a number.
+function summarize(runs) {
+  const clean = runs.filter((r) => !r.interfered);
   const out = {};
-  for (const name of metricNames) {
-    const values = runs.map((r) => r.vitals[name]).filter((v) => v !== null && v !== undefined);
+  for (const name of [...VITALS, ...RESOURCES]) {
+    const values = clean
+      .map((r) => (VITALS.includes(name) ? r.vitals : r.resources || {})[name])
+      .filter((v) => v !== null && v !== undefined);
     out[name] = { median: median(values), p95: p95(values), measured: values.length > 0 };
   }
   return out;
 }
 
-// Compare a summary to budget limits. An unmeasured metric cannot pass a
-// budget: it is a violation with status 'not measured' (null <= limit is true in JS).
+// Compare a summary to budget limits. An unmeasured metric cannot pass a budget:
+// it is a violation with status 'not measured' (null <= limit is true in JS).
+// The retired FID key is ignored with a warning; other unknown keys are listed
+// in `unknown`, separate from unmeasured metrics.
 function checkBudget(summary, limits) {
   const violations = [];
+  const warnings = [];
+  const unknown = [];
   for (const [name, limit] of Object.entries(limits)) {
+    if (name === 'FID') {
+      warnings.push('FID is retired (replaced by INP); budget key ignored');
+      continue;
+    }
     const stat = summary[name];
-    if (!stat || !stat.measured) {
+    if (!stat) {
+      unknown.push(name);
+    } else if (!stat.measured) {
       violations.push({ metric: name, status: 'not measured', limit });
     } else if (stat.median > limit) {
       violations.push({ metric: name, status: 'over budget', limit, value: stat.median });
     }
   }
-  return { status: violations.length ? 'fail' : 'pass', violations };
+  return { status: violations.length ? 'fail' : 'pass', violations, warnings, unknown };
 }
 
 module.exports = { benchmark, median, p95, summarize, checkBudget };

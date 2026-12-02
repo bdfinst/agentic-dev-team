@@ -1,5 +1,9 @@
 """claude_setup_review.py — deterministic validator for Claude Code plugin layout.
 
+A maintainer tool, run by hand or by `/agent-audit`. The `claude-setup-review`
+agent does not run it (it has no Bash tool) and the `/claude-setup-review` skill
+does not either.
+
 Checks:
   - CLAUDE.md present in plugin root
   - Agent frontmatter: required fields (name, description)

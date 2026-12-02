@@ -30,7 +30,7 @@ def test_inp_is_collected_by_the_script():
 
 
 def test_retired_fid_is_not_listed():
-    assert "FID" not in SKILL_MD
+    assert "**FID**" not in SKILL_MD  # only the retired-key note may name it
     assert "first-input" not in SKILL_MD + SCRIPT
 
 
@@ -108,3 +108,24 @@ def test_measured_metrics_within_budget_pass_and_zero_is_measured():
     )
     assert result["inp"] == {"median": 0, "p95": 0, "measured": True}
     assert result["budget"]["status"] == "pass"
+
+
+def test_retired_fid_budget_key_is_ignored_with_a_warning_and_unknown_keys_are_separate():
+    result = _node(
+        "const s=b.summarize([{vitals:{LCP:100,INP:50},resources:{jsSize:10}}]);"
+        "console.log(JSON.stringify(b.checkBudget(s,{FID:100,Bogus:1,LCP:2500,jsSize:200000})))"
+    )
+    assert result["status"] == "pass"
+    assert result["violations"] == []
+    assert result["unknown"] == ["Bogus"]
+    assert any("FID" in w and "retired" in w for w in result["warnings"])
+
+
+def test_interference_flagged_runs_are_excluded_from_medians():
+    result = _node(
+        "const s=b.summarize([{interfered:true,vitals:{LCP:9000,INP:900}},"
+        "{vitals:{LCP:100,INP:40}},{vitals:{LCP:300,INP:60}}]);"
+        "console.log(JSON.stringify({lcp:s.LCP,inp:s.INP}))"
+    )
+    assert result["lcp"]["median"] == 200
+    assert result["inp"]["median"] == 50
