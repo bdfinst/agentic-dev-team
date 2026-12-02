@@ -8,6 +8,12 @@ Composes one `session_id`'s view across three existing streams:
 Pure composition of already-deterministic data — no model tokens spent
 parsing transcripts.
 
+Hooks that failed open: `fail-open` boundary events are counted per hook, never
+as verdicts. `hooks_failed_open` holds the session's own events;
+`hooks_failed_open_no_session` holds events with no `session_id` (a hook that
+could not read its payload), which cannot be tied to any one session and are
+shown in every report.
+
 Join limitation (cost): `cost-metering.jsonl` entries are keyed by transcript
 filename (see `hooks/lib/cost_meter.py::cmd_record()`), not `session_id` — the
 Stop hook that writes it never learns the session ID. There is no reliable
@@ -68,13 +74,8 @@ def _most_recent_session_id(cwd) -> str | None:
     return None
 
 
-def _boundary_summary(cwd, session_id: str) -> dict:
-    metrics = _metrics_dir(cwd)
-    events = [
-        e
-        for e in _read_jsonl(metrics / "boundary-events.jsonl")
-        if e.get("session_id") == session_id
-    ]
+def _boundary_summary(events: list, session_id: str) -> dict:
+    events = [e for e in events if e.get("session_id") == session_id]
     rejection_count = sum(1 for e in events if e.get("decision") == "block")
     bypass_count = sum(1 for e in events if e.get("decision") == "bypass")
     denials_by_cause: dict = {}
@@ -87,6 +88,20 @@ def _boundary_summary(cwd, session_id: str) -> dict:
         "bypass_count": bypass_count,
         "denials_by_cause": denials_by_cause,
     }
+
+
+def _failed_open_by_hook(events: list, session_id: str | None) -> dict:
+    """Per-hook count of `fail-open` events whose `session_id` is `session_id`.
+
+    Pass `None` for events that carry no session. These events are never
+    verdicts: `_boundary_summary` ignores them, so denial counts stay put.
+    """
+    counts: dict = {}
+    for e in events:
+        if e.get("decision") == "fail-open" and e.get("session_id") == session_id:
+            hook = e.get("hook", "unknown")
+            counts[hook] = counts.get(hook, 0) + 1
+    return counts
 
 
 def _cost_summary(cwd) -> dict:
@@ -115,14 +130,17 @@ def build_report(cwd, session_id: str | None = None) -> dict:
         session_id = _most_recent_session_id(cwd)
 
     metrics = _metrics_dir(cwd)
+    events = _read_jsonl(metrics / "boundary-events.jsonl")
     if session_id:
         transitions = workflow_state._read_transitions(
             metrics / "workflow-states.jsonl", session_id
         )
-        boundary = _boundary_summary(cwd, session_id)
+        boundary = _boundary_summary(events, session_id)
+        failed_open = _failed_open_by_hook(events, session_id)
     else:
         transitions = []
         boundary = {"rejection_count": 0, "bypass_count": 0, "denials_by_cause": {}}
+        failed_open = {}
 
     return {
         "session_id": session_id,
@@ -131,6 +149,8 @@ def build_report(cwd, session_id: str | None = None) -> dict:
         "rejection_count": boundary["rejection_count"],
         "denials_by_cause": boundary["denials_by_cause"],
         "bypass_count": boundary["bypass_count"],
+        "hooks_failed_open": failed_open,
+        "hooks_failed_open_no_session": _failed_open_by_hook(events, None),
         "cost": _cost_summary(cwd),
     }
 

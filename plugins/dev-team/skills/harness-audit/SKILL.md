@@ -70,7 +70,9 @@ exist:
   rule ID. Where `session-digest.jsonl`'s `rework` counts show outcomes
   without causes, join on `session_id` (when present on both streams) to
   attribute friction to a specific hook/rule instead of reasoning from counts
-  alone.
+  alone. A `fail-open` decision is not a verdict: it records a hook that
+  skipped its check because of an error. Count it per hook, as
+  `hooks_failed_open` in `/run-report`, and never as a block, warn, or bypass.
 - `metrics/eval-ablation.jsonl` — **causal** per-agent ablation evidence from
   `/agent-eval --ablation <agent>` (#868): a controlled baseline-vs-ablated
   integration-tier delta, not accumulated usage data. When a record exists
