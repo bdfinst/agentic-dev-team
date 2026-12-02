@@ -170,8 +170,15 @@ checked 2026-12-01.
 - Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path comes from
   `tool_input.file_path` or `path`.
 - A `blocked_paths` pattern without `/` matches the file name only. A pattern
-  with `/` matches the full path. Any file under a directory named `secrets` or `credentials` blocks. Env templates (`.env.*` ending in `.example`,
-  `.sample`, `.template`, or `.dist`) never block.
+  with `/` matches the full path. A file under a directory named `secrets` or
+  `credentials` blocks, judged on the repo-relative path only.
+- The default patterns block names that end in `credentials`, `secrets`, or
+  `secret`, and data files (`json`, `yml`, `yaml`, `toml`, `ini`, `env`, `txt`,
+  `xml`, `properties`, `conf`) with `credential` or `secret` in the name.
+  Source files such as `credential_store.py` pass.
+- The template exemption covers only the `.env` and `.env.*` patterns. A name
+  such as `.env.local.example`, ending in `.example`, `.sample`, `.template`,
+  or `.dist`, is allowed. Other patterns and the directory rule still apply.
 - A `warn_paths` pattern matches the path relative to the repo root. Claude
   Code sends an absolute `file_path`, so the hook relativizes it first.
 - The hook does not check `Bash` writes.

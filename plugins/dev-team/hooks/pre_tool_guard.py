@@ -98,25 +98,35 @@ _DEFAULT_BLOCKED = [
     "*.key",
     "*.p12",
     "*.pfx",
-    "credentials",
-    "credentials.json",
-    "credentials.y*ml",
-    "credentials.toml",
-    "credentials.env",
-    "credentials.ini",
-    "*.credentials",
-    "secrets",
-    "secrets.json",
-    "secrets.y*ml",
-    "secrets.toml",
-    "secrets.env",
-    "secrets.ini",
-    "*.secret",
-    "*.secrets",
     "*.token",
+    "*credentials",
+    "*secrets",
+    "*secret",
+    "*credential*.json",
+    "*credential*.yml",
+    "*credential*.yaml",
+    "*credential*.toml",
+    "*credential*.ini",
+    "*credential*.env",
+    "*credential*.txt",
+    "*credential*.xml",
+    "*credential*.properties",
+    "*credential*.conf",
+    "*secret*.json",
+    "*secret*.yml",
+    "*secret*.yaml",
+    "*secret*.toml",
+    "*secret*.ini",
+    "*secret*.env",
+    "*secret*.txt",
+    "*secret*.xml",
+    "*secret*.properties",
+    "*secret*.conf",
 ]
-# Env-file templates carry no secrets, so `.env.*` must not block them.
+# Env-file templates carry no secrets, so the `.env` family must not block them.
+# The exemption covers only the patterns in `_ENV_FAMILY`.
 _ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+_ENV_FAMILY = (".env", ".env.*")
 # A directory with one of these names holds secrets whatever the file inside.
 _SENSITIVE_DIRS = frozenset({"secrets", "credentials"})
 _DEFAULT_WARN = [
@@ -148,10 +158,9 @@ def _extract_file_path(raw: str) -> str:
     file_path = tool_input.get("file_path")
     if isinstance(file_path, str) and file_path:
         return file_path
-    for key in ("path",):
-        other = tool_input.get(key)
-        if isinstance(other, str) and other:
-            return other
+    other = tool_input.get("path")
+    if isinstance(other, str) and other:
+        return other
     return ""
 
 
@@ -352,9 +361,9 @@ def evaluate(
     if not file_path:
         return 0, []
 
-    filename = os.path.basename(file_path)
-    lower_filename = filename.lower()
-    lower_path = file_path.lower()
+    normalized_path = file_path.replace("\\", "/")
+    lower_filename = os.path.basename(normalized_path).lower()
+    lower_path = normalized_path.lower()
 
     # Freeze mode first — scope lock trumps allow list.
     verdict = _freeze_verdict(
@@ -365,17 +374,27 @@ def evaluate(
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    path_patterns = [p for p in blocked_patterns if "/" in p]
-    is_env_template = lower_filename.startswith(".env.") and lower_filename.endswith(
+    warn_root = paths.repo_root if paths.repo_root is not None else Path(cwd)
+    relative, inside = _relative_to_repo_root(normalized_path, cwd, warn_root)
+    if inside and relative is not None:
+        repo_path = relative.replace(os.sep, "/").lower()
+    elif not Path(normalized_path).is_absolute():
+        repo_path = lower_path
+    else:
+        repo_path = None
+    if lower_filename.startswith(".env.") and lower_filename.endswith(
         _ENV_TEMPLATE_SUFFIXES
+    ):
+        name_patterns = [p for p in blocked_patterns if p not in _ENV_FAMILY]
+    else:
+        name_patterns = blocked_patterns
+    path_patterns = [p for p in blocked_patterns if "/" in p]
+    in_sensitive_dir = repo_path is not None and any(
+        part in _SENSITIVE_DIRS for part in repo_path.split("/")[:-1]
     )
-    in_sensitive_dir = any(
-        part in _SENSITIVE_DIRS
-        for part in lower_path.replace("\\", "/").split("/")[:-1]
-    )
-    if not is_env_template and (
+    if (
         in_sensitive_dir
-        or _matches_any(lower_filename, blocked_patterns)
+        or _matches_any(lower_filename, name_patterns)
         or _matches_any(lower_path, path_patterns)
     ):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
@@ -385,12 +404,7 @@ def evaluate(
             "If this write is intentional, confirm with the user before proceeding.",
         ]
 
-    warn_subject = lower_path
-    warn_root = paths.repo_root if paths.repo_root is not None else Path(cwd)
-    relative, inside = _relative_to_repo_root(file_path, cwd, warn_root)
-    if inside and relative is not None:
-        warn_subject = relative.replace(os.sep, "/").lower()
-    if _matches_any(warn_subject, warn_patterns):
+    if _matches_any(repo_path if repo_path is not None else lower_path, warn_patterns):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",

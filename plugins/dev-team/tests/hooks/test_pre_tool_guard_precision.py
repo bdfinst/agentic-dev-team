@@ -76,6 +76,15 @@ def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path)
         "k8s/secrets/db.yaml",
         "config/Credentials/prod.json",
         "secrets.toml",
+        ".git-credentials",
+        "gcp-credentials.json",
+        "client_secret_123.json",
+        "db_secrets.yml",
+        "aws_credentials",
+        "my-secret.txt",
+        "SECRET_STORE.json",
+        "Config/DB_SECRETS.YML",
+        "secrets/.env.example",
     ],
 )
 def test_real_secret_files_stay_blocked(guards, tmp_path, path):
@@ -103,3 +112,32 @@ def test_warns_on_absolute_path_when_repo_root_is_unresolved(guards, tmp_path):
     )
     assert code == 0
     assert lines and lines[0].startswith("WARNING:")
+
+
+def test_sensitive_parent_directory_outside_repo_does_not_block(guards, tmp_path):
+    repo = tmp_path / "credentials" / "app"
+    (repo / "src").mkdir(parents=True)
+    code, _ = pre_tool_guard.evaluate(
+        str(repo / "src" / "main.py"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 0
+
+
+def test_sensitive_directory_inside_repo_blocks_absolute_path(guards, tmp_path):
+    repo = tmp_path / "app"
+    (repo / "secrets").mkdir(parents=True)
+    code, _ = pre_tool_guard.evaluate(
+        str(repo / "secrets" / "db.yaml"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 2
+
+
+def test_backslash_paths_are_normalized(guards, tmp_path):
+    code, _ = pre_tool_guard.evaluate(
+        "k8s\\secrets\\db.yaml", paths=_paths(guards, tmp_path)
+    )
+    assert code == 2
