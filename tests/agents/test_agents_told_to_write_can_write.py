@@ -29,6 +29,9 @@ def test_scoped_bash_is_not_write_capable():
     assert not any(t in WRITING_TOOLS for t in _tools("tools: Read, Bash(graphify *)\n"))
 
 
-def test_claude_setup_review_bash_is_scoped_to_its_script():
-    text = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
-    assert "Bash(python3 */claude_setup_review.py *)" in _tools(text)
+def test_claude_setup_review_runs_no_code_and_its_skill_runs_the_script():
+    agent = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
+    assert not any(t.startswith("Bash") for t in _tools(agent))
+    skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
+    assert "claude_setup_review.py" in skill
+    assert "Bash(python3" in skill.split("---")[1]

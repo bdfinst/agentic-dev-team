@@ -94,8 +94,8 @@ def _parse_frontmatter(text: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def _project_root(plugin_root: Path) -> Path:
-    """Git toplevel containing the plugin root, else the current directory."""
+def _project_root(plugin_root: Path) -> Path | None:
+    """Git toplevel containing the plugin root, or None when there is none."""
     try:
         result = subprocess.run(
             ["git", "-C", str(plugin_root), "rev-parse", "--show-toplevel"],
@@ -105,9 +105,9 @@ def _project_root(plugin_root: Path) -> Path:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return Path.cwd()
+        return None
     top = result.stdout.strip()
-    return Path(top).resolve() if result.returncode == 0 and top else Path.cwd()
+    return Path(top).resolve() if result.returncode == 0 and top else None
 
 
 def check_claude_md_exists(root: Path) -> list[dict]:
@@ -124,7 +124,7 @@ def check_claude_md_exists(root: Path) -> list[dict]:
     return []
 
 
-def check_frontmatter(agents_dir: Path) -> list[dict]:
+def check_frontmatter(agents_dir: Path, plugin_agents: bool = True) -> list[dict]:
     """Check frontmatter required fields, effort values, and unsupported fields."""
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -175,8 +175,9 @@ def check_frontmatter(agents_dir: Path) -> list[dict]:
                     )
                 )
 
-        # Unsupported fields — warning only
-        for field in UNSUPPORTED_FIELDS:
+        # Unsupported fields — warning only, and only for plugin agents: they are
+        # valid native fields for a project's own .claude/agents subagents.
+        for field in UNSUPPORTED_FIELDS if plugin_agents else []:
             if field in fm:
                 warnings.append(
                     make_issue(
@@ -392,7 +393,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "Project whose .claude/agents is scanned too (default: the git "
-            "toplevel containing the plugin root, else CWD)"
+            "toplevel containing the plugin root; none means no project scan)"
         ),
     )
     parser.add_argument(
@@ -411,14 +412,15 @@ def main(argv: list[str] | None = None) -> int:
     project_root = (
         Path(args.project_root).resolve() if args.project_root else _project_root(root)
     )
-    agents_dirs = []
-    for d in (
-        root / "agents",
-        root / ".claude" / "agents",
-        project_root / ".claude" / "agents",
-    ):
-        if d not in agents_dirs:
-            agents_dirs.append(d)
+    plugin_dirs = [root / "agents"]
+    # A project's own subagents get only the native-contract checks: required
+    # fields, effort, duplicate names. Kebab-case filenames, name == stem and the
+    # plugin-ignored-field warnings apply to plugin agents alone.
+    user_dirs = [root / ".claude" / "agents"]
+    if project_root is not None:
+        user_dirs.append(project_root / ".claude" / "agents")
+    user_dirs = [d for i, d in enumerate(user_dirs) if d not in user_dirs[:i]]
+    agents_dirs = plugin_dirs + user_dirs
 
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -431,14 +433,16 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    frontmatter_issues = [i for d in agents_dirs for i in check_frontmatter(d)]
+    frontmatter_issues = [i for d in plugin_dirs for i in check_frontmatter(d)] + [
+        i for d in user_dirs for i in check_frontmatter(d, plugin_agents=False)
+    ]
     for issue in frontmatter_issues:
         if issue["severity"] == "error":
             errors.append(issue)
         else:
             warnings.append(issue)
 
-    naming_issues = [i for d in agents_dirs for i in check_naming(d)]
+    naming_issues = [i for d in plugin_dirs for i in check_naming(d)]
     for issue in naming_issues:
         if issue["severity"] == "error":
             errors.append(issue)

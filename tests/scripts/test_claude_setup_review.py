@@ -490,3 +490,45 @@ def test_project_root_defaults_to_git_toplevel(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     data = json.loads(run_review(plugin, "--skip-llm").stdout)
     assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data
+
+
+def test_user_subagents_are_not_held_to_plugin_only_checks(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "My_Helper.md").write_text(
+        "---\nname: helper\ndescription: does stuff\n"
+        "mcpServers: {}\npermissionMode: plan\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    msgs = [i["message"] for i in data["issues"]]
+    assert not [m for m in msgs if "My_Helper" in m or "helper" in m], msgs
+
+
+def test_user_subagents_still_need_name_and_description(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "x.md").write_text("---\neffort: ultra\n---\n\nBody.\n")
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    text = " ".join(i["message"] for i in data["issues"])
+    assert "name" in text and "description" in text and "ultra" in text
+
+
+def test_no_git_toplevel_skips_project_scan(tmp_path: Path) -> None:
+    plugin = tmp_path / "plug"
+    (plugin / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    elsewhere = tmp_path / "cwd" / ".claude" / "agents"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "twin.md").write_text("---\nname: twin\ndescription: b\n---\n\nB.\n")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin), "--skip-llm"],
+        capture_output=True, text=True, check=False, cwd=tmp_path / "cwd",
+        env={**os.environ, "GIT_CEILING_DIRECTORIES": str(tmp_path)},
+    )
+    data = json.loads(result.stdout)
+    assert not any("Duplicate" in i["message"] for i in data["issues"]), data

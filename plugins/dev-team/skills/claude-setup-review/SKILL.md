@@ -9,7 +9,7 @@ description: >-
   skills. Advisory — it recommends, it does not edit.
 argument-hint: "[--path <dir>] [--json]"
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Skill, Agent
+allowed-tools: Read, Grep, Glob, Skill, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" *)
 ---
 
 # Claude Setup Review
@@ -93,13 +93,21 @@ If none of these exist, emit
 `No Claude Code configuration found — nothing to review. Consider /project-init.`
 and stop.
 
-### 2. Dispatch
+### 2. Run the structural validator
 
-Dispatch the `claude-setup-review` agent once, passing the collected file list.
+Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" --plugin-root <target> --project-root <target> --skip-llm`
+from the shipped plugin (never a same-named script in the target repo). Its JSON is the
+authoritative result for frontmatter, naming, duplicate-name and path-reference checks.
+If the command fails to run, continue without it and say so in the report.
+
+### 3. Dispatch
+
+Dispatch the `claude-setup-review` agent once, passing the collected file list and the
+validator's JSON.
 If `REVIEW-CONTEXT.md` exists at the project root, pass its contents too,
 prefixed with `Institutional context provided for this review:`.
 
-### 3. Report
+### 4. Report
 
 Emit the agent's findings per
 [`../code-review/output-format.md`](../code-review/output-format.md), grouped by

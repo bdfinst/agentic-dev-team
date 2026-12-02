@@ -2,7 +2,7 @@
 
 name: claude-setup-review
 description: CLAUDE.md completeness, rules, skills, path accuracy, and agent frontmatter schema compliance
-tools: Read, Grep, Glob, Bash(python3 */claude_setup_review.py *)
+tools: Read, Grep, Glob
 model: haiku
 effort: high
 color: green
@@ -27,17 +27,13 @@ directly and never selects it for the per-diff roster — the agent body is
 the single source of truth for this exclusion, same as any other `Scope:`
 kind.
 
-> **Bash grant:** `Bash(python3 */claude_setup_review.py *)` matches that script
-> filename in any directory, so it runs only a script of that name, never other
-> Python. `${CLAUDE_PLUGIN_ROOT}` is not expanded in `tools:` frontmatter, so the
-> grant cannot be anchored to the plugin directory.
->
 > **Implemented by:** `${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py`
-> — a deterministic validator, so prefer running it over re-deriving its checks
-> by reading files. It was previously named as a bare `scripts/…` path while
-> living only at this repository's root, so for anyone who installed the plugin
-> the reference resolved nowhere and the agent silently degraded to a pure-LLM
-> pass.
+> — a deterministic validator that the invoking `/claude-setup-review` skill
+> runs, never this agent: the agent has no Bash tool, so it cannot execute code
+> from the repository it reviews. Treat the script's JSON findings, passed in
+> the dispatch prompt, as authoritative for the structural checks it covers, and
+> add only the judgment-based findings it cannot make. Without them, review by
+> reading the files.
 
 Output JSON: per `${CLAUDE_PLUGIN_ROOT}/knowledge/review-agent-output-contract.md` (Whole-file load: short, canonical schema).
 

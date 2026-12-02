@@ -62,3 +62,8 @@ def test_guards_are_registered_before_navigation_and_inp_has_a_fallback():
     assert js.index("framenavigated") < js.index("page.goto")
     assert js.index("'dialog'") < js.index("page.goto")
     assert "keyboard.press('Shift')" in js
+
+
+def test_fallback_does_not_select_the_temporarily_focusable_body():
+    assert "[tabindex]:not(body)" in _js()
+    assert "clicks a point" not in SKILL_MD

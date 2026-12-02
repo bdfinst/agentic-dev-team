@@ -265,3 +265,17 @@ def test_plugin_agents_dir_under_a_dot_claude_path_is_still_checked():
 
 def test_plugin_local_dot_claude_agents_are_exempt():
     assert ecc._classify("/r/plugins/dev-team/.claude/agents/helper.md") == "other"
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ("/r/foo.claude/agents/x.md", "agent"),
+        ("/r/.claude/agents/sub/x.md", "other"),
+        ("/r/.claude/agents.md", "other"),
+        ("/r/.claude/agents/x.md", "other"),
+        ("/r/.claudeX/agents/x.md", "agent"),
+    ],
+)
+def test_classify_anchors_dot_claude_agents_to_the_files_parent(path, expected):
+    assert ecc._classify(path) == expected

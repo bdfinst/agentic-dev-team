@@ -3014,13 +3014,17 @@
       "summary": "Collect the project's Claude configuration from the target root:",
       "anchor": "1-determine-target-files"
     },
-    "2. Dispatch": {
-      "summary": "Dispatch the `claude-setup-review` agent once, passing the collected file list.",
-      "anchor": "2-dispatch"
+    "2. Run the structural validator": {
+      "summary": "Run `python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py\" --plugin-root <target> --project-root <target> --skip-llm`",
+      "anchor": "2-run-the-structural-validator"
     },
-    "3. Report": {
+    "3. Dispatch": {
+      "summary": "Dispatch the `claude-setup-review` agent once, passing the collected file list and the",
+      "anchor": "3-dispatch"
+    },
+    "4. Report": {
       "summary": "Emit the agent's findings per",
-      "anchor": "3-report"
+      "anchor": "4-report"
     }
   },
   "plugins/dev-team/skills/co-evolution-audit/SKILL.md": {

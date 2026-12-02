@@ -130,7 +130,7 @@ async function benchmark(url, options = {}) {
     let gotInp = await inpArrived();
     if (!gotInp) {
       const focused = await page.evaluate(() => {
-        const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]');
+        const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]:not(body)');
         if (!el) return false;
         el.focus();
         return true;
