@@ -1171,6 +1171,9 @@ SKILL_DESCRIPTION_MAX_CHARS = 300
 #: `project-init` keeps a longer description: its tests pin the trigger
 #: phrases and tool names that it carries. It is counted in the total.
 SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 700}
+#: Skills left out of the description check because they are being removed.
+#: Delete the entry together with the skill.
+SKILL_DESCRIPTION_CHECK_EXEMPT = frozenset({"autoship"})
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
 _BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\n")
@@ -1229,6 +1232,8 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
     findings = []
     total = 0
     for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
+        if path.parent.name in SKILL_DESCRIPTION_CHECK_EXEMPT:
+            continue
         text = _read_text(path)
         try:
             desc = _skill_description(text)

@@ -172,3 +172,10 @@ def test_dangling_sh_ref_is_flagged_and_real_one_is_not(monkeypatch, tmp_path):
     (tmp_path / "knowledge" / "k.md").write_text("run `plan-waves.sh` and `hooks/py.sh`\n")
     found = repo_invariants.check_no_dangling_sh_script_refs()
     assert len(found) == 1 and "plan-waves.sh" in found[0]["message"]
+
+
+def test_exempt_skill_is_left_out_of_the_description_check(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_CHECK_EXEMPT", frozenset({"gone"}))
+    _skill(tmp_path, "gone", "x" * 2000)
+    assert repo_invariants.check_skill_descriptions_fit_listing_budget() == []
