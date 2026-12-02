@@ -2558,6 +2558,7 @@ def test_a_gate_that_is_interrupted_leaves_the_hook_original_and_the_backup_gone
     before = _snapshot(root)
     original = _hook_in(root).read_bytes()
 
+    # double-waiver: B1 - the real gate starts a pytest subprocess
     def interrupted(*_args: object) -> hook_add.GateRun:
         assert _backup_in(root).read_bytes() == original
         raise interrupt
@@ -2806,14 +2807,17 @@ def test_a_leftover_backup_is_restored_through_the_write_it_is_given(
     tree: Path,
 ) -> None:
     hook = _leave_a_broken_hook(tree)
+    original = hook_add.backup_path(hook).read_bytes()
     written: list[Path] = []
 
+    # double-waiver: B1 - write_atomic opens file handles; the spy records the seam call
     def spy(path: Path, data: bytes) -> None:
         written.append(path)
         hook_add.write_atomic(path, data)
 
     assert hook_add.restore_leftover_backups(tree, write=spy) == [hook]
     assert written == [hook]
+    assert hook.read_bytes() == original
 
 
 @pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
