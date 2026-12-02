@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """{{name}} — Claude Code {{event}} hook, blocking.
 
-Scaffolded by /hook-add. It blocks a call with exit 2 and gives the model the
-reason on stderr, through `block`. Replace the placeholder condition in
+Scaffolded by /hook-add. It signals a block with exit 2 and gives the model the
+reason on stderr, through `block`. (On PostToolUse the call has already run.) Replace the placeholder condition in
 `_blocks` and the placeholder reason. When the reason changes, change the
 `message` of its block case in `hook_cases.REGISTRY` and the constant in the
 hook's unit test.
