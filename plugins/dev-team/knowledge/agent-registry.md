@@ -145,7 +145,7 @@ Skills are reusable knowledge modules in `.claude/skills/` that agents reference
 | Mermaid Diagramming | `skills/mermaid-diagramming/SKILL.md` | ~1,557 | Architect, Software Engineer, Tech Writer |
 | Mutation Night-Watch | `skills/mutation-night-watch/SKILL.md` | ~2,000 | `/mutation-night-watch` command, QA Engineer, standalone |
 | Mutation Testing | `skills/mutation-testing/SKILL.md` | 9,466 | QA Engineer, Software Engineer |
-| Performance Benchmark | `skills/performance-benchmark/SKILL.md` | 1,406 | QA Engineer, Platform Engineer, `/benchmark` command |
+| Performance Benchmark | `skills/performance-benchmark/SKILL.md` | 1,703 | QA Engineer, Platform Engineer, `/benchmark` command |
 | Performance Metrics | `skills/performance-metrics/SKILL.md` | 3,109 | Orchestrator |
 | Property-Based Testing | `skills/property-based-testing/SKILL.md` | ~1,484 | `/property-based-testing` command |
 | Proxy Resilience | `skills/proxy-resilience/SKILL.md` | ~1,024 | All agents (any session running against a corporate Anthropic proxy) |
