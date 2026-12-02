@@ -316,15 +316,9 @@ Correction prompts are only generated for issues with `confidence: high` or `con
 none of the four values above apply. See the `dispatchFailures` field
 description above.
 
-## Model tier values
+## Model and effort
 
-Each agent declares a `Model tier` field that controls which model runs it:
-
-| Tier | Model | Use for |
-| ------ | ------- | --------- |
-| `small` | Haiku | Pattern matching, thresholds, naming checks |
-| `mid` | Sonnet | Structural analysis, test quality, mutation detection |
-| `frontier` | Opus | Security analysis, domain modeling, semantic reasoning |
+Agents declare native `model:` and `effort:` frontmatter ([ADR 0026](../../../../docs/adr/0026-adopt-native-model-effort-agent-frontmatter-retire-the-band-resolver.md)). The retired `Model tier` body field is neither required nor checked.
 
 ## Context needs values
 

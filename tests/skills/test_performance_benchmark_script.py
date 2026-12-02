@@ -38,3 +38,14 @@ def test_3g_profile_is_implemented():
     js = _js()
     assert "3g" in js
     assert "400 * 1024 / 8" in js
+
+
+def test_inp_sample_cannot_navigate_and_null_inp_warns():
+    js = _js()
+    assert 'keyboard.press("Shift")' not in js
+    assert "elementFromPoint" in js and "mouse.click(safePoint" in js
+    assert "INP not collected" in js
+
+
+def test_unknown_throttle_profile_fails_clearly():
+    assert "Unknown throttle profile" in _js()

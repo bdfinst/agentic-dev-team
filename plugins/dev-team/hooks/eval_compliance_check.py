@@ -48,7 +48,8 @@ def _classify(file_path: str) -> str:
     """Return "agent", "skill", or "other" (a file with no structural check)."""
     # A user's own subagents (.claude/agents/) are not dev-team review agents
     # and are not held to their structural rules.
-    if re.search(r"/\.claude/agents/[^/]+\.md$", file_path):
+    normalized = file_path.replace("\\", "/")
+    if re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):
         return "other"
     if re.search(r"/agents/[^/]+\.md$", file_path):
         return "agent"

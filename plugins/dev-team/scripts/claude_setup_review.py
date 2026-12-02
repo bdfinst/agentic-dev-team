@@ -270,16 +270,14 @@ def check_path_references(root: Path) -> list[dict]:
     return errors
 
 
-def check_duplicate_names(agents_dir: Path) -> list[dict]:
-    """Check for duplicate name fields across agent files."""
+def check_duplicate_names(agents_dir: Path | list[Path]) -> list[dict]:
+    """Check for duplicate name fields across agent files (one or several dirs)."""
     errors: list[dict] = []
-
-    if not agents_dir.exists():
-        return []
+    dirs = agents_dir if isinstance(agents_dir, list) else [agents_dir]
 
     name_to_files: dict = {}
 
-    for agent_file in sorted(agents_dir.glob("*.md")):
+    for agent_file in sorted(f for d in dirs if d.exists() for f in d.glob("*.md")):
         text = agent_file.read_text(encoding="utf-8")
         fm = _parse_frontmatter(text)
         if fm is None or "name" not in fm or fm["name"] is None:
@@ -414,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    dup_issues = [i for d in agents_dirs for i in check_duplicate_names(d)]
+    dup_issues = check_duplicate_names(agents_dirs)
     for issue in dup_issues:
         if issue["severity"] == "error":
             errors.append(issue)

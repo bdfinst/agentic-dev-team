@@ -429,3 +429,17 @@ def test_the_real_plugin_tree_has_no_unresolvable_references(plugin_root: Path) 
     clean, or the validator is still crying wolf."""
     result = run_review(REPO_ROOT / "plugins" / "dev-team", "--skip-llm")
     assert "Unresolvable path reference" not in result.stdout, result.stdout
+
+
+def test_1_1_duplicate_name_across_plugin_and_dot_claude_agents_is_flagged(
+    plugin_root: Path,
+) -> None:
+    make_valid_claude_md(plugin_root)
+    make_valid_agent(plugin_root, "twin")
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text(
+        "---\nname: twin\ndescription: another\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data

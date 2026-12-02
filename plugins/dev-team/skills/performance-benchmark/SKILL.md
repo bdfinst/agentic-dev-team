@@ -66,7 +66,7 @@ Run a Playwright script that:
 
 Full script template: `references/benchmark-script.md`.
 
-**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` throttles the measured page (4x CPU, 1.5 Mbps), `--3g` is the slow-3G profile (4x CPU, 400 Kbps / 400ms). INP needs an interaction; the script issues one key press and reports null if none registers.
+**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` throttles the measured page (4x CPU, 1.5 Mbps), `--3g` is the slow-3G profile (4x CPU, 400 Kbps / 400ms). INP needs an interaction; the script clicks a point with no link or control beneath it and reports a warning with a null INP if no interaction registers.
 
 ## Modes
 

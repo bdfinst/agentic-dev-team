@@ -35,6 +35,10 @@ async function benchmark(url, options = {}) {
     // Throttle the page that is measured, not a throwaway page
     if (throttle) {
       const profile = THROTTLE_PROFILES[throttle === true ? 'mobile' : throttle];
+      if (!profile) {
+        await browser.close();
+        throw new Error(`Unknown throttle profile '${throttle}'; use true, 'mobile' or '3g'`);
+      }
       const cdp = await context.newCDPSession(page);
       await cdp.send('Network.enable');
       await cdp.send('Network.emulateNetworkConditions', {
@@ -97,9 +101,22 @@ async function benchmark(url, options = {}) {
     // Wait for metrics to stabilize
     await page.waitForTimeout(2000);
 
-    // One synthetic key interaction so INP has a sample
-    await page.keyboard.press("Shift"); // key press cannot follow a link
-    await page.waitForTimeout(500);
+    // One real click on a point with no link/button/control beneath it, so INP
+    // has a sample and the click cannot navigate away. No such point: INP stays null.
+    const safePoint = await page.evaluate(() => {
+      const interactive = 'a,button,input,select,textarea,summary,label,[onclick],[role=button],[role=link],[tabindex]';
+      for (let y = 40; y < innerHeight; y += 40) {
+        for (let x = 40; x < innerWidth; x += 40) {
+          const el = document.elementFromPoint(x, y);
+          if (el && !el.closest(interactive)) return { x, y };
+        }
+      }
+      return null;
+    });
+    if (safePoint) {
+      await page.mouse.click(safePoint.x, safePoint.y);
+      await page.waitForTimeout(500);
+    }
 
     // Collect all metrics
     const metrics = await page.evaluate(() => {
@@ -138,6 +155,10 @@ async function benchmark(url, options = {}) {
       };
     });
 
+    metrics.warnings = [];
+    if (metrics.vitals.INP === null) {
+      metrics.warnings.push('INP not collected: no interaction registered; do not treat as passing');
+    }
     results.push(metrics);
     await browser.close();
   }

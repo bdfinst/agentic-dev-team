@@ -5,6 +5,7 @@ from pathlib import Path
 
 AGENTS = Path(__file__).resolve().parents[2] / "plugins/dev-team/agents"
 WRITE_INSTRUCTION = re.compile(r"^- Write .* to files", re.MULTILINE)
+# A scoped grant such as Bash(graphify *) cannot write files; only these can.
 WRITING_TOOLS = ("Write", "Edit", "Bash")
 
 
@@ -19,8 +20,15 @@ def test_agents_told_to_write_files_have_a_write_capable_tool():
         text = path.read_text(encoding="utf-8")
         if not WRITE_INSTRUCTION.search(text):
             continue
-        if not any(
-            t == w or t.startswith(w + "(") for t in _tools(text) for w in WRITING_TOOLS
-        ):
+        if not any(t in WRITING_TOOLS for t in _tools(text)):
             offenders.append(path.name)
     assert offenders == []
+
+
+def test_scoped_bash_is_not_write_capable():
+    assert not any(t in WRITING_TOOLS for t in _tools("tools: Read, Bash(graphify *)\n"))
+
+
+def test_claude_setup_review_bash_is_scoped_to_its_script():
+    text = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
+    assert "Bash(python3 */claude_setup_review.py *)" in _tools(text)

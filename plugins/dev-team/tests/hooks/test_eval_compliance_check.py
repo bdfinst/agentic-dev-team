@@ -240,3 +240,19 @@ def test_user_subagent_under_dot_claude_agents_is_not_checked(tmp_path: Path):
     )
     assert result.returncode == 0
     assert result.stdout.strip() == ""
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/agents/helper.md",
+        "/home/u/proj/.claude/agents/helper.md",
+        "C:\\Users\\u\\proj\\.claude\\agents\\helper.md",
+    ],
+)
+def test_user_subagent_paths_are_not_classified_as_agents(path: str):
+    assert ecc._classify(path) == "other"
+
+
+def test_plugin_agent_path_is_still_classified_as_agent():
+    assert ecc._classify("/x/plugins/dev-team/agents/foo.md") == "agent"
