@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
@@ -892,3 +893,106 @@ class TestDetectBulletsTagged:
         repo_invariants._load_check_detect_tags()
 
         assert sys.path == before
+
+
+def _registration_json(names: str) -> str:
+    """A registration file naming each space-separated hook path."""
+    commands = [
+        {"type": "command", "command": f'sh hooks/py.sh "${{CLAUDE_PLUGIN_ROOT}}/{n}"'}
+        for n in names.split()
+    ]
+    return json.dumps({"hooks": {"PostToolUse": [{"hooks": commands}]}})
+
+
+class TestEveryHookRegistered:
+    def _plugin(self, tmp_path, monkeypatch, hooks, hooks_json, settings):
+        hooks_json = _registration_json(hooks_json)
+        settings = _registration_json(settings)
+        (tmp_path / "hooks").mkdir()
+        for name in hooks:
+            (tmp_path / "hooks" / name).write_text("")
+        (tmp_path / "hooks" / "hooks.json").write_text(hooks_json)
+        (tmp_path / "settings.json").write_text(settings)
+        monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path)
+
+    def test_clean_in_the_real_repo(self):
+        assert repo_invariants.check_every_hook_registered() == []
+
+    def test_registered_in_checks(self):
+        assert repo_invariants.check_every_hook_registered in repo_invariants.CHECKS
+
+    def test_flags_a_hook_missing_from_either_registration(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path,
+            monkeypatch,
+            ["a.py", "b.py"],
+            "hooks/a.py hooks/b.py",
+            "hooks/a.py",
+        )
+
+        findings = repo_invariants.check_every_hook_registered()
+
+        assert [(Path(f["file"]).name, f["invariant"]) for f in findings] == [
+            ("b.py", "every-hook-registered")
+        ]
+        assert "settings.json" in findings[0]["message"]
+
+    def test_exempts_the_documented_noop(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["pre_commit_review.py"], "", "")
+
+        assert repo_invariants.check_every_hook_registered() == []
+
+    def test_flags_a_hook_missing_from_hooks_json(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["b.py"], "", "hooks/b.py")
+
+        findings = repo_invariants.check_every_hook_registered()
+
+        assert len(findings) == 1
+        assert "hooks/hooks.json" in findings[0]["message"]
+
+    def test_a_longer_similar_name_does_not_register_a_hook(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path, monkeypatch, ["a.py"], "hooks/a.py.bak", "hooks/a.py.bak"
+        )
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_comment_naming_a_hook_does_not_register_it(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        (tmp_path / "hooks" / "hooks.json").write_text(
+            json.dumps({"note": "hooks/a.py is not wired"})
+        )
+        (tmp_path / "settings.json").write_text(
+            json.dumps({"note": "hooks/a.py is not wired"})
+        )
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_command_that_is_not_run_through_py_sh_does_not_register(
+        self, tmp_path, monkeypatch
+    ):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        stray = json.dumps(
+            {"hooks": {"PostToolUse": [{"hooks": [{"command": "echo hooks/a.py"}]}]}}
+        )
+        (tmp_path / "hooks" / "hooks.json").write_text(stray)
+        (tmp_path / "settings.json").write_text(stray)
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_command_outside_an_event_key_does_not_register(
+        self, tmp_path, monkeypatch
+    ):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        outside = json.dumps({"notes": [{"command": 'sh hooks/py.sh "hooks/a.py"'}]})
+        (tmp_path / "hooks" / "hooks.json").write_text(outside)
+        (tmp_path / "settings.json").write_text(outside)
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_hyphenated_hook_name_registers(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path, monkeypatch, ["my-hook.py"], "hooks/my-hook.py", "hooks/my-hook.py"
+        )
+
+        assert repo_invariants.check_every_hook_registered() == []
