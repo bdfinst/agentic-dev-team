@@ -1,6 +1,6 @@
 ---
 name: cd-test-architecture
-description: "Evaluate an application's tests and recommend a CD-pipeline-aligned test architecture: fast, deterministic, no whole-system setup. Use when: \"evaluate how this app is tested\", \"design a test architecture\", \"make our CI tests deterministic\"."
+description: "Evaluate an application's tests and recommend a CD-pipeline-aligned test architecture: fast, deterministic, no whole-system setup. Use when: \"evaluate how this app is tested\", \"design a test architecture\"."
 role: worker
 user-invocable: true
 argument-hint: "[--component <name>] [--ci <path>] [--external-tests <path>] [--stack <id>] [--pdf] [--yes]"

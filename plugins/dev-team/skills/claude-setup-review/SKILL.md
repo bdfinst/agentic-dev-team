@@ -1,10 +1,9 @@
 ---
 name: claude-setup-review
-description: "Audit this project's Claude Code harness — CLAUDE.md completeness, rule clarity. Use when: \"review my CLAUDE.md\", \"audit my Claude setup\", \"is my Claude config right\"."
+description: "Audit this project's Claude Code harness: CLAUDE.md completeness, rule clarity, skill and agent wiring. Use when: \"review my CLAUDE.md\", \"audit my Claude setup\"."
 argument-hint: "[--path <dir>] [--json]"
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Skill, Agent
-
 ---
 
 # Claude Setup Review

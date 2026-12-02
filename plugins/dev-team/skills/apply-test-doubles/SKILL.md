@@ -1,10 +1,9 @@
 ---
 name: apply-test-doubles
-description: "Apply `/cd-test-architecture`'s Step 4b build-vs-document decision logic against an. Use when: \"apply the test doubles\", \"re-run Step 4b\"."
+description: "Apply the Step 4b build-vs-document decision of /cd-test-architecture to a saved assessment report. Use when: \"apply the test doubles\", \"re-run Step 4b\"."
 argument-hint: "[<report-path-or-target>] [--component <name>] [--yes]"
 role: worker
 user-invocable: true
-
 ---
 
 # Apply Test Doubles

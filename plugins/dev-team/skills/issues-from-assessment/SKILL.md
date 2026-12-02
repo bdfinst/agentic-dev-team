@@ -1,10 +1,9 @@
 ---
 name: issues-from-assessment
-description: "Convert a `/cd-test-architecture` assessment into a parent + Phase-tagged child issues on."
+description: "Convert a /cd-test-architecture assessment into a parent issue plus Phase-tagged child issues on your tracker (ADO, GitHub, GitLab, Jira)."
 argument-hint: "<assessment-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--refactor-mode <no-refactor|refactor-allowed>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
-
 ---
 
 # Issues from Assessment

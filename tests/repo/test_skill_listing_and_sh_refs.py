@@ -17,6 +17,7 @@ import repo_invariants
 def _plugin(monkeypatch, tmp_path):
     monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path)
     monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_MIN_CHARS", 0)
 
 
 def _skill(tmp_path, name, desc):
@@ -174,8 +175,52 @@ def test_dangling_sh_ref_is_flagged_and_real_one_is_not(monkeypatch, tmp_path):
     assert len(found) == 1 and "plan-waves.sh" in found[0]["message"]
 
 
-def test_exempt_skill_is_left_out_of_the_description_check(monkeypatch, tmp_path):
+def test_cap_exempt_skill_skips_the_cap_but_counts_in_the_total(monkeypatch, tmp_path):
     _plugin(monkeypatch, tmp_path)
-    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_CHECK_EXEMPT", frozenset({"gone"}))
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_CAP_EXEMPT", frozenset({"gone"}))
+    monkeypatch.setattr(repo_invariants, "SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS", 0)
     _skill(tmp_path, "gone", "x" * 2000)
-    assert repo_invariants.check_skill_descriptions_fit_listing_budget() == []
+    found = repo_invariants.check_skill_descriptions_fit_listing_budget()
+    assert found == []  # over the cap, but the cap does not apply to it
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 100)
+    found = repo_invariants.check_skill_descriptions_fit_listing_budget()
+    assert len(found) == 1 and "entries total" in found[0]["message"]
+
+
+def test_a_too_short_or_cut_off_description_is_flagged(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_MIN_CHARS", 40)
+    _skill(tmp_path, "thin", "Standalone worker.")
+    _skill(tmp_path, "cut", "Convert an assessment into issues on the tracker the operator points at the.")
+    _skill(tmp_path, "ok", "Audit the test suite for tests that cannot fail and disable each one.")
+    flagged = sorted(f["file"].split("/")[-2] for f in repo_invariants.check_skill_descriptions_fit_listing_budget())
+    assert flagged == ["cut", "thin"]
+
+
+def test_crlf_frontmatter_and_trailing_comment_and_plain_multiline_are_parsed():
+    crlf = "---\r\nname: a\r\ndescription: one   two # note\r\n---\r\nbody\r\n"
+    assert repo_invariants._skill_description(crlf) == "one two"
+    plain = "---\nname: a\ndescription: first line\n  second line\nx: 1\n---\n"
+    assert repo_invariants._skill_description(plain) == "first line second line"
+    quoted = '---\ndescription: "keeps # inside"\n---\n'
+    assert repo_invariants._skill_description(quoted) == "keeps # inside"
+
+
+def test_asking_the_user_to_run_a_disabled_skill_is_not_a_dispatch(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "Ask the user to run `/target` first.")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "Run `/target` now.")
+    assert len(repo_invariants.check_disabled_skills_are_not_dispatched()) == 1
+
+
+def test_a_path_qualified_sh_ref_must_resolve_exactly(monkeypatch, tmp_path):
+    plugin = tmp_path / "plugin"
+    (plugin / "knowledge").mkdir(parents=True)
+    monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+    (plugin / "hooks").mkdir()
+    (plugin / "hooks" / "py.sh").write_text("#!/bin/sh\n")
+    (plugin / "knowledge" / "k.md").write_text("`hooks/py.sh` and `wrong/dir/py.sh` and `py.sh`\n")
+    found = repo_invariants.check_no_dangling_sh_script_refs()
+    assert [("wrong/dir/py.sh" in f["message"]) for f in found] == [True]

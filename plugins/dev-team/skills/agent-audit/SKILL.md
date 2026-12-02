@@ -12,7 +12,6 @@ allowed-tools: >-
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" *,
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/token_efficiency_review.py" *,
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check_detect_tags.py" *)
-
 ---
 
 # Agent Audit

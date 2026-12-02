@@ -4,7 +4,6 @@ description: "Generate a compact summary of the most recent code review results.
 argument-hint: "[--from <json-file>]"
 user-invocable: true
 allowed-tools: Read, Write, Glob, Bash(date *), Bash(git rev-parse *), Bash(git branch *), Bash(mkdir *)
-
 ---
 
 # Review Summary

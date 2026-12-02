@@ -1,10 +1,9 @@
 ---
 name: test-audit-disable
-description: "Standalone worker."
+description: "Audit the test suite for tests that cannot fail (no assertions, constant assertions, expect-true, swallowed exceptions) and disable each by skip-and-tag. Use when: \"audit my tests\", \"find tests that cannot fail\"."
 argument-hint: "<repo-path> [--repo-slug <slug>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write
-
 ---
 
 # Test Audit + Disable

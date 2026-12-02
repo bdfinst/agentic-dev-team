@@ -34,16 +34,19 @@ CACHE="${DEV_TEAM_PY_CACHE:-/tmp/.dev-team-python}"
 # A candidate is valid only if it runs AND reports version >= 3.10 (the shipped floor, ADR 0031). All
 # output is discarded so the Store stub's "not found" banner never surfaces and
 # a candidate that prints nothing is judged purely on exit status.
+# probe MIN "$@": MIN is a Python tuple body such as "3, 10".
 probe() {
+    min="$1"
+    shift
     command -v "$1" >/dev/null 2>&1 || return 1
-    "$@" -c "import sys; raise SystemExit(0 if sys.version_info >= ($MIN_VERSION) else 1)" \
+    "$@" -c "import sys; raise SystemExit(0 if sys.version_info >= ($min) else 1)" \
         >/dev/null 2>&1
 }
-valid() { MIN_VERSION="3, 10" probe "$@"; }
+valid() { probe "3, 10" "$@"; }
 # An explicit DEV_TEAM_PYTHON only has to be a Python 3: the owner chose it,
 # and `doctor` passes an old one on purpose so its python-floor check can
 # report it.
-override_valid() { MIN_VERSION="3, 0" probe "$@"; }
+override_valid() { probe "3, 0" "$@"; }
 
 # Fast path: reuse a cached interpreter if it still passes the version probe.
 # Skipped when DEV_TEAM_PYTHON is set so an explicit override always wins over a

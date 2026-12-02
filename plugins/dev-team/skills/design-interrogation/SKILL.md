@@ -1,6 +1,6 @@
 ---
 name: design-interrogation
-description: "Relentlessly interview the user about a plan, design, or feature spec to surface unresolved decisions, hidden assumptions, and edge cases. Use when: \"grill me\", \"stress-test this plan\", \"poke holes in my design\", \"what am I missing\"."
+description: "Relentlessly interview the user about a plan, design, or feature spec to surface unresolved decisions, hidden assumptions, and edge cases. Use when: \"grill me\", \"stress-test this plan\", \"poke holes in my design\"."
 role: worker
 user-invocable: true
 ---

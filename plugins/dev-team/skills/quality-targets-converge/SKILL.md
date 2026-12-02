@@ -1,10 +1,9 @@
 ---
 name: quality-targets-converge
-description: "Multi-workflow convergence worker."
+description: "Multi-workflow convergence worker: close the gap between the test suite and the four quality targets (coverage, mutation, determinism, speed)."
 argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--max-iterations <n>] [--refactor-mode <no-refactor|refactor-allowed>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write, Skill(coverage-delta *), Skill(mutation-testing *)
-
 ---
 
 # Quality Targets Converge

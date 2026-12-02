@@ -1171,12 +1171,19 @@ SKILL_DESCRIPTION_MAX_CHARS = 300
 #: `project-init` keeps a longer description: its tests pin the trigger
 #: phrases and tool names that it carries. It is counted in the total.
 SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 700}
-#: Skills left out of the description check because they are being removed.
-#: Delete the entry together with the skill.
-SKILL_DESCRIPTION_CHECK_EXEMPT = frozenset({"autoship"})
-_FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+#: A description shorter than this says too little to route on.
+SKILL_DESCRIPTION_MIN_CHARS = 40
+#: Skills exempt from the per-skill cap only: they still count in the total.
+#: Temporary: `autoship` is removed by a separate change. Delete this
+#: constant, the allowance below and the exemption together with the skill.
+SKILL_DESCRIPTION_CAP_EXEMPT = frozenset({"autoship"})
+#: Temporary extra room in the total for the exempt skill's listing entry
+#: (404-char description + `autoship` + entry overhead).
+SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS = 425
+_FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
-_BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\n")
+_BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\r?\n")
+_TRAILING_COMMENT_RE = re.compile(r"\s+#.*\Z")
 
 
 def _unquote_yaml_scalar(raw: str) -> str:
@@ -1186,7 +1193,7 @@ def _unquote_yaml_scalar(raw: str) -> str:
     escape (`\\n`, `\\uXXXX`, ...) and any quoted scalar that spans lines
     raise `ValueError` rather than decode wrongly.
     """
-    if raw[:1] in ("'", '"') and "\n" in raw:
+    if raw[:1] in ("'", '"') and ("\n" in raw or "\r" in raw):
         raise ValueError("a multi-line quoted scalar is not supported")
     if len(raw) >= 2 and raw[0] == raw[-1] == "'":
         return raw[1:-1].replace("''", "'")
@@ -1213,7 +1220,11 @@ def _skill_description(text: str) -> str | None:
     block = _BLOCK_SCALAR_RE.match(value)
     if block:
         return re.sub(r"\s+", " ", value[block.end():]).strip()
-    return _unquote_yaml_scalar(value.strip())
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        return _unquote_yaml_scalar(value)
+    # A plain scalar: drop a trailing ` # comment`, fold line breaks to spaces.
+    return re.sub(r"\s+", " ", _TRAILING_COMMENT_RE.sub("", value)).strip()
 
 
 def _is_model_invocable(text: str) -> bool:
@@ -1232,8 +1243,6 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
     findings = []
     total = 0
     for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
-        if path.parent.name in SKILL_DESCRIPTION_CHECK_EXEMPT:
-            continue
         text = _read_text(path)
         try:
             desc = _skill_description(text)
@@ -1254,7 +1263,24 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
             continue
         if _is_model_invocable(text):
             total += len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
+        if len(desc) < SKILL_DESCRIPTION_MIN_CHARS or re.search(
+            r"\b(?:a|an|the|and|or|of|to|for|with|in|on|by|at|from|against)\.$", desc
+        ):
+            findings.append(
+                {
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description is too thin or cut "
+                        f"off mid-phrase ({len(desc)} chars; the floor is "
+                        f"{SKILL_DESCRIPTION_MIN_CHARS}). State what the skill "
+                        "does and when to use it."
+                    ),
+                }
+            )
         cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
+        if path.parent.name in SKILL_DESCRIPTION_CAP_EXEMPT:
+            continue
         if len(desc) > cap:
             findings.append(
                 {
@@ -1268,14 +1294,19 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                     ),
                 }
             )
-    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS:
+    allowance = (
+        SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS
+        if (_PLUGIN_ROOT / "skills" / "autoship" / "SKILL.md").is_file()
+        else 0
+    )
+    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS + allowance:
         findings.append(
             {
                 "invariant": "skill-descriptions-fit-listing-budget",
                 "file": "plugins/dev-team/skills",
                 "message": (
                     f"model-invocable skill listing entries total {total} chars; "
-                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS} (the "
+                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS + allowance} (the "
                     f"largest size known to display in full is "
                     f"{SKILL_LISTING_KNOWN_DISPLAYED_CHARS}). Shorten "
                     "descriptions or set `disable-model-invocation: true` on "
@@ -1296,7 +1327,10 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
     """A skill with `disable-model-invocation: true` cannot be invoked by the
     model, so no other skill or agent may depend on dispatching it: no
     `Skill(name ...)` grant, no `invoke|dispatch|run ... /name` instruction,
-    and no row in an agent's command table. Corpus-wide: `changed_files` is ignored.
+    and no row in an agent's command table. The prose pattern covers
+    instructions aimed at the model: a line that addresses the user ("ask the
+    user to run `/guard`") or carries a `human-facing` marker is skipped.
+    Corpus-wide: `changed_files` is ignored.
     """
     skills_dir = _PLUGIN_ROOT / "skills"
     disabled = sorted(
@@ -1324,9 +1358,16 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
             if own in path.parents:
                 continue
             text = _read_text(path)
+            model_lines = "\n".join(
+                line
+                for line in text.splitlines()
+                if not re.search(r"\buser\b|human-facing", line, re.IGNORECASE)
+            )
             in_agents = (_PLUGIN_ROOT / "agents") in path.parents
-            if any(pat.search(text) for pat in patterns) or (
-                in_agents and agent_table_row.search(text)
+            if (
+                patterns[0].search(text)
+                or patterns[1].search(model_lines)
+                or (in_agents and agent_table_row.search(text))
             ):
                 findings.append(
                     {
@@ -1348,9 +1389,9 @@ _SH_REF_ROOTS = ("skills", "knowledge", "docs", "agents")
 
 def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
     """A backticked `*.sh` name in plugin docs must resolve to a real file:
-    a plugin `.sh` by basename, an existing repo- or plugin-relative path, or
-    a script in the repo's own `scripts/` directory (maintainer docs name
-    those). Shipped scripts are
+    a reference with a `/` must name an existing repo- or plugin-relative
+    path; a bare name must match a plugin `.sh` or a script in the repo's own
+    `scripts/` directory (maintainer docs name those). Shipped scripts are
     Python (ADR 0015), so any other `.sh` name is stale. Corpus-wide:
     `changed_files` is ignored.
     """
@@ -1359,13 +1400,10 @@ def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
     for root in _SH_REF_ROOTS:
         for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):
             for name in sorted(set(_SH_REF_RE.findall(_read_text(path)))):
-                if Path(name).name in names:
-                    continue
-                if "/" in name and (
-                    (_REPO_ROOT / name).is_file() or (_PLUGIN_ROOT / name).is_file()
-                ):
-                    continue
-                if (_REPO_ROOT / "scripts" / Path(name).name).is_file():
+                if "/" in name:
+                    if (_REPO_ROOT / name).is_file() or (_PLUGIN_ROOT / name).is_file():
+                        continue
+                elif name in names or (_REPO_ROOT / "scripts" / name).is_file():
                     continue
                 findings.append(
                     {

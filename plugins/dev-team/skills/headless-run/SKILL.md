@@ -4,7 +4,6 @@ description: "Run a Claude Code skill or command headlessly in an isolated subpr
 argument-hint: "<prompt-or-slash-command> [--cwd DIR] [--model MODEL] [--timeout SECS]"
 user-invocable: true
 allowed-tools: Read, Bash
-
 ---
 
 # Headless Run

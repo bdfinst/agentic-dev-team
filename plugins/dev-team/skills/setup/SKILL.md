@@ -1,6 +1,6 @@
 ---
 name: setup
-description: "Provision a repo for the dev-team plugin: install prerequisites, generate project CLAUDE.md, formatting hook, agent templates, and /pr command. Use when: \"setup\", \"bootstrap\", \"install required tools for the dev-team plugin\", \"activate agent templates\"."
+description: "Provision a repo for the dev-team plugin: install prerequisites, generate project CLAUDE.md, hook, agent templates, /pr command. Use when: \"setup\", \"bootstrap\", \"install required tools for the dev-team plugin\"."
 argument-hint: "[--yes] [--dry-run] [--autocompact-pct N] [--no-autocompact]"
 user-invocable: true
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash

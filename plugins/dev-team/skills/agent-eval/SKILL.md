@@ -11,7 +11,6 @@ allowed-tools: >-
        python3 scripts/citation_lint.py *,
        python3 "$CLAUDE_PLUGIN_ROOT/scripts/test_review_mechanics.py" *),
   Skill(review-agent *), Skill(test-design-advisor *)
-
 ---
 
 # Agent Eval
