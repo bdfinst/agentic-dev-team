@@ -260,3 +260,37 @@ def test_only_ask_or_tell_the_user_to_run_is_exempt(monkeypatch, tmp_path):
 def test_quoted_scalar_followed_by_a_comment_is_measured_without_it():
     assert repo_invariants._skill_description('---\ndescription: "abc def" # note\n---\n') == "abc def"
     assert repo_invariants._skill_description("---\ndescription: 'it''s' # note\n---\n") == "it's"
+
+
+def test_a_hook_string_pointing_at_a_disabled_skill_is_flagged(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "plain")
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    (hooks / "guard.py").write_text('MSG = "See the target skill, Step 3 for the fix."\n')
+    found = repo_invariants.check_disabled_skills_are_not_dispatched()
+    assert [f["file"].endswith("hooks/guard.py") for f in found] == [True]
+
+
+def test_knowledge_pointing_at_a_disabled_skill_is_flagged(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "plain")
+    (tmp_path / "knowledge").mkdir()
+    (tmp_path / "knowledge" / "k.md").write_text("| Dockerfile changed | target skill |\n")
+    found = repo_invariants.check_disabled_skills_are_not_dispatched()
+    assert [f["file"].endswith("knowledge/k.md") for f in found] == [True]
+
+
+def test_a_skill_named_in_a_path_or_a_longer_name_is_not_a_pointer(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "plain")
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    (hooks / "guard.py").write_text('GEN = base / "skills" / "target" / "scripts" / "x.py"\nY = "target-agent skill"\n')
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+
+
+def test_cut_off_check_needs_whitespace_before_the_closing_word():
+    for ok in ("Run the check-in.", "Then turn on.", "Hand it off-to.", "Then check in."):
+        assert not repo_invariants._ENDS_MID_PHRASE_RE.search(ok), ok
+    assert repo_invariants._ENDS_MID_PHRASE_RE.search("Convert issues on the tracker the.")

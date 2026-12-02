@@ -111,7 +111,7 @@ def _notify_pending_findings(cwd: str) -> str | None:
         return None
     return (
         f"📋 {count} queued finding(s) from background analysis — "
-        "run /session-review to review\n"
+        "run /session-review to review\n"  # human-facing: shown to the user
     )
 
 

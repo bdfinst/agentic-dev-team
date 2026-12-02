@@ -117,7 +117,7 @@ Skills are reusable knowledge modules in `.claude/skills/` that agents reference
 | CD Test Architecture | `skills/cd-test-architecture/SKILL.md` | ~6,100 | QA Engineer, Architect, Platform Engineer, Software Engineer |
 | CI Debugging | `skills/ci-debugging/SKILL.md` | 1,368 | Platform Engineer, Software Engineer, QA Engineer |
 | Claude Setup Review | `skills/claude-setup-review/SKILL.md` | ~1,296 | `/claude-setup-review` command, claude-setup-review |
-| Competitive Analysis | `skills/competitive-analysis/SKILL.md` | 1,840 | Orchestrator, Product Manager |
+| Competitive Analysis | `skills/competitive-analysis/SKILL.md` | 1,840 | User-invoked only |
 | Context Loading Protocol | `skills/context-loading-protocol/SKILL.md` | 1,935 | Orchestrator |
 | Coverage Baseline | `skills/coverage-baseline/SKILL.md` | ~5,115 | `/test-improve` (Phase 2), QA Engineer, Platform Engineer |
 | Coverage Delta | `skills/coverage-delta/SKILL.md` | ~3,852 | `/test-improve` (Phase 5), QA Engineer |
@@ -125,7 +125,7 @@ Skills are reusable knowledge modules in `.claude/skills/` that agents reference
 | Design Interrogation | `skills/design-interrogation/SKILL.md` | 942 | Architect, Product Manager, Orchestrator |
 | Design It Twice | `skills/design-it-twice/SKILL.md` | 1,025 | Architect, Software Engineer |
 | Docker Image Audit | `skills/docker-image-audit/SKILL.md` | 2,298 | Orchestrator (inline review), Platform Engineer, Security Engineer |
-| Docker Image Create | `skills/docker-image-create/SKILL.md` | 2,011 | Platform Engineer, Software Engineer |
+| Docker Image Create | `skills/docker-image-create/SKILL.md` | 2,011 | User-invoked only |
 | Domain Analysis | `skills/domain-analysis/SKILL.md` | 2,782 | Architect, Product Manager, Orchestrator |
 | Domain-Driven Design | `skills/domain-driven-design/SKILL.md` | 2,681 | Architect, Software Engineer, Product Manager |
 | Exploratory Testing | `skills/exploratory-testing/SKILL.md` | ~1,851 | QA Engineer, `/explore` command |

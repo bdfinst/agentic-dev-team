@@ -1,6 +1,6 @@
 ---
 name: cost-report
-description: "Report actual token spend and dollar cost of dispatched work — per agent and total — and flag cost regressions. Use when: \"how much did that cost\", \"token spend\", \"cost of this run\"."
+description: "Report actual token spend and dollar cost of dispatched work — per agent and total — and flag cost regressions. Use when: \"how much did that cost\", \"token spend\"."
 argument-hint: "[--transcript <path>] [--tolerance <n>]"
 user-invocable: true
 allowed-tools: >-

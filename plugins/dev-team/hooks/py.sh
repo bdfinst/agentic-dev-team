@@ -24,7 +24,8 @@
 #
 # The winner is cached with its major.minor tag (`<command><TAB><tag>`), so a
 # later call trusts a tagged cache entry at or above the floor without
-# probing again. An untagged or below-floor entry is probed afresh.
+# probing again. An untagged or below-floor entry is probed afresh. The cache file name carries a format version (-v2) so an older
+# py.sh never misreads the tagged format. The below-floor warning prints once.
 #
 # Usage:  sh hooks/py.sh <script.py> [args...]
 # Exit 2 (environment error) only when no Python 3 at all is found.
@@ -34,7 +35,7 @@ set -u
 # Match version_check.py's cache convention: a bare /tmp literal is portable to
 # Windows Git Bash (MSYS mounts it), so no ${TMPDIR:-/tmp} dance is needed.
 # $DEV_TEAM_PY_CACHE overrides the path (used by tests for isolation).
-CACHE="${DEV_TEAM_PY_CACHE:-/tmp/.dev-team-python}"
+CACHE="${DEV_TEAM_PY_CACHE:-/tmp/.dev-team-python-v2}"
 
 # probe MIN "$@": succeeds when the command runs AND reports a version >= MIN,
 # a Python tuple body such as "3, 10". All output is discarded so the Store
@@ -98,7 +99,11 @@ if [ -z "$PY" ] && [ -n "$FALLBACK" ]; then
     # Only a Python 3 below the floor exists. Run it anyway (see the header).
     # shellcheck disable=SC2086
     FOUND="$($FALLBACK -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
-    echo "dev-team: Python 3.10+ is required (ADR 0031) but only '$FALLBACK' ${FOUND:+($FOUND) }was found; continuing with it. Install Python 3.10+ or set DEV_TEAM_PYTHON; run /doctor for detail." >&2
+    # Warn once per cache path, not on every hook call.
+    if [ ! -f "$CACHE.warned" ]; then
+        echo "dev-team: Python 3.10+ is required (ADR 0031) but only '$FALLBACK' ${FOUND:+($FOUND) }was found; continuing with it. Install Python 3.10+ or set DEV_TEAM_PYTHON; run /doctor for detail." >&2
+        : >"$CACHE.warned" 2>/dev/null || true
+    fi
     PY="$FALLBACK"
     CACHEABLE=0
 fi

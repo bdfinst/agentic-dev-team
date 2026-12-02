@@ -1,6 +1,6 @@
 ---
 name: agent-audit
-description: "Audit code-review agents, skills, and hooks for structural compliance. Use when: \"audit the agents\", \"check compliance\", \"validate the skills\", \"are the agents correct\"."
+description: "Audit code-review agents, skills, and hooks for structural compliance. Use when: \"audit the agents\", \"check compliance\", \"validate the skills\"."
 argument-hint: "[file-path | --all] [--fix]"
 user-invocable: true
 allowed-tools: >-

@@ -1189,6 +1189,10 @@ _QUOTED_WITH_COMMENT_RE = re.compile(
 )
 
 
+#: A description cut off mid-phrase ends on a bare function word.
+_ENDS_MID_PHRASE_RE = re.compile(r"\s(?:a|an|the|and|or|of|to|for|with|from|against)\.$")
+
+
 def _unquote_yaml_scalar(raw: str) -> str:
     """Decode a one-line plain, single-quoted or double-quoted YAML scalar.
 
@@ -1267,9 +1271,7 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
             continue
         if _is_model_invocable(text):
             total += len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
-        if len(desc) < SKILL_DESCRIPTION_MIN_CHARS or re.search(
-            r"\b(?:a|an|the|and|or|of|to|for|with|in|on|by|at|from|against)\.$", desc
-        ):
+        if len(desc) < SKILL_DESCRIPTION_MIN_CHARS or _ENDS_MID_PHRASE_RE.search(desc):
             findings.append(
                 {
                     "invariant": "skill-descriptions-fit-listing-budget",
@@ -1357,8 +1359,10 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
     """A skill with `disable-model-invocation: true` cannot be invoked by the
     model, so no other skill or agent may depend on dispatching it: no
     `Skill(name ...)` grant, no `invoke|dispatch|run ... /name` instruction,
-    no row in an agent's command table, and no entry in an agent's `skills:`
-    frontmatter list (a preloaded skill must be model-invocable). The prose
+    no "the <name> skill" pointer, no row in an agent's command table, and no
+    entry in an agent's `skills:` frontmatter list (a preloaded skill must be
+    model-invocable). It scans skills, agents, knowledge docs and hook
+    scripts (so a hook message that tells the model to use a skill counts). The prose
     pattern covers instructions aimed at the model: a line that tells the user
     to run the skill ("ask the user to run `/guard`") or carries a
     `human-facing` marker is skipped. Corpus-wide: `changed_files` is ignored.
@@ -1373,8 +1377,14 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
         return []
     docs = [
         p
-        for root in ("skills", "agents")
-        for p in sorted((_PLUGIN_ROOT / root).rglob("*.md"))
+        for root, pattern in (
+            ("skills", "*.md"),
+            ("agents", "*.md"),
+            ("knowledge", "*.md"),
+            ("hooks", "*.py"),
+        )
+        for p in sorted((_PLUGIN_ROOT / root).rglob(pattern))
+        if "node_modules" not in p.parts and "__pycache__" not in p.parts
     ]
     findings = []
     for name in disabled:
@@ -1382,6 +1392,8 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
         patterns = [
             re.compile(rf"Skill\((?:dev-team:)?{esc}(?![\w-])"),
             re.compile(rf"\b{_DISPATCH_VERBS}\s+(?:the\s+)?`?/(?:dev-team:)?{esc}(?![\w-])", re.IGNORECASE),
+            # "see the <name> skill", "| <name> skill |": a pointer to run it.
+            re.compile(rf"(?<![\w/.-])`?{esc}`?[ \t]+skill\b"),
         ]
         agent_table_row = re.compile(rf"^\|\s*`/{esc}(?:\s[^`]*)?`\s*\|", re.MULTILINE)
         own = skills_dir / name
@@ -1399,6 +1411,7 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
                 (in_agents and name in _agent_preloaded_skills(text))
                 or patterns[0].search(text)
                 or patterns[1].search(model_lines)
+                or patterns[2].search(model_lines)
                 or (in_agents and agent_table_row.search(text))
             ):
                 findings.append(
@@ -1427,7 +1440,7 @@ def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
     Python (ADR 0015), so any other `.sh` name is stale. Corpus-wide:
     `changed_files` is ignored.
     """
-    names = {p.name for p in _PLUGIN_ROOT.rglob("*.sh")}
+    names = {p.name for p in _PLUGIN_ROOT.rglob("*.sh") if "node_modules" not in p.parts}
     findings = []
     for root in _SH_REF_ROOTS:
         for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):

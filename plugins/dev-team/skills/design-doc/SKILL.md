@@ -1,6 +1,6 @@
 ---
 name: design-doc
-description: "Produce a written design document in docs/specs/ with user approval before planning begins. Use when: \"let's think through this\", \"write a design doc\", \"brainstorm this feature\"."
+description: "Produce a written design document in docs/specs/ with user approval before planning begins. Use when: \"let's think through this\", \"write a design doc\"."
 role: orchestrator
 user-invocable: true
 ---
