@@ -101,22 +101,26 @@ async function benchmark(url, options = {}) {
     // Wait for metrics to stabilize
     await page.waitForTimeout(2000);
 
-    // One real click on a point with no link/button/control beneath it, so INP
-    // has a sample and the click cannot navigate away. No such point: INP stays null.
-    const safePoint = await page.evaluate(() => {
-      const interactive = 'a,button,input,select,textarea,summary,label,[onclick],[role=button],[role=link],[tabindex]';
-      for (let y = 40; y < innerHeight; y += 40) {
-        for (let x = 40; x < innerWidth; x += 40) {
-          const el = document.elementFromPoint(x, y);
-          if (el && !el.closest(interactive)) return { x, y };
-        }
-      }
-      return null;
+    // One keyboard interaction on a focused non-input element so INP has a
+    // sample. Page handlers can still react to a key press, so guard against a
+    // navigation or a dialog; if either happens the run is flagged, not trusted.
+    let interferedWith = null;
+    const startUrl = page.url();
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame() && frame.url() !== startUrl) interferedWith = `navigated to ${frame.url()}`;
     });
-    if (safePoint) {
-      await page.mouse.click(safePoint.x, safePoint.y);
-      await page.waitForTimeout(500);
-    }
+    page.on('dialog', (dialog) => {
+      interferedWith = `dialog: ${dialog.type()}`;
+      dialog.dismiss().catch(() => {});
+    });
+    await page.evaluate(() => {
+      document.body.tabIndex = -1;
+      document.body.focus();
+    });
+    await page.keyboard.press('Escape');
+    await page
+      .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
+      .catch(() => {}); // no interaction entry arrived: INP stays null
 
     // Collect all metrics
     const metrics = await page.evaluate(() => {
@@ -134,7 +138,7 @@ async function benchmark(url, options = {}) {
           LCP: window.__perfMetrics.LCP || null,
           FCP: window.__perfMetrics.FCP || null,
           CLS: window.__perfMetrics.CLS || 0,
-          INP: window.__perfMetrics.INP || null,
+          INP: window.__perfMetrics.INP ?? null,
           TTFB: timing.responseStart - timing.navigationStart,
           domInteractive: timing.domInteractive - timing.navigationStart,
           loadComplete: timing.loadEventEnd - timing.navigationStart
@@ -156,6 +160,9 @@ async function benchmark(url, options = {}) {
     });
 
     metrics.warnings = [];
+    if (interferedWith) {
+      metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
+    }
     if (metrics.vitals.INP === null) {
       metrics.warnings.push('INP not collected: no interaction registered; do not treat as passing');
     }
@@ -168,12 +175,16 @@ async function benchmark(url, options = {}) {
 
 // Compute median across runs
 function median(values) {
+  values = values.filter((v) => v !== null && v !== undefined); // INP can be null
+  if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 function p95(values) {
+  values = values.filter((v) => v !== null && v !== undefined); // INP can be null
+  if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.ceil(sorted.length * 0.95) - 1];
 }

@@ -443,3 +443,16 @@ def test_1_1_duplicate_name_across_plugin_and_dot_claude_agents_is_flagged(
     )
     data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
     assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data
+
+
+def test_1_1_cross_directory_duplicate_is_warning_not_error(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    make_valid_agent(plugin_root, "twin")
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text(
+        "---\nname: twin\ndescription: another\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
+    assert dups and all(i["severity"] == "warning" for i in dups), data

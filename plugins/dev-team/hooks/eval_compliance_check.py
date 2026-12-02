@@ -49,7 +49,8 @@ def _classify(file_path: str) -> str:
     # A user's own subagents (.claude/agents/) are not dev-team review agents
     # and are not held to their structural rules.
     normalized = file_path.replace("\\", "/")
-    if re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):
+    in_plugin = re.search(r"(^|/)plugins/[^/]+/agents/[^/]+\.md$", normalized)
+    if not in_plugin and re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):
         return "other"
     if re.search(r"/agents/[^/]+\.md$", file_path):
         return "agent"

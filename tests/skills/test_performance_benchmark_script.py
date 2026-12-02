@@ -40,11 +40,17 @@ def test_3g_profile_is_implemented():
     assert "400 * 1024 / 8" in js
 
 
-def test_inp_sample_cannot_navigate_and_null_inp_warns():
+def test_inp_sample_is_a_guarded_keyboard_interaction():
     js = _js()
-    assert 'keyboard.press("Shift")' not in js
-    assert "elementFromPoint" in js and "mouse.click(safePoint" in js
+    assert "mouse.click" not in js
+    assert "keyboard.press" in js
+    assert "framenavigated" in js and "'dialog'" in js
+    assert "waitForFunction" in js and "?? null" in js
     assert "INP not collected" in js
+
+
+def test_median_and_p95_skip_null_samples():
+    assert _js().count("v !== null") >= 2
 
 
 def test_unknown_throttle_profile_fails_clearly():

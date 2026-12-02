@@ -256,3 +256,8 @@ def test_user_subagent_paths_are_not_classified_as_agents(path: str):
 
 def test_plugin_agent_path_is_still_classified_as_agent():
     assert ecc._classify("/x/plugins/dev-team/agents/foo.md") == "agent"
+
+
+def test_plugin_agents_dir_under_a_dot_claude_path_is_still_checked():
+    path = "/home/u/.claude/plugins/cache/bfinster/dev-team/1.0/plugins/dev-team/agents/foo.md"
+    assert ecc._classify(path) == "agent"

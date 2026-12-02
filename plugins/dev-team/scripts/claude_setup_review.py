@@ -289,9 +289,13 @@ def check_duplicate_names(agents_dir: Path | list[Path]) -> list[dict]:
 
     for name, files in name_to_files.items():
         if len(files) > 1:
+            # Same directory: one file shadows the other, a hard error. Across
+            # directories (plugin vs project .claude/agents): Claude Code's
+            # precedence rules resolve it, so it is only worth a warning.
+            same_dir = len({str(Path(f).parent) for f in files}) == 1
             errors.append(
                 make_issue(
-                    "error",
+                    "error" if same_dir else "warning",
                     message=(
                         f"Duplicate agent name '{name}' declared in multiple files: "
                         + ", ".join(files)
@@ -377,7 +381,9 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.plugin_root).resolve()
     print(f"plugin-root: {root}", file=sys.stderr)
 
-    # Plugin agents plus a project's own subagents under .claude/agents.
+    # Plugin agents plus a project's own subagents under .claude/agents. Both are
+    # held to the native frontmatter contract only; eval_compliance_check applies
+    # the dev-team review-agent body rules to plugin agents, never to these.
     agents_dirs = [root / "agents", root / ".claude" / "agents"]
 
     errors: list[dict] = []
