@@ -10,7 +10,7 @@ description: >-
   spec->plan->build->PR flow without re-assembling it each time.
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart] [--issues <n1,n2>]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
@@ -107,6 +107,10 @@ exits non-zero, do not advance to the next phase — retry `record` before
 continuing.
 
 ## Steps
+
+### 0. Branch guard
+
+Run `git branch --show-current`. When it prints `main`, `master`, or the repository default branch, or prints nothing (detached HEAD), run `git switch -c issue-<N>` for an issue, or `git switch -c ship/<slug>` otherwise, before any commit. Never commit autonomously on the default branch.
 
 ### 1. Approach contract
 

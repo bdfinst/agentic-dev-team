@@ -598,7 +598,7 @@ FACTS = [
         "step5_commits_the_closure_update_separately_from_cycle_commits",
         "step5",
         literal_required=[
-            "`git add` the record file, then commit via",
+            "Run `git add -f` on the record file",
             "as its own commit",
             "separate from each cycle's Step 4 commit",
             "leaves a clean working tree",

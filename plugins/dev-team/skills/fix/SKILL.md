@@ -325,7 +325,7 @@ summarizing:
   confirmed root cause — carrying that caveat forward rather than dropping
   it now that the record is closing
 
-**Commit the closure.** `git add` the record file, then commit via
+**Commit the closure.** Run `git add -f` on the record file — `/setup`'s `.gitignore` block ignores `.dev-team-reports/`, so a plain `git add` exits 1 and the commit finds nothing — then commit via
 `git commit -m "<message>"` naming the record closure, as its own commit —
 separate from each cycle's Step 4 commit. Same reasoning as Step 4(d): a
 bare commit is sufficient, since `hooks/pre_commit_review.py`'s

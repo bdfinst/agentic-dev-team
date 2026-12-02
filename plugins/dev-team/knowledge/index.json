@@ -2786,6 +2786,10 @@
       "summary": "Invoke the [Context Loading Protocol](../context-loading-protocol/SKILL.md) at the start of this task.",
       "anchor": "0-context-loading"
     },
+    "0.5. Branch guard": {
+      "summary": "Run `git branch --show-current`.",
+      "anchor": "05-branch-guard"
+    },
     "1. Find the plan": {
       "summary": "If `--plan` was provided, read that file.",
       "anchor": "1-find-the-plan"
@@ -6093,8 +6097,12 @@
       "anchor": "iteration-journal-gate-1168"
     },
     "Steps": {
-      "summary": "Invoke `/specs` for the feature.",
+      "summary": "Run `git branch --show-current`.",
       "anchor": "steps"
+    },
+    "0. Branch guard": {
+      "summary": "Run `git branch --show-current`.",
+      "anchor": "0-branch-guard"
     },
     "1. Approach contract": {
       "summary": "Invoke `/specs` for the feature.",
