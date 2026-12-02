@@ -224,3 +224,39 @@ def test_a_path_qualified_sh_ref_must_resolve_exactly(monkeypatch, tmp_path):
     (plugin / "knowledge" / "k.md").write_text("`hooks/py.sh` and `wrong/dir/py.sh` and `py.sh`\n")
     found = repo_invariants.check_no_dangling_sh_script_refs()
     assert [("wrong/dir/py.sh" in f["message"]) for f in found] == [True]
+
+
+def _agent(tmp_path, name, skills_block):
+    d = tmp_path / "agents"
+    d.mkdir(exist_ok=True)
+    (d / f"{name}.md").write_text(f"---\nname: {name}\n{skills_block}---\n\n# {name}\n")
+
+
+def test_an_agent_preloading_a_disabled_skill_is_flagged(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "plain")
+    _agent(tmp_path, "domain-review", "skills:\n  - target\n")
+    found = repo_invariants.check_disabled_skills_are_not_dispatched()
+    assert [f["file"].endswith("agents/domain-review.md") for f in found] == [True]
+
+
+def test_inline_agent_skill_lists_and_enabled_skills_are_handled(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "plain")
+    _agent(tmp_path, "a", "skills: [caller, target]\n")
+    assert len(repo_invariants.check_disabled_skills_are_not_dispatched()) == 1
+    _agent(tmp_path, "a", "skills:\n  - caller\n")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+
+
+def test_only_ask_or_tell_the_user_to_run_is_exempt(monkeypatch, tmp_path):
+    _plugin(monkeypatch, tmp_path)
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "Tell the user to run `/target`.")
+    assert repo_invariants.check_disabled_skills_are_not_dispatched() == []
+    _dispatcher(tmp_path, "disable-model-invocation: true\n", "Run `/target` if the user asks.")
+    assert len(repo_invariants.check_disabled_skills_are_not_dispatched()) == 1
+
+
+def test_quoted_scalar_followed_by_a_comment_is_measured_without_it():
+    assert repo_invariants._skill_description('---\ndescription: "abc def" # note\n---\n') == "abc def"
+    assert repo_invariants._skill_description("---\ndescription: 'it''s' # note\n---\n") == "it's"

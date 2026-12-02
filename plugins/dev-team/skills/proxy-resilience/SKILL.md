@@ -1,6 +1,6 @@
 ---
 name: proxy-resilience
-description: "Bounded backoff, retry ceiling, and escalation convention for repeated failures against a corporate Anthropic proxy. Use when: \"proxy is rate-limiting\", \"429 from the proxy\", \"proxy connection refused\"."
+description: "Bounded backoff, retry ceiling, and escalation convention for repeated failures against a corporate Anthropic proxy. Use when: \"proxy is rate-limiting\", \"429 from the proxy\"."
 role: worker
 user-invocable: true
 ---

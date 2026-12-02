@@ -1184,6 +1184,9 @@ _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
 _BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\r?\n")
 _TRAILING_COMMENT_RE = re.compile(r"\s+#.*\Z")
+_QUOTED_WITH_COMMENT_RE = re.compile(
+    r"""\A("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]+#[^\n]*\Z"""
+)
 
 
 def _unquote_yaml_scalar(raw: str) -> str:
@@ -1222,7 +1225,8 @@ def _skill_description(text: str) -> str | None:
         return re.sub(r"\s+", " ", value[block.end():]).strip()
     value = value.strip()
     if value[:1] in ("'", '"'):
-        return _unquote_yaml_scalar(value)
+        quoted = _QUOTED_WITH_COMMENT_RE.match(value)
+        return _unquote_yaml_scalar(quoted.group(1) if quoted else value)
     # A plain scalar: drop a trailing ` # comment`, fold line breaks to spaces.
     return re.sub(r"\s+", " ", _TRAILING_COMMENT_RE.sub("", value)).strip()
 
@@ -1323,14 +1327,41 @@ _DISPATCH_VERBS = (
 )
 
 
+_AGENT_SKILLS_RE = re.compile(
+    r"^skills:[ \t]*(?:\[(?P<inline>[^\]]*)\]|(?P<block>(?:\n[ \t]+-[^\n]*)+))",
+    re.MULTILINE,
+)
+_USER_INSTRUCTION_RE = re.compile(
+    r"\b(?:ask|asks|asking|tell|tells|telling|have|let)\s+the\s+user\s+(?:to\s+)?(?:run|invoke|use|type)\b"
+    r"|human-facing",
+    re.IGNORECASE,
+)
+
+
+def _agent_preloaded_skills(text: str) -> set[str]:
+    """Skill names in an agent's `skills:` frontmatter list (block or inline)."""
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return set()
+    m = _AGENT_SKILLS_RE.search(fm.group(1))
+    if not m:
+        return set()
+    if m.group("inline") is not None:
+        raw = m.group("inline").split(",")
+    else:
+        raw = [line.strip().lstrip("-") for line in m.group("block").splitlines()]
+    return {item.strip().strip("'\"").removeprefix("dev-team:") for item in raw if item.strip()}
+
+
 def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
     """A skill with `disable-model-invocation: true` cannot be invoked by the
     model, so no other skill or agent may depend on dispatching it: no
     `Skill(name ...)` grant, no `invoke|dispatch|run ... /name` instruction,
-    and no row in an agent's command table. The prose pattern covers
-    instructions aimed at the model: a line that addresses the user ("ask the
-    user to run `/guard`") or carries a `human-facing` marker is skipped.
-    Corpus-wide: `changed_files` is ignored.
+    no row in an agent's command table, and no entry in an agent's `skills:`
+    frontmatter list (a preloaded skill must be model-invocable). The prose
+    pattern covers instructions aimed at the model: a line that tells the user
+    to run the skill ("ask the user to run `/guard`") or carries a
+    `human-facing` marker is skipped. Corpus-wide: `changed_files` is ignored.
     """
     skills_dir = _PLUGIN_ROOT / "skills"
     disabled = sorted(
@@ -1361,11 +1392,12 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
             model_lines = "\n".join(
                 line
                 for line in text.splitlines()
-                if not re.search(r"\buser\b|human-facing", line, re.IGNORECASE)
+                if not _USER_INSTRUCTION_RE.search(line)
             )
             in_agents = (_PLUGIN_ROOT / "agents") in path.parents
             if (
-                patterns[0].search(text)
+                (in_agents and name in _agent_preloaded_skills(text))
+                or patterns[0].search(text)
                 or patterns[1].search(model_lines)
                 or (in_agents and agent_table_row.search(text))
             ):

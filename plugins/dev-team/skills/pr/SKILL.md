@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Run a pre-PR quality gate (tests, typecheck, lint, code review) and then create a pull request with a structured summary. Use when: \"create a PR\", \"open a PR\", \"submit for review\"."
+description: "Run a pre-PR quality gate (tests, typecheck, lint, code review) and then create a pull request with a structured summary. Use when: \"create a PR\", \"open a PR\"."
 argument-hint: "[--skip-review] [--draft] [--base <branch>]"
 user-invocable: true
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(mvn *), Bash(gradle *), Bash(./gradlew *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)

@@ -1,6 +1,6 @@
 ---
 name: ci-debugging
-description: "Systematic CI/CD failure diagnosis with hypothesis-first approach, environment delta analysis, and anti-patterns. Use when: \"build broke\", \"pipeline error\", \"tests pass locally but fail in CI\"."
+description: "Systematic CI/CD failure diagnosis with hypothesis-first approach, environment delta analysis, and anti-patterns. Use when: \"build broke\", \"pipeline error\"."
 role: worker
 user-invocable: true
 ---

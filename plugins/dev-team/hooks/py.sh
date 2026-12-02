@@ -17,12 +17,17 @@
 #
 # Resolution order: $DEV_TEAM_PYTHON override, then python3, py -3, python.
 # Each candidate is *executed* (not just located with `command -v`) so the
-# Store stub and Python 2 are rejected on behavior, not name. The winner is
-# cached for the session so only the first call pays the probe cost.
+# Store stub and Python 2 are rejected on behavior, not name. Discovery wants
+# Python >= 3.10 (the shipped floor, ADR 0031). When only an older Python 3
+# exists, py.sh warns on stderr and runs it anyway: a hook must not block on
+# that, and /doctor must start so it can report `fail python-floor`.
+#
+# The winner is cached with its major.minor tag (`<command><TAB><tag>`), so a
+# later call trusts a tagged cache entry at or above the floor without
+# probing again. An untagged or below-floor entry is probed afresh.
 #
 # Usage:  sh hooks/py.sh <script.py> [args...]
-# Exit 2 (environment error) when no Python 3 is found — matches the hook
-# contract's exit-2 semantics.
+# Exit 2 (environment error) only when no Python 3 at all is found.
 
 set -u
 
@@ -31,10 +36,10 @@ set -u
 # $DEV_TEAM_PY_CACHE overrides the path (used by tests for isolation).
 CACHE="${DEV_TEAM_PY_CACHE:-/tmp/.dev-team-python}"
 
-# A candidate is valid only if it runs AND reports version >= 3.10 (the shipped floor, ADR 0031). All
-# output is discarded so the Store stub's "not found" banner never surfaces and
-# a candidate that prints nothing is judged purely on exit status.
-# probe MIN "$@": MIN is a Python tuple body such as "3, 10".
+# probe MIN "$@": succeeds when the command runs AND reports a version >= MIN,
+# a Python tuple body such as "3, 10". All output is discarded so the Store
+# stub's "not found" banner never surfaces and a candidate that prints nothing
+# is judged purely on exit status.
 probe() {
     min="$1"
     shift
@@ -48,37 +53,68 @@ valid() { probe "3, 10" "$@"; }
 # report it.
 override_valid() { probe "3, 0" "$@"; }
 
-# Fast path: reuse a cached interpreter if it still passes the version probe.
-# Skipped when DEV_TEAM_PYTHON is set so an explicit override always wins over a
-# stale cache.
+# Fast path: reuse a cached interpreter without probing when its tag is at or
+# above the floor. Skipped when DEV_TEAM_PYTHON is set so an explicit override
+# always wins over a stale cache.
+TAB="$(printf '\t')"
 if [ -z "${DEV_TEAM_PYTHON:-}" ] && [ -f "$CACHE" ]; then
-    read -r PY <"$CACHE" 2>/dev/null || PY=""
-    # Re-validate: a cache written by an older py.sh may name an interpreter
-    # below the floor. The word-split is intentional, as for DEV_TEAM_PYTHON.
-    # shellcheck disable=SC2086
-    if [ -n "$PY" ] && valid $PY; then
-        exec $PY "$@"
+    IFS="$TAB" read -r PY TAG <"$CACHE" 2>/dev/null || PY=""
+    if [ -n "$PY" ] && command -v "${PY%% *}" >/dev/null 2>&1; then
+        case "${TAG:-}" in
+        3.1[0-9] | 3.[2-9][0-9] | [4-9].* | [1-9][0-9].*) exec $PY "$@" ;;
+        esac
+        # An untagged (older py.sh) or below-floor entry: probe it. The
+        # word-split is intentional, as for DEV_TEAM_PYTHON.
+        # shellcheck disable=SC2086
+        if valid $PY; then
+            exec $PY "$@"
+        fi
     fi
 fi
 
 PY=""
+FALLBACK=""
+CACHEABLE=1
 # Intentional word-split: DEV_TEAM_PYTHON may be a multi-word command like "py -3".
 # shellcheck disable=SC2086
 if [ -n "${DEV_TEAM_PYTHON:-}" ] && override_valid ${DEV_TEAM_PYTHON}; then
     PY="${DEV_TEAM_PYTHON}"
-elif valid python3; then
-    PY="python3"
-elif valid py -3; then
-    PY="py -3"
-elif valid python; then
-    PY="python"
+    CACHEABLE=0
 else
+    for CANDIDATE in "python3" "py -3" "python"; do
+        # shellcheck disable=SC2086
+        if valid $CANDIDATE; then
+            PY="$CANDIDATE"
+            break
+        fi
+        # shellcheck disable=SC2086
+        if [ -z "$FALLBACK" ] && override_valid $CANDIDATE; then
+            FALLBACK="$CANDIDATE"
+        fi
+    done
+fi
+
+if [ -z "$PY" ] && [ -n "$FALLBACK" ]; then
+    # Only a Python 3 below the floor exists. Run it anyway (see the header).
+    # shellcheck disable=SC2086
+    FOUND="$($FALLBACK -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
+    echo "dev-team: Python 3.10+ is required (ADR 0031) but only '$FALLBACK' ${FOUND:+($FOUND) }was found; continuing with it. Install Python 3.10+ or set DEV_TEAM_PYTHON; run /doctor for detail." >&2
+    PY="$FALLBACK"
+    CACHEABLE=0
+fi
+
+if [ -z "$PY" ]; then
     echo "dev-team: no Python 3 interpreter found (tried \$DEV_TEAM_PYTHON, python3, py -3, python)." >&2
     echo "dev-team: install Python 3.10+ or set DEV_TEAM_PYTHON to a working interpreter." >&2
     exit 2
 fi
 
-# Best-effort cache; a read-only /tmp is non-fatal.
-printf '%s\n' "$PY" >"$CACHE" 2>/dev/null || true
+# Best-effort cache; a read-only /tmp is non-fatal. Only a discovered
+# interpreter at the floor is cached, with its major.minor tag.
+if [ "$CACHEABLE" = 1 ]; then
+    # shellcheck disable=SC2086
+    TAG="$($PY -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
+    printf '%s\t%s\n' "$PY" "$TAG" >"$CACHE" 2>/dev/null || true
+fi
 
 exec $PY "$@"

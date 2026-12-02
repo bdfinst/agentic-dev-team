@@ -1,10 +1,9 @@
 ---
 name: ubiquitous-language
-description: "Build or refresh the project's ubiquitous language glossary — one markdown file per business concept at `.plans/domain/<Concept>.md` plus a `_index.md`. Use when: \"build the glossary\", \"extract domain terms\"."
+description: "Build or refresh the project glossary: one markdown file per business concept under .plans/domain/. Use when: \"build the glossary\", \"extract domain terms\"."
 role: worker
 user-invocable: true
 argument-hint: "[path-to-source-root]"
-disable-model-invocation: true
 ---
 
 # Ubiquitous Language

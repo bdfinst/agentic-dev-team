@@ -223,12 +223,70 @@ def test_accepts_python_3_10(sandbox):
     assert "SENTINEL" in r.stdout
 
 
-def test_error_message_names_the_shipped_floor(sandbox):
+def test_only_a_python_below_the_floor_still_runs_the_script_with_a_warning(sandbox):
+    """A hook must not block (exit 2) on a machine whose only python3 is 3.9,
+    and /doctor must still start so it can report `fail python-floor`."""
     bindir, _marker, _env, run = sandbox
     _fake_old_python3(bindir / "python3", (3, 9, 0))
     r = run()
+    assert r.returncode == 0
+    assert "SENTINEL" in r.stdout
+    assert "3.10+" in r.stderr and "python3" in r.stderr
+
+
+def test_exit_2_only_when_no_python_3_exists(sandbox):
+    bindir, _marker, _env, run = sandbox
+    _fake_py2(bindir / "python3")
+    r = run()
     assert r.returncode == 2
-    assert "Python 3.10+" in r.stderr
+    assert "no Python 3 interpreter found" in r.stderr
+
+
+def _fake_versioned(path: Path, name: str, version: str, *, probe_ok: bool = True) -> None:
+    """A Python 3 stand-in that prints `version` for the tag query and records
+    its own name when it runs the script. `probe_ok=False` makes the version
+    probe fail, to show a caller did not probe."""
+    probe = "exit 0" if probe_ok else "exit 1"
+    _write(
+        path,
+        f"""#!/bin/sh
+if [ "$1" = "-c" ]; then
+  case "$2" in *print*) echo {version}; exit 0;; esac
+  {probe}
+fi
+printf '{name}\\n' >> "$MARKER"
+exec "{_REAL_PY}" "$@"
+""",
+    )
+
+
+def test_cache_records_the_version_tag_of_a_valid_interpreter(sandbox):
+    bindir, _marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11")
+    assert run().returncode == 0
+    assert Path(env["DEV_TEAM_PY_CACHE"]).read_text().rstrip("\n") == "python3\t3.11"
+
+
+def test_a_tagged_cache_is_trusted_without_probing_again(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11", probe_ok=False)  # a probe would reject it
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\t3.11\n")
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python3"
+
+
+def test_a_cache_without_a_tag_or_below_the_floor_is_probed(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11", probe_ok=False)
+    _fake_valid(bindir / "python", "python")
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\n")  # old format: no tag
+    assert run().returncode == 0
+    assert marker.read_text().strip() == "python"
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\t3.9\n")  # tagged below the floor
+    marker.write_text("")
+    assert run().returncode == 0
+    assert marker.read_text().strip() == "python"
 
 
 def test_cached_interpreter_below_the_floor_is_not_trusted(sandbox):
