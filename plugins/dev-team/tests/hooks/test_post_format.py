@@ -96,20 +96,30 @@ def test_js_family_noop_when_npx_absent(mocked):
     assert calls == []
 
 
-def test_python_prefers_ruff_over_black(mocked):
+def test_python_prefers_ruff_over_black(mocked, tmp_path):
     which_map, calls = mocked
     which_map["ruff"] = "/usr/bin/ruff"
     which_map["black"] = "/usr/bin/black"
-    post_format.format_file("app.py")
+    target = str(tmp_path / "app.py")
+    post_format.format_file(target)
     # `ruff check --fix` is never run: it deletes imports the author kept.
-    assert calls == [["ruff", "format", "app.py"]]
+    assert calls == [["ruff", "format", target]]
 
 
-def test_python_falls_back_to_black(mocked):
+def test_python_ruff_configured_without_ruff_does_not_use_black(mocked, tmp_path):
     which_map, calls = mocked
     which_map["black"] = "/usr/bin/black"
-    post_format.format_file("app.py")
-    assert calls == [["black", "app.py"]]
+    (tmp_path / "ruff.toml").write_text("line-length = 120\n")
+    post_format.format_file(str(tmp_path / "app.py"))
+    assert calls == []
+
+
+def test_python_falls_back_to_black(mocked, tmp_path):
+    which_map, calls = mocked
+    which_map["black"] = "/usr/bin/black"
+    target = str(tmp_path / "app.py")
+    post_format.format_file(target)
+    assert calls == [["black", target]]
 
 
 def test_go_dispatches_to_gofmt(mocked):

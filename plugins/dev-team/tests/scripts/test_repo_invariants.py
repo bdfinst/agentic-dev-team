@@ -930,3 +930,11 @@ class TestEveryHookRegistered:
         self._plugin(tmp_path, monkeypatch, ["pre_commit_review.py"], "", "")
 
         assert repo_invariants.check_every_hook_registered() == []
+
+    def test_flags_a_hook_missing_from_hooks_json(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["b.py"], "", "hooks/b.py")
+
+        findings = repo_invariants.check_every_hook_registered()
+
+        assert len(findings) == 1
+        assert "hooks/hooks.json" in findings[0]["message"]

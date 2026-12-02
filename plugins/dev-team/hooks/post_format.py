@@ -107,7 +107,7 @@ def format_file(file_path: str) -> None:
             _run(["black", file_path])
         elif shutil.which("ruff") and formatter != "black":
             _run(["ruff", "format", file_path])
-        elif shutil.which("black"):
+        elif formatter is None and shutil.which("black"):
             _run(["black", file_path])
         return
 

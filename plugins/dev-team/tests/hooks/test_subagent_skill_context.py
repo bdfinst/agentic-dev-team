@@ -75,6 +75,7 @@ def test_known_agent_type_with_skills_emits_additional_context(
     monkeypatch.setattr(hook, "_DEFAULT_AGENTS_DIR", tmp_path)
 
     payload = {
+        "cwd": str(tmp_path),
         "tool_name": "Agent",
         "tool_input": {
             "subagent_type": "fixture-agent",
@@ -119,6 +120,7 @@ def test_plugin_qualified_dispatch_form_resolves_same_as_bare_name(
     monkeypatch.setattr(hook, "_DEFAULT_AGENTS_DIR", tmp_path)
 
     payload = {
+        "cwd": str(tmp_path),
         "tool_name": "Agent",
         "tool_input": {
             "subagent_type": "dev-team:fixture-agent",
