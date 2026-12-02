@@ -156,11 +156,11 @@ a genuinely blocking ambiguity remains.
 
 #### 1c. Branch guard
 
-This guard keeps autonomous commits off the default branch. Run it after 1a, so a resume or monitor verdict exits before any branch change; skip it when 1a chose `monitor`.
+This guard keeps autonomous commits off the default branch. Run it after 1a, so a `monitor` verdict exits before any branch change. Skip it only when 1a chose `monitor`; a `resume` verdict still runs the guard.
 
 1. Run `git branch --show-current`. Derive `<default>` with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`); when that fails, use `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
 2. Set `<target>`: `issue-<N>` for an issue (with `--issues`, `issue-<first>`, the lowest member number); otherwise `ship/<slug>`, where `<slug>` is the feature description in lowercase, each run of non-alphanumeric characters replaced by `-`, trimmed of leading and trailing `-`, cut to 40 characters, and `untitled` when that leaves nothing.
-3. When the current branch equals `<default>`, is empty (detached HEAD), or is another unit's branch (`issue-<M>` with `<M>` not `<N>`), the guard must branch off:
+3. Another unit's branch means: for an issue run, `issue-<M>` with `<M>` not `<N>`; for an `--issues` set, `issue-<M>` with `<M>` not in the set; for a feature-description run, any `issue-<M>`. An unrelated non-default branch (any other name) is not touched: ask the user whether to stay on it or branch off, and do not commit until they answer. When the current branch equals `<default>`, is empty (detached HEAD), or is another unit's branch, the guard must branch off:
    1. Run `git status --porcelain`. When it prints anything, stop with `BRANCH_GUARD_FAILED`; do not carry another branch's edits.
    2. Run `git fetch origin <default>`.
    3. Run `git rev-list --count origin/<default>..HEAD` when the current branch equals `<default>` or HEAD is detached. When it prints more than 0, local commits are unpushed: stop and ask the user. Do not branch from them silently.

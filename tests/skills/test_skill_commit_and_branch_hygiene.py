@@ -92,7 +92,8 @@ def test_pr_names_plan_slug_source_and_missing_file_behavior():
 def test_fix_verifies_the_record_is_staged_and_retries_with_force():
     text = _text("fix")
     assert "git diff --cached --quiet -- <record-path>" in text
-    assert "git check-ignore" not in text
+    assert "git check-ignore -q -- <record-path>" in text
+    assert "nothing to commit" in text.lower()
 
 
 def test_branch_guards_derive_default_branch_and_branch_from_origin():
@@ -139,3 +140,34 @@ def test_autoship_returns_to_default_branch_between_units():
     allowed = _frontmatter("autoship")
     for tool in ("git status", "git switch", "git symbolic-ref"):
         assert f"Bash({tool} *)" in allowed, tool
+
+
+def test_build_start_state_is_written_only_when_missing_or_stale():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "Write the file and truncate the decisions file only when" in guard
+    assert "otherwise leave both untouched" in guard
+    assert "git branch --show-current" in guard.split("Start state")[0].split("never continue")[1] or (
+        guard.count("git branch --show-current") >= 2
+    )
+    assert "git status --porcelain" in guard.split("Start state")[0]
+    assert "overlap escalates by design" in _text("build")
+
+
+def test_build_dispatch_paragraph_has_no_run_on_dash_into_sentence():
+    assert "silently — The orchestrator" not in _text("build")
+
+
+def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "only when 1a chose `monitor`" in guard
+    assert "`resume` verdict still runs" in guard
+    assert "another unit's branch" in guard
+    assert "unrelated non-default branch" in guard
+    assert "ask the user" in guard.split("unrelated non-default branch")[1]
+
+
+def test_autoship_blocks_only_the_unit_with_its_own_leftovers():
+    text = _text("autoship")
+    tail = text[text.index("After each unit's outcome") :][:1500]
+    assert "leftovers" in tail
+    assert "autoship:blocked" in tail

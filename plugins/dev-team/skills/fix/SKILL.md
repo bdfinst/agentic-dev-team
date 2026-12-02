@@ -325,7 +325,7 @@ summarizing:
   confirmed root cause — carrying that caveat forward rather than dropping
   it now that the record is closing
 
-**Commit the closure.** Run `git add -- <record-path>` on the exact triage record file (never a directory or glob), then verify with `git diff --cached --quiet -- <record-path>`: exit 1 means it is staged; exit 0 means `.gitignore` blocked it (`/setup` ignores `.dev-team-reports/`), so retry with `git add -f -- <record-path>`. The record is intentionally tracked as the closure evidence — then commit via
+**Commit the closure.** Run `git check-ignore -q -- <record-path>`: exit 0 means `/setup`'s `.gitignore` block ignores `.dev-team-reports/`, so run `git add -f -- <record-path>`; any other exit (1, or 128 on error) runs a plain `git add -- <record-path>`. Either way operate on the exact triage record file, never a directory or glob. Then verify with `git diff --cached --quiet -- <record-path>`: exit 1 means it is staged; exit 0 means nothing is staged, so retry once with `git add -f -- <record-path>`. The record is intentionally tracked as the closure evidence — then commit via
 `git commit -m "<message>"` naming the record closure, as its own commit —
 separate from each cycle's Step 4 commit. Same reasoning as Step 4(d): a
 bare commit is sufficient, since `hooks/pre_commit_review.py`'s
@@ -333,7 +333,7 @@ dispatch-corroboration gate is now a no-op (#1886) — the real review gate is
 Step 6's `/pr` dispatch before merge. This leaves a clean working tree — this
 is what `/pr`'s own pre-flight check looks for; a dirty tree there only
 triggers `/pr`'s commit-or-stash prompt (Step 6(i)), which this commit
-avoids.
+avoids. If the commit reports nothing to commit and the record is already tracked with `status: resolved`, treat the closure as already recorded and continue.
 
 **Append a verify-log entry.** Once the closure commit above lands, append
 one entry to `.claude/metrics/verify-log.jsonl` matching `../build/SKILL.md`
