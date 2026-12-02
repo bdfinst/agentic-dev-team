@@ -47,7 +47,9 @@ from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 def _classify(file_path: str) -> str:
     """Return "agent", "skill", or "other" (a file with no structural check)."""
     # A user's own subagents (.claude/agents/) are not dev-team review agents
-    # and are not held to their structural rules.
+    # and are not held to their structural rules. This includes a plugin's
+    # own plugins/<name>/.claude/agents/ (project-level helpers, not shipped
+    # agents); only plugins/<name>/agents/ is held to the rules.
     normalized = file_path.replace("\\", "/")
     in_plugin = re.search(r"(^|/)plugins/[^/]+/agents/[^/]+\.md$", normalized)
     if not in_plugin and re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):

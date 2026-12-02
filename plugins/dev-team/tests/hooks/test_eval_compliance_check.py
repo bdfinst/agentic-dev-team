@@ -261,3 +261,7 @@ def test_plugin_agent_path_is_still_classified_as_agent():
 def test_plugin_agents_dir_under_a_dot_claude_path_is_still_checked():
     path = "/home/u/.claude/plugins/cache/bfinster/dev-team/1.0/plugins/dev-team/agents/foo.md"
     assert ecc._classify(path) == "agent"
+
+
+def test_plugin_local_dot_claude_agents_are_exempt():
+    assert ecc._classify("/r/plugins/dev-team/.claude/agents/helper.md") == "other"

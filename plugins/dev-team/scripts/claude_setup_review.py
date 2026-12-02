@@ -94,6 +94,22 @@ def _parse_frontmatter(text: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
+def _project_root(plugin_root: Path) -> Path:
+    """Git toplevel containing the plugin root, else the current directory."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(plugin_root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return Path.cwd()
+    top = result.stdout.strip()
+    return Path(top).resolve() if result.returncode == 0 and top else Path.cwd()
+
+
 def check_claude_md_exists(root: Path) -> list[dict]:
     """Exit 1 with message if CLAUDE.md is missing from root."""
     claude_md = root / "CLAUDE.md"
@@ -372,6 +388,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Root directory of the plugin (default: CWD)",
     )
     parser.add_argument(
+        "--project-root",
+        default=None,
+        help=(
+            "Project whose .claude/agents is scanned too (default: the git "
+            "toplevel containing the plugin root, else CWD)"
+        ),
+    )
+    parser.add_argument(
         "--skip-llm",
         action="store_true",
         help="Skip the LLM quality check and add a warning finding instead.",
@@ -384,7 +408,17 @@ def main(argv: list[str] | None = None) -> int:
     # Plugin agents plus a project's own subagents under .claude/agents. Both are
     # held to the native frontmatter contract only; eval_compliance_check applies
     # the dev-team review-agent body rules to plugin agents, never to these.
-    agents_dirs = [root / "agents", root / ".claude" / "agents"]
+    project_root = (
+        Path(args.project_root).resolve() if args.project_root else _project_root(root)
+    )
+    agents_dirs = []
+    for d in (
+        root / "agents",
+        root / ".claude" / "agents",
+        project_root / ".claude" / "agents",
+    ):
+        if d not in agents_dirs:
+            agents_dirs.append(d)
 
     errors: list[dict] = []
     warnings: list[dict] = []

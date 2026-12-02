@@ -55,3 +55,10 @@ def test_median_and_p95_skip_null_samples():
 
 def test_unknown_throttle_profile_fails_clearly():
     assert "Unknown throttle profile" in _js()
+
+
+def test_guards_are_registered_before_navigation_and_inp_has_a_fallback():
+    js = _js()
+    assert js.index("framenavigated") < js.index("page.goto")
+    assert js.index("'dialog'") < js.index("page.goto")
+    assert "keyboard.press('Shift')" in js

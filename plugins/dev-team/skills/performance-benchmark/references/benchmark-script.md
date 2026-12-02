@@ -95,32 +95,52 @@ async function benchmark(url, options = {}) {
       }).observe({ type: 'event', durationThreshold: 16, buffered: true });
     });
 
+    // Register guards before navigation so nothing during load or the INP key
+    // press goes unseen. Page handlers can react to a key press (navigate, open a
+    // dialog); if that happens the run is flagged, not trusted.
+    let interferedWith = null;
+    let interacting = false;
+    page.on('framenavigated', (frame) => {
+      if (interacting && frame === page.mainFrame()) interferedWith = `navigated to ${frame.url()}`;
+    });
+    page.on('dialog', (dialog) => {
+      if (interacting) interferedWith = `dialog: ${dialog.type()}`;
+      dialog.dismiss().catch(() => {});
+    });
+
     // Navigate and wait for network idle
     await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
 
     // Wait for metrics to stabilize
     await page.waitForTimeout(2000);
 
-    // One keyboard interaction on a focused non-input element so INP has a
-    // sample. Page handlers can still react to a key press, so guard against a
-    // navigation or a dialog; if either happens the run is flagged, not trusted.
-    let interferedWith = null;
-    const startUrl = page.url();
-    page.on('framenavigated', (frame) => {
-      if (frame === page.mainFrame() && frame.url() !== startUrl) interferedWith = `navigated to ${frame.url()}`;
-    });
-    page.on('dialog', (dialog) => {
-      interferedWith = `dialog: ${dialog.type()}`;
-      dialog.dismiss().catch(() => {});
-    });
+    // One keyboard interaction so INP has a sample: Escape on a focused body,
+    // then (if no interaction entry arrived) Shift on the first focusable element.
+    // Shift does not activate links or buttons.
+    const inpArrived = () =>
+      page
+        .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
+        .then(() => true, () => false);
+    interacting = true;
     await page.evaluate(() => {
       document.body.tabIndex = -1;
       document.body.focus();
     });
     await page.keyboard.press('Escape');
-    await page
-      .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
-      .catch(() => {}); // no interaction entry arrived: INP stays null
+    let gotInp = await inpArrived();
+    if (!gotInp) {
+      const focused = await page.evaluate(() => {
+        const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]');
+        if (!el) return false;
+        el.focus();
+        return true;
+      });
+      if (focused) {
+        await page.keyboard.press('Shift');
+        gotInp = await inpArrived();
+      }
+    }
+    interacting = false;
 
     // Collect all metrics
     const metrics = await page.evaluate(() => {
@@ -164,7 +184,7 @@ async function benchmark(url, options = {}) {
       metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
     }
     if (metrics.vitals.INP === null) {
-      metrics.warnings.push('INP not collected: no interaction registered; do not treat as passing');
+      metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry; do not treat as passing');
     }
     results.push(metrics);
     await browser.close();

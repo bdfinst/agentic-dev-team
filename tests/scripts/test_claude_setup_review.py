@@ -456,3 +456,37 @@ def test_1_1_cross_directory_duplicate_is_warning_not_error(plugin_root: Path) -
     data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
     dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
     assert dups and all(i["severity"] == "warning" for i in dups), data
+
+
+def _nested_project(tmp_path: Path) -> tuple[Path, Path]:
+    project = tmp_path / "proj"
+    plugin = project / "plugins" / "p"
+    (plugin / "agents").mkdir(parents=True)
+    (project / ".claude" / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    (project / ".claude" / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: b\n---\n\nBody.\n"
+    )
+    return project, plugin
+
+
+def test_project_root_arg_scans_project_dot_claude_agents(tmp_path: Path) -> None:
+    project, plugin = _nested_project(tmp_path)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(project), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    data = json.loads(result.stdout)
+    dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
+    assert dups and dups[0]["severity"] == "warning", data
+
+
+def test_project_root_defaults_to_git_toplevel(tmp_path: Path) -> None:
+    project, plugin = _nested_project(tmp_path)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    data = json.loads(run_review(plugin, "--skip-llm").stdout)
+    assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data
