@@ -167,20 +167,25 @@ checked 2026-12-01.
 
 ### `pre_tool_guard.py` path matching
 
-- Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path comes from
-  `tool_input.file_path` or `path`.
+- Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path
+  comes from `tool_input.file_path` or `path`.
 - A `blocked_paths` pattern without `/` matches the file name only. A pattern
-  with `/` matches the full path. A file under a directory named `secrets` or
-  `credentials` blocks, judged on the repo-relative path only.
-- The default patterns block names that end in `credentials`, `secrets`, or
-  `secret`, and data files (`json`, `yml`, `yaml`, `toml`, `ini`, `env`, `txt`,
-  `xml`, `properties`, `conf`) with `credential` or `secret` in the name.
-  Source files such as `credential_store.py` pass.
-- The template exemption covers only the `.env` and `.env.*` patterns. A name
-  such as `.env.local.example`, ending in `.example`, `.sample`, `.template`,
-  or `.dist`, is allowed. Other patterns and the directory rule still apply.
-- A `warn_paths` pattern matches the path relative to the repo root. Claude
-  Code sends an absolute `file_path`, so the hook relativizes it first.
+  with `/` matches the full path. The default patterns block any name with
+  `credential` or `secret` in it, plus `.env`, `.env.*`, and key and token
+  files.
+- Two exemptions apply. A file name that ends in a source or doc suffix (`.py`,
+  `.ts`, `.js`, `.md`, and similar) skips only the `credential` and `secret`
+  patterns, so `credential_store.py` passes and `credentials.json.bak` blocks.
+  The name `.env.example` skips only the `.env` and `.env.*` patterns.
+- A file under a directory named `secrets` or `credentials` blocks. The check
+  reads the repo-relative path, without resolving symlinks. A path outside
+  the repo root is judged on its own absolute directories.
+- The block message and the boundary event name the real tool (`Write` or
+  `Edit`).
+- `hooks/guards.json` repeats `_DEFAULT_BLOCKED` and `_DEFAULT_WARN`. A test
+  keeps them equal.
+- A `warn_paths` pattern matches both the repo-relative path and the absolute
+  path. Claude Code sends an absolute `file_path`.
 - The hook does not check `Bash` writes.
 
 ## Environment variables

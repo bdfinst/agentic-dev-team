@@ -99,33 +99,20 @@ _DEFAULT_BLOCKED = [
     "*.p12",
     "*.pfx",
     "*.token",
-    "*credentials",
-    "*secrets",
-    "*secret",
-    "*credential*.json",
-    "*credential*.yml",
-    "*credential*.yaml",
-    "*credential*.toml",
-    "*credential*.ini",
-    "*credential*.env",
-    "*credential*.txt",
-    "*credential*.xml",
-    "*credential*.properties",
-    "*credential*.conf",
-    "*secret*.json",
-    "*secret*.yml",
-    "*secret*.yaml",
-    "*secret*.toml",
-    "*secret*.ini",
-    "*secret*.env",
-    "*secret*.txt",
-    "*secret*.xml",
-    "*secret*.properties",
-    "*secret*.conf",
+    "*credential*",
+    "*secret*",
 ]
-# Env-file templates carry no secrets, so the `.env` family must not block them.
-# The exemption covers only the patterns in `_ENV_FAMILY`.
-_ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+# Ordinary source and doc files may carry `credential`/`secret` in the name
+# (`credential_store.py`); only the word patterns in `_WORD_PATTERNS` yield to
+# them. Anything else, such as `secrets.sh` or `credentials.json.bak`, blocks.
+_WORD_PATTERNS = ("*credential*", "*secret*")
+_SOURCE_SUFFIXES = (
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java", ".kt",
+    ".go", ".rb", ".cs", ".rs", ".md",
+)  # fmt: skip
+# `.env.example` carries no secrets; the exemption covers only the `.env`
+# family of patterns, never the directory rule or another pattern.
+_ENV_TEMPLATE = ".env.example"
 _ENV_FAMILY = (".env", ".env.*")
 # A directory with one of these names holds secrets whatever the file inside.
 _SENSITIVE_DIRS = frozenset({"secrets", "credentials"})
@@ -287,9 +274,15 @@ class GuardPaths(NamedTuple):
     repo_root: Path | None = None
 
 
-def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
+def _freeze_block(
+    file_path: str,
+    allowed: list[str],
+    cwd: str,
+    session_id: str | None,
+    tool_name: str = "Write",
+) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
+    emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "freeze-scope-lock", session_id)
     return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
@@ -305,6 +298,7 @@ def _freeze_verdict(
     cwd: str,
     repo_root: Path | None,
     session_id: str | None,
+    tool_name: str = "Write",
 ) -> tuple | None:
     """Freeze-mode lens, mirroring `pre_pr_review.py`'s named-verdict-lens
     pipeline shape: a decisive BLOCK `(exit_code, lines)` tuple when freeze
@@ -324,7 +318,7 @@ def _freeze_verdict(
     rel_path, in_scope = _relative_to_repo_root(file_path, cwd, repo_root)
     if repo_root is not None and not in_scope:
         if _unresolved_within_repo_root(file_path, cwd, repo_root):
-            return _freeze_block(file_path, allowed, cwd, session_id)
+            return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
         return None
 
     subjects = [file_path, lower_path]
@@ -335,7 +329,27 @@ def _freeze_verdict(
     )
     if matched:
         return None
-    return _freeze_block(file_path, allowed, cwd, session_id)
+    return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
+
+
+def _guard_subjects(
+    path: str, cwd: str, repo_root: Path | None
+) -> tuple[str, list[str]]:
+    """Return the lowercased repo-relative path and the directory parts to
+    test against the sensitive-directory rule.
+
+    The relativization is lexical (no symlink resolution), so a symlinked
+    file still reports where the tool says it lives. A path outside the repo
+    root has no repo-relative form: its own absolute directory parts count.
+    """
+    root = repo_root if repo_root is not None else Path(cwd)
+    absolute = Path(os.path.abspath(os.path.join(cwd or ".", path)))
+    try:
+        relative = absolute.relative_to(os.path.abspath(root))
+    except ValueError:
+        parts = [p.lower() for p in absolute.parts[:-1]]
+        return absolute.as_posix().lower(), parts
+    return relative.as_posix().lower(), [p.lower() for p in relative.parts[:-1]]
 
 
 def evaluate(
@@ -344,6 +358,7 @@ def evaluate(
     session_id: str | None = None,
     *,
     paths: GuardPaths,
+    tool_name: str = "Write",
 ) -> tuple:
     """Return (exit_code, [stdout_lines]) for a single file_path decision.
 
@@ -361,51 +376,47 @@ def evaluate(
     if not file_path:
         return 0, []
 
-    normalized_path = file_path.replace("\\", "/")
+    # Windows reports backslash paths; on POSIX a backslash is a legal name character.
+    normalized_path = file_path.replace("\\", "/") if os.sep == "\\" else file_path
     lower_filename = os.path.basename(normalized_path).lower()
     lower_path = normalized_path.lower()
 
     # Freeze mode first — scope lock trumps allow list.
     verdict = _freeze_verdict(
-        file_path, lower_path, paths.freeze_path, cwd, paths.repo_root, session_id
+        file_path,
+        file_path.lower(),
+        paths.freeze_path,
+        cwd,
+        paths.repo_root,
+        session_id,
+        tool_name,
     )
     if verdict is not None:
         return verdict
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    warn_root = paths.repo_root if paths.repo_root is not None else Path(cwd)
-    relative, inside = _relative_to_repo_root(normalized_path, cwd, warn_root)
-    if inside and relative is not None:
-        repo_path = relative.replace(os.sep, "/").lower()
-    elif not Path(normalized_path).is_absolute():
-        repo_path = lower_path
-    else:
-        repo_path = None
-    if lower_filename.startswith(".env.") and lower_filename.endswith(
-        _ENV_TEMPLATE_SUFFIXES
-    ):
-        name_patterns = [p for p in blocked_patterns if p not in _ENV_FAMILY]
-    else:
-        name_patterns = blocked_patterns
+    repo_path, dir_parts = _guard_subjects(normalized_path, cwd, paths.repo_root)
+    name_patterns = list(blocked_patterns)
+    if lower_filename == _ENV_TEMPLATE:
+        name_patterns = [p for p in name_patterns if p not in _ENV_FAMILY]
+    if lower_filename.endswith(_SOURCE_SUFFIXES):
+        name_patterns = [p for p in name_patterns if p not in _WORD_PATTERNS]
     path_patterns = [p for p in blocked_patterns if "/" in p]
-    in_sensitive_dir = repo_path is not None and any(
-        part in _SENSITIVE_DIRS for part in repo_path.split("/")[:-1]
-    )
     if (
-        in_sensitive_dir
+        any(part in _SENSITIVE_DIRS for part in dir_parts)
         or _matches_any(lower_filename, name_patterns)
         or _matches_any(lower_path, path_patterns)
     ):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
+        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id)
         return BLOCK_EXIT_CODE, [
-            f"BLOCKED: Write to '{file_path}' is not allowed.",
+            f"BLOCKED: {tool_name} to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
             "If this write is intentional, confirm with the user before proceeding.",
         ]
 
-    if _matches_any(repo_path if repo_path is not None else lower_path, warn_patterns):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
+    if _matches_any(repo_path, warn_patterns) or _matches_any(lower_path, warn_patterns):
+        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "This write was not held. Tell the user what changed in it.",
@@ -464,7 +475,9 @@ def main() -> int:
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
 
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
-    exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
+    raw_tool = payload.get("tool_name")
+    tool_name = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
+    exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths, tool_name=tool_name)
     if exit_code == BLOCK_EXIT_CODE:
         # Both blocks here (scope lock, sensitive path) need the user's decision.
         return block(lines, user_remedy=True)
