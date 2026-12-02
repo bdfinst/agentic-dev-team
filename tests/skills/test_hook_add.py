@@ -7,6 +7,7 @@ reads and imports, so a run never touches the real registries.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -189,6 +190,14 @@ def _set_table(target: str, body: str):
     return arrange
 
 
+def _rewrite_json(root: Path, rel: Path, indent: int, edit=None) -> None:
+    path = root / rel
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if edit:
+        edit(data)
+    path.write_text(json.dumps(data, indent=indent) + "\n", encoding="utf-8")
+
+
 def _remove(rel: Path):
     return lambda root: (root / rel).unlink()
 
@@ -331,6 +340,31 @@ REFUSALS = [
         "registry-unparseable",
         "settings.json",
         id="truncated-settings-json",
+    ),
+    pytest.param(
+        {},
+        lambda root: _rewrite_json(root, SETTINGS_JSON, indent=4),
+        "registry-unparseable",
+        "settings.json is not formatted as json.dumps(indent=2) writes it",
+        id="settings-json-reindented",
+    ),
+    pytest.param(
+        {},
+        lambda root: _replace_in(
+            root, HOOKS_JSON, '"matcher": "Bash"', '"matcher":"Bash"'
+        ),
+        "registry-unparseable",
+        "hooks.json is not formatted as json.dumps(indent=2) writes it",
+        id="hooks-json-compacted-line",
+    ),
+    pytest.param(
+        {},
+        lambda root: (root / SETTINGS_JSON).write_bytes(
+            (root / SETTINGS_JSON).read_bytes().rstrip(b"\n")
+        ),
+        "registry-unparseable",
+        "settings.json is not formatted as json.dumps(indent=2) writes it",
+        id="settings-json-without-final-newline",
     ),
     # Refusals that only a dry run of the row insertion can see.
     *[
@@ -820,3 +854,232 @@ def test_a_key_that_is_already_a_row_is_refused() -> None:
         hook_add.with_row(_table('"a.py": 1,\n'), "ROWS", "a.py", '"a.py": 2,')
 
     assert refused.value.code == "duplicate-hook"
+
+
+# --- mirror registration --------------------------------------------------------
+
+# The two command forms, spelled out: the script's own forms are not the oracle.
+_FORMS = {
+    HOOKS_JSON: 'sh \\"${CLAUDE_PLUGIN_ROOT}/hooks/py.sh\\" '
+    '\\"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_hook.py\\"',
+    SETTINGS_JSON: "sh hooks/py.sh hooks/fresh_hook.py",
+}
+
+
+def _entry_lines(rel: Path) -> list[str]:
+    return [
+        "          {",
+        '            "type": "command",',
+        f'            "command": "{_FORMS[rel]}"',
+        "          }",
+    ]
+
+
+def _group_lines(rel: Path, matcher: str) -> list[str]:
+    return [
+        "      {",
+        f'        "matcher": "{matcher}",',
+        '        "hooks": [',
+        *_entry_lines(rel),
+        "        ]",
+        "      }",
+    ]
+
+
+GROUP_STATES = [
+    # No group has this matcher: a new group.
+    pytest.param("PostToolUse", "Glob", "new-group", id="new-group"),
+    # A group has exactly this matcher: the entry joins it.
+    pytest.param("PreToolUse", "Bash", "existing-group", id="existing-group"),
+    # `Edit|Write` exists, `Edit` does not: a new group, `Edit|Write` untouched.
+    pytest.param("PostToolUse", "Edit", "different-matcher", id="different-matcher"),
+]
+
+
+def _request(event: str, matcher: str) -> hook_add.Request:
+    return hook_add.Request("dev-team", "fresh_hook", event, matcher, "advisory")
+
+
+def _matchers(path: Path, event: str) -> list[str | None]:
+    groups = json.loads(path.read_text(encoding="utf-8"))["hooks"][event]
+    return [group.get("matcher") for group in groups]
+
+
+def _added_lines(old: list[str], new: list[str]) -> list[str]:
+    """The lines of `new` that are not part of `old`, which must survive whole
+    and in order; fails when a line of `old` was changed or removed."""
+    kept, added = 0, []
+    for line in new:
+        if kept < len(old) and line == old[kept]:
+            kept += 1
+        else:
+            added.append(line)
+    assert kept == len(old), f"line changed or removed: {old[kept]!r}"
+    return added
+
+
+@pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
+def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
+    tree: Path, event: str, matcher: str, state: str
+) -> None:
+    before = {rel: (tree / rel).read_text(encoding="utf-8") for rel in _FORMS}
+    before_matchers = {rel: _matchers(tree / rel, event) for rel in _FORMS}
+
+    hook_add.register_hook(_request(event, matcher), tree)
+
+    for rel in _FORMS:
+        after = (tree / rel).read_text(encoding="utf-8")
+        expected = (
+            _entry_lines(rel)
+            if state == "existing-group"
+            else _group_lines(rel, matcher)
+        )
+        expected[-1] += ","
+        added = _added_lines(before[rel].splitlines(), after.splitlines())
+        assert sorted(added) == sorted(expected), rel.name
+        assert after.endswith("\n")
+        after_matchers = _matchers(tree / rel, event)
+        if state == "existing-group":
+            assert after_matchers == before_matchers[rel]
+        else:
+            assert sorted(after_matchers, key=str) == sorted(
+                [*before_matchers[rel], matcher], key=str
+            )
+    assert _matchers(tree / HOOKS_JSON, event) == _matchers(tree / SETTINGS_JSON, event)
+
+
+def test_the_added_lines_check_fails_when_a_line_is_changed() -> None:
+    with pytest.raises(AssertionError, match="line changed or removed"):
+        _added_lines(["a", "b }", "c"], ["a", "b },", "x", "c"])
+
+
+@pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
+def test_each_file_holds_one_entry_in_its_own_command_form(
+    tree: Path, event: str, matcher: str, state: str
+) -> None:
+    hook_add.register_hook(_request(event, matcher), tree)
+
+    for rel, form in _FORMS.items():
+        data = json.loads((tree / rel).read_text(encoding="utf-8"))
+        found = [
+            (event_name, group.get("matcher"), hook["command"])
+            for event_name, groups in data["hooks"].items()
+            for group in groups
+            for hook in group["hooks"]
+            if "fresh_hook" in hook["command"]
+        ]
+        assert found == [(event, matcher, form.replace('\\"', '"'))], rel.name
+        groups = data["hooks"][event]
+        if state == "existing-group":
+            assert groups[-1]["matcher"] != matcher
+            (group,) = [g for g in groups if g.get("matcher") == matcher]
+            assert group["hooks"][-1]["command"] == form.replace('\\"', '"')
+        else:
+            assert groups[-1]["matcher"] == matcher
+
+
+def test_a_group_with_a_different_matcher_is_left_as_it_was(tree: Path) -> None:
+    def group(root: Path) -> dict:
+        groups = json.loads((root / HOOKS_JSON).read_text(encoding="utf-8"))["hooks"]
+        return next(g for g in groups["PostToolUse"] if g["matcher"] == "Edit|Write")
+
+    before = group(tree)
+
+    hook_add.register_hook(_request("PostToolUse", "Edit"), tree)
+
+    assert group(tree) == before
+
+
+def test_nothing_is_written_when_the_second_file_cannot_be_edited_safely(
+    tree: Path,
+) -> None:
+    _rewrite_json(tree, SETTINGS_JSON, indent=4)
+    before = _snapshot(tree)
+    writes: list[Path] = []
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.register_hook(
+            _request("PreToolUse", "Bash"),
+            tree,
+            write=lambda path, data: writes.append(path),
+        )
+
+    assert refused.value.code == "registry-unparseable"
+    assert writes == []
+    assert _snapshot(tree) == before
+
+
+def test_files_that_disagree_on_the_groups_are_refused(tree: Path) -> None:
+    _rewrite_json(
+        tree, SETTINGS_JSON, indent=2, edit=lambda d: d["hooks"]["PostToolUse"].pop()
+    )
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.registration_edits(_request("PostToolUse", "Edit"), tree)
+
+    assert refused.value.code == "registry-unparseable"
+    assert "disagree on the PostToolUse groups" in refused.value.message
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda d: d["hooks"].pop("PreToolUse"), id="no-event"),
+        pytest.param(lambda d: d["hooks"].update(PreToolUse={}), id="not-a-list"),
+        pytest.param(
+            lambda d: d["hooks"]["PreToolUse"].append({"matcher": "X"}),
+            id="group-without-hooks",
+        ),
+    ],
+)
+def test_an_event_list_that_cannot_be_edited_is_refused(tree: Path, edit) -> None:
+    for rel in (HOOKS_JSON, SETTINGS_JSON):
+        _rewrite_json(tree, rel, indent=2, edit=edit)
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.registration_edits(_request("PreToolUse", "Bash"), tree)
+
+    assert refused.value.code == "registry-unparseable"
+    assert "has no usable PreToolUse list" in refused.value.message
+
+
+def _registration_gate(root: Path) -> subprocess.CompletedProcess[str]:
+    """The registration gate, `tests/hooks/test_plugin_hooks_json.py`, run on
+    `root` as its repository root."""
+    gate = Path("tests") / "hooks" / "test_plugin_hooks_json.py"
+    evidence = Path("docs") / "spikes" / "hook-if-filter.json"
+    for rel in (gate, evidence):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / rel, root / rel)
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(gate)],
+        cwd=root,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
+def test_the_registration_gate_passes_on_a_copy_with_the_hook_registered(
+    tree: Path, event: str, matcher: str, state: str
+) -> None:
+    hook_add.register_hook(_request(event, matcher), tree)
+
+    done = _registration_gate(tree)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_registration_gate_fails_when_only_one_file_registers_the_hook(
+    tree: Path,
+) -> None:
+    edits = hook_add.registration_edits(_request("PreToolUse", "Bash"), tree)
+    (path,) = [p for p in edits if p.name == "hooks.json"]
+    path.write_text(edits[path], encoding="utf-8")
+
+    done = _registration_gate(tree)
+
+    assert done.returncode != 0
+    assert "test_hooks_json_mirrors_settings_json_registrations" in done.stdout

@@ -11,6 +11,11 @@ imports the unmodified and the changed source of each file, and only then
 replaces the files, each atomically. `validate` runs the same steps without the
 write, so every refusal fires before the first write.
 
+`registration_edits` adds the hook to both registration files: it appends to
+the group with the request's matcher, or appends a group to the event's list. It
+refuses when either file is not what `json.dumps(indent=2)` would write, so no
+other line is reformatted.
+
 Stdlib only. The contract a hook honors is `docs/python-hook-contract.md`.
 """
 
@@ -162,6 +167,67 @@ def registers(path: Path, name: str) -> bool:
     )
 
 
+# The command each registration file holds, in `registration_files` order.
+_COMMAND_FORMS = (
+    'sh "${{CLAUDE_PLUGIN_ROOT}}/hooks/py.sh" "${{CLAUDE_PLUGIN_ROOT}}/hooks/{name}.py"',
+    "sh hooks/py.sh hooks/{name}.py",
+)
+
+
+def _load_exact(path: Path) -> dict:
+    """The JSON object in `path`, which must be exactly what `json.dumps` with
+    `indent=2` writes for it, so that dumping an edit changes no other line."""
+    text = read_source(path)
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+    if json.dumps(data, indent=2) + "\n" != text:
+        raise Refusal(
+            "registry-unparseable",
+            f"{path.name} is not formatted as json.dumps(indent=2) writes it",
+        )
+    return data
+
+
+def _groups(data: object, event: str, path: Path) -> list[dict]:
+    hooks = data.get("hooks") if isinstance(data, dict) else None
+    groups = hooks.get(event) if isinstance(hooks, dict) else None
+    if not isinstance(groups, list) or not all(
+        isinstance(group, dict) and isinstance(group.get("hooks"), list)
+        for group in groups
+    ):
+        raise Refusal("registry-unparseable", f"{path.name} has no usable {event} list")
+    return groups
+
+
+def registration_edits(request: Request, root: Path) -> dict[Path, str]:
+    """`path -> new text` for both registration files. Reads only."""
+    files = registration_files(root)
+    loaded = {path: _load_exact(path) for path in files}
+    layouts = {
+        tuple(g.get("matcher") for g in _groups(data, request.event, path))
+        for path, data in loaded.items()
+    }
+    if len(layouts) != 1:
+        raise Refusal(
+            "registry-unparseable",
+            f"the registration files disagree on the {request.event} groups",
+        )
+    edited: dict[Path, str] = {}
+    for path, form in zip(files, _COMMAND_FORMS):
+        data = loaded[path]
+        groups = _groups(data, request.event, path)
+        entry = {"type": "command", "command": form.format(name=request.name)}
+        group = next((g for g in groups if g.get("matcher") == request.matcher), None)
+        if group is None:
+            groups.append({"matcher": request.matcher, "hooks": [entry]})
+        else:
+            group["hooks"].append(entry)
+        edited[path] = json.dumps(data, indent=2) + "\n"
+    return edited
+
+
 def validate(request: Request, root: Path) -> None:
     """Raise `Refusal` for the first condition that stops a scaffold. Reads
     only; writes nothing."""
@@ -188,6 +254,7 @@ def validate(request: Request, root: Path) -> None:
     for target, keys in table_keys(root).items():
         if table_key(target, request.name) in keys:
             raise Refusal("duplicate-hook", f"{target} has a row for it")
+    registration_edits(request, root)
     if request.disposition == "advisory":
         verify_imports(root, prepare_rows(root, advisory_rows(request)))
 
@@ -399,6 +466,18 @@ def apply_rows(
 def insert_row(root: Path, target: str, key: str, row: str) -> None:
     """Add `row` to `target` in its file under `root`."""
     apply_rows(root, [(target, key, row)])
+
+
+def register_hook(
+    request: Request,
+    root: Path,
+    write: Callable[[Path, bytes], None] = write_atomic,
+) -> None:
+    """Add the hook to both registration files. Nothing is written unless both
+    edits place. A `write` that fails part way leaves the first file written;
+    the caller holds the original bytes."""
+    for path, text in registration_edits(request, root).items():
+        write(path, text.encode("utf-8"))
 
 
 def _parser() -> argparse.ArgumentParser:
