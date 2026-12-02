@@ -152,15 +152,17 @@ def _child_env() -> dict[str, str]:
 
 def _run_cli(
     root: Path,
-    overrides: dict[str, str | None],
+    overrides: dict[str, str | bool | None],
     script: Path = SCRIPT,
     command: str = "check",
 ) -> subprocess.CompletedProcess[str]:
     request = {**VALID, **overrides}
     argv = [sys.executable, str(script), command, "--root", str(root)]
-    flags = {"filter": "--if"}
+    flags = {"filter": "--if", "user_remedy": "--user-remedy"}
     for key, value in request.items():
-        if value is not None:
+        if value is True:
+            argv.append(flags[key])
+        elif value is not None:
             argv += [flags.get(key, f"--{key}"), value]
     return subprocess.run(
         argv,
@@ -529,7 +531,7 @@ _SCAFFOLD_ROWS = {
 }
 
 
-def _run_refusal(
+def _assert_refused(
     script: Path,
     root: Path,
     overrides: dict,
@@ -557,7 +559,7 @@ def _run_refusal(
 def test_check_refuses_an_invalid_request_and_changes_nothing(
     tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason)
+    _assert_refused(SCRIPT, tree, overrides, arrange, code, reason)
 
 
 @pytest.mark.parametrize(
@@ -567,7 +569,7 @@ def test_check_refuses_an_invalid_request_and_changes_nothing(
 def test_scaffold_refuses_an_invalid_request_and_changes_nothing(
     tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason, "scaffold")
+    _assert_refused(SCRIPT, tree, overrides, arrange, code, reason, "scaffold")
 
 
 def test_every_refusal_cause_code_is_run_through_scaffold() -> None:
@@ -605,7 +607,7 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
     mutated = _script_copy(tmp_path, source.replace(anchor, stray + anchor))
 
     with pytest.raises(AssertionError, match="tree changed"):
-        _run_refusal(
+        _assert_refused(
             mutated,
             tree,
             {"name": "../x"},
@@ -617,8 +619,8 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
 
 
 def test_the_refusal_reason_check_fails_when_the_reason_is_wrong(tree: Path) -> None:
-    with pytest.raises(AssertionError):
-        _run_refusal(
+    with pytest.raises(AssertionError, match="stdlib-module"):
+        _assert_refused(
             SCRIPT, tree, {"name": "../x"}, None, "invalid-name", "stdlib-module"
         )
 
@@ -1226,27 +1228,39 @@ def test_the_added_lines_check_accepts_added_lines_and_the_one_comma() -> None:
 
 
 @pytest.mark.parametrize(
-    "new",
+    ("new", "message"),
     [
         pytest.param(
             [*_AFTER_ONE_COMMA[:1], '  "a" : [', *_AFTER_ONE_COMMA[2:]],
+            "trailing comma",
             id="a-line-is-reformatted",
         ),
-        pytest.param([*_AFTER_ONE_COMMA[:4], *_ADDED, "}"], id="a-line-is-removed"),
         pytest.param(
-            ["{", '  "a": [', "    {", "    }", *_ADDED, "  ]", "}"], id="no-comma"
+            [*_AFTER_ONE_COMMA[:4], *_ADDED, "}"],
+            "line changed or removed",
+            id="a-line-is-removed",
         ),
         pytest.param(
-            [*_AFTER_ONE_COMMA[:-2], "  ],", "}"], id="a-second-comma-is-added"
+            ["{", '  "a": [', "    {", "    }", *_ADDED, "  ]", "}"],
+            "trailing comma",
+            id="no-comma",
+        ),
+        pytest.param(
+            [*_AFTER_ONE_COMMA[:-2], "  ],", "}"],
+            "line changed or removed",
+            id="a-second-comma-is-added",
         ),
         pytest.param(
             ["{,", *_AFTER_ONE_COMMA[1:3], "    }", *_ADDED, "  ]", "}"],
+            "line changed or removed",
             id="the-comma-is-not-next-to-the-added-lines",
         ),
     ],
 )
-def test_the_added_lines_check_fails_on_any_other_change(new: list[str]) -> None:
-    with pytest.raises(AssertionError):
+def test_the_added_lines_check_fails_on_any_other_change(
+    new: list[str], message: str
+) -> None:
+    with pytest.raises(AssertionError, match=message):
         _added_lines_after_one_comma(_LIST, new)
 
 
@@ -1269,7 +1283,7 @@ def test_a_hook_is_registered_in_both_files_by_adding_lines_and_one_comma(
         added = _added_lines_after_one_comma(
             before[rel].splitlines(), after.splitlines()
         )
-        assert sorted(added) == sorted(expected), rel.name
+        assert added == expected, rel.name
         assert after.endswith("\n")
         after_matchers = _matchers(registrations / rel, event)
         if state == "existing-group":
@@ -1741,6 +1755,24 @@ def _warning_target(asked: hook_add.Request) -> str:
     )
 
 
+def _assert_only_gate_fails_naming_hook(
+    copy: Path, gate_file: Path, gate_test: str
+) -> None:
+    """Run one gate test in `copy`: only that test fails, and its failure
+    section names the hook."""
+    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
+
+    assert gates.returncode != 0
+    failed = {key for key, value in gates.status.items() if value == "FAILED"}
+    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
+        gates.output
+    )
+    sections = _failure_sections(gates.output)
+    for key in failed:
+        own = sections.get(key.split("::", 1)[1], "")
+        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
+
+
 def _assert_removal_fails_its_gate(
     scaffolded: Scaffolded, tmp_path: Path, row: str
 ) -> None:
@@ -1761,17 +1793,7 @@ def _assert_removal_fails_its_gate(
     copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
     _drop_row(copy, asked, target)
 
-    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
-
-    assert gates.returncode != 0
-    failed = {key for key, value in gates.status.items() if value == "FAILED"}
-    assert {_base(key) for key in failed} == {f"{gate_file.name}::{gate_test}"}, (
-        gates.output
-    )
-    sections = _failure_sections(gates.output)
-    for key in failed:
-        own = sections.get(key.split("::", 1)[1], "")
-        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
+    _assert_only_gate_fails_naming_hook(copy, gate_file, gate_test)
 
 
 # One event runs the rows that do not depend on it; the warning case row lands in
@@ -1887,7 +1909,6 @@ def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
 ) -> None:
     hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
     tree = ast.parse(hook.read_text(encoding="utf-8"))
-    crash = f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_HOOK_NAME}]"
 
     (entry,) = _guarded_calls(tree)
 
@@ -1895,7 +1916,6 @@ def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
         _HOOK_NAME
     ]
     assert entry.keywords == [], "on_error would swallow a crash"
-    assert scaffolded.gates.status[crash] == "PASSED"
 
 
 def test_the_guarded_entry_check_sees_a_hook_that_calls_main_directly() -> None:
@@ -1980,22 +2000,18 @@ def test_the_generated_unit_test_runs_its_no_output_inputs_as_one_parametrized_t
 # --- a blocking request -----------------------------------------------------------
 
 
-def test_check_for_a_blocking_hook_says_the_registry_rows_were_not_checked(
+def test_check_for_a_blocking_hook_prints_ok_and_writes_nothing(
     pristine: Path,
 ) -> None:
     before = _snapshot(pristine)
 
     result = _run_cli(pristine, {"disposition": "blocking"})
 
-    assert (result.returncode, result.stdout, result.stderr) == (
-        0,
-        "OK (not checked: registry rows)\n",
-        "",
-    )
+    assert (result.returncode, result.stdout, result.stderr) == (0, "OK\n", "")
     assert _snapshot(pristine) == before
 
 
-def test_check_for_a_blocking_hook_ignores_a_bad_row_table_that_an_advisory_one_refuses(
+def test_check_for_a_blocking_hook_refuses_a_bad_row_table_as_an_advisory_one_does(
     tree: Path,
 ) -> None:
     _set_table("_CRASH_ROWS", '    "a": 1, "z": 2,\n')(tree)
@@ -2003,10 +2019,21 @@ def test_check_for_a_blocking_hook_ignores_a_bad_row_table_that_an_advisory_one_
     blocking = _run_cli(tree, {"disposition": "blocking"})
     advisory = _run_cli(tree, {})
 
-    assert blocking.returncode == 0
-    assert "registry rows" in blocking.stdout
-    assert advisory.returncode != 0
-    assert "[reason=entries-share-a-line:_CRASH_ROWS]" in advisory.stderr
+    for result in (blocking, advisory):
+        assert result.returncode != 0
+        assert "[reason=entries-share-a-line:_CRASH_ROWS]" in result.stderr
+
+
+def test_check_for_a_blocking_hook_refuses_a_table_only_a_blocking_hook_needs(
+    tree: Path,
+) -> None:
+    _set_table("ALLOW_STATES", '    "a": 1, "z": 2,\n')(tree)
+
+    blocking = _run_cli(tree, {"disposition": "blocking"})
+    advisory = _run_cli(tree, {})
+
+    assert "[reason=entries-share-a-line:ALLOW_STATES]" in blocking.stderr
+    assert advisory.returncode == 0
 
 
 def test_check_for_a_blocking_hook_still_refuses_a_request_that_cannot_be_scaffolded(
@@ -2021,21 +2048,22 @@ def test_check_for_a_blocking_hook_still_refuses_a_request_that_cannot_be_scaffo
     assert _snapshot(pristine) == before
 
 
-def test_scaffold_refuses_a_blocking_hook_and_writes_nothing(tree: Path) -> None:
+@pytest.mark.parametrize("command", ["check", "scaffold"])
+def test_the_user_remedy_flag_is_refused_for_an_advisory_hook_and_writes_nothing(
+    tree: Path, command: str
+) -> None:
     before = _snapshot(tree)
 
-    with pytest.raises(ValueError, match="only an advisory hook"):
-        hook_add.scaffold(
-            hook_add.Request(**{**VALID, "disposition": "blocking"}), tree
-        )
+    result = _run_cli(tree, {"user_remedy": True}, SCRIPT, command)
 
+    assert result.returncode == 2
+    assert "--user-remedy applies to a blocking hook only" in result.stderr
     assert _snapshot(tree) == before
 
 
 @pytest.mark.parametrize(
     ("overrides", "raised"),
     [
-        pytest.param({"disposition": "blocking"}, ValueError, id="blocking"),
         pytest.param({"name": "../x"}, hook_add.Refusal, id="invalid-name"),
         pytest.param({"matcher": " "}, hook_add.Refusal, id="empty-matcher"),
         pytest.param({"event": "Stop"}, hook_add.Refusal, id="unsupported-event"),
@@ -2051,16 +2079,6 @@ def test_a_refused_scaffold_writes_nothing_even_when_a_killed_proof_left_a_backu
         hook_add.scaffold(hook_add.Request(**{**VALID, **overrides}), tree)
 
     assert _snapshot(tree) == before
-
-
-def test_the_scaffold_command_does_not_offer_a_blocking_hook(pristine: Path) -> None:
-    before = _snapshot(pristine)
-
-    result = _run_cli(pristine, {"disposition": "blocking"}, SCRIPT, "scaffold")
-
-    assert result.returncode == 2
-    assert "invalid choice: 'blocking'" in result.stderr
-    assert _snapshot(pristine) == before
 
 
 # --- a failed write restores every file ---------------------------------------------
@@ -2968,11 +2986,20 @@ def _skill_calls() -> list[str]:
     ]
 
 
-_FILLED = {"<name>": "fresh_hook", "<event>": "PreToolUse", "<matcher>": "Edit|Write"}
+_FILLED = {
+    "<name>": "fresh_hook",
+    "<event>": "PreToolUse",
+    "<matcher>": "Edit|Write",
+    "<disposition>": "blocking",
+    "[--user-remedy]": "--user-remedy",
+}
 
 
-def _filled(call: str) -> str:
-    for placeholder, value in _FILLED.items():
+def _filled(call: str, disposition: str = "blocking") -> str:
+    values = {**_FILLED, "<disposition>": disposition}
+    if disposition != "blocking":
+        values["[--user-remedy]"] = ""
+    for placeholder, value in values.items():
         call = call.replace(placeholder, value)
     return call
 
@@ -2998,13 +3025,16 @@ def test_each_call_in_the_skill_is_covered_by_its_bash_grant(call: str) -> None:
     assert fnmatch.fnmatchcase(_filled(call), pattern), _filled(call)
 
 
+@pytest.mark.parametrize("disposition", ["advisory", "blocking"])
 @pytest.mark.parametrize("call", _skill_calls())
-def test_each_call_in_the_skill_parses_with_the_script_and_names_it(call: str) -> None:
-    interpreter, script, *argv = _shell_words(_filled(call))
+def test_each_call_in_the_skill_parses_with_the_script_and_names_it(
+    call: str, disposition: str
+) -> None:
+    interpreter, script, *argv = _shell_words(_filled(call, disposition))
 
     assert interpreter == "python3"
     assert (REPO_ROOT / script).resolve() == SCRIPT.resolve()
-    hook_add._parser().parse_args(argv)
+    assert hook_add._parser().parse_args(argv).disposition == disposition
 
 
 @pytest.mark.parametrize("call", [c for c in _skill_calls() if "--matcher" in c])
@@ -3070,3 +3100,457 @@ def test_the_skill_description_has_no_colon() -> None:
 
     assert description
     assert ":" not in description
+
+
+# --- the blocking scaffold, end to end --------------------------------------------
+
+# The gate tests a blocking scaffold must satisfy. As for an advisory hook, the
+# tests that run each hook are selected by the new hook's name.
+_BLOCK_GATE_TESTS = {
+    BLOCK_CHANNELS: (_REGISTERED_DECLARED, _DECLARED_REGISTERED, _BLOCKING_ALLOW_STATE),
+    CHANNELS: (_PRE_CASE, _POST_CASE),
+    WIRING: (_SAME_REGISTRATIONS, _CRASH_ROW),
+}
+_BLOCKS = "test_it_blocks_with_the_reason_on_stderr_only"
+_BLOCK_EXPECTED_PASSING = {
+    **_BLOCK_GATE_TESTS,
+    REGISTRATION_GATE: (_MIRRORS,),
+    _UNIT_TEST: (_BLOCKS,),
+}
+_BLOCK_MUST_PASS = (
+    (
+        f"{BLOCK_CHANNELS.name}::test_block_case_explains_itself_on_its_channels"
+        f"[{_HOOK_NAME}:placeholder]"
+    ),
+    (
+        f"{BLOCK_CHANNELS.name}::test_an_allowed_call_stays_quiet_on_stderr"
+        f"[{_HOOK_NAME}.py]"
+    ),
+    (
+        f"{BLOCK_CHANNELS.name}::test_a_blocking_hook_writes_no_bare_blocking_exit_code"
+        f"[{_HOOK_NAME}.py]"
+    ),
+    f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_HOOK_NAME}]",
+    (
+        f"{WIRING.name}::test_a_healthy_run_is_the_same_with_and_without_the_runner"
+        f"[{_HOOK_NAME}]"
+    ),
+)
+# Literal on purpose: the script's own constants are not the oracle.
+_PLACEHOLDER_BLOCK = (
+    "[BLOCK] fresh_hook: placeholder block. Replace it with the real reason.\n"
+)
+_USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself.\n"
+_BLOCKING_CALLS = {
+    "Bash": {"command": f"{_HOOK_NAME}_placeholder"},
+    "Edit": {"file_path": f"src/{_HOOK_NAME}_placeholder.py"},
+}
+
+
+@dataclass(frozen=True)
+class BlockScaffolded:
+    request: hook_add.Request
+    root: Path
+    before: dict[str, tuple[bytes, int] | None]
+    after: dict[str, tuple[bytes, int] | None]
+    gates: Gates
+
+
+@pytest.fixture(
+    scope="module",
+    params=[("PreToolUse", "Bash", True), ("PostToolUse", "Edit", False)],
+    ids=["pre-tool-use-bash-user-remedy", "post-tool-use-edit-plain"],
+)
+def block_scaffolded(request, pristine: Path, tmp_path_factory) -> BlockScaffolded:
+    """A copy with a blocking hook scaffolded into it and the gates run once."""
+    event, matcher, user_remedy = request.param
+    root = shutil.copytree(pristine, tmp_path_factory.mktemp("blocking") / "repo")
+    before = _snapshot(root)
+    asked = hook_add.Request(
+        "dev-team", _HOOK_NAME, event, matcher, "blocking", user_remedy=user_remedy
+    )
+    hook_add.scaffold(asked, root)
+    after = _snapshot(root)
+    gates = _run_gates(root, _HOOK_NAME, _BLOCK_GATE_TESTS, full=True)
+    return BlockScaffolded(asked, root, before, after, gates)
+
+
+_BLOCK_PRE_BASH = [
+    pytest.param(("PreToolUse", "Bash", True), id="pre-tool-use-bash-user-remedy")
+]
+
+
+def test_blocking_scaffold_output_passes_the_hook_registration_and_channel_gates(
+    block_scaffolded: BlockScaffolded,
+) -> None:
+    gates = block_scaffolded.gates
+
+    assert gates.returncode == 0, gates.output
+    assert _gates_not_passing(gates.status, _BLOCK_EXPECTED_PASSING) == []
+    assert [key for key in _BLOCK_MUST_PASS if gates.status.get(key) != "PASSED"] == []
+    assert set(gates.status.values()) == {"PASSED"}, "a gate was skipped"
+
+
+def test_the_blocking_scaffold_adds_two_files_and_only_lines_to_four_others(
+    block_scaffolded: BlockScaffolded,
+) -> None:
+    before, after = block_scaffolded.before, block_scaffolded.after
+    new = {path for path in after if path not in before}
+    changed = {path for path in before if after.get(path) != before[path]}
+
+    assert new == {
+        str(PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"),
+        str(UNIT_TESTS_REL / f"test_{_HOOK_NAME}.py"),
+    }
+    assert changed == {str(rel) for rel in (HOOKS_JSON, SETTINGS_JSON, CASES, WIRING)}
+    for path in changed:
+        old = before[path][0].decode("utf-8").splitlines()
+        added = after[path][0].decode("utf-8").splitlines()
+        if path in (str(HOOKS_JSON), str(SETTINGS_JSON)):
+            _added_lines_after_one_comma(old, added)
+        else:
+            _added_lines(old, added)
+
+
+def test_each_registration_file_of_a_blocking_hook_holds_one_entry_with_the_event_and_matcher(
+    block_scaffolded: BlockScaffolded,
+) -> None:
+    asked = block_scaffolded.request
+
+    for rel, form in _FORMS.items():
+        data = json.loads((block_scaffolded.root / rel).read_text(encoding="utf-8"))
+        found = [
+            (event, group.get("matcher"), hook["command"])
+            for event, groups in data["hooks"].items()
+            for group in groups
+            for hook in group["hooks"]
+            if _HOOK_NAME in hook["command"]
+        ]
+        assert found == [(asked.event, asked.matcher, form.replace('\\"', '"'))], (
+            rel.name
+        )
+
+
+def test_the_blocking_hook_enters_through_guarded_and_blocks_through_the_block_helper(
+    block_scaffolded: BlockScaffolded,
+) -> None:
+    source = _hook_in(block_scaffolded.root).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    block_calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "block"
+    ]
+
+    (entry,) = _guarded_calls(tree)
+    assert entry.keywords == [], "on_error would swallow a crash"
+    assert [ast.unparse(c) for c in block_calls] == [
+        "block(REASON, stdout=False, user_remedy=USER_REMEDY)"
+    ]
+    reads = [
+        ast.unparse(n)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "read_stdin_json"
+    ]
+    assert reads == ["read_stdin_json(gate=True)"], (
+        "a hook that can block must record an unreadable payload as a fail-open"
+    )
+
+
+def _block_case_keywords(source: str) -> dict[str, ast.expr]:
+    table = hook_add.find_table(ast.parse(source), "REGISTRY")
+    row = table.values[[k.value for k in table.keys].index(f"{_HOOK_NAME}.py")]
+    (case,) = [
+        n
+        for n in ast.walk(row)
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "BlockCase"
+    ]
+    return {k.arg: k.value for k in case.keywords}
+
+
+@pytest.mark.parametrize("user_remedy", [True, False])
+def test_the_remedy_flag_sets_the_cases_flag_and_the_hooks_constant(
+    tree: Path, user_remedy: bool
+) -> None:
+    asked = hook_add.Request(
+        "dev-team",
+        _HOOK_NAME,
+        "PreToolUse",
+        "Bash",
+        "blocking",
+        user_remedy=user_remedy,
+    )
+
+    plan = hook_add.plan_scaffold(asked, tree)
+
+    case = _block_case_keywords(plan[tree / CASES].decode("utf-8"))
+    assert ("user_remedy" in case) is user_remedy
+    if user_remedy:
+        assert ast.literal_eval(case["user_remedy"]) is True
+    assert ast.literal_eval(case["message"]) == _PLACEHOLDER_BLOCK
+    assert ast.literal_eval(case["on_stdout"]) is False
+    hook = plan[tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"].decode("utf-8")
+    assert f"USER_REMEDY = {user_remedy}\n" in hook
+
+
+def test_a_blocking_hook_has_no_warning_or_disposition_row(tree: Path) -> None:
+    asked = hook_add.Request("dev-team", _HOOK_NAME, "PreToolUse", "Bash", "blocking")
+
+    plan = hook_add.plan_scaffold(asked, tree)
+
+    cases = plan[tree / CASES].decode("utf-8")
+    key = f"{_HOOK_NAME}.py"
+    assert key in _source_keys(cases, "REGISTRY")
+    assert key in _source_keys(cases, "ALLOW_STATES")
+    assert key not in _source_keys(cases, "_WARNING_CASES")
+    assert key not in _source_keys(cases, "_POST_TOOL_USE_WARNING_CASES")
+    assert tree / CHANNELS not in plan
+
+
+@pytest.mark.parametrize(
+    ("matcher", "helper"),
+    [("Bash", "_plain_command"), ("Edit|Write", "_source_write")],
+)
+def test_the_allowed_state_row_uses_the_matchers_arrange_helper(
+    tree: Path, matcher: str, helper: str
+) -> None:
+    asked = hook_add.Request("dev-team", _HOOK_NAME, "PreToolUse", matcher, "blocking")
+
+    plan = hook_add.plan_scaffold(asked, tree)
+
+    table = hook_add.find_table(
+        ast.parse(plan[tree / CASES].decode("utf-8")), "ALLOW_STATES"
+    )
+    row = table.values[[k.value for k in table.keys].index(f"{_HOOK_NAME}.py")]
+    assert isinstance(row, ast.Name) and row.id == helper
+
+
+def _assert_blocking_removal_fails_its_gate(
+    block_scaffolded: BlockScaffolded, tmp_path: Path, row: str
+) -> None:
+    target, gate_test = {
+        "block-case": ("REGISTRY", _REGISTERED_DECLARED),
+        "allowed-state": ("ALLOW_STATES", _BLOCKING_ALLOW_STATE),
+        "crash": ("_CRASH_ROWS", _CRASH_ROW),
+    }[row]
+    gate_file = WIRING if target == "_CRASH_ROWS" else BLOCK_CHANNELS
+    assert gate_test in _BLOCK_GATE_TESTS[gate_file]
+    copy = shutil.copytree(block_scaffolded.root, tmp_path / "repo")
+    _drop_row(copy, block_scaffolded.request, target)
+
+    _assert_only_gate_fails_naming_hook(copy, gate_file, gate_test)
+
+
+@pytest.mark.parametrize("row", ["block-case", "allowed-state", "crash"])
+@pytest.mark.parametrize("block_scaffolded", _BLOCK_PRE_BASH, indirect=True)
+def test_removing_a_blocking_row_fails_the_matching_gate_naming_the_hook(
+    block_scaffolded: BlockScaffolded, tmp_path: Path, row: str
+) -> None:
+    _assert_blocking_removal_fails_its_gate(block_scaffolded, tmp_path, row)
+
+
+def _run_blocking_hook(
+    block_scaffolded: BlockScaffolded, tmp_path: Path, tool_input: dict
+) -> subprocess.CompletedProcess[str]:
+    copy = shutil.copytree(block_scaffolded.root, tmp_path / "repo")
+    payload = {"session_id": "s", "cwd": str(tmp_path), "tool_input": tool_input}
+    return subprocess.run(
+        [sys.executable, str(_hook_in(copy))],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={**_child_env(), "CLAUDE_PROJECT_DIR": str(tmp_path)},
+        check=False,
+        timeout=_QUICK_TIMEOUT,
+    )
+
+
+def test_the_blocking_hook_blocks_with_its_reason_on_stderr_and_nothing_on_stdout(
+    block_scaffolded: BlockScaffolded, tmp_path: Path
+) -> None:
+    asked = block_scaffolded.request
+
+    done = _run_blocking_hook(
+        block_scaffolded, tmp_path, _BLOCKING_CALLS[asked.matcher]
+    )
+
+    remedy = _USER_REMEDY_LINE if asked.user_remedy else ""
+    assert (done.returncode, done.stdout) == (2, "")
+    assert done.stderr == _PLACEHOLDER_BLOCK + remedy
+
+
+@pytest.mark.parametrize("tool_input", [{}, {"command": "ls"}, {"file_path": "a.py"}])
+def test_the_blocking_hook_allows_a_call_without_the_marker_silently(
+    block_scaffolded: BlockScaffolded, tmp_path: Path, tool_input: dict
+) -> None:
+    done = _run_blocking_hook(block_scaffolded, tmp_path, tool_input)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_the_blocking_templates_leave_no_placeholder_unfilled() -> None:
+    values = {
+        "name": "x_hook",
+        "event": "PreToolUse",
+        "reason": '"r\\n"',
+        "stderr": '"r\\n"',
+        "user_remedy": "False",
+        "marker": "x_hook_placeholder",
+    }
+
+    for template in ("blocking_hook.py.tmpl", "blocking_hook_test.py.tmpl"):
+        text = hook_add.render(template, values)
+        assert "{{" not in text
+        compile(text, template, "exec")
+
+    with pytest.raises(ValueError, match="placeholder with no value"):
+        hook_add.render("blocking_hook.py.tmpl", {"name": "x_hook"})
+
+
+def test_the_blocking_scaffold_command_prints_the_files_it_wrote(tree: Path) -> None:
+    result = _run_cli(
+        tree, {"disposition": "blocking", "user_remedy": True}, SCRIPT, "scaffold"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "OK scaffolded fresh_hook",
+        f"  {PLUGIN_REL / 'hooks' / 'fresh_hook.py'}",
+        f"  {UNIT_TESTS_REL / 'test_fresh_hook.py'}",
+        f"  {HOOKS_JSON}",
+        f"  {SETTINGS_JSON}",
+        f"  {CASES}",
+        f"  {WIRING}",
+    ]
+    assert result.stderr == ""
+
+
+BLOCKING_MUTATION = hook_add.MUTATIONS["blocking"]
+_BLOCK_CHANNEL_KEY = (
+    f"{BLOCK_CHANNELS}::test_block_case_explains_itself_on_its_channels"
+    f"[{_HOOK_NAME}:placeholder]"
+)
+
+
+@pytest.mark.parametrize("block_scaffolded", _BLOCK_PRE_BASH, indirect=True)
+def test_the_proof_breaks_a_blocking_hooks_channel_sees_the_gate_fail_then_pass(
+    block_scaffolded: BlockScaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(block_scaffolded.root, tmp_path / "repo")
+    original = _hook_in(root).read_text(encoding="utf-8")
+    before = _snapshot(root)
+    gate = _RecordingGate(root)
+
+    line = hook_add.prove(
+        _HOOK_NAME, block_scaffolded.request.event, root, BLOCKING_MUTATION, gate=gate
+    )
+
+    assert line == _PROOF_LINE
+    broken, healthy = gate.seen
+    assert "return print(REASON) or 0" in broken and "return block(" not in broken
+    assert healthy == original
+    under_mutation, after_restore = gate.runs
+    assert under_mutation.status.get(_BLOCK_CHANNEL_KEY) == "FAILED"
+    assert after_restore.status
+    assert set(after_restore.status.values()) == {"PASSED"}
+    assert _hook_in(root).read_bytes() == original.encode("utf-8")
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("block_scaffolded", _BLOCK_PRE_BASH, indirect=True)
+def test_the_prove_command_proves_a_blocking_hook_and_leaves_the_tree_as_it_was(
+    block_scaffolded: BlockScaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(block_scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    argv = [sys.executable, str(SCRIPT), "prove", "--root", str(root)]
+    argv += ["--name", _HOOK_NAME, "--event", block_scaffolded.request.event]
+    argv += ["--disposition", "blocking"]
+
+    done = subprocess.run(
+        argv,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_child_env(),
+        timeout=_PYTEST_TIMEOUT,
+    )
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, _PROOF_LINE + "\n", "")
+    assert _snapshot(root) == before
+
+
+_BLOCK_CALL = "return block(REASON, stdout=False, user_remedy=USER_REMEDY)"
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda text: text.replace(_BLOCK_CALL, "return 2"), id="absent"),
+        pytest.param(
+            lambda text: text + f"\n    {_BLOCK_CALL}\n",
+            id="duplicated",
+        ),
+    ],
+)
+def test_a_blocking_hook_whose_block_call_is_gone_or_doubled_is_not_proven(
+    tree: Path, edit
+) -> None:
+    asked = hook_add.Request("dev-team", _HOOK_NAME, "PreToolUse", "Bash", "blocking")
+    hook_add.scaffold(asked, tree)
+    hook = tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
+    hook.write_text(edit(hook.read_text(encoding="utf-8")), encoding="utf-8")
+    before = _snapshot(tree)
+    gate = _ScriptedGate(tree)
+
+    with pytest.raises(hook_add.ProofFailure) as failure:
+        hook_add.prove(_HOOK_NAME, "PreToolUse", tree, BLOCKING_MUTATION, gate=gate)
+
+    assert failure.value.reason == "mutation-not-once"
+    assert gate.seen == [], "the gate ran against a hook that was not broken"
+    assert _snapshot(tree) == before
+
+
+@pytest.mark.parametrize(
+    ("scaffolded_as", "proved_as"),
+    [("blocking", "advisory"), ("advisory", "blocking")],
+)
+def test_proving_with_the_other_disposition_is_refused_and_changes_nothing(
+    tree: Path, scaffolded_as: str, proved_as: str
+) -> None:
+    asked = hook_add.Request(
+        "dev-team", _HOOK_NAME, "PreToolUse", "Bash", scaffolded_as
+    )
+    hook_add.scaffold(asked, tree)
+    before = _snapshot(tree)
+    gate = _ScriptedGate(tree)
+
+    with pytest.raises(hook_add.ProofFailure) as failure:
+        hook_add.prove(
+            _HOOK_NAME, "PreToolUse", tree, hook_add.MUTATIONS[proved_as], gate=gate
+        )
+
+    assert failure.value.reason == "mutation-not-once"
+    assert gate.seen == []
+    assert _snapshot(tree) == before
+
+
+def test_the_skill_interviews_for_both_dispositions_and_the_user_remedy() -> None:
+    text = " ".join(SKILL.read_text(encoding="utf-8").split())
+    interview = text.split("## 1. Interview", 1)[1].split("## 2.", 1)[0]
+
+    assert "`advisory`" in interview and "`blocking`" in interview
+    assert "| User remedy |" in interview
+    assert "--user-remedy" in interview
+
+
+def test_user_remedy_belongs_to_the_check_and_scaffold_calls_only() -> None:
+    for call in _skill_calls():
+        # `prove` rejects `--user-remedy`.
+        verb = _shell_words(_filled(call))[2]
+        assert ("[--user-remedy]" in call) is (verb in ("check", "scaffold")), verb

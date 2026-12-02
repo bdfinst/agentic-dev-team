@@ -37,19 +37,19 @@ Ask for each value the user has not already given.
 | Value | Accepted |
 | --- | --- |
 | Event | `PreToolUse` or `PostToolUse` |
-| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write`; not empty |
+| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write`; not empty, and no single quote (ask for another if it has one) |
 | Name | A snake_case identifier, without `.py` |
-| Disposition | `advisory` |
+| Disposition | `advisory` (warns) or `blocking` (stops the call) |
+| User remedy | Blocking only: whether the block reason names a way to lift the guard, yes or no |
 
-Only `advisory` can be scaffolded now. Blocking hooks arrive in a later slice. If
-the user wants a blocking hook, run `check` with `--disposition blocking` to
-validate the request, say that it does not check the registry rows, and stop:
-there is no `scaffold` for it yet.
+A user remedy is a way to switch the guard off, for example an environment
+variable. When it is yes, pass `--user-remedy` to `check` and `scaffold`; the
+block then tells the model to ask the user. Never pass it for an advisory hook.
 
 ## 2. Check
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher "<matcher>" --disposition advisory
+python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher '<matcher>' --disposition <disposition> [--user-remedy]
 ```
 
 `check` writes nothing. It prints `OK`, or `REFUSED <cause code>: <detail>
@@ -72,7 +72,7 @@ is the problem or the request is out of scope; do not work around it.
 ## 3. Scaffold
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher "<matcher>" --disposition advisory
+python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher '<matcher>' --disposition <disposition> [--user-remedy]
 ```
 
 It prints `OK scaffolded <name>` and the files it wrote. It plans every file
@@ -83,10 +83,10 @@ stop.
 ## 4. Prove
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py prove --name <name> --event <event> --disposition advisory
+python3 .claude/skills/hook-add/scripts/hook_add.py prove --name <name> --event <event> --disposition <disposition>
 ```
 
-`prove` breaks the new hook, requires its gate to fail, restores the hook, and
+`prove` breaks the new hook's channel, requires its gate to fail, restores the hook, and
 requires the gate to pass. Report success only when stdout holds a line that
 starts with `PROOF:`. On `NOT PROVEN:` show the message and stop; the hook file
 is back as it was. On `FAILED ...; these files were left changed:`, report the
@@ -100,5 +100,5 @@ run deletes the backup and leaves your edits.
 ## 5. Hand back
 
 Output: the files the scaffold wrote, and the `PROOF:` line. Tell the user the
-hook body is a placeholder and that the contract linked above governs the real
-one.
+hook body and its placeholder warning or block reason are placeholders, and that
+the contract linked above governs the real one.
