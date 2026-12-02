@@ -97,8 +97,8 @@ async function benchmark(url, options = {}) {
     // Wait for metrics to stabilize
     await page.waitForTimeout(2000);
 
-    // One synthetic interaction so INP has a sample
-    await page.mouse.click(10, 10);
+    // One synthetic key interaction so INP has a sample
+    await page.keyboard.press("Shift"); // key press cannot follow a link
     await page.waitForTimeout(500);
 
     // Collect all metrics
