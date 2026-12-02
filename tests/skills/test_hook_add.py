@@ -1,12 +1,14 @@
 """`/hook-add` scaffold script: request refusals and registry row insertion.
 
 Each test builds a temporary tree from copies of only the files the script
-reads, so a run never touches the real registries.
+reads and imports, so a run never touches the real registries.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +38,40 @@ CASES = PLUGIN_REL / "tests" / "hooks" / "hook_cases.py"
 CHANNELS = PLUGIN_REL / "tests" / "hooks" / "test_hook_warning_channels.py"
 WIRING = PLUGIN_REL / "tests" / "hooks" / "test_hook_fail_open_wiring.py"
 COPIED = (HOOKS_JSON, SETTINGS_JSON, CASES, CHANNELS, WIRING)
+# What the copied test files import when they run as modules.
+IMPORT_DEPS = (
+    Path("_repo_root.py"),
+    PLUGIN_REL / "hooks" / "lib",
+    PLUGIN_REL / "tests" / "lib",
+)
+
+# Literal on purpose: the script's own tables are never the oracle for these.
+TABLE_FILES = {
+    "REGISTRY": CASES,
+    "ALLOW_STATES": CASES,
+    "_WARNING_CASES": CASES,
+    "_POST_TOOL_USE_WARNING_CASES": CASES,
+    "_SILENT_HOOKS": CASES,
+    "_DISPOSITION_ROWS": CHANNELS,
+    "_CRASH_ROWS": WIRING,
+}
+KEY_SUFFIX = {
+    "REGISTRY": ".py",
+    "ALLOW_STATES": ".py",
+    "_WARNING_CASES": ".py",
+    "_POST_TOOL_USE_WARNING_CASES": ".py",
+    "_SILENT_HOOKS": ".py",
+    "_DISPOSITION_ROWS": ".py",
+    "_CRASH_ROWS": "",
+}
+ADVISORY_TARGETS = ("REGISTRY", "_WARNING_CASES", "_DISPOSITION_ROWS", "_CRASH_ROWS")
+UNSORTED = ("_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES")
+# The neighbors of `mid_hook.py` in the two tables that are not sorted: the row
+# goes before the first key that sorts after it.
+UNSORTED_NEIGHBORS = {
+    "_WARNING_CASES": (None, "pre_tool_guard.py"),
+    "_POST_TOOL_USE_WARNING_CASES": ("knowledge_index.py", "skills_index.py"),
+}
 
 VALID = {
     "plugin": "dev-team",
@@ -44,16 +80,36 @@ VALID = {
     "matcher": "Bash",
     "disposition": "advisory",
 }
+ADVISORY_BASH = hook_add.Request(
+    "dev-team", "mid_hook", "PreToolUse", "Bash", "advisory"
+)
+ADVISORY_EDIT = hook_add.Request(
+    "dev-team", "mid_hook", "PostToolUse", "Edit", "advisory"
+)
+
+
+@pytest.fixture(scope="module")
+def pristine(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("pristine")
+    for rel in COPIED:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO_ROOT / rel, target)
+    for rel in IMPORT_DEPS:
+        source = REPO_ROOT / rel
+        if source.is_dir():
+            shutil.copytree(
+                source, root / rel, ignore=shutil.ignore_patterns("__pycache__")
+            )
+        else:
+            shutil.copyfile(source, root / rel)
+    (root / "plugins" / "security-assessment").mkdir()
+    return root
 
 
 @pytest.fixture
-def tree(tmp_path: Path) -> Path:
-    for rel in COPIED:
-        target = tmp_path / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPO_ROOT / rel, target)
-    (tmp_path / "plugins" / "security-assessment").mkdir()
-    return tmp_path
+def tree(pristine: Path, tmp_path: Path) -> Path:
+    return shutil.copytree(pristine, tmp_path / "repo")
 
 
 def _snapshot(root: Path) -> dict[str, bytes | None]:
@@ -63,9 +119,11 @@ def _snapshot(root: Path) -> dict[str, bytes | None]:
     }
 
 
-def _check(root: Path, **overrides: str | None) -> subprocess.CompletedProcess[str]:
+def _check(
+    root: Path, overrides: dict[str, str | None], script: Path = SCRIPT
+) -> subprocess.CompletedProcess[str]:
     request = {**VALID, **overrides}
-    argv = [sys.executable, str(SCRIPT), "check", "--root", str(root)]
+    argv = [sys.executable, str(script), "check", "--root", str(root)]
     flags = {"filter": "--if"}
     for key, value in request.items():
         if value is not None:
@@ -78,6 +136,70 @@ def _replace_in(root: Path, rel: Path, old: str, new: str) -> None:
     text = path.read_text(encoding="utf-8")
     assert old in text
     path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _table_opening(target: str) -> re.Pattern[str]:
+    return re.compile(rf"^{target}\b[^\n]*= \{{\n", re.MULTILINE)
+
+
+def _add_row(target: str, name: str = "fresh_hook"):
+    """Arrange: `target` already holds a row for `name`, spelled as its file does."""
+
+    def arrange(root: Path) -> None:
+        path = root / TABLE_FILES[target]
+        text = path.read_text(encoding="utf-8")
+        row = f'    "{name}{KEY_SUFFIX[target]}": None,\n'
+        result, count = _table_opening(target).subn(
+            lambda match: match.group(0) + row, text, count=1
+        )
+        assert count == 1
+        path.write_text(result, encoding="utf-8")
+
+    return arrange
+
+
+def _rename_table(target: str):
+    def arrange(root: Path) -> None:
+        path = root / TABLE_FILES[target]
+        text = path.read_text(encoding="utf-8")
+        result, count = re.subn(
+            rf"^{target}\b", f"{target}_GONE", text, count=1, flags=re.MULTILINE
+        )
+        assert count == 1
+        path.write_text(result, encoding="utf-8")
+
+    return arrange
+
+
+def _set_table(target: str, body: str):
+    """Arrange: `target` holds only `body`, or is `{}` when `body` is empty."""
+
+    def arrange(root: Path) -> None:
+        path = root / TABLE_FILES[target]
+        text = path.read_text(encoding="utf-8")
+        whole = re.compile(
+            rf"^{target}\b[^\n]*= \{{\n.*?^\}}\n", re.MULTILINE | re.DOTALL
+        )
+        opening = _table_opening(target).search(text).group(0)
+        replacement = opening + body + "}\n" if body else opening.rstrip("\n") + "}\n"
+        result, count = whole.subn(lambda _: replacement, text, count=1)
+        assert count == 1
+        path.write_text(result, encoding="utf-8")
+
+    return arrange
+
+
+def _remove(rel: Path):
+    return lambda root: (root / rel).unlink()
+
+
+def _truncate(rel: Path):
+    def arrange(root: Path) -> None:
+        path = root / rel
+        data = path.read_bytes()
+        path.write_bytes(data[: len(data) // 2])
+
+    return arrange
 
 
 def _hook_file_exists(root: Path) -> None:
@@ -98,87 +220,199 @@ def _registered_in(rel: Path, command: str):
     return register
 
 
+_HOOKS_JSON_COMMAND = (
+    'sh \\"${CLAUDE_PLUGIN_ROOT}/hooks/py.sh\\" '
+    '\\"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_hook.py\\"'
+)
+_SETTINGS_COMMAND = "sh hooks/py.sh hooks/fresh_hook.py"
+
+
 def _registered_in_both(root: Path) -> None:
-    _registered_in(
-        HOOKS_JSON,
-        'sh \\"${CLAUDE_PLUGIN_ROOT}/hooks/py.sh\\" \\"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_hook.py\\"',
-    )(root)
-    _registered_in(SETTINGS_JSON, "sh hooks/py.sh hooks/fresh_hook.py")(root)
-
-
-def _registry_row_only(root: Path) -> None:
-    _replace_in(
-        root,
-        WIRING,
-        "_CRASH_ROWS: dict[str, CrashRow] = {",
-        '_CRASH_ROWS: dict[str, CrashRow] = {\n    "fresh_hook": CrashRow(),',
-    )
-
-
-def _crash_registry_missing(root: Path) -> None:
-    _replace_in(root, WIRING, "_CRASH_ROWS: dict", "_CRASH_ROWS_GONE: dict")
+    _registered_in(HOOKS_JSON, _HOOKS_JSON_COMMAND)(root)
+    _registered_in(SETTINGS_JSON, _SETTINGS_COMMAND)(root)
 
 
 REFUSALS = [
-    pytest.param({"name": "../x"}, None, "invalid-name", id="name-with-path"),
-    pytest.param({"name": "My-Hook"}, None, "invalid-name", id="name-not-snake-case"),
-    pytest.param({"plugin": "nope"}, None, "unknown-plugin", id="unknown-plugin"),
+    pytest.param({"name": "../x"}, None, "invalid-name", None, id="name-with-path"),
+    pytest.param(
+        {"name": "My-Hook"}, None, "invalid-name", None, id="name-not-snake-case"
+    ),
+    pytest.param({"name": ""}, None, "invalid-name", None, id="name-empty"),
+    pytest.param(
+        {"name": "9hook"}, None, "invalid-name", None, id="name-leading-digit"
+    ),
+    pytest.param(
+        {"name": "_hook"}, None, "invalid-name", None, id="name-leading-underscore"
+    ),
+    pytest.param({"name": "HOOK"}, None, "invalid-name", None, id="name-uppercase"),
+    pytest.param(
+        {"name": "fresh_hook\n"}, None, "invalid-name", None, id="name-trailing-newline"
+    ),
+    pytest.param({"plugin": "nope"}, None, "unknown-plugin", None, id="unknown-plugin"),
     pytest.param(
         {"plugin": "security-assessment"},
         None,
         "no-shared-hook-library",
+        None,
         id="other-plugin",
     ),
-    pytest.param({"event": "Stop"}, None, "unsupported-event", id="event-stop"),
-    pytest.param({"filter": "Bash(git *)"}, None, "unsupported-filter", id="if-filter"),
-    pytest.param({}, _hook_file_exists, "duplicate-hook", id="hook-file-exists"),
+    pytest.param({"event": "Stop"}, None, "unsupported-event", None, id="event-stop"),
     pytest.param(
-        {}, _registered_in_both, "duplicate-hook", id="registered-without-file"
+        {"filter": "Bash(git *)"}, None, "unsupported-filter", None, id="if-filter"
     ),
     pytest.param(
         {},
-        _registered_in(
-            HOOKS_JSON,
-            'sh \\"${CLAUDE_PLUGIN_ROOT}/hooks/py.sh\\" \\"${CLAUDE_PLUGIN_ROOT}/hooks/fresh_hook.py\\"',
-        ),
+        _hook_file_exists,
         "duplicate-hook",
+        "fresh_hook.py exists",
+        id="hook-file-exists",
+    ),
+    pytest.param(
+        {},
+        _registered_in_both,
+        "duplicate-hook",
+        "registered in hooks.json",
+        id="registered-without-file",
+    ),
+    pytest.param(
+        {},
+        _registered_in(HOOKS_JSON, _HOOKS_JSON_COMMAND),
+        "duplicate-hook",
+        "registered in hooks.json",
         id="registered-in-hooks-json-only",
     ),
     pytest.param(
         {},
-        _registered_in(SETTINGS_JSON, "sh hooks/py.sh hooks/fresh_hook.py"),
+        _registered_in(SETTINGS_JSON, _SETTINGS_COMMAND),
         "duplicate-hook",
+        "registered in settings.json",
         id="registered-in-settings-json-only",
     ),
-    pytest.param({}, _registry_row_only, "duplicate-hook", id="registry-row-only"),
+    *[
+        pytest.param(
+            {},
+            _add_row(target),
+            "duplicate-hook",
+            f"{target} has a row for it",
+            id=f"row-only-in-{target}",
+        )
+        for target in TABLE_FILES
+    ],
+    *[
+        pytest.param(
+            {},
+            _rename_table(target),
+            "registry-unparseable",
+            f"{target} is not assigned at module level",
+            id=f"table-renamed-{target}",
+        )
+        for target in TABLE_FILES
+    ],
+    *[
+        pytest.param(
+            {},
+            _remove(rel),
+            "registry-unparseable",
+            rel.name,
+            id=f"deleted-{rel.name}",
+        )
+        for rel in (CASES, CHANNELS, WIRING, HOOKS_JSON, SETTINGS_JSON)
+    ],
     pytest.param(
         {},
-        _crash_registry_missing,
+        _truncate(HOOKS_JSON),
         "registry-unparseable",
-        id="registry-target-missing",
+        "hooks.json",
+        id="truncated-hooks-json",
+    ),
+    pytest.param(
+        {},
+        _truncate(SETTINGS_JSON),
+        "registry-unparseable",
+        "settings.json",
+        id="truncated-settings-json",
+    ),
+    # Refusals that only a dry run of the row insertion can see.
+    *[
+        pytest.param(
+            {},
+            _set_table(target, body),
+            "registry-unparseable",
+            f"{target} {fragment}",
+            id=f"{label}-in-{target}",
+        )
+        for target in ADVISORY_TARGETS
+        for label, body, fragment in (
+            ("empty", "", "is empty"),
+            ("shared-line", '    "a": 1, "z": 2,\n', "entries share a line"),
+            ("no-trailing-comma", '    "a": 1\n', "lacks a trailing comma"),
+        )
+    ],
+    pytest.param(
+        {},
+        lambda root: _replace_in(
+            root,
+            CHANNELS,
+            "from __future__ import annotations\n",
+            "from __future__ import annotations\n\nimport hook_add_missing_module\n",
+        ),
+        "registry-unparseable",
+        "test_hook_warning_channels.py does not import before any change",
+        id="unmodified-source-does-not-import",
     ),
 ]
 
 
-@pytest.mark.parametrize(("overrides", "arrange", "code"), REFUSALS)
-def test_an_invalid_request_is_refused_and_changes_nothing(
-    tree: Path, overrides: dict, arrange, code: str
+def _run_refusal(
+    script: Path, tree: Path, overrides: dict, arrange, code: str, fragment: str | None
 ) -> None:
     if arrange:
         arrange(tree)
     before = _snapshot(tree)
 
-    result = _check(tree, **overrides)
+    result = _check(tree, overrides, script)
 
     assert result.returncode != 0
     assert f"REFUSED {code}:" in result.stderr
-    assert _snapshot(tree) == before
+    if fragment:
+        assert fragment in result.stderr
+    assert _snapshot(tree) == before, "tree changed"
+
+
+@pytest.mark.parametrize(("overrides", "arrange", "code", "fragment"), REFUSALS)
+def test_an_invalid_request_is_refused_and_changes_nothing(
+    tree: Path, overrides: dict, arrange, code: str, fragment: str | None
+) -> None:
+    _run_refusal(SCRIPT, tree, overrides, arrange, code, fragment)
+
+
+_STRAY_WRITES = {
+    "new-file": '    (root / "stray.txt").write_text("x")\n',
+    "registration-file": (
+        '    (root / "plugins" / "dev-team" / "hooks" / "hooks.json")'
+        '.write_text("{}")\n'
+    ),
+}
+
+
+@pytest.mark.parametrize("stray", _STRAY_WRITES.values(), ids=_STRAY_WRITES)
+def test_the_unchanged_tree_check_fails_when_check_writes_a_file(
+    tree: Path, tmp_path: Path, stray: str
+) -> None:
+    anchor = "    if not _NAME.fullmatch(request.name):\n"
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert source.count(anchor) == 1
+    mutated = tmp_path / "mutated_hook_add.py"
+    mutated.write_text(source.replace(anchor, stray + anchor), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="tree changed"):
+        _run_refusal(mutated, tree, {"name": "../x"}, None, "invalid-name", None)
 
 
 def test_a_valid_request_passes_and_changes_nothing(tree: Path) -> None:
     before = _snapshot(tree)
 
-    result = _check(tree)
+    result = _check(tree, {})
 
     assert (result.returncode, result.stdout, result.stderr) == (0, "OK\n", "")
     assert _snapshot(tree) == before
@@ -188,41 +422,113 @@ def test_a_hook_name_that_ends_like_a_registered_one_is_not_a_duplicate(
     tree: Path,
 ) -> None:
     # `retry_guard` is a suffix of the registered `bash_retry_guard`.
-    assert _check(tree, name="retry_guard").returncode == 0
+    for rel in (HOOKS_JSON, SETTINGS_JSON):
+        assert "hooks/bash_retry_guard.py" in (tree / rel).read_text(encoding="utf-8")
+
+    assert _check(tree, {"name": "retry_guard"}).returncode == 0
+
+
+def test_a_candidate_that_stops_importing_is_refused_with_the_bad_name(
+    tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hook_add, "_BASH_CALL", "_not_a_helper")
+    before = _snapshot(tree)
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.validate(hook_add.Request(**VALID), tree)
+
+    assert refused.value.code == "registry-unparseable"
+    assert "hook_cases.py no longer imports" in refused.value.message
+    assert "_not_a_helper" in refused.value.message
+    assert _snapshot(tree) == before
+
+
+def test_no_file_is_written_when_a_later_file_refuses(tree: Path) -> None:
+    _set_table("_CRASH_ROWS", '    "a": 1, "z": 2,\n')(tree)
+    before = _snapshot(tree)
+    writes: list[Path] = []
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.apply_rows(
+            tree,
+            hook_add.advisory_rows(ADVISORY_BASH),
+            write=lambda path, data: writes.append(path),
+        )
+
+    assert "entries share a line" in refused.value.message
+    assert writes == []
+    assert _snapshot(tree) == before
+
+
+def test_no_file_is_written_when_a_later_file_does_not_import(tree: Path) -> None:
+    _replace_in(
+        tree,
+        WIRING,
+        "from __future__ import annotations\n",
+        "from __future__ import annotations\n\nimport hook_add_missing_module\n",
+    )
+    before = _snapshot(tree)
+    writes: list[Path] = []
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.apply_rows(
+            tree,
+            hook_add.advisory_rows(ADVISORY_BASH),
+            write=lambda path, data: writes.append(path),
+        )
+
+    message = refused.value.message
+    assert "test_hook_fail_open_wiring.py does not import before any change" in message
+    assert "hook_add_missing_module" in message
+    assert "no longer imports" not in message
+    assert writes == []
+    assert _snapshot(tree) == before
+
+
+def test_atomic_write_replaces_the_bytes_and_keeps_the_mode(tmp_path: Path) -> None:
+    path = tmp_path / "f.py"
+    path.write_bytes(b"old")
+    path.chmod(0o640)
+
+    hook_add.write_atomic(path, b"new")
+
+    assert path.read_bytes() == b"new"
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["f.py"]
+
+
+def test_a_failed_replace_leaves_the_original_and_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "f.py"
+    path.write_bytes(b"old")
+
+    def refuse(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(hook_add.os, "replace", refuse)
+    with pytest.raises(OSError, match="disk full"):
+        hook_add.write_atomic(path, b"new")
+
+    assert path.read_bytes() == b"old"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["f.py"]
+
+
+def test_the_tables_are_the_seven_the_gates_read_with_their_key_spelling() -> None:
+    assert set(hook_add.TABLES) == set(TABLE_FILES)
+    assert {t: hook_add.table_key(t, "mid_hook") for t in hook_add.TABLES} == {
+        t: f"mid_hook{suffix}" for t, suffix in KEY_SUFFIX.items()
+    }
+    assert {t: Path(f) for t, (f, _) in hook_add.TABLES.items()} == {
+        t: Path(rel.name) for t, rel in TABLE_FILES.items()
+    }
 
 
 # --- registry row insertion ---------------------------------------------------
 
-# What the copied test files import when they run as modules.
-IMPORT_DEPS = (
-    Path("_repo_root.py"),
-    PLUGIN_REL / "hooks" / "lib",
-    PLUGIN_REL / "tests" / "lib",
-)
-ADVISORY_BASH = hook_add.Request(
-    "dev-team", "mid_hook", "PreToolUse", "Bash", "advisory"
-)
-ADVISORY_EDIT = hook_add.Request(
-    "dev-team", "mid_hook", "PostToolUse", "Edit", "advisory"
-)
-UNSORTED = ("_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES")
-
-
-@pytest.fixture
-def importable_tree(tree: Path) -> Path:
-    for rel in IMPORT_DEPS:
-        source = REPO_ROOT / rel
-        if source.is_dir():
-            shutil.copytree(
-                source, tree / rel, ignore=shutil.ignore_patterns("__pycache__")
-            )
-        else:
-            shutil.copyfile(source, tree / rel)
-    return tree
-
 
 def _keys(root: Path, target: str) -> list[str]:
-    source = hook_add.table_file(root, target).read_text(encoding="utf-8")
+    source = (root / TABLE_FILES[target]).read_text(encoding="utf-8")
     return [
         k.value for k in hook_add.find_table(hook_add.ast.parse(source), target).keys
     ]
@@ -239,116 +545,33 @@ def _lines_other_than(new: str, old: str, added: int) -> list[str]:
     return new_lines[:first] + new_lines[first + added :]
 
 
-@pytest.mark.parametrize("target", sorted(hook_add.TABLES))
+@pytest.mark.parametrize("target", sorted(TABLE_FILES))
 def test_a_row_lands_at_its_sorted_position_and_no_other_line_changes(
-    importable_tree: Path, target: str
+    tree: Path, target: str
 ) -> None:
-    path = hook_add.table_file(importable_tree, target)
+    path = tree / TABLE_FILES[target]
     old_source = path.read_text(encoding="utf-8")
-    old_keys = _keys(importable_tree, target)
-    key = hook_add.table_key(target, "mid_hook")
+    old_keys = _keys(tree, target)
+    key = f"mid_hook{KEY_SUFFIX[target]}"
     row = hook_add.row_text(target, ADVISORY_BASH)
 
-    hook_add.insert_row(importable_tree, target, key, row)
+    hook_add.insert_row(tree, target, key, row)
 
     new_source = path.read_text(encoding="utf-8")
     after = next((i for i, k in enumerate(old_keys) if k > key), len(old_keys))
-    assert _keys(importable_tree, target) == [*old_keys[:after], key, *old_keys[after:]]
+    new_keys = _keys(tree, target)
+    assert new_keys == [*old_keys[:after], key, *old_keys[after:]]
     assert _lines_other_than(new_source, old_source, len(row.splitlines())) == (
         old_source.splitlines(True)
     )
-    if target not in UNSORTED:
-        assert 0 < after < len(old_keys), "the key sorts into the middle"
-        assert _keys(importable_tree, target) == sorted(_keys(importable_tree, target))
-
-
-@pytest.mark.parametrize("target", sorted(hook_add.TABLES))
-def test_a_row_that_sorts_last_is_added_after_the_last_row(target: str) -> None:
-    source = hook_add.table_file(REPO_ROOT, target).read_text(encoding="utf-8")
-    old_keys = [
-        k.value for k in hook_add.find_table(hook_add.ast.parse(source), target).keys
-    ]
-    key = hook_add.table_key(target, "zz_last")
-
-    result = hook_add.with_row(source, target, key, f'"{key}": None,')
-
-    new_tree = hook_add.ast.parse(result)
-    assert [k.value for k in hook_add.find_table(new_tree, target).keys] == [
-        *old_keys,
-        key,
-    ]
-
-
-@pytest.mark.parametrize(
-    ("request_", "event", "arrange"),
-    [
-        pytest.param(
-            ADVISORY_BASH, "PreToolUse", "_plain_command", id="pre-tool-use-bash"
-        ),
-        pytest.param(
-            ADVISORY_EDIT, "PostToolUse", "_source_write", id="post-tool-use-edit"
-        ),
-    ],
-)
-def test_the_inserted_rows_become_the_hooks_non_block_case(
-    importable_tree: Path, request_, event: str, arrange: str
-) -> None:
-    for target, key, row in hook_add.advisory_rows(request_):
-        hook_add.insert_row(importable_tree, target, key, row)
-
-    tests_dir = hook_add.table_file(importable_tree, "REGISTRY").parent
-    probe = (
-        "import hook_cases as h; case, = h.NON_BLOCK_CASES['mid_hook.py']; "
-        "print(case.event, case.arrange.__name__, case.warning, "
-        "h.REGISTRY['mid_hook.py'] is h.NEVER_BLOCKS)"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", probe],
-        cwd=tests_dir,
-        env={"PYTHONPATH": str(tests_dir), "PYTHONDONTWRITEBYTECODE": "1"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.stdout.strip() == (
-        f"{event} {arrange} mid_hook: placeholder warning. Replace it with the real finding. True"
-    ), done.stderr
-
-
-def test_a_computed_target_is_refused() -> None:
-    source = hook_add.table_file(REPO_ROOT, "REGISTRY").read_text(encoding="utf-8")
-
-    with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.with_row(source, "NON_BLOCK_CASES", '"x.py": (),', '"x.py": (),')
-
-    assert refused.value.code == "registry-unparseable"
-
-
-def test_a_dict_with_a_spread_entry_is_refused() -> None:
-    source = hook_add.table_file(REPO_ROOT, "REGISTRY").read_text(encoding="utf-8")
-
-    with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.with_row(source, "_QUIET_RUNS", "x.py", '"x.py": None,')
-
-    assert refused.value.code == "registry-unparseable"
-
-
-def test_a_row_that_does_not_import_is_refused_and_the_file_is_unchanged(
-    importable_tree: Path,
-) -> None:
-    path = hook_add.table_file(importable_tree, "_DISPOSITION_ROWS")
-    before = path.read_bytes()
-
-    with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.insert_row(
-            importable_tree,
-            "_DISPOSITION_ROWS",
-            "mid_hook.py",
-            '"mid_hook.py": not_defined,',
+    if target in UNSORTED:
+        before_key = new_keys[new_keys.index(key) - 1] if after else None
+        assert (before_key, new_keys[new_keys.index(key) + 1]) == (
+            UNSORTED_NEIGHBORS[target]
         )
-
-    assert refused.value.code == "registry-unparseable"
-    assert path.read_bytes() == before
+    else:
+        assert 0 < after < len(old_keys), "the key sorts into the middle"
+        assert new_keys == sorted(new_keys)
 
 
 def _table(body: str) -> str:
@@ -356,6 +579,86 @@ def _table(body: str) -> str:
         "ROWS: dict[str, int] = {\n"
         + textwrap.indent(textwrap.dedent(body), "    ")
         + "}\n"
+    )
+
+
+def test_a_row_that_sorts_last_is_added_after_the_last_row() -> None:
+    source = _table(
+        """
+        "a.py": 1,
+        "c.py": 3,
+        """
+    )
+
+    result = hook_add.with_row(source, "ROWS", "d.py", '"d.py": 4,')
+
+    assert result == _table(
+        """
+        "a.py": 1,
+        "c.py": 3,
+        "d.py": 4,
+        """
+    )
+
+
+def test_a_row_that_sorts_first_goes_above_the_first_row() -> None:
+    source = _table(
+        """
+        "b.py": 2,
+        "c.py": 3,
+        """
+    )
+
+    result = hook_add.with_row(source, "ROWS", "a.py", '"a.py": 1,')
+
+    assert result == _table(
+        """
+        "a.py": 1,
+        "b.py": 2,
+        "c.py": 3,
+        """
+    )
+
+
+def test_a_comment_directly_above_the_first_row_stays_with_that_row() -> None:
+    source = _table(
+        """
+        # about b
+        "b.py": 2,
+        """
+    )
+
+    result = hook_add.with_row(source, "ROWS", "a.py", '"a.py": 1,')
+
+    assert result == _table(
+        """
+        "a.py": 1,
+        # about b
+        "b.py": 2,
+        """
+    )
+
+
+def test_a_header_comment_set_off_by_a_blank_line_stays_above_the_new_first_row() -> (
+    None
+):
+    source = _table(
+        """
+        # Sorted by name.
+
+        "b.py": 2,
+        """
+    )
+
+    result = hook_add.with_row(source, "ROWS", "a.py", '"a.py": 1,')
+
+    assert result == _table(
+        """
+        # Sorted by name.
+
+        "a.py": 1,
+        "b.py": 2,
+        """
     )
 
 
@@ -394,22 +697,122 @@ def test_a_row_after_a_line_with_non_ascii_text_lands_after_the_last_row() -> No
 
 
 @pytest.mark.parametrize(
-    "source",
+    ("request_", "event", "arrange"),
     [
-        pytest.param('ROWS = {"a.py": 1}\n', id="single-line"),
-        pytest.param('ROWS = {\n    "a.py": 1\n}\n', id="no-trailing-comma"),
-        pytest.param("ROWS = {}\n", id="empty"),
-        pytest.param("ROWS = dict(a=1)\n", id="call"),
-        pytest.param('OTHER = {"a.py": 1,}\n', id="no-such-assignment"),
-        pytest.param('ROWS = {\n    "a.py": 1,\n', id="syntax-error"),
-        pytest.param('KEY = "a.py"\nROWS = {\n    KEY: 1,\n}\n', id="name-key"),
+        pytest.param(
+            ADVISORY_BASH, "PreToolUse", "_plain_command", id="pre-tool-use-bash"
+        ),
+        pytest.param(
+            ADVISORY_EDIT, "PostToolUse", "_source_write", id="post-tool-use-edit"
+        ),
     ],
 )
-def test_a_table_that_cannot_be_edited_safely_is_refused(source: str) -> None:
+def test_the_inserted_rows_become_the_hooks_declarations(
+    tree: Path, request_, event: str, arrange: str
+) -> None:
+    hook_add.apply_rows(tree, hook_add.advisory_rows(request_))
+
+    tests_dir = (tree / CASES).parent
+    probe = (
+        "import hook_cases as h, test_hook_warning_channels as c, "
+        "test_hook_fail_open_wiring as w; "
+        "case, = h.NON_BLOCK_CASES['mid_hook.py']; "
+        "print(case.event, case.arrange.__name__, case.warning, "
+        "h.REGISTRY['mid_hook.py'] is h.NEVER_BLOCKS, "
+        "c._DISPOSITION_ROWS['mid_hook.py'], "
+        "w._CRASH_ROWS['mid_hook'] == w.CrashRow())"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=tests_dir,
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join([str(tests_dir), str(tree)]),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.stdout.strip() == (
+        f"{event} {arrange} mid_hook: placeholder warning. Replace it with the real "
+        "finding. True ('deliver',) True"
+    ), done.stderr
+
+
+def test_a_computed_target_is_refused() -> None:
+    source = "KEYS = ['a.py']\nROWS = {key: 1 for key in KEYS}\n"
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.with_row(source, "ROWS", "x.py", '"x.py": 1,')
+
+    assert refused.value.code == "registry-unparseable"
+    assert "ROWS is not a dict literal" in refused.value.message
+
+
+def test_a_dict_with_a_spread_entry_is_refused() -> None:
+    source = 'OTHER = {}\nROWS = {\n    **OTHER,\n    "a.py": 1,\n}\n'
+
     with pytest.raises(hook_add.Refusal) as refused:
         hook_add.with_row(source, "ROWS", "b.py", '"b.py": 2,')
 
     assert refused.value.code == "registry-unparseable"
+    assert "ROWS has a key that is not a string" in refused.value.message
+
+
+def test_a_row_that_does_not_import_is_refused_and_the_tree_is_unchanged(
+    tree: Path,
+) -> None:
+    before = _snapshot(tree)
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.insert_row(
+            tree, "_DISPOSITION_ROWS", "mid_hook.py", '"mid_hook.py": not_defined,'
+        )
+
+    assert refused.value.code == "registry-unparseable"
+    assert "test_hook_warning_channels.py no longer imports" in refused.value.message
+    assert "not_defined" in refused.value.message
+    assert _snapshot(tree) == before
+
+
+@pytest.mark.parametrize(
+    ("source", "fragment"),
+    [
+        pytest.param(
+            'ROWS = {"a.py": 1}\n', "lacks a trailing comma", id="single-line"
+        ),
+        pytest.param(
+            'ROWS = {\n    "a.py": 1\n}\n',
+            "lacks a trailing comma",
+            id="no-trailing-comma",
+        ),
+        pytest.param(
+            'ROWS = {\n    "a.py": 1, "c.py": 3,\n}\n',
+            "entries share a line",
+            id="shared-line",
+        ),
+        pytest.param("ROWS = {}\n", "ROWS is empty", id="empty"),
+        pytest.param("ROWS = dict(a=1)\n", "not a dict literal", id="call"),
+        pytest.param(
+            'OTHER = {"a.py": 1,}\n', "ROWS is not assigned", id="no-such-assignment"
+        ),
+        pytest.param('ROWS = {\n    "a.py": 1,\n', "", id="syntax-error"),
+        pytest.param(
+            'KEY = "a.py"\nROWS = {\n    KEY: 1,\n}\n',
+            "key that is not a string",
+            id="name-key",
+        ),
+    ],
+)
+def test_a_table_that_cannot_be_edited_safely_is_refused(
+    source: str, fragment: str
+) -> None:
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.with_row(source, "ROWS", "b.py", '"b.py": 2,')
+
+    assert refused.value.code == "registry-unparseable"
+    assert fragment in refused.value.message
 
 
 def test_a_key_that_is_already_a_row_is_refused() -> None:

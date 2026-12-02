@@ -5,9 +5,11 @@ to the case registries.
 cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>` on
 stderr and exits 1. Every cause code is a key of `CAUSES`.
 
-`insert_row` adds one row to a registry dict literal: it finds the assignment
-with `ast`, writes the row at the sorted position, then re-parses and
-re-imports the result before it replaces the file.
+`apply_rows` adds rows to registry dict literals: it finds each assignment with
+`ast`, places the row, chains every row of one file on one in-memory buffer,
+imports the unmodified and the changed source of each file, and only then
+replaces the files, each atomically. `validate` runs the same steps without the
+write, so every refusal fires before the first write.
 
 Stdlib only. The contract a hook honors is `docs/python-hook-contract.md`.
 """
@@ -19,9 +21,10 @@ import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,7 +45,11 @@ CAUSES = {
 }
 
 # Each registry table: the test file that holds it, and how its keys spell a
-# hook (`name.py` or the bare `name`).
+# hook (`name.py` or the bare `name`). A row goes before the first key that
+# sorts after its own, or last when none does. That is sorted order in a sorted
+# table. `_WARNING_CASES` and `_POST_TOOL_USE_WARNING_CASES` are not sorted, so
+# a row there lands before whichever existing key sorts after it, and may land
+# first.
 TABLES = {
     "REGISTRY": ("hook_cases.py", ".py"),
     "ALLOW_STATES": ("hook_cases.py", ".py"),
@@ -181,6 +188,8 @@ def validate(request: Request, root: Path) -> None:
     for target, keys in table_keys(root).items():
         if table_key(target, request.name) in keys:
             raise Refusal("duplicate-hook", f"{target} has a row for it")
+    if request.disposition == "advisory":
+        verify_imports(root, prepare_rows(root, advisory_rows(request)))
 
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
@@ -288,8 +297,8 @@ def with_row(source: str, target: str, key: str, row: str) -> str:
     return result
 
 
-# Runs the candidate source as a module, with the siblings it imports and the
-# repo root on `sys.path`, so an import error or a bad name in a row surfaces.
+# Runs a source as a module, with the siblings it imports and the repo root on
+# `sys.path`, so an import error or a bad name in a row surfaces.
 _IMPORT_CHECK = """
 import sys, types
 from pathlib import Path
@@ -303,7 +312,9 @@ exec(compile(source, path, "exec"), module.__dict__)
 """
 
 
-def check_imports(path: Path, source: str, root: Path) -> None:
+def _import_error(path: Path, source: str, root: Path) -> str | None:
+    """The last line of the error `source` raises when it runs as `path`, or
+    None when it imports."""
     try:
         done = subprocess.run(
             [sys.executable, "-c", _IMPORT_CHECK, str(path), str(root)],
@@ -315,26 +326,79 @@ def check_imports(path: Path, source: str, root: Path) -> None:
         )
     except subprocess.TimeoutExpired as exc:
         raise Refusal("registry-unparseable", f"{path.name} import timed out") from exc
-    if done.returncode:
-        reason = " ".join(
-            done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
-        )
-        raise Refusal(
-            "registry-unparseable", f"{path.name} no longer imports: {reason}"
-        )
+    if not done.returncode:
+        return None
+    lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return lines[-1] if lines else f"exit {done.returncode}"
+
+
+def read_source(path: Path) -> str:
+    try:
+        return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
+
+
+def prepare_rows(
+    root: Path, rows: list[tuple[str, str, str]]
+) -> dict[Path, tuple[str, str]]:
+    """`path -> (original, result)` for every file the `(target, key, row)`
+    entries touch. Rows for one file chain on one buffer. Nothing is written."""
+    changes: dict[Path, tuple[str, str]] = {}
+    for target, key, row in rows:
+        path = table_file(root, target)
+        original, current = changes.get(path) or (read_source(path),) * 2
+        changes[path] = (original, with_row(current, target, key, row))
+    return changes
+
+
+def verify_imports(root: Path, changes: dict[Path, tuple[str, str]]) -> None:
+    """Refuse unless every unmodified source imports and then every changed
+    source does. The unmodified sources go first: a failure there is the
+    environment, not a row."""
+    for path, (original, _) in changes.items():
+        if (error := _import_error(path, original, root)) is not None:
+            raise Refusal(
+                "registry-unparseable",
+                f"{path.name} does not import before any change ({error}); "
+                "fix the environment, for example install pytest",
+            )
+    for path, (_, result) in changes.items():
+        if (error := _import_error(path, result, root)) is not None:
+            raise Refusal(
+                "registry-unparseable", f"{path.name} no longer imports: {error}"
+            )
+
+
+def write_atomic(path: Path, data: bytes) -> None:
+    """Replace `path` with `data`: a temporary file in the same directory, then
+    `os.replace`, so a reader sees the old or the new bytes and never a mix."""
+    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temp.write_bytes(data)
+        shutil.copymode(path, temp)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def apply_rows(
+    root: Path,
+    rows: list[tuple[str, str, str]],
+    write: Callable[[Path, bytes], None] = write_atomic,
+) -> None:
+    """Add every `(target, key, row)` entry. Nothing is written unless all rows
+    place and every file imports. A `write` that fails part way leaves the
+    earlier files written; the caller holds their original bytes."""
+    changes = prepare_rows(root, rows)
+    verify_imports(root, changes)
+    for path, (_, result) in changes.items():
+        write(path, result.encode("utf-8"))
 
 
 def insert_row(root: Path, target: str, key: str, row: str) -> None:
-    """Add `row` to `target` in its file under `root`; the file is rewritten
-    only when the result parses and imports."""
-    path = table_file(root, target)
-    try:
-        source = path.read_bytes().decode("utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise Refusal("registry-unparseable", f"{path.name}: {exc}") from exc
-    result = with_row(source, target, key, row)
-    check_imports(path, result, root)
-    path.write_bytes(result.encode("utf-8"))
+    """Add `row` to `target` in its file under `root`."""
+    apply_rows(root, [(target, key, row)])
 
 
 def _parser() -> argparse.ArgumentParser:
