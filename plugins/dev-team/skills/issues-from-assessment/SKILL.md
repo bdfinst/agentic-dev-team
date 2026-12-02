@@ -42,7 +42,7 @@ If `<assessment-path>` is absent or the file is missing, ask the operator to poi
 Parse the `--parent` URL host. Pick the CLI and probe it:
 
 | Host pattern | CLI | Probe |
-| --- | --- | --- |
+|---|---|---|
 | `dev.azure.com` | `az` (with `az boards` extension) | `command -v az >/dev/null 2>&1 && az extension show -n azure-devops >/dev/null 2>&1` |
 | `github.com` | `gh` | `command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1` |
 | `*.atlassian.net` | `acli` (Atlassian CLI) | `command -v acli >/dev/null 2>&1` — if missing, try REST with `$JIRA_TOKEN` |
@@ -178,7 +178,11 @@ Leave the partial state on disk and let the operator decide whether to resume.
 
 For tracker mode, after every child exists, walk the child-slug → tracker-id map and add the predecessor links:
 
-- GitHub: append `Depends on #<n>` lines to the body, then set the native links (body text alone is invisible to `epic_auto_close.py`). Get each issue's database id with `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, then `gh api -X POST repos/{owner}/{repo}/issues/<parent>/sub_issues -F sub_issue_id=<child id>` for every child, and `gh api -X POST repos/{owner}/{repo}/issues/<child>/dependencies/blocked_by -F issue_id=<predecessor id>` per predecessor. HTTP 422 counts as success only when the response message says the link already exists; any other 422, and every other failed native call, is a partial failure (see `/issues-from-plan` step 4).
+- GitHub: append `Depends on #<n>` lines to the body, then set the native links (body text alone is invisible to `epic_auto_close.py`). Take `<owner>/<repo>` for the parent from the `--parent` URL and for each child from the URL `gh issue create` printed, because they can live in different repos. Look up each issue's database id in its own repo, then run one command per link:
+  - Database id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`
+  - Sub-issue, for every child: `gh api -X POST repos/<parent-owner>/<parent-repo>/issues/<parent-n>/sub_issues -F sub_issue_id=<child id>`
+  - Blocked-by, per predecessor: `gh api -X POST repos/<child-owner>/<child-repo>/issues/<child-n>/dependencies/blocked_by -F issue_id=<predecessor id>`
+  - On HTTP 422, read the link back: `gh api repos/<child-owner>/<child-repo>/issues/<child-n>/parent --jq .number` for a sub-issue, or `gh api repos/<child-owner>/<child-repo>/issues/<child-n>/dependencies/blocked_by --jq '.[].number'` for blocked-by. Count the 422 as success only when the read shows the link; otherwise it is a partial failure (see `/issues-from-plan` step 4). Every other failed native call is a partial failure too.
 - ADO: `az boards work-item relation add --relation-type "System.LinkTypes.Dependency-Reverse" --id <child> --target-id <predecessor>`.
 - GitLab: `glab issue note add <child-iid> --message "Depends on #<predecessor>"`.
 - Jira: `acli jira workitem link --inward "is blocked by" --from <child> --to <predecessor>`.

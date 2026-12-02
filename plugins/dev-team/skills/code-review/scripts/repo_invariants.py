@@ -1154,12 +1154,18 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
 _NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
 _NATIVE_LINK_ENDPOINTS = ("/sub_issues", "/dependencies/blocked_by")
 _NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
+# An explicit `repos/<owner>/<repo>/issues/<n>` path. The cwd-filled
+# `{owner}/{repo}` form is rejected: parent and children can live in
+# different repos than the working directory.
+_NATIVE_LINK_PATH = r"repos/(?!\{owner\})[^/\s]+/(?!\{repo\})[^/\s]+/issues/[^/\s]+"
 
 
 def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
     """The issue-creating skills must link children with GitHub's native
     sub-issue and blocked-by endpoints, not body text alone (ADR 0018):
-    `epic_auto_close.py` reads only the native links.
+    `epic_auto_close.py` reads only the native links. Each endpoint needs its
+    own `gh api` command carrying the POST flag and an explicit
+    `repos/<owner>/<repo>/issues/<n>` path.
 
     Corpus-wide by design: `changed_files` is ignored.
     """
@@ -1170,24 +1176,24 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
         path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
         rel = _repo_relative(path)
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        # A logical line joins backslash continuations.
-        lines = [
-            line
-            for line in text.replace("\\\n", " ").splitlines()
-            if "gh api" in line
-        ]
+        # One command per `gh api` occurrence, joining backslash continuations.
+        commands = text.replace("\\\n", " ").split("gh api")[1:]
         findings.extend(
             {
                 "invariant": "issue-creators-link-natively",
                 "file": rel,
                 "message": (
-                    f"{rel} never calls the native `{endpoint}` endpoint; "
-                    "body-text links are invisible to epic_auto_close.py"
+                    f"{rel} never calls the native `{endpoint}` endpoint with "
+                    "`gh api -X POST repos/<owner>/<repo>/issues/<n>"
+                    f"{endpoint}`; body-text links are invisible to "
+                    "epic_auto_close.py"
                 ),
             }
             for endpoint in _NATIVE_LINK_ENDPOINTS
             if not any(
-                endpoint in line and _NATIVE_LINK_POST.search(line) for line in lines
+                _NATIVE_LINK_POST.search(command)
+                and re.search(_NATIVE_LINK_PATH + re.escape(endpoint), command)
+                for command in commands
             )
         )
     return findings
