@@ -375,7 +375,9 @@ def test_fetch_retries_without_blocked_by_when_gh_rejects_it(monkeypatch, capsys
     monkeypatch.setattr(subprocess, "run", _fake_run)
 
     result = autoship_state.fetch_issues_from_gh(
-        "autoship:ready", extra_fields=("blockedBy",)
+        "autoship:ready",
+        extra_fields=("blockedBy",),
+        allow_missing_blocked_by=True,
     )
 
     assert result == []
@@ -392,3 +394,30 @@ def test_fetch_does_not_retry_for_unrelated_gh_failures(monkeypatch) -> None:
 
     with pytest.raises(autoship_state.FetchError):
         autoship_state.fetch_issues_from_gh("autoship:ready", extra_fields=("blockedBy",))
+
+
+def test_fetch_fails_closed_when_gh_rejects_blocked_by_without_opt_in(
+    monkeypatch,
+) -> None:
+    def _fake_run(argv, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, argv, stderr='Unknown JSON field: "blockedBy"'
+        )
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+
+    with pytest.raises(autoship_state.FetchError, match="allow-missing-blocked-by"):
+        autoship_state.fetch_issues_from_gh(
+            "autoship:ready", extra_fields=("blockedBy",)
+        )
+
+
+def test_seam_args_accept_the_allow_missing_blocked_by_flag() -> None:
+    parser = argparse.ArgumentParser()
+    autoship_state.add_input_seam_args(parser)
+
+    assert parser.parse_args([]).allow_missing_blocked_by is False
+    assert (
+        parser.parse_args(["--allow-missing-blocked-by"]).allow_missing_blocked_by
+        is True
+    )

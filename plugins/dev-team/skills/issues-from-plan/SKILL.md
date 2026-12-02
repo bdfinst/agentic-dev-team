@@ -94,7 +94,7 @@ Create the **parent** issue from the spec first, then one **child** issue per sl
    - Sub-issue: `gh api -X POST repos/{owner}/{repo}/issues/$PARENT/sub_issues -F sub_issue_id=<id of $C>`
    - Blocked-by, per predecessor `$P`: `gh api -X POST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by -F issue_id=<id of $P>`
 
-   HTTP 422 "already exists" means the link is already set: treat it as success so a resumed run is safe. Any other failed native call is a partial failure (step 4); the body text stays as the fallback record.
+   HTTP 422 counts as success only when the response message says the link already exists; any other 422, and every other failed native call, is a partial failure (step 4); the body text stays as the fallback record.
 4. **Partial-failure safety:** if any `gh` call fails partway, do **not** abort silently — report which issues were created (with numbers) and which were not, then let the plan flow continue. Never leave a half-created state unreported.
 
 ```bash

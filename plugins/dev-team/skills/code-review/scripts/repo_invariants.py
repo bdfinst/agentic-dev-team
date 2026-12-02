@@ -1153,7 +1153,7 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
 
 _NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
 _NATIVE_LINK_ENDPOINTS = ("/sub_issues", "/dependencies/blocked_by")
-_NATIVE_LINK_COMMAND = "gh api -X POST "
+_NATIVE_LINK_COMMAND = r"gh api (?:-X ?|--method[ =])POST\s+"
 
 
 def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
@@ -1182,7 +1182,7 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
             }
             for endpoint in _NATIVE_LINK_ENDPOINTS
             if not re.search(
-                re.escape(_NATIVE_LINK_COMMAND) + r"\S*" + re.escape(endpoint), text
+                _NATIVE_LINK_COMMAND + r"\S*" + re.escape(endpoint), text
             )
         )
     return findings

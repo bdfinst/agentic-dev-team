@@ -134,8 +134,13 @@ Step 1 (skip on `--dry-run`), arm the write guard through Bash, never the
 Write tool:
 
 ```bash
-mkdir -p .claude/hooks && printf '{"active": true}\n' > .claude/hooks/autonomous-state.json
+mkdir -p .claude/hooks && python3 -c 'import json,time; print(json.dumps({"active": True, "armed_at": time.time()}))' > .claude/hooks/autonomous-state.json
 ```
+
+Run it from the main checkout root; the hook finds that file from a linked
+worktree too. The hook ignores the file after 12 hours, so a crashed round
+cannot leave the guard on. A human can clear a stale one with
+`rm .claude/hooks/autonomous-state.json` (the block message names it).
 
 While that file exists, `pre_tool_guard.py` blocks writes to
 `.github/workflows/`, `.git/hooks/`, `.husky/`, `.claude-plugin/`,
@@ -143,11 +148,16 @@ While that file exists, `pre_tool_guard.py` blocks writes to
 settings, hooks, agents, skills, and commands. Remove the file in Step 4
 and on every early exit: `rm -f .claude/hooks/autonomous-state.json`. A
 `claude` process launched with `DEV_TEAM_AUTO_APPROVE=1` is guarded too.
-Bash writes are not checked, so this limits the Write and Edit tools only.
+This is a speed bump on the Write and Edit tools, not a security
+boundary: Bash commands are not inspected, so a shell write, or removing
+the state file, bypasses it. A write the guard blocks makes `/ship` stop on
+that issue; handle it as a blocked item (Step 3d).
 
 **gh version.** Open-blocker filtering needs `gh issue list --json
 blockedBy` (verified on gh 2.106.0; gh 2.89.0 rejects it). On an older gh,
-discovery prints a warning, skips the blocker check, and continues.
+discovery and grouping fail with an upgrade message. Pass
+`--allow-missing-blocked-by` to both scripts to run without the check; they
+then print a warning and may queue blocked issues.
 
 ## Step 1 — Reclaim orphaned issues
 

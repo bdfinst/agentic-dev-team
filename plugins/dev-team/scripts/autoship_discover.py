@@ -109,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             args.label,
             input_file=args.input_file,
             extra_fields=("blockedBy",),
+            allow_missing_blocked_by=args.allow_missing_blocked_by,
         )
     except autoship_state.FetchError as exc:
         print(f"autoship_discover: {exc}", file=sys.stderr)

@@ -945,3 +945,12 @@ class TestIssueCreatorsLinkNatively:
         findings = repo_invariants.check_issue_creators_link_natively()
 
         assert len(findings) == 2
+
+    def test_accepts_method_flag_spellings(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api --method POST repos/{owner}/{repo}/issues/$P/sub_issues\n"
+            "gh api -XPOST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []

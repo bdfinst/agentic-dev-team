@@ -392,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
             args.label,
             input_file=args.input_file,
             extra_fields=_DEPENDENCY_FIELDS,
+            allow_missing_blocked_by=args.allow_missing_blocked_by,
         )
     except autoship_state.FetchError as exc:
         print(f"autoship_group: {exc}", file=sys.stderr)

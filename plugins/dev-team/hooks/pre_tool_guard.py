@@ -55,8 +55,11 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import posixpath
 import re
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import NamedTuple
 
@@ -116,6 +119,8 @@ _AUTONOMOUS_PROTECTED = re.compile(
     r"\.github/workflows/"
     r"|\.git/hooks/"
     r"|\.husky/"
+    r"|\.githooks/"
+    r"|\.github/actions/"
     r"|\.claude-plugin/"
     r"|\.claude/(hooks|agents|skills|commands)/"
     r"|plugins/[^/]+/hooks/"
@@ -123,12 +128,19 @@ _AUTONOMOUS_PROTECTED = re.compile(
     r"|(^|/)("
     r"\.mcp\.json"
     r"|scripts/ci-local\.sh"
+    r"|\.pre-commit-config\.yaml"
+    r"|plugins/[^/]+/settings\.json"
     r"|\.claude/settings[^/]*"
     r"|\.claude/claude\.md[^/]*"
     r")$"
 )
 # `/autoship` writes this file (via Bash) for the round and removes it after.
 # The env var is a fallback for a `claude` process launched with it set.
+# This is a speed bump on the Write/Edit tools, not a security boundary: Bash
+# commands are not inspected, so a shell write or `rm` of the state file
+# bypasses it. A file older than the TTL is ignored so a crashed round cannot
+# leave the guard armed forever.
+AUTONOMOUS_STATE_TTL_SECONDS = 12 * 60 * 60
 _AUTONOMOUS_STATE_FILE = Path(".claude") / "hooks" / "autonomous-state.json"
 _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
@@ -285,6 +297,35 @@ class GuardPaths(NamedTuple):
     autonomous_path: Path | None = None
 
 
+def _normalize_for_match(path: str) -> str:
+    """Lowercase, forward-slash, `..`-collapsed form of `path` so a
+    `.claude/memory/../agents/x.md` write cannot dodge the protected list."""
+    unified = path.lower().replace("\\", "/")
+    normalized = posixpath.normpath(unified)
+    return normalized.removeprefix("./")
+
+
+def _main_checkout_root(base: Path) -> Path:
+    """Root of the main checkout `base` belongs to, so a linked worktree
+    finds the state file `/autoship` wrote there. Falls back to `base`.
+    Only a linked worktree (`.git` is a file) pays for the git call."""
+    if (base / ".git").is_dir():
+        return base
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=base,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return base
+    common = Path(out)
+    return common.parent if common.name == ".git" else base
+
+
 def _autonomous_active(autonomous_path: Path | None) -> bool:
     """True when the autonomous-run flag is on: the state file says
     `active`, or the hook process env carries `DEV_TEAM_AUTO_APPROVE=1`."""
@@ -296,7 +337,12 @@ def _autonomous_active(autonomous_path: Path | None) -> bool:
         data = json.loads(autonomous_path.read_text())
     except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and data.get("active") is True
+    if not (isinstance(data, dict) and data.get("active") is True):
+        return False
+    armed_at = data.get("armed_at")
+    if isinstance(armed_at, (int, float)) and not isinstance(armed_at, bool):
+        return time.time() - armed_at <= AUTONOMOUS_STATE_TTL_SECONDS
+    return True
 
 
 def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
@@ -385,13 +431,14 @@ def evaluate(
         return verdict
 
     if _AUTONOMOUS_PROTECTED.search(
-        lower_path.replace("\\", "/")
+        _normalize_for_match(file_path)
     ) and _autonomous_active(paths.autonomous_path):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "autonomous-protected-path", session_id)
         return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed in an autonomous run.",
             "Workflows, git hooks, MCP config, and plugin/.claude settings, hooks, agents, skills, and commands can change what later runs execute.",
             "Stop and ask the user to make this change.",
+            f"If no autonomous run is active, delete the stale state file: {paths.autonomous_path}",
         ]
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
@@ -465,7 +512,7 @@ def main() -> int:
         repo_root = artifact_paths.project_root(start=cwd)
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
 
-    autonomous_path = (repo_root or Path(cwd)) / _AUTONOMOUS_STATE_FILE
+    autonomous_path = _main_checkout_root(repo_root or Path(cwd)) / _AUTONOMOUS_STATE_FILE
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, autonomous_path)
     exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
     if exit_code == BLOCK_EXIT_CODE:

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -696,3 +697,98 @@ def test_main_prints_the_protected_config_warning_and_allows_the_write(tmp_path)
         },
         "systemMessage": warning,
     }
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/memory/../agents/x.md",
+        "/repo/src/../.github/workflows/ci.yml",
+        ".claude\\agents\\x.md",
+        "./.mcp.json",
+        ".github/actions/setup/action.yml",
+        "plugins/dev-team/settings.json",
+        ".githooks/pre-commit",
+        ".pre-commit-config.yaml",
+    ],
+)
+def test_evaluate_blocks_normalized_and_extra_protected_paths(
+    default_guards, monkeypatch, tmp_path, path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    code, _ = pre_tool_guard.evaluate(
+        path, paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 2
+
+
+def test_evaluate_allows_dotdot_path_that_resolves_to_a_working_dir(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    code, _ = pre_tool_guard.evaluate(
+        ".claude/agents/../memory/plan.md",
+        paths=_paths(guards, freeze, autonomous=state),
+    )
+    assert code == 0
+
+
+def test_evaluate_ignores_a_stale_state_file(default_guards, monkeypatch, tmp_path):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    stale = time.time() - pre_tool_guard.AUTONOMOUS_STATE_TTL_SECONDS - 60
+    state.write_text(json.dumps({"active": True, "armed_at": stale}))
+    code, _ = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 0
+
+
+def test_block_message_names_the_state_file(default_guards, monkeypatch, tmp_path):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    _, lines = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert any(str(state) in line for line in lines)
+
+
+def test_main_in_a_linked_worktree_reads_the_main_checkouts_state_file(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    env = hermetic_git_env(home=tmp_path)
+    main_repo = tmp_path / "main"
+    main_repo.mkdir()
+    git = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run([*git, "init", "-q"], cwd=main_repo, env=env, check=True)
+    subprocess.run(
+        [*git, "commit", "-q", "--allow-empty", "-m", "i"],
+        cwd=main_repo,
+        env=env,
+        check=True,
+    )
+    wt = tmp_path / "wt"
+    subprocess.run(
+        [*git, "worktree", "add", "-q", str(wt), "-b", "b"],
+        cwd=main_repo,
+        env=env,
+        check=True,
+    )
+    hooks = main_repo / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    (hooks / "autonomous-state.json").write_text(
+        json.dumps({"active": True, "armed_at": time.time()})
+    )
+    payload = json.dumps({"cwd": str(wt), "tool_input": {"file_path": ".mcp.json"}})
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload))
+    assert pre_tool_guard.main() == 2

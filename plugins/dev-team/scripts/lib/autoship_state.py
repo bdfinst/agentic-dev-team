@@ -315,6 +315,7 @@ def fetch_issues_from_gh(
     label: str,
     required_fields: tuple[str, ...] = BASE_REQUIRED_FIELDS,
     extra_fields: tuple[str, ...] = (),
+    allow_missing_blocked_by: bool = False,
 ) -> list[dict[str, Any]]:
     """Fetch open issues labeled `label` via a live `gh issue list` call,
     using `gh`'s cwd-based repo auto-detection (no `--repo` flag).
@@ -373,6 +374,13 @@ def fetch_issues_from_gh(
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
         if "blockedBy" in fields and "Unknown JSON field" in stderr:
+            if not allow_missing_blocked_by:
+                raise FetchError(
+                    "this gh does not support `blockedBy` (needs gh >= "
+                    f"{MIN_GH_FOR_BLOCKED_BY}); upgrade gh, or pass "
+                    "--allow-missing-blocked-by to run without the "
+                    "open-blocker check"
+                )
             print(
                 "autoship: this gh does not support `blockedBy` "
                 f"(needs gh >= {MIN_GH_FOR_BLOCKED_BY}); open-blocker check "
@@ -383,6 +391,7 @@ def fetch_issues_from_gh(
                 label,
                 required_fields,
                 tuple(f for f in extra_fields if f != "blockedBy"),
+                allow_missing_blocked_by,
             )
         raise FetchError(
             f"gh issue list failed (exit {exc.returncode}): {stderr}"
@@ -402,6 +411,7 @@ def fetch_eligible_issues(
     extra_fields: tuple[str, ...] = (),
     input_file: str | None = None,
     required_fields: tuple[str, ...] = BASE_REQUIRED_FIELDS,
+    allow_missing_blocked_by: bool = False,
 ) -> list[dict[str, Any]]:
     """Return the FULL eligible pool for `label`, oldest-first by
     `createdAt` — no `--max-issues`-style truncation (that stays each
@@ -416,7 +426,9 @@ def fetch_eligible_issues(
     if input_file:
         issues = load_issues_from_file(input_file, required_fields)
     else:
-        issues = fetch_issues_from_gh(label, required_fields, extra_fields)
+        issues = fetch_issues_from_gh(
+            label, required_fields, extra_fields, allow_missing_blocked_by
+        )
 
     eligible = [issue for issue in issues if is_eligible(issue, label)]
     eligible.sort(key=lambda issue: issue["createdAt"])
@@ -431,6 +443,14 @@ def add_input_seam_args(parser: argparse.ArgumentParser) -> None:
     live `gh` fetch entirely (JSON array of issue objects); `--now-override`
     feeds `is_stale` an explicit "now" instead of the real clock.
     """
+    parser.add_argument(
+        "--allow-missing-blocked-by",
+        action="store_true",
+        help=(
+            "Continue without the open-blocker check when gh rejects the "
+            "`blockedBy` field (default: fail)."
+        ),
+    )
     parser.add_argument(
         "--input-file",
         help="Path to a JSON array of issue objects, bypassing the live gh fetch.",
