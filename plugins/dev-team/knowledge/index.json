@@ -2569,7 +2569,7 @@
       "anchor": "step-3-per-dispatch-unit-processing-loop"
     },
     "3a — Cost cap check": {
-      "summary": "Before starting a dispatch unit, read the current round cost:",
+      "summary": "Refresh the write guard first: re-run the arming command from",
       "anchor": "3a-cost-cap-check"
     },
     "3b — Label in-progress": {
@@ -2601,7 +2601,7 @@
       "anchor": "3f-append-round-record"
     },
     "Step 4 — Round summary": {
-      "summary": "First disarm the write guard: `rm -f .claude/hooks/autonomous-state.json`.",
+      "summary": "First disarm the write guard: `rm -f \"$root/.claude/hooks/autonomous-state.json\"`.",
       "anchor": "step-4-round-summary"
     },
     "Notes": {

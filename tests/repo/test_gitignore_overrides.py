@@ -39,3 +39,14 @@ def test_path_is_gitignored(path: str) -> None:
     assert result.returncode == 0, (
         f"{path} is not gitignored: {result.stdout}{result.stderr}"
     )
+
+
+def test_autonomous_state_file_is_gitignored() -> None:
+    result = subprocess.run(
+        ["git", "check-ignore", ".claude/hooks/autonomous-state.json"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0

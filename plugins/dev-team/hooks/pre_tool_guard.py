@@ -168,6 +168,9 @@ def _extract_file_path(raw: str) -> str:
     file_path = tool_input.get("file_path")
     if isinstance(file_path, str) and file_path:
         return file_path
+    notebook_path = tool_input.get("notebook_path")
+    if isinstance(notebook_path, str) and notebook_path:
+        return notebook_path
     other = tool_input.get("path")
     if isinstance(other, str) and other:
         return other
@@ -342,25 +345,26 @@ def _main_checkout_root(base: Path) -> Path:
     return common.parent if common.name == ".git" else base
 
 
-def _autonomous_active(autonomous_path: Path | None) -> bool:
-    """True when the state file says `active` and carries a numeric
+def _autonomous_state(autonomous_path: Path | None) -> str:
+    """`"armed"` when the state file says `active` and carries a numeric
     `armed_at` that is neither in the future nor older than the TTL. A
     missing or invalid `armed_at` counts as expired, never as armed forever.
-    The env var `DEV_TEAM_AUTO_APPROVE` deliberately does not arm the guard:
+    `"expired"` when it is active but that check fails; `"off"` when
+    absent or inactive. The env var `DEV_TEAM_AUTO_APPROVE` deliberately does not arm the guard:
     a human with it exported must still be able to edit plugin files."""
     if autonomous_path is None or not autonomous_path.is_file():
-        return False
+        return "off"
     try:
         data = json.loads(autonomous_path.read_text())
     except (OSError, ValueError):
-        return False
+        return "off"
     if not (isinstance(data, dict) and data.get("active") is True):
-        return False
+        return "off"
     armed_at = data.get("armed_at")
-    if isinstance(armed_at, bool) or not isinstance(armed_at, (int, float)):
-        return False
-    age = time.time() - armed_at
-    return -_CLOCK_SKEW_SECONDS <= age <= AUTONOMOUS_STATE_TTL_SECONDS
+    valid = isinstance(armed_at, (int, float)) and not isinstance(armed_at, bool)
+    if valid and -_CLOCK_SKEW_SECONDS <= time.time() - armed_at <= AUTONOMOUS_STATE_TTL_SECONDS:
+        return "armed"
+    return "expired"
 
 
 def _freeze_block(
@@ -465,16 +469,17 @@ def evaluate(
                 _main_checkout_root(paths.repo_root or Path(cwd))
                 / _AUTONOMOUS_STATE_FILE
             )
-        armed = _autonomous_active(state_path)
+        state = _autonomous_state(state_path)
+        if state == "expired":
+            emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "autonomous-state-expired", session_id)
     else:
-        armed = False
-    if armed:
+        state = "off"
+    if state == "armed":
         emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "autonomous-protected-path", session_id)
         return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed in an autonomous run.",
             "Workflows, git hooks, MCP config, and plugin/.claude settings, hooks, agents, skills, and commands can change what later runs execute.",
             "Stop and ask the user to make this change.",
-            f"If no autonomous run is active, delete the stale state file: {state_path}",
         ]
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)

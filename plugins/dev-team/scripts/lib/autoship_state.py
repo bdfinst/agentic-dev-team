@@ -154,7 +154,26 @@ def _has_open_linked_pr(issue: dict[str, Any]) -> bool:
     )
 
 
-def _has_open_blocker(issue: dict[str, Any]) -> bool:
+def _blocker_is_cleared(entry: Any, pool: set[int] | None) -> bool:
+    """True when `entry` is closed, or is itself part of the eligible `pool`
+    (grouping and ordering then sequence it ahead of the issue it blocks)."""
+    if isinstance(entry, dict):
+        if entry.get("state") == "CLOSED":
+            return True
+        number = entry.get("number")
+    else:
+        number = entry
+    return (
+        pool is not None
+        and isinstance(number, int)
+        and not isinstance(number, bool)
+        and number in pool
+    )
+
+
+def _has_open_blocker(
+    issue: dict[str, Any], pool: set[int] | None = None
+) -> bool:
     """True when `blockedBy` names any blocker not known to be closed.
 
     Accepts the live `{"nodes": [...]}` connection and a bare list. An entry
@@ -168,19 +187,25 @@ def _has_open_blocker(issue: dict[str, Any]) -> bool:
     if isinstance(field, dict):
         total = field.get("totalCount")
         field = field.get("nodes") or []
-    if any(
-        not (isinstance(entry, dict) and entry.get("state") == "CLOSED")
-        for entry in field
-    ):
+    if any(not _blocker_is_cleared(entry, pool) for entry in field):
         return True
     # The count says more blockers exist than the nodes list: fail closed.
     return isinstance(total, int) and total > len(field)
 
 
-def is_eligible(issue: dict[str, Any], label: str) -> bool:
+def is_eligible(
+    issue: dict[str, Any], label: str, pool: set[int] | None = None
+) -> bool:
     """True when `issue` qualifies for autoship dispatch: open, carries
     `label`, is not in-progress/blocked, is not an epic, has no open
-    linked pull request, and has no open native blocker."""
+    linked pull request, and every open native blocker is in `pool` (the
+    other eligible issues; with no pool, any open blocker excludes it)."""
+    if _has_open_blocker(issue, pool):
+        return False
+    return _is_eligible_ignoring_blockers(issue, label)
+
+
+def _is_eligible_ignoring_blockers(issue: dict[str, Any], label: str) -> bool:
     if issue["state"] != "OPEN":
         return False
     labels = _label_names(issue)
@@ -189,8 +214,6 @@ def is_eligible(issue: dict[str, Any], label: str) -> bool:
     if IN_PROGRESS_LABEL in labels or BLOCKED_LABEL in labels:
         return False
     if _is_epic(issue):
-        return False
-    if _has_open_blocker(issue):
         return False
     return not _has_open_linked_pr(issue)
 
@@ -241,6 +264,14 @@ def _validate_shape(issue: dict[str, Any], identifier: str) -> None:
             )
 
     blocked_by = issue.get("blockedBy")
+    if isinstance(blocked_by, dict) and not isinstance(
+        blocked_by.get("nodes") or [], list
+    ):
+        raise FetchError(
+            f"malformed --input-file entry ({identifier}): field "
+            f'"blockedBy.nodes" must be a JSON array, got '
+            f"{type(blocked_by['nodes']).__name__}"
+        )
     if blocked_by is not None and not isinstance(blocked_by, (dict, list)):
         raise FetchError(
             f"malformed --input-file entry ({identifier}): field "
@@ -378,7 +409,12 @@ def fetch_issues_from_gh(
         ) from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
-        if "blockedBy" in fields and "Unknown JSON field" in stderr:
+        lowered = stderr.lower()
+        if (
+            "blockedBy" in fields
+            and "unknown json field" in lowered
+            and "blockedby" in lowered
+        ):
             if not allow_missing_blocked_by:
                 raise FetchError(
                     "this gh does not support `blockedBy` (needs gh >= "
@@ -436,7 +472,17 @@ def fetch_eligible_issues(
             label, required_fields, extra_fields, allow_missing_blocked_by
         )
 
-    eligible = [issue for issue in issues if is_eligible(issue, label)]
+    eligible = [
+        issue for issue in issues if _is_eligible_ignoring_blockers(issue, label)
+    ]
+    # Drop an issue with an open blocker outside the pool, repeating because
+    # each drop shrinks the pool its dependents are checked against.
+    while True:
+        pool = {issue["number"] for issue in eligible}
+        kept = [issue for issue in eligible if not _has_open_blocker(issue, pool)]
+        if len(kept) == len(eligible):
+            break
+        eligible = kept
     eligible.sort(key=lambda issue: issue["createdAt"])
     return eligible
 

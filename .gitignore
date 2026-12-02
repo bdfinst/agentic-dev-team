@@ -45,6 +45,10 @@ _mkdocs_src/
 # it's read unvalidated by a guard whose allowed_patterns gate Write/Edit.
 .claude/hooks/freeze-state.json
 
+# Per-repo autonomous-run guard flag written by /autoship, read by
+# pre_tool_guard.py — transient runtime state, never repo content.
+.claude/hooks/autonomous-state.json
+
 # Per-repo careful-mode state read by destructive_guard.py (#1900) — same
 # transient-runtime-state class as freeze-state.json above; newly committable
 # now that #1900 fixed its write path, so this rule is what keeps it from

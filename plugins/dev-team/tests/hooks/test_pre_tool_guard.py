@@ -753,17 +753,6 @@ def test_evaluate_ignores_a_stale_state_file(default_guards, monkeypatch, tmp_pa
     assert code == 0
 
 
-def test_block_message_names_the_state_file(default_guards, monkeypatch, tmp_path):
-    guards, freeze = default_guards
-    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
-    state = tmp_path / "autonomous-state.json"
-    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
-    _, lines = pre_tool_guard.evaluate(
-        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
-    )
-    assert any(str(state) in line for line in lines)
-
-
 def test_main_in_a_linked_worktree_reads_the_main_checkouts_state_file(
     tmp_path, monkeypatch
 ):
@@ -865,3 +854,40 @@ def test_state_path_is_not_resolved_for_an_unprotected_write(
     )
     assert code == 0
     assert calls == []
+
+
+def test_extract_file_path_reads_notebook_path():
+    raw = '{"tool_input":{"notebook_path":"nb.ipynb"}}'
+    assert pre_tool_guard._extract_file_path(raw) == "nb.ipynb"
+
+
+def test_block_message_does_not_tell_the_agent_to_delete_the_state_file(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    _, lines = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    text = "\n".join(lines).lower()
+    assert "delete" not in text and "stop and ask the user" in text
+
+
+def test_ignoring_an_expired_state_file_logs_a_boundary_event(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    seen = []
+    monkeypatch.setattr(
+        pre_tool_guard, "emit_boundary_event", lambda *a, **k: seen.append(a)
+    )
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True}))
+    code, _ = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 0
+    assert seen[0][3:5] == ("warn", "autonomous-state-expired")

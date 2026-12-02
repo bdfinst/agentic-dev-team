@@ -134,20 +134,23 @@ Step 1 (skip on `--dry-run`), arm the write guard through Bash, never the
 Write tool:
 
 ```bash
-mkdir -p .claude/hooks && python3 -c 'import json,time; print(json.dumps({"active": True, "armed_at": time.time()}))' > .claude/hooks/autonomous-state.json
+root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+mkdir -p "$root/.claude/hooks" && python3 -c 'import json,time; print(json.dumps({"active": True, "armed_at": time.time()}))' > "$root/.claude/hooks/autonomous-state.json"
 ```
 
-Run it from the main checkout root; the hook finds that file from a linked
-worktree too. The hook ignores the file when `armed_at` is missing, invalid, in the future, or older than 12 hours, so a crashed round
+This writes to the main checkout, wherever the round runs; the hook finds
+that file from a linked worktree too. Re-run the same command at the start
+of each issue in Step 3 to refresh `armed_at`. The hook ignores the file when `armed_at` is missing, invalid, in the future, or older than 12 hours, so a crashed round
 cannot leave the guard on. A human can clear a stale one with
-`rm .claude/hooks/autonomous-state.json` (the block message names it).
+`rm <main-checkout>/.claude/hooks/autonomous-state.json`; the hook also
+logs an `autonomous-state-expired` boundary event when it ignores an expired file.
 
 While that file exists, `pre_tool_guard.py` blocks writes to
 `.github/workflows/`, `.github/actions/`, `.git/hooks/`, `.husky/`,
 `.githooks/`, `.claude-plugin/`, `plugins/*/hooks/`, `plugins/*/settings.json`,
 `.mcp.json`, `.pre-commit-config.yaml`, `scripts/ci-local.sh`, and `.claude/`
 settings, hooks, agents, skills, and commands. Remove the file in Step 4
-and on every early exit: `rm -f .claude/hooks/autonomous-state.json`.
+and on every early exit: `rm -f "$root/.claude/hooks/autonomous-state.json"`.
 Only this file arms the guard; exporting `DEV_TEAM_AUTO_APPROVE=1` does
 not, so a human can still edit plugin files. Run one `/autoship` round at a
 time per repo: they share the one state file.
@@ -726,6 +729,9 @@ Process each entry in the `queue` array — each a **dispatch unit**, either
 
 ### 3a — Cost cap check
 
+Refresh the write guard first: re-run the arming command from
+"Autonomous-run guard" so `armed_at` is current for this issue.
+
 Before starting a dispatch unit, read the current round cost:
 
 ```bash
@@ -1055,7 +1061,7 @@ Skip the log write in `--dry-run` mode.
 
 ## Step 4 — Round summary
 
-First disarm the write guard: `rm -f .claude/hooks/autonomous-state.json`.
+First disarm the write guard: `rm -f "$root/.claude/hooks/autonomous-state.json"`.
 
 After the loop ends — all dispatch units processed, cost cap reached,
 dry-run, or one of Step 2's three early-exit stops (no eligible issues at

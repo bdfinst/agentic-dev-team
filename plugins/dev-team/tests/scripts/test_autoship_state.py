@@ -459,3 +459,81 @@ def test_missing_blocked_by_warning_says_grouping_is_degraded(
         "autoship:ready", extra_fields=("blockedBy",), allow_missing_blocked_by=True
     )
     assert "grouping" in capsys.readouterr().err
+
+
+def _write_pool(tmp_path, issues):
+    fixture = tmp_path / "issues.json"
+    fixture.write_text(json.dumps(issues), encoding="utf-8")
+    return str(fixture)
+
+
+def test_issue_blocked_by_another_pool_member_stays_eligible(tmp_path) -> None:
+    issues = [
+        _issue(number=10),
+        _issue(number=11, blockedBy=[{"number": 10, "state": "OPEN"}]),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert [i["number"] for i in result] == [10, 11]
+
+
+def test_issue_blocked_by_an_outside_open_issue_is_dropped(tmp_path) -> None:
+    issues = [
+        _issue(number=10),
+        _issue(number=12, blockedBy=[{"number": 99, "state": "OPEN"}]),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert [i["number"] for i in result] == [10]
+
+
+def test_blocker_dropped_for_an_outside_blocker_drops_its_dependents(tmp_path) -> None:
+    issues = [
+        _issue(number=12, blockedBy=[{"number": 99, "state": "OPEN"}]),
+        _issue(number=13, blockedBy=[{"number": 12, "state": "OPEN"}]),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert result == []
+
+
+def test_mixed_inside_and_outside_blockers_drops_the_issue(tmp_path) -> None:
+    issues = [
+        _issue(number=10),
+        _issue(
+            number=11,
+            blockedBy=[
+                {"number": 10, "state": "OPEN"},
+                {"number": 99, "state": "OPEN"},
+            ],
+        ),
+    ]
+    result = autoship_state.fetch_eligible_issues(
+        "autoship:ready", input_file=_write_pool(tmp_path, issues)
+    )
+    assert [i["number"] for i in result] == [10]
+
+
+@pytest.mark.parametrize("nodes", ["x", 3, {"a": 1}])
+def test_validate_issues_rejects_non_list_blocked_by_nodes(nodes) -> None:
+    issue = _issue(blockedBy={"nodes": nodes, "totalCount": 1})
+    with pytest.raises(autoship_state.FetchError, match="nodes"):
+        autoship_state.validate_issues([issue])
+
+
+def test_gh_rejection_match_is_case_insensitive(monkeypatch, capsys) -> None:
+    def _fake_run(argv, **kwargs):
+        if "blockedBy" in argv[argv.index("--json") + 1]:
+            raise subprocess.CalledProcessError(
+                1, argv, stderr='unknown JSON field: "blockedby"'
+            )
+        return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    result = autoship_state.fetch_issues_from_gh(
+        "autoship:ready", extra_fields=("blockedBy",), allow_missing_blocked_by=True
+    )
+    assert result == []
