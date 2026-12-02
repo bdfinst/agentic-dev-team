@@ -99,16 +99,26 @@ _DEFAULT_BLOCKED = [
     "*.p12",
     "*.pfx",
     "credentials",
-    "credentials.*",
+    "credentials.json",
+    "credentials.y*ml",
+    "credentials.toml",
+    "credentials.env",
+    "credentials.ini",
     "*.credentials",
     "secrets",
-    "secrets.*",
+    "secrets.json",
+    "secrets.y*ml",
+    "secrets.toml",
+    "secrets.env",
+    "secrets.ini",
     "*.secret",
     "*.secrets",
     "*.token",
 ]
 # Env-file templates carry no secrets, so `.env.*` must not block them.
-_ENV_TEMPLATES = (".env.example", ".env.sample", ".env.template", ".env.dist")
+_ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+# A directory with one of these names holds secrets whatever the file inside.
+_SENSITIVE_DIRS = frozenset({"secrets", "credentials"})
 _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
@@ -356,8 +366,16 @@ def evaluate(
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
     path_patterns = [p for p in blocked_patterns if "/" in p]
-    if lower_filename not in _ENV_TEMPLATES and (
-        _matches_any(lower_filename, blocked_patterns)
+    is_env_template = lower_filename.startswith(".env.") and lower_filename.endswith(
+        _ENV_TEMPLATE_SUFFIXES
+    )
+    in_sensitive_dir = any(
+        part in _SENSITIVE_DIRS
+        for part in lower_path.replace("\\", "/").split("/")[:-1]
+    )
+    if not is_env_template and (
+        in_sensitive_dir
+        or _matches_any(lower_filename, blocked_patterns)
         or _matches_any(lower_path, path_patterns)
     ):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)

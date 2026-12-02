@@ -170,8 +170,8 @@ checked 2026-12-01.
 - Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path comes from
   `tool_input.file_path` or `path`.
 - A `blocked_paths` pattern without `/` matches the file name only. A pattern
-  with `/` matches the full path. The env templates `.env.example`,
-  `.env.sample`, `.env.template`, and `.env.dist` never block.
+  with `/` matches the full path. Any file under a directory named `secrets` or `credentials` blocks. Env templates (`.env.*` ending in `.example`,
+  `.sample`, `.template`, or `.dist`) never block.
 - A `warn_paths` pattern matches the path relative to the repo root. Claude
   Code sends an absolute `file_path`, so the hook relativizes it first.
 - The hook does not check `Bash` writes.

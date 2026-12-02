@@ -53,6 +53,10 @@ def _paths(guards, tmp_path, repo_root=None):
         ".env.sample",
         ".env.template",
         "config/.env.example",
+        ".env.local.example",
+        ".env.production.sample",
+        "src/auth/secrets.py",
+        "app/credentials.ts",
     ],
 )
 def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path):
@@ -69,6 +73,9 @@ def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path)
         "app.secret",
         "/abs/project/.env.production",
         "deploy/id_rsa.pem",
+        "k8s/secrets/db.yaml",
+        "config/Credentials/prod.json",
+        "secrets.toml",
     ],
 )
 def test_real_secret_files_stay_blocked(guards, tmp_path, path):
