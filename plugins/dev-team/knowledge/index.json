@@ -2787,7 +2787,7 @@
       "anchor": "0-context-loading"
     },
     "0.5. Branch guard": {
-      "summary": "Run `git branch --show-current`.",
+      "summary": "1.",
       "anchor": "05-branch-guard"
     },
     "1. Find the plan": {
@@ -6097,12 +6097,8 @@
       "anchor": "iteration-journal-gate-1168"
     },
     "Steps": {
-      "summary": "Run `git branch --show-current`.",
+      "summary": "Invoke `/specs` for the feature.",
       "anchor": "steps"
-    },
-    "0. Branch guard": {
-      "summary": "Run `git branch --show-current`.",
-      "anchor": "0-branch-guard"
     },
     "1. Approach contract": {
       "summary": "Invoke `/specs` for the feature.",

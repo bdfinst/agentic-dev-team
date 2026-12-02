@@ -10,7 +10,7 @@ description: >-
   spec->plan->build->PR flow without re-assembling it each time.
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart] [--issues <n1,n2>]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
@@ -108,10 +108,6 @@ continuing.
 
 ## Steps
 
-### 0. Branch guard
-
-Run `git branch --show-current`. When it prints `main`, `master`, or the repository default branch, or prints nothing (detached HEAD), run `git switch -c issue-<N>` for an issue, or `git switch -c ship/<slug>` otherwise, before any commit. Never commit autonomously on the default branch.
-
 ### 1. Approach contract
 
 #### 1a. Resume guard — run before anything else
@@ -157,6 +153,17 @@ Once the guard confirms a genuine first run (or `--force-restart` was given),
 screen the request against `${CLAUDE_PLUGIN_ROOT}/knowledge/decision-defaults.md`. Surface any ambiguous
 axis to the user in a single batch and get the answers before proceeding. Stop here if
 a genuinely blocking ambiguity remains.
+
+#### 1c. Branch guard
+
+Run after 1a, so a resume or monitor verdict exits before any branch change.
+Skip when 1a chose `monitor`.
+
+1. `git branch --show-current`. Derive the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`); when that fails, use `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
+2. When the current branch equals the default, or prints nothing (detached HEAD): `git fetch origin <default>`, then pick the target branch — `issue-<N>` for an issue, `ship/<slug>` otherwise.
+   - Target exists (`git show-ref --verify --quiet refs/heads/issue-<N>` exits 0): `git switch issue-<N>`.
+   - Target absent: `git switch -c issue-<N> origin/<default>`.
+3. Re-run `git branch --show-current`. When it still equals the default or is empty, print `BRANCH_GUARD_FAILED` and stop. Never commit autonomously on the default branch.
 
 ### 2. Spec (unless `--skip-spec`)
 

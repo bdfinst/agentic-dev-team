@@ -786,7 +786,7 @@ the solo path:
 issue in the created PR body (`skills/ship/SKILL.md` Step 6) — this skill
 inherits that behavior and does not restate the logic here.
 
-Branch guard: `/ship` creates the `issue-<N>` branch itself when the session sits on the default branch (its Step 0). If `/ship` reports it could not leave the default branch, treat the unit as failed; never commit on the default branch.
+Branch guard: after `ship_output` is captured below, check it. `/ship` creates the `issue-<N>` branch itself when the session sits on the default branch (its Step 1c). If `ship_output` contains `BRANCH_GUARD_FAILED`, treat the unit as failed; never commit on the default branch.
 
 Either way, capture the full output of `/ship` as `ship_output`.
 
