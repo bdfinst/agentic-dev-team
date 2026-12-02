@@ -10,7 +10,7 @@ description: >-
   spec->plan->build->PR flow without re-assembling it each time.
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart] [--issues <n1,n2>]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git merge *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
@@ -156,14 +156,16 @@ a genuinely blocking ambiguity remains.
 
 #### 1c. Branch guard
 
-Run after 1a, so a resume or monitor verdict exits before any branch change.
-Skip when 1a chose `monitor`.
+This guard keeps autonomous commits off the default branch. Run it after 1a, so a resume or monitor verdict exits before any branch change; skip it when 1a chose `monitor`.
 
-1. `git branch --show-current`. Derive the default branch with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`); when that fails, use `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
-2. When the current branch equals the default, or prints nothing (detached HEAD): `git fetch origin <default>`, then pick the target branch — `issue-<N>` for an issue, `ship/<slug>` otherwise.
-   - Target exists (`git show-ref --verify --quiet refs/heads/issue-<N>` exits 0): `git switch issue-<N>`.
-   - Target absent: `git switch -c issue-<N> origin/<default>`.
-3. Re-run `git branch --show-current`. When it still equals the default or is empty, print `BRANCH_GUARD_FAILED` and stop. Never commit autonomously on the default branch.
+1. Run `git branch --show-current`. Derive `<default>` with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`); when that fails, use `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
+2. Set `<target>`: `issue-<N>` for an issue; otherwise `ship/<slug>`, where `<slug>` is the feature description in lowercase, each run of non-alphanumeric characters replaced by `-`, trimmed of leading and trailing `-`, cut to 40 characters.
+3. When the current branch equals `<default>`, or is empty (detached HEAD):
+   1. Run `git fetch origin <default>`.
+   2. Run `git rev-list --count origin/<default>..<default>`. When it prints more than 0, local `<default>` has unpushed commits: stop and ask the user. Do not branch from them silently.
+   3. Target exists (`git show-ref --verify --quiet refs/heads/<target>` exits 0): run `git switch <target>`, then `git merge --no-edit origin/<default>`. A merge conflict stops the guard (step 4).
+   4. Target absent: run `git switch -c <target> origin/<default>`.
+4. Run `git branch --show-current` again. When it still equals `<default>` or is empty, or a step above failed, print `BRANCH_GUARD_FAILED` and stop. Never commit autonomously on the default branch.
 
 ### 2. Spec (unless `--skip-spec`)
 

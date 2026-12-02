@@ -2786,13 +2786,13 @@
       "summary": "Invoke the [Context Loading Protocol](../context-loading-protocol/SKILL.md) at the start of this task.",
       "anchor": "0-context-loading"
     },
-    "0.5. Branch guard": {
-      "summary": "1.",
-      "anchor": "05-branch-guard"
-    },
     "1. Find the plan": {
       "summary": "If `--plan` was provided, read that file.",
       "anchor": "1-find-the-plan"
+    },
+    "1.2. Branch guard": {
+      "summary": "This guard keeps autonomous commits off the default branch.",
+      "anchor": "12-branch-guard"
     },
     "1.5. JS project bootstrap gate": {
       "summary": "Before any implementation step runs, make sure a JS-flavored plan has a project to build in.",
