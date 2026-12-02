@@ -299,3 +299,30 @@ def test_fetch_eligible_issues_malformed_label_shape_raises_fetch_error(
 
     with pytest.raises(autoship_state.FetchError):
         autoship_state.fetch_eligible_issues("autoship:ready", input_file=str(fixture))
+
+
+def test_is_eligible_excludes_issue_with_open_native_blocker() -> None:
+    issue = _issue(
+        blockedBy={"nodes": [{"number": 9, "state": "OPEN"}], "totalCount": 1}
+    )
+    assert autoship_state.is_eligible(issue, "autoship:ready") is False
+
+
+def test_is_eligible_excludes_open_blocker_in_bare_list_shape() -> None:
+    issue = _issue(blockedBy=[{"number": 9, "state": "OPEN"}])
+    assert autoship_state.is_eligible(issue, "autoship:ready") is False
+
+
+def test_is_eligible_treats_blocker_without_state_as_open() -> None:
+    issue = _issue(blockedBy=[{"number": 9}])
+    assert autoship_state.is_eligible(issue, "autoship:ready") is False
+
+
+def test_is_eligible_allows_issue_whose_blockers_are_all_closed() -> None:
+    issue = _issue(blockedBy={"nodes": [{"number": 9, "state": "CLOSED"}]})
+    assert autoship_state.is_eligible(issue, "autoship:ready") is True
+
+
+def test_is_eligible_allows_issue_with_empty_or_absent_blocked_by() -> None:
+    assert autoship_state.is_eligible(_issue(blockedBy=[]), "autoship:ready") is True
+    assert autoship_state.is_eligible(_issue(), "autoship:ready") is True

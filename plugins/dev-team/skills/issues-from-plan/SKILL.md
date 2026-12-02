@@ -90,6 +90,11 @@ Create the **parent** issue from the spec first, then one **child** issue per sl
 1. **Parent (spec):** `gh issue create` from the spec (intent + acceptance summary); capture its number as `$PARENT`. If step 2 found no spec, skip everything — no parent, no children.
 2. **Children (slices):** for each slice, `gh issue create` with `Part of #$PARENT` in the body. Record the **slice-id → issue-number** mapping as you go.
 3. **DAG links:** for each slice, look up its predecessors from the `scripts/issue_deps.py` map, translate them to the child issue numbers, and set the child's `## Depends On` to `depends on #N` for each (a slice with no predecessors says "none"). Links come from the DAG map, never from file order.
+   Also set the **native** links (the body text alone is invisible to `epic_auto_close.py` and `/autoship`). Look up each issue's database id with `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, then for each child `$C`:
+   - Sub-issue: `gh api -X POST repos/{owner}/{repo}/issues/$PARENT/sub_issues -F sub_issue_id=<id of $C>`
+   - Blocked-by, per predecessor `$P`: `gh api -X POST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by -F issue_id=<id of $P>`
+
+   A failed native call is a partial failure (step 4); the body text stays as the fallback record.
 4. **Partial-failure safety:** if any `gh` call fails partway, do **not** abort silently — report which issues were created (with numbers) and which were not, then let the plan flow continue. Never leave a half-created state unreported.
 
 ```bash

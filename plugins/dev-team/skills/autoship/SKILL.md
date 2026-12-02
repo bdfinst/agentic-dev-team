@@ -763,7 +763,9 @@ Invoke `/ship` with:
   resume-guard probes; no title needs to be threaded through here.
 - `--no-auto-merge` (always — the round does not auto-merge PRs)
 - `DEV_TEAM_AUTO_APPROVE=1` in the environment so the pipeline does not pause
-  at human-confirmation prompts
+  at human-confirmation prompts. While it is set, `pre_tool_guard.py` blocks
+  writes to `.github/workflows/`, `.git/hooks/`, and `.claude/` settings,
+  hooks, agents, skills, and commands, because issue text is untrusted.
 
 ```
 /ship "Issue #<number>" --no-auto-merge

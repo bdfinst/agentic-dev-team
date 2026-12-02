@@ -149,10 +149,28 @@ def _has_open_linked_pr(issue: dict[str, Any]) -> bool:
     )
 
 
+def _has_open_blocker(issue: dict[str, Any]) -> bool:
+    """True when `blockedBy` names any blocker not known to be closed.
+
+    Accepts the live `{"nodes": [...]}` connection and a bare list. An entry
+    with no `state` counts as open: wrongly excluding is cheaper than
+    dispatching blocked work.
+    """
+    field = issue.get("blockedBy")
+    if not field:
+        return False
+    if isinstance(field, dict):
+        field = field.get("nodes") or []
+    return any(
+        not (isinstance(entry, dict) and entry.get("state") == "CLOSED")
+        for entry in field
+    )
+
+
 def is_eligible(issue: dict[str, Any], label: str) -> bool:
     """True when `issue` qualifies for autoship dispatch: open, carries
-    `label`, is not in-progress/blocked, is not an epic, and has no open
-    linked pull request."""
+    `label`, is not in-progress/blocked, is not an epic, has no open
+    linked pull request, and has no open native blocker."""
     if issue["state"] != "OPEN":
         return False
     labels = _label_names(issue)
@@ -161,6 +179,8 @@ def is_eligible(issue: dict[str, Any], label: str) -> bool:
     if IN_PROGRESS_LABEL in labels or BLOCKED_LABEL in labels:
         return False
     if _is_epic(issue):
+        return False
+    if _has_open_blocker(issue):
         return False
     return not _has_open_linked_pr(issue)
 

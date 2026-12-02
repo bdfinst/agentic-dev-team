@@ -219,6 +219,51 @@ def test_evaluate_warns_settings(default_guards):
     assert lines[0].startswith("WARNING:")
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/ci.yml",
+        "/repo/.github/workflows/ci.yml",
+        ".claude/settings.json",
+        ".claude/hooks/guards.json",
+        "/repo/.claude/agents/x.md",
+        ".git/hooks/pre-push",
+        "/repo/.git/hooks/pre-commit",
+    ],
+)
+def test_evaluate_blocks_execution_config_writes_in_autonomous_mode(
+    default_guards, monkeypatch, path
+):
+    guards, freeze = default_guards
+    monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
+    code, lines = pre_tool_guard.evaluate(path, paths=_paths(guards, freeze))
+    assert code == 2
+    assert "autonomous" in lines[0].lower()
+
+
+@pytest.mark.parametrize(
+    "path", [".claude/memory/plan.md", ".claude/metrics/x.jsonl", "src/app.py"]
+)
+def test_evaluate_allows_autoship_working_dirs_in_autonomous_mode(
+    default_guards, monkeypatch, path
+):
+    guards, freeze = default_guards
+    monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
+    code, _ = pre_tool_guard.evaluate(path, paths=_paths(guards, freeze))
+    assert code == 0
+
+
+def test_evaluate_allows_workflow_writes_when_not_autonomous(
+    default_guards, monkeypatch
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    code, _ = pre_tool_guard.evaluate(
+        ".github/workflows/ci.yml", paths=_paths(guards, freeze)
+    )
+    assert code == 0
+
+
 def test_evaluate_allows_regular_file(default_guards):
     guards, freeze = default_guards
     code, lines = pre_tool_guard.evaluate("src/app.py", paths=_paths(guards, freeze))
@@ -481,7 +526,9 @@ def test_main_falls_through_to_git_resolution_when_cwd_is_a_subdirectory(
         calls.append((a, k))
         return repo
 
-    monkeypatch.setattr(pre_tool_guard.artifact_paths, "project_root", _fake_project_root)
+    monkeypatch.setattr(
+        pre_tool_guard.artifact_paths, "project_root", _fake_project_root
+    )
     payload = json.dumps({"tool_input": {"file_path": "src/app.py"}, "cwd": str(sub)})
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
 

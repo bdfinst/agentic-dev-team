@@ -106,7 +106,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         eligible = autoship_state.fetch_eligible_issues(
-            args.label, input_file=args.input_file
+            args.label,
+            input_file=args.input_file,
+            extra_fields=("blockedBy",),
         )
     except autoship_state.FetchError as exc:
         print(f"autoship_discover: {exc}", file=sys.stderr)

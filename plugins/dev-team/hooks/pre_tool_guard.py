@@ -55,6 +55,7 @@ from __future__ import annotations
 import fnmatch
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -66,6 +67,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -76,6 +78,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
@@ -106,6 +109,15 @@ _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
 ]
+# Paths that change what later runs execute. An autonomous run (`/autoship`
+# sets DEV_TEAM_AUTO_APPROVE=1) acts on issue text that may be untrusted, so
+# it must not write them; `.claude/memory` and `.claude/metrics` stay open.
+_AUTONOMOUS_PROTECTED = re.compile(
+    r"(^|/)(\.github/workflows/"
+    r"|\.git/hooks/"
+    r"|\.claude/(hooks|agents|skills|commands)/"
+    r"|\.claude/(settings[^/]*\.json|claude\.md)$)"
+)
 _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
 
@@ -217,8 +229,16 @@ def _load_guards(guards_path: Path) -> tuple:
         return list(_DEFAULT_BLOCKED), list(_DEFAULT_WARN)
     raw_blocked = data.get("blocked_paths")
     raw_warn = data.get("warn_paths")
-    blocked = [p for p in (raw_blocked if isinstance(raw_blocked, list) else []) if isinstance(p, str) and p]
-    warn = [p for p in (raw_warn if isinstance(raw_warn, list) else []) if isinstance(p, str) and p]
+    blocked = [
+        p
+        for p in (raw_blocked if isinstance(raw_blocked, list) else [])
+        if isinstance(p, str) and p
+    ]
+    warn = [
+        p
+        for p in (raw_warn if isinstance(raw_warn, list) else [])
+        if isinstance(p, str) and p
+    ]
     if not blocked:
         blocked = list(_DEFAULT_BLOCKED)
     if not warn:
@@ -241,7 +261,9 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
         return None
     raw_allowed = data.get("allowed_patterns")
     allowed = [
-        p for p in (raw_allowed if isinstance(raw_allowed, list) else []) if isinstance(p, str) and p
+        p
+        for p in (raw_allowed if isinstance(raw_allowed, list) else [])
+        if isinstance(p, str) and p
     ]
     return allowed
 
@@ -260,9 +282,13 @@ class GuardPaths(NamedTuple):
     repo_root: Path | None = None
 
 
-def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
+def _freeze_block(
+    file_path: str, allowed: list[str], cwd: str, session_id: str | None
+) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
+    emit_boundary_event(
+        cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id
+    )
     return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
@@ -345,12 +371,31 @@ def evaluate(
     if verdict is not None:
         return verdict
 
+    if os.environ.get("DEV_TEAM_AUTO_APPROVE") == "1" and _AUTONOMOUS_PROTECTED.search(
+        lower_path.replace("\\", "/")
+    ):
+        emit_boundary_event(
+            cwd,
+            "pre_tool_guard",
+            "Write",
+            "block",
+            "autonomous-protected-path",
+            session_id,
+        )
+        return BLOCK_EXIT_CODE, [
+            f"BLOCKED: Write to '{file_path}' is not allowed in an autonomous run.",
+            "Workflows, git hooks, and .claude settings/hooks/agents/skills/commands can change what later runs execute.",
+            "Stop and ask the user to make this change.",
+        ]
+
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
     if _matches_any(lower_filename, blocked_patterns) or _matches_any(
         lower_path, blocked_patterns
     ):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
+        emit_boundary_event(
+            cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id
+        )
         return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
@@ -358,7 +403,9 @@ def evaluate(
         ]
 
     if _matches_any(lower_path, warn_patterns):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
+        emit_boundary_event(
+            cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id
+        )
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "This write was not held. Tell the user what changed in it.",
@@ -403,7 +450,9 @@ def main() -> int:
     if not isinstance(payload, dict):
         payload = {}
     raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
-    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    cwd = (
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    )
     raw_session_id = payload.get("session_id") if isinstance(payload, dict) else None
     session_id = raw_session_id if isinstance(raw_session_id, str) else None
     script_dir = Path(__file__).resolve().parent
