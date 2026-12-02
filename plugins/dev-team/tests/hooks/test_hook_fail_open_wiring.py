@@ -368,7 +368,9 @@ _CRASH_ROWS: dict[str, CrashRow] = {
         payload={"tool_input": {"command": "pytest"}},
     ),
     "verify_guard_edit_marker": CrashRow(patch=_STATE_KEY_CRASH),
-    "version_check": CrashRow(),
+    "version_check": CrashRow(
+        env={"DEV_TEAM_VERSION_CHECK_CACHE_DIR": "<home>"}
+    ),
 }
 
 
