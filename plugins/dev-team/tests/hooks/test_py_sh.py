@@ -240,3 +240,20 @@ def test_cached_interpreter_below_the_floor_is_not_trusted(sandbox):
     assert r.returncode == 0
     assert marker.read_text().strip() == "python"
     assert Path(env["DEV_TEAM_PY_CACHE"]).read_text().strip() == "python"  # cache repaired
+
+
+def test_explicit_override_below_the_floor_is_still_honored(sandbox):
+    """`doctor` hands py.sh an old interpreter on purpose so its python-floor
+    row can report it; the override must not be skipped."""
+    bindir, marker, env, run = sandbox
+    old = bindir / "oldpy"
+    _fake_old_python3(old, (3, 9, 0))
+    _write(
+        old,
+        old.read_text().replace(f'exec "{_REAL_PY}" "$@"', f'echo oldpy >> "$MARKER"; exec "{_REAL_PY}" "$@"'),
+    )
+    _fake_valid(bindir / "python3", "python3")
+    env["DEV_TEAM_PYTHON"] = str(old)
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "oldpy"
