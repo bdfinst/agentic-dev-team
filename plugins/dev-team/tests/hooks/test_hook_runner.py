@@ -39,6 +39,8 @@ _DRIVER = textwrap.dedent(
     sys.path.insert(0, {lib!r})
     if os.environ.get("BLOCK_EVENT_LIBRARY") == "1":
         sys.modules["boundary_events"] = None  # import now raises ImportError
+    if os.environ.get("BLOCK_STDIN_JSON") == "1":
+        sys.modules["stdin_json"] = None
     import hook_runner
 
     class {custom_name}(Exception):
@@ -269,6 +271,10 @@ def _break_event_library(project: Path) -> dict[str, str]:
     return {"BLOCK_EVENT_LIBRARY": "1"}
 
 
+def _break_stdin_json_library(project: Path) -> dict[str, str]:
+    return {"BLOCK_STDIN_JSON": "1"}
+
+
 def _break_legacy_log_migration(project: Path) -> dict[str, str]:
     # An untracked legacy log that the event library tries to move into
     # `.claude/metrics/`, which it cannot write: the library prints a
@@ -302,6 +308,14 @@ _FAILURE_MODES = [
 ]
 
 
+# (mode, on_error) -> (exit code, stdout, last stderr line) of the hook itself.
+_EXPECTED_FAILURE_OUTPUT = {
+    ("crash", False): (1, b"partial output\n", b"ZeroDivisionError: division by zero"),
+    ("crash", True): (0, b"partial output\n", b""),
+    ("queue", False): (0, b"", b""),
+}
+
+
 @pytest.mark.parametrize(("mode", "mode_env"), _FAILURE_MODES)
 @pytest.mark.parametrize(
     ("break_recording", "still_recorded"),
@@ -315,6 +329,9 @@ _FAILURE_MODES = [
         # The lock is advisory: without it the append still happens.
         pytest.param(_break_lock_file, True, id="unopenable-lock-file"),
         pytest.param(_break_event_library, False, id="event-library-import-fails"),
+        # The runner resolves the event's directory itself, so a hook whose own
+        # stdin helper cannot be imported is still recorded.
+        pytest.param(_break_stdin_json_library, True, id="stdin-helper-import-fails"),
         pytest.param(
             _break_legacy_log_migration,
             False,
@@ -343,11 +360,24 @@ def test_recording_problem_changes_no_output_or_exit_code(
 
     assert len(_events(ok_project)) == 1
     assert len(_events(bad_project)) == (1 if still_recorded else 0)
+    # Pinned independently of the run it is compared with.
+    returncode, stdout, last_line = _EXPECTED_FAILURE_OUTPUT[(mode, bool(mode_env.get("ON_ERROR")))]
+    assert problem.returncode == returncode
+    assert problem.stdout == stdout
+    assert _final_line_or_empty(problem.stderr) == last_line
     assert (problem.returncode, problem.stdout, problem.stderr) == (
         baseline.returncode,
         baseline.stdout,
         baseline.stderr,
     )
+    if not mode_env.get("ON_ERROR"):
+        # The same run with the runner off: only the traceback frames differ.
+        bare = _run(tmp_path, mode, _payload(bad_project), runner=False, **mode_env)
+        assert (bare.returncode, bare.stdout, _final_line_or_empty(bare.stderr)) == (
+            problem.returncode,
+            problem.stdout,
+            _final_line_or_empty(problem.stderr),
+        )
 
 
 @pytest.mark.parametrize(

@@ -207,9 +207,11 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
-    queue_fail_open("import-fallback")
     # `block` has no stand-in: with no payload, `main()` returns before it.
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # With no payload the gate allows every command, so it is off for this
+        # run. Record it here, where the stand-in takes effect.
+        queue_fail_open("import-fallback")
         return None
 
     def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]

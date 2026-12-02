@@ -19,6 +19,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks"))
 sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"))
 
+import hook_runner
 import refactor_test_revert_guard as guard
 
 _WRITTEN_AT = "2026-07-04T10:00:00+00:00"
@@ -239,3 +240,4 @@ def test_main_fails_open_on_internal_error(repo, monkeypatch, capsys):
     assert capsys.readouterr().out == ""
     events = _audit_events(repo)
     assert [e["event"] for e in events] == ["fail-open"]
+    assert hook_runner._queued == ["internal-error"]

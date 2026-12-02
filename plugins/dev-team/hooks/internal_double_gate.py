@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -88,12 +89,13 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
-    queue_fail_open("import-fallback")
-
+    # Still enforces, so the import itself is not recorded. This stand-in drops
+    # a payload it cannot read, as the real helper does.
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         try:
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
+            queue_fail_open("payload-unreadable")
             return None
 
 
@@ -108,18 +110,20 @@ try:
         emit_advice,
     )
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
-    queue_fail_open("import-fallback")
     BLOCK_EXIT_CODE = 2
 
-    def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
+    def is_gh_pr_create_command(command: str) -> bool:  # type: ignore[misc]
+        # Never triggers, so a PR creation passes ungated. Record that case
+        # only: any other command was never going to be gated.
+        if re.search(r"\bgh\s+pr\s+create\b", command):
+            queue_fail_open("import-fallback")
         return False
 
 
 try:
     from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback: always advisory
-    queue_fail_open("import-fallback")
-
+    # `_evaluate` records the unresolved base ref as a failed probe.
     def default_base_ref(_cwd=None):  # type: ignore[misc]
         return None
 
@@ -129,8 +133,6 @@ try:
         emit_boundary_event as _emit_boundary_event,
     )
 except ImportError:  # pragma: no cover
-    queue_fail_open("import-fallback")
-
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
         return None
 
@@ -149,8 +151,6 @@ try:
         append_line_locked,
     )
 except ImportError:  # pragma: no cover
-    queue_fail_open("import-fallback")
-
     def append_line_locked(  # type: ignore[misc]
         path: Path, line: str, *, delay_env_var=None, fail_open: bool = True
     ) -> None:
@@ -163,8 +163,6 @@ try:
         resolve_file as _resolve_file,  # type: ignore[import-not-found]
     )
 except ImportError:  # pragma: no cover
-    queue_fail_open("import-fallback")
-
     def _resolve_file(category, filename, root=None):  # type: ignore[misc]
         return Path(root or ".") / ".claude" / category / filename
 
@@ -177,8 +175,8 @@ _DETECTOR_DIR = _PLUGIN_DIR / "skills" / "test-design" / "scripts"
 if str(_DETECTOR_DIR) not in sys.path:
     sys.path.insert(0, str(_DETECTOR_DIR))
 
-# The reason the detector stand-in returns. The import fallback already
-# recorded that failure, so `_evaluate` does not record it again as a probe.
+# The reason the detector stand-in returns. The stand-in already recorded that
+# failure, so `_evaluate` does not record it again as a probe.
 _DETECTOR_UNAVAILABLE = "internal_double_detector unavailable"
 
 try:
@@ -187,9 +185,11 @@ try:
         analyze_since,
     )
 except ImportError:  # pragma: no cover - degraded fallback, skill tree unreachable
-    queue_fail_open("import-fallback")
 
     def analyze_since(_root, _ref):  # type: ignore[misc]
+        # Reached only for a PR creation with a resolved base ref: the gate
+        # would have run and cannot.
+        queue_fail_open("import-fallback")
         return [], _DETECTOR_UNAVAILABLE
 
     _RECALL_BOUNDS_STATEMENT = ""  # type: ignore[misc]

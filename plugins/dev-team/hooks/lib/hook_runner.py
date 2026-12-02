@@ -131,6 +131,16 @@ def _tool(payload: dict | None) -> str:
     )
 
 
+def _resolve_cwd(payload: dict | None) -> str:
+    """The payload's `cwd` when it names a directory, else the process's.
+    Same rule as `stdin_json.resolve_cwd`, kept here so recording does not
+    depend on importing that module."""
+    cwd = (payload or {}).get("cwd")
+    if isinstance(cwd, str) and cwd and Path(cwd).is_dir():
+        return cwd
+    return os.getcwd()
+
+
 def _record(hook: str, payload: dict | None, rule_ids: list[str]) -> None:
     """Append one `fail-open` event per rule ID. Never raises, never prints.
 
@@ -141,10 +151,9 @@ def _record(hook: str, payload: dict | None, rule_ids: list[str]) -> None:
     try:
         import atomic_state
         import boundary_events
-        import stdin_json
 
         session_id = _field(payload, "session_id", _SESSION_ID)
-        cwd = stdin_json.resolve_cwd(payload or {})
+        cwd = _resolve_cwd(payload)
         with (
             atomic_state.quiet_lock_notices(),
             contextlib.redirect_stderr(io.StringIO()),
@@ -163,9 +172,9 @@ def guarded(main, hook: str, on_error=None):
     Returns what `main` returns. When `main` raises an `Exception`, the failure
     is recorded and the exception re-raised, or `on_error` is returned when it
     is not None. `SystemExit` and `KeyboardInterrupt` pass through unrecorded.
-    Rule IDs queued with `queue_fail_open` are recorded too, including those
-    queued at import time, before `guarded` runs: an import fallback that
-    swaps in a stand-in cannot wait for the payload.
+    Rule IDs queued with `queue_fail_open` are recorded too, including any
+    queued before `guarded` runs. A hook queues from inside a stand-in, when
+    the stand-in takes effect, not at import time.
     """
     original_stdin = sys.stdin
     payload, replacement = _read_stdin()

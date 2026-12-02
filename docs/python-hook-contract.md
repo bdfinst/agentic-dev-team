@@ -285,8 +285,11 @@ to warn the model on exit 0. Call `advise` instead ([Warnings](#warnings)).
   lowercase dash-separated token such as `import-fallback`,
   `gate-state-unreadable`, `probe-failed`, `payload-unreadable`, or
   `internal-error`. `read_stdin_json(gate=True)` queues `payload-unreadable`.
-  Never put an exception message, command text, or path in a rule ID. Best-effort
-  I/O and deliberate fail-closed catches record nothing.
+  Pass `gate=True` only where the hook can block. An import fallback queues
+  from inside the stand-in, and only when the stand-in switches the gate off:
+  a stand-in that still blocks, and a run that never reaches the stand-in,
+  record nothing. Never put an exception message, command text, or path in a
+  rule ID. Best-effort I/O and deliberate fail-closed catches record nothing.
 - **Signal handling.** Long-running hooks (like the mutation-testing
   wrapper's status loop) MUST register SIGINT/SIGTERM handlers that flush
   their state before exit. See `plugins/dev-team/skills/mutation-testing/scripts/csharp_stryker_net_wrapper.py`.

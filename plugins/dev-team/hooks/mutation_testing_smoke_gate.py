@@ -61,9 +61,10 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
-    queue_fail_open("import-fallback")
-
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # Without a payload `main()` allows every command, so the gate is off
+        # for this run. Record it here, where the stand-in is used.
+        queue_fail_open("import-fallback")
         return None
 
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
@@ -104,7 +105,8 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-    queue_fail_open("import-fallback")
+    # Not recorded: this pattern still detects every command the gate
+    # enforces on, so the gate stays on.
     _STRYKER_TRIGGER_FALLBACK = re.compile(
         r"(?:^|[^a-zA-Z0-9])dotnet[ \t]+stryker(?:\b|$)|csharp-stryker-net-wrapper\.sh"
     )
@@ -344,6 +346,7 @@ def main() -> int:
         report = json.loads(report_text)
     except json.JSONDecodeError:
         # Malformed JSON — advisory (not block, not silent-pass). Matches .sh.
+        queue_fail_open("gate-state-unreadable")
         return _advise_not_enforced(
             f"report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
         )
@@ -352,6 +355,7 @@ def main() -> int:
     # (from .sh): schema-drift advisory MUST run before counting logic;
     # otherwise a schema-drift report incorrectly reports "no scored mutants".
     if not isinstance(report, dict) or "mutants" not in report:
+        queue_fail_open("gate-state-unreadable")
         return _advise_not_enforced(
             f"report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
         )

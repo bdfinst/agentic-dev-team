@@ -90,21 +90,21 @@ sys.path.insert(0, str(_HOOK_DIR))
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
-    queue_fail_open("import-fallback")
-
+    # None of the stand-ins in this file switches the guard off: every path
+    # still blocks, so an import failure is not recorded. This one drops a
+    # payload it cannot read, as the real helper does, and records that.
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         import json
 
         try:
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
+            queue_fail_open("payload-unreadable")
             return None
 
 try:
     from hook_output import block  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-    queue_fail_open("import-fallback")
-
     def block(lines: list[str], user_remedy: bool = False) -> int:  # type: ignore[misc]
         message = "".join(f"{line}\n" for line in lines)
         remedy = "Ask the user. Do not lift this guard yourself.\n"
@@ -118,7 +118,6 @@ try:
         stryker_net_version,
     )
 except ImportError:  # pragma: no cover - degraded fallback, adapter package unreachable
-    queue_fail_open("import-fallback")
     stryker_net_version = None  # type: ignore[assignment]
 
 #: Stryker.NET 5.0.0 (stryker-net#3752) restored real MTP per-test coverage,
@@ -131,7 +130,6 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-    queue_fail_open("import-fallback")
     # `dotnet stryker`, `dotnet-stryker`, or the plugin's wrapper — mirror the
     # smoke-gate's pre-#2185 fallback so both gates degrade identically.
     _STRYKER_TRIGGER_FALLBACK = re.compile(
@@ -154,13 +152,11 @@ if str(_DETECTOR_DIR) not in sys.path:
 try:
     import xunit_v3_feature_detector as _detector  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, skill tree unreachable
-    queue_fail_open("import-fallback")
     _detector = None
 
 try:
     import xunit_v3_operator_gate as _operator_gate  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-    queue_fail_open("import-fallback")
     _operator_gate = None
 
 # Directories never worth walking when scanning for test projects/sources.

@@ -87,16 +87,23 @@ _VERIFY_RE = re.compile(
 
 
 def _read_payload() -> dict:
+    """The hook payload, or `{}`. Empty input is not unreadable; any other
+    input that is not a JSON object is, and is recorded."""
     try:
         raw = sys.stdin.buffer.read()
     except (OSError, ValueError):
         queue_fail_open("payload-unreadable")
         return {}
+    if not raw.strip():
+        return {}
     try:
-        return json.loads(raw or b"{}")
+        payload = json.loads(raw)
     except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
         queue_fail_open("payload-unreadable")
         return {}
+    return payload
 
 
 def main() -> int:
@@ -128,7 +135,7 @@ def main() -> int:
     except ValueError:
         threshold = 3
 
-    prev = read_state(path)
+    prev = read_state(path, gate=True)
     prev_hash = str(prev.get("hash") or "")
     prev_count = int(prev.get("count") or 0)
     edited_since_prev = bool(prev.get("edited"))

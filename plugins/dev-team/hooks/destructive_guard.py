@@ -130,9 +130,11 @@ def _extract_command(payload: dict) -> str:
     return cmd if isinstance(cmd, str) else ""
 
 
-def _careful_active(careful_path: Path) -> bool:
-    """Read careful-state.json's `active` boolean. False on any error."""
-    data = _load_json(careful_path, gate=True)
+def _careful_active(careful_path: Path, *, gate: bool = True) -> bool:
+    """Read careful-state.json's `active` boolean. False on any error. An
+    unreadable file is recorded as a weakened gate unless `gate` is False, for
+    a caller that cannot block on it."""
+    data = _load_json(careful_path, gate=gate)
     if data is None:
         return False
     value = data.get("active")

@@ -35,8 +35,11 @@ _LIB_DIR = _HOOK_DIR / "lib"
 sys.path.insert(0, str(_LIB_DIR))
 
 try:
-    from hook_runner import guarded
+    from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -52,7 +55,7 @@ try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
 
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         return None
 
 try:
@@ -243,12 +246,13 @@ def _careful_active(careful_path: Path) -> bool:
     try:
         data = json.loads(careful_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        queue_fail_open("gate-state-unreadable")
         return False
     return data.get("active") is True
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         return 0
 

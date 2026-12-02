@@ -27,8 +27,11 @@ sys.path.insert(0, str(_HOOK_DIR))
 sys.path.insert(0, str(_HOOK_DIR / "lib"))
 
 try:
-    from hook_runner import guarded
+    from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -84,11 +87,14 @@ def main() -> int:
         return 0
 
     raw = sys.stdin.read()
+    if not raw.strip():
+        return 0
     try:
         payload = json.loads(raw)
     except (TypeError, ValueError):
-        return 0
+        payload = None
     if not isinstance(payload, dict):
+        queue_fail_open("payload-unreadable")
         return 0
 
     command = ""
@@ -169,6 +175,7 @@ def main() -> int:
         try:
             data = json.loads(zero_kills_file.read_text())
         except (OSError, ValueError):
+            queue_fail_open("gate-state-unreadable")
             data = []
         if isinstance(data, list) and data:
             reason = adapter_lib.format_blocking_reason(zero_kills_file, command)

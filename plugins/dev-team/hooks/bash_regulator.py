@@ -472,7 +472,10 @@ def _enforcing() -> bool:
 def main() -> int:
     if not _enabled():
         return 0
-    payload = read_stdin_json(gate=True) or {}
+    enforcing = _enforcing()
+    # Advisory mode cannot block, so it has no gate to weaken: input or state
+    # it cannot read is not recorded.
+    payload = read_stdin_json(gate=enforcing) or {}
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str) or not command.strip():
@@ -487,9 +490,10 @@ def main() -> int:
     careful_path = artifact_paths.resolve_file(
         "hooks", "careful-state.json", root=cwd, migrate=False
     )
-    result = decide(command, agent_type, _guard._careful_active(careful_path))
+    result = decide(
+        command, agent_type, _guard._careful_active(careful_path, gate=enforcing)
+    )
     permission_mode = payload.get("permission_mode")
-    enforcing = _enforcing()
     instrument_log.append_row(
         "regulator-decisions",
         {

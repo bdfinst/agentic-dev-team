@@ -78,13 +78,17 @@ def _queue_state_unreadable() -> None:
     queue_fail_open("gate-state-unreadable")
 
 
-def read_state(path: Path) -> dict:
+def read_state(path: Path, *, gate: bool = False) -> dict:
+    """Read a session's state. With `gate`, a file that exists but cannot be
+    read is recorded as a weakened gate: only a caller that decides on that
+    state passes it."""
     if not path.is_file():
         return {}
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError, ValueError):
-        _queue_state_unreadable()
+        if gate:
+            _queue_state_unreadable()
         return {}
     return data if isinstance(data, dict) else {}
 
