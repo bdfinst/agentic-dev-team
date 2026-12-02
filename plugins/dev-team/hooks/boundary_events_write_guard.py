@@ -72,6 +72,17 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 from boundary_events import LOG_NAME as _LEDGER_NAME
 from boundary_events import cli_event_names as _cli_event_names
@@ -314,29 +325,26 @@ def _handle_write_edit_tool(
 
 
 def main() -> int:
-    try:
-        payload = read_stdin_json()
-        if payload is None:
-            return 0
-
-        raw_cwd = payload.get("cwd")
-        cwd = (
-            raw_cwd
-            if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
-            else "."
-        )
-        raw_tool = payload.get("tool_name")
-        tool = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
-        raw_session_id = payload.get("session_id")
-        session_id = raw_session_id if isinstance(raw_session_id, str) else None
-
-        if tool == "Bash":
-            return _handle_bash_tool(payload, cwd, session_id)
-
-        return _handle_write_edit_tool(payload, cwd, tool, session_id)
-    except Exception:  # noqa: BLE001 - fail-open by design, see module docstring
+    payload = read_stdin_json(gate=True)
+    if payload is None:
         return 0
+
+    raw_cwd = payload.get("cwd")
+    cwd = (
+        raw_cwd
+        if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
+        else "."
+    )
+    raw_tool = payload.get("tool_name")
+    tool = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
+    raw_session_id = payload.get("session_id")
+    session_id = raw_session_id if isinstance(raw_session_id, str) else None
+
+    if tool == "Bash":
+        return _handle_bash_tool(payload, cwd, session_id)
+
+    return _handle_write_edit_tool(payload, cwd, tool, session_id)
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "boundary_events_write_guard", on_error=0))

@@ -63,6 +63,20 @@ _LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
@@ -219,6 +233,7 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
     try:
         data = json.loads(freeze_path.read_text())
     except (OSError, ValueError):
+        queue_fail_open("gate-state-unreadable")
         return None
     if not isinstance(data, dict):
         return None
@@ -376,12 +391,16 @@ def _cheap_freeze_inactive(cwd: str) -> bool:
 
 def main() -> int:
     raw = sys.stdin.read()
-    file_path = _extract_file_path(raw)
-    if not file_path:
-        return 0
     try:
         payload = json.loads(raw)
     except (TypeError, ValueError):
+        payload = None
+    if not isinstance(payload, dict) and raw.strip():
+        queue_fail_open("payload-unreadable")
+    file_path = _extract_file_path(raw)
+    if not file_path:
+        return 0
+    if not isinstance(payload, dict):
         payload = {}
     raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
     cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
@@ -409,4 +428,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "pre_tool_guard"))

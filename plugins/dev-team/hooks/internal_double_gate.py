@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -70,14 +71,31 @@ _PLUGIN_DIR = _HOOK_DIR.parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
-
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    # Still enforces, so the import itself is not recorded. This stand-in drops
+    # a payload it cannot read, as the real helper does.
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         try:
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
+            queue_fail_open("payload-unreadable")
             return None
 
 
@@ -94,14 +112,18 @@ try:
 except ImportError:  # pragma: no cover - degraded fallback: never trigger
     BLOCK_EXIT_CODE = 2
 
-    def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
+    def is_gh_pr_create_command(command: str) -> bool:  # type: ignore[misc]
+        # Never triggers, so a PR creation passes ungated. Record that case
+        # only: any other command was never going to be gated.
+        if re.search(r"\bgh\s+pr\s+create\b", command):
+            queue_fail_open("import-fallback")
         return False
 
 
 try:
     from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback: always advisory
-
+    # `_evaluate` records the unresolved base ref as a failed probe.
     def default_base_ref(_cwd=None):  # type: ignore[misc]
         return None
 
@@ -111,7 +133,6 @@ try:
         emit_boundary_event as _emit_boundary_event,
     )
 except ImportError:  # pragma: no cover
-
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
         return None
 
@@ -130,7 +151,6 @@ try:
         append_line_locked,
     )
 except ImportError:  # pragma: no cover
-
     def append_line_locked(  # type: ignore[misc]
         path: Path, line: str, *, delay_env_var=None, fail_open: bool = True
     ) -> None:
@@ -143,7 +163,6 @@ try:
         resolve_file as _resolve_file,  # type: ignore[import-not-found]
     )
 except ImportError:  # pragma: no cover
-
     def _resolve_file(category, filename, root=None):  # type: ignore[misc]
         return Path(root or ".") / ".claude" / category / filename
 
@@ -156,6 +175,10 @@ _DETECTOR_DIR = _PLUGIN_DIR / "skills" / "test-design" / "scripts"
 if str(_DETECTOR_DIR) not in sys.path:
     sys.path.insert(0, str(_DETECTOR_DIR))
 
+# The reason the detector stand-in returns. The stand-in already recorded that
+# failure, so `_evaluate` does not record it again as a probe.
+_DETECTOR_UNAVAILABLE = "internal_double_detector unavailable"
+
 try:
     from internal_double_detector import (  # type: ignore[import-not-found]
         _RECALL_BOUNDS_STATEMENT,
@@ -164,7 +187,10 @@ try:
 except ImportError:  # pragma: no cover - degraded fallback, skill tree unreachable
 
     def analyze_since(_root, _ref):  # type: ignore[misc]
-        return [], "internal_double_detector unavailable"
+        # Reached only for a PR creation with a resolved base ref: the gate
+        # would have run and cannot.
+        queue_fail_open("import-fallback")
+        return [], _DETECTOR_UNAVAILABLE
 
     _RECALL_BOUNDS_STATEMENT = ""  # type: ignore[misc]
 
@@ -219,6 +245,7 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     may be empty (true silent-pass), an ADVISORY line (exit 0, delivered),
     or a [BLOCK] body (exit 2, written to stderr and stdout by the caller)."""
     if base_ref is None:
+        queue_fail_open("probe-failed")
         message = (
             "ADVISORY: internal-double-gate: could not resolve the "
             "branch's base ref — gate not enforced this run"
@@ -230,15 +257,18 @@ def _evaluate(cwd: str, base_ref: str | None) -> tuple[int, str]:
     except Exception as exc:  # noqa: BLE001 - fail-open: a detector bug must
         # always surface as ADVISORY, never as silence AND never as a block.
         # Without this boundary, any exception other than the three named
-        # setup failures above would propagate to main()'s own top-level
-        # `except Exception: sys.exit(0)` — still non-blocking, but with NO
+        # setup failures above would propagate to the entry point's
+        # fail-open guard (`on_error=0`) — still non-blocking, but with NO
         # stdout at all, leaving no signal that the gate didn't run.
+        queue_fail_open("probe-failed")
         message = (
             f"ADVISORY: internal-double-gate: detector raised {exc!r} — "
             "gate not enforced this run"
         )
         return 0, message
     if reason is not None:
+        if reason != _DETECTOR_UNAVAILABLE:
+            queue_fail_open("probe-failed")
         message = (
             f"ADVISORY: internal-double-gate: {reason} — gate not "
             "enforced this run (never falls back to blocking on the "
@@ -260,6 +290,7 @@ def _evaluate_branch(cwd: str) -> tuple[int, str]:
     try:
         return _evaluate(cwd, default_base_ref(cwd))
     except Exception as exc:  # noqa: BLE001 - fail-open: advise, never block
+        queue_fail_open("probe-failed")
         return 0, (
             f"ADVISORY: internal-double-gate: could not evaluate the diff: {exc!r} "
             "\u2014 gate not enforced this run"
@@ -267,7 +298,7 @@ def _evaluate_branch(cwd: str) -> tuple[int, str]:
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         return 0
 
@@ -307,7 +338,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a PR
-        sys.exit(0)
+    sys.exit(guarded(main, "internal_double_gate", on_error=0))

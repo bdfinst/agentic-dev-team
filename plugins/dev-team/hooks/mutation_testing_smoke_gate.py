@@ -34,6 +34,21 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths  # type: ignore[import-not-found]
 from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
@@ -46,8 +61,10 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
-
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # Without a payload `main()` allows every command, so the gate is off
+        # for this run. Record it here, where the stand-in is used.
+        queue_fail_open("import-fallback")
         return None
 
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
@@ -88,6 +105,8 @@ try:
         is_stryker_invocation as _is_stryker_invocation,
     )
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
+    # Not recorded: this pattern still detects every command the gate
+    # enforces on, so the gate stays on.
     _STRYKER_TRIGGER_FALLBACK = re.compile(
         r"(?:^|[^a-zA-Z0-9])dotnet[ \t]+stryker(?:\b|$)|csharp-stryker-net-wrapper\.sh"
     )
@@ -259,7 +278,7 @@ def main() -> int:
     # -------------------------------------------------------------------
     # Parse PreToolUse payload
     # -------------------------------------------------------------------
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         # Empty or malformed stdin — nothing to check, silent-pass.
         return 0
@@ -327,6 +346,7 @@ def main() -> int:
         report = json.loads(report_text)
     except json.JSONDecodeError:
         # Malformed JSON — advisory (not block, not silent-pass). Matches .sh.
+        queue_fail_open("gate-state-unreadable")
         return _advise_not_enforced(
             f"report at {report_path} is not valid JSON — cannot enforce gate; command not blocked"
         )
@@ -335,6 +355,7 @@ def main() -> int:
     # (from .sh): schema-drift advisory MUST run before counting logic;
     # otherwise a schema-drift report incorrectly reports "no scored mutants".
     if not isinstance(report, dict) or "mutants" not in report:
+        queue_fail_open("gate-state-unreadable")
         return _advise_not_enforced(
             f"report at {report_path} lacks the mutants[] key — not the mutation-testing-elements shape; cannot enforce gate"
         )
@@ -366,4 +387,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "mutation_testing_smoke_gate"))

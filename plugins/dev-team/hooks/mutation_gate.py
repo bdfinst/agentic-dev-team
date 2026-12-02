@@ -26,6 +26,20 @@ _HOOK_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HOOK_DIR))
 sys.path.insert(0, str(_HOOK_DIR / "lib"))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import emit_json
 from mutation_adapters import lib as adapter_lib
@@ -73,11 +87,14 @@ def main() -> int:
         return 0
 
     raw = sys.stdin.read()
+    if not raw.strip():
+        return 0
     try:
         payload = json.loads(raw)
     except (TypeError, ValueError):
-        return 0
+        payload = None
     if not isinstance(payload, dict):
+        queue_fail_open("payload-unreadable")
         return 0
 
     command = ""
@@ -158,6 +175,7 @@ def main() -> int:
         try:
             data = json.loads(zero_kills_file.read_text())
         except (OSError, ValueError):
+            queue_fail_open("gate-state-unreadable")
             data = []
         if isinstance(data, list) and data:
             reason = adapter_lib.format_blocking_reason(zero_kills_file, command)
@@ -175,4 +193,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "mutation_gate"))

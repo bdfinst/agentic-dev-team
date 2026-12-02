@@ -46,6 +46,20 @@ _LIB_DIR = _SCRIPT_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import advise, block, emit_advice
@@ -92,11 +106,18 @@ _DEFAULT_SAFE_PATTERNS = [
 ]
 
 
-def _load_json(path: Path) -> dict | None:
+def _load_json(path: Path, *, gate: bool = False) -> dict | None:
+    """Parse `path` as a JSON object, else None. With `gate`, a file that
+    exists but cannot be read or parsed is recorded as a weakened gate; a
+    missing file is not."""
     try:
         with path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
+    except FileNotFoundError:
+        return None
     except (OSError, json.JSONDecodeError, ValueError):
+        if gate:
+            queue_fail_open("gate-state-unreadable")
         return None
     return data if isinstance(data, dict) else None
 
@@ -109,9 +130,11 @@ def _extract_command(payload: dict) -> str:
     return cmd if isinstance(cmd, str) else ""
 
 
-def _careful_active(careful_path: Path) -> bool:
-    """Read careful-state.json's `active` boolean. False on any error."""
-    data = _load_json(careful_path)
+def _careful_active(careful_path: Path, *, gate: bool = True) -> bool:
+    """Read careful-state.json's `active` boolean. False on any error. An
+    unreadable file is recorded as a weakened gate unless `gate` is False, for
+    a caller that cannot block on it."""
+    data = _load_json(careful_path, gate=gate)
     if data is None:
         return False
     value = data.get("active")
@@ -266,7 +289,7 @@ def _load_escalations() -> list[dict[str, Any]]:
     keeps a JSON config without an "escalations" key byte-compatible with
     pre-#862 behavior (no rules -> no escalation lookups ever succeed).
     """
-    data = _load_json(_COMMANDS_FILE)
+    data = _load_json(_COMMANDS_FILE, gate=True)
     if data is None:
         return []
     raw = data.get("escalations")
@@ -363,7 +386,7 @@ def _override_active() -> bool:
 
 
 def main() -> int:
-    payload = read_stdin_json() or {}
+    payload = read_stdin_json(gate=True) or {}
     command = _extract_command(payload)
     if not command:
         return 0
@@ -492,4 +515,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "destructive_guard"))

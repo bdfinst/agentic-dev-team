@@ -107,8 +107,8 @@ def emit_boundary_event(
         hook: Emitting hook's module name (e.g. "destructive_guard").
         tool: Hooked tool / event name (e.g. "Bash", "UserPromptSubmit").
         decision: One of "block", "warn", "bypass", "intervention", "revert",
-            "record", "dispatch-failure". "record" (#1461) is a non-verdict,
-            observational entry — it does not block/warn/bypass/intervene/
+            "record", "dispatch-failure", "fail-open". "record" (#1461) is a
+            non-verdict, observational entry — it does not block/warn/bypass/intervene/
             revert anything, it merely notes that a genuine, registered
             review-agent dispatch occurred (emitted by
             `agent_dispatch_ledger.py`). "dispatch-failure" (#1763) is also
@@ -124,8 +124,16 @@ def emit_boundary_event(
             #1904), so a forged event can only ever narrow corroboration,
             never widen it. Exclude both from verdict counts; see
             `knowledge/telemetry-schema.md`.
+            "fail-open" is also non-verdict: a hook crashed, or an inner
+            catch weakened a gate and carried on, so the action went ahead
+            unchecked. `hook_runner.guarded` writes it. Its `matched_rule` is
+            a builtin exception class name (`ZeroDivisionError`), `other`
+            for any other class, or a lowercase dash-separated token queued
+            by an inner catch. Exclude it from verdict counts.
         matched_rule: A rule ID from a closed vocabulary — never free
-            text (no command text, prompt text, file paths, or reasons).
+            text (no command text, prompt text, file paths, or reasons). For
+            "fail-open" it is a builtin exception class name, `other`, or a
+            queued token, never an exception message.
         session_id: Optional opaque session ID from the hook payload,
             enabling per-session joins with session-digest.jsonl.
         subject_hash: Optional `review_gate_hash()` value (#1461) binding

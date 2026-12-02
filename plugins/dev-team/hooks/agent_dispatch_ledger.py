@@ -86,6 +86,17 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from review_agent_registry import is_registered_review_lens, strip_plugin_prefix
 from review_gate_hash import (
@@ -184,7 +195,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a dispatch
-        sys.exit(0)
+    sys.exit(guarded(main, "agent_dispatch_ledger", on_error=0))

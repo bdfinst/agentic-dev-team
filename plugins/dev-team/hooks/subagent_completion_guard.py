@@ -147,6 +147,17 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event  # type: ignore[import-not-found]
 from instrument_log import append_row  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -277,44 +288,40 @@ def main() -> int:
     `hooks/lib/boundary_events.emit_boundary_event` — see
     `_EMIT_CLASSIFICATIONS` above for why `clean`/`unreadable` stay silent.
     `emit_boundary_event` is already fail-open internally (module docstring,
-    `boundary_events.py`); this function's own try/except is the same
-    outer safety net every other hook in this plugin wraps its entire
-    `main()` in (e.g. `destructive_guard.py`), so a failure anywhere in
-    this hook — payload parsing, classification, or emission — degrades to a
-    silent no-op, never a crash or a non-zero exit.
+    `boundary_events.py`); the entry point runs this function through
+    `guarded(..., on_error=0)`, so a failure anywhere in this hook — payload
+    parsing, classification, or emission — is recorded as a `fail-open` event
+    and degrades to a silent no-op, never a crash or a non-zero exit.
     """
-    try:
-        payload = read_stdin_json() or {}
-        transcript_path = payload.get("transcript_path")
-        if isinstance(transcript_path, str) and transcript_path:
-            classification = classify_stop(transcript_path)
-            # Every classification, incl. clean/unreadable: the denominator
-            # the divergence rate needs (#2201). Observational only.
-            append_row(
-                "subagent-stops",
-                {
-                    "classification": classification,
-                    # Joins the stop to its `agent-<id>.jsonl` transcript so
-                    # `scripts/subagent_liveness.py` can tell finished agents
-                    # from hung ones.
-                    **_agent_id_field(payload),
-                },
-                cwd=payload.get("cwd"),
-                session_id=payload.get("session_id"),
+    payload = read_stdin_json() or {}
+    transcript_path = payload.get("transcript_path")
+    if isinstance(transcript_path, str) and transcript_path:
+        classification = classify_stop(transcript_path)
+        # Every classification, incl. clean/unreadable: the denominator
+        # the divergence rate needs (#2201). Observational only.
+        append_row(
+            "subagent-stops",
+            {
+                "classification": classification,
+                # Joins the stop to its `agent-<id>.jsonl` transcript so
+                # `scripts/subagent_liveness.py` can tell finished agents
+                # from hung ones.
+                **_agent_id_field(payload),
+            },
+            cwd=payload.get("cwd"),
+            session_id=payload.get("session_id"),
+        )
+        if classification in _EMIT_CLASSIFICATIONS:
+            emit_boundary_event(
+                payload.get("cwd"),
+                "subagent_completion_guard",
+                "SubagentStop",
+                "record",
+                classification,
+                payload.get("session_id"),
             )
-            if classification in _EMIT_CLASSIFICATIONS:
-                emit_boundary_event(
-                    payload.get("cwd"),
-                    "subagent_completion_guard",
-                    "SubagentStop",
-                    "record",
-                    classification,
-                    payload.get("session_id"),
-                )
-    except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
-        pass
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "subagent_completion_guard", on_error=0))

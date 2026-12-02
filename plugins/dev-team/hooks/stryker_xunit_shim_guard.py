@@ -71,23 +71,40 @@ _PLUGIN_DIR = _HOOK_DIR.parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 sys.path.insert(0, str(_HOOK_DIR))
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - fallback keeps the hook self-contained
-
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    # None of the stand-ins in this file switches the guard off: every path
+    # still blocks, so an import failure is not recorded. This one drops a
+    # payload it cannot read, as the real helper does, and records that.
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         import json
 
         try:
             return json.loads(sys.stdin.read() or "{}")
         except (ValueError, OSError):
+            queue_fail_open("payload-unreadable")
             return None
 
 try:
     from hook_output import block  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded fallback, hooks/lib unreachable
-
     def block(lines: list[str], user_remedy: bool = False) -> int:  # type: ignore[misc]
         message = "".join(f"{line}\n" for line in lines)
         remedy = "Ask the user. Do not lift this guard yourself.\n"
@@ -528,7 +545,7 @@ def main() -> int:
     if os.environ.get("DEV_TEAM_STRYKER_XUNIT3_GATE_SKIP") == "1":
         return 0
 
-    event = read_stdin_json() or {}
+    event = read_stdin_json(gate=True) or {}
     if event.get("tool_name") != "Bash":
         return 0
     command = (event.get("tool_input") or {}).get("command", "") or ""
@@ -599,4 +616,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "stryker_xunit_shim_guard"))

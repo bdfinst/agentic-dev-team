@@ -2,9 +2,9 @@
 name: run-report
 description: >-
   Report one orchestrated run's timeline — per-state dwell time, rejection
-  count, hook denials/bypasses grouped by cause, and cost — joined from
-  boundary-events.jsonl, cost-metering.jsonl, and workflow-states.jsonl for a
-  given session_id (default: most recent). Use when the user asks "how did
+  count, hook denials/bypasses grouped by cause, hooks that failed open, and
+  cost — joined from boundary-events.jsonl, cost-metering.jsonl, and
+  workflow-states.jsonl for a given session_id (default: most recent). Use when the user asks "how did
   that run go", "show the run report", "/run-report", or wants a single view
   of a `/ship`/`/autoship`/`/build` run instead of cross-referencing streams
   by hand.
@@ -24,7 +24,8 @@ transcripts.
 state and per-state dwell time are always derived by replay
 (`hooks/lib/workflow_state.py::derive_current_state()` /
 `compute_dwell_times()`). `boundary-events.jsonl` records every guard hook's
-block/warn/bypass decision. `cost-metering.jsonl` records per-session token
+block/warn/bypass decision, and a `fail-open` event each time a hook skips its
+check because of an error. `cost-metering.jsonl` records per-session token
 spend, but is keyed by transcript filename, not `session_id` — see Join
 limitations below.
 
@@ -44,6 +45,14 @@ limitations below.
    - a `dwell_seconds` table, one row per state
    - `rejection_count` and `bypass_count`
    - `denials_by_cause` as a table of `matched_rule -> count`
+   - `hooks_failed_open` as a table of `hook -> count`. These hooks skipped a
+     check because of an error. Do not add them to the denial counts. If it is
+     empty, say no hook failed open.
+   - `hooks_failed_open_no_session` as a separate table of `hook -> count`,
+     labeled "no session". These events carry no `session_id`, so they are
+     not tied to this session. The report lists only those stamped at or after
+     this session's first event, so a crash from before the session does not
+     appear.
    - the `cost` section: if `joinable` is `false`, say so plainly and show
      `reason` plus the `most_recent_entry` (if any) labeled as a rough,
      unattributed proxy — never present it as this session's actual cost.

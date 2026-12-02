@@ -77,6 +77,18 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 try:
     from turn_identity import (  # type: ignore[import-not-found]
         SENTINEL_RELATIVE_PATH,
@@ -308,10 +320,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open by design; this hook is a
-        # nudge, never a gate. Matches the module docstring's posture
-        # ("Any internal error -> exit 0") and the sibling nudge hook's
-        # identical guard.
-        sys.exit(0)
+    sys.exit(guarded(main, "code_intelligence_turn_mark", on_error=0))

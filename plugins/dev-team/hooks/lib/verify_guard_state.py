@@ -70,12 +70,25 @@ def state_file(key: str) -> Path:
     return state_dir() / f"{key}.json"
 
 
-def read_state(path: Path) -> dict:
+def _queue_state_unreadable() -> None:
+    try:
+        from hook_runner import queue_fail_open
+    except Exception:  # noqa: BLE001 - recording is optional
+        return
+    queue_fail_open("gate-state-unreadable")
+
+
+def read_state(path: Path, *, gate: bool = False) -> dict:
+    """Read a session's state. With `gate`, a file that exists but cannot be
+    read is recorded as a weakened gate: only a caller that decides on that
+    state passes it."""
     if not path.is_file():
         return {}
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError, ValueError):
+        if gate:
+            _queue_state_unreadable()
         return {}
     return data if isinstance(data, dict) else {}
 

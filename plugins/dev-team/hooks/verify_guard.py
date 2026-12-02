@@ -39,6 +39,20 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import block
 from verify_guard_state import (
@@ -73,14 +87,23 @@ _VERIFY_RE = re.compile(
 
 
 def _read_payload() -> dict:
+    """The hook payload, or `{}`. Empty input is not unreadable; any other
+    input that is not a JSON object is, and is recorded."""
     try:
         raw = sys.stdin.buffer.read()
     except (OSError, ValueError):
+        queue_fail_open("payload-unreadable")
+        return {}
+    if not raw.strip():
         return {}
     try:
-        return json.loads(raw or b"{}")
+        payload = json.loads(raw)
     except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
+        queue_fail_open("payload-unreadable")
         return {}
+    return payload
 
 
 def main() -> int:
@@ -112,7 +135,7 @@ def main() -> int:
     except ValueError:
         threshold = 3
 
-    prev = read_state(path)
+    prev = read_state(path, gate=True)
     prev_hash = str(prev.get("hash") or "")
     prev_count = int(prev.get("count") or 0)
     edited_since_prev = bool(prev.get("edited"))
@@ -178,4 +201,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(guarded(main, "verify_guard"))

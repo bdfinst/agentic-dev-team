@@ -57,6 +57,17 @@ _LIB_DIR = _HOOK_DIR / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import subagent_transcript  # type: ignore[import-not-found]
 from boundary_events import emit_boundary_event  # type: ignore[import-not-found]
 from examination_inputs import (  # type: ignore[import-not-found]
@@ -199,13 +210,10 @@ def process(payload: dict, cwd: str) -> None:
 
 def main() -> int:
     """Fail-open SubagentStop entry point — see module docstring Contract."""
-    try:
-        payload = read_stdin_json() or {}
-        process(payload, resolve_cwd(payload))
-    except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
-        pass
+    payload = read_stdin_json() or {}
+    process(payload, resolve_cwd(payload))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "acceptance_examination_recorder", on_error=0))

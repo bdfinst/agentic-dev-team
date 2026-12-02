@@ -32,6 +32,20 @@ _LIB_DIR = os.path.join(_HOOK_DIR, "lib")
 if _LIB_DIR not in sys.path:
     sys.path.insert(0, _LIB_DIR)
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from stdin_json import read_stdin_json
 
 ESCAPE_ENV = "DEV_TEAM_FEATURE_RECORD_GUARD"
@@ -143,6 +157,7 @@ def proposed_text(payload: dict, read_text) -> tuple[str | None, str] | None:
     except FileNotFoundError:
         before = None
     except (OSError, UnicodeError):
+        queue_fail_open("gate-state-unreadable")
         return None
 
     tool = payload.get("tool_name")
@@ -322,12 +337,13 @@ def main() -> int:
     payload was read."""
     payload = None
     try:
-        payload = read_stdin_json()
+        payload = read_stdin_json(gate=True)
         return _check(payload)
     except Exception as exc:  # noqa: BLE001 - fail open by design
+        queue_fail_open("internal-error")
         detail = (str(exc).splitlines() or [""])[0]
         return _skip(f"{type(exc).__name__}: {detail}".rstrip(": "), payload)
 
 
 if __name__ == "__main__":  # pragma: no cover
-    sys.exit(main())
+    sys.exit(guarded(main, "feature_record_guard"))

@@ -34,6 +34,20 @@ _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
 
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 import artifact_paths  # type: ignore[import-not-found]
 from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
@@ -232,11 +246,14 @@ def _careful_active(careful_path: Path) -> bool:
     try:
         data = json.loads(careful_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        queue_fail_open("gate-state-unreadable")
         return False
     return data.get("active") is True
 
 
 def main() -> int:
+    # It blocks only in careful mode, which it finds from the payload's `cwd`,
+    # so an unreadable payload is not recorded.
     payload = read_stdin_json()
     if payload is None:
         return 0
@@ -291,7 +308,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 -- fail-open on any unexpected error; the hook is a nudge, never a gate
-        sys.exit(0)
+    sys.exit(guarded(main, "code_intelligence_nudge", on_error=0))

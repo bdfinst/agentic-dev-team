@@ -28,6 +28,17 @@ for _dir in (_LIB_DIR, _SCRIPTS_DIR):
     if str(_dir) not in sys.path:
         sys.path.insert(0, str(_dir))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from instrument_log import append_row  # type: ignore[import-not-found]
 from review_agent_registry import (  # type: ignore[import-not-found]
     is_registered_review_lens,
@@ -73,7 +84,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a dispatch
-        sys.exit(0)
+    sys.exit(guarded(main, "checkpoint_dispatch_instrument", on_error=0))

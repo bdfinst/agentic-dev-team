@@ -159,6 +159,21 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 try:
     from artifact_paths import (
         resolve_file as _resolve_file,  # type: ignore[import-not-found]
@@ -193,7 +208,10 @@ try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
     # `block` has no stand-in: with no payload, `main()` returns before it.
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # With no payload the gate allows every command, so it is off for this
+        # run. Record it here, where the stand-in takes effect.
+        queue_fail_open("import-fallback")
         return None
 
     def is_gh_pr_create_command(_command: str) -> bool:  # type: ignore[misc]
@@ -635,7 +653,7 @@ def _prepare_gate(cwd: str) -> tuple[str, list[str], Path] | None:
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         return 0
 
@@ -689,7 +707,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001 - fail-open: a hook bug must never block a PR
-        sys.exit(0)
+    sys.exit(guarded(main, "pre_pr_review", on_error=0))

@@ -37,6 +37,21 @@ _HOOK_DIR = Path(__file__).resolve().parent
 _LIB_DIR = _HOOK_DIR / "lib"
 
 sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded, queue_fail_open
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def queue_fail_open(rule_id):
+        return None
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 try:
     from hook_output import block  # type: ignore[import-not-found]
     from knowledge_index_paths import is_corpus_path  # type: ignore[import-not-found]
@@ -53,7 +68,10 @@ except ImportError:  # pragma: no cover
     def is_git_commit_invocation(_: str) -> bool:  # type: ignore[misc]
         return False
 
-    def read_stdin_json() -> dict | None:  # type: ignore[misc]
+    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+        # With no payload the gate allows every commit, so it is off for this
+        # run. Record it here, where the stand-in takes effect.
+        queue_fail_open("import-fallback")
         return None
 
 
@@ -75,14 +93,16 @@ def _staged_files() -> list[str]:
             text=True,
         )
     except (FileNotFoundError, OSError):
+        queue_fail_open("probe-failed")
         return []
     if completed.returncode != 0:
+        queue_fail_open("probe-failed")
         return []
     return [line for line in completed.stdout.splitlines() if line]
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None:
         return 0
 
@@ -112,6 +132,7 @@ def main() -> int:
         )
     except (FileNotFoundError, OSError):
         # Fail-open — we cannot enforce the gate without a builder.
+        queue_fail_open("probe-failed")
         return 0
 
     if completed.returncode == 0:
@@ -122,7 +143,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception:  # noqa: BLE001  # Fail-open on any unexpected error — the gate must never crash a commit.
-        sys.exit(0)
+    sys.exit(guarded(main, "pre_commit_knowledge_index", on_error=0))

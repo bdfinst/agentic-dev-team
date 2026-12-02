@@ -16,7 +16,9 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _HOOKS = _REPO_ROOT / "plugins" / "dev-team" / "hooks"
 _HOOK = _HOOKS / "post_compact_state_reinject.py"
 sys.path.insert(0, str(_HOOKS))
+sys.path.insert(0, str(_HOOKS / "lib"))
 
+import hook_runner
 import post_compact_state_reinject as hook
 
 PLAN = """# Plan
@@ -149,15 +151,28 @@ def test_fail_open_on_bad_stdin(proj, stdin):
     assert r.returncode == 0 and "Traceback" not in r.stderr and r.stdout == ""
 
 
-def test_main_swallows_an_internal_error(monkeypatch, capsys):
+def test_runner_swallows_and_records_an_internal_error_in_main(
+    monkeypatch, tmp_path, capsys
+):
+    """The hook itself has no catch: the runner returns 0 for it, and records
+    the exception class."""
+
     def boom(_payload):
         raise RuntimeError("boom")
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(hook, "build_output", boom)
-    monkeypatch.setattr(hook, "read_stdin_json", lambda: {"source": "compact"})
-    assert hook.main() == 0
-    captured = capsys.readouterr()
-    assert captured.out == ""
+    monkeypatch.setattr(hook, "read_stdin_json", lambda *a, **k: {"source": "compact"})
+
+    status = hook_runner.guarded(hook.main, "post_compact_state_reinject", on_error=0)
+
+    assert status == 0
+    assert capsys.readouterr().out == ""
+    log = tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"
+    events = [json.loads(line) for line in log.read_text().splitlines()]
+    assert [(e["hook"], e["decision"], e["matched_rule"]) for e in events] == [
+        ("post_compact_state_reinject", "fail-open", "RuntimeError")
+    ]
 
 
 def test_state_path_that_is_a_directory_is_fail_open(proj):

@@ -64,6 +64,17 @@ def test_stdin_read_oserror_returns_none(monkeypatch) -> None:  # type: ignore[n
     assert stdin_json.read_stdin_json() is None
 
 
+def test_stdin_that_is_not_valid_utf8_returns_none(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    raw = io.BytesIO(b'{"cwd": "\xff"}')
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(raw, encoding="utf-8"))
+    assert stdin_json.read_stdin_json() is None
+
+
+def test_json_nested_too_deep_returns_none(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _set_stdin(monkeypatch, "[" * 200_000)
+    assert stdin_json.read_stdin_json() is None
+
+
 def test_resolve_cwd_uses_payload_cwd_when_it_is_a_real_directory(tmp_path) -> None:  # type: ignore[no-untyped-def]
     assert stdin_json.resolve_cwd({"cwd": str(tmp_path)}) == str(tmp_path)
 

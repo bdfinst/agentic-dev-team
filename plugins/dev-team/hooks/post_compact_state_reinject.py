@@ -39,6 +39,17 @@ _LIB = Path(__file__).resolve().parent / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 from build_state import (  # type: ignore[import-not-found]
     BETWEEN_STEPS,
     read_active_build_state,
@@ -167,14 +178,11 @@ def build_output(payload: dict) -> str:
 
 
 def main() -> int:
-    try:
-        out = build_output(read_stdin_json() or {})
-        if out:
-            sys.stdout.write(out + "\n")
-    except Exception:  # noqa: BLE001 - must never error or block the session
-        return 0
+    out = build_output(read_stdin_json() or {})
+    if out:
+        sys.stdout.write(out + "\n")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(guarded(main, "post_compact_state_reinject", on_error=0))

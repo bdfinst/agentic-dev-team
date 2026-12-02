@@ -64,6 +64,7 @@ Stdlib-only.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import errno
 import os
 import sys
@@ -127,6 +128,25 @@ _LOCK_CONTENTION_ERRNOS = frozenset(
     )
     if e is not None
 )
+
+
+_notices_quiet: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "atomic_state_notices_quiet", default=False
+)
+
+
+@contextlib.contextmanager
+def quiet_lock_notices() -> Iterator[None]:
+    """Suppress `locked_state`'s fail-open stderr notice inside the block. For
+    a caller whose own write must leave stdout, stderr, and the exit code
+    exactly as they were (`hook_runner` recording a failed hook). Lock
+    behavior is unchanged; only the diagnostic is dropped, and `strict=True`
+    still raises."""
+    token = _notices_quiet.set(True)
+    try:
+        yield
+    finally:
+        _notices_quiet.reset(token)
 
 
 class LockAcquisitionError(RuntimeError):
@@ -328,7 +348,8 @@ def _refuse_or_warn(
         if exc is not None:
             raise LockAcquisitionError(message) from exc
         raise LockAcquisitionError(message)
-    print(f"{reason}; proceeding WITHOUT lock for {path}", file=sys.stderr)
+    if not _notices_quiet.get():
+        print(f"{reason}; proceeding WITHOUT lock for {path}", file=sys.stderr)
 
 
 @contextlib.contextmanager

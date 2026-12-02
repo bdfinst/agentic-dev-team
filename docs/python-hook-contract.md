@@ -269,8 +269,30 @@ to warn the model on exit 0. Call `advise` instead ([Warnings](#warnings)).
   truth.
 - **Lint: ruff.** Type-check optional (`mypy` is not on the CI critical
   path).
-- **`main() -> int`** returns the exit code. A trailing
-  `if __name__ == "__main__": sys.exit(main())` shim runs the hook.
+- **`main() -> int`** returns the exit code. A trailing shim runs the hook
+  through `guarded` (`hooks/lib/hook_runner.py`):
+  `if __name__ == "__main__": sys.exit(guarded(main, "<hook name>"))`.
+  `guarded` records a crash as a `fail-open` event in `boundary-events.jsonl`,
+  then re-raises. Pass `on_error=0` for a hook that exits 0 on any failure.
+  Do not write a top-level `except Exception` for that. The guard never
+  changes output or exit code, and a hook still runs when `hook_runner`
+  cannot be imported: each hook imports it in a `try` and falls back to a
+  wrapper that records nothing.
+- **Failed-open catches.** A catch that lets the action through where a gate
+  would have blocked (an import fallback, unreadable gate state, a failed
+  probe, an unreadable payload in a hook that can block) calls
+  `queue_fail_open("<rule id>")` and keeps its behavior. The rule ID is a
+  lowercase dash-separated token such as `import-fallback`,
+  `gate-state-unreadable`, `probe-failed`, `payload-unreadable`, or
+  `internal-error`. `read_stdin_json(gate=True)` queues `payload-unreadable`.
+  Pass `gate=True` only where the hook can block and an unreadable payload
+  lets the action through; a hook that blocks only in some mode passes it only
+  in that mode. `read_stdin_json` returns None, and does not raise, for input
+  that is not valid UTF-8 or is JSON nested too deep. An import fallback queues
+  from inside the stand-in, and only when the stand-in switches the gate off:
+  a stand-in that still blocks, and a run that never reaches the stand-in,
+  record nothing. Never put an exception message, command text, or path in a
+  rule ID. Best-effort I/O and deliberate fail-closed catches record nothing.
 - **Signal handling.** Long-running hooks (like the mutation-testing
   wrapper's status loop) MUST register SIGINT/SIGTERM handlers that flush
   their state before exit. See `plugins/dev-team/skills/mutation-testing/scripts/csharp_stryker_net_wrapper.py`.
