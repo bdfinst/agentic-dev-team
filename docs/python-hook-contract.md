@@ -169,22 +169,26 @@ checked 2026-12-01.
 
 - Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path
   comes from `tool_input.file_path` or `path`.
-- A `blocked_paths` pattern without `/` matches the file name only. A pattern
-  with `/` matches the full path. The default patterns block any name with
-  `credential` or `secret` in it, plus `.env`, `.env.*`, and key and token
-  files.
-- Two exemptions apply, both to the file name only. A name that ends in a
-  source or doc suffix (`.py`, `.ts`, `.js`, `.php`, `.swift`, `.c`, `.cpp`,
-  `.h`, `.md`, `.mdx`, `.rst`, and similar) skips the word patterns, which have
-  the shape `*word*` in any spelling, such as `*secrets*` or `*password*`.
-  `credential_store.py` and `secrets.py` pass, because code that reads secrets
-  holds none. `secrets.sh`, `secrets.txt`, and `credentials.json.bak` block.
-  The name `.env.example` skips only the patterns `.env` and `.env.*`.
-- A file under a directory whose name contains `secret` or `credential` blocks.
-  The suffix exemption never applies to it, so `src/secrets_handling/x.py`
-  blocks. The check reads the repo-relative path. A path counts as inside the
-  repo when it is inside the root lexically or after symlinks resolve on both
-  sides. A path outside the repo root is judged on its own absolute directories.
+- A `blocked_paths` pattern matches the file name and the whole lowercased
+  repo-relative path, directories included, and `*` crosses `/`. Backslashes
+  count as `/` on every platform. The defaults block `.env`, `.env.*`, key and
+  token files, and any path with `credential` or `secret` in it, such as
+  `config/secrets/prod.yml`. A path outside the repo root stays absolute. A
+  path counts as inside the root when it is inside lexically or after symlinks
+  resolve on both sides.
+- A symlink is judged twice: by its own path and by its resolved target. Either
+  blocks.
+- Two exemptions exist, and only these two:
+  - `.env.example` skips the `.env` and `.env.*` patterns.
+  - A file with a source suffix (`py`, `pyi`, `ts`, `tsx`, `js`, `jsx`, `mjs`,
+    `cjs`, `java`, `kt`, `go`, `rb`, `cs`, `rs`, `php`, `swift`, `c`, `cc`,
+    `cpp`, `h`, `hpp`) under a source root (`src/`, `lib/`, `app/`, `pkg/`,
+    `internal/`, `cmd/`, `tests/`, `test/`, `spec/`) skips every word pattern,
+    meaning one shaped `*word*`, such as `*secret*` or `*password*`. Directory
+    parts count. `src/auth/credential_store.py` and
+    `internal/secrets/manager.go` pass, with the warning `secret-like path
+    allowed as source: <path>`. `config/secrets.py`, a root `secrets.ts`, and
+    `secrets.sh` block.
 - The block message and the boundary event name the real tool (`Write` or
   `Edit`).
 - `hooks/guards.json` repeats `_DEFAULT_BLOCKED` and `_DEFAULT_WARN`. A test

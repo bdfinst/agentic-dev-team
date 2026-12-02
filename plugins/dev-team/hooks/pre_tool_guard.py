@@ -102,23 +102,26 @@ _DEFAULT_BLOCKED = [
     "*credential*",
     "*secret*",
 ]
-# A word pattern has the shape `*word*`. Source and doc files may carry the
-# word in the name (`credential_store.py`, `secrets.py`: code that reads or
-# defines secrets holds none), so a file name with a suffix below skips word
-# patterns only. Anything else, such as `secrets.sh`, `secrets.txt` or
-# `credentials.json.bak`, still blocks. The directory rule never yields.
+# A word pattern has the shape `*word*` (`*secret*`, `*password*`). Blocked
+# patterns match the whole repo-relative path, directories included, so
+# `*` crosses `/`.
+#
+# The only exemptions:
+#   - `.env.example` skips the `.env` family of patterns.
+#   - A file with a source suffix whose repo-relative path starts under a
+#     source root skips every word pattern, directory parts included, so
+#     `src/auth/credential_store.py` and `internal/secrets/manager.go` pass
+#     while `config/secrets.py` and a root `secrets.ts` still block. The write
+#     is allowed with a warning.
 _SOURCE_SUFFIXES = (
     ".py", ".pyi", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".java",
     ".kt", ".go", ".rb", ".cs", ".rs", ".php", ".swift", ".c", ".cc", ".cpp",
-    ".h", ".hpp", ".md", ".mdx", ".rst",
+    ".h", ".hpp",
 )  # fmt: skip
-# `.env.example` carries no secrets. It skips only the `.env` family of
-# patterns, never the directory rule or another pattern.
+_SOURCE_ROOTS = (
+    "src/", "lib/", "app/", "pkg/", "internal/", "cmd/", "tests/", "test/", "spec/",
+)  # fmt: skip
 _ENV_TEMPLATE = ".env.example"
-# A directory whose name holds one of these words holds secrets, whatever the
-# file inside.
-_SENSITIVE_DIR_WORDS = ("secret", "credential")
-_BACKSLASH_IS_SEPARATOR = os.sep == "\\"
 
 
 def _is_word_pattern(pattern: str) -> bool:
@@ -132,6 +135,8 @@ def _is_word_pattern(pattern: str) -> bool:
 
 def _is_env_pattern(pattern: str) -> bool:
     return pattern == ".env" or pattern.startswith(".env.")
+
+
 _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
@@ -348,18 +353,13 @@ def _freeze_verdict(
     return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
 
 
-def _guard_subjects(
-    path: str, cwd: str, repo_root: Path | None
-) -> tuple[str, list[str]]:
-    """Return the lowercased repo-relative path and the directory parts to
-    test against the sensitive-directory rule.
+def _repo_path(path: str, cwd: str, repo_root: Path | None) -> str:
+    """Return the lowercased, `/`-separated path the guards judge.
 
-    The path counts as inside the repo when it is inside the root either
-    lexically or after symlinks resolve on both sides, so `/tmp/r` and
-    `/private/tmp/r` agree and a symlinked file still reports where the tool
-    says it lives. Only the repo-relative parts are judged then, so a repo that
-    sits under a `secrets` parent directory still works. A path outside the
-    repo root has no repo-relative form: its own absolute directories count.
+    A path inside the repo root, either lexically or after symlinks resolve on
+    both sides (`/tmp/r` and `/private/tmp/r` agree), becomes repo-relative, so
+    a repo that sits under a `secrets` parent directory still works. A path
+    outside the root stays absolute.
     """
     root = repo_root if repo_root is not None else Path(cwd or ".")
     absolute = os.path.abspath(os.path.join(cwd or ".", path))
@@ -368,12 +368,36 @@ def _guard_subjects(
         (os.path.realpath(absolute), os.path.realpath(root)),
     ):
         try:
-            relative = Path(candidate).relative_to(base)
+            return Path(candidate).relative_to(base).as_posix().lower()
         except ValueError:
             continue
-        return relative.as_posix().lower(), [p.lower() for p in relative.parts[:-1]]
-    parts = Path(absolute).parts[:-1]
-    return Path(absolute).as_posix().lower(), [p.lower() for p in parts]
+    return Path(absolute).as_posix().lower()
+
+
+def _sensitive_match(
+    repo_path: str, blocked_patterns: list[str]
+) -> tuple[bool, bool]:
+    """Return `(blocked, exempted)` for one repo-relative path.
+
+    `exempted` is True when the source exemption alone kept a word pattern
+    from blocking.
+    """
+    filename = repo_path.rsplit("/", 1)[-1]
+    patterns = list(blocked_patterns)
+    if filename == _ENV_TEMPLATE:
+        patterns = [p for p in patterns if not _is_env_pattern(p)]
+    word_patterns = [p for p in patterns if _is_word_pattern(p)]
+    if filename.endswith(_SOURCE_SUFFIXES) and repo_path.startswith(_SOURCE_ROOTS):
+        patterns = [p for p in patterns if p not in word_patterns]
+        exempted = _matches_any(filename, word_patterns) or _matches_any(
+            repo_path, word_patterns
+        )
+        return _matches_blocked(filename, repo_path, patterns), exempted
+    return _matches_blocked(filename, repo_path, patterns), False
+
+
+def _matches_blocked(filename: str, repo_path: str, patterns: list[str]) -> bool:
+    return _matches_any(filename, patterns) or _matches_any(repo_path, patterns)
 
 
 def evaluate(
@@ -400,11 +424,7 @@ def evaluate(
     if not file_path:
         return 0, []
 
-    # Windows reports backslash paths; on POSIX a backslash is a legal name character.
-    normalized_path = (
-        file_path.replace("\\", "/") if _BACKSLASH_IS_SEPARATOR else file_path
-    )
-    lower_filename = os.path.basename(normalized_path).lower()
+    normalized_path = file_path.replace("\\", "/")
     lower_path = normalized_path.lower()
 
     # Freeze mode first — scope lock trumps allow list.
@@ -422,33 +442,39 @@ def evaluate(
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    repo_path, dir_parts = _guard_subjects(normalized_path, cwd, paths.repo_root)
-    name_patterns = list(blocked_patterns)
-    if lower_filename == _ENV_TEMPLATE:
-        name_patterns = [p for p in name_patterns if not _is_env_pattern(p)]
-    if lower_filename.endswith(_SOURCE_SUFFIXES):
-        name_patterns = [p for p in name_patterns if not _is_word_pattern(p)]
-    path_patterns = [p for p in blocked_patterns if "/" in p]
-    if (
-        any(w in part for part in dir_parts for w in _SENSITIVE_DIR_WORDS)
-        or _matches_any(lower_filename, name_patterns)
-        or _matches_any(lower_path, path_patterns)
-    ):
-        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id)
-        return BLOCK_EXIT_CODE, [
-            f"BLOCKED: {tool_name} to '{file_path}' is not allowed.",
-            "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
-            "If this write is intentional, confirm with the user before proceeding.",
-        ]
+    repo_path = _repo_path(normalized_path, cwd, paths.repo_root)
+    candidates = [repo_path]
+    absolute = os.path.abspath(os.path.join(cwd or ".", normalized_path))
+    if os.path.islink(absolute):
+        target = _repo_path(os.path.realpath(absolute), cwd, paths.repo_root)
+        if target != repo_path:
+            candidates.append(target)
+    exempted = False
+    for candidate in candidates:
+        blocked, candidate_exempted = _sensitive_match(candidate, blocked_patterns)
+        exempted = exempted or candidate_exempted
+        if blocked:
+            emit_boundary_event(
+                cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id
+            )
+            return BLOCK_EXIT_CODE, [
+                f"BLOCKED: {tool_name} to '{file_path}' is not allowed.",
+                "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
+                "If this write is intentional, confirm with the user before proceeding.",
+            ]
+
+    notes = []
+    if exempted:
+        notes.append(f"secret-like path allowed as source: {file_path}")
 
     if _matches_any(repo_path, warn_patterns) or _matches_any(lower_path, warn_patterns):
         emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
-        return 0, [
+        notes += [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "This write was not held. Tell the user what changed in it.",
         ]
 
-    return 0, []
+    return 0, notes
 
 
 def _cheap_freeze_inactive(cwd: str) -> bool:

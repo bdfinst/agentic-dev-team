@@ -50,12 +50,10 @@ def _paths(guards, tmp_path, repo_root=None):
         "src/santa/secret_santa.py",
         "app/Credentials.php",
         "lib/secrets.swift",
+        "src/credentials/provider.py",
+        "internal/secrets/manager.go",
+        "tests/test_secrets.py",
         "src/credentials.cpp",
-        "include/secrets.h",
-        "docs/secrets.rst",
-        "docs/credentials.mdx",
-        "typings/secrets.pyi",
-        "docs/credentials-guide.md",
         ".env.example",
         "config/.env.example",
         "src/auth/secrets.py",
@@ -72,6 +70,14 @@ def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path)
     "path",
     [
         "credentials",
+        "config/credentials.php",
+        "config/secrets.py",
+        "secrets.ts",
+        "credentials.js",
+        "include/secrets.h",
+        "docs/secrets.rst",
+        "docs/credentials-guide.md",
+        "typings/secrets.pyi",
         "credentials.json",
         "credentials.csv",
         "credentials.json.bak",
@@ -154,24 +160,10 @@ def test_sensitive_directory_inside_repo_blocks_absolute_path(guards, tmp_path):
     assert code == 2
 
 
-def test_backslash_paths_are_normalized_when_backslash_is_the_separator(
-    guards, tmp_path, monkeypatch
-):
-    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", True)
-    code, _ = pre_tool_guard.evaluate(
-        "k8s\\secrets\\db.py", paths=_paths(guards, tmp_path)
-    )
+@pytest.mark.parametrize("path", ["k8s\\secrets\\db.py", "config\\secrets\\prod.py"])
+def test_backslash_paths_are_normalized_on_every_platform(guards, tmp_path, path):
+    code, _ = pre_tool_guard.evaluate(path, paths=_paths(guards, tmp_path))
     assert code == 2
-
-
-def test_backslash_is_left_alone_when_it_is_not_the_separator(
-    guards, tmp_path, monkeypatch
-):
-    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", False)
-    code, _ = pre_tool_guard.evaluate(
-        "k8s\\secrets\\db.py", paths=_paths(guards, tmp_path)
-    )
-    assert code == 0
 
 
 def test_warn_matches_when_repo_root_is_reached_through_a_symlink(guards, tmp_path):
@@ -207,10 +199,12 @@ def _custom_guards(tmp_path, blocked):
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        ("password_hasher.py", 0),
-        ("secrets.py", 0),
+        ("src/password_hasher.py", 0),
+        ("config/passwords/prod.yml", 2),
+        ("config/password_hasher.py", 2),
         ("passwords.csv", 2),
-        ("db_secrets.yml", 2),
+        ("src/auth/secrets.py", 0),
+        ("secrets.py", 2),
         (".env.example", 0),
         (".env.local", 2),
         ("a.pem", 2),
@@ -224,12 +218,38 @@ def test_exemptions_follow_the_shape_of_custom_patterns(tmp_path, path, expected
     assert code == expected
 
 
+def test_exempt_source_file_warns_without_blocking(guards, tmp_path):
+    code, lines = pre_tool_guard.evaluate(
+        "src/auth/credential_store.py", paths=_paths(guards, tmp_path)
+    )
+    assert code == 0
+    assert "secret-like path allowed as source: src/auth/credential_store.py" in lines
+
+
+def test_ordinary_source_file_does_not_warn(guards, tmp_path):
+    code, lines = pre_tool_guard.evaluate("src/app.py", paths=_paths(guards, tmp_path))
+    assert (code, lines) == (0, [])
+
+
+def test_symlink_to_a_sensitive_target_blocks(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "config").mkdir()
+    (repo / "config" / "secrets.yml").write_text("x")
+    (repo / "src" / "innocent.py").symlink_to(repo / "config" / "secrets.yml")
+    code, _ = pre_tool_guard.evaluate(
+        str(repo / "src" / "innocent.py"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 2
+
+
 def test_freeze_receives_the_normalized_lowercase_path(guards, tmp_path, monkeypatch):
     seen = []
     monkeypatch.setattr(
         pre_tool_guard, "_freeze_verdict", lambda *a, **k: seen.append(a) or None
     )
-    monkeypatch.setattr(pre_tool_guard, "_BACKSLASH_IS_SEPARATOR", True)
     pre_tool_guard.evaluate("Src\\App.PY", paths=_paths(guards, tmp_path))
     assert seen[0][0] == "Src\\App.PY"
     assert seen[0][1] == "src/app.py"
