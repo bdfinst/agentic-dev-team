@@ -90,7 +90,9 @@ starts with `PROOF:`. On `NOT PROVEN:` show the message and stop; the hook file
 is back as it was.
 
 If a run is killed, the hook can be left broken with a `.prove-backup` file
-beside it. The next `prove` or `scaffold` restores it first.
+beside it. The next `prove` or `scaffold` restores it first, but only when
+the hook is still in its broken form. If you edited the hook since, that run
+deletes the backup and leaves your edits.
 
 ## 5. Hand back
 
