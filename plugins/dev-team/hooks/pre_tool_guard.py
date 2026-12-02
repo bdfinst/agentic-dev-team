@@ -293,6 +293,9 @@ class GuardPaths(NamedTuple):
     guards_path: Path
     freeze_path: Path
     repo_root: Path | None = None
+    # The real project root, always resolved; `None` when it cannot be
+    # determined, which disables the source exemption (fail closed).
+    project_root: Path | None = None
 
 
 def _freeze_block(
@@ -375,23 +378,26 @@ def _repo_path(path: str, cwd: str, repo_root: Path | None) -> str:
 
 
 def _sensitive_match(
-    repo_path: str, blocked_patterns: list[str]
+    repo_path: str, blocked_patterns: list[str], allow_exemption: bool = True
 ) -> tuple[bool, bool]:
     """Return `(blocked, exempted)` for one repo-relative path.
 
     `exempted` is True when the source exemption alone kept a word pattern
-    from blocking.
+    from blocking. `allow_exemption=False` turns the source exemption off,
+    for a project root that could not be determined.
     """
     filename = repo_path.rsplit("/", 1)[-1]
     patterns = list(blocked_patterns)
     if filename == _ENV_TEMPLATE:
         patterns = [p for p in patterns if not _is_env_pattern(p)]
     word_patterns = [p for p in patterns if _is_word_pattern(p)]
-    if filename.endswith(_SOURCE_SUFFIXES) and repo_path.startswith(_SOURCE_ROOTS):
+    if (
+        allow_exemption
+        and filename.endswith(_SOURCE_SUFFIXES)
+        and repo_path.startswith(_SOURCE_ROOTS)
+    ):
         patterns = [p for p in patterns if p not in word_patterns]
-        exempted = _matches_any(filename, word_patterns) or _matches_any(
-            repo_path, word_patterns
-        )
+        exempted = _matches_blocked(filename, repo_path, word_patterns)
         return _matches_blocked(filename, repo_path, patterns), exempted
     return _matches_blocked(filename, repo_path, patterns), False
 
@@ -442,17 +448,20 @@ def evaluate(
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    repo_path = _repo_path(normalized_path, cwd, paths.repo_root)
-    candidates = [repo_path]
+    root = paths.repo_root if paths.repo_root is not None else paths.project_root
+    repo_path = _repo_path(normalized_path, cwd, root)
+    candidates = [(repo_path, file_path)]
     absolute = os.path.abspath(os.path.join(cwd or ".", normalized_path))
-    if os.path.islink(absolute):
-        target = _repo_path(os.path.realpath(absolute), cwd, paths.repo_root)
+    resolved = os.path.realpath(absolute)
+    if resolved != absolute:
+        target = _repo_path(resolved, cwd, root)
         if target != repo_path:
-            candidates.append(target)
-    exempted = False
-    for candidate in candidates:
-        blocked, candidate_exempted = _sensitive_match(candidate, blocked_patterns)
-        exempted = exempted or candidate_exempted
+            candidates.append((target, target))
+    notes = []
+    for candidate, display in candidates:
+        blocked, exempted = _sensitive_match(
+            candidate, blocked_patterns, allow_exemption=paths.project_root is not None
+        )
         if blocked:
             emit_boundary_event(
                 cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id
@@ -462,10 +471,8 @@ def evaluate(
                 "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
                 "If this write is intentional, confirm with the user before proceeding.",
             ]
-
-    notes = []
-    if exempted:
-        notes.append(f"secret-like path allowed as source: {file_path}")
+        if exempted:
+            notes.append(f"secret-like path allowed as source: {display}")
 
     if _matches_any(repo_path, warn_patterns) or _matches_any(lower_path, warn_patterns):
         emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
@@ -519,14 +526,18 @@ def main() -> int:
     script_dir = Path(__file__).resolve().parent
 
     repo_root: Path | None
+    project_root: Path | None
     if _cheap_freeze_inactive(cwd):
         freeze_path = Path(cwd) / ".claude" / "hooks" / "freeze-state.json"
         repo_root = None
+        # A `.git` entry directly under `cwd` proves `cwd` is the root.
+        project_root = Path(cwd)
     else:
         repo_root = artifact_paths.project_root(start=cwd)
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
+        project_root = artifact_paths.git_toplevel(Path(cwd))
 
-    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
+    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, project_root)
     raw_tool = payload.get("tool_name")
     tool_name = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
     exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths, tool_name=tool_name)

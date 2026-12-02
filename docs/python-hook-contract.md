@@ -189,6 +189,17 @@ checked 2026-12-01.
     `internal/secrets/manager.go` pass, with the warning `secret-like path
     allowed as source: <path>`. `config/secrets.py`, a root `secrets.ts`, and
     `secrets.sh` block.
+- The hook resolves the project root from git, always, and judges a relative
+  `file_path` from the payload `cwd`. When it cannot determine the root, it
+  applies no source exemption.
+- A path and its fully resolved target are both judged, so a symlinked parent
+  directory cannot hide a sensitive directory. The exemption warning names the
+  path that earned the exemption.
+- Accepted limits of this design:
+  - A source file under a source root skips word patterns in its directory
+    parts too, so `src/secrets/anything.py` passes.
+  - Backslashes count as `/` on every platform, so a POSIX file name that holds
+    a literal backslash is judged as a path.
 - The block message and the boundary event name the real tool (`Write` or
   `Edit`).
 - `hooks/guards.json` repeats `_DEFAULT_BLOCKED` and `_DEFAULT_WARN`. A test

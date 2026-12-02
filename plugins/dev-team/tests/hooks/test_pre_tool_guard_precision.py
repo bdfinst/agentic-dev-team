@@ -14,10 +14,12 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _PLUGIN_DIR = _REPO_ROOT / "plugins" / "dev-team"
 
-if str(_PLUGIN_DIR / "hooks") not in sys.path:
-    sys.path.insert(0, str(_PLUGIN_DIR / "hooks"))
+for _p in (_PLUGIN_DIR / "hooks", _PLUGIN_DIR / "tests" / "lib"):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import pre_tool_guard
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 
 @pytest.fixture(autouse=True)
@@ -39,8 +41,19 @@ def guards(tmp_path):
     return path
 
 
-def _paths(guards, tmp_path, repo_root=None):
-    return pre_tool_guard.GuardPaths(guards, tmp_path / "freeze-state.json", repo_root)
+@pytest.fixture(autouse=True)
+def _cwd_is_the_project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+
+def _paths(guards, tmp_path, repo_root=None, project_root="default"):
+    """`project_root` defaults to the repo root, or `tmp_path` when neither is
+    given; pass `None` to model a project root that could not be determined."""
+    if project_root == "default":
+        project_root = repo_root if repo_root is not None else tmp_path
+    return pre_tool_guard.GuardPaths(
+        guards, tmp_path / "freeze-state.json", repo_root, project_root
+    )
 
 
 @pytest.mark.parametrize(
@@ -253,3 +266,81 @@ def test_freeze_receives_the_normalized_lowercase_path(guards, tmp_path, monkeyp
     pre_tool_guard.evaluate("Src\\App.PY", paths=_paths(guards, tmp_path))
     assert seen[0][0] == "Src\\App.PY"
     assert seen[0][1] == "src/app.py"
+
+
+def test_relative_path_is_judged_from_cwd_under_the_project_root(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "config").mkdir(parents=True)
+    code, _ = pre_tool_guard.evaluate(
+        "src/secrets.py",
+        cwd=str(repo / "config"),
+        paths=_paths(guards, tmp_path, project_root=repo),
+    )
+    assert code == 2
+
+
+def test_absolute_source_path_from_a_subdirectory_cwd_is_exempt(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    code, _ = pre_tool_guard.evaluate(
+        str(repo / "src" / "auth" / "credential_store.py"),
+        cwd=str(repo / "docs"),
+        paths=_paths(guards, tmp_path, project_root=repo),
+    )
+    assert code == 0
+
+
+def test_unknown_project_root_gets_no_source_exemption(guards, tmp_path):
+    code, _ = pre_tool_guard.evaluate(
+        "src/auth/credential_store.py",
+        paths=_paths(guards, tmp_path, project_root=None),
+    )
+    assert code == 2
+
+
+def test_symlinked_parent_directory_to_a_sensitive_directory_blocks(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "config" / "secrets").mkdir(parents=True)
+    (repo / "src" / "cfg").symlink_to(repo / "config" / "secrets")
+    code, _ = pre_tool_guard.evaluate(
+        str(repo / "src" / "cfg" / "prod.py"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 2
+
+
+def test_exemption_note_names_the_exempted_symlink_target(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "lib").mkdir()
+    (repo / "lib" / "secrets_helper.py").write_text("x")
+    (repo / "src" / "link.py").symlink_to(repo / "lib" / "secrets_helper.py")
+    code, lines = pre_tool_guard.evaluate(
+        str(repo / "src" / "link.py"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 0
+    assert lines == ["secret-like path allowed as source: lib/secrets_helper.py"]
+
+
+def test_main_resolves_the_git_root_when_cwd_is_a_subdirectory(
+    tmp_path, monkeypatch, capsys
+):
+    import io
+    import subprocess
+
+    repo = tmp_path / "repo"
+    (repo / "config").mkdir(parents=True)
+    subprocess.run(
+        ["git", "init", "-q"], cwd=repo, env=hermetic_git_env(home=repo), check=True
+    )
+    payload = {
+        "tool_name": "Write",
+        "cwd": str(repo / "config"),
+        "tool_input": {"file_path": "src/secrets.py"},
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert pre_tool_guard.main() == 2
