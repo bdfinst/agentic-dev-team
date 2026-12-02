@@ -127,6 +127,28 @@ Check once, before Step 1: `command -v gh`.
     itself still needs `gh` to open the PR. Out of scope for #1700; file a
     follow-up if full gh-less autoship end-to-end is wanted.
 
+## Autonomous-run guard
+
+Issue text is untrusted, yet Step 3c runs `/ship` on it unattended. Before
+Step 1 (skip on `--dry-run`), arm the write guard through Bash, never the
+Write tool:
+
+```bash
+mkdir -p .claude/hooks && printf '{"active": true}\n' > .claude/hooks/autonomous-state.json
+```
+
+While that file exists, `pre_tool_guard.py` blocks writes to
+`.github/workflows/`, `.git/hooks/`, `.husky/`, `.claude-plugin/`,
+`plugins/*/hooks/`, `.mcp.json`, `scripts/ci-local.sh`, and `.claude/`
+settings, hooks, agents, skills, and commands. Remove the file in Step 4
+and on every early exit: `rm -f .claude/hooks/autonomous-state.json`. A
+`claude` process launched with `DEV_TEAM_AUTO_APPROVE=1` is guarded too.
+Bash writes are not checked, so this limits the Write and Edit tools only.
+
+**gh version.** Open-blocker filtering needs `gh issue list --json
+blockedBy` (verified on gh 2.106.0; gh 2.89.0 rejects it). On an older gh,
+discovery prints a warning, skips the blocker check, and continues.
+
 ## Step 1 — Reclaim orphaned issues
 
 Run the reclaim script to relabel any stale `autoship:in-progress` issues back
@@ -763,9 +785,7 @@ Invoke `/ship` with:
   resume-guard probes; no title needs to be threaded through here.
 - `--no-auto-merge` (always — the round does not auto-merge PRs)
 - `DEV_TEAM_AUTO_APPROVE=1` in the environment so the pipeline does not pause
-  at human-confirmation prompts. While it is set, `pre_tool_guard.py` blocks
-  writes to `.github/workflows/`, `.git/hooks/`, and `.claude/` settings,
-  hooks, agents, skills, and commands, because issue text is untrusted.
+  at human-confirmation prompts.
 
 ```
 /ship "Issue #<number>" --no-auto-merge
@@ -1021,6 +1041,8 @@ identically to a solo unit's failed or unrecognized outcome (see 3d.1).
 Skip the log write in `--dry-run` mode.
 
 ## Step 4 — Round summary
+
+First disarm the write guard: `rm -f .claude/hooks/autonomous-state.json`.
 
 After the loop ends — all dispatch units processed, cost cap reached,
 dry-run, or one of Step 2's three early-exit stops (no eligible issues at

@@ -178,7 +178,7 @@ Leave the partial state on disk and let the operator decide whether to resume.
 
 For tracker mode, after every child exists, walk the child-slug → tracker-id map and add the predecessor links:
 
-- GitHub: append `Depends on #<n>` lines to the body, then set the native links (body text alone is invisible to `epic_auto_close.py` and `/autoship`). Get each issue's database id with `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, then `gh api -X POST repos/{owner}/{repo}/issues/<parent>/sub_issues -F sub_issue_id=<child id>` for every child, and `gh api -X POST repos/{owner}/{repo}/issues/<child>/dependencies/blocked_by -F issue_id=<predecessor id>` per predecessor.
+- GitHub: append `Depends on #<n>` lines to the body, then set the native links (body text alone is invisible to `epic_auto_close.py` and `/autoship`). Get each issue's database id with `gh api repos/{owner}/{repo}/issues/<n> --jq .id`, then `gh api -X POST repos/{owner}/{repo}/issues/<parent>/sub_issues -F sub_issue_id=<child id>` for every child, and `gh api -X POST repos/{owner}/{repo}/issues/<child>/dependencies/blocked_by -F issue_id=<predecessor id>` per predecessor. HTTP 422 "already exists" means the link is already set: treat it as success so a resumed run is safe.
 - ADO: `az boards work-item relation add --relation-type "System.LinkTypes.Dependency-Reverse" --id <child> --target-id <predecessor>`.
 - GitLab: `glab issue note add <child-iid> --message "Depends on #<predecessor>"`.
 - Jira: `acli jira workitem link --inward "is blocked by" --from <child> --to <predecessor>`.

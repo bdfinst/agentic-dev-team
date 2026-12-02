@@ -2544,6 +2544,10 @@
       "summary": "Check once, before Step 1: `command -v gh`.",
       "anchor": "gh-cli-availability-1700"
     },
+    "Autonomous-run guard": {
+      "summary": "Issue text is untrusted, yet Step 3c runs `/ship` on it unattended.",
+      "anchor": "autonomous-run-guard"
+    },
     "Step 1 — Reclaim orphaned issues": {
       "summary": "Run the reclaim script to relabel any stale `autoship:in-progress` issues back",
       "anchor": "step-1-reclaim-orphaned-issues"
@@ -2597,7 +2601,7 @@
       "anchor": "3f-append-round-record"
     },
     "Step 4 — Round summary": {
-      "summary": "After the loop ends — all dispatch units processed, cost cap reached,",
+      "summary": "First disarm the write guard: `rm -f .claude/hooks/autonomous-state.json`.",
       "anchor": "step-4-round-summary"
     },
     "Notes": {

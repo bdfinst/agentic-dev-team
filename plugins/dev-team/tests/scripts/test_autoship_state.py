@@ -326,3 +326,69 @@ def test_is_eligible_allows_issue_whose_blockers_are_all_closed() -> None:
 def test_is_eligible_allows_issue_with_empty_or_absent_blocked_by() -> None:
     assert autoship_state.is_eligible(_issue(blockedBy=[]), "autoship:ready") is True
     assert autoship_state.is_eligible(_issue(), "autoship:ready") is True
+
+
+# Shape returned by `gh issue list --json blockedBy` (gh 2.106.0): a GraphQL
+# connection whose nodes mirror the sibling `subIssues` nodes (id, number,
+# title, state, url).
+_REAL_OPEN = {
+    "nodes": [
+        {
+            "id": "I_x",
+            "number": 9,
+            "state": "OPEN",
+            "title": "blocker",
+            "url": "https://github.com/o/r/issues/9",
+        }
+    ],
+    "totalCount": 1,
+}
+
+
+def test_is_eligible_handles_the_real_gh_connection_shape() -> None:
+    assert (
+        autoship_state.is_eligible(_issue(blockedBy=_REAL_OPEN), "autoship:ready")
+        is False
+    )
+    closed = {"nodes": [{**_REAL_OPEN["nodes"][0], "state": "CLOSED"}], "totalCount": 1}
+    assert autoship_state.is_eligible(_issue(blockedBy=closed), "autoship:ready") is True
+
+
+@pytest.mark.parametrize("bad", [3, "9", True])
+def test_validate_issues_rejects_scalar_blocked_by(bad) -> None:
+    with pytest.raises(autoship_state.FetchError, match="blockedBy"):
+        autoship_state.validate_issues([_issue(blockedBy=bad)])
+
+
+def test_fetch_retries_without_blocked_by_when_gh_rejects_it(monkeypatch, capsys) -> None:
+    calls = []
+
+    def _fake_run(argv, **kwargs):
+        calls.append(argv)
+        fields = argv[argv.index("--json") + 1].split(",")
+        if "blockedBy" in fields:
+            raise subprocess.CalledProcessError(
+                1, argv, stderr='Unknown JSON field: "blockedBy"'
+            )
+        return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+
+    result = autoship_state.fetch_issues_from_gh(
+        "autoship:ready", extra_fields=("blockedBy",)
+    )
+
+    assert result == []
+    assert len(calls) == 2
+    err = capsys.readouterr().err
+    assert "blockedBy" in err and "gh" in err and "skipped" in err
+
+
+def test_fetch_does_not_retry_for_unrelated_gh_failures(monkeypatch) -> None:
+    def _fake_run(argv, **kwargs):
+        raise subprocess.CalledProcessError(1, argv, stderr="HTTP 500")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+
+    with pytest.raises(autoship_state.FetchError):
+        autoship_state.fetch_issues_from_gh("autoship:ready", extra_fields=("blockedBy",))

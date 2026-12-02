@@ -180,9 +180,9 @@ def default_guards(tmp_path):
     return guards, tmp_path / "freeze-state.json"
 
 
-def _paths(guards, freeze, repo_root=None):
+def _paths(guards, freeze, repo_root=None, autonomous=None):
     """Build a `GuardPaths` for `evaluate()`'s `paths=` keyword argument."""
-    return pre_tool_guard.GuardPaths(guards, freeze, repo_root)
+    return pre_tool_guard.GuardPaths(guards, freeze, repo_root, autonomous)
 
 
 def test_evaluate_blocks_env(default_guards):
@@ -229,16 +229,74 @@ def test_evaluate_warns_settings(default_guards):
         "/repo/.claude/agents/x.md",
         ".git/hooks/pre-push",
         "/repo/.git/hooks/pre-commit",
+        ".claude/settings.local.json",
+        ".claude/settings.json.bak",
+        ".claude/CLAUDE.md.bak",
+        ".mcp.json",
+        "/repo/.husky/pre-push",
+        "plugins/dev-team/hooks/pre_tool_guard.py",
+        "/repo/.claude-plugin/marketplace.json",
+        "scripts/ci-local.sh",
     ],
 )
 def test_evaluate_blocks_execution_config_writes_in_autonomous_mode(
-    default_guards, monkeypatch, path
+    default_guards, monkeypatch, tmp_path, path
 ):
     guards, freeze = default_guards
-    monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
-    code, lines = pre_tool_guard.evaluate(path, paths=_paths(guards, freeze))
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text('{"active": true}')
+    code, lines = pre_tool_guard.evaluate(
+        path, paths=_paths(guards, freeze, autonomous=state)
+    )
     assert code == 2
     assert "autonomous" in lines[0].lower()
+
+
+def test_evaluate_blocks_when_only_the_env_flag_is_set(default_guards, monkeypatch):
+    guards, freeze = default_guards
+    monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
+    code, _ = pre_tool_guard.evaluate(".mcp.json", paths=_paths(guards, freeze))
+    assert code == 2
+
+
+@pytest.mark.parametrize("content", ['{"active": false}', "not json", "[]"])
+def test_evaluate_ignores_an_inactive_or_unreadable_state_file(
+    default_guards, monkeypatch, tmp_path, content
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(content)
+    code, _ = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 0
+
+
+def test_evaluate_allows_in_repo_authoring_when_state_file_absent(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    code, _ = pre_tool_guard.evaluate(
+        "plugins/dev-team/hooks/x.py",
+        paths=_paths(guards, freeze, autonomous=tmp_path / "missing.json"),
+    )
+    assert code == 0
+
+
+def test_main_reads_the_autonomous_state_file_from_the_repo(tmp_path, monkeypatch):
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    (tmp_path / ".git").mkdir()
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    (hooks / "autonomous-state.json").write_text('{"active": true}')
+    payload = json.dumps(
+        {"cwd": str(tmp_path), "tool_input": {"file_path": ".mcp.json"}}
+    )
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload))
+    assert pre_tool_guard.main() == 2
 
 
 @pytest.mark.parametrize(
@@ -526,9 +584,7 @@ def test_main_falls_through_to_git_resolution_when_cwd_is_a_subdirectory(
         calls.append((a, k))
         return repo
 
-    monkeypatch.setattr(
-        pre_tool_guard.artifact_paths, "project_root", _fake_project_root
-    )
+    monkeypatch.setattr(pre_tool_guard.artifact_paths, "project_root", _fake_project_root)
     payload = json.dumps({"tool_input": {"file_path": "src/app.py"}, "cwd": str(sub)})
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
 

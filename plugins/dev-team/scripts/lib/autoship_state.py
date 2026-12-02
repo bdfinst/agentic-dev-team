@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 from datetime import datetime
 from typing import Any
 
@@ -55,6 +56,10 @@ BASE_REQUIRED_FIELDS = (
     "closedByPullRequestsReferences",
     "subIssuesSummary",
 )
+
+# `gh issue list --json blockedBy` is verified on gh 2.106.0; gh 2.89.0 rejects
+# the field. The exact first release is unconfirmed, so 2.106 is the floor.
+MIN_GH_FOR_BLOCKED_BY = "2.106.0"
 
 # gh subprocess calls get a hard timeout so a hung/stalled network call never
 # blocks a caller script indefinitely.
@@ -230,6 +235,14 @@ def _validate_shape(issue: dict[str, Any], identifier: str) -> None:
                 f"{type(summary['total']).__name__}"
             )
 
+    blocked_by = issue.get("blockedBy")
+    if blocked_by is not None and not isinstance(blocked_by, (dict, list)):
+        raise FetchError(
+            f"malformed --input-file entry ({identifier}): field "
+            f'"blockedBy" must be a JSON object or array, got '
+            f"{type(blocked_by).__name__}"
+        )
+
     if "closedByPullRequestsReferences" in issue:
         refs = issue["closedByPullRequestsReferences"]
         if not isinstance(refs, list):
@@ -359,6 +372,18 @@ def fetch_issues_from_gh(
         ) from exc
     except subprocess.CalledProcessError as exc:
         stderr = (exc.stderr or "").strip()
+        if "blockedBy" in fields and "Unknown JSON field" in stderr:
+            print(
+                "autoship: this gh does not support `blockedBy` "
+                f"(needs gh >= {MIN_GH_FOR_BLOCKED_BY}); open-blocker check "
+                "skipped, so blocked issues may be queued. Upgrade gh.",
+                file=sys.stderr,
+            )
+            return fetch_issues_from_gh(
+                label,
+                required_fields,
+                tuple(f for f in extra_fields if f != "blockedBy"),
+            )
         raise FetchError(
             f"gh issue list failed (exit {exc.returncode}): {stderr}"
         ) from exc
