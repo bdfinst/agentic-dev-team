@@ -20,15 +20,14 @@ in priority order and uses the first one present on a given entry:
     `telemetry.jsonl`'s `command`/`skill`/`gate`), `type` (e.g.
     `config-changelog.jsonl`'s `amend`/`approval`/...), `hook` (e.g.
     `boundary-events.jsonl`, `gate-bypass.jsonl`, `refactor-freeze.jsonl`),
-    `workflow` (e.g. `workflow-states.jsonl`'s `ship`/`autoship`/`build`).
+    `workflow` (e.g. `workflow-states.jsonl`'s `ship`/`build`).
     This order runs from the most stream-specific "this IS an event type"
     field name to the more generic ones, so a stream that happens to define
     both `event` and `hook` (none currently do) still resolves
     unambiguously.
   * `--gate-outcome` tries, in order: `decision` (e.g.
     `boundary-events.jsonl`'s `block`/`warn`/`bypass`/`intervention`/
-    `revert`), then `outcome` (e.g. `telemetry.jsonl`'s `fired`/`bypassed`,
-    `autoship-log.jsonl`'s `success`/`convergence_failure`). `decision`
+    `revert`), then `outcome` (e.g. `telemetry.jsonl`'s `fired`/`bypassed`). `decision`
     first because it is the more specific/deliberate name for a gate's
     verdict; `outcome` is the broader fallback used by streams with no
     dedicated `decision` field.

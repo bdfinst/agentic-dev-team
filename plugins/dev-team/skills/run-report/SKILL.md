@@ -6,7 +6,7 @@ description: >-
   cost — joined from boundary-events.jsonl, cost-metering.jsonl, and
   workflow-states.jsonl for a given session_id (default: most recent). Use when the user asks "how did
   that run go", "show the run report", "/run-report", or wants a single view
-  of a `/ship`/`/autoship`/`/build` run instead of cross-referencing streams
+  of a `/ship`/`/build` run instead of cross-referencing streams
   by hand.
 argument-hint: "[--session <id>]"
 user-invocable: true

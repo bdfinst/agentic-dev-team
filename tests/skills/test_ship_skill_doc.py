@@ -1,9 +1,6 @@
-"""Doc-shape contract for plan slice 5 (autoship-issue-batching, Steps 5.1/5.2)
-additions to the /ship skill: the `--issues` batch-dispatch flag, the
+"""Doc-shape contract for the issue-batching additions to the /ship skill: the `--issues` batch-dispatch flag, the
 generalized (batch-aware) resume guard, the one-spec/one-plan-per-batch
 invariant, and the per-member `Closes #<N>` PR-body generalization.
-
-Plan: plans/autoship-issue-batching.md — Slice 5, Step 5.1.
 
 Includes a verbatim-preservation check: specific substrings of the
 *original* (pre-this-plan) single-issue Step 1a resume-guard text must still

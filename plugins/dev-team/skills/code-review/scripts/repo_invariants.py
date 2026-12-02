@@ -98,7 +98,11 @@ _IGNORED_SCRIPT_NAMES = frozenset({"__init__.py", "__pycache__"})
 #: skill's own `SKILL.md` and every `references/**/*.md` under it are always
 #: part of the doc set; `extra` is for docs that live outside the skill dir.
 _DOCUMENTED_SCRIPT_SKILLS = (
-    ("mutation-testing", ("agents/mutation-kill.md",), "mutation-kill-scripts-documented"),
+    (
+        "mutation-testing",
+        ("agents/mutation-kill.md",),
+        "mutation-kill-scripts-documented",
+    ),
     ("code-review", (), "code-review-scripts-documented"),
 )
 
@@ -279,9 +283,9 @@ def check_eval_calibration_blocks(changed_files=None) -> list[dict]:
                         f"expectation for {target!r} declares a min/max tolerance "
                         "window but carries no `_calibration` block. "
                         "evals/README.md requires one on every new fixture with "
-                        "bounds: {\"source\": \"measured\"|\"estimated-by-analogy\", "
+                        'bounds: {"source": "measured"|"estimated-by-analogy", '
                         '"note": "<one-line rationale>"}. Without it, a later '
-                        "\"tidy up the ranges\" pass can silently widen a bound that "
+                        '"tidy up the ranges" pass can silently widen a bound that '
                         "was tuned against this fixture's own measured behavior."
                     ),
                 }
@@ -346,7 +350,9 @@ def check_must_not_mention_terms_appear_in_fixture(changed_files=None) -> list[d
             terms = []
             for entry_term in entry.get("mustNotMention") or []:
                 # A list entry is a set of alternatives; each must earn its place.
-                terms.extend(entry_term if isinstance(entry_term, list) else [entry_term])
+                terms.extend(
+                    entry_term if isinstance(entry_term, list) else [entry_term]
+                )
             for term in terms:
                 if not isinstance(term, str) or not term.strip():
                     continue
@@ -627,7 +633,7 @@ _TRANSCRIPT_PARSING_ALLOWLIST = {
         "prose naming the primary signal. `agentId` is NOT one of this "
         "check's own scanned identifiers (see _TRANSCRIPT_FIELD_RE above) "
         "and is read directly as a plain top-level field (`own_agent_id`'s "
-        "`rec.get(\"agentId\")`) rather than through session_log. "
+        '`rec.get("agentId")`) rather than through session_log. '
         "`read_transcript_records` delegates to "
         "session_log.records.iter_file_records rather than carrying a "
         "second whole-file reader. Lifted verbatim from "
@@ -803,7 +809,9 @@ def check_churn_report_window_key_safe_access(changed_files=None) -> list[dict]:
 # does. A dedicated staleness self-check (test_repo_invariants.py) keeps
 # this list honest against the home file it was copied from.
 
-_NORMATIVE_CONTENT_HOME_FILE = "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+_NORMATIVE_CONTENT_HOME_FILE = (
+    "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+)
 
 _NORMATIVE_CONTENT_FRAGMENTS = (
     "Out-of-process handle",
@@ -1005,6 +1013,64 @@ def check_no_live_ceiling_refs(changed_files=None) -> list[dict]:
     return findings
 
 
+_AUTOSHIP_REF_RE = re.compile(rb"autoship", re.IGNORECASE)
+_AUTOSHIP_REF_EXEMPT_PREFIXES = ("docs/adr/",)
+_AUTOSHIP_REF_EXEMPT_FILES = frozenset(
+    {
+        # Append-only audit log and a recorded measurement: history, not live refs.
+        ".claude/metrics/config-changelog.jsonl",
+        ".dev-team-reports/baselines/benefit-pbt-mutants-killed.json",
+        # The test that pins the removal, so it names what must stay absent.
+        "tests/repo/test_no_autoship_refs.py",
+    }
+)
+
+
+def check_no_autoship_refs(changed_files=None) -> list[dict]:
+    """No tracked file outside history may reference the removed /autoship
+    workflow (ADR 0045).
+
+    Corpus-wide by design, like `check_no_live_ceiling_refs`: `changed_files`
+    is ignored. Returns [] outside this repo's own checkout and when git
+    cannot list files.
+    """
+    if not _is_marketplace_checkout():
+        return []
+    tracked = _tracked_files()
+    if tracked is None:
+        return []
+    findings = []
+    self_rel = _repo_relative(Path(__file__).resolve())
+    for rel in sorted(tracked):
+        if (
+            rel == self_rel
+            or rel in _AUTOSHIP_REF_EXEMPT_FILES
+            or rel.endswith("CHANGELOG.md")
+            or rel.startswith(_AUTOSHIP_REF_EXEMPT_PREFIXES)
+        ):
+            continue
+        path = _REPO_ROOT / rel
+        try:
+            if not path.is_file() or path.stat().st_size > _CEILING_REF_MAX_BYTES:
+                continue
+            data = path.read_bytes()  # bytes: tracked binaries are not UTF-8
+        except OSError:
+            continue
+        if _AUTOSHIP_REF_RE.search(data):
+            findings.append(
+                {
+                    "invariant": "no-autoship-refs",
+                    "file": rel,
+                    "message": (
+                        f"{rel} references the removed /autoship workflow. "
+                        "It was removed by ADR 0045; drop the reference or "
+                        "point at docs/adr/0045-remove-the-autoship-workflow.md."
+                    ),
+                }
+            )
+    return findings
+
+
 _STDIN_GUARD_IMPORT_RE = re.compile(
     r"^\s*(from\s+stdin_guard\s+import|import\s+stdin_guard)\b", re.MULTILINE
 )
@@ -1114,7 +1180,9 @@ def _load_check_detect_tags():
     cached = sys.modules.get("check_detect_tags")
     if cached is not None:
         return cached
-    spec = importlib.util.spec_from_file_location("check_detect_tags", _DETECT_TAGS_SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "check_detect_tags", _DETECT_TAGS_SCRIPT
+    )
     module = importlib.util.module_from_spec(spec)
     sys.modules["check_detect_tags"] = module
     path_before = list(sys.path)
@@ -1164,6 +1232,7 @@ CHECKS = [
     check_normative_content_single_sourced,
     check_ledger_filename_single_sourced,
     check_no_live_ceiling_refs,
+    check_no_autoship_refs,
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
@@ -1183,7 +1252,8 @@ def _sweep_all() -> list[dict]:
     findings each convention chose not to retrofit. Never used by the
     `/code-review` pre-pass."""
     every_expected = [
-        _repo_relative(p) for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
+        _repo_relative(p)
+        for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
     ]
     every_agent = [
         _repo_relative(p) for p in find_review_agent_files(default_agents_dir())

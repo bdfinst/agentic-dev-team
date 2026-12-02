@@ -1682,10 +1682,6 @@
       "summary": "1.",
       "anchor": "adding-a-new-stream"
     },
-    "`autoship-log.jsonl`": {
-      "summary": "One record per `/autoship` dispatch-unit outcome (a solo issue or a batch),",
-      "anchor": "autoship-logjsonl"
-    },
     "`workflow-states.jsonl`": {
       "summary": "**Added by #1166.** Event-sourced workflow lifecycle stream for orchestrated",
       "anchor": "workflow-statesjsonl"
@@ -2529,80 +2525,6 @@
     "Constraints": {
       "summary": "**Never delete or modify** files under `plugins/dev-team/` during or after execution.",
       "anchor": "constraints"
-    }
-  },
-  "plugins/dev-team/skills/autoship/SKILL.md": {
-    "Orchestrator constraints": {
-      "summary": "1.",
-      "anchor": "orchestrator-constraints"
-    },
-    "Parse Arguments": {
-      "summary": "Arguments: $ARGUMENTS",
-      "anchor": "parse-arguments"
-    },
-    "gh CLI availability (#1700)": {
-      "summary": "Check once, before Step 1: `command -v gh`.",
-      "anchor": "gh-cli-availability-1700"
-    },
-    "Step 1 — Reclaim orphaned issues": {
-      "summary": "Run the reclaim script to relabel any stale `autoship:in-progress` issues back",
-      "anchor": "step-1-reclaim-orphaned-issues"
-    },
-    "Step 2 — Discover eligible issues": {
-      "summary": "Run the grouping/queueing pipeline to select and order the issues this round",
-      "anchor": "step-2-discover-eligible-issues"
-    },
-    "Step 2b — Ungrouped-issue grouping": {
-      "summary": "After `autoship_group.py`'s deterministic pass produces `<scratch-grouping.json>`",
-      "anchor": "step-2b-ungrouped-issue-grouping"
-    },
-    "Step 2c — Block-and-comment on proposed batches": {
-      "summary": "Every agent-PROPOSED batch surviving Step 2b's validation is gated on human",
-      "anchor": "step-2c-block-and-comment-on-proposed-batches"
-    },
-    "Step 3 — Per-dispatch-unit processing loop": {
-      "summary": "Process each entry in the `queue` array — each a **dispatch unit**, either",
-      "anchor": "step-3-per-dispatch-unit-processing-loop"
-    },
-    "3a — Cost cap check": {
-      "summary": "Before starting a dispatch unit, read the current round cost:",
-      "anchor": "3a-cost-cap-check"
-    },
-    "3b — Label in-progress": {
-      "summary": "**Solo** — unchanged from today's single-issue behavior:",
-      "anchor": "3b-label-in-progress"
-    },
-    "3c — Invoke /ship": {
-      "summary": "Before invoking `/ship` — solo or batch — capture the current ISO-8601",
-      "anchor": "3c-invoke-ship"
-    },
-    "3d — Detect stakeholder-input blocker": {
-      "summary": "Scan `ship_output` for the pattern `requires-stakeholder-input` (case-insensitive).",
-      "anchor": "3d-detect-stakeholder-input-blocker"
-    },
-    "3d.1 — Dispatch-unit ship failure/unrecognized handling": {
-      "summary": "Run 3e's classifier first (below); return here only if it reports `failed`",
-      "anchor": "3d1-dispatch-unit-ship-failureunrecognized-handling"
-    },
-    "3e — Classify outcome": {
-      "summary": "After a non-blocked `/ship` completes, record the start ISO timestamp that was",
-      "anchor": "3e-classify-outcome"
-    },
-    "3e.1 — Hard-block: iteration journal gate (#1168)": {
-      "summary": "Before advancing to the next dispatch unit, append a structured decision",
-      "anchor": "3e1-hard-block-iteration-journal-gate-1168"
-    },
-    "3f — Append round record": {
-      "summary": "Append log entries to `.claude/metrics/autoship-log.jsonl` using the log",
-      "anchor": "3f-append-round-record"
-    },
-    "Step 4 — Round summary": {
-      "summary": "After the loop ends — all dispatch units processed, cost cap reached,",
-      "anchor": "step-4-round-summary"
-    },
-    "Notes": {
-      "summary": "**No scheduling.** There is no timer or interval mechanism in this skill.",
-      "anchor": "notes"
     }
   },
   "plugins/dev-team/skills/benchmark/SKILL.md": {

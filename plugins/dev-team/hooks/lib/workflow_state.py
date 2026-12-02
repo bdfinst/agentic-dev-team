@@ -2,7 +2,7 @@
 """workflow_state.py — workflow state-machine event stream (#1166).
 
 Persists only state-*transition* events for orchestrated flows (`/ship`,
-`/autoship`, `/build`) to `.claude/metrics/workflow-states.jsonl` — never a
+`/build`) to `.claude/metrics/workflow-states.jsonl` — never a
 current-state snapshot. Current state and per-state dwell time are always
 *derived* by replaying the stream for a given `session_id`, mirroring the
 event-sourcing discipline described in the competitive analysis this issue
@@ -65,7 +65,7 @@ def emit_state_transition(
     Args:
         cwd: Directory whose `.claude/metrics/` subdirectory receives the
             event.
-        workflow: Orchestrated flow name, e.g. "ship", "autoship", "build".
+        workflow: Orchestrated flow name, e.g. "ship", "build".
         prior_state: State the workflow was in before this transition, or
             `None`/empty string for the initial transition into the first
             state of a run.

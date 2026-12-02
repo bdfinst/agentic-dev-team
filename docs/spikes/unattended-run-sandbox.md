@@ -1,7 +1,7 @@
 # Sandbox approach for unattended runs
 
 **Question:** Should dev-team ship a devcontainer or Docker template for
-unattended runs (`/autoship`, long builds), or document Claude Code's native
+unattended runs (long builds), or document Claude Code's native
 sandbox settings?
 
 **Recommendation:** Document a native-sandbox settings recipe. Ship no
@@ -20,7 +20,7 @@ section, so its advanced settings are not covered here.
 | Gaps | Reads most of the machine by default, including `~/.ssh`. Read/Edit/Write/WebFetch, hooks, and local MCP servers are outside the sandbox. Native Windows has no sandbox. | A malicious repo can still exfiltrate credentials mounted into the container. Firewall needs `NET_ADMIN`/`NET_RAW`. |
 | Login persistence | None needed; uses the host login. | Named volume at `~/.claude` plus `CLAUDE_CONFIG_DIR`, or an API key or OAuth token as a secret. |
 | Setup cost | macOS: `/sandbox`. Linux: install `bubblewrap` and `socat`. | Docker, a Dev Containers editor, the `claude-code` feature, volume and env setup. |
-| Fit for `/autoship` | Sandboxed Bash can auto-allow without prompts, so unattended rounds stop on fewer prompts. | Needed only when the run uses `--dangerously-skip-permissions`. |
+| Fit for unattended runs | Sandboxed Bash can auto-allow without prompts, so unattended runs stop on fewer prompts. | Needed only when the run uses `--dangerously-skip-permissions`. |
 
 ## Recipe
 
@@ -74,6 +74,6 @@ implementation issue is needed because no template is chosen.
 
 ## Open
 
-The recipe is untested in a real `/autoship` round. Run one sandboxed round and
+The recipe is untested in a real unattended run. Run one sandboxed run and
 record whether `/ship`'s `gh`, `git push`, and test commands all work inside the
 network allowlist, on HTTPS and on SSH remotes.
