@@ -989,3 +989,10 @@ class TestEveryHookRegistered:
         (tmp_path / "settings.json").write_text(outside)
 
         assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_hyphenated_hook_name_registers(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path, monkeypatch, ["my-hook.py"], "hooks/my-hook.py", "hooks/my-hook.py"
+        )
+
+        assert repo_invariants.check_every_hook_registered() == []

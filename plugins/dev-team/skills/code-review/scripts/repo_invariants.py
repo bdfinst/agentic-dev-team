@@ -1189,7 +1189,7 @@ def _script_after_py_sh(command: str) -> set[str]:
     found = set()
     for index, token in enumerate(tokens[:-1]):
         script = tokens[index + 1]
-        if token.endswith("py.sh") and re.search(r"(^|/)hooks/[\w]+\.py$", script):
+        if token.endswith("py.sh") and re.search(r"(^|/)hooks/[\w.-]+\.py$", script):
             found.add(script.rsplit("/", 1)[-1])
     return found
 

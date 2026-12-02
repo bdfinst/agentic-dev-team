@@ -74,6 +74,12 @@ def _build_note(skills: list[str]) -> str:
     )
 
 
+def _original_prompt(tool_input: dict) -> str:
+    """The dispatch prompt as a string; a non-string prompt counts as empty."""
+    prompt = tool_input.get("prompt")
+    return prompt if isinstance(prompt, str) else ""
+
+
 def resolve_updated_input(
     payload: dict, agents_dir: Path | None = None
 ) -> dict | None:
@@ -106,8 +112,7 @@ def resolve_updated_input(
         return None
 
     # A subagent receives only the dispatch `prompt`; an extra key is dropped.
-    prompt = tool_input.get("prompt")
-    prompt = prompt if isinstance(prompt, str) else ""
+    prompt = _original_prompt(tool_input)
     note = _build_note(skills)
     return {**tool_input, "prompt": f"{prompt}\n\n{note}" if prompt else note}
 
@@ -133,7 +138,7 @@ def main() -> int:
                 _DEFAULT_AGENTS_DIR,
             ),
             "added_chars": len(updated_input["prompt"])
-            - len(payload["tool_input"].get("prompt") or ""),
+            - len(_original_prompt(payload["tool_input"])),
         },
         cwd=payload.get("cwd"),
         session_id=payload.get("session_id"),

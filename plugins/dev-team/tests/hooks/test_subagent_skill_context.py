@@ -247,3 +247,25 @@ def test_permission_decision_only_when_the_session_already_auto_approves(
     )
 
     assert emitted["hookSpecificOutput"].get("permissionDecision") == decision
+
+
+@pytest.mark.parametrize("bad_prompt", [123, ["a", "b"], {"k": "v"}])
+def test_a_non_string_prompt_does_not_crash_the_hook(
+    monkeypatch, tmp_path: Path, bad_prompt
+) -> None:
+    _write_agent(
+        tmp_path,
+        "fixture-agent",
+        "---\nname: fixture-agent\ndescription: t\nskills:\n  - test-driven-development\n---\n",
+    )
+    monkeypatch.setattr(hook, "_DEFAULT_AGENTS_DIR", tmp_path)
+    payload = {
+        "cwd": str(tmp_path),
+        "tool_name": "Agent",
+        "tool_input": {"subagent_type": "fixture-agent", "prompt": bad_prompt},
+    }
+
+    emitted = json.loads(_run_hook_main_inprocess(monkeypatch, payload))
+
+    prompt = emitted["hookSpecificOutput"]["updatedInput"]["prompt"]
+    assert isinstance(prompt, str) and "test-driven-development" in prompt
