@@ -99,7 +99,14 @@ def _parse_frontmatter(text: str) -> dict | None:
 
 
 def _project_root(plugin_root: Path) -> Path | None:
-    """Git toplevel containing the plugin root, or None when there is none."""
+    """The plugin's own repo toplevel, or None.
+
+    Defaults only when the plugin lives inside a checkout. A plugin cache under a
+    git-tracked home directory (``~/.claude/plugins/cache/...``) resolves to the
+    home repo, which is not the plugin's project: any path from the toplevel to
+    the plugin that passes through a ``.claude`` directory is treated as a cache
+    and returns None. Scanning ``.claude/agents`` there needs ``--project-root``.
+    """
     try:
         result = subprocess.run(
             ["git", "-C", str(plugin_root), "rev-parse", "--show-toplevel"],
@@ -111,7 +118,16 @@ def _project_root(plugin_root: Path) -> Path | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     top = result.stdout.strip()
-    return Path(top).resolve() if result.returncode == 0 and top else None
+    if result.returncode != 0 or not top:
+        return None
+    top_path = Path(top).resolve()
+    try:
+        relative = plugin_root.resolve().relative_to(top_path)
+    except ValueError:
+        return None
+    if ".claude" in relative.parts:
+        return None
+    return top_path
 
 
 def check_claude_md_exists(root: Path) -> list[dict]:
@@ -397,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "Project whose .claude/agents is scanned too (default: the git "
-            "toplevel containing the plugin root; none means no project scan)"
+            "toplevel when the plugin is inside a checkout, never for a plugin cache; "
+            "none means no project scan)"
         ),
     )
     parser.add_argument(

@@ -532,3 +532,29 @@ def test_no_git_toplevel_skips_project_scan(tmp_path: Path) -> None:
     )
     data = json.loads(result.stdout)
     assert not any("Duplicate" in i["message"] for i in data["issues"]), data
+
+
+def test_project_scan_requires_project_root_outside_the_plugins_own_repo(
+    tmp_path: Path,
+) -> None:
+    # plugin cache under a git-repo home dir: the git toplevel is NOT the plugin's repo
+    home = tmp_path / "home"
+    plugin = home / ".claude" / "plugins" / "cache" / "m" / "p" / "1.0"
+    (plugin / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    (home / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: b\n---\n\nB.\n"
+    )
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    data = json.loads(run_review(plugin, "--skip-llm").stdout)
+    assert not any("Duplicate" in i["message"] for i in data["issues"]), data
+    explicit = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(home), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    assert any("Duplicate" in i["message"] for i in json.loads(explicit.stdout)["issues"])
