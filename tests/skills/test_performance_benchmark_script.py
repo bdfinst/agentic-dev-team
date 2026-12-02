@@ -90,15 +90,16 @@ def _node(snippet: str) -> dict:
     return json.loads(out.stdout)
 
 
-def test_all_null_inp_is_unmeasured_and_fails_the_budget():
+def test_all_null_inp_is_unmeasured_and_warns_without_failing_the_budget():
     result = _node(
         "const runs=[{vitals:{INP:null,LCP:100}},{vitals:{INP:null,LCP:120}}];"
         "const s=b.summarize(runs);"
         "console.log(JSON.stringify({inp:s.INP,budget:b.checkBudget(s,{INP:200,LCP:2500})}))"
     )
     assert result["inp"]["measured"] is False
-    assert result["budget"]["status"] == "fail"
-    assert result["budget"]["violations"] == [{"metric": "INP", "status": "not measured", "limit": 200}]
+    assert result["budget"]["status"] == "pass"
+    assert result["budget"]["violations"] == []
+    assert any("INP" in w and "16 ms" in w for w in result["budget"]["warnings"])
 
 
 def test_measured_metrics_within_budget_pass_and_zero_is_measured():
@@ -129,3 +130,20 @@ def test_interference_flagged_runs_are_excluded_from_medians():
     )
     assert result["lcp"]["median"] == 200
     assert result["inp"]["median"] == 50
+
+
+def test_other_unmeasured_metrics_still_fail_the_budget():
+    result = _node(
+        "const s=b.summarize([{vitals:{INP:null,LCP:null}}]);"
+        "console.log(JSON.stringify(b.checkBudget(s,{LCP:2500})))"
+    )
+    assert result["status"] == "fail"
+    assert result["violations"][0]["status"] == "not measured"
+
+
+def test_browser_is_always_closed_and_a_failed_evaluate_after_the_press_flags_the_run():
+    js = _js()
+    assert "try {" in js and "finally {" in js
+    assert js.index("finally {") < js.index("await browser.close()")
+    assert js.count("await browser.close()") == 1
+    assert "interferedWith = " in js and "context destroyed" in js

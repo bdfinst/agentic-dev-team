@@ -558,3 +558,20 @@ def test_project_scan_requires_project_root_outside_the_plugins_own_repo(
         capture_output=True, text=True, check=False,
     )
     assert any("Duplicate" in i["message"] for i in json.loads(explicit.stdout)["issues"])
+
+
+def test_same_dir_twins_stay_an_error_even_with_a_cross_dir_third(
+    plugin_root: Path,
+) -> None:
+    make_valid_claude_md(plugin_root)
+    for fname in ("a.md", "b.md"):
+        (plugin_root / "agents" / fname).write_text(
+            "---\nname: twin\ndescription: x\n---\n\nBody.\n"
+        )
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text("---\nname: twin\ndescription: y\n---\n\nB.\n")
+    result = run_review(plugin_root, "--skip-llm")
+    assert result.returncode == 1
+    dups = [i for i in json.loads(result.stdout)["issues"] if "Duplicate" in i["message"]]
+    assert any(i["severity"] == "error" for i in dups)

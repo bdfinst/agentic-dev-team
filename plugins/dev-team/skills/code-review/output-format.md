@@ -381,12 +381,12 @@ Loop stopped after 5 iterations. 2 issues remain:
 ```text
 # Code Review Summary
 
-| Agent              | Status | Issues | Fixed | Model Tier |
-|--------------------|--------|--------|-------|------------|
-| test-review        | PASS   | 0      | —     | mid        |
-| structure-review   | PASS   | 2      | 2     | mid        |
-| security-review    | WARN   | 1      | 0     | frontier   |
-| ...                | ...    | ...    | ...   | ...        |
+| Agent              | Status | Issues | Fixed |
+|--------------------|--------|--------|-------|
+| test-review        | PASS   | 0      | —     |
+| structure-review   | PASS   | 2      | 2     |
+| security-review    | WARN   | 1      | 0     |
+| ...                | ...    | ...    | ...   |
 
 Overall: WARN after 2 fix iterations (N agents passed, N warned, N failed)
 Total issues found: N | Auto-fixed: N | Human review required: N

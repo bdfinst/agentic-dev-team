@@ -329,7 +329,10 @@ def check_duplicate_names(agents_dir: Path | list[Path]) -> list[dict]:
             # Same directory: one file shadows the other, a hard error. Across
             # directories (plugin vs project .claude/agents): Claude Code's
             # precedence rules resolve it, so it is only worth a warning.
-            same_dir = len({str(Path(f).parent) for f in files}) == 1
+            per_dir: dict[str, int] = {}
+            for f in files:
+                per_dir[str(Path(f).parent)] = per_dir.get(str(Path(f).parent), 0) + 1
+            same_dir = any(n >= 2 for n in per_dir.values())
             errors.append(
                 make_issue(
                     "error" if same_dir else "warning",

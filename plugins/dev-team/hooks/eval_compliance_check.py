@@ -54,9 +54,9 @@ def _classify(file_path: str) -> str:
     in_plugin = re.search(r"(^|/)plugins/[^/]+/agents/[^/]+\.md$", normalized)
     if not in_plugin and re.search(r"(^|/)\.claude/agents/[^/]+\.md$", normalized):
         return "other"
-    if re.search(r"/agents/[^/]+\.md$", file_path):
+    if re.search(r"/agents/[^/]+\.md$", normalized):
         return "agent"
-    if re.search(r"/skills/[^/]+/SKILL\.md$", file_path):
+    if re.search(r"/skills/[^/]+/SKILL\.md$", normalized):
         return "skill"
     return "other"
 

@@ -115,7 +115,7 @@ Check absolute budgets from `performance-budget.json` at the project root:
 }
 ```
 
-If no budget file, fall back to defaults above. A budgeted metric that no run measured (for example INP with no interaction) fails as `not measured`; it never passes by comparing null. The retired `FID` budget key is ignored with a warning, and unknown budget keys are listed separately from unmeasured metrics. Runs where the page navigated or opened a dialog during the INP key press are excluded from medians.
+If no budget file, fall back to defaults above. A budgeted metric that no run measured fails as `not measured`; it never passes by comparing null. INP is the exception: it needs an interaction entry above the 16 ms observer floor, which fast pages never produce, so an unmeasured INP is reported as a warning and its budget is not evaluated. The retired `FID` budget key is ignored with a warning, and unknown budget keys are listed separately from unmeasured metrics. Runs where the page navigated or opened a dialog during the INP key press are excluded from medians.
 
 ### Trend (`--trend`)
 

@@ -19,6 +19,7 @@ async function benchmark(url, options = {}) {
     const browser = await chromium.launch({
       args: ['--disable-gpu', '--disable-extensions', '--no-sandbox']
     });
+    try { // always close the browser, even when the page misbehaves
 
     const context = await browser.newContext({
       viewport: device === 'mobile'
@@ -35,7 +36,6 @@ async function benchmark(url, options = {}) {
     if (throttle) {
       const profile = THROTTLE_PROFILES[throttle === true ? 'mobile' : throttle];
       if (!profile) {
-        await browser.close();
         throw new Error(`Unknown throttle profile '${throttle}'; use true, 'mobile' or '3g'`);
       }
       const cdp = await context.newCDPSession(page);
@@ -120,29 +120,36 @@ async function benchmark(url, options = {}) {
       page
         .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
         .then(() => true, () => false);
-    interacting = true;
-    await page.evaluate(() => {
-      document.body.tabIndex = -1;
-      document.body.focus();
-    });
-    await page.keyboard.press('Escape');
-    let gotInp = await inpArrived();
-    if (!gotInp) {
-      const focused = await page.evaluate(() => {
-        const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]:not(body)');
-        if (!el) return false;
-        el.focus();
-        return true;
+    try {
+        interacting = true;
+      await page.evaluate(() => {
+        document.body.tabIndex = -1;
+        document.body.focus();
       });
-      if (focused) {
-        await page.keyboard.press('Shift');
-        gotInp = await inpArrived();
+      await page.keyboard.press('Escape');
+      let gotInp = await inpArrived();
+      if (!gotInp) {
+        const focused = await page.evaluate(() => {
+          const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]:not(body)');
+          if (!el) return false;
+          el.focus();
+          return true;
+        });
+        if (focused) {
+          await page.keyboard.press('Shift');
+          gotInp = await inpArrived();
+        }
       }
+    } catch (err) {
+      // A navigating key press destroys the execution context mid-interaction.
+      interferedWith = interferedWith || `context destroyed during the INP key press: ${err.message}`;
     }
     interacting = false;
 
     // Collect all metrics
-    const metrics = await page.evaluate(() => {
+    let metrics;
+    try {
+    metrics = await page.evaluate(() => {
       const timing = performance.timing;
       const resources = performance.getEntriesByType('resource');
 
@@ -177,6 +184,10 @@ async function benchmark(url, options = {}) {
         }
       };
     });
+    } catch (err) {
+      interferedWith = interferedWith || `context destroyed before collection: ${err.message}`;
+      metrics = { vitals: { LCP: null, FCP: null, CLS: null, INP: null, TTFB: null, domInteractive: null, loadComplete: null }, resources: {} };
+    }
 
     metrics.interfered = Boolean(interferedWith);
     metrics.warnings = [];
@@ -184,10 +195,12 @@ async function benchmark(url, options = {}) {
       metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
     }
     if (metrics.vitals.INP === null) {
-      metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry; do not treat as passing');
+      metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry above the 16 ms observer threshold (common on fast pages); INP is unknown, not good');
     }
     results.push(metrics);
-    await browser.close();
+    } finally {
+      await browser.close();
+    }
   }
 
   return results;
@@ -229,6 +242,8 @@ function summarize(runs) {
 
 // Compare a summary to budget limits. An unmeasured metric cannot pass a budget:
 // it is a violation with status 'not measured' (null <= limit is true in JS).
+// INP is the exception: it needs an interaction entry above the observer's 16 ms
+// floor, which fast pages never produce, so an unmeasured INP is a warning.
 // The retired FID key is ignored with a warning; other unknown keys are listed
 // in `unknown`, separate from unmeasured metrics.
 function checkBudget(summary, limits) {
@@ -243,6 +258,8 @@ function checkBudget(summary, limits) {
     const stat = summary[name];
     if (!stat) {
       unknown.push(name);
+    } else if (!stat.measured && name === 'INP') {
+      warnings.push('INP not measured: no interaction entry above the 16 ms observer threshold (common on fast pages); INP budget not evaluated');
     } else if (!stat.measured) {
       violations.push({ metric: name, status: 'not measured', limit });
     } else if (stat.median > limit) {
