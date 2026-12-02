@@ -1,8 +1,8 @@
 """Shared JSONL-reading helper for plugins/dev-team/tests/ (#1889).
 
 `read_jsonl` was duplicated verbatim across test_boundary_events.py,
-test_workflow_state.py, and test_iteration_journal_gate.py — each parsing a metrics stream's lines into dicts the
-same way. Extracted here so a future change to that shape (e.g. tolerating
+test_workflow_state.py, and test_iteration_journal_gate.py — each parsing a
+metrics stream's lines into dicts the same way. Extracted here so a future change to that shape (e.g. tolerating
 blank lines differently) lands once.
 """
 

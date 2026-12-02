@@ -829,8 +829,8 @@ BUILD -> REVIEW -> COMMIT -> PR`.
 
 ## `iteration-journal.jsonl`
 
-**Added by #1168.** Hard per-iteration decision journal for the autonomous
-`/ship` loops: one entry per round/iteration recording what was
+**Added by #1168.** Hard per-phase decision journal for the autonomous
+`/ship` run: one entry per phase recording what was
 attempted, its outcome, and the next action — the accountability record an
 autonomous run needs to be debuggable after the fact. Unlike
 `workflow-states.jsonl`'s phase transitions, this stream is not derived; each
@@ -847,8 +847,8 @@ entry is a durable, once-written decision note.
 | `session_id` | string, optional | Opaque per-session ID — enables joins with `boundary-events.jsonl` / `cost-metering.jsonl` |
 
 - **Emitter:** `hooks/lib/iteration_journal_gate.py::record_iteration_entry()`, invoked via its `record` CLI subcommand as a model-authored append in `/ship`'s per-phase loop, before the corresponding `check` subcommand gates advancement.
-- **Gate:** `hooks/lib/iteration_journal_gate.py::check_iteration_journal()` (`check` CLI subcommand) hard-blocks advancement to the next issue/iteration — exit 1 — unless >=1 entry exists for the current `round_id`; a block also emits a `boundary-events.jsonl` event (`hook: iteration_journal_gate`, `decision: block`, `matched_rule: iteration-journal-missing`). This is a skill-level check-before-advance (mirroring `verify-log.jsonl`'s `progress_guardian.py --pre-pr` pattern), not a `settings.json` PreToolUse/PostToolUse registration — `/ship`'s loop advancement is model-authored control flow inside a skill, not a tool call the harness intercepts at a distinct boundary. Complements, does not replace, the advisory plan-step-keyed `progress-guardian` agent.
-- **Consent:** unconditional (a deliberate per-iteration accountability record, not passive usage telemetry).
+- **Gate:** `hooks/lib/iteration_journal_gate.py::check_iteration_journal()` (`check` CLI subcommand) hard-blocks advancement to the next `/ship` phase — exit 1 — unless >=1 entry exists for the current `round_id`; a block also emits a `boundary-events.jsonl` event (`hook: iteration_journal_gate`, `decision: block`, `matched_rule: iteration-journal-missing`). This is a skill-level check-before-advance (mirroring `verify-log.jsonl`'s `progress_guardian.py --pre-pr` pattern), not a `settings.json` PreToolUse/PostToolUse registration — `/ship`'s phase advancement is model-authored control flow inside a skill, not a tool call the harness intercepts at a distinct boundary. Complements, does not replace, the advisory plan-step-keyed `progress-guardian` agent.
+- **Consent:** unconditional (a deliberate per-phase accountability record, not passive usage telemetry).
 - **Consumers:** `skills/ship/SKILL.md`, joinable with `skills/run-report/SKILL.md` (#1167) via `round_id`/`session_id`.
 
 ---

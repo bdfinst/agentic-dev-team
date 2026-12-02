@@ -31,7 +31,7 @@ MIN_ESTIMATE_TO_ACTUAL = 1.0
 # measured is about 20.7x, a gherkin-quality-critic baseline arm.
 MAX_ESTIMATE_TO_ACTUAL = 22.0
 # Fewer arms than this means the guard is checking almost nothing.
-MIN_ARMS_CHECKED = 10
+MIN_ARMS_CHECKED = 50
 # The tool that lets an agent dispatch subagents, whose trials then spend on
 # several models.
 SUBAGENT_DISPATCH_TOOL = "Agent"

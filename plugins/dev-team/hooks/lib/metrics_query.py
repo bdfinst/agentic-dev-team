@@ -27,8 +27,8 @@ in priority order and uses the first one present on a given entry:
     unambiguously.
   * `--gate-outcome` tries, in order: `decision` (e.g.
     `boundary-events.jsonl`'s `block`/`warn`/`bypass`/`intervention`/
-    `revert`), then `outcome` (e.g. `telemetry.jsonl`'s `fired`/`bypassed`). `decision`
-    first because it is the more specific/deliberate name for a gate's
+    `revert`), then `outcome` (e.g. `telemetry.jsonl`'s `fired`/`bypassed`).
+    `decision` first because it is the more specific/deliberate name for a gate's
     verdict; `outcome` is the broader fallback used by streams with no
     dedicated `decision` field.
   * `--since` (inclusive lower bound) tries, in order: `ts`, then

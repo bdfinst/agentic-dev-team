@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""iteration_journal_gate.py — hard per-iteration journal gate (#1168).
+"""iteration_journal_gate.py — hard per-phase journal gate (#1168).
 
-`/ship`'s per-phase loop is model-authored
-control flow inside a skill, not a tool call the PreToolUse/PostToolUse
-harness intercepts — there is no hook-registration point distinct from any
-other `Skill` invocation to gate specifically. This mirrors the same
+`/ship`'s per-phase loop is model-authored control flow inside a skill, not a
+tool call the PreToolUse/PostToolUse harness intercepts — there is no
+hook-registration point distinct from any other `Skill` invocation to gate
+specifically. This mirrors the same
 constraint `workflow_state.py` (#1166) already documents for its
 model-authored `record` append: enforcement lives in a library the skill's
 prose invokes via CLI before it may advance, not in `settings.json`.
@@ -19,7 +19,7 @@ Two operations:
               exists for the given `--round-id`. Exit 0 (allowed) otherwise.
 
 Complements, does not replace, `progress-guardian` (advisory, plan-step-keyed).
-This gate is per-iteration, hard-blocking, and scoped to `/ship`.
+This gate is per-phase, hard-blocking, and scoped to `/ship`.
 
 Stdlib only. See ADR 0014 / ADR 0015.
 """

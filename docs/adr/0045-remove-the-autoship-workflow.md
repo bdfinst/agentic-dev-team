@@ -22,13 +22,14 @@ and 18, and part of 13).
 
 ## Decision
 
-Remove `/autoship` and everything that exists only for it, including the
-`autoship-batch-proposer` agent, the `autoship_*.py` scripts and libraries,
-the `autoship-log.jsonl` telemetry stream, and their tests and eval fixtures.
+Remove `/autoship` and everything that exists only for it, including
+`/ship`'s `--issues` batch mode, the `autoship-batch-proposer` agent, the
+`autoship_*.py` scripts and libraries, the `autoship-log.jsonl` telemetry
+stream, and their tests and eval fixtures.
 [ADR 0041](0041-autoship-step-2b-dispatch-is-not-the-rejected-sweep.md) is
 superseded because the dispatch it justified no longer exists.
 
-Keep what other features use: `/ship` (including its `--issues` batch mode),
+Keep what other features use: `/ship` (single-issue only),
 the workflow-state and iteration-journal streams, the cost meter, and
 `DEV_TEAM_AUTO_APPROVE`. Past records stay as history: the changelogs, the
 config changelog, and the recorded mutation baseline.
@@ -39,4 +40,5 @@ A repo invariant fails if `autoship` reappears outside those files.
 
 - Breaking: `/autoship`, its flags, and the `autoship:*` labels stop working.
 - No unattended issue-delivery loop ships; run `/ship` per issue.
-- `/ship --issues` remains with no in-repo caller other than a human.
+- `/ship`'s `--issues` batch mode and the resume guard's batch verdicts are removed with it:
+  `/autoship` was their only caller. `ship_resume_guard.py` now takes `--issue <n>`.

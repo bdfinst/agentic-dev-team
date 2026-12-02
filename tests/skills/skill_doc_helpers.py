@@ -32,8 +32,8 @@ HELP_TIMEOUT_SECONDS = 60
 class Fact(NamedTuple):
     """One content-guard assertion against a named section of a skill doc
     (issue #2099). Replaces the one-pytest-function-per-fact pattern that
-    grew independently across tests/skills/ (test_fix_skill.py, ...): each fact keeps its own pass/fail granularity
-    via the parametrize id, but the file is read once per test module
+    grew independently across tests/skills/ (test_fix_skill.py, ...): each fact keeps its own pass/fail
+    granularity via the parametrize id, but the file is read once per test module
     (a cached fixture) instead of once per fact, and a wording change to
     N facts about the same section is N data-row edits, not N function
     bodies to hunt across.

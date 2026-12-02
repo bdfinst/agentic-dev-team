@@ -710,9 +710,10 @@ def cmd_record(args, pricing) -> int:
         # Always present, even when empty (#1830). This field was computed and
         # warned about in `report`, and persisted to the incremental state file,
         # but omitted from the durable line — which is the ONLY thing every
-        # downstream consumer reads: `regression` and `pace`. A model with no pricing entry therefore
-        # contributed $0.00 to a budget ceiling and was indistinguishable from
-        # one that is genuinely free. Emitting `[]` rather than omitting the key
+        # downstream consumer reads: `regression` and `pace`. A model with no
+        # pricing entry therefore contributed $0.00 to any budget ceiling built
+        # on that line and was indistinguishable from one that is genuinely
+        # free. Emitting `[]` rather than omitting the key
         # on the clean path matters too: a consumer can then treat absence as
         # "this record predates the check" instead of "nothing was unpriced".
         "unpriced_models": summary["unpriced_models"],

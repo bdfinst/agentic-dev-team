@@ -1687,7 +1687,7 @@
       "anchor": "workflow-statesjsonl"
     },
     "`iteration-journal.jsonl`": {
-      "summary": "**Added by #1168.** Hard per-iteration decision journal for the autonomous",
+      "summary": "**Added by #1168.** Hard per-phase decision journal for the autonomous",
       "anchor": "iteration-journaljsonl"
     },
     "`xunit-v3-shim-decisions.json`": {
