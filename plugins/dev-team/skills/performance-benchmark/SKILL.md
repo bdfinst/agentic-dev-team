@@ -115,7 +115,7 @@ Check absolute budgets from `performance-budget.json` at the project root:
 }
 ```
 
-If no budget file, fall back to defaults above.
+If no budget file, fall back to defaults above. A budgeted metric that no run measured (for example INP with no interaction) fails as `not measured`; it never passes by comparing null.
 
 ### Trend (`--trend`)
 

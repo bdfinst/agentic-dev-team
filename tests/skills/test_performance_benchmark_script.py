@@ -67,3 +67,44 @@ def test_guards_are_registered_before_navigation_and_inp_has_a_fallback():
 def test_fallback_does_not_select_the_temporarily_focusable_body():
     assert "[tabindex]:not(body)" in _js()
     assert "clicks a point" not in SKILL_MD
+
+
+def _node(snippet: str) -> dict:
+    import json
+    import shutil
+    import subprocess
+    import tempfile
+
+    import pytest
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    with tempfile.TemporaryDirectory() as d:
+        lib = Path(d) / "bench.js"
+        lib.write_text(_js())
+        out = subprocess.run(
+            [node, "-e", f"const b=require({json.dumps(str(lib))});{snippet}"],
+            capture_output=True, text=True, check=True,
+        )
+    return json.loads(out.stdout)
+
+
+def test_all_null_inp_is_unmeasured_and_fails_the_budget():
+    result = _node(
+        "const runs=[{vitals:{INP:null,LCP:100}},{vitals:{INP:null,LCP:120}}];"
+        "const s=b.summarize(runs);"
+        "console.log(JSON.stringify({inp:s.INP,budget:b.checkBudget(s,{INP:200,LCP:2500})}))"
+    )
+    assert result["inp"]["measured"] is False
+    assert result["budget"]["status"] == "fail"
+    assert result["budget"]["violations"] == [{"metric": "INP", "status": "not measured", "limit": 200}]
+
+
+def test_measured_metrics_within_budget_pass_and_zero_is_measured():
+    result = _node(
+        "const s=b.summarize([{vitals:{INP:0,LCP:100}},{vitals:{INP:null,LCP:300}}]);"
+        "console.log(JSON.stringify({inp:s.INP,budget:b.checkBudget(s,{INP:200,LCP:2500})}))"
+    )
+    assert result["inp"] == {"median": 0, "p95": 0, "measured": True}
+    assert result["budget"]["status"] == "pass"

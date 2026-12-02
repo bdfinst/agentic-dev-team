@@ -5,14 +5,13 @@
 This script template collects all performance metrics for a single page. The `/benchmark` command generates and runs a version of this script for each target URL.
 
 ```javascript
-const { chromium } = require('playwright');
-
 const THROTTLE_PROFILES = {
   mobile: { cpu: 4, download: 1.5 * 1024 * 1024 / 8, upload: 750 * 1024 / 8, latency: 40 },
   '3g': { cpu: 4, download: 400 * 1024 / 8, upload: 400 * 1024 / 8, latency: 400 }
 };
 
 async function benchmark(url, options = {}) {
+  const { chromium } = require('playwright'); // lazy: the helpers below need no browser
   const { runs = 3, device = 'desktop', throttle = false } = options; // throttle: false | true/'mobile' | '3g'
   const results = [];
 
@@ -209,7 +208,33 @@ function p95(values) {
   return sorted[Math.ceil(sorted.length * 0.95) - 1];
 }
 
-module.exports = { benchmark, median, p95 };
+// Aggregate runs into per-metric stats. A metric no run measured (INP with no
+// interaction) is reported as measured:false, never as a number.
+function summarize(runs, metricNames = ['LCP', 'FCP', 'CLS', 'INP', 'TTFB']) {
+  const out = {};
+  for (const name of metricNames) {
+    const values = runs.map((r) => r.vitals[name]).filter((v) => v !== null && v !== undefined);
+    out[name] = { median: median(values), p95: p95(values), measured: values.length > 0 };
+  }
+  return out;
+}
+
+// Compare a summary to budget limits. An unmeasured metric cannot pass a
+// budget: it is a violation with status 'not measured' (null <= limit is true in JS).
+function checkBudget(summary, limits) {
+  const violations = [];
+  for (const [name, limit] of Object.entries(limits)) {
+    const stat = summary[name];
+    if (!stat || !stat.measured) {
+      violations.push({ metric: name, status: 'not measured', limit });
+    } else if (stat.median > limit) {
+      violations.push({ metric: name, status: 'over budget', limit, value: stat.median });
+    }
+  }
+  return { status: violations.length ? 'fail' : 'pass', violations };
+}
+
+module.exports = { benchmark, median, p95, summarize, checkBudget };
 ```
 
 ## Usage in /benchmark Command
@@ -218,7 +243,7 @@ The command generates a runner script that:
 
 1. Imports the template functions
 2. Calls `benchmark(url, options)` for each target URL
-3. Computes median/p95 across runs
+3. Computes median/p95 across runs with `summarize(runs)`, and checks budgets with `checkBudget(summary, limits)` (an unmeasured metric fails the budget as `not measured`)
 4. Compares against baseline (if exists)
 5. Checks against budget (if exists)
 6. Outputs structured JSON

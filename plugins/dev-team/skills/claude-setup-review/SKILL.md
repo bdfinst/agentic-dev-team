@@ -9,7 +9,7 @@ description: >-
   skills. Advisory — it recommends, it does not edit.
 argument-hint: "[--path <dir>] [--json]"
 user-invocable: true
-allowed-tools: Read, Grep, Glob, Skill, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" *)
+allowed-tools: Read, Grep, Glob, Skill, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" --plugin-root * --project-root * --skip-llm)
 ---
 
 # Claude Setup Review

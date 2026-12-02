@@ -35,3 +35,12 @@ def test_claude_setup_review_runs_no_code_and_its_skill_runs_the_script():
     skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
     assert "claude_setup_review.py" in skill
     assert "Bash(python3" in skill.split("---")[1]
+
+
+def test_setup_review_skill_grant_pins_exact_flags_with_braced_plugin_root():
+    skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
+    front = skill.split("---")[1]
+    assert (
+        'Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" '
+        "--plugin-root * --project-root * --skip-llm)"
+    ) in front
