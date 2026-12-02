@@ -409,7 +409,7 @@ def validate(request: Request, root: Path) -> None:
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
 PLACEHOLDER_BLOCK = (
-    "BLOCKED: {name}: placeholder block. Replace it with the real reason.\n"
+    "[BLOCK] {name}: placeholder block. Replace it with the real reason.\n"
 )
 USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself.\n"
 

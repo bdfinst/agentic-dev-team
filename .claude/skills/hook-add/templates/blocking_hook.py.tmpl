@@ -53,7 +53,7 @@ def _blocks(payload: dict) -> bool:
 
 
 def main() -> int:
-    payload = read_stdin_json()
+    payload = read_stdin_json(gate=True)
     if payload is None or not _blocks(payload):
         return 0
     return block(REASON, stdout=False, user_remedy=USER_REMEDY)

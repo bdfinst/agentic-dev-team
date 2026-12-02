@@ -3114,7 +3114,7 @@ _BLOCK_MUST_PASS = (
 )
 # Literal on purpose: the script's own constants are not the oracle.
 _PLACEHOLDER_BLOCK = (
-    "BLOCKED: fresh_hook: placeholder block. Replace it with the real reason.\n"
+    "[BLOCK] fresh_hook: placeholder block. Replace it with the real reason.\n"
 )
 _USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself.\n"
 _BLOCKING_CALLS = {
@@ -3225,6 +3225,16 @@ def test_the_blocking_hook_enters_through_guarded_and_blocks_through_the_block_h
     assert [ast.unparse(c) for c in block_calls] == [
         "block(REASON, stdout=False, user_remedy=USER_REMEDY)"
     ]
+    reads = [
+        ast.unparse(n)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "read_stdin_json"
+    ]
+    assert reads == ["read_stdin_json(gate=True)"], (
+        "a hook that can block must record an unreadable payload as a fail-open"
+    )
 
 
 def _block_case_keywords(source: str) -> dict[str, ast.expr]:
@@ -3255,6 +3265,8 @@ def test_the_remedy_flag_sets_the_cases_flag_and_the_hooks_constant(
 
     case = _block_case_keywords(plan[tree / CASES].decode("utf-8"))
     assert ("user_remedy" in case) is user_remedy
+    if user_remedy:
+        assert ast.literal_eval(case["user_remedy"]) is True
     assert ast.literal_eval(case["message"]) == _PLACEHOLDER_BLOCK
     assert ast.literal_eval(case["on_stdout"]) is False
     hook = plan[tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"].decode("utf-8")
@@ -3404,6 +3416,10 @@ def test_the_blocking_scaffold_command_prints_the_files_it_wrote(tree: Path) -> 
 
 
 BLOCKING_MUTATION = hook_add.MUTATIONS["blocking"]
+_BLOCK_CHANNEL_KEY = (
+    f"{BLOCK_CHANNELS}::test_block_case_explains_itself_on_its_channels"
+    f"[{_HOOK_NAME}:placeholder]"
+)
 
 
 @pytest.mark.parametrize("block_scaffolded", _BLOCK_PRE_BASH, indirect=True)
@@ -3424,10 +3440,7 @@ def test_the_proof_breaks_a_blocking_hooks_channel_sees_the_gate_fail_then_pass(
     assert "return print(REASON) or 0" in broken and "return block(" not in broken
     assert healthy == original
     under_mutation, after_restore = gate.runs
-    assert any(
-        key.endswith(f"[{_HOOK_NAME}:placeholder]") and result == "FAILED"
-        for key, result in under_mutation.status.items()
-    )
+    assert under_mutation.status.get(_BLOCK_CHANNEL_KEY) == "FAILED"
     assert after_restore.status
     assert set(after_restore.status.values()) == {"PASSED"}
     assert _hook_in(root).read_bytes() == original.encode("utf-8")
@@ -3457,34 +3470,59 @@ def test_the_prove_command_proves_a_blocking_hook_and_leaves_the_tree_as_it_was(
     assert _snapshot(root) == before
 
 
-def test_a_blocking_hook_whose_block_call_is_gone_is_not_proven(tree: Path) -> None:
+_BLOCK_CALL = "return block(REASON, stdout=False, user_remedy=USER_REMEDY)"
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda text: text.replace(_BLOCK_CALL, "return 2"), id="absent"),
+        pytest.param(
+            lambda text: text + f"\n    {_BLOCK_CALL}\n",
+            id="duplicated",
+        ),
+    ],
+)
+def test_a_blocking_hook_whose_block_call_is_gone_or_doubled_is_not_proven(
+    tree: Path, edit
+) -> None:
     asked = hook_add.Request("dev-team", _HOOK_NAME, "PreToolUse", "Bash", "blocking")
     hook_add.scaffold(asked, tree)
-    _replace_in(
-        tree,
-        PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py",
-        "return block(REASON, stdout=False, user_remedy=USER_REMEDY)",
-        "return 2",
-    )
+    hook = tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
+    hook.write_text(edit(hook.read_text(encoding="utf-8")), encoding="utf-8")
     before = _snapshot(tree)
+    gate = _ScriptedGate(tree)
 
     with pytest.raises(hook_add.ProofFailure) as failure:
-        hook_add.prove(
-            _HOOK_NAME, "PreToolUse", tree, BLOCKING_MUTATION, gate=_NeverRun()
-        )
+        hook_add.prove(_HOOK_NAME, "PreToolUse", tree, BLOCKING_MUTATION, gate=gate)
 
     assert failure.value.reason == "mutation-not-once"
+    assert gate.seen == [], "the gate ran against a hook that was not broken"
     assert _snapshot(tree) == before
 
 
-class _NeverRun:
-    """A gate that must not be reached.
+@pytest.mark.parametrize(
+    ("scaffolded_as", "proved_as"),
+    [("blocking", "advisory"), ("advisory", "blocking")],
+)
+def test_proving_with_the_other_disposition_is_refused_and_changes_nothing(
+    tree: Path, scaffolded_as: str, proved_as: str
+) -> None:
+    asked = hook_add.Request(
+        "dev-team", _HOOK_NAME, "PreToolUse", "Bash", scaffolded_as
+    )
+    hook_add.scaffold(asked, tree)
+    before = _snapshot(tree)
+    gate = _ScriptedGate(tree)
 
-    double-waiver: B1 - the proof must stop before it runs any test
-    """
+    with pytest.raises(hook_add.ProofFailure) as failure:
+        hook_add.prove(
+            _HOOK_NAME, "PreToolUse", tree, hook_add.MUTATIONS[proved_as], gate=gate
+        )
 
-    def __call__(self, root, name, mutation) -> hook_add.GateRun:
-        raise AssertionError("the gate ran")
+    assert failure.value.reason == "mutation-not-once"
+    assert gate.seen == []
+    assert _snapshot(tree) == before
 
 
 def test_the_skill_interviews_for_both_dispositions_and_the_user_remedy() -> None:
@@ -3505,6 +3543,12 @@ def test_the_skill_no_longer_defers_blocking_hooks() -> None:
 
 @pytest.mark.parametrize("disposition", ["advisory", "blocking"])
 def test_the_skills_calls_name_either_disposition(disposition: str) -> None:
-    for call in _skill_calls():
-        argv = _shell_words(_filled(call).replace("blocking", disposition))
-        assert argv[argv.index("--disposition") + 1] == disposition
+    calls = _skill_calls()
+    assert len(calls) == 3
+    for call in calls:
+        assert "--disposition <disposition>" in call
+        filled = call.replace("<disposition>", disposition)
+        assert f"--disposition {disposition}" in filled
+        # `--user-remedy` belongs to check and scaffold; `prove` rejects it.
+        verb = _shell_words(filled)[2]
+        assert ("[--user-remedy]" in call) is (verb in ("check", "scaffold")), verb
