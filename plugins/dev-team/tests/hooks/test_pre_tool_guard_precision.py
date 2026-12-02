@@ -224,9 +224,7 @@ def _custom_guards(tmp_path, blocked):
     ],
 )
 def test_exemptions_follow_the_shape_of_custom_patterns(tmp_path, path, expected):
-    custom = _custom_guards(
-        tmp_path, ["*password*", "*secrets*", ".env.*", "*.pem"]
-    )
+    custom = _custom_guards(tmp_path, ["*password*", "*secrets*", ".env.*", "*.pem"])
     code, _ = pre_tool_guard.evaluate(path, paths=_paths(custom, tmp_path))
     assert code == expected
 
@@ -344,3 +342,102 @@ def test_main_resolves_the_git_root_when_cwd_is_a_subdirectory(
     }
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert pre_tool_guard.main() == 2
+
+
+def _run_main(monkeypatch, payload):
+    import io
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    return pre_tool_guard.main()
+
+
+def test_main_fails_closed_when_the_root_lookup_hangs(tmp_path, monkeypatch):
+    import subprocess
+
+    seen = {}
+
+    def hang(*args, **kwargs):
+        seen.update(kwargs)
+        raise subprocess.TimeoutExpired(cmd="slow", timeout=kwargs.get("timeout"))
+
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    monkeypatch.setattr(pre_tool_guard.artifact_paths.subprocess, "run", hang)
+    payload = {
+        "tool_name": "Write",
+        "cwd": str(repo / "docs"),
+        "tool_input": {"file_path": "src/auth/credential_store.py"},
+    }
+    assert _run_main(monkeypatch, payload) == 2
+    assert seen["timeout"] is not None and seen["timeout"] <= 5
+
+
+def test_main_resolves_the_root_with_one_subprocess(tmp_path, monkeypatch):
+    import subprocess
+
+    calls = []
+    real_run = subprocess.run
+
+    def counting(*args, **kwargs):
+        calls.append(args)
+        return real_run(*args, **kwargs)
+
+    repo = tmp_path / "repo"
+    (repo / "docs").mkdir(parents=True)
+    monkeypatch.setattr(pre_tool_guard.artifact_paths.subprocess, "run", counting)
+    payload = {
+        "tool_name": "Write",
+        "cwd": str(repo / "docs"),
+        "tool_input": {"file_path": "src/app.py"},
+    }
+    _run_main(monkeypatch, payload)
+    assert len(calls) == 1
+
+
+def test_main_at_the_repo_root_allows_source_without_a_subprocess(
+    tmp_path, monkeypatch
+):
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("no subprocess when the repo marker sits under cwd")
+
+    monkeypatch.setattr(pre_tool_guard.artifact_paths.subprocess, "run", forbidden)
+    payload = {
+        "tool_name": "Write",
+        "cwd": str(repo),
+        "tool_input": {"file_path": "src/auth/credential_store.py"},
+    }
+    assert _run_main(monkeypatch, payload) == 0
+
+
+def test_main_names_edit_in_the_message_and_the_event(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    events = []
+    monkeypatch.setattr(
+        pre_tool_guard, "emit_boundary_event", lambda *a, **k: events.append(a)
+    )
+    payload = {
+        "tool_name": "Edit",
+        "cwd": str(repo),
+        "tool_input": {"file_path": ".env"},
+    }
+    assert _run_main(monkeypatch, payload) == 2
+    assert "BLOCKED: Edit to '.env'" in capsys.readouterr().err
+    assert events[0][2] == "Edit"
+
+
+def test_warn_paths_run_over_the_symlink_target(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".claude").mkdir(parents=True)
+    (repo / ".claude" / "settings.json").write_text("{}")
+    (repo / "notes.md").symlink_to(repo / ".claude" / "settings.json")
+    code, lines = pre_tool_guard.evaluate(
+        str(repo / "notes.md"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 0
+    assert any(line.startswith("WARNING:") for line in lines)

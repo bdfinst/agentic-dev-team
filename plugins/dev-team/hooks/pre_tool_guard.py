@@ -122,6 +122,7 @@ _SOURCE_ROOTS = (
     "src/", "lib/", "app/", "pkg/", "internal/", "cmd/", "tests/", "test/", "spec/",
 )  # fmt: skip
 _ENV_TEMPLATE = ".env.example"
+_GIT_LOOKUP_TIMEOUT_SECONDS = 3.0
 
 
 def _is_word_pattern(pattern: str) -> bool:
@@ -474,7 +475,8 @@ def evaluate(
         if exempted:
             notes.append(f"secret-like path allowed as source: {display}")
 
-    if _matches_any(repo_path, warn_patterns) or _matches_any(lower_path, warn_patterns):
+    warn_subjects = [lower_path] + [candidate for candidate, _ in candidates]
+    if any(_matches_any(subject, warn_patterns) for subject in warn_subjects):
         emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
         notes += [
             f"WARNING: '{file_path}' is a protected configuration file.",
@@ -533,9 +535,13 @@ def main() -> int:
         # A `.git` entry directly under `cwd` proves `cwd` is the root.
         project_root = Path(cwd)
     else:
-        repo_root = artifact_paths.project_root(start=cwd)
+        # One bounded lookup. A slow or failed lookup leaves `project_root`
+        # unset, which turns the source exemption off.
+        project_root = artifact_paths.git_toplevel(
+            Path(cwd), timeout=_GIT_LOOKUP_TIMEOUT_SECONDS
+        )
+        repo_root = project_root or Path(cwd)
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
-        project_root = artifact_paths.git_toplevel(Path(cwd))
 
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, project_root)
     raw_tool = payload.get("tool_name")

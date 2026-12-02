@@ -176,8 +176,10 @@ checked 2026-12-01.
   `config/secrets/prod.yml`. A path outside the repo root stays absolute. A
   path counts as inside the root when it is inside lexically or after symlinks
   resolve on both sides.
-- A symlink is judged twice: by its own path and by its resolved target. Either
-  blocks.
+- The path and its fully resolved target are both judged, for `blocked_paths`
+  and for `warn_paths`. Either blocks, and either warns. A symlinked file or
+  parent directory cannot hide a sensitive path. The freeze scope lock is the
+  exception: it matches the lexical path only.
 - Two exemptions exist, and only these two:
   - `.env.example` skips the `.env` and `.env.*` patterns.
   - A file with a source suffix (`py`, `pyi`, `ts`, `tsx`, `js`, `jsx`, `mjs`,
@@ -189,17 +191,20 @@ checked 2026-12-01.
     `internal/secrets/manager.go` pass, with the warning `secret-like path
     allowed as source: <path>`. `config/secrets.py`, a root `secrets.ts`, and
     `secrets.sh` block.
-- The hook resolves the project root from git, always, and judges a relative
-  `file_path` from the payload `cwd`. When it cannot determine the root, it
-  applies no source exemption.
-- A path and its fully resolved target are both judged, so a symlinked parent
-  directory cannot hide a sensitive directory. The exemption warning names the
-  path that earned the exemption.
+- The project root is the payload `cwd` when a `.git` entry sits directly under
+  it. Otherwise one `git rev-parse --show-toplevel` call, limited to 3 seconds,
+  gives the root. A relative `file_path` is judged from `cwd`. When no root
+  results (not a repo, a failed or slow lookup), the hook applies no source
+  exemption.
+- The exemption warning names the path that earned the exemption, which can be
+  the symlink target.
 - Accepted limits of this design:
   - A source file under a source root skips word patterns in its directory
     parts too, so `src/secrets/anything.py` passes.
   - Backslashes count as `/` on every platform, so a POSIX file name that holds
     a literal backslash is judged as a path.
+  - Source suffixes and source roots match in lowercase, so `SRC/App.PY`
+    matches too.
 - The block message and the boundary event name the real tool (`Write` or
   `Edit`).
 - `hooks/guards.json` repeats `_DEFAULT_BLOCKED` and `_DEFAULT_WARN`. A test
