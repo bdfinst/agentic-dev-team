@@ -7,6 +7,7 @@ reads and imports, so a run never touches the real registries.
 from __future__ import annotations
 
 import ast
+import difflib
 import fnmatch
 import importlib.util
 import json
@@ -18,7 +19,6 @@ import stat
 import subprocess
 import sys
 import textwrap
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +28,11 @@ from skill_doc_helpers import fenced_blocks, frontmatter_fields
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / ".claude" / "skills" / "hook-add" / "scripts" / "hook_add.py"
+
+# Seconds a child process may run before its test fails rather than hangs.
+_QUICK_TIMEOUT = 120
+_CLI_TIMEOUT = 300
+_PYTEST_TIMEOUT = 600
 
 
 def _load_script():
@@ -134,7 +139,18 @@ def _snapshot(root: Path) -> dict[str, tuple[bytes, int] | None]:
     }
 
 
-def _check(
+def _child_env() -> dict[str, str]:
+    """The environment of a child process this file starts. A nested pytest run
+    must not inherit the outer run's options or its coverage hooks."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key != "PYTEST_ADDOPTS" and not key.startswith("COV_")
+    }
+    return {**env, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _run_cli(
     root: Path,
     overrides: dict[str, str | None],
     script: Path = SCRIPT,
@@ -151,7 +167,8 @@ def _check(
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=_child_env(),
+        timeout=_CLI_TIMEOUT,
     )
 
 
@@ -336,6 +353,14 @@ REFUSALS = [
         "other-plugin",
     ),
     _param({"event": "Stop"}, None, "unsupported-event", "event", "event-stop"),
+    _param({"matcher": ""}, None, "invalid-matcher", "empty-matcher", "matcher-empty"),
+    _param(
+        {"matcher": "  \t"},
+        None,
+        "invalid-matcher",
+        "empty-matcher",
+        "matcher-whitespace",
+    ),
     _param(
         {"filter": "Bash(git *)"}, None, "unsupported-filter", "if-filter", "if-filter"
     ),
@@ -425,6 +450,16 @@ REFUSALS = [
         "json-not-canonical:settings.json",
         "settings-json-reindented",
     ),
+    *[
+        _param(
+            {},
+            lambda root, rel=rel: (root / rel).write_bytes(b"\xff\xfe not utf-8"),
+            "registry-unparseable",
+            f"not-utf8:{rel.name}",
+            f"not-utf8-{rel.name}",
+        )
+        for rel in (CASES, CHANNELS, WIRING, HOOKS_JSON, SETTINGS_JSON)
+    ],
     _param(
         {},
         lambda root: _replace_in(
@@ -486,6 +521,7 @@ _SCAFFOLD_ROWS = {
     "unknown-plugin",
     "other-plugin",
     "event-stop",
+    "matcher-empty",
     "if-filter",
     "hook-file-exists",
     "shared-line-in-_CRASH_ROWS",
@@ -506,7 +542,7 @@ def _run_refusal(
         arrange(root)
     before = _snapshot(root)
 
-    result = _check(root, overrides, script, command)
+    result = _run_cli(root, overrides, script, command)
 
     assert result.returncode != 0
     line = re.search(
@@ -517,20 +553,11 @@ def _run_refusal(
     assert _snapshot(root) == before, "tree changed"
 
 
-def _in_a_tree(pristine: Path, tmp_path: Path, arrange) -> Path:
-    """The tree a refusal runs in: the shared copy when the request alone is
-    refused, because a refusal that writes fails the snapshot check; a private
-    copy when the tree must first be made wrong."""
-    return shutil.copytree(pristine, tmp_path / "repo") if arrange else pristine
-
-
 @pytest.mark.parametrize(("overrides", "arrange", "code", "reason"), REFUSALS)
 def test_check_refuses_an_invalid_request_and_changes_nothing(
-    pristine: Path, tmp_path: Path, overrides: dict, arrange, code: str, reason: str
+    tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    root = _in_a_tree(pristine, tmp_path, arrange)
-
-    _run_refusal(SCRIPT, root, overrides, arrange, code, reason)
+    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason)
 
 
 @pytest.mark.parametrize(
@@ -538,17 +565,24 @@ def test_check_refuses_an_invalid_request_and_changes_nothing(
     [row for row in REFUSALS if row.id in _SCAFFOLD_ROWS],
 )
 def test_scaffold_refuses_an_invalid_request_and_changes_nothing(
-    pristine: Path, tmp_path: Path, overrides: dict, arrange, code: str, reason: str
+    tree: Path, overrides: dict, arrange, code: str, reason: str
 ) -> None:
-    root = _in_a_tree(pristine, tmp_path, arrange)
-
-    _run_refusal(SCRIPT, root, overrides, arrange, code, reason, "scaffold")
+    _run_refusal(SCRIPT, tree, overrides, arrange, code, reason, "scaffold")
 
 
 def test_every_refusal_cause_code_is_run_through_scaffold() -> None:
     covered = {row.values[2] for row in REFUSALS if row.id in _SCAFFOLD_ROWS}
 
     assert covered == set(hook_add.CAUSES)
+
+
+def _script_copy(tmp_path: Path, source: str) -> Path:
+    """`source` as a script that sits as deep as the real one, which finds its
+    default root from its own path."""
+    copy = tmp_path / "skills" / "hook-add" / "scripts" / "hook_add_copy.py"
+    copy.parent.mkdir(parents=True)
+    copy.write_text(source, encoding="utf-8")
+    return copy
 
 
 _STRAY_WRITES = {
@@ -565,11 +599,10 @@ _STRAY_WRITES = {
 def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
     tree: Path, tmp_path: Path, stray: str, command: str
 ) -> None:
-    anchor = "    if not _NAME.fullmatch(request.name):\n"
+    anchor = "    if not _HOOK_NAME_PATTERN.fullmatch(name):\n"
     source = SCRIPT.read_text(encoding="utf-8")
     assert source.count(anchor) == 1
-    mutated = tmp_path / "mutated_hook_add.py"
-    mutated.write_text(source.replace(anchor, stray + anchor), encoding="utf-8")
+    mutated = _script_copy(tmp_path, source.replace(anchor, stray + anchor))
 
     with pytest.raises(AssertionError, match="tree changed"):
         _run_refusal(
@@ -583,12 +616,10 @@ def test_the_unchanged_tree_check_fails_when_the_command_writes_a_file(
         )
 
 
-def test_the_refusal_reason_check_fails_when_the_reason_is_wrong(
-    pristine: Path,
-) -> None:
+def test_the_refusal_reason_check_fails_when_the_reason_is_wrong(tree: Path) -> None:
     with pytest.raises(AssertionError):
         _run_refusal(
-            SCRIPT, pristine, {"name": "../x"}, None, "invalid-name", "stdlib-module"
+            SCRIPT, tree, {"name": "../x"}, None, "invalid-name", "stdlib-module"
         )
 
 
@@ -613,7 +644,7 @@ def test_every_refusal_the_script_raises_names_its_reason() -> None:
 def test_a_valid_request_passes_and_changes_nothing(tree: Path) -> None:
     before = _snapshot(tree)
 
-    result = _check(tree, {})
+    result = _run_cli(tree, {})
 
     assert (result.returncode, result.stdout, result.stderr) == (0, "OK\n", "")
     assert _snapshot(tree) == before
@@ -626,13 +657,14 @@ def test_a_hook_name_that_ends_like_a_registered_one_is_not_a_duplicate(
     for rel in (HOOKS_JSON, SETTINGS_JSON):
         assert "hooks/bash_retry_guard.py" in (tree / rel).read_text(encoding="utf-8")
 
-    assert _check(tree, {"name": "retry_guard"}).returncode == 0
+    assert _run_cli(tree, {"name": "retry_guard"}).returncode == 0
 
 
 def test_a_candidate_that_stops_importing_is_refused_with_the_bad_name(
-    tree: Path, monkeypatch: pytest.MonkeyPatch
+    tree: Path,
 ) -> None:
-    monkeypatch.setattr(hook_add, "_BASH_CALL", "_not_a_helper")
+    # The registry no longer defines the helper the planned row names.
+    _replace_in(tree, CASES, "_plain_command", "_renamed_helper")
     before = _snapshot(tree)
 
     with pytest.raises(hook_add.Refusal) as refused:
@@ -640,8 +672,38 @@ def test_a_candidate_that_stops_importing_is_refused_with_the_bad_name(
 
     assert refused.value.code == "registry-unparseable"
     assert "hook_cases.py no longer imports" in refused.value.message
-    assert "_not_a_helper" in refused.value.message
+    assert "_plain_command" in refused.value.message
     assert _snapshot(tree) == before
+
+
+def test_an_import_that_times_out_is_refused_with_its_own_reason(
+    tree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def too_slow(argv, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, 1)
+
+    # double-waiver: B3 - a real import timeout takes the full 120 seconds
+    monkeypatch.setattr(hook_add.subprocess, "run", too_slow)
+    before = _snapshot(tree)
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.validate(hook_add.Request(**VALID), tree)
+
+    assert refused.value.code == "registry-unparseable"
+    assert refused.value.reason.startswith("import-timed-out:")
+    assert _snapshot(tree) == before
+
+
+def test_a_file_that_is_not_utf8_is_refused_by_the_reader_with_its_own_reason(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "x.py"
+    path.write_bytes(b"\xff\xfe")
+
+    with pytest.raises(hook_add.Refusal) as refused:
+        hook_add.read_source(path)
+
+    assert refused.value.reason == "not-utf8:x.py"
 
 
 def test_no_file_is_written_when_a_later_file_refuses(tree: Path) -> None:
@@ -650,9 +712,11 @@ def test_no_file_is_written_when_a_later_file_refuses(tree: Path) -> None:
     writes: list[Path] = []
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.apply_rows(
+        # double-waiver: B1 - write_atomic opens file handles; the recorder
+        # shows that no write was attempted
+        hook_add.scaffold(
+            ADVISORY_BASH,
             tree,
-            hook_add.advisory_rows(ADVISORY_BASH),
             write=lambda path, data: writes.append(path),
         )
 
@@ -672,9 +736,11 @@ def test_no_file_is_written_when_a_later_file_does_not_import(tree: Path) -> Non
     writes: list[Path] = []
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.apply_rows(
+        # double-waiver: B1 - write_atomic opens file handles; the recorder
+        # shows that no write was attempted
+        hook_add.scaffold(
+            ADVISORY_BASH,
             tree,
-            hook_add.advisory_rows(ADVISORY_BASH),
             write=lambda path, data: writes.append(path),
         )
 
@@ -920,7 +986,7 @@ def test_a_row_after_a_line_with_non_ascii_text_lands_after_the_last_row() -> No
 def test_the_inserted_rows_become_the_hooks_declarations(
     tree: Path, request_, event: str, arrange: str
 ) -> None:
-    hook_add.apply_rows(tree, hook_add.advisory_rows(request_))
+    hook_add.scaffold(request_, tree)
 
     tests_dir = (tree / CASES).parent
     probe = (
@@ -936,13 +1002,13 @@ def test_the_inserted_rows_become_the_hooks_declarations(
         [sys.executable, "-c", probe],
         cwd=tests_dir,
         env={
-            **os.environ,
+            **_child_env(),
             "PYTHONPATH": os.pathsep.join([str(tests_dir), str(tree)]),
-            "PYTHONDONTWRITEBYTECODE": "1",
         },
         capture_output=True,
         text=True,
         check=False,
+        timeout=_QUICK_TIMEOUT,
     )
     assert done.stdout.strip() == (
         f"{event} {arrange} mid_hook: placeholder warning. Replace it with the real "
@@ -974,11 +1040,10 @@ def test_a_row_that_does_not_import_is_refused_and_the_tree_is_unchanged(
     tree: Path,
 ) -> None:
     before = _snapshot(tree)
+    row = ("_DISPOSITION_ROWS", "mid_hook.py", '"mid_hook.py": not_defined,')
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.insert_row(
-            tree, "_DISPOSITION_ROWS", "mid_hook.py", '"mid_hook.py": not_defined,'
-        )
+        hook_add.verify_imports(tree, hook_add.prepare_rows(tree, [row]))
 
     assert refused.value.code == "registry-unparseable"
     assert "test_hook_warning_channels.py no longer imports" in refused.value.message
@@ -1109,27 +1174,90 @@ def _matchers(path: Path, event: str) -> list[str | None]:
     return [group.get("matcher") for group in groups]
 
 
+def _register(request: hook_add.Request, root: Path) -> None:
+    """Write both registration files as the scaffold plans them."""
+    for path, text in hook_add.registration_edits(request, root).items():
+        path.write_text(text, encoding="utf-8")
+
+
+def _removed_and_added(old: list[str], new: list[str]) -> tuple[list[str], list[str]]:
+    """The lines a unified diff of `old` to `new` removes and adds."""
+    removed, added = [], []
+    for line in list(difflib.unified_diff(old, new, n=0, lineterm=""))[2:]:
+        if not line.startswith("@@"):
+            (removed if line.startswith("-") else added).append(line[1:])
+    return removed, added
+
+
 def _added_lines(old: list[str], new: list[str]) -> list[str]:
-    """The lines of `new` that are not part of `old`, which must survive whole
-    and in order; fails when a line of `old` was changed or removed."""
-    kept, added = 0, []
-    for line in new:
-        if kept < len(old) and line == old[kept]:
-            kept += 1
-        else:
-            added.append(line)
-    assert kept == len(old), f"line changed or removed: {old[kept]!r}"
+    """The lines `new` adds to `old`. Fails when any line of `old` is changed or
+    removed."""
+    removed, added = _removed_and_added(old, new)
+    assert not removed, f"line changed or removed: {removed!r}"
     return added
 
 
+def _added_lines_after_one_comma(old: list[str], new: list[str]) -> list[str]:
+    """The lines `new` adds to `old` when the one other change is the first
+    differing line, the previous last item of an edited list, gaining a trailing
+    comma. A diff cannot see that pair: it reads `},` as an inserted line. So the
+    pair is applied to `old` first, and the diff must then be one insertion,
+    right after that line, and nothing else."""
+    at = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), None)
+    assert at is not None and new[at] == old[at] + ",", (
+        "the previous last item must gain exactly one trailing comma"
+    )
+    with_comma = [*old[:at], old[at] + ",", *old[at + 1 :]]
+    matcher = difflib.SequenceMatcher(None, with_comma, new, autojunk=False)
+    changes = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    assert [(tag, i1) for tag, i1, _, _, _ in changes] == [("insert", at + 1)], (
+        f"line changed or removed, or lines added away from the comma: {changes}"
+    )
+    return new[changes[0][3] : changes[0][4]]
+
+
+_LIST = ["{", '  "a": [', "    {", "    }", "  ]", "}"]
+_ADDED = ["    {", "    }"]
+_AFTER_ONE_COMMA = ["{", '  "a": [', "    {", "    },", *_ADDED, "  ]", "}"]
+
+
+def test_the_added_lines_check_accepts_added_lines_and_the_one_comma() -> None:
+    assert _added_lines_after_one_comma(_LIST, _AFTER_ONE_COMMA) == _ADDED
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        pytest.param(
+            [*_AFTER_ONE_COMMA[:1], '  "a" : [', *_AFTER_ONE_COMMA[2:]],
+            id="a-line-is-reformatted",
+        ),
+        pytest.param([*_AFTER_ONE_COMMA[:4], *_ADDED, "}"], id="a-line-is-removed"),
+        pytest.param(
+            ["{", '  "a": [', "    {", "    }", *_ADDED, "  ]", "}"], id="no-comma"
+        ),
+        pytest.param(
+            [*_AFTER_ONE_COMMA[:-2], "  ],", "}"], id="a-second-comma-is-added"
+        ),
+        pytest.param(
+            ["{,", *_AFTER_ONE_COMMA[1:3], "    }", *_ADDED, "  ]", "}"],
+            id="the-comma-is-not-next-to-the-added-lines",
+        ),
+    ],
+)
+def test_the_added_lines_check_fails_on_any_other_change(new: list[str]) -> None:
+    with pytest.raises(AssertionError):
+        _added_lines_after_one_comma(_LIST, new)
+
+
 @pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
-def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
+def test_a_hook_is_registered_in_both_files_by_adding_lines_and_one_comma(
     registrations: Path, event: str, matcher: str, state: str
 ) -> None:
     before = {rel: (registrations / rel).read_text(encoding="utf-8") for rel in _FORMS}
     before_matchers = {rel: _matchers(registrations / rel, event) for rel in _FORMS}
 
-    hook_add.register_hook(_request(event, matcher), registrations)
+    _register(_request(event, matcher), registrations)
 
     for rel in _FORMS:
         after = (registrations / rel).read_text(encoding="utf-8")
@@ -1138,8 +1266,9 @@ def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
             if state == "existing-group"
             else _group_lines(rel, matcher)
         )
-        expected[-1] += ","
-        added = _added_lines(before[rel].splitlines(), after.splitlines())
+        added = _added_lines_after_one_comma(
+            before[rel].splitlines(), after.splitlines()
+        )
         assert sorted(added) == sorted(expected), rel.name
         assert after.endswith("\n")
         after_matchers = _matchers(registrations / rel, event)
@@ -1154,16 +1283,11 @@ def test_a_hook_is_registered_in_both_files_and_only_lines_are_added(
     )
 
 
-def test_the_added_lines_check_fails_when_a_line_is_changed() -> None:
-    with pytest.raises(AssertionError, match="line changed or removed"):
-        _added_lines(["a", "b }", "c"], ["a", "b },", "x", "c"])
-
-
 @pytest.mark.parametrize(("event", "matcher", "state"), GROUP_STATES)
 def test_each_file_holds_one_entry_in_its_own_command_form(
     registrations: Path, event: str, matcher: str, state: str
 ) -> None:
-    hook_add.register_hook(_request(event, matcher), registrations)
+    _register(_request(event, matcher), registrations)
 
     for rel, form in _FORMS.items():
         data = json.loads((registrations / rel).read_text(encoding="utf-8"))
@@ -1193,27 +1317,21 @@ def test_a_group_with_a_different_matcher_is_left_as_it_was(
 
     before = group(registrations)
 
-    hook_add.register_hook(_request("PostToolUse", "Edit"), registrations)
+    _register(_request("PostToolUse", "Edit"), registrations)
 
     assert group(registrations) == before
 
 
-def test_nothing_is_written_when_the_second_file_cannot_be_edited_safely(
+def test_no_edit_is_planned_when_the_second_file_cannot_be_edited_safely(
     registrations: Path,
 ) -> None:
     _rewrite_json(registrations, SETTINGS_JSON, indent=4)
     before = _snapshot(registrations)
-    writes: list[Path] = []
 
     with pytest.raises(hook_add.Refusal) as refused:
-        hook_add.register_hook(
-            _request("PreToolUse", "Bash"),
-            registrations,
-            write=lambda path, data: writes.append(path),
-        )
+        hook_add.registration_edits(_request("PreToolUse", "Bash"), registrations)
 
     assert refused.value.code == "registry-unparseable"
-    assert writes == []
     assert _snapshot(registrations) == before
 
 
@@ -1270,10 +1388,11 @@ def _registration_gate(root: Path) -> subprocess.CompletedProcess[str]:
             str(REGISTRATION_GATE),
         ],
         cwd=root,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=_child_env(),
         capture_output=True,
         text=True,
         check=False,
+        timeout=_PYTEST_TIMEOUT,
     )
 
 
@@ -1281,7 +1400,7 @@ def _registration_gate(root: Path) -> subprocess.CompletedProcess[str]:
 def test_the_registration_gate_passes_on_a_copy_with_the_hook_registered(
     tree: Path, event: str, matcher: str, state: str
 ) -> None:
-    hook_add.register_hook(_request(event, matcher), tree)
+    _register(_request(event, matcher), tree)
 
     done = _registration_gate(tree)
 
@@ -1306,7 +1425,7 @@ def test_the_registration_gate_fails_when_only_one_file_registers_the_hook(
 # The gate tests the scaffold must satisfy, by file. A test named here without a
 # parameter runs for every hook and is cheap. The tests that run each hook are
 # selected by the new hook's name, so the copy does not run the other 50 hooks.
-_NAME = VALID["name"]
+_HOOK_NAME = VALID["name"]
 _REGISTERED_DECLARED = "test_every_registered_hook_is_declared"
 _DECLARED_REGISTERED = "test_every_declared_hook_is_registered"
 _BLOCKING_ALLOW_STATE = "test_every_blocking_hook_has_an_allow_state"
@@ -1323,7 +1442,11 @@ _GATE_TESTS = {
     CHANNELS: (_PRE_CASE, _POST_CASE, _ADVISES_HAS_CASE, _DISPOSITION),
     WIRING: (_SAME_REGISTRATIONS, _CRASH_ROW),
 }
-_UNIT_TEST = UNIT_TESTS_REL / f"test_{_NAME}.py"
+_UNIT_TEST = UNIT_TESTS_REL / f"test_{_HOOK_NAME}.py"
+# Literal on purpose: the script's own constant is not the oracle.
+_PLACEHOLDER_WARNING = (
+    "fresh_hook: placeholder warning. Replace it with the real finding."
+)
 # Every test a full run must show passing: the gates above, plus the two files
 # the full run adds whole.
 _EXPECTED_PASSING = {
@@ -1335,14 +1458,14 @@ _EXPECTED_PASSING = {
 _MUST_PASS = (
     (
         f"{CHANNELS.name}::test_a_non_block_run_writes_its_declared_warning_or_nothing"
-        f"[{_NAME}:placeholder]"
+        f"[{_HOOK_NAME}:placeholder]"
     ),
     (
         f"{BLOCK_CHANNELS.name}::test_a_never_blocking_hook_writes_no_literal_blocking_exit_code"
-        f"[{_NAME}.py]"
+        f"[{_HOOK_NAME}.py]"
     ),
-    f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_NAME}]",
-    f"{WIRING.name}::test_a_healthy_run_is_the_same_with_and_without_the_runner[{_NAME}]",
+    f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_HOOK_NAME}]",
+    f"{WIRING.name}::test_a_healthy_run_is_the_same_with_and_without_the_runner[{_HOOK_NAME}]",
 )
 _RESULT = re.compile(
     r"^(\S+?)::(\S+) (PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)", re.MULTILINE
@@ -1375,10 +1498,11 @@ def _pytest(root: Path, args: list[str]) -> Gates:
             *args,
         ],
         cwd=root,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        env=_child_env(),
         capture_output=True,
         text=True,
         check=False,
+        timeout=_PYTEST_TIMEOUT,
     )
     status = {
         f"{Path(path).name}::{test}": result
@@ -1421,7 +1545,6 @@ class Scaffolded:
     before: dict[str, tuple[bytes, int] | None]
     after: dict[str, tuple[bytes, int] | None]
     gates: Gates
-    seconds: float
 
 
 @pytest.fixture(
@@ -1432,14 +1555,13 @@ class Scaffolded:
 def scaffolded(request, pristine: Path, tmp_path_factory) -> Scaffolded:
     """A copy with a hook scaffolded into it and the gates run once."""
     event, matcher = request.param
-    started = time.perf_counter()
     root = shutil.copytree(pristine, tmp_path_factory.mktemp("scaffolded") / "repo")
     before = _snapshot(root)
-    asked = hook_add.Request("dev-team", _NAME, event, matcher, "advisory")
+    asked = hook_add.Request("dev-team", _HOOK_NAME, event, matcher, "advisory")
     hook_add.scaffold(asked, root)
     after = _snapshot(root)
-    gates = _run_gates(root, _NAME, _GATE_TESTS, full=True)
-    return Scaffolded(asked, root, before, after, gates, time.perf_counter() - started)
+    gates = _run_gates(root, _HOOK_NAME, _GATE_TESTS, full=True)
+    return Scaffolded(asked, root, before, after, gates)
 
 
 def _gates_not_passing(
@@ -1467,6 +1589,18 @@ def test_scaffold_output_passes_the_hook_registration_and_channel_gates(
     assert {v for v in gates.status.values()} == {"PASSED"}, "a gate was skipped"
 
 
+def test_a_post_tool_use_bash_scaffold_passes_the_gates(tree: Path) -> None:
+    asked = hook_add.Request("dev-team", _HOOK_NAME, "PostToolUse", "Bash", "advisory")
+    hook_add.scaffold(asked, tree)
+
+    gates = _run_gates(tree, _HOOK_NAME, _GATE_TESTS, full=True)
+
+    assert gates.returncode == 0, gates.output
+    assert _gates_not_passing(gates.status, _EXPECTED_PASSING) == []
+    assert [key for key in _MUST_PASS if gates.status.get(key) != "PASSED"] == []
+    assert set(gates.status.values()) == {"PASSED"}, "a gate was skipped"
+
+
 def test_a_gate_name_that_matches_no_test_is_reported_not_skipped() -> None:
     status = {f"{CHANNELS.name}::{_DISPOSITION}": "PASSED"}
     expected = {CHANNELS: (_DISPOSITION, f"{_DISPOSITION}_typo")}
@@ -1490,7 +1624,7 @@ def test_running_the_gates_leaves_the_copy_as_the_scaffold_wrote_it(
     assert _snapshot(scaffolded.root) == scaffolded.after
 
 
-def test_the_scaffold_adds_two_files_and_only_lines_to_five_others(
+def test_the_scaffold_adds_two_files_and_only_lines_and_two_commas_to_five_others(
     scaffolded: Scaffolded,
 ) -> None:
     before, after = scaffolded.before, scaffolded.after
@@ -1498,23 +1632,25 @@ def test_the_scaffold_adds_two_files_and_only_lines_to_five_others(
     changed = {path for path in before if after.get(path) != before[path]}
 
     assert new == {
-        str(PLUGIN_REL / "hooks" / f"{_NAME}.py"),
-        str(UNIT_TESTS_REL / f"test_{_NAME}.py"),
+        str(PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"),
+        str(UNIT_TESTS_REL / f"test_{_HOOK_NAME}.py"),
     }
     assert changed == {
         str(rel) for rel in (HOOKS_JSON, SETTINGS_JSON, CASES, CHANNELS, WIRING)
     }
     for path in changed:
-        _added_lines(
-            before[path][0].decode("utf-8").splitlines(),
-            after[path][0].decode("utf-8").splitlines(),
-        )
+        old = before[path][0].decode("utf-8").splitlines()
+        new = after[path][0].decode("utf-8").splitlines()
+        if path in (str(HOOKS_JSON), str(SETTINGS_JSON)):
+            _added_lines_after_one_comma(old, new)
+        else:
+            _added_lines(old, new)
 
 
 def test_the_new_hook_file_is_executable_like_the_others(
     scaffolded: Scaffolded,
 ) -> None:
-    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
     other = scaffolded.root / PLUGIN_REL / "hooks" / "bash_retry_guard.py"
 
     assert hook.stat().st_mode & 0o777 == other.stat().st_mode & 0o777
@@ -1532,11 +1668,61 @@ def test_each_registration_file_holds_one_entry_with_the_requested_event_and_mat
             for event, groups in data["hooks"].items()
             for group in groups
             for hook in group["hooks"]
-            if _NAME in hook["command"]
+            if _HOOK_NAME in hook["command"]
         ]
         assert found == [(asked.event, asked.matcher, form.replace('\\"', '"'))], (
             rel.name
         )
+
+
+def _arrange_helper_of(source: str, target: str, key: str) -> str:
+    """The name the warning row for `key` in `target` passes as `arrange`."""
+    table = hook_add.find_table(ast.parse(source), target)
+    row = table.values[[k.value for k in table.keys].index(key)]
+    (call,) = [n for n in ast.walk(row) if isinstance(n, ast.Call)]
+    (arrange,) = [k.value for k in call.keywords if k.arg == "arrange"]
+    return arrange.id
+
+
+@pytest.mark.parametrize(
+    ("event", "matcher", "table", "helper"),
+    [
+        pytest.param(
+            "PreToolUse", "Bash", "_WARNING_CASES", "_plain_command", id="pre-bash"
+        ),
+        pytest.param(
+            "PostToolUse",
+            "Bash",
+            "_POST_TOOL_USE_WARNING_CASES",
+            "_plain_command",
+            id="post-bash",
+        ),
+        pytest.param(
+            "PreToolUse", "Edit", "_WARNING_CASES", "_source_write", id="pre-edit"
+        ),
+        pytest.param(
+            "PostToolUse",
+            "Edit|Write",
+            "_POST_TOOL_USE_WARNING_CASES",
+            "_source_write",
+            id="post-edit-or-write",
+        ),
+    ],
+)
+def test_the_planned_warning_row_is_in_the_events_table_with_the_matchers_helper(
+    tree: Path, event: str, matcher: str, table: str, helper: str
+) -> None:
+    asked = hook_add.Request("dev-team", _HOOK_NAME, event, matcher, "advisory")
+    before = _snapshot(tree)
+
+    plan = hook_add.plan_scaffold(asked, tree)
+
+    cases = plan[tree / CASES].decode("utf-8")
+    other = {"_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES"} - {table}
+    assert f"{_HOOK_NAME}.py" in _source_keys(cases, table)
+    assert all(f"{_HOOK_NAME}.py" not in _source_keys(cases, t) for t in other)
+    assert _arrange_helper_of(cases, table, f"{_HOOK_NAME}.py") == helper
+    assert _snapshot(tree) == before
 
 
 def _drop_row(root: Path, asked: hook_add.Request, target: str) -> None:
@@ -1575,7 +1761,7 @@ def _assert_removal_fails_its_gate(
     copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
     _drop_row(copy, asked, target)
 
-    gates = _run_gates(copy, _NAME, {gate_file: (gate_test,)})
+    gates = _run_gates(copy, _HOOK_NAME, {gate_file: (gate_test,)})
 
     assert gates.returncode != 0
     failed = {key for key, value in gates.status.items() if value == "FAILED"}
@@ -1585,16 +1771,16 @@ def _assert_removal_fails_its_gate(
     sections = _failure_sections(gates.output)
     for key in failed:
         own = sections.get(key.split("::", 1)[1], "")
-        assert _NAME in own, f"{key} does not name the hook:\n{own}"
+        assert _HOOK_NAME in own, f"{key} does not name the hook:\n{own}"
 
 
 # One event runs the rows that do not depend on it; the warning case row lands in
 # a different table per event, so it runs for both.
-_FIRST_EVENT = [pytest.param(("PreToolUse", "Bash"), id="pre-tool-use-bash")]
+_PRE_TOOL_USE_BASH = [pytest.param(("PreToolUse", "Bash"), id="pre-tool-use-bash")]
 
 
 @pytest.mark.parametrize("row", ["registry", "disposition", "crash"])
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_removing_a_declared_row_fails_the_matching_gate_naming_the_hook(
     scaffolded: Scaffolded, tmp_path: Path, row: str
 ) -> None:
@@ -1607,42 +1793,67 @@ def test_removing_the_warning_case_row_fails_the_matching_gate_naming_the_hook(
     _assert_removal_fails_its_gate(scaffolded, tmp_path, "warning-case")
 
 
-# Payloads the hook must take without failing: none, blank, not JSON, JSON that
-# is not an object, and objects with and without the usual fields.
-_PAYLOADS = ["", "   ", "{not json", "[]", '{"cwd": "x"}', '{"tool_name": "Bash"}']
-
-
-def test_the_generated_hook_exits_zero_and_writes_at_most_one_json_object_for_any_payload(
-    scaffolded: Scaffolded, tmp_path: Path
-) -> None:
+def _run_generated_hook(
+    scaffolded: Scaffolded, tmp_path: Path, stdin: str
+) -> subprocess.CompletedProcess[str]:
+    """The generated hook, run from a private copy of the scaffolded tree."""
     copy = shutil.copytree(scaffolded.root, tmp_path / "repo")
-    hook = copy / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    return subprocess.run(
+        [sys.executable, str(copy / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py")],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={**_child_env(), "CLAUDE_PROJECT_DIR": str(tmp_path)},
+        check=False,
+        timeout=_QUICK_TIMEOUT,
+    )
 
-    for stdin in _PAYLOADS:
-        done = subprocess.run(
-            [sys.executable, str(hook)],
-            input=stdin,
-            capture_output=True,
-            text=True,
-            cwd=tmp_path,
-            env={
-                **os.environ,
-                "CLAUDE_PROJECT_DIR": str(tmp_path),
-                "PYTHONDONTWRITEBYTECODE": "1",
-            },
-            check=False,
-        )
-        assert done.returncode == 0, stdin
-        assert done.stderr == "", stdin
-        if done.stdout:
-            assert done.stdout.count("\n") == 1 and done.stdout.endswith("\n")
-            assert set(json.loads(done.stdout)) == {"hookSpecificOutput"}
+
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("   ", id="blank"),
+        pytest.param("{not json", id="not-json"),
+        pytest.param("[]", id="json-that-is-not-an-object"),
+    ],
+)
+def test_the_generated_hook_writes_nothing_and_exits_zero_without_a_usable_payload(
+    scaffolded: Scaffolded, tmp_path: Path, stdin: str
+) -> None:
+    done = _run_generated_hook(scaffolded, tmp_path, stdin)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    "stdin",
+    [
+        pytest.param('{"cwd": "x"}', id="object-with-cwd"),
+        pytest.param('{"tool_name": "Bash"}', id="object-with-tool-name"),
+        pytest.param("{}", id="empty-object"),
+    ],
+)
+def test_the_generated_hook_writes_one_json_object_and_exits_zero_for_an_object_payload(
+    scaffolded: Scaffolded, tmp_path: Path, stdin: str
+) -> None:
+    done = _run_generated_hook(scaffolded, tmp_path, stdin)
+
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.count("\n") == 1 and done.stdout.endswith("\n")
+    assert json.loads(done.stdout) == {
+        "hookSpecificOutput": {
+            "hookEventName": scaffolded.request.event,
+            "additionalContext": _PLACEHOLDER_WARNING,
+        }
+    }
 
 
 def test_the_generated_hook_never_writes_to_a_stream_itself(
     scaffolded: Scaffolded,
 ) -> None:
-    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
     tree = ast.parse(hook.read_text(encoding="utf-8"))
 
     direct_writes = [
@@ -1674,13 +1885,15 @@ def _guarded_calls(tree: ast.Module) -> list[ast.Call]:
 def test_the_generated_hook_enters_through_guarded_with_no_error_handler(
     scaffolded: Scaffolded,
 ) -> None:
-    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    hook = scaffolded.root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
     tree = ast.parse(hook.read_text(encoding="utf-8"))
-    crash = f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_NAME}]"
+    crash = f"{WIRING.name}::test_a_crash_is_recorded_and_the_run_is_unchanged[{_HOOK_NAME}]"
 
     (entry,) = _guarded_calls(tree)
 
-    assert [a.value for a in entry.args[1:] if isinstance(a, ast.Constant)] == [_NAME]
+    assert [a.value for a in entry.args[1:] if isinstance(a, ast.Constant)] == [
+        _HOOK_NAME
+    ]
     assert entry.keywords == [], "on_error would swallow a crash"
     assert scaffolded.gates.status[crash] == "PASSED"
 
@@ -1691,12 +1904,8 @@ def test_the_guarded_entry_check_sees_a_hook_that_calls_main_directly() -> None:
     assert _guarded_calls(tree) == []
 
 
-def test_the_scaffold_command_prints_the_files_it_wrote(
-    pristine: Path, tmp_path: Path
-) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-
-    result = _check(root, {}, SCRIPT, "scaffold")
+def test_the_scaffold_command_prints_the_files_it_wrote(tree: Path) -> None:
+    result = _run_cli(tree, {}, SCRIPT, "scaffold")
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
@@ -1724,17 +1933,48 @@ def test_the_templates_leave_no_placeholder_unfilled(tmp_path: Path) -> None:
         hook_add.render("advisory_hook.py.tmpl", {"name": "x_hook"})
 
 
-def test_the_templates_state_what_the_crash_gate_proves() -> None:
-    values = {"name": "x_hook", "event": "PreToolUse", "warning": '"w"'}
+def _rendered_unit_test(event: str = "PreToolUse") -> ast.Module:
+    values = {"name": "x_hook", "event": event, "warning": '"w"'}
+    return ast.parse(hook_add.render("hook_test.py.tmpl", values))
 
-    for template in ("advisory_hook.py.tmpl", "hook_test.py.tmpl"):
-        doc = " ".join(
-            ast.get_docstring(
-                ast.parse(hook_add.render(template, values)), clean=True
-            ).split()
-        )
-        assert "an uncaught crash re-raises (exit 1)" in doc, template
-        assert "always" not in doc, template
+
+def test_the_generated_unit_test_bounds_the_process_it_starts() -> None:
+    (run,) = [
+        node
+        for node in ast.walk(_rendered_unit_test())
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "subprocess.run"
+    ]
+
+    assert "timeout" in {keyword.arg for keyword in run.keywords}
+
+
+def test_the_generated_unit_test_does_not_name_a_tool_the_hook_ignores() -> None:
+    constants = {
+        node.value
+        for node in ast.walk(_rendered_unit_test())
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+
+    assert not [text for text in constants if "Bash" in text]
+
+
+def test_the_generated_unit_test_runs_its_no_output_inputs_as_one_parametrized_test() -> (
+    None
+):
+    tests = [
+        node
+        for node in _rendered_unit_test().body
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+    ]
+
+    assert [t.name for t in tests] == [
+        "test_it_writes_nothing_and_exits_zero_without_a_usable_payload",
+        "test_it_warns_through_one_json_object_naming_the_event",
+    ]
+    assert any(
+        ast.unparse(d).startswith("pytest.mark.parametrize")
+        for d in tests[0].decorator_list
+    )
 
 
 # --- a blocking request -----------------------------------------------------------
@@ -1743,23 +1983,25 @@ def test_the_templates_state_what_the_crash_gate_proves() -> None:
 def test_check_for_a_blocking_hook_says_the_registry_rows_were_not_checked(
     pristine: Path,
 ) -> None:
-    result = _check(pristine, {"disposition": "blocking"})
+    before = _snapshot(pristine)
+
+    result = _run_cli(pristine, {"disposition": "blocking"})
 
     assert (result.returncode, result.stdout, result.stderr) == (
         0,
         "OK (not checked: registry rows)\n",
         "",
     )
+    assert _snapshot(pristine) == before
 
 
 def test_check_for_a_blocking_hook_ignores_a_bad_row_table_that_an_advisory_one_refuses(
-    pristine: Path, tmp_path: Path
+    tree: Path,
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    _set_table("_CRASH_ROWS", '    "a": 1, "z": 2,\n')(root)
+    _set_table("_CRASH_ROWS", '    "a": 1, "z": 2,\n')(tree)
 
-    blocking = _check(root, {"disposition": "blocking"})
-    advisory = _check(root, {})
+    blocking = _run_cli(tree, {"disposition": "blocking"})
+    advisory = _run_cli(tree, {})
 
     assert blocking.returncode == 0
     assert "registry rows" in blocking.stdout
@@ -1770,10 +2012,13 @@ def test_check_for_a_blocking_hook_ignores_a_bad_row_table_that_an_advisory_one_
 def test_check_for_a_blocking_hook_still_refuses_a_request_that_cannot_be_scaffolded(
     pristine: Path,
 ) -> None:
-    result = _check(pristine, {"disposition": "blocking", "event": "Stop"})
+    before = _snapshot(pristine)
+
+    result = _run_cli(pristine, {"disposition": "blocking", "event": "Stop"})
 
     assert result.returncode != 0
     assert "REFUSED unsupported-event:" in result.stderr
+    assert _snapshot(pristine) == before
 
 
 def test_scaffold_refuses_a_blocking_hook_and_writes_nothing(tree: Path) -> None:
@@ -1787,11 +2032,35 @@ def test_scaffold_refuses_a_blocking_hook_and_writes_nothing(tree: Path) -> None
     assert _snapshot(tree) == before
 
 
+@pytest.mark.parametrize(
+    ("overrides", "raised"),
+    [
+        pytest.param({"disposition": "blocking"}, ValueError, id="blocking"),
+        pytest.param({"name": "../x"}, hook_add.Refusal, id="invalid-name"),
+        pytest.param({"matcher": " "}, hook_add.Refusal, id="empty-matcher"),
+        pytest.param({"event": "Stop"}, hook_add.Refusal, id="unsupported-event"),
+    ],
+)
+def test_a_refused_scaffold_writes_nothing_even_when_a_killed_proof_left_a_backup(
+    tree: Path, overrides: dict, raised: type[Exception]
+) -> None:
+    _leave_a_broken_hook(tree)
+    before = _snapshot(tree)
+
+    with pytest.raises(raised):
+        hook_add.scaffold(hook_add.Request(**{**VALID, **overrides}), tree)
+
+    assert _snapshot(tree) == before
+
+
 def test_the_scaffold_command_does_not_offer_a_blocking_hook(pristine: Path) -> None:
-    result = _check(pristine, {"disposition": "blocking"}, SCRIPT, "scaffold")
+    before = _snapshot(pristine)
+
+    result = _run_cli(pristine, {"disposition": "blocking"}, SCRIPT, "scaffold")
 
     assert result.returncode == 2
     assert "invalid choice: 'blocking'" in result.stderr
+    assert _snapshot(pristine) == before
 
 
 # --- a failed write restores every file ---------------------------------------------
@@ -1799,18 +2068,30 @@ def test_the_scaffold_command_does_not_offer_a_blocking_hook(pristine: Path) -> 
 
 class _FailAt:
     """A `write` that fails on call number `index` (1-based), before or after it
-    has written that file; earlier calls write normally."""
+    has written that file; earlier calls write normally. With `keep_failing`,
+    every later call fails too, so a restore cannot succeed.
 
-    def __init__(self, index: int, after_writing: bool) -> None:
-        self.index, self.after_writing, self.calls = index, after_writing, 0
+    double-waiver: B1 - write_atomic opens file handles; a real write failure
+    needs a full or read-only disk
+    """
+
+    def __init__(
+        self, index: int, after_writing: bool, keep_failing: bool = False
+    ) -> None:
+        self.index, self.after_writing = index, after_writing
+        self.keep_failing = keep_failing
+        self.calls, self.fired = 0, False
         self.writer = hook_add.write_atomic
 
     def __call__(self, path: Path, data: bytes) -> None:
         self.calls += 1
         if self.calls == self.index:
+            self.fired = True
             if self.after_writing:
                 self.writer(path, data)
             raise OSError("disk full")
+        if self.fired and self.keep_failing:
+            raise OSError("read-only")
         self.writer(path, data)
 
 
@@ -1823,111 +2104,98 @@ def planned_files(pristine: Path) -> int:
 @pytest.mark.parametrize("after_writing", [False, True], ids=["before", "after"])
 @pytest.mark.parametrize("position", ["first", "middle", "last"])
 def test_a_forced_write_failure_leaves_the_copy_byte_identical_with_the_same_modes(
-    pristine: Path,
-    tmp_path: Path,
-    planned_files: int,
-    position: str,
-    after_writing: bool,
+    tree: Path, planned_files: int, position: str, after_writing: bool
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    before = _snapshot(root)
+    before = _snapshot(tree)
     index = {"first": 1, "middle": planned_files // 2 + 1, "last": planned_files}[
         position
     ]
     write = _FailAt(index, after_writing)
 
     with pytest.raises(OSError, match="disk full"):
-        hook_add.scaffold(hook_add.Request(**VALID), root, write=write)
+        hook_add.scaffold(hook_add.Request(**VALID), tree, write=write)
 
-    assert write.calls == index
-    assert _snapshot(root) == before
+    assert write.fired
+    assert _snapshot(tree) == before
 
 
 def test_a_failure_to_set_the_hook_mode_after_every_write_leaves_the_copy_unchanged(
-    pristine: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tree: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    before = _snapshot(root)
+    before = _snapshot(tree)
 
     def refuse(*_args: object, **_kwargs: object) -> None:
         raise PermissionError("chmod denied")
 
     monkeypatch.setattr(Path, "chmod", refuse)
     with pytest.raises(PermissionError, match="chmod denied"):
-        hook_add.scaffold(hook_add.Request(**VALID), root)
+        hook_add.scaffold(hook_add.Request(**VALID), tree)
 
-    assert _snapshot(root) == before
+    assert _snapshot(tree) == before
 
 
 _CHANGED_BY_A_SCAFFOLD = (HOOKS_JSON, SETTINGS_JSON, CASES, CHANNELS, WIRING)
 
 
-def _break_restore_and_the_last_step(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The forward writes use `write_atomic` as bound when `scaffold` was
-    defined; the restore looks it up by name. Failing the mode change after
-    every write has succeeded, then every restore, leaves all five changed files
-    behind."""
-
-    def cannot(*_args: object, **_kwargs: object) -> None:
-        raise OSError("read-only")
-
-    monkeypatch.setattr(Path, "chmod", cannot)
-    monkeypatch.setattr(hook_add, "write_atomic", cannot)
+def _write_that_cannot_be_undone(planned_files: int) -> _FailAt:
+    """A `write` that lets every planned file be written, fails after the last
+    one, and then fails every restore: all five changed files stay changed."""
+    return _FailAt(planned_files, after_writing=True, keep_failing=True)
 
 
 def test_a_failure_to_restore_is_reported_with_every_file_left_behind(
-    pristine: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tree: Path, planned_files: int
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    _break_restore_and_the_last_step(monkeypatch)
+    write = _write_that_cannot_be_undone(planned_files)
 
     with pytest.raises(hook_add.Unrestored) as failed:
-        hook_add.scaffold(hook_add.Request(**VALID), root)
+        hook_add.scaffold(hook_add.Request(**VALID), tree, write=write)
 
     assert sorted(failed.value.paths) == sorted(
-        str(root / rel) for rel in _CHANGED_BY_A_SCAFFOLD
+        str(tree / rel) for rel in _CHANGED_BY_A_SCAFFOLD
     )
-    assert not (root / PLUGIN_REL / "hooks" / f"{_NAME}.py").exists()
-    assert not (root / UNIT_TESTS_REL / f"test_{_NAME}.py").exists()
+    assert not (tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py").exists()
+    assert not (tree / UNIT_TESTS_REL / f"test_{_HOOK_NAME}.py").exists()
+
+
+def _main(*argv: str, write=hook_add.write_atomic) -> int:
+    return hook_add.main(list(argv), write=write)
+
+
+def _request_argv(command: str, root: Path, event: str = "PreToolUse") -> list[str]:
+    matcher = [] if command == "prove" else ["--matcher", "Bash"]
+    return [
+        *(command, "--root", str(root), "--name", _HOOK_NAME, "--event", event),
+        *matcher,
+        *("--disposition", "advisory"),
+    ]
 
 
 def test_the_command_reports_the_files_it_could_not_restore_and_not_that_all_is_well(
-    pristine: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    tree: Path, planned_files: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    _break_restore_and_the_last_step(monkeypatch)
+    write = _write_that_cannot_be_undone(planned_files)
 
-    code = hook_add.main(
-        ["scaffold", "--root", str(root), "--name", _NAME]
-        + ["--event", "PreToolUse", "--matcher", "Bash", "--disposition", "advisory"]
-    )
+    code = _main(*_request_argv("scaffold", tree), write=write)
 
     err = capsys.readouterr().err
     assert code == 1
     assert err.startswith("FAILED ")
     assert "every file is as it was" not in err
     left = err.split("these files were left changed: ", 1)[1].strip().split(", ")
-    assert sorted(left) == sorted(str(root / rel) for rel in _CHANGED_BY_A_SCAFFOLD)
+    assert sorted(left) == sorted(str(tree / rel) for rel in _CHANGED_BY_A_SCAFFOLD)
 
 
 def test_a_failed_write_exits_non_zero_through_the_command(
-    pristine: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tree: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def fail(*_args: object, **_kwargs: object) -> None:
-        raise OSError("disk full")
+    before = _snapshot(tree)
 
-    monkeypatch.setattr(hook_add, "scaffold", fail)
-
-    code = hook_add.main(
-        ["scaffold", "--root", str(pristine), "--name", _NAME]
-        + ["--event", "PreToolUse", "--matcher", "Bash", "--disposition", "advisory"]
-    )
+    code = _main(*_request_argv("scaffold", tree), write=_FailAt(1, False))
 
     assert code == 1
     assert capsys.readouterr().err == "FAILED disk full; every file is as it was\n"
+    assert _snapshot(tree) == before
 
 
 # --- the proof: the gate fails when the hook is broken -----------------------------
@@ -1939,23 +2207,30 @@ _WARNING_GATE_TEST = (
 
 
 def _hook_in(root: Path) -> Path:
-    return root / PLUGIN_REL / "hooks" / f"{_NAME}.py"
+    return root / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py"
 
 
 def _backup_in(root: Path) -> Path:
-    return _hook_in(root).with_name(f"{_NAME}.py.prove-backup")
+    return _hook_in(root).with_name(f"{_HOOK_NAME}.py.prove-backup")
 
 
 def _run_of(**results: str) -> hook_add.GateRun:
     """A gate run whose tests of the new hook have the given results, by name."""
     return hook_add.GateRun(
-        {f"{_WARNING_GATE_TEST}[{_NAME}:{case}]": r for case, r in results.items()}, ""
+        {
+            f"{_WARNING_GATE_TEST}[{_HOOK_NAME}:{case}]": r
+            for case, r in results.items()
+        },
+        "",
     )
 
 
 class _ScriptedGate:
     """A gate that returns each of `runs` in turn, and records the hook's text at
-    each call."""
+    each call.
+
+    double-waiver: B1 - the real gate starts a pytest subprocess
+    """
 
     def __init__(self, root: Path, *runs: hook_add.GateRun) -> None:
         self.root, self.runs, self.seen = root, list(runs), []
@@ -1977,11 +2252,11 @@ class _RecordingGate:
         return self.runs[-1]
 
 
-ADVISORY = hook_add.MUTATIONS["advisory"]
-_POST_EVENT = [pytest.param(("PostToolUse", "Edit"), id="post-tool-use-edit")]
+ADVISORY_MUTATION = hook_add.MUTATIONS["advisory"]
+_POST_TOOL_USE_EDIT = [pytest.param(("PostToolUse", "Edit"), id="post-tool-use-edit")]
 
 
-@pytest.mark.parametrize("scaffolded", _POST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _POST_TOOL_USE_EDIT, indirect=True)
 def test_the_proof_sees_the_gate_fail_under_the_mutation_then_pass_after_the_restore(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -1990,7 +2265,9 @@ def test_the_proof_sees_the_gate_fail_under_the_mutation_then_pass_after_the_res
     before = _snapshot(root)
     gate = _RecordingGate(root)
 
-    line = hook_add.prove(_NAME, scaffolded.request.event, root, ADVISORY, gate=gate)
+    line = hook_add.prove(
+        _HOOK_NAME, scaffolded.request.event, root, ADVISORY_MUTATION, gate=gate
+    )
 
     assert line == _PROOF_LINE
     broken, healthy = gate.seen
@@ -1998,7 +2275,7 @@ def test_the_proof_sees_the_gate_fail_under_the_mutation_then_pass_after_the_res
     assert healthy == original
     under_mutation, after_restore = gate.runs
     assert any(
-        key.endswith(f"[{_NAME}:placeholder]") and result == "FAILED"
+        key.endswith(f"[{_HOOK_NAME}:placeholder]") and result == "FAILED"
         for key, result in under_mutation.status.items()
     )
     assert after_restore.status
@@ -2006,51 +2283,59 @@ def test_the_proof_sees_the_gate_fail_under_the_mutation_then_pass_after_the_res
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_the_prove_command_prints_the_proof_line_and_leaves_the_tree_as_it_was(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     before = _snapshot(root)
     argv = [sys.executable, str(SCRIPT), "prove", "--root", str(root)]
-    argv += ["--name", _NAME, "--event", scaffolded.request.event]
+    argv += ["--name", _HOOK_NAME, "--event", scaffolded.request.event]
     argv += ["--disposition", "advisory"]
 
-    done = subprocess.run(argv, capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        argv,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_child_env(),
+        timeout=_PYTEST_TIMEOUT,
+    )
 
     assert (done.returncode, done.stdout, done.stderr) == (0, _PROOF_LINE + "\n", "")
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_gate_that_does_not_fail_under_the_mutation_exits_non_zero_with_the_file_restored(
-    scaffolded: Scaffolded,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     before = _snapshot(root)
-    event = scaffolded.request.event
-    # Same call, a comment added: the hook behaves as before, so no gate fails.
-    harmless = hook_add.Mutation(
-        "harmless",
-        ADVISORY.find,
-        ADVISORY.find + "  # not a break",
-        ADVISORY.gate,
-    )
-    monkeypatch.setitem(hook_add.MUTATIONS, "advisory", harmless)
-
-    code = hook_add.main(
-        ["prove", "--root", str(root), "--name", _NAME, "--event", event]
-        + ["--disposition", "advisory"]
+    # A copy of the script whose mutation is a comment added to the same call:
+    # the hook behaves as before, so no gate fails.
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert source.count('"print(WARNING)",') == 1
+    copy = _script_copy(
+        tmp_path,
+        source.replace('"print(WARNING)",', "'advise(\"{event}\", WARNING)  # ok',"),
     )
 
-    out = capsys.readouterr()
-    assert code == 1
-    assert "PROOF" not in out.out
-    assert out.err.startswith("NOT PROVEN: ")
-    assert out.err.endswith(" [reason=gate-did-not-fail]\n")
+    done = subprocess.run(
+        [sys.executable, str(copy), "prove", "--root", str(root)]
+        + ["--name", _HOOK_NAME, "--event", scaffolded.request.event]
+        + ["--disposition", "advisory"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_child_env(),
+        timeout=_PYTEST_TIMEOUT,
+    )
+
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert done.stderr.startswith("NOT PROVEN: ")
+    assert done.stderr.endswith(" [reason=gate-did-not-fail]\n")
     assert _snapshot(root) == before
 
 
@@ -2063,7 +2348,7 @@ def test_a_gate_that_does_not_fail_under_the_mutation_exits_non_zero_with_the_fi
         ),
     ],
 )
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_the_swap_is_refused_when_the_call_text_is_absent_or_duplicated(
     scaffolded: Scaffolded, tmp_path: Path, edit
 ) -> None:
@@ -2074,14 +2359,14 @@ def test_the_swap_is_refused_when_the_call_text_is_absent_or_duplicated(
     gate = _ScriptedGate(root)
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "mutation-not-once"
     assert gate.seen == [], "the gate ran against a hook that was not broken"
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_gate_that_selects_no_test_is_reported_and_the_file_is_restored(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2090,13 +2375,13 @@ def test_a_gate_that_selects_no_test_is_reported_and_the_file_is_restored(
     gate = _ScriptedGate(root, hook_add.GateRun({}, "collected 0 items"))
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "no-test-selected"
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_gate_that_still_fails_after_the_restore_is_reported_and_the_file_is_restored(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2107,13 +2392,13 @@ def test_a_gate_that_still_fails_after_the_restore_is_reported_and_the_file_is_r
     )
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "gate-fails-after-restore"
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_failing_test_of_another_hook_does_not_count_as_the_gate_failing(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2122,7 +2407,7 @@ def test_a_failing_test_of_another_hook_does_not_count_as_the_gate_failing(
     gate = _ScriptedGate(root, other)
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "gate-did-not-fail"
 
@@ -2141,7 +2426,7 @@ def _leave_a_killed_proof(root: Path, name: str, event: str) -> bytes:
     return original
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_the_next_proof_restores_a_hook_a_killed_proof_left_broken_before_it_starts(
     scaffolded: Scaffolded,
     tmp_path: Path,
@@ -2149,17 +2434,17 @@ def test_the_next_proof_restores_a_hook_a_killed_proof_left_broken_before_it_sta
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     before = _snapshot(root)
-    original = _leave_a_killed_proof(root, _NAME, "PreToolUse")
+    original = _leave_a_killed_proof(root, _HOOK_NAME, "PreToolUse")
     assert _snapshot(root) != before
     gate = _ScriptedGate(
         root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
     )
 
-    line = hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+    line = hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert line == _PROOF_LINE
     assert gate.seen[1] == original.decode("utf-8")
-    assert f"RESTORED {_NAME}.py" in capsys.readouterr().err
+    assert f"RESTORED {_HOOK_NAME}.py" in capsys.readouterr().err
     assert _snapshot(root) == before
 
 
@@ -2174,7 +2459,7 @@ def test_the_next_scaffold_restores_a_hook_a_killed_proof_left_broken_first(
     assert hook.read_bytes() == b"print(WARNING)\n"
 
     code = hook_add.main(
-        ["scaffold", "--root", str(root), "--name", _NAME, "--event", "PreToolUse"]
+        ["scaffold", "--root", str(root), "--name", _HOOK_NAME, "--event", "PreToolUse"]
         + ["--matcher", "Bash", "--disposition", "advisory"]
     )
 
@@ -2184,38 +2469,79 @@ def test_the_next_scaffold_restores_a_hook_a_killed_proof_left_broken_first(
     assert _hook_in(root).is_file()
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_hook_that_cannot_be_restored_keeps_its_backup_and_the_next_proof_repairs_it(
-    scaffolded: Scaffolded, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     before = _snapshot(root)
     original = _hook_in(root).read_bytes()
-
-    def break_the_disk(*_args: object) -> hook_add.GateRun:
-        def cannot(*_a: object) -> None:
-            raise OSError("read-only")
-
-        monkeypatch.setattr(hook_add, "write_atomic", cannot)
-        return _run_of(placeholder="FAILED")
+    # Writes 1 and 2 are the backup and the broken hook; 3 is the restore.
+    write = _FailAt(3, after_writing=False, keep_failing=True)
+    gate = _ScriptedGate(root, _run_of(placeholder="FAILED"))
 
     with pytest.raises(hook_add.Unrestored) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=break_the_disk)
+        hook_add.prove(
+            _HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate, write=write
+        )
 
     assert failed.value.paths == [str(_hook_in(root))]
     assert _backup_in(root).read_bytes() == original
     assert _hook_in(root).read_bytes() != original
 
-    monkeypatch.undo()
-    gate = _ScriptedGate(
+    repair = _ScriptedGate(
         root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
     )
-    hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+    hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=repair)
 
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_a_backup_that_is_already_gone_when_the_gate_ends_is_not_an_error(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+
+    class RemovesTheBackup(_ScriptedGate):
+        def __call__(self, root, name, mutation) -> hook_add.GateRun:
+            _backup_in(root).unlink(missing_ok=True)
+            return super().__call__(root, name, mutation)
+
+    gate = RemovesTheBackup(
+        root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
+    )
+
+    line = hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
+
+    assert line == _PROOF_LINE
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_a_backup_that_cannot_be_removed_is_reported_with_the_hook_back_as_it_was(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    original = _hook_in(root).read_bytes()
+
+    class ReplacesTheBackupWithADirectory(_ScriptedGate):
+        def __call__(self, root, name, mutation) -> hook_add.GateRun:
+            _backup_in(root).unlink()
+            _backup_in(root).mkdir()
+            return super().__call__(root, name, mutation)
+
+    gate = ReplacesTheBackupWithADirectory(root, _run_of(placeholder="FAILED"))
+
+    with pytest.raises(hook_add.Unrestored) as failed:
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
+
+    assert failed.value.paths == [str(_backup_in(root))]
+    assert _hook_in(root).read_bytes() == original
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 @pytest.mark.parametrize(
     "interrupt",
     [
@@ -2237,7 +2563,9 @@ def test_a_gate_that_is_interrupted_leaves_the_hook_original_and_the_backup_gone
         raise interrupt
 
     with pytest.raises(type(interrupt)) as raised:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=interrupted)
+        hook_add.prove(
+            _HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=interrupted
+        )
 
     assert raised.value is interrupt
     assert _hook_in(root).read_bytes() == original
@@ -2251,21 +2579,23 @@ def test_the_gate_run_that_times_out_is_a_proof_failure_with_its_own_reason(
     def too_slow(argv, **_kwargs):
         raise subprocess.TimeoutExpired(argv, 1)
 
+    # double-waiver: B3 - a real gate timeout takes the full 600 seconds
     monkeypatch.setattr(hook_add.subprocess, "run", too_slow)
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.run_gate(tmp_path, _NAME, ADVISORY)
+        hook_add.run_gate(tmp_path, _HOOK_NAME, ADVISORY_MUTATION)
 
     assert failed.value.reason == "gate-timeout"
 
 
 def test_a_scaffold_that_is_interrupted_restores_every_file_and_re_raises(
-    pristine: Path, tmp_path: Path
+    tree: Path,
 ) -> None:
-    root = shutil.copytree(pristine, tmp_path / "repo")
-    before = _snapshot(root)
+    before = _snapshot(tree)
     calls = []
 
+    # double-waiver: B1 - write_atomic opens file handles; a real interrupt
+    # needs a signal at the right instant
     def interrupted(path: Path, data: bytes) -> None:
         calls.append(path)
         hook_add.write_atomic(path, data)
@@ -2273,13 +2603,17 @@ def test_a_scaffold_that_is_interrupted_restores_every_file_and_re_raises(
             raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
-        hook_add.scaffold(hook_add.Request(**VALID), root, write=interrupted)
+        hook_add.scaffold(hook_add.Request(**VALID), tree, write=interrupted)
 
-    assert len(calls) == 3
-    assert _snapshot(root) == before
+    assert calls[:3] == [
+        tree / PLUGIN_REL / "hooks" / f"{_HOOK_NAME}.py",
+        tree / UNIT_TESTS_REL / f"test_{_HOOK_NAME}.py",
+        tree / HOOKS_JSON,
+    ]
+    assert _snapshot(tree) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 @pytest.mark.parametrize(
     "healthy",
     [
@@ -2298,13 +2632,13 @@ def test_a_healthy_run_that_selects_no_test_of_this_hook_is_its_own_failure(
     gate = _ScriptedGate(root, _run_of(placeholder="FAILED"), healthy)
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "no-test-selected-after-restore"
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_red_test_of_another_hook_is_not_blamed_on_this_one(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2319,11 +2653,14 @@ def test_a_red_test_of_another_hook_is_not_blamed_on_this_one(
     )
     gate = _ScriptedGate(root, _run_of(placeholder="FAILED"), healthy)
 
-    assert hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate) == _PROOF_LINE
+    assert (
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
+        == _PROOF_LINE
+    )
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_missing_hook_file_is_reported_and_nothing_is_written(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2333,14 +2670,14 @@ def test_a_missing_hook_file_is_reported_and_nothing_is_written(
     gate = _ScriptedGate(root)
 
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
 
     assert failed.value.reason == "no-hook-file"
     assert gate.seen == []
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_backup_that_cannot_be_written_whole_never_replaces_an_intact_hook(
     scaffolded: Scaffolded, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2357,7 +2694,7 @@ def test_a_backup_that_cannot_be_written_whole_never_replaces_an_intact_hook(
     monkeypatch.setattr(Path, "write_bytes", fails_midway)
     gate = _ScriptedGate(root)
     with pytest.raises(hook_add.ProofFailure) as failed:
-        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
     monkeypatch.undo()
 
     assert failed.value.reason == "backup-unwritable"
@@ -2367,11 +2704,11 @@ def test_a_backup_that_cannot_be_written_whole_never_replaces_an_intact_hook(
     healthy = _ScriptedGate(
         root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
     )
-    hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=healthy)
+    hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=healthy)
     assert _snapshot(root) == before
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 @pytest.mark.parametrize("hook_state", ["edited", "deleted", "original"])
 def test_a_leftover_backup_never_overwrites_a_hook_that_is_not_the_broken_form(
     scaffolded: Scaffolded,
@@ -2396,10 +2733,10 @@ def test_a_leftover_backup_never_overwrites_a_hook_that_is_not_the_broken_form(
         hook_before
     )
     err = capsys.readouterr().err
-    assert err.count("\n") == 1 and f"{_NAME}.py.prove-backup" in err
+    assert err.count("\n") == 1 and f"{_HOOK_NAME}.py.prove-backup" in err
 
 
-@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
 def test_a_truncated_leftover_backup_is_removed_and_the_intact_hook_kept(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2407,6 +2744,173 @@ def test_a_truncated_leftover_backup_is_removed_and_the_intact_hook_kept(
     before = _snapshot(root)
     original = _hook_in(root).read_bytes()
     _backup_in(root).write_bytes(original[: len(original) // 2])
+
+    assert hook_add.restore_leftover_backups(root) == []
+    assert _snapshot(root) == before
+
+
+def _leave_a_broken_hook(root: Path) -> Path:
+    """A hook a killed proof left broken, with its backup. Returns the hook."""
+    hook = root / PLUGIN_REL / "hooks" / "left_broken.py"
+    hook.write_bytes(b'advise("PreToolUse", WARNING)\n')
+    _leave_a_killed_proof(root, "left_broken", "PreToolUse")
+    return hook
+
+
+def test_a_leftover_backup_that_cannot_be_put_back_is_reported_with_the_hook_left_broken(
+    tree: Path,
+) -> None:
+    hook = _leave_a_broken_hook(tree)
+    backup = hook.with_name("left_broken.py.prove-backup")
+    before = _snapshot(tree)
+
+    with pytest.raises(hook_add.Unrestored) as failed:
+        hook_add.restore_leftover_backups(tree, write=_FailAt(1, False))
+
+    assert failed.value.paths == [str(hook), str(backup)]
+    assert _snapshot(tree) == before
+
+
+def test_a_leftover_backup_that_cannot_be_removed_is_reported_after_the_hook_is_put_back(
+    tree: Path,
+) -> None:
+    hook = _leave_a_broken_hook(tree)
+    backup = hook.with_name("left_broken.py.prove-backup")
+    backup.unlink()
+    backup.mkdir()  # cannot be read as a file or removed as one
+
+    with pytest.raises(hook_add.Unrestored) as failed:
+        hook_add.restore_leftover_backups(tree)
+
+    assert failed.value.paths == [str(backup)]
+
+
+def test_the_command_names_the_files_a_failed_repair_left_and_not_that_all_is_well(
+    tree: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hook = _leave_a_broken_hook(tree)
+    backup = hook.with_name("left_broken.py.prove-backup")
+
+    code = _main(*_request_argv("prove", tree), write=_FailAt(1, False))
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("FAILED ")
+    assert "every file is as it was" not in err
+    assert err.split("these files were left changed: ", 1)[1].strip() == (
+        f"{hook}, {backup}"
+    )
+
+
+def test_a_leftover_backup_is_restored_through_the_write_it_is_given(
+    tree: Path,
+) -> None:
+    hook = _leave_a_broken_hook(tree)
+    written: list[Path] = []
+
+    def spy(path: Path, data: bytes) -> None:
+        written.append(path)
+        hook_add.write_atomic(path, data)
+
+    assert hook_add.restore_leftover_backups(tree, write=spy) == [hook]
+    assert written == [hook]
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+@pytest.mark.parametrize(
+    ("overrides", "reason"),
+    [
+        pytest.param({"name": "../x"}, "invalid-name", id="name-with-path"),
+        pytest.param({"name": "json"}, "invalid-name", id="stdlib-module"),
+        pytest.param({"event": "Stop"}, "unsupported-event", id="unsupported-event"),
+    ],
+)
+def test_a_proof_of_an_invalid_name_or_event_is_refused_before_it_reads_or_writes(
+    scaffolded: Scaffolded, tmp_path: Path, overrides: dict, reason: str
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    _leave_a_broken_hook(root)  # a repair would be a write
+    before = _snapshot(root)
+    gate = _ScriptedGate(root)
+    name = overrides.get("name", _HOOK_NAME)
+    event = overrides.get("event", "PreToolUse")
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(name, event, root, ADVISORY_MUTATION, gate=gate)
+
+    assert failed.value.reason == reason
+    assert gate.seen == []
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_the_prove_command_refuses_a_name_with_a_path_and_leaves_the_tree_as_it_was(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    argv = _request_argv("prove", root)
+    argv[argv.index(_HOOK_NAME)] = "../x"
+
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), *argv],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_child_env(),
+        timeout=_CLI_TIMEOUT,
+    )
+
+    assert (done.returncode, done.stdout) == (1, "")
+    assert done.stderr.startswith("NOT PROVEN: ")
+    assert done.stderr.endswith(" [reason=invalid-name]\n")
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_a_hook_that_resolves_outside_the_hooks_directory_is_not_proven(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    elsewhere = tmp_path / "elsewhere.py"
+    elsewhere.write_bytes(_hook_in(root).read_bytes())
+    _hook_in(root).unlink()
+    _hook_in(root).symlink_to(elsewhere)
+    before = _snapshot(root)
+    gate = _ScriptedGate(root)
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
+
+    assert failed.value.reason == "hook-outside-hooks-dir"
+    assert gate.seen == []
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_a_hook_that_is_not_utf8_is_not_proven_and_nothing_is_written(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    _hook_in(root).write_bytes(b"\xff\xfe not utf-8")
+    before = _snapshot(root)
+    gate = _ScriptedGate(root)
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(_HOOK_NAME, "PreToolUse", root, ADVISORY_MUTATION, gate=gate)
+
+    assert failed.value.reason == "hook-not-utf8"
+    assert gate.seen == []
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _PRE_TOOL_USE_BASH, indirect=True)
+def test_a_leftover_backup_that_is_not_utf8_is_removed_and_the_hook_kept(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    _backup_in(root).write_bytes(b"\xff\xfe not utf-8")
 
     assert hook_add.restore_leftover_backups(root) == []
     assert _snapshot(root) == before
@@ -2460,7 +2964,19 @@ def _skill_calls() -> list[str]:
     ]
 
 
-_FILLED = {"<name>": "fresh_hook", "<event>": "PreToolUse", "<matcher>": "Bash"}
+_FILLED = {"<name>": "fresh_hook", "<event>": "PreToolUse", "<matcher>": "Edit|Write"}
+
+
+def _filled(call: str) -> str:
+    for placeholder, value in _FILLED.items():
+        call = call.replace(placeholder, value)
+    return call
+
+
+def _shell_words(call: str) -> list[str]:
+    """`call` split as a shell would, where an unquoted `|` is a word of its own."""
+    lexer = shlex.shlex(call, posix=True, punctuation_chars=True)
+    return list(lexer)
 
 
 def test_the_skill_calls_check_scaffold_and_prove() -> None:
@@ -2475,26 +2991,78 @@ def test_each_call_in_the_skill_is_covered_by_its_bash_grant(call: str) -> None:
     (pattern,) = re.findall(r"Bash\(([^)]*)\)", grant)
 
     assert fnmatch.fnmatchcase(call, pattern), call
+    assert fnmatch.fnmatchcase(_filled(call), pattern), _filled(call)
 
 
 @pytest.mark.parametrize("call", _skill_calls())
 def test_each_call_in_the_skill_parses_with_the_script_and_names_it(call: str) -> None:
-    for placeholder, value in _FILLED.items():
-        call = call.replace(placeholder, value)
-    interpreter, script, *argv = shlex.split(call)
+    interpreter, script, *argv = _shell_words(_filled(call))
 
     assert interpreter == "python3"
     assert (REPO_ROOT / script).resolve() == SCRIPT.resolve()
     hook_add._parser().parse_args(argv)
 
 
-def test_the_skill_states_its_role_right_after_the_heading_and_has_a_colon_free_description() -> (
-    None
-):
-    text = SKILL.read_text(encoding="utf-8")
-    body = text.split("\n---\n", 1)[1].splitlines()
+@pytest.mark.parametrize("call", [c for c in _skill_calls() if "--matcher" in c])
+def test_a_matcher_that_holds_a_pipe_reaches_the_script_as_one_argument(
+    call: str,
+) -> None:
+    argv = _shell_words(_filled(call))
+
+    assert argv[argv.index("--matcher") + 1] == "Edit|Write"
+    assert "|" not in argv
+
+
+def _cause_table_codes(text: str) -> set[str]:
+    """The backticked cause codes in the first column of the cause table."""
+    rows = text.split("| Cause code | Say |", 1)[1].split("\n\n", 1)[0].splitlines()
+    return {
+        code for row in rows[2:] for code in re.findall(r"`([^`]+)`", row.split("|")[1])
+    }
+
+
+def test_the_skill_cause_table_lists_exactly_the_scripts_cause_codes() -> None:
+    codes = _cause_table_codes(SKILL.read_text(encoding="utf-8"))
+
+    assert codes == set(hook_add.CAUSES)
+
+
+def test_the_cause_table_check_fails_when_a_code_is_dropped() -> None:
+    text = SKILL.read_text(encoding="utf-8").replace("| `unsupported-filter` |", "| |")
+
+    assert _cause_table_codes(text) != set(hook_add.CAUSES)
+
+
+def test_the_skill_offers_a_new_request_for_each_cause_the_user_can_correct() -> None:
+    text = " ".join(SKILL.read_text(encoding="utf-8").split())
+    (offered,) = re.findall(r"Offer a new request only for ([^.]*)\.", text)
+
+    assert set(re.findall(r"`([^`]+)`", offered)) == {
+        "invalid-name",
+        "invalid-matcher",
+        "unsupported-event",
+        "duplicate-hook",
+    }
+
+
+def test_the_skill_tells_the_user_to_stop_when_a_proof_leaves_files_changed() -> None:
+    text = " ".join(SKILL.read_text(encoding="utf-8").split())
+    prove = text.split("## 4. Prove", 1)[1].split("## 5.", 1)[0]
+
+    assert "these files were left changed:" in prove
+    assert "report" in prove.split("these files were left changed:", 1)[1]
+
+
+def test_the_skill_states_its_role_right_after_the_heading() -> None:
+    body = SKILL.read_text(encoding="utf-8").split("\n---\n", 1)[1].splitlines()
     heading = next(i for i, line in enumerate(body) if line.startswith("# "))
     role = next(line for line in body[heading + 1 :] if line.strip())
 
-    assert ":" not in frontmatter_fields(text)["description"]
     assert role.startswith("Role: worker")
+
+
+def test_the_skill_description_has_no_colon() -> None:
+    description = frontmatter_fields(SKILL.read_text(encoding="utf-8"))["description"]
+
+    assert description
+    assert ":" not in description

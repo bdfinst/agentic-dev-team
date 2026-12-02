@@ -1,5 +1,4 @@
-"""Validate a request to add a hook to the `dev-team` plugin, and add its rows
-to the case registries.
+"""Validate a request to add a hook to the `dev-team` plugin, and scaffold it.
 
 `check` reads the request and refuses it, before anything is written, when it
 cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>
@@ -7,38 +6,52 @@ cannot be scaffolded. A refusal prints `REFUSED <cause code>: <detail>
 The token names the exact condition and stays the same when the wording of the
 detail changes; read it, not the prose.
 
-`apply_rows` adds rows to registry dict literals: it finds each assignment with
-`ast`, places the row, chains every row of one file on one in-memory buffer,
-imports the unmodified and the changed source of each file, and only then
-replaces the files, each atomically. For an advisory request `validate` runs the
-same steps without the write, so every refusal fires before the first write. For
-a blocking request it checks the request and the registration files only: the
-rows a blocking hook needs are not planned yet, and `check` says so.
+Registry rows go into dict literals: `prepare_rows` finds each assignment with
+`ast`, places the row, and chains every row of one file on one in-memory buffer;
+`verify_imports` imports the unmodified and the changed source of each file. For
+an advisory request `validate` runs the same steps `scaffold` does, without the
+write, so every refusal fires before the first write. For a blocking request it
+checks the request and the registration files only: the rows a blocking hook
+needs are not planned yet, and `check` says so.
 
 `scaffold` writes an advisory hook, its unit test, both registrations, and its
-registry rows. It plans every file in memory first, holds the original bytes of
-each file it replaces, and on any write failure restores them and removes the
-files it created. A process that is killed part way through the writes leaves
-the files it had written: there is no crash-recovery journal. A failed restore
-is reported, with the files left changed, and exits non-zero.
+registry rows. It plans every file in memory first, so a refusal writes nothing,
+then puts back a hook that a killed proof left broken, then writes. It holds the
+original bytes of each file it replaces, and on any write failure restores them
+and removes the files it created. A process that is killed part way through the
+writes leaves the files it had written: there is no crash-recovery journal. A
+failed restore is reported, with the files left changed, and exits non-zero.
 
-`prove` shows that a hook's channel gate can fail. It breaks the hook, runs the
-gate and requires it to fail, restores the hook's original bytes, runs the gate
-again and requires it to pass, and only then prints `PROOF:`. A copy of the
-original sits next to the hook while it is broken; `prove` and `scaffold` put a
-leftover copy back before they do anything else, so a killed proof is repaired
-by the next run. A leftover copy goes back only when the hook is still the
-proof's broken form of it; a hook that was edited, deleted, or already restored
-is left alone and the stale copy is removed. A refused proof prints
-`NOT PROVEN: <detail> [reason=<token>]` and exits 1.
+The matcher is passed through to the registrations. `Bash` gets the plain-command
+arrange helper (`_plain_command`) in its warning row; any other matcher gets the
+file-write one (`_source_write`). An empty or blank matcher is refused.
 
-Known limitation: nothing locks against a `prove` or `scaffold` that runs at the
-same time as another on one tree.
+`prove` shows that a hook's channel gate can fail. It checks the name and the
+event, as `check` does, before it reads or writes anything. It breaks the hook,
+runs the gate and requires it to fail, restores the hook's original bytes, runs
+the gate again and requires it to pass, and only then prints `PROOF:`. A copy of
+the original sits next to the hook while it is broken; `prove` and `scaffold` put
+a leftover copy back before they write, so a killed proof is repaired by the
+next run. A leftover copy goes back only when the hook is still the proof's
+broken form of it; a hook that was edited, deleted, or already restored is left
+alone and the stale copy is removed. A refused proof prints `NOT PROVEN:
+<detail> [reason=<token>]` and exits 1. A proof or repair that cannot put a file
+back prints `FAILED ...; these files were left changed: <paths>` and exits 1.
+
+Known limitations:
+
+- Nothing locks against a `prove` or `scaffold` that runs at the same time as
+  another on one tree.
+- The broken hook is live in the shared tree while a proof runs, so anything
+  that runs the hook then sees the broken form.
+- A process killed with SIGKILL can leave a `.<name>.<pid>.tmp` dotfile beside
+  the file it was writing.
 
 `registration_edits` adds the hook to both registration files: it appends to
 the group with the request's matcher, or appends a group to the event's list. It
 refuses when either file is not what `json.dumps(indent=2)` would write, so no
-other line is reformatted.
+line is reformatted. The one line it changes is the previous last item of an
+edited list, which gains a trailing comma.
 
 Stdlib only. The contract a hook honors is `docs/python-hook-contract.md`.
 """
@@ -59,8 +72,20 @@ from dataclasses import dataclass
 from pathlib import Path
 
 PLUGIN = "dev-team"
-EVENTS = ("PreToolUse", "PostToolUse")
-_NAME = re.compile(r"[a-z][a-z0-9_]*")
+PRE_TOOL_USE, POST_TOOL_USE = "PreToolUse", "PostToolUse"
+EVENTS = (PRE_TOOL_USE, POST_TOOL_USE)
+ADVISORY, BLOCKING = "advisory", "blocking"
+PASSED, FAILED, ERROR = "PASSED", "FAILED", "ERROR"
+_HOOK_NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]*")
+
+SKILL_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_ROOT = Path(__file__).resolve().parents[4]
+TEMPLATES = SKILL_DIR / "templates"
+HOOK_FILE_MODE = 0o755
+IMPORT_TIMEOUT_SECONDS = 120
+OUTPUT_TAIL_CHARS = 2000
+
+Write = Callable[[Path, bytes], None]
 
 CAUSES = {
     "invalid-name": "the hook name must be a snake_case identifier",
@@ -69,6 +94,7 @@ CAUSES = {
         f"only {PLUGIN} has the shared hook library; other plugins cannot be scaffolded"
     ),
     "unsupported-event": f"the event must be one of {', '.join(EVENTS)}",
+    "invalid-matcher": "the matcher must not be empty",
     "unsupported-filter": "an `if` filter needs probe evidence and is not supported",
     "duplicate-hook": "the hook already exists",
     "registry-unparseable": "a case registry or registration file cannot be edited safely",
@@ -170,14 +196,23 @@ def find_table(tree: ast.Module, target: str) -> ast.Dict:
     )
 
 
-def parse_source(path: Path) -> tuple[str, ast.Module]:
+def read_source(path: Path) -> str:
     try:
-        source = path.read_text(encoding="utf-8")
-        return source, ast.parse(source)
+        return path.read_bytes().decode("utf-8")
     except OSError as exc:
         raise Refusal(
             "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
         ) from exc
+    except UnicodeDecodeError as exc:
+        raise Refusal(
+            "registry-unparseable", f"{path.name}: {exc}", f"not-utf8:{path.name}"
+        ) from exc
+
+
+def parse_source(path: Path) -> tuple[str, ast.Module]:
+    source = read_source(path)
+    try:
+        return source, ast.parse(source)
     except (SyntaxError, ValueError) as exc:
         raise Refusal(
             "registry-unparseable", f"{path.name}: {exc}", f"not-python:{path.name}"
@@ -209,11 +244,7 @@ def _commands(node: object) -> Iterator[str]:
 
 def registers(path: Path, name: str) -> bool:
     try:
-        commands = list(_commands(json.loads(path.read_text(encoding="utf-8"))))
-    except OSError as exc:
-        raise Refusal(
-            "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
-        ) from exc
+        commands = list(_commands(json.loads(read_source(path))))
     except ValueError as exc:
         raise Refusal(
             "registry-unparseable", f"{path.name}: {exc}", f"not-json:{path.name}"
@@ -303,26 +334,37 @@ def unit_test_path(root: Path, name: str) -> Path:
     return plugin_dir(root) / "tests" / "hooks" / f"test_{name}.py"
 
 
-def _check_request(request: Request, root: Path) -> None:
-    """Raise `Refusal` for the first condition on the request itself that stops
-    a scaffold. Reads only."""
-    if not _NAME.fullmatch(request.name):
-        raise Refusal("invalid-name", repr(request.name), "not-snake-case")
-    if keyword.iskeyword(request.name):
-        raise Refusal("invalid-name", f"{request.name} is a keyword", "keyword")
-    if request.name in sys.stdlib_module_names:
+def _check_name(name: str, root: Path) -> None:
+    """Raise `Refusal` unless `name` can name a hook of the plugin under `root`.
+    Reads only."""
+    if not _HOOK_NAME_PATTERN.fullmatch(name):
+        raise Refusal("invalid-name", repr(name), "not-snake-case")
+    if keyword.iskeyword(name):
+        raise Refusal("invalid-name", f"{name} is a keyword", "keyword")
+    if name in sys.stdlib_module_names:
         raise Refusal(
             "invalid-name",
-            f"{request.name} is a standard-library module; hooks run with hooks/ "
+            f"{name} is a standard-library module; hooks run with hooks/ "
             "first on sys.path, so it would shadow the module for every hook",
             "stdlib-module",
         )
-    if (plugin_dir(root) / "hooks" / "lib" / f"{request.name}.py").exists():
+    if (plugin_dir(root) / "hooks" / "lib" / f"{name}.py").exists():
         raise Refusal(
             "invalid-name",
-            f"{request.name} is a module in hooks/lib, which hooks import by name",
+            f"{name} is a module in hooks/lib, which hooks import by name",
             "hooks-lib-module",
         )
+
+
+def _check_event(event: str) -> None:
+    if event not in EVENTS:
+        raise Refusal("unsupported-event", repr(event), "event")
+
+
+def _check_request(request: Request, root: Path) -> None:
+    """Raise `Refusal` for the first condition on the request itself that stops
+    a scaffold. Reads only."""
+    _check_name(request.name, root)
     plugins = root / "plugins"
     known = (
         {p.name for p in plugins.iterdir() if p.is_dir()} if plugins.is_dir() else set()
@@ -331,8 +373,9 @@ def _check_request(request: Request, root: Path) -> None:
         raise Refusal("unknown-plugin", repr(request.plugin), "plugin-missing")
     if request.plugin != PLUGIN:
         raise Refusal("no-shared-hook-library", repr(request.plugin), "other-plugin")
-    if request.event not in EVENTS:
-        raise Refusal("unsupported-event", repr(request.event), "event")
+    _check_event(request.event)
+    if not request.matcher.strip():
+        raise Refusal("invalid-matcher", repr(request.matcher), "empty-matcher")
     if request.filter is not None:
         raise Refusal("unsupported-filter", repr(request.filter), "if-filter")
     for existing in (hook_path(root, request.name), unit_test_path(root, request.name)):
@@ -366,7 +409,7 @@ def validate(request: Request, root: Path) -> tuple[str, ...]:
     planning every write of one. Reads only; writes nothing. Returns what it did
     not check: nothing for an advisory request, the registry rows for a blocking
     one."""
-    if request.disposition == "advisory":
+    if request.disposition == ADVISORY:
         plan_scaffold(request, root)
         return ()
     _check_request(request, root)
@@ -376,15 +419,18 @@ def validate(request: Request, root: Path) -> tuple[str, ...]:
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
 
-# The case helpers in `hook_cases.py` that run a hook on a plain call.
-_BASH_CALL = "_plain_command"
-_TOOL_CALL = "_source_write"
+# The case helpers in `hook_cases.py` that arrange a call: a plain command for a
+# `Bash` matcher, a file write for any other.
+_BASH_ARRANGE_HELPER = "_plain_command"
+_TOOL_ARRANGE_HELPER = "_source_write"
 
 
 def row_text(target: str, request: Request) -> str:
     """The row for `request.name` in `target`, as source at indent 0. Reuses
     the helpers `hook_cases.py` already defines by name."""
-    arrange = _BASH_CALL if request.matcher == "Bash" else _TOOL_CALL
+    arrange = (
+        _BASH_ARRANGE_HELPER if request.matcher == "Bash" else _TOOL_ARRANGE_HELPER
+    )
     key = f'"{table_key(target, request.name)}"'
     if target == "REGISTRY":
         return f"{key}: NEVER_BLOCKS,"
@@ -393,7 +439,9 @@ def row_text(target: str, request: Request) -> str:
     if target in ("_WARNING_CASES", "_POST_TOOL_USE_WARNING_CASES"):
         warning = PLACEHOLDER_WARNING.format(name=request.name)
         event = (
-            '        event="PostToolUse",\n' if request.event == "PostToolUse" else ""
+            f'        event="{POST_TOOL_USE}",\n'
+            if request.event == POST_TOOL_USE
+            else ""
         )
         return (
             f"{key}: (\n"
@@ -414,7 +462,7 @@ def advisory_rows(request: Request) -> list[tuple[str, str, str]]:
     """`(target, key, row)` for each registry row an advisory hook needs."""
     warning_table = (
         "_WARNING_CASES"
-        if request.event == "PreToolUse"
+        if request.event == PRE_TOOL_USE
         else "_POST_TOOL_USE_WARNING_CASES"
     )
     targets = ("REGISTRY", warning_table, "_DISPOSITION_ROWS", "_CRASH_ROWS")
@@ -521,7 +569,7 @@ def _import_error(path: Path, source: str, root: Path) -> str | None:
             input=source.encode("utf-8"),
             capture_output=True,
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-            timeout=120,
+            timeout=IMPORT_TIMEOUT_SECONDS,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -534,19 +582,6 @@ def _import_error(path: Path, source: str, root: Path) -> str | None:
         return None
     lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
     return lines[-1] if lines else f"exit {done.returncode}"
-
-
-def read_source(path: Path) -> str:
-    try:
-        return path.read_bytes().decode("utf-8")
-    except OSError as exc:
-        raise Refusal(
-            "registry-unparseable", f"{path.name}: {exc}", f"unreadable:{path.name}"
-        ) from exc
-    except UnicodeDecodeError as exc:
-        raise Refusal(
-            "registry-unparseable", f"{path.name}: {exc}", f"not-utf8:{path.name}"
-        ) from exc
 
 
 def prepare_rows(
@@ -598,40 +633,6 @@ def write_atomic(path: Path, data: bytes) -> None:
         temp.unlink(missing_ok=True)
 
 
-def apply_rows(
-    root: Path,
-    rows: list[tuple[str, str, str]],
-    write: Callable[[Path, bytes], None] = write_atomic,
-) -> None:
-    """Add every `(target, key, row)` entry. Nothing is written unless all rows
-    place and every file imports. A `write` that fails part way leaves the
-    earlier files written; the caller holds their original bytes."""
-    changes = prepare_rows(root, rows)
-    verify_imports(root, changes)
-    for path, (_, result) in changes.items():
-        write(path, result.encode("utf-8"))
-
-
-def insert_row(root: Path, target: str, key: str, row: str) -> None:
-    """Add `row` to `target` in its file under `root`."""
-    apply_rows(root, [(target, key, row)])
-
-
-def register_hook(
-    request: Request,
-    root: Path,
-    write: Callable[[Path, bytes], None] = write_atomic,
-) -> None:
-    """Add the hook to both registration files. Nothing is written unless both
-    edits place. A `write` that fails part way leaves the first file written;
-    the caller holds the original bytes."""
-    for path, text in registration_edits(request, root).items():
-        write(path, text.encode("utf-8"))
-
-
-TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
-
-
 def render(template: str, values: dict[str, str]) -> str:
     """The template file with each `{{key}}` replaced. Refuses a placeholder
     left unfilled, so a template and its values cannot drift apart."""
@@ -665,42 +666,40 @@ def plan_scaffold(request: Request, root: Path) -> dict[Path, bytes]:
     return {path: text.encode("utf-8") for path, text in plan.items()}
 
 
-def scaffold(
-    request: Request,
-    root: Path,
-    write: Callable[[Path, bytes], None] = write_atomic,
-) -> list[Path]:
+def scaffold(request: Request, root: Path, write: Write = write_atomic) -> list[Path]:
     """Write an advisory hook, its test, its registrations, and its rows, and
-    return the files written. A hook that a killed proof left broken is put back
-    first. Every file is planned first, so a refusal writes
-    nothing. When a write fails, every file already written is restored to its
+    return the files written. Every file is planned first, so a refusal writes
+    nothing. A hook that a killed proof left broken is put back before the first
+    write. When a write fails, every file already written is restored to its
     original bytes, every file created is removed, and the failure is raised."""
-    restore_leftover_backups(root)
-    if request.disposition != "advisory":
+    if request.disposition != ADVISORY:
         raise ValueError("only an advisory hook can be scaffolded")
     plan = plan_scaffold(request, root)
+    restore_leftover_backups(root, write)
     originals = {path: path.read_bytes() for path in plan if path.exists()}
     attempted: list[Path] = []
     try:
         for path, data in plan.items():
             attempted.append(path)
             write(path, data)
-        hook_path(root, request.name).chmod(0o755)
+        hook_path(root, request.name).chmod(HOOK_FILE_MODE)
     except BaseException as failure:
-        unrestored = _restore(attempted, originals)
+        unrestored = _restore(attempted, originals, write)
         if unrestored:
             raise Unrestored(failure, unrestored) from failure
         raise
     return list(plan)
 
 
-def _restore(attempted: list[Path], originals: dict[Path, bytes]) -> list[str]:
+def _restore(
+    attempted: list[Path], originals: dict[Path, bytes], write: Write = write_atomic
+) -> list[str]:
     """Put `attempted` files back as they were; the names that could not be."""
     unrestored = []
     for path in reversed(attempted):
         try:
             if path in originals:
-                write_atomic(path, originals[path])
+                write(path, originals[path])
             else:
                 path.unlink(missing_ok=True)
         except OSError:
@@ -733,7 +732,7 @@ class Mutation:
 
 
 MUTATIONS = {
-    "advisory": Mutation(
+    ADVISORY: Mutation(
         "bare-print",
         'advise("{event}", WARNING)',
         "print(WARNING)",
@@ -751,7 +750,7 @@ class GateRun:
     output: str
 
 
-_GATE_RESULT = re.compile(r"^(PASSED|FAILED|ERROR) (\S+?::\S+)", re.MULTILINE)
+_GATE_RESULT = re.compile(rf"^({PASSED}|{FAILED}|{ERROR}) (\S+?::\S+)", re.MULTILINE)
 
 
 def run_gate(root: Path, name: str, mutation: Mutation) -> GateRun:
@@ -812,27 +811,34 @@ def _broken_forms(backup: bytes) -> set[bytes]:
     return forms
 
 
-def restore_leftover_backups(root: Path) -> list[Path]:
+def restore_leftover_backups(root: Path, write: Write = write_atomic) -> list[Path]:
     """Put back every hook that a killed proof left broken, from its backup, and
     remove the backup. A hook is overwritten only when its bytes are a broken
     form of the backup; any other hook (edited, deleted, already original) is
     left as it is, and its stale backup is removed with a one-line notice.
-    Returns the hooks restored."""
+    Returns the hooks restored. A file that cannot be put back or removed raises
+    `Unrestored` naming it, with the hooks restored before it back as they were."""
     restored = []
     for backup in sorted((plugin_dir(root) / "hooks").glob(f"*{BACKUP_SUFFIX}")):
         hook = backup.with_name(backup.name.removesuffix(BACKUP_SUFFIX))
-        original = backup.read_bytes()
-        if hook.is_file() and hook.read_bytes() in _broken_forms(original):
-            write_atomic(hook, original)
-            print(f"RESTORED {hook.name} from {backup.name}", file=sys.stderr)
-            restored.append(hook)
-        else:
-            print(
-                f"STALE {backup.name} removed; {hook.name} is not a proof's broken "
-                "form of it and was left as it is",
-                file=sys.stderr,
-            )
-        backup.unlink()
+        left = [str(backup)]
+        try:
+            original = backup.read_bytes()
+            if hook.is_file() and hook.read_bytes() in _broken_forms(original):
+                left = [str(hook), str(backup)]
+                write(hook, original)
+                left = [str(backup)]
+                print(f"RESTORED {hook.name} from {backup.name}", file=sys.stderr)
+                restored.append(hook)
+            else:
+                print(
+                    f"STALE {backup.name} removed; {hook.name} is not a proof's "
+                    "broken form of it and was left as it is",
+                    file=sys.stderr,
+                )
+            backup.unlink()
+        except OSError as exc:
+            raise Unrestored(exc, left) from exc
     return restored
 
 
@@ -848,45 +854,72 @@ def _mutated(source: str, mutation: Mutation, event: str) -> str:
     return source.replace(find, mutation.replace.replace("{event}", event))
 
 
+def _check_proof_request(name: str, event: str, root: Path) -> Path:
+    """The hook file of a proof, after `name` and `event` pass the checks a
+    scaffold makes and the path is shown to be a file of the plugin's hooks
+    directory. Reads only."""
+    try:
+        _check_name(name, root)
+        _check_event(event)
+    except Refusal as refusal:
+        raise ProofFailure(refusal.code, refusal.message) from refusal
+    hook = hook_path(root, name)
+    hooks_dir = plugin_dir(root) / "hooks"
+    if hook.resolve().parent != hooks_dir.resolve():
+        raise ProofFailure(
+            "hook-outside-hooks-dir", f"{hook} is not a file of {hooks_dir}"
+        )
+    return hook
+
+
 def prove(
     name: str,
     event: str,
     root: Path,
     mutation: Mutation,
     gate: Callable[[Path, str, Mutation], GateRun] = run_gate,
+    write: Write = write_atomic,
 ) -> str:
     """Break the hook's channel, require its gate to fail, restore the hook, and
-    require the gate to pass. Returns the `PROOF:` line. A hook that cannot be
+    require the gate to pass. Returns the `PROOF:` line. The name and the event
+    are checked before anything is read or written. A hook that cannot be
     restored raises `Unrestored`; its backup stays, and the next run restores it."""
-    restore_leftover_backups(root)
-    hook = hook_path(root, name)
+    hook = _check_proof_request(name, event, root)
+    restore_leftover_backups(root, write)
     if not hook.is_file():
         raise ProofFailure("no-hook-file", f"there is no hook file at {hook}")
     original = hook.read_bytes()
-    mutated = _mutated(original.decode("utf-8"), mutation, event)
+    try:
+        source = original.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ProofFailure("hook-not-utf8", f"{hook.name}: {exc}") from exc
+    mutated = _mutated(source, mutation, event)
     backup = backup_path(hook)
     try:
-        write_atomic(backup, original)
+        write(backup, original)
     except OSError as exc:
         raise ProofFailure(
             "backup-unwritable", f"cannot write {backup.name}: {exc}"
         ) from exc
     try:
-        write_atomic(hook, mutated.encode("utf-8"))
+        write(hook, mutated.encode("utf-8"))
         broken = gate(root, name, mutation)
     finally:
         try:
-            write_atomic(hook, original)
+            write(hook, original)
         except OSError as exc:
             raise Unrestored(exc, [str(hook)]) from exc
-        backup.unlink()
+        try:
+            backup.unlink(missing_ok=True)
+        except OSError as exc:
+            raise Unrestored(exc, [str(backup)]) from exc
     if not broken.status:
         raise ProofFailure(
             "no-test-selected",
             f"no test of {mutation.gate} was selected for {name}:\n"
-            f"{broken.output[-2000:]}",
+            f"{broken.output[-OUTPUT_TAIL_CHARS:]}",
         )
-    if not _hook_results(broken, name, "FAILED"):
+    if not _hook_results(broken, name, FAILED):
         raise ProofFailure(
             "gate-did-not-fail",
             f"the gate in {mutation.gate} did not fail for {name} under the "
@@ -896,7 +929,7 @@ def prove(
     unhealthy = [
         test
         for test, result in healthy.status.items()
-        if result != "PASSED" and _is_hook_test(test, name)
+        if result != PASSED and _is_hook_test(test, name)
     ]
     if unhealthy:
         raise ProofFailure(
@@ -904,12 +937,22 @@ def prove(
             f"the gate in {mutation.gate} does not pass for {name} after the hook "
             f"was restored: {', '.join(unhealthy)}",
         )
-    if not _hook_results(healthy, name, "PASSED"):
+    if not _hook_results(healthy, name, PASSED):
         raise ProofFailure(
             "no-test-selected-after-restore",
             f"no test of {mutation.gate} for {name} passed after the hook was restored",
         )
     return "PROOF: gate failed under mutation, passed after restore"
+
+
+def _add_hook_arguments(
+    sub: argparse.ArgumentParser, dispositions: tuple[str, ...]
+) -> None:
+    """The arguments every command takes."""
+    sub.add_argument("--name", required=True)
+    sub.add_argument("--event", required=True)
+    sub.add_argument("--disposition", choices=dispositions, required=True)
+    sub.add_argument("--root", type=Path, default=DEFAULT_ROOT)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -919,36 +962,28 @@ def _parser() -> argparse.ArgumentParser:
         (
             "check",
             "refuse a request that cannot be scaffolded",
-            ("advisory", "blocking"),
+            (ADVISORY, BLOCKING),
         ),
-        ("scaffold", "write an advisory hook, its test, and its rows", ("advisory",)),
+        ("scaffold", "write an advisory hook, its test, and its rows", (ADVISORY,)),
     ):
         sub = commands.add_parser(command, help=help_text)
+        _add_hook_arguments(sub, dispositions)
         sub.add_argument("--plugin", default=PLUGIN)
-        sub.add_argument("--name", required=True)
-        sub.add_argument("--event", required=True)
         sub.add_argument("--matcher", required=True)
-        sub.add_argument("--disposition", choices=dispositions, required=True)
         sub.add_argument("--if", dest="filter", default=None)
-        sub.add_argument(
-            "--root", type=Path, default=Path(__file__).resolve().parents[4]
-        )
     proof = commands.add_parser(
         "prove", help="show that the hook's channel gate fails when the hook is broken"
     )
-    proof.add_argument("--name", required=True)
-    proof.add_argument("--event", required=True)
-    proof.add_argument("--disposition", choices=("advisory",), required=True)
-    proof.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4])
+    _add_hook_arguments(proof, (ADVISORY,))
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, write: Write = write_atomic) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.command == "prove":
             mutation = MUTATIONS[args.disposition]
-            print(prove(args.name, args.event, args.root, mutation))
+            print(prove(args.name, args.event, args.root, mutation, write=write))
             return 0
         request = Request(
             args.plugin,
@@ -962,7 +997,7 @@ def main(argv: list[str] | None = None) -> int:
             unchecked = validate(request, args.root)
             print(f"OK (not checked: {', '.join(unchecked)})" if unchecked else "OK")
         else:
-            written = scaffold(request, args.root)
+            written = scaffold(request, args.root, write)
             print(f"OK scaffolded {request.name}")
             for path in written:
                 print(f"  {path.relative_to(args.root)}")

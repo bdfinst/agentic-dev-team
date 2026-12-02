@@ -37,7 +37,7 @@ Ask for each value the user has not already given.
 | Value | Accepted |
 | --- | --- |
 | Event | `PreToolUse` or `PostToolUse` |
-| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write` |
+| Matcher | The tool-name pattern, for example `Bash` or `Edit\|Write`; not empty |
 | Name | A snake_case identifier, without `.py` |
 | Disposition | `advisory` |
 
@@ -49,20 +49,22 @@ there is no `scaffold` for it yet.
 ## 2. Check
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher <matcher> --disposition advisory
+python3 .claude/skills/hook-add/scripts/hook_add.py check --name <name> --event <event> --matcher "<matcher>" --disposition advisory
 ```
 
 `check` writes nothing. It prints `OK`, or `REFUSED <cause code>: <detail>
 [reason=<token>]` on stderr and exits non-zero. On a refusal, show the line to
-the user unchanged and stop. Offer a new request only for `invalid-name` and
-`unsupported-event`, which the user can correct. For any other cause code, the
-repository is the problem or the request is out of scope; do not work around it.
+the user unchanged and stop. Offer a new request only for `invalid-name`,
+`invalid-matcher`, `unsupported-event`, and `duplicate-hook`, which the user can
+correct, for example with another name. For any other cause code, the repository
+is the problem or the request is out of scope; do not work around it.
 
 | Cause code | Say |
 | --- | --- |
 | `invalid-name` | The name cannot be used; ask for another. |
+| `invalid-matcher` | The matcher cannot be empty; ask for another. |
 | `unsupported-event` | Only `PreToolUse` and `PostToolUse` are supported. |
-| `duplicate-hook` | The hook, its test, a registration, or a gate row already exists. |
+| `duplicate-hook` | The hook, its test, a registration, or a gate row already exists; ask for another name. |
 | `no-shared-hook-library`, `unknown-plugin` | Only `dev-team` can be scaffolded. |
 | `unsupported-filter` | An `if` filter is not supported. |
 | `registry-unparseable` | A registration file or gate table is not in a shape the script can edit safely. Name the file from the detail. |
@@ -70,7 +72,7 @@ repository is the problem or the request is out of scope; do not work around it.
 ## 3. Scaffold
 
 ```bash
-python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher <matcher> --disposition advisory
+python3 .claude/skills/hook-add/scripts/hook_add.py scaffold --name <name> --event <event> --matcher "<matcher>" --disposition advisory
 ```
 
 It prints `OK scaffolded <name>` and the files it wrote. It plans every file
@@ -87,12 +89,13 @@ python3 .claude/skills/hook-add/scripts/hook_add.py prove --name <name> --event 
 `prove` breaks the new hook, requires its gate to fail, restores the hook, and
 requires the gate to pass. Report success only when stdout holds a line that
 starts with `PROOF:`. On `NOT PROVEN:` show the message and stop; the hook file
-is back as it was.
+is back as it was. On `FAILED ...; these files were left changed:`, report the
+paths and stop.
 
 If a run is killed, the hook can be left broken with a `.prove-backup` file
-beside it. The next `prove` or `scaffold` restores it first, but only when
-the hook is still in its broken form. If you edited the hook since, that run
-deletes the backup and leaves your edits.
+beside it. The next `prove` or `scaffold` restores it before it writes, but only
+when the hook is still in its broken form. If you edited the hook since, that
+run deletes the backup and leaves your edits.
 
 ## 5. Hand back
 
