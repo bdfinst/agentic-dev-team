@@ -895,8 +895,19 @@ class TestDetectBulletsTagged:
         assert sys.path == before
 
 
+def _registration_json(names: str) -> str:
+    """A registration file naming each space-separated hook path."""
+    commands = [
+        {"type": "command", "command": f'sh hooks/py.sh "${{CLAUDE_PLUGIN_ROOT}}/{n}"'}
+        for n in names.split()
+    ]
+    return json.dumps({"hooks": {"PostToolUse": [{"hooks": commands}]}})
+
+
 class TestEveryHookRegistered:
     def _plugin(self, tmp_path, monkeypatch, hooks, hooks_json, settings):
+        hooks_json = _registration_json(hooks_json)
+        settings = _registration_json(settings)
         (tmp_path / "hooks").mkdir()
         for name in hooks:
             (tmp_path / "hooks" / name).write_text("")
@@ -938,3 +949,21 @@ class TestEveryHookRegistered:
 
         assert len(findings) == 1
         assert "hooks/hooks.json" in findings[0]["message"]
+
+    def test_a_longer_similar_name_does_not_register_a_hook(self, tmp_path, monkeypatch):
+        self._plugin(
+            tmp_path, monkeypatch, ["a.py"], "hooks/a.py.bak", "hooks/a.py.bak"
+        )
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_comment_naming_a_hook_does_not_register_it(self, tmp_path, monkeypatch):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        (tmp_path / "hooks" / "hooks.json").write_text(
+            json.dumps({"note": "hooks/a.py is not wired"})
+        )
+        (tmp_path / "settings.json").write_text(
+            json.dumps({"note": "hooks/a.py is not wired"})
+        )
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1

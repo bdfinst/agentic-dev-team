@@ -166,6 +166,9 @@ def _purge_stale_states(state_dir: Path) -> None:
             pass
 
 
+_STREAM_CAP = 32768
+
+
 def _response_output(tool_response: dict) -> str:
     """Runner output from a PostToolUse `tool_response`.
 
@@ -173,7 +176,8 @@ def _response_output(tool_response: dict) -> str:
     the legacy `output` key is kept as a fallback.
     """
     parts = [tool_response.get("stdout"), tool_response.get("stderr")]
-    text = "\n".join(p for p in parts if isinstance(p, str) and p)
+    # Each stream is capped alone so a huge stdout cannot crowd out stderr.
+    text = "\n".join(p[:_STREAM_CAP] for p in parts if isinstance(p, str) and p)
     if text:
         return text
     legacy = tool_response.get("output")

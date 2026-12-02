@@ -139,7 +139,9 @@ def main() -> int:
         {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
-                # updatedInput without a decision can be denied in auto mode.
+                # Claude Code hooks reference, PreToolUse decision control: "With no
+                # `permissionDecision`, auto mode can deny the changed call". Deny and
+                # ask rules are still evaluated after an "allow".
                 "permissionDecision": "allow",
                 "updatedInput": updated_input,
             }

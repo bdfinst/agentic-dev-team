@@ -625,3 +625,20 @@ def test_write_state_captures_documented_stdout(tmp_path, monkeypatch):
     state = json.loads(lib.read_state(tmp_path))
     assert "RUNNER OUT" in state["runner_stdout"]
     assert "ERR" in state["runner_stdout"]
+
+
+def test_write_state_stderr_only_response(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    body = json.dumps({"tool_response": {"exitCode": 1, "stderr": "boom"}})
+    lib.write_state("fail", body, tmp_path)
+    assert json.loads(lib.read_state(tmp_path))["runner_stdout"] == "boom"
+
+
+def test_write_state_truncates_stdout_and_stderr_independently(tmp_path, monkeypatch):
+    """A huge stdout must not crowd stderr out of the saved runner output."""
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    body = json.dumps({"tool_response": {"stdout": "o" * 200000, "stderr": "E-TAIL"}})
+    lib.write_state("fail", body, tmp_path)
+    saved = json.loads(lib.read_state(tmp_path))["runner_stdout"]
+    assert saved.endswith("E-TAIL")
+    assert len(saved) <= 65536

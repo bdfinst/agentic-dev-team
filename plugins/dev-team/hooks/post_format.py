@@ -9,18 +9,26 @@ Input : JSON on stdin with `tool_input.file_path`.
 Output: silent on success (all formatters redirect stdout/stderr to devnull);
         exits 0 even when a formatter is missing or fails.
 
+When `DEVTEAM_POST_LINT=1` it does nothing: `post_lint` formats the file
+itself before linting, because hooks matched to one event run concurrently
+and two writers would race on the file.
+
 Ported per docs/python-hook-contract.md — stdlib-only,.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-_LIB_DIR = Path(__file__).resolve().parent / "lib"
+_HOOK_DIR = Path(__file__).resolve().parent
+_LIB_DIR = _HOOK_DIR / "lib"
+if str(_HOOK_DIR) not in sys.path:
+    sys.path.insert(0, str(_HOOK_DIR))
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
@@ -68,7 +76,11 @@ _JS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 
 
 def _python_formatter(file_path: str) -> str | None:
-    """Formatter the nearest project config selects ("black"/"ruff"), or None."""
+    """Formatter the nearest project config selects ("black"/"ruff"), or None.
+
+    Walks up past a `pyproject.toml` that names no formatter; stops at the
+    repository root (`.git`).
+    """
     for directory in Path(file_path).resolve().parents:
         pyproject = directory / "pyproject.toml"
         text = ""
@@ -85,9 +97,75 @@ def _python_formatter(file_path: str) -> str | None:
             or (directory / ".ruff.toml").is_file()
         ):
             return "ruff"
-        if pyproject.is_file() or (directory / ".git").exists():
+        if (directory / ".git").exists():
             return None
     return None
+
+
+_PRETTIER_CONFIGS = (
+    ".prettierrc",
+    ".prettierrc.json",
+    ".prettierrc.yaml",
+    ".prettierrc.yml",
+    ".prettierrc.js",
+    ".prettierrc.cjs",
+    ".prettierrc.mjs",
+    ".prettierrc.toml",
+    "prettier.config.js",
+    "prettier.config.cjs",
+    "prettier.config.mjs",
+)
+_ESLINT_CONFIGS = (
+    ".eslintrc",
+    ".eslintrc.json",
+    ".eslintrc.js",
+    ".eslintrc.cjs",
+    ".eslintrc.yaml",
+    ".eslintrc.yml",
+    "eslint.config.js",
+    "eslint.config.mjs",
+    "eslint.config.cjs",
+    "eslint.config.ts",
+)
+
+
+def _js_tools(file_path: str) -> tuple[bool, bool]:
+    """(prettier configured, eslint configured) for the nearest JS project."""
+    prettier = eslint = False
+    for directory in Path(file_path).resolve().parents:
+        prettier = prettier or any((directory / n).is_file() for n in _PRETTIER_CONFIGS)
+        eslint = eslint or any((directory / n).is_file() for n in _ESLINT_CONFIGS)
+        manifest = directory / "package.json"
+        if manifest.is_file():
+            try:
+                pkg = json.loads(manifest.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pkg = {}
+            if isinstance(pkg, dict):
+                deps = {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})}
+                prettier = prettier or "prettier" in pkg or "prettier" in deps
+                eslint = eslint or "eslintConfig" in pkg
+            return prettier, eslint
+        if (directory / ".git").exists():
+            break
+    return prettier, eslint
+
+
+def _python_argv(formatter: str | None, file_path: str) -> list[str] | None:
+    """Decision table. Never `ruff check --fix`: it deletes imports the
+    author kept. black configured -> black, else ruff; ruff configured ->
+    ruff only; no config -> ruff, else black."""
+    have_black = shutil.which("black") is not None
+    have_ruff = shutil.which("ruff") is not None
+    if formatter == "black":
+        if have_black:
+            return ["black", file_path]
+        return ["ruff", "format", file_path] if have_ruff else None
+    if formatter == "ruff":
+        return ["ruff", "format", file_path] if have_ruff else None
+    if have_ruff:
+        return ["ruff", "format", file_path]
+    return ["black", file_path] if have_black else None
 
 
 def format_file(file_path: str) -> None:
@@ -96,19 +174,17 @@ def format_file(file_path: str) -> None:
 
     if suffix in _JS_SUFFIXES:
         if shutil.which("npx"):
-            _run(["npx", "prettier", "--write", file_path])
-            _run(["npx", "eslint", "--fix", file_path])
+            prettier, eslint = _js_tools(file_path)
+            if prettier:
+                _run(["npx", "--no-install", "prettier", "--write", file_path])
+            if eslint:
+                _run(["npx", "--no-install", "eslint", "--fix", file_path])
         return
 
     if suffix == ".py":
-        # Never `ruff check --fix`: it deletes imports the author kept.
-        formatter = _python_formatter(file_path)
-        if formatter == "black" and shutil.which("black"):
-            _run(["black", file_path])
-        elif shutil.which("ruff") and formatter != "black":
-            _run(["ruff", "format", file_path])
-        elif formatter is None and shutil.which("black"):
-            _run(["black", file_path])
+        argv = _python_argv(_python_formatter(file_path), file_path)
+        if argv:
+            _run(argv)
         return
 
     if suffix == ".go":
@@ -142,14 +218,24 @@ def format_file(file_path: str) -> None:
         return
 
 
+def format_payload(payload: object) -> None:
+    """Format the file a PostToolUse payload names, when it exists."""
+    if not isinstance(payload, dict):
+        return
+    file_path = (payload.get("tool_input") or {}).get("file_path")
+    if isinstance(file_path, str) and file_path and Path(file_path).is_file():
+        format_file(file_path)
+
+
 def main() -> int:
+    # With lint on, post_lint formats first and then lints, in one process:
+    # hooks matched to one event run concurrently and would race on the file.
+    if os.environ.get("DEVTEAM_POST_LINT") == "1":
+        return 0
     raw = sys.stdin.read()
     file_path = _extract_file_path(raw)
-    if not file_path:
-        return 0
-    if not Path(file_path).is_file():
-        return 0
-    format_file(file_path)
+    if file_path and Path(file_path).is_file():
+        format_file(file_path)
     return 0
 
 

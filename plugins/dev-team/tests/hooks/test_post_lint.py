@@ -1351,3 +1351,24 @@ def test_registered_command_runs_nothing_by_default(project):
     done = _run_registered_command(project, **{post_lint.ENV_ENABLE: "1"})
     assert done.returncode == 0
     assert project.invoked
+
+
+def test_main_formats_the_file_before_linting_it(monkeypatch):
+    """post_format is registered for the same event and would race the lint,
+    so post_lint formats first, in one process."""
+    import io
+
+    import post_format
+
+    order = []
+    monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input":{"file_path":"a.ts"}}'))
+    monkeypatch.setattr(post_format, "format_payload", lambda payload: order.append("format"))
+    monkeypatch.setattr(
+        post_lint,
+        "evaluate",
+        lambda payload, env: order.append("lint") or post_lint.Result(post_lint.SKIPPED, None),
+    )
+
+    assert post_lint.main() == 0
+    assert order == ["format", "lint"]

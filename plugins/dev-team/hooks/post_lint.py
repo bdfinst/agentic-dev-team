@@ -47,6 +47,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -57,6 +58,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths  # type: ignore[import-not-found]
 from atomic_state import (  # type: ignore[import-not-found]
@@ -595,12 +597,24 @@ def _declared_ext(payload: dict) -> str:
     return Path(raw).suffix.lower() if raw else ""
 
 
+def _format_first(payload: object) -> None:
+    """Format the edited file before linting it. `post_format` is registered
+    for the same event and runs concurrently, so it defers to this hook when
+    lint is enabled; formatting here keeps the lint on the final content."""
+    with contextlib.suppress(Exception):  # formatting is best-effort
+        import post_format  # type: ignore[import-not-found]  # sibling hook
+
+        post_format.format_payload(payload)
+
+
 def main() -> int:
     env = dict(os.environ)
     if env.get(ENV_ENABLE) != "1":
         return 0
     try:
-        result = evaluate(read_stdin_json(), env)
+        payload = read_stdin_json()
+        _format_first(payload)
+        result = evaluate(payload, env)
     except Exception:  # noqa: BLE001 - a lint hook must never break an edit
         queue_fail_open("internal-error")
         return 0

@@ -279,6 +279,30 @@ def _agent_id_field(payload: dict) -> dict:
     return {"agent_id": agent_id} if isinstance(agent_id, str) and agent_id else {}
 
 
+def _agent_transcript(payload: dict) -> str | None:
+    """The subagent's own transcript, or None when the payload names none.
+
+    The SubagentStop payload's `transcript_path` is the PARENT session's;
+    the subagent's is `agent_transcript_path` (Claude Code hooks reference,
+    SubagentStop input). Without it, derive the file from the parent path and
+    `agent_id`. Never classify the parent transcript itself.
+    """
+    own = payload.get("agent_transcript_path")
+    if isinstance(own, str) and own:
+        return own
+    parent = payload.get("transcript_path")
+    agent_id = payload.get("agent_id")
+    if isinstance(parent, str) and parent and isinstance(agent_id, str) and agent_id:
+        from subagent_transcript import (  # type: ignore[import-not-found]
+            resolve_subagent_transcript,
+        )
+
+        resolved = resolve_subagent_transcript(Path(parent), agent_id)
+        if str(resolved) != parent:
+            return str(resolved)
+    return None
+
+
 def main() -> int:
     """Fail-open SubagentStop entry point.
 
@@ -294,34 +318,35 @@ def main() -> int:
     and degrades to a silent no-op, never a crash or a non-zero exit.
     """
     payload = read_stdin_json() or {}
-    # At SubagentStop `transcript_path` is the PARENT session's transcript;
-    # the subagent's own is `agent_transcript_path`.
-    transcript_path = payload.get("agent_transcript_path")
-    if isinstance(transcript_path, str) and transcript_path:
-        classification = classify_stop(transcript_path)
-        # Every classification, incl. clean/unreadable: the denominator
-        # the divergence rate needs (#2201). Observational only.
-        append_row(
-            "subagent-stops",
-            {
-                "classification": classification,
-                # Joins the stop to its `agent-<id>.jsonl` transcript so
-                # `scripts/subagent_liveness.py` can tell finished agents
-                # from hung ones.
-                **_agent_id_field(payload),
-            },
-            cwd=payload.get("cwd"),
-            session_id=payload.get("session_id"),
+    if not payload:
+        return 0
+    transcript_path = _agent_transcript(payload)
+    classification = (
+        classify_stop(transcript_path) if transcript_path is not None else "unreadable"
+    )
+    # Every classification, incl. clean/unreadable: the denominator
+    # the divergence rate needs (#2201). Observational only.
+    append_row(
+        "subagent-stops",
+        {
+            "classification": classification,
+            # Joins the stop to its `agent-<id>.jsonl` transcript so
+            # `scripts/subagent_liveness.py` can tell finished agents
+            # from hung ones.
+            **_agent_id_field(payload),
+        },
+        cwd=payload.get("cwd"),
+        session_id=payload.get("session_id"),
+    )
+    if classification in _EMIT_CLASSIFICATIONS:
+        emit_boundary_event(
+            payload.get("cwd"),
+            "subagent_completion_guard",
+            "SubagentStop",
+            "record",
+            classification,
+            payload.get("session_id"),
         )
-        if classification in _EMIT_CLASSIFICATIONS:
-            emit_boundary_event(
-                payload.get("cwd"),
-                "subagent_completion_guard",
-                "SubagentStop",
-                "record",
-                classification,
-                payload.get("session_id"),
-            )
     return 0
 
 

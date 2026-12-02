@@ -7,6 +7,7 @@ plumbing in `main()`. Parity against the bash implementation lives in
 
 from __future__ import annotations
 
+import io
 import sys
 
 import pytest
@@ -80,19 +81,39 @@ def mocked(monkeypatch):
     "filename",
     ["a.ts", "a.tsx", "a.js", "a.jsx", "a.mjs", "a.cjs"],
 )
-def test_js_family_runs_prettier_then_eslint(mocked, filename):
+def test_js_family_runs_configured_prettier_then_eslint(mocked, tmp_path, filename):
     which_map, calls = mocked
     which_map["npx"] = "/usr/bin/npx"
-    post_format.format_file(filename)
+    (tmp_path / ".prettierrc").write_text("{}")
+    (tmp_path / "eslint.config.js").write_text("export default [];\n")
+    target = str(tmp_path / filename)
+    post_format.format_file(target)
     assert calls == [
-        ["npx", "prettier", "--write", filename],
-        ["npx", "eslint", "--fix", filename],
+        ["npx", "--no-install", "prettier", "--write", target],
+        ["npx", "--no-install", "eslint", "--fix", target],
     ]
 
 
-def test_js_family_noop_when_npx_absent(mocked):
+def test_js_without_any_config_runs_nothing(mocked, tmp_path):
+    which_map, calls = mocked
+    which_map["npx"] = "/usr/bin/npx"
+    post_format.format_file(str(tmp_path / "app.ts"))
+    assert calls == []
+
+
+def test_js_prettier_dependency_in_package_json_counts_as_config(mocked, tmp_path):
+    which_map, calls = mocked
+    which_map["npx"] = "/usr/bin/npx"
+    (tmp_path / "package.json").write_text('{"devDependencies": {"prettier": "3"}}')
+    target = str(tmp_path / "app.ts")
+    post_format.format_file(target)
+    assert calls == [["npx", "--no-install", "prettier", "--write", target]]
+
+
+def test_js_family_noop_when_npx_absent(mocked, tmp_path):
     _, calls = mocked
-    post_format.format_file("app.tsx")
+    (tmp_path / ".prettierrc").write_text("{}")
+    post_format.format_file(str(tmp_path / "app.tsx"))
     assert calls == []
 
 
@@ -235,3 +256,75 @@ def test_python_ruff_config_selects_ruff(mocked, tmp_path):
     target.write_text("x = 1\n")
     post_format.format_file(str(target))
     assert calls == [["ruff", "format", str(target)]]
+
+
+# Python formatter decision table. `ruff check --fix` is never in any row: it
+# deletes imports the author kept.
+_BLACK = "black"
+_RUFF = "ruff"
+
+
+@pytest.mark.parametrize(
+    ("config", "installed", "expected"),
+    [
+        ("black", {_BLACK, _RUFF}, [_BLACK]),
+        ("black", {_RUFF}, [_RUFF, "format"]),
+        ("black", {_BLACK}, [_BLACK]),
+        ("ruff", {_BLACK, _RUFF}, [_RUFF, "format"]),
+        ("ruff", {_BLACK}, None),
+        (None, {_BLACK, _RUFF}, [_RUFF, "format"]),
+        (None, {_BLACK}, [_BLACK]),
+        (None, set(), None),
+    ],
+)
+def test_python_formatter_decision_table(mocked, tmp_path, config, installed, expected):
+    which_map, calls = mocked
+    for tool in installed:
+        which_map[tool] = f"/usr/bin/{tool}"
+    if config == "black":
+        (tmp_path / "pyproject.toml").write_text("[tool.black]\nline-length = 120\n")
+    elif config == "ruff":
+        (tmp_path / "ruff.toml").write_text("line-length = 120\n")
+    target = str(tmp_path / "app.py")
+    post_format.format_file(target)
+    assert calls == ([] if expected is None else [[*expected[:1], *expected[1:], target]])
+
+
+def test_pyproject_without_formatter_config_does_not_stop_the_search(mocked, tmp_path):
+    which_map, calls = mocked
+    which_map["ruff"] = "/usr/bin/ruff"
+    which_map["black"] = "/usr/bin/black"
+    (tmp_path / "pyproject.toml").write_text("[tool.black]\nline-length = 120\n")
+    package = tmp_path / "pkg"
+    package.mkdir()
+    (package / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    target = str(package / "app.py")
+    post_format.format_file(target)
+    assert calls == [["black", target]]
+
+
+def test_main_leaves_formatting_to_post_lint_when_lint_is_enabled(monkeypatch, tmp_path):
+    """Both hooks are registered for one event and run concurrently, so when
+    lint is on, post_lint formats first and post_format stays out of the way."""
+    src = tmp_path / "sample.py"
+    src.write_text("x = 1\n")
+    dispatched = []
+    monkeypatch.setattr(post_format, "format_file", lambda p: dispatched.append(p))
+    monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
+    monkeypatch.setattr("sys.stdin", io.StringIO(f'{{"tool_input":{{"file_path":"{src}"}}}}'))
+
+    assert post_format.main() == 0
+    assert dispatched == []
+
+
+def test_format_payload_formats_the_declared_file(monkeypatch, tmp_path):
+    src = tmp_path / "sample.py"
+    src.write_text("x = 1\n")
+    dispatched = []
+    monkeypatch.setattr(post_format, "format_file", lambda p: dispatched.append(p))
+
+    post_format.format_payload({"tool_input": {"file_path": str(src)}})
+    post_format.format_payload({"tool_input": {}})
+    post_format.format_payload(None)
+
+    assert dispatched == [str(src)]

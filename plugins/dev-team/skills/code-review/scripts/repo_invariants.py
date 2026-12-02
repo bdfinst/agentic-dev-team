@@ -1151,27 +1151,53 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
-#: Hook modules that are intentionally not registered. `pre_commit_review.py`
-#: is a documented no-op kept so references to it keep resolving.
-_UNREGISTERED_HOOKS_ALLOWED = frozenset({"pre_commit_review.py"})
+#: Hook modules that are intentionally not registered, with the reason.
+#: `pre_commit_review.py` is a documented no-op kept so references to it keep
+#: resolving.
+_UNREGISTERED_HOOKS_ALLOWED = {
+    "pre_commit_review.py": "documented no-op",
+}
+
+
+def _registered_hook_names(text: str) -> set[str]:
+    """Hook file names that a registration file's `command` strings name."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    names: set[str] = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            command = node.get("command")
+            if isinstance(command, str):
+                names.update(re.findall(r"hooks/([A-Za-z0-9_]+\.py)(?![\w.])", command))
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(data)
+    return names
 
 
 def check_every_hook_registered(changed_files=None) -> list[dict]:
-    """Every top-level `hooks/*.py` is named in both `hooks/hooks.json` (the
-    installed plugin) and `settings.json` (this checkout). An unregistered
-    hook never runs. Corpus-wide by design: `changed_files` is ignored.
+    """Every top-level `hooks/*.py` is named by a `command` in both
+    `hooks/hooks.json` (the installed plugin) and `settings.json` (this
+    checkout). An unregistered hook never runs. Corpus-wide by design:
+    `changed_files` is ignored.
     """
     hooks_dir = _PLUGIN_ROOT / "hooks"
     registrations = {
-        "hooks/hooks.json": _read_text(hooks_dir / "hooks.json"),
-        "settings.json": _read_text(_PLUGIN_ROOT / "settings.json"),
+        "hooks/hooks.json": _registered_hook_names(_read_text(hooks_dir / "hooks.json")),
+        "settings.json": _registered_hook_names(_read_text(_PLUGIN_ROOT / "settings.json")),
     }
     findings = []
     for path in sorted(hooks_dir.glob("*.py")):
         if path.name in _UNREGISTERED_HOOKS_ALLOWED:
             continue
-        needle = f"hooks/{path.name}"
-        missing = [name for name, text in registrations.items() if needle not in text]
+        missing = [name for name, names in registrations.items() if path.name not in names]
         if missing:
             rel = _repo_relative(path)
             findings.append(
