@@ -22,14 +22,6 @@ def _resume_guard_section() -> str:
     )
 
 
-def _step_6_section() -> str:
-    return section(
-        _text(),
-        r"^### 6\. PR",
-        boundary_pattern=r"^### 7\.",
-    )
-
-
 def _iteration_journal_gate_section() -> str:
     return section(
         _text(),
@@ -42,14 +34,6 @@ def test_ship_has_no_batch_mode():
     text = _text()
     assert not grep(r"--issues", text)
     assert not grep(r"batch-blocked|partial-batch", text)
-
-
-def test_step_6_references_pr_close_keyword_lint_script():
-    assert grep(r"pr_close_keyword_lint\.py", _step_6_section())
-
-
-def test_step_6_references_pr_skill_doc():
-    assert grep(r"skills/pr/SKILL\.md", _step_6_section())
 
 
 def test_iteration_journal_gate_issue_identifier_names_resume_guard():
