@@ -1978,8 +1978,10 @@ class _RecordingGate:
 
 
 ADVISORY = hook_add.MUTATIONS["advisory"]
+_POST_EVENT = [pytest.param(("PostToolUse", "Edit"), id="post-tool-use-edit")]
 
 
+@pytest.mark.parametrize("scaffolded", _POST_EVENT, indirect=True)
 def test_the_proof_sees_the_gate_fail_under_the_mutation_then_pass_after_the_restore(
     scaffolded: Scaffolded, tmp_path: Path
 ) -> None:
@@ -2048,22 +2050,22 @@ def test_a_gate_that_does_not_fail_under_the_mutation_exits_non_zero_with_the_fi
     assert code == 1
     assert "PROOF" not in out.out
     assert out.err.startswith("NOT PROVEN: ")
-    assert "did not fail" in out.err
+    assert out.err.endswith(" [reason=gate-did-not-fail]\n")
     assert _snapshot(root) == before
 
 
 @pytest.mark.parametrize(
-    ("edit", "times"),
+    "edit",
     [
-        pytest.param(lambda text: text.replace("advise(", "other("), 0, id="absent"),
+        pytest.param(lambda text: text.replace("advise(", "other("), id="absent"),
         pytest.param(
-            lambda text: text + '\nadvise("PreToolUse", WARNING)\n', 2, id="duplicated"
+            lambda text: text + '\nadvise("PreToolUse", WARNING)\n', id="duplicated"
         ),
     ],
 )
 @pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
 def test_the_swap_is_refused_when_the_call_text_is_absent_or_duplicated(
-    scaffolded: Scaffolded, tmp_path: Path, edit, times: int
+    scaffolded: Scaffolded, tmp_path: Path, edit
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     hook = _hook_in(root)
@@ -2071,9 +2073,10 @@ def test_the_swap_is_refused_when_the_call_text_is_absent_or_duplicated(
     before = _snapshot(root)
     gate = _ScriptedGate(root)
 
-    with pytest.raises(hook_add.ProofFailure, match=f"occurs {times} times"):
+    with pytest.raises(hook_add.ProofFailure) as failed:
         hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
+    assert failed.value.reason == "mutation-not-once"
     assert gate.seen == [], "the gate ran against a hook that was not broken"
     assert _snapshot(root) == before
 
@@ -2086,9 +2089,10 @@ def test_a_gate_that_selects_no_test_is_reported_and_the_file_is_restored(
     before = _snapshot(root)
     gate = _ScriptedGate(root, hook_add.GateRun({}, "collected 0 items"))
 
-    with pytest.raises(hook_add.ProofFailure, match="no test of .* was selected"):
+    with pytest.raises(hook_add.ProofFailure) as failed:
         hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
+    assert failed.value.reason == "no-test-selected"
     assert _snapshot(root) == before
 
 
@@ -2102,9 +2106,10 @@ def test_a_gate_that_still_fails_after_the_restore_is_reported_and_the_file_is_r
         root, _run_of(placeholder="FAILED"), _run_of(placeholder="FAILED")
     )
 
-    with pytest.raises(hook_add.ProofFailure, match="does not pass .* after"):
+    with pytest.raises(hook_add.ProofFailure) as failed:
         hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
+    assert failed.value.reason == "gate-fails-after-restore"
     assert _snapshot(root) == before
 
 
@@ -2116,8 +2121,10 @@ def test_a_failing_test_of_another_hook_does_not_count_as_the_gate_failing(
     other = hook_add.GateRun({f"{_WARNING_GATE_TEST}[other_hook:x]": "FAILED"}, "")
     gate = _ScriptedGate(root, other)
 
-    with pytest.raises(hook_add.ProofFailure, match="did not fail"):
+    with pytest.raises(hook_add.ProofFailure) as failed:
         hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+
+    assert failed.value.reason == "gate-did-not-fail"
 
 
 def _leave_a_killed_proof(root: Path, name: str, event: str) -> bytes:
@@ -2142,7 +2149,7 @@ def test_the_next_proof_restores_a_hook_a_killed_proof_left_broken_before_it_sta
 ) -> None:
     root = shutil.copytree(scaffolded.root, tmp_path / "repo")
     before = _snapshot(root)
-    _leave_a_killed_proof(root, _NAME, "PreToolUse")
+    original = _leave_a_killed_proof(root, _NAME, "PreToolUse")
     assert _snapshot(root) != before
     gate = _ScriptedGate(
         root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
@@ -2151,7 +2158,7 @@ def test_the_next_proof_restores_a_hook_a_killed_proof_left_broken_before_it_sta
     line = hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
     assert line == _PROOF_LINE
-    assert "print(WARNING)" in gate.seen[0], "the proof ran on the broken file"
+    assert gate.seen[1] == original.decode("utf-8")
     assert f"RESTORED {_NAME}.py" in capsys.readouterr().err
     assert _snapshot(root) == before
 
@@ -2160,10 +2167,11 @@ def test_the_next_scaffold_restores_a_hook_a_killed_proof_left_broken_first(
     pristine: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = shutil.copytree(pristine, tmp_path / "repo")
-    hook = root / PLUGIN_REL / "hooks" / "bash_retry_guard.py"
-    original = hook.read_bytes()
-    hook.with_name("bash_retry_guard.py.prove-backup").write_bytes(original)
-    hook.write_bytes(b"print('broken')\n")
+    hook = root / PLUGIN_REL / "hooks" / "left_broken.py"
+    original = b'advise("PreToolUse", WARNING)\n'
+    hook.write_bytes(original)
+    _leave_a_killed_proof(root, "left_broken", "PreToolUse")
+    assert hook.read_bytes() == b"print(WARNING)\n"
 
     code = hook_add.main(
         ["scaffold", "--root", str(root), "--name", _NAME, "--event", "PreToolUse"]
@@ -2172,7 +2180,7 @@ def test_the_next_scaffold_restores_a_hook_a_killed_proof_left_broken_first(
 
     assert code == 0, capsys.readouterr().err
     assert hook.read_bytes() == original
-    assert not hook.with_name("bash_retry_guard.py.prove-backup").exists()
+    assert not hook.with_name("left_broken.py.prove-backup").exists()
     assert _hook_in(root).is_file()
 
 
@@ -2204,6 +2212,203 @@ def test_a_hook_that_cannot_be_restored_keeps_its_backup_and_the_next_proof_repa
     )
     hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
 
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize(
+    "interrupt",
+    [
+        pytest.param(KeyboardInterrupt(), id="keyboard-interrupt"),
+        pytest.param(
+            hook_add.ProofFailure("gate-timeout", "the gate ran too long"), id="timeout"
+        ),
+    ],
+)
+def test_a_gate_that_is_interrupted_leaves_the_hook_original_and_the_backup_gone(
+    scaffolded: Scaffolded, tmp_path: Path, interrupt: BaseException
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    original = _hook_in(root).read_bytes()
+
+    def interrupted(*_args: object) -> hook_add.GateRun:
+        assert _backup_in(root).read_bytes() == original
+        raise interrupt
+
+    with pytest.raises(type(interrupt)) as raised:
+        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=interrupted)
+
+    assert raised.value is interrupt
+    assert _hook_in(root).read_bytes() == original
+    assert not _backup_in(root).exists()
+    assert _snapshot(root) == before
+
+
+def test_the_gate_run_that_times_out_is_a_proof_failure_with_its_own_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def too_slow(argv, **_kwargs):
+        raise subprocess.TimeoutExpired(argv, 1)
+
+    monkeypatch.setattr(hook_add.subprocess, "run", too_slow)
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.run_gate(tmp_path, _NAME, ADVISORY)
+
+    assert failed.value.reason == "gate-timeout"
+
+
+def test_a_scaffold_that_is_interrupted_restores_every_file_and_re_raises(
+    pristine: Path, tmp_path: Path
+) -> None:
+    root = shutil.copytree(pristine, tmp_path / "repo")
+    before = _snapshot(root)
+    calls = []
+
+    def interrupted(path: Path, data: bytes) -> None:
+        calls.append(path)
+        hook_add.write_atomic(path, data)
+        if len(calls) == 3:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        hook_add.scaffold(hook_add.Request(**VALID), root, write=interrupted)
+
+    assert len(calls) == 3
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize(
+    "healthy",
+    [
+        pytest.param(hook_add.GateRun({}, "collected 0 items"), id="nothing-selected"),
+        pytest.param(
+            hook_add.GateRun({f"{_WARNING_GATE_TEST}[other_hook:x]": "PASSED"}, ""),
+            id="only-another-hook",
+        ),
+    ],
+)
+def test_a_healthy_run_that_selects_no_test_of_this_hook_is_its_own_failure(
+    scaffolded: Scaffolded, tmp_path: Path, healthy: hook_add.GateRun
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    gate = _ScriptedGate(root, _run_of(placeholder="FAILED"), healthy)
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+
+    assert failed.value.reason == "no-test-selected-after-restore"
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+def test_a_red_test_of_another_hook_is_not_blamed_on_this_one(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    healthy = hook_add.GateRun(
+        {
+            **_run_of(placeholder="PASSED").status,
+            f"{_WARNING_GATE_TEST}[other_hook:x]": "FAILED",
+        },
+        "",
+    )
+    gate = _ScriptedGate(root, _run_of(placeholder="FAILED"), healthy)
+
+    assert hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate) == _PROOF_LINE
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+def test_a_missing_hook_file_is_reported_and_nothing_is_written(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    _hook_in(root).unlink()
+    before = _snapshot(root)
+    gate = _ScriptedGate(root)
+
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+
+    assert failed.value.reason == "no-hook-file"
+    assert gate.seen == []
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+def test_a_backup_that_cannot_be_written_whole_never_replaces_an_intact_hook(
+    scaffolded: Scaffolded, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    real_write_bytes = Path.write_bytes
+
+    def fails_midway(self: Path, data: bytes) -> int:
+        if "prove-backup" in self.name:
+            real_write_bytes(self, data[: len(data) // 2])
+            raise OSError("disk full")
+        return real_write_bytes(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", fails_midway)
+    gate = _ScriptedGate(root)
+    with pytest.raises(hook_add.ProofFailure) as failed:
+        hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=gate)
+    monkeypatch.undo()
+
+    assert failed.value.reason == "backup-unwritable"
+    assert gate.seen == []
+    assert _snapshot(root) == before
+
+    healthy = _ScriptedGate(
+        root, _run_of(placeholder="FAILED"), _run_of(placeholder="PASSED")
+    )
+    hook_add.prove(_NAME, "PreToolUse", root, ADVISORY, gate=healthy)
+    assert _snapshot(root) == before
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+@pytest.mark.parametrize("hook_state", ["edited", "deleted", "original"])
+def test_a_leftover_backup_never_overwrites_a_hook_that_is_not_the_broken_form(
+    scaffolded: Scaffolded,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    hook_state: str,
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    original = _hook_in(root).read_bytes()
+    _backup_in(root).write_bytes(original)
+    if hook_state == "edited":
+        _hook_in(root).write_bytes(original + b"# a hand edit\n")
+    elif hook_state == "deleted":
+        _hook_in(root).unlink()
+    hook_before = _hook_in(root).read_bytes() if _hook_in(root).exists() else None
+
+    restored = hook_add.restore_leftover_backups(root)
+
+    assert restored == []
+    assert not _backup_in(root).exists()
+    assert (_hook_in(root).read_bytes() if _hook_in(root).exists() else None) == (
+        hook_before
+    )
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and f"{_NAME}.py.prove-backup" in err
+
+
+@pytest.mark.parametrize("scaffolded", _FIRST_EVENT, indirect=True)
+def test_a_truncated_leftover_backup_is_removed_and_the_intact_hook_kept(
+    scaffolded: Scaffolded, tmp_path: Path
+) -> None:
+    root = shutil.copytree(scaffolded.root, tmp_path / "repo")
+    before = _snapshot(root)
+    original = _hook_in(root).read_bytes()
+    _backup_in(root).write_bytes(original[: len(original) // 2])
+
+    assert hook_add.restore_leftover_backups(root) == []
     assert _snapshot(root) == before
 
 

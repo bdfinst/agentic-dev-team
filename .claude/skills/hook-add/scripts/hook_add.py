@@ -27,7 +27,13 @@ gate and requires it to fail, restores the hook's original bytes, runs the gate
 again and requires it to pass, and only then prints `PROOF:`. A copy of the
 original sits next to the hook while it is broken; `prove` and `scaffold` put a
 leftover copy back before they do anything else, so a killed proof is repaired
-by the next run.
+by the next run. A leftover copy goes back only when the hook is still the
+proof's broken form of it; a hook that was edited, deleted, or already restored
+is left alone and the stale copy is removed. A refused proof prints
+`NOT PROVEN: <detail> [reason=<token>]` and exits 1.
+
+Known limitation: nothing locks against a `prove` or `scaffold` that runs at the
+same time as another on one tree.
 
 `registration_edits` adds the hook to both registration files: it appends to
 the group with the request's matcher, or appends a group to the event's list. It
@@ -706,7 +712,12 @@ def _restore(attempted: list[Path], originals: dict[Path, bytes]) -> list[str]:
 
 
 class ProofFailure(Exception):
-    """The proof did not hold. The hook is back as it was, unless `Unrestored`."""
+    """The proof did not hold. The hook is back as it was, unless `Unrestored`.
+    `reason` names the exact condition and is stable where `detail` is prose."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        self.reason, self.detail = reason, detail
+        super().__init__(detail)
 
 
 @dataclass(frozen=True)
@@ -760,10 +771,15 @@ def run_gate(root: Path, name: str, mutation: Mutation) -> GateRun:
         )
     except subprocess.TimeoutExpired as exc:
         raise ProofFailure(
-            f"{mutation.gate} ran longer than {GATE_TIMEOUT_SECONDS} seconds"
+            "gate-timeout",
+            f"{mutation.gate} ran longer than {GATE_TIMEOUT_SECONDS} seconds",
         ) from exc
     status = {test: result for result, test in _GATE_RESULT.findall(done.stdout)}
     return GateRun(status, done.stdout + done.stderr)
+
+
+def _is_hook_test(test: str, name: str) -> bool:
+    return f"[{name}:" in test or f"[{name}.py]" in test
 
 
 def _hook_results(run: GateRun, name: str, result: str) -> list[str]:
@@ -771,7 +787,7 @@ def _hook_results(run: GateRun, name: str, result: str) -> list[str]:
     return sorted(
         test
         for test, got in run.status.items()
-        if got == result and (f"[{name}:" in test or f"[{name}.py]" in test)
+        if got == result and _is_hook_test(test, name)
     )
 
 
@@ -779,16 +795,44 @@ def backup_path(hook: Path) -> Path:
     return hook.with_name(hook.name + BACKUP_SUFFIX)
 
 
+def _broken_forms(backup: bytes) -> set[bytes]:
+    """Every form a proof can leave the hook in when `backup` holds its original:
+    each mutation, for each event, that applies to it exactly once."""
+    try:
+        source = backup.decode("utf-8")
+    except UnicodeDecodeError:
+        return set()
+    forms = set()
+    for mutation in MUTATIONS.values():
+        for event in EVENTS:
+            try:
+                forms.add(_mutated(source, mutation, event).encode("utf-8"))
+            except ProofFailure:
+                continue
+    return forms
+
+
 def restore_leftover_backups(root: Path) -> list[Path]:
     """Put back every hook that a killed proof left broken, from its backup, and
-    remove the backup. Returns the hooks restored."""
+    remove the backup. A hook is overwritten only when its bytes are a broken
+    form of the backup; any other hook (edited, deleted, already original) is
+    left as it is, and its stale backup is removed with a one-line notice.
+    Returns the hooks restored."""
     restored = []
     for backup in sorted((plugin_dir(root) / "hooks").glob(f"*{BACKUP_SUFFIX}")):
         hook = backup.with_name(backup.name.removesuffix(BACKUP_SUFFIX))
-        write_atomic(hook, backup.read_bytes())
+        original = backup.read_bytes()
+        if hook.is_file() and hook.read_bytes() in _broken_forms(original):
+            write_atomic(hook, original)
+            print(f"RESTORED {hook.name} from {backup.name}", file=sys.stderr)
+            restored.append(hook)
+        else:
+            print(
+                f"STALE {backup.name} removed; {hook.name} is not a proof's broken "
+                "form of it and was left as it is",
+                file=sys.stderr,
+            )
         backup.unlink()
-        print(f"RESTORED {hook.name} from {backup.name}", file=sys.stderr)
-        restored.append(hook)
     return restored
 
 
@@ -797,8 +841,9 @@ def _mutated(source: str, mutation: Mutation, event: str) -> str:
     found = source.count(find)
     if found != 1:
         raise ProofFailure(
+            "mutation-not-once",
             f"the text to replace, {find!r}, occurs {found} times in the hook; "
-            "it must occur exactly once"
+            "it must occur exactly once",
         )
     return source.replace(find, mutation.replace.replace("{event}", event))
 
@@ -816,11 +861,16 @@ def prove(
     restore_leftover_backups(root)
     hook = hook_path(root, name)
     if not hook.is_file():
-        raise ProofFailure(f"there is no hook file at {hook}")
+        raise ProofFailure("no-hook-file", f"there is no hook file at {hook}")
     original = hook.read_bytes()
     mutated = _mutated(original.decode("utf-8"), mutation, event)
     backup = backup_path(hook)
-    backup.write_bytes(original)
+    try:
+        write_atomic(backup, original)
+    except OSError as exc:
+        raise ProofFailure(
+            "backup-unwritable", f"cannot write {backup.name}: {exc}"
+        ) from exc
     try:
         write_atomic(hook, mutated.encode("utf-8"))
         broken = gate(root, name, mutation)
@@ -832,20 +882,32 @@ def prove(
         backup.unlink()
     if not broken.status:
         raise ProofFailure(
+            "no-test-selected",
             f"no test of {mutation.gate} was selected for {name}:\n"
-            f"{broken.output[-2000:]}"
+            f"{broken.output[-2000:]}",
         )
     if not _hook_results(broken, name, "FAILED"):
         raise ProofFailure(
+            "gate-did-not-fail",
             f"the gate in {mutation.gate} did not fail for {name} under the "
-            f"{mutation.name} mutation, so it cannot catch that break"
+            f"{mutation.name} mutation, so it cannot catch that break",
         )
     healthy = gate(root, name, mutation)
-    unhealthy = [t for t, result in healthy.status.items() if result != "PASSED"]
-    if unhealthy or not _hook_results(healthy, name, "PASSED"):
+    unhealthy = [
+        test
+        for test, result in healthy.status.items()
+        if result != "PASSED" and _is_hook_test(test, name)
+    ]
+    if unhealthy:
         raise ProofFailure(
+            "gate-fails-after-restore",
             f"the gate in {mutation.gate} does not pass for {name} after the hook "
-            f"was restored: {', '.join(unhealthy) or 'no test selected'}"
+            f"was restored: {', '.join(unhealthy)}",
+        )
+    if not _hook_results(healthy, name, "PASSED"):
+        raise ProofFailure(
+            "no-test-selected-after-restore",
+            f"no test of {mutation.gate} for {name} passed after the hook was restored",
         )
     return "PROOF: gate failed under mutation, passed after restore"
 
@@ -905,7 +967,7 @@ def main(argv: list[str] | None = None) -> int:
             for path in written:
                 print(f"  {path.relative_to(args.root)}")
     except ProofFailure as failure:
-        print(f"NOT PROVEN: {failure}", file=sys.stderr)
+        print(f"NOT PROVEN: {failure} [reason={failure.reason}]", file=sys.stderr)
         return 1
     except Refusal as refusal:
         token = f" [reason={refusal.reason}]" if refusal.reason else ""
