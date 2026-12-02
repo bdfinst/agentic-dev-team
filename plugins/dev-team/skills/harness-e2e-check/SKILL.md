@@ -1,9 +1,10 @@
 ---
 name: harness-e2e-check
-description: "On-demand end-to-end check of the dev-team harness mechanisms: failure-class routing, dead-end detection, evidence bundles, invariants and rollback, test-freeze guards, lesson-validation weighting."
+description: "On-demand end-to-end integration check of the dev-team plugin's own harness mechanisms — failure-class routing, dead-end detection, evidence bundles. Use when: \"run the harness e2e check\", \"re-run 907\", \"smoke-test the harness\"."
 argument-hint: "[--item N] [--output <path>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(python3 *, git *, pytest *), Write
+disable-model-invocation: true
 ---
 
 # Harness E2E Check

@@ -1,6 +1,6 @@
 ---
 name: test-health
-description: "Project-wide test-strategy audit: suite shape vs architecture fit, Agile Testing Quadrants coverage, coverage and mutation health, flaky tests, automation maturity, and an ordered improvement plan."
+description: "Project-wide test-strategy audit — derive the suite's shape and shape-vs-architecture fit, map coverage to the Agile Testing Quadrants. Use when: \"audit our tests\", \"how healthy is our test suite\", \"test strategy review\"."
 role: worker
 user-invocable: true
 argument-hint: "[--path <dir>] [--repos <path>...] [--pdf] [--no-mutation]"

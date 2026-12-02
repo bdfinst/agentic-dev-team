@@ -64,6 +64,20 @@ exec "{_REAL_PY}" "$@"
     )
 
 
+def _fake_old_python3(path: Path, version: tuple) -> None:
+    """A Python 3 interpreter older than the shipped floor: the probe code is
+    evaluated for real, under a patched `sys.version_info`."""
+    _write(
+        path,
+        f"""#!/bin/sh
+if [ "$1" = "-c" ]; then
+  exec "{_REAL_PY}" -c "import sys; sys.version_info = {version!r}; exec(sys.argv[1])" "$2"
+fi
+exec "{_REAL_PY}" "$@"
+""",
+    )
+
+
 def _fake_stub(path: Path) -> None:
     """The WindowsApps app-execution-alias stub: refuses to run, exit non-zero."""
     _write(
@@ -190,3 +204,28 @@ def test_resolves_with_real_interpreter_no_path_override():
     )
     assert r.returncode == 0
     assert "OK" in r.stdout
+
+
+def test_rejects_python3_below_the_shipped_floor(sandbox):
+    bindir, marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))  # below ADR 0031's 3.10
+    _fake_valid(bindir / "python", "python")
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python"
+
+
+def test_accepts_python_3_10(sandbox):
+    bindir, _marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 10, 0))
+    r = run()
+    assert r.returncode == 0
+    assert "SENTINEL" in r.stdout
+
+
+def test_error_message_names_the_shipped_floor(sandbox):
+    bindir, _marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))
+    r = run()
+    assert r.returncode == 2
+    assert "Python 3.10+" in r.stderr

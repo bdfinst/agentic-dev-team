@@ -1,11 +1,10 @@
 ---
 name: help
-description: >-
-  List the main dev-team workflows, with an option to show every
-  user-invocable slash command.
+description: "List the main dev-team workflows, with an option to show every user-invocable slash command."
 argument-hint: "[--all]"
 user-invocable: true
 allowed-tools: Glob, Read
+disable-model-invocation: true
 ---
 
 # Help

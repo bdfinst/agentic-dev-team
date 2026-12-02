@@ -1,12 +1,10 @@
 ---
 name: guard
-description: >-
-  Activate both careful mode and freeze mode together. Blocks destructive
-  commands and scope-locks editing to the specified pattern. Use for
-  production-critical debugging sessions.
+description: "Activate both careful mode and freeze mode together. Use for production-critical debugging sessions."
 argument-hint: "<glob-pattern>"
 user-invocable: true
 allowed-tools: Write, Read
+disable-model-invocation: true
 ---
 
 # Guard

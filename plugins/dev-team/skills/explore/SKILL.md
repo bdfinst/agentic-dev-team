@@ -1,6 +1,6 @@
 ---
 name: explore
-description: "Charter-driven exploratory testing of a running feature or endpoint."
+description: "Charter-driven exploratory testing of a running feature or endpoint. Use when: \"explore this endpoint\", \"poke at this feature\"."
 argument-hint: "--charter '<goal>' [target] [--probe-budget <n>] [--invariants '<expr,...>'] [--no-adversarial] [--force]"
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash, Write, Skill, Agent

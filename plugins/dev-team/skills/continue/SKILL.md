@@ -1,9 +1,10 @@
 ---
 name: continue
-description: "Resume work from a prior session by reading phase progress files in .claude/memory/ and active plans."
+description: "Resume work from a prior session by reading phase progress files in .claude/memory/ and active plans. Use when: \"pick up where I left off\", \"what was I working on\"."
 argument-hint: ""
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(git log *), Bash(git branch *), Bash(git status *), Bash(git diff *), Bash(ls *)
+disable-model-invocation: true
 ---
 
 # Continue Session

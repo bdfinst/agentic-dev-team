@@ -1,12 +1,13 @@
 ---
 name: orchestration-benchmark
-description: "Run the pre-registered solo-vs-coordinated A/B benchmark: three arms over one task matrix, measuring dollar cost, token band shift, quality, and rework."
+description: "Run the pre-registered solo-vs-coordinated A/B benchmark: three arms (solo session, current orchestration. Use when: \"is orchestration worth it\", \"benchmark the pipeline against a solo run\", \"measure delegation value\", \"orchestration benchmark\"."
 argument-hint: "[--task-class <trivial|standard|complex>] [--runs <n>] [--dry-run]"
 user-invocable: true
 allowed-tools: >-
   Read, Grep, Glob, Write,
   Bash(python3 *, jq *, date *, mkdir *, ls *, tail *, cat *,
        command -v claude)
+disable-model-invocation: true
 ---
 
 # Orchestration Benchmark (#1095)

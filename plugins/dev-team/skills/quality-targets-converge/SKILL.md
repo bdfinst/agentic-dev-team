@@ -4,6 +4,7 @@ description: "Multi-workflow convergence worker. Closes the gap between the curr
 argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--max-iterations <n>] [--refactor-mode <no-refactor|refactor-allowed>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write, Skill(coverage-delta *), Skill(mutation-testing *)
+disable-model-invocation: true
 ---
 
 # Quality Targets Converge

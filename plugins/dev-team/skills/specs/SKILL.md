@@ -1,6 +1,6 @@
 ---
 name: specs
-description: "Collaborative workflow for producing the three specification artifacts (intent, architecture notes, acceptance criteria) that describe a change and its goals before any implementation begins."
+description: "Collaborative workflow for producing the three specification artifacts (intent, architecture notes, acceptance criteria) that describe a change. Use when starting any new feature or behavior change — do not write code until artifacts pass the consistency gate."
 role: orchestrator
 user-invocable: true
 ---

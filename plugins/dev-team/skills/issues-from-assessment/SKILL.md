@@ -4,6 +4,7 @@ description: "Convert a `/cd-test-architecture` assessment into a parent + Phase
 argument-hint: "<assessment-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--refactor-mode <no-refactor|refactor-allowed>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
+disable-model-invocation: true
 ---
 
 # Issues from Assessment

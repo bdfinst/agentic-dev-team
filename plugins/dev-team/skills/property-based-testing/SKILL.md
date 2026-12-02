@@ -1,6 +1,6 @@
 ---
 name: property-based-testing
-description: "Generate a runnable property-based test for a function from its signature or docstring: a round-trip test for encode/decode pairs, or an invariant test for documented postconditions."
+description: "Generate a runnable property-based test for a target function from its signature/docstring — a round-trip test when an encode/decode pair exists. Use when: \"returns sorted\", \"is idempotent\", \"generate a property test\", \"property-based test this function\"."
 role: worker
 user-invocable: true
 argument-hint: "<module_path> <function_name>"

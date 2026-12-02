@@ -1,6 +1,6 @@
 ---
 name: test-design
-description: "Deep test-design review and forward-design advisor."
+description: "Deep test-design review and forward-design advisor. Use when: \"review my tests\", \"how should I test this\", \"is this testable\", \"design tests for this\"."
 argument-hint: "[--path <dir>] [--since <ref>] [--advise] [--architecture] [--no-architecture]"
 role: orchestrator
 user-invocable: true

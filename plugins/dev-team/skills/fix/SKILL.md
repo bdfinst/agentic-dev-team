@@ -1,6 +1,6 @@
 ---
 name: fix
-description: "Triage a bug via /triage, prove it reproduces, then implement the record's TDD Fix Plan one RED/GREEN cycle at a time and close the record."
+description: "Triage a bug, prove it reproduces, then fix it with the TDD Fix Plan one RED/GREEN cycle at a time. Use when: \"fix this bug\", \"fix this issue\"."
 argument-hint: "<bug description> [--triage-record <path>]"
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash, Skill(triage *), Skill(pr *)

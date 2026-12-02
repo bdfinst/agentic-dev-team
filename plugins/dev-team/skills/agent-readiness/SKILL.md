@@ -1,10 +1,11 @@
 ---
 name: agent-readiness
-description: "Score how ready the current repository is for AI-assisted development against the Agent-Readiness Scorecard. Use when asked \"how agent-ready is this repo\", \"score this repo for agents\", or \"agent readiness\"."
+description: "Score how ready the current repository is for AI-assisted development against the Agent-Readiness Scorecard. Use when: \"how agent-ready is this repo\", \"score this repo for agents\", \"agent readiness\"."
 argument-hint: "[repo-path] [--json <file>] [--markdown <file>]"
 user-invocable: true
 allowed-tools: >-
   Bash(python3 *), Read, Glob
+disable-model-invocation: true
 ---
 
 # Agent-Readiness Scanner (MVP)

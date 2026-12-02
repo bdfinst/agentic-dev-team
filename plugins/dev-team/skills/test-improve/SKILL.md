@@ -1,6 +1,6 @@
 ---
 name: test-improve
-description: "Consolidated analyze-then-improve test orchestrator. Defaults to lightweight ceremony; opts into heavier capabilities (Gherkin extraction, mutation testing, refactor-for-testability) only when the operator asks."
+description: "Consolidated analyze-then-improve test orchestrator. Use when: \"improve our tests\", \"modernize the test suite\", \"upgrade our tests\"."
 argument-hint: "<repo-path> [--parent <url>] [--analyze-only] [--from-phase [<n>]] [--stack <id>]"
 role: orchestrator
 user-invocable: true

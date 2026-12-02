@@ -1,6 +1,6 @@
 ---
 name: coverage-baseline
-description: "Multi-workflow coverage baseline worker. Detects the repo's coverage tool from its build manifest, runs it, records the resulting line+branch percentages as the baseline, and posts the number to the parent issue (or local `FEATURE.md`)."
+description: "Multi-workflow coverage baseline worker: detect the repo's coverage tool, run it, record line+branch percentages as the baseline, and post the number to the parent issue."
 argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write

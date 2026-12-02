@@ -1,11 +1,10 @@
 ---
 name: freeze
-description: >-
-  Scope-lock file editing to a specific glob pattern. Only files matching
-  the pattern can be edited until /unfreeze is called.
+description: "Scope-lock file editing to a specific glob pattern. Only files matching the pattern can be edited until /unfreeze is called."
 argument-hint: "<glob-pattern>"
 user-invocable: true
 allowed-tools: Write, Read
+disable-model-invocation: true
 ---
 
 # Freeze

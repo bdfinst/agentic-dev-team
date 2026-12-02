@@ -1,6 +1,6 @@
 ---
 name: semantic-scan
-description: "Build a computation register and detect semantic duplicates across architectural layers."
+description: "Build a computation register and detect semantic duplicates across architectural layers. Runs incrementally (git-diff-based) after the first scan."
 argument-hint: "[path] [--full] [--no-opus]"
 user-invocable: true
 ---

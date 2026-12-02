@@ -1,6 +1,6 @@
 ---
 name: semgrep-analyze
-description: "Run Semgrep static analysis on target files and return structured findings."
+description: "Run Semgrep static analysis on target files and return structured findings. Use when: \"run semgrep\", \"scan for vulnerabilities\", \"static analysis on this code\"."
 argument-hint: "[path] [--rules <ruleset>]"
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash(semgrep *)

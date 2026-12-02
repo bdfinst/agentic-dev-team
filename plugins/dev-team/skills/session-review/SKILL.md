@@ -1,10 +1,11 @@
 ---
 name: session-review
-description: "Mine real Claude Code session transcripts to suggest plugin improvements that cut token spend, reduce re-work, and improve accuracy."
+description: "Mine real Claude Code session transcripts to suggest plugin improvements that cut token spend, reduce re-work, and improve accuracy. Use when: \"review my sessions\", \"where am I wasting tokens\", \"why does this keep re-doing work\"."
 argument-hint: "[--cwd <path>] [--transcript <file>] [--out <report>] [--cross-machine]"
 user-invocable: true
 allowed-tools: >-
   Read, Glob, Bash(python3 *, date *, mkdir *, test *, echo *, bash *), Write, Agent
+disable-model-invocation: true
 ---
 
 # Session Review (#131)

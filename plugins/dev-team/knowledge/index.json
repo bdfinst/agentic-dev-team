@@ -2518,9 +2518,9 @@
       "summary": "For each Stale Skill, list it with its last-used date.",
       "anchor": "4-produce-report"
     },
-    "5. Propose CLAUDE.md changes (interactive)": {
+    "5. Recommend actions (advisory)": {
       "summary": "For each Stale Skill, list it with its last-used date.",
-      "anchor": "5-propose-claudemd-changes-interactive"
+      "anchor": "5-recommend-actions-advisory"
     },
     "Pinned skills note": {
       "summary": "If any artifacts were skipped because they appear in `## Pinned Skills`, note",

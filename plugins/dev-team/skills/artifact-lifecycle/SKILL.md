@@ -1,6 +1,6 @@
 ---
 name: artifact-lifecycle
-description: "Report on skill and agent usage data from ~/.claude/metrics/artifact-usage.json, classifying each artifact as active, stale (>= 30 days unused), or an archive candidate (>= 90 days unused)."
+description: "Report on skill and agent usage data from ~/.claude/metrics/artifact-usage.json, classifying each artifact as active, stale (>= 30 days unused), or an archive candidate. Use when: \"review artifact lifecycle\", \"find stale skills\"."
 user-invocable: true
 allowed-tools: Read, Glob, Bash(date *), Write
 ---
@@ -8,8 +8,8 @@ allowed-tools: Read, Glob, Bash(date *), Write
 # Artifact Lifecycle Management
 
 Role: worker. Reads `~/.claude/metrics/artifact-usage.json`, classifies each tracked
-artifact by recency, and proposes lifecycle transitions. **Never modifies files
-under `plugins/dev-team/`** — changes land exclusively in the project `CLAUDE.md`.
+artifact by recency, and recommends lifecycle transitions. **Advisory only:** it
+never modifies files under `plugins/dev-team/` and applies no configuration change.
 
 You have been invoked with the `/artifact-lifecycle` command.
 
@@ -95,13 +95,12 @@ permanent removal from the active set.
 | <name> | <last_used_at> | <n> |
 ```
 
-### 5. Propose CLAUDE.md changes (interactive)
+### 5. Recommend actions (advisory)
 
 For each Stale Skill, list it with its last-used date. Do not edit `CLAUDE.md`;
 no code reads a `## Disabled Skills` section.
 
 Do **not** remove or modify any files under `plugins/dev-team/` (the plugin cache).
-All writes go exclusively to the project `CLAUDE.md`.
 
 For Archive Candidates, present the list for human decision — do not auto-apply.
 
@@ -115,7 +114,7 @@ them separately:
 ## Constraints
 
 - **Never delete or modify** files under `plugins/dev-team/` during or after execution.
-  All lifecycle changes land exclusively in the project `CLAUDE.md`.
-- Report is advisory; no configuration change is applied without user approval.
+- The report is advisory. This skill applies no configuration change; the user
+  removes a skill or sets `disable-model-invocation: true` themselves.
 - If `~/.claude/metrics/artifact-usage.json` contains entries with missing or unparseable
   `last_used_at`, log a warning and skip those entries.

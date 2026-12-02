@@ -1,6 +1,6 @@
 ---
 name: review-agent
-description: "Run a single named review agent against target files. Use this when the user names a specific agent (e.g. \"run security-review\", \"check for test issues\", \"run js-fp-review on this file\") rather than wanting the full suite."
+description: "Run a single named review agent against target files. Use when: \"run security-review\", \"check for test issues\", \"run js-fp-review on this file\"."
 argument-hint: "<agent-name> [--since <ref>] [--path <dir>] [--internal] [--json]"
 user-invocable: true
 allowed-tools: Read, Write, Grep, Glob, Bash(git diff *)

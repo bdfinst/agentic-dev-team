@@ -1,6 +1,6 @@
 ---
 name: static-analysis-integration
-description: "SARIF-first pre-pass stage for /code-review that runs available static analysis tools and normalizes their output to the unified finding envelope defined in security-primitives-contract v1.0.0."
+description: "SARIF-first pre-pass for /code-review: runs available static analysis tools, normalizes findings, and passes confirmed issues to the agents so they focus on semantic concerns."
 role: worker
 user-invocable: false
 version: 2.0.0

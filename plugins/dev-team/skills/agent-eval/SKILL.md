@@ -1,6 +1,6 @@
 ---
 name: agent-eval
-description: "Run eval fixtures against review agents and grade results."
+description: "Run eval fixtures against review agents and grade results. Use when: \"run the evals\", \"test the agents\", \"check for regressions\", \"how accurate is the agent\"."
 argument-hint: "[--agent <name>] [--skill <name>] [--fixture <name>] [--trials <n>] [--in-session] [--integration] [--ablation <agent>] [--no-cache] [--verbose]"
 user-invocable: true
 allowed-tools: >-
@@ -11,6 +11,7 @@ allowed-tools: >-
        python3 scripts/citation_lint.py *,
        python3 "$CLAUDE_PLUGIN_ROOT/scripts/test_review_mechanics.py" *),
   Skill(review-agent *), Skill(test-design-advisor *)
+disable-model-invocation: true
 ---
 
 # Agent Eval

@@ -1,6 +1,6 @@
 ---
 name: adr-tools
-description: "Create and manage Architecture Decision Records using the npryce adr-tools CLI."
+description: "Create and manage Architecture Decision Records using the npryce adr-tools CLI. Use when: \"add an ADR\", \"record this decision\", \"create an ADR\", \"supersede ADR N\"."
 role: worker
 user-invocable: true
 ---

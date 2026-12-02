@@ -1,8 +1,9 @@
 ---
 name: domain-analysis
-description: "Strategic DDD health assessment of an existing system."
+description: "Strategic DDD health assessment of an existing system. Use when: \"what's wrong with our architecture\", \"where is the coupling\", \"assess our domain\", \"event storming\"."
 role: worker
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Domain Analysis

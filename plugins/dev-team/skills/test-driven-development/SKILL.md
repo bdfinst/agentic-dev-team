@@ -1,6 +1,6 @@
 ---
 name: test-driven-development
-description: "Advisory reference for the Classic RED-GREEN-REFACTOR TDD discipline with hard gates — not a build cadence toggle."
+description: "Advisory reference for the Classic RED-GREEN-REFACTOR TDD discipline with hard gates — not a build cadence toggle. Use on explicit user request when someone wants test-first discipline for the code being written, or when reviewing code to verify TDD discipline was followed by hand."
 role: worker
 user-invocable: true
 ---

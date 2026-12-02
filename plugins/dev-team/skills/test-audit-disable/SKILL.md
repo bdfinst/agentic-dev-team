@@ -4,6 +4,7 @@ description: "Standalone worker. Audits the existing test suite for tests that c
 argument-hint: "<repo-path> [--repo-slug <slug>] [--dry-run]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Edit, Write
+disable-model-invocation: true
 ---
 
 # Test Audit + Disable

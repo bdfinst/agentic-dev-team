@@ -31,12 +31,12 @@ set -u
 # $DEV_TEAM_PY_CACHE overrides the path (used by tests for isolation).
 CACHE="${DEV_TEAM_PY_CACHE:-/tmp/.dev-team-python}"
 
-# A candidate is valid only if it runs AND reports major version >= 3. All
+# A candidate is valid only if it runs AND reports version >= 3.10 (the shipped floor, ADR 0031). All
 # output is discarded so the Store stub's "not found" banner never surfaces and
 # a candidate that prints nothing is judged purely on exit status.
 valid() {
     command -v "$1" >/dev/null 2>&1 || return 1
-    "$@" -c 'import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)' \
+    "$@" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' \
         >/dev/null 2>&1
 }
 
@@ -63,7 +63,7 @@ elif valid python; then
     PY="python"
 else
     echo "dev-team: no Python 3 interpreter found (tried \$DEV_TEAM_PYTHON, python3, py -3, python)." >&2
-    echo "dev-team: install Python 3.8+ or set DEV_TEAM_PYTHON to a working interpreter." >&2
+    echo "dev-team: install Python 3.10+ or set DEV_TEAM_PYTHON to a working interpreter." >&2
     exit 2
 fi
 

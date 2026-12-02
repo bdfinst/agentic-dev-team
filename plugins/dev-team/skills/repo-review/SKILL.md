@@ -1,9 +1,10 @@
 ---
 name: repo-review
-description: "Whole-repository drift review a per-diff /code-review cannot do: size drift, verification debt, harness-config completeness, frontend duplication. Report-only — never gates a commit."
+description: "Whole-repository drift review a per-diff /code-review cannot do: size drift, verification debt, harness-config completeness, frontend duplication. Report-only, never gates a commit."
 argument-hint: "[--path <dir>] [--json] [--pdf]"
 user-invocable: true
 allowed-tools: Read, Write, Grep, Glob, AskUserQuestion, Agent, Bash(git rev-list *), Bash(git rev-parse *), Bash(sh *)
+disable-model-invocation: true
 ---
 
 # Repo Review

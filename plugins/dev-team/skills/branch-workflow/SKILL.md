@@ -1,6 +1,6 @@
 ---
 name: branch-workflow
-description: "Clean branch completion workflow — PR creation, merge strategy, and cleanup. Use this skill when implementation is complete and it's time to ship — after Phase 3 human gate passes."
+description: "Clean branch completion workflow — PR creation, merge strategy, and cleanup. Use when: \"create a PR\", \"merge this\", \"finish this branch\"."
 role: worker
 user-invocable: true
 ---

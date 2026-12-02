@@ -1,6 +1,6 @@
 ---
 name: triage
-description: "Investigate a bug, find its root cause, and write a portable triage record to .dev-team-reports/triage/<slug>.md with a TDD fix plan."
+description: "Investigate a bug, find its root cause, and write a portable triage record to .dev-team-reports/triage/<slug>.md with a TDD fix plan. Use when: \"triage this\", \"investigate and write it up\"."
 argument-hint: "<bug description or error message> [--pdf]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write, Agent

@@ -1,10 +1,11 @@
 ---
 name: lane
-description: "Work in an isolated lane (a linked worktree and branch), then land it on local trunk only when the reviewed tree, review gate, and trunk commit still match."
+description: "Work in an isolated lane (a linked worktree and branch), then land it on local trunk only when the reviewed tree still matches. Use when asked to \"open a lane\" or \"land this locally without a PR\"."
 role: worker
 user-invocable: true
 argument-hint: "open <name> [--path <dir>] [--trunk <ref>] | compose [--trunk <ref>] | integrate --expected-trunk <sha> --expected-tree <sha> [--trunk <ref>] [--local-trunk]"
 allowed-tools: Read, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lane.py" *), Bash(git fetch)
+disable-model-invocation: true
 ---
 
 # Lane

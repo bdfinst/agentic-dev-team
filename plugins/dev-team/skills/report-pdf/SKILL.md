@@ -1,9 +1,10 @@
 ---
 name: report-pdf
-description: "Render a dev-team Markdown report to a polished, shareable PDF."
+description: "Render a dev-team Markdown report to a polished, shareable PDF. Use when: \"make a PDF of the report\", \"export the code-review report as PDF\", \"turn .dev-team-reports/code-review.md into a PDF\"."
 argument-hint: "<path.md> [--out <path>]"
 user-invocable: true
 allowed-tools: Bash
+disable-model-invocation: true
 ---
 
 # Report PDF

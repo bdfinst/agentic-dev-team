@@ -1,6 +1,6 @@
 ---
 name: mermaid-diagramming
-description: "Create Mermaid diagrams using the project's blue-gray theme. Use whenever the user asks to draw a diagram, create a flowchart, visualize a process, document architecture, or add any Mermaid diagram to a markdown file."
+description: "Create Mermaid diagrams using the project's blue-gray theme. Use when: \"draw a diagram\", \"create a flowchart\", \"visualize this\", \"add a mermaid diagram\"."
 role: worker
 user-invocable: true
 ---

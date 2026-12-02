@@ -1,6 +1,6 @@
 ---
 name: frontend-architecture
-description: "Frontend component architecture review: dispatch component-architecture-review over frontend files to find extractable components, duplicated UI patterns, prop drilling, and granularity problems."
+description: "Frontend component architecture review: find extractable components, duplicated UI patterns, prop drilling. Use when: \"review the frontend architecture\", \"are my components reusable\", \"is this UI duplicated\"."
 argument-hint: "[--path <dir>] [--since <ref>] [--all] [--json]"
 user-invocable: true
 allowed-tools: Read, Grep, Glob, Bash(git diff *), Bash(git log *), Skill, Agent

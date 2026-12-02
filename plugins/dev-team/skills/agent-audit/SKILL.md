@@ -1,6 +1,6 @@
 ---
 name: agent-audit
-description: "Audit code-review agents, skills, and hooks for structural compliance. Use this when adding or modifying any agent, skill, or hook file, or for a periodic health check of the toolkit."
+description: "Audit code-review agents, skills, and hooks for structural compliance. Use when: \"audit the agents\", \"check compliance\", \"validate the skills\", \"are the agents correct\"."
 argument-hint: "[file-path | --all] [--fix]"
 user-invocable: true
 allowed-tools: >-
@@ -12,6 +12,7 @@ allowed-tools: >-
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py" *,
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/token_efficiency_review.py" *,
        python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check_detect_tags.py" *)
+disable-model-invocation: true
 ---
 
 # Agent Audit

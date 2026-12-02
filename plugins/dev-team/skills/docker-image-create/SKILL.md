@@ -1,8 +1,9 @@
 ---
 name: docker-image-create
-description: "Generate production-ready Dockerfiles from project source code. Detects language/framework automatically and produces multi-stage builds with minimal, distroless, or slim base images."
+description: "Generate production-ready Dockerfiles from project source code. Use when: \"make this run in Docker\", \"create a container for this app\", \"package this for deployment\", \"containerize this service\"."
 role: worker
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Docker Image Creation

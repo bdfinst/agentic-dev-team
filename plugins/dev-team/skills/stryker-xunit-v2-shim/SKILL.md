@@ -1,8 +1,9 @@
 ---
 name: stryker-xunit-v2-shim
-description: "Build a xunit.v2 Stryker shim so Stryker.NET produces a valid mutation score for a xunit.v3 test project."
+description: "Build a xunit.v2 Stryker shim so Stryker.NET produces a valid mutation score for a xunit.v3 test project. Use this BEFORE running Stryker whenever the target .NET test project references xunit.v3 — including when mutation is enabled via /test-improve or /mutation-testing."
 role: worker
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Stryker xunit.v2 Shim

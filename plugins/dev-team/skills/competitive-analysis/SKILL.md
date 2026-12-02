@@ -1,8 +1,9 @@
 ---
 name: competitive-analysis
-description: "Compare this plugin against external plugins, tools, feature sets, or ideas to find gaps and weaknesses. Produces a structured gap analysis report with rough specs for closing each gap."
+description: "Compare this plugin against external plugins, tools, feature sets, or ideas to find gaps and weaknesses. Use when: \"how do we compare to X\", \"what does Y have that we don't\", \"what are we missing\", \"gap analysis\"."
 role: orchestrator
 user-invocable: true
+disable-model-invocation: true
 ---
 
 # Competitive Analysis

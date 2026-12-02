@@ -1,9 +1,10 @@
 ---
 name: mutation-night-watch
-description: "Launch, schedule, and hand off an unattended, LLM-free overnight mutation night-watch run."
+description: "Launch, schedule, and hand off an unattended, LLM-free overnight mutation night-watch run. Use when: \"run mutation testing overnight\", \"schedule a nightly mutation scan\", \"set up a mutation night watch\"."
 role: worker
 user-invocable: true
 allowed-tools: Read, Write, Bash(python3 *), Bash(launchctl *), Bash(crontab *), Bash(schtasks *)
+disable-model-invocation: true
 ---
 
 # Mutation Night-Watch

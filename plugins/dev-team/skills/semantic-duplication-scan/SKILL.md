@@ -1,6 +1,6 @@
 ---
 name: semantic-duplication-scan
-description: "Detect business logic reimplemented in multiple architectural layers."
+description: "Detect business logic reimplemented in multiple architectural layers. Runs in full-scan mode on first use, incremental (git-diff-based) mode on subsequent runs."
 role: worker
 user-invocable: true
 ---

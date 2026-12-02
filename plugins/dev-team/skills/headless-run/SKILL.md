@@ -1,9 +1,10 @@
 ---
 name: headless-run
-description: "Run a Claude Code skill or command headlessly in an isolated subprocess — fresh session id, clean HOME and config dir, scrubbed env, JSON result, timeout. Use for scripted one-shot invocations and benchmark-harness cases."
+description: "Run a Claude Code skill or command headlessly in an isolated subprocess with a fresh session id, clean HOME, and JSON result. Use when asked to \"run a skill headlessly\" or \"isolated claude -p\"."
 argument-hint: "<prompt-or-slash-command> [--cwd DIR] [--model MODEL] [--timeout SECS]"
 user-invocable: true
 allowed-tools: Read, Bash
+disable-model-invocation: true
 ---
 
 # Headless Run

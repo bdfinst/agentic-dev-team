@@ -1151,15 +1151,34 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
-#: Longest skill `description` the session skill listing can show in full.
-#: The listing has a fixed character budget; past it, later skills appear
-#: with no description at all.
-SKILL_DESCRIPTION_MAX_CHARS = 250
-SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 26_500
-#: Skills whose description carries trigger phrases pinned by their own tests.
+#: The session skill listing has a fixed character budget; past it, later
+#: skills appear with no description at all. Measured on the pre-fix tree:
+#: the listing described skills up to `freeze` (15.4K cumulative description
+#: chars) and stopped at `guard` (17.5K), so the budget sits between 15.4K
+#: and 17.5K. Only model-invocable skills count: a skill with
+#: `disable-model-invocation: true` is not listed.
+SKILL_DESCRIPTION_MAX_CHARS = 300
+SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_400
+#: `project-init` keeps its long description: its tests pin the trigger
+#: phrases and tool names that it carries. Its 1,380 chars are inside the
+#: total above.
 SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 1400}
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
+_BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\n")
+_DOUBLE_QUOTE_ESCAPES = {"n": " ", "t": " ", '"': '"', "\\": "\\", "/": "/"}
+
+
+def _unquote_yaml_scalar(raw: str) -> str:
+    """Decode a one-line YAML plain, single-quoted or double-quoted scalar."""
+    if len(raw) >= 2 and raw[0] == raw[-1] == "'":
+        return raw[1:-1].replace("''", "'")
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        body = raw[1:-1]
+        return re.sub(
+            r"\\(.)", lambda m: _DOUBLE_QUOTE_ESCAPES.get(m.group(1), m.group(1)), body
+        )
+    return raw
 
 
 def _skill_description(text: str) -> str | None:
@@ -1169,7 +1188,17 @@ def _skill_description(text: str) -> str | None:
     d = _DESCRIPTION_RE.search(fm.group(1))
     if not d:
         return None
-    return re.sub(r"\s+", " ", d.group(1).strip().lstrip(">|-").strip())
+    value = d.group(1).strip("\n").lstrip(" ")
+    block = _BLOCK_SCALAR_RE.match(value)
+    if block:
+        value = value[block.end():]
+    value = re.sub(r"\s+", " ", value).strip()
+    return value if block else _unquote_yaml_scalar(value)
+
+
+def _is_model_invocable(text: str) -> bool:
+    fm = _FRONTMATTER_RE.match(text)
+    return not (fm and re.search(r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE))
 
 
 def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict]:
@@ -1179,10 +1208,12 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
     findings = []
     total = 0
     for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
-        desc = _skill_description(_read_text(path))
+        text = _read_text(path)
+        desc = _skill_description(text)
         if desc is None:
             continue
-        total += len(desc)
+        if _is_model_invocable(text):
+            total += len(desc)
         cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
         if len(desc) > cap:
             findings.append(
@@ -1203,8 +1234,10 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                 "invariant": "skill-descriptions-fit-listing-budget",
                 "file": "plugins/dev-team/skills",
                 "message": (
-                    f"skill descriptions total {total} chars; the budget is "
-                    f"{SKILL_DESCRIPTION_TOTAL_MAX_CHARS}."
+                    f"model-invocable skill descriptions total {total} chars; "
+                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS}. Shorten "
+                    "descriptions or set `disable-model-invocation: true` on "
+                    "user-only skills."
                 ),
             }
         )
