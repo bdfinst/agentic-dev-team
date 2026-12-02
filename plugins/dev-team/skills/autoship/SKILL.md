@@ -12,7 +12,7 @@ user-invocable: true
 effort: medium
 allowed-tools: >-
   Read, Write, Glob, Grep, Task,
-  Bash(python3 *), Bash(gh *), Bash(command -v gh),
+  Bash(python3 *), Bash(gh *), Bash(git status *), Bash(git switch *), Bash(git symbolic-ref *), Bash(command -v gh),
   Skill(ship *), Skill(cost-report *),
   mcp__github__search_issues, mcp__github__issue_read,
   mcp__github__search_pull_requests, mcp__github__issue_write,
@@ -789,6 +789,8 @@ inherits that behavior and does not restate the logic here.
 Either way, capture the full output of `/ship` as `ship_output`.
 
 Branch guard: `/ship` creates or switches to its own branch when the session sits on the default branch (its Step 1c). If `ship_output` contains `BRANCH_GUARD_FAILED`, route the unit through Step 3d.1's failure handling; never commit on the default branch.
+
+After each unit's outcome is recorded (3f), return to `<default>` (`git symbolic-ref --short refs/remotes/origin/HEAD` with `origin/` stripped) before the next unit: when `git status --porcelain` prints anything, stop the round with the remaining units unprocessed; otherwise run `git switch <default>`. `/ship`'s guard also branches off when the session sits on another unit's `issue-<M>` branch.
 
 ### 3d — Detect stakeholder-input blocker
 

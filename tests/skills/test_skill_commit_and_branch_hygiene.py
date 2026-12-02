@@ -53,7 +53,9 @@ def test_build_checkpoint_stages_explicit_paths_from_a_named_source():
     text = _text("build")
     assert "Commit the current working tree as-is" not in text
     assert "commit the current working tree as a checkpoint" not in text
-    assert text.count("git add -- <paths>") >= 2
+    assert text.count("git add -A -- <paths>") >= 2
+    assert ".claude/memory/**" in text
+    assert "overlap" in text
     assert "git diff --name-only <build-start-sha>" in text
     assert "git ls-files --others --exclude-standard" in text
     assert "git status --porcelain" in text
@@ -64,9 +66,13 @@ def test_build_guard_follows_plan_discovery_and_persists_start_state():
     text = _text("build")
     assert text.index("### 1. Find the plan") < text.index("### 1.2. Branch guard")
     guard = _section(text, "### 1.2. Branch guard", "### 1.5.")
-    assert "git rev-list --count origin/<default>..<default>" in guard
+    assert "git rev-list --count origin/<default>..HEAD" in guard
     assert "git merge --no-edit origin/<default>" in guard
-    assert "reuse" in guard
+    assert "git merge-base --is-ancestor <sha> HEAD" in guard
+    assert "git merge --abort" in guard
+    assert "BRANCH_GUARD_FAILED" in guard
+    assert "git status --porcelain" in guard
+    assert "rm .claude/memory/build-start-<plan-slug>.json" in text
 
 
 def test_build_decisions_file_has_one_writer_and_resets_per_build():
@@ -80,11 +86,13 @@ def test_pr_names_plan_slug_source_and_missing_file_behavior():
     text = _text("pr")
     assert ".claude/memory/decisions-<plan-slug>.md" in text
     assert "no assumptions recorded" in text
-    assert "build/" in text
+    assert "basename without `.md`" in text
 
 
-def test_fix_forces_add_only_when_the_record_is_ignored():
-    assert "git check-ignore -q <record-path>" in _text("fix")
+def test_fix_verifies_the_record_is_staged_and_retries_with_force():
+    text = _text("fix")
+    assert "git diff --cached --quiet -- <record-path>" in text
+    assert "git check-ignore" not in text
 
 
 def test_branch_guards_derive_default_branch_and_branch_from_origin():
@@ -105,8 +113,13 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
     assert "git switch <target>" in guard
     assert "git switch -c <target> origin/<default>" in guard
     assert "ship/<slug>" in guard and "<slug>" in guard.split("ship/<slug>")[1]
-    assert "git rev-list --count origin/<default>..<default>" in guard
+    assert "git rev-list --count origin/<default>..HEAD" in guard
     assert "git merge --no-edit origin/<default>" in guard
+    assert "git merge --abort" in guard
+    assert guard.index("git merge --abort") < guard.rindex("BRANCH_GUARD_FAILED")
+    assert "issue-<first>" in guard
+    assert "`untitled`" in guard
+    assert re.search(r"issue-<M>", guard)
     assert "BRANCH_GUARD_FAILED" in guard
     assert guard.lstrip().split("\n")[2][0].isalpha(), "open with a prose sentence"
 
@@ -117,3 +130,12 @@ def test_autoship_routes_the_marker_through_existing_failure_handling():
         "BRANCH_GUARD_FAILED"
     )
     assert "Step 3d.1" in text[text.index("BRANCH_GUARD_FAILED") :][:400]
+
+
+def test_autoship_returns_to_default_branch_between_units():
+    text = _text("autoship")
+    assert "git switch <default>" in text
+    assert "git status --porcelain" in text
+    allowed = _frontmatter("autoship")
+    for tool in ("git status", "git switch", "git symbolic-ref"):
+        assert f"Bash({tool} *)" in allowed, tool
