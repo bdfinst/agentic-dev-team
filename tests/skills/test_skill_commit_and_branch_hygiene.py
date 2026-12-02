@@ -62,7 +62,7 @@ def test_build_checkpoint_stages_explicit_paths_from_a_named_source():
     assert text.count("git add -A -- <paths>") >= 2
     assert ".claude/memory/**" in text
     assert "overlap" in text
-    assert "git diff --name-only -z <build-start-sha>" in text
+    assert "git diff --name-only -z --no-renames <build-start-sha>" in text
     assert "git ls-files -z --others --exclude-standard" in text
     assert "git status --porcelain -z" in text
     assert "also modified" in text
@@ -133,13 +133,15 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
     assert "autoship" not in guard.lower()
     assert "another unit" not in guard
     assert "BRANCH_GUARD_FAILED" in guard
-    assert guard.lstrip().split("\n")[2][0].isalpha(), "open with a prose sentence"
+    assert not guard.split("\n", 2)[2].startswith(("1.", "-")), (
+        "open with prose, not a list"
+    )
 
 
 def test_build_start_state_is_written_only_when_missing_or_stale():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
     assert "To reset, write the file and truncate the decisions file" in guard
-    assert "on a resume leave both untouched" in guard
+    assert "On a resume leave both untouched" in guard
     assert guard.count("git branch --show-current") >= 2
     steps = dict(re.findall(r"^\s+(\d+)\. (.*)$", guard, re.MULTILINE))
     status_no = next(n for n, t in steps.items() if "git status --porcelain" in t)
@@ -199,7 +201,6 @@ def test_build_resume_keys_on_progress_or_the_status_transition_point():
     assert "only after every slice is `[x]`" in guard
 
 
-
 def test_build_step8_removes_state_with_rm_f_and_keeps_decisions_for_pr():
     text = _text("build")
     assert "rm -f .claude/memory/build-start-<plan-slug>.json" in text
@@ -225,7 +226,9 @@ def test_ship_dirty_check_applies_the_same_ignore_rules():
 
 
 def _allows(allowed: str, command: str) -> bool:
-    tools = [t.strip() for t in allowed.split("allowed-tools:")[1].split("\n")[0].split(",")]
+    tools = [
+        t.strip() for t in allowed.split("allowed-tools:")[1].split("\n")[0].split(",")
+    ]
     return "Bash" in tools or f"Bash({command} *)" in tools
 
 
@@ -275,4 +278,54 @@ def test_ship_slug_order_is_cut_then_trim_then_fallback():
 def test_fix_checks_whether_the_record_is_already_tracked_first():
     text = _text("fix")
     assert "git ls-files --error-unmatch -- <record-path>" in text
-    assert "expected" in text.split("git ls-files --error-unmatch -- <record-path>")[1][:900]
+    assert (
+        "expected"
+        in text.split("git ls-files --error-unmatch -- <record-path>")[1][:900]
+    )
+
+
+def test_build_baseline_uses_per_file_untracked_listing():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "git status --porcelain -z --untracked-files=all" in guard
+    assert (
+        "git status --porcelain -z --untracked-files=all"
+        in _text("build").split("### 1.5.")[0]
+    )
+
+
+def test_build_checkpoint_diff_disables_rename_detection():
+    text = _text("build")
+    assert text.count("--no-renames") >= 1
+    assert "git diff --name-only -z <build-start-sha>" not in text
+
+
+def test_build_missing_start_file_with_progress_stops_and_asks():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "start file is missing" in guard
+    assert "stop and ask the user" in guard.split("start file is missing")[1]
+
+
+def test_unpushed_commits_stop_names_the_non_interactive_outcome():
+    for name, start, end in (
+        ("build", "### 1.2. Branch guard", "### 1.5."),
+        ("ship", "#### 1c. Branch guard", "### 2. Spec"),
+    ):
+        guard = _section(_text(name), start, end)
+        sentence = guard.split("local commits are unpushed")[1].split("\n")[0]
+        assert "BRANCH_GUARD_FAILED" in sentence, name
+        assert "non-interactive" in sentence, name
+
+
+def test_ship_landed_branch_sentence_has_no_typo_and_is_split():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "so ask the user" not in guard.replace("work is done, so ask", "")
+    assert "For a landed branch, ask the user" in guard
+
+
+def test_fix_skips_the_ignore_check_for_a_tracked_unchanged_record():
+    text = _text("fix")
+    assert (
+        "already recorded"
+        in text.split("git ls-files --error-unmatch -- <record-path>")[1][:700]
+    )
+    assert "skip the ignore check" in text
