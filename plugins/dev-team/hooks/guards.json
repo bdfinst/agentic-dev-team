@@ -6,8 +6,13 @@
     "*.key",
     "*.p12",
     "*.pfx",
-    "*credential*",
-    "*secret*",
+    "credentials",
+    "credentials.*",
+    "*.credentials",
+    "secrets",
+    "secrets.*",
+    "*.secret",
+    "*.secrets",
     "*.token"
   ],
   "warn_paths": [

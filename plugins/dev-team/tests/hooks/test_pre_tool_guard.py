@@ -206,7 +206,7 @@ def test_evaluate_blocks_key_file(default_guards):
 
 def test_evaluate_case_insensitive_block(default_guards):
     guards, freeze = default_guards
-    code, _ = pre_tool_guard.evaluate("SECRET_STORE.json", paths=_paths(guards, freeze))
+    code, _ = pre_tool_guard.evaluate("SECRETS.json", paths=_paths(guards, freeze))
     assert code == 2
 
 

@@ -1,0 +1,98 @@
+"""Pattern precision for hooks/pre_tool_guard.py: sensitive-path globs must not
+block ordinary source files, `warn_paths` must fire for the absolute paths
+Claude Code sends.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+
+import pytest
+
+from _repo_root import REPO_ROOT as _REPO_ROOT
+
+_PLUGIN_DIR = _REPO_ROOT / "plugins" / "dev-team"
+
+if str(_PLUGIN_DIR / "hooks") not in sys.path:
+    sys.path.insert(0, str(_PLUGIN_DIR / "hooks"))
+
+import pre_tool_guard
+
+
+@pytest.fixture(autouse=True)
+def _no_boundary_events(monkeypatch):
+    monkeypatch.setattr(pre_tool_guard, "emit_boundary_event", lambda *a, **k: None)
+
+
+@pytest.fixture
+def guards(tmp_path):
+    path = tmp_path / "guards.json"
+    path.write_text(
+        json.dumps(
+            {
+                "blocked_paths": pre_tool_guard._DEFAULT_BLOCKED,
+                "warn_paths": pre_tool_guard._DEFAULT_WARN,
+            }
+        )
+    )
+    return path
+
+
+def _paths(guards, tmp_path, repo_root=None):
+    return pre_tool_guard.GuardPaths(guards, tmp_path / "freeze-state.json", repo_root)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/auth/credential_store.py",
+        "src/secret_santa/app.py",
+        "docs/credentials-guide.md",
+        ".env.example",
+        ".env.sample",
+        ".env.template",
+        "config/.env.example",
+    ],
+)
+def test_ordinary_files_with_sensitive_words_are_allowed(guards, tmp_path, path):
+    code, _ = pre_tool_guard.evaluate(path, paths=_paths(guards, tmp_path))
+    assert code == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "credentials",
+        "credentials.json",
+        "config/secrets.yml",
+        "app.secret",
+        "/abs/project/.env.production",
+        "deploy/id_rsa.pem",
+    ],
+)
+def test_real_secret_files_stay_blocked(guards, tmp_path, path):
+    code, _ = pre_tool_guard.evaluate(path, paths=_paths(guards, tmp_path))
+    assert code == 2
+
+
+def test_warns_on_absolute_path_to_protected_config(guards, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".claude").mkdir(parents=True)
+    code, lines = pre_tool_guard.evaluate(
+        str(repo / ".claude" / "settings.json"),
+        cwd=str(repo),
+        paths=_paths(guards, tmp_path, repo_root=repo),
+    )
+    assert code == 0
+    assert lines and lines[0].startswith("WARNING:")
+
+
+def test_warns_on_absolute_path_when_repo_root_is_unresolved(guards, tmp_path):
+    code, lines = pre_tool_guard.evaluate(
+        str(tmp_path / ".claude" / "settings.json"),
+        cwd=str(tmp_path),
+        paths=_paths(guards, tmp_path),
+    )
+    assert code == 0
+    assert lines and lines[0].startswith("WARNING:")

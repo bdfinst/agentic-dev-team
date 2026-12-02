@@ -165,6 +165,17 @@ stderr, such as `pre_tool_guard.py`, exits 2.
 Source: [Claude Code hooks reference](https://code.claude.com/docs/en/hooks.md),
 checked 2026-12-01.
 
+### `pre_tool_guard.py` path matching
+
+- Registered for `Write` and `Edit`. `NotebookEdit` is not covered. The path comes from
+  `tool_input.file_path` or `path`.
+- A `blocked_paths` pattern without `/` matches the file name only. A pattern
+  with `/` matches the full path. The env templates `.env.example`,
+  `.env.sample`, `.env.template`, and `.env.dist` never block.
+- A `warn_paths` pattern matches the path relative to the repo root. Claude
+  Code sends an absolute `file_path`, so the hook relativizes it first.
+- The hook does not check `Bash` writes.
+
 ## Environment variables
 
 Hooks MAY read the following environment variables. Claude Code or the

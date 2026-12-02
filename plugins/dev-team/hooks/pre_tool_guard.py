@@ -98,10 +98,17 @@ _DEFAULT_BLOCKED = [
     "*.key",
     "*.p12",
     "*.pfx",
-    "*credential*",
-    "*secret*",
+    "credentials",
+    "credentials.*",
+    "*.credentials",
+    "secrets",
+    "secrets.*",
+    "*.secret",
+    "*.secrets",
     "*.token",
 ]
+# Env-file templates carry no secrets, so `.env.*` must not block them.
+_ENV_TEMPLATES = (".env.example", ".env.sample", ".env.template", ".env.dist")
 _DEFAULT_WARN = [
     ".claude/settings.json",
     ".claude/claude.md",
@@ -131,9 +138,10 @@ def _extract_file_path(raw: str) -> str:
     file_path = tool_input.get("file_path")
     if isinstance(file_path, str) and file_path:
         return file_path
-    other = tool_input.get("path")
-    if isinstance(other, str) and other:
-        return other
+    for key in ("path",):
+        other = tool_input.get(key)
+        if isinstance(other, str) and other:
+            return other
     return ""
 
 
@@ -347,8 +355,10 @@ def evaluate(
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
 
-    if _matches_any(lower_filename, blocked_patterns) or _matches_any(
-        lower_path, blocked_patterns
+    path_patterns = [p for p in blocked_patterns if "/" in p]
+    if lower_filename not in _ENV_TEMPLATES and (
+        _matches_any(lower_filename, blocked_patterns)
+        or _matches_any(lower_path, path_patterns)
     ):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
         return BLOCK_EXIT_CODE, [
@@ -357,7 +367,12 @@ def evaluate(
             "If this write is intentional, confirm with the user before proceeding.",
         ]
 
-    if _matches_any(lower_path, warn_patterns):
+    warn_subject = lower_path
+    warn_root = paths.repo_root if paths.repo_root is not None else Path(cwd)
+    relative, inside = _relative_to_repo_root(file_path, cwd, warn_root)
+    if inside and relative is not None:
+        warn_subject = relative.replace(os.sep, "/").lower()
+    if _matches_any(warn_subject, warn_patterns):
         emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
