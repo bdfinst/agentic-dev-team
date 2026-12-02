@@ -58,6 +58,7 @@ import argparse
 import importlib.util
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -1160,26 +1161,37 @@ _UNREGISTERED_HOOKS_ALLOWED = {
 
 
 def _registered_hook_names(text: str) -> set[str]:
-    """Hook file names that a registration file's `command` strings name."""
+    """Hook file names a registration file runs: the script path after
+    `py.sh` in a `command` under `hooks.<Event>[].hooks[]`."""
     try:
         data = json.loads(text)
     except ValueError:
         return set()
+    events = data.get("hooks") if isinstance(data, dict) else None
     names: set[str] = set()
-
-    def walk(node):
-        if isinstance(node, dict):
-            command = node.get("command")
-            if isinstance(command, str):
-                names.update(re.findall(r"hooks/([A-Za-z0-9_]+\.py)(?![\w.])", command))
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    walk(data)
+    if not isinstance(events, dict):
+        return names
+    for groups in events.values():
+        for group in groups if isinstance(groups, list) else []:
+            entries = group.get("hooks") if isinstance(group, dict) else None
+            for entry in entries if isinstance(entries, list) else []:
+                command = entry.get("command") if isinstance(entry, dict) else None
+                if isinstance(command, str):
+                    names.update(_script_after_py_sh(command))
     return names
+
+
+def _script_after_py_sh(command: str) -> set[str]:
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return set()
+    found = set()
+    for index, token in enumerate(tokens[:-1]):
+        script = tokens[index + 1]
+        if token.endswith("py.sh") and re.search(r"(^|/)hooks/[\w]+\.py$", script):
+            found.add(script.rsplit("/", 1)[-1])
+    return found
 
 
 def check_every_hook_registered(changed_files=None) -> list[dict]:

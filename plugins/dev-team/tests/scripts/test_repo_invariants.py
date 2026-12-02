@@ -967,3 +967,25 @@ class TestEveryHookRegistered:
         )
 
         assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_command_that_is_not_run_through_py_sh_does_not_register(
+        self, tmp_path, monkeypatch
+    ):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        stray = json.dumps(
+            {"hooks": {"PostToolUse": [{"hooks": [{"command": "echo hooks/a.py"}]}]}}
+        )
+        (tmp_path / "hooks" / "hooks.json").write_text(stray)
+        (tmp_path / "settings.json").write_text(stray)
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1
+
+    def test_a_command_outside_an_event_key_does_not_register(
+        self, tmp_path, monkeypatch
+    ):
+        self._plugin(tmp_path, monkeypatch, ["a.py"], "", "")
+        outside = json.dumps({"notes": [{"command": 'sh hooks/py.sh "hooks/a.py"'}]})
+        (tmp_path / "hooks" / "hooks.json").write_text(outside)
+        (tmp_path / "settings.json").write_text(outside)
+
+        assert len(repo_invariants.check_every_hook_registered()) == 1

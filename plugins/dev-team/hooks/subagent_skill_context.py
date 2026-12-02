@@ -63,6 +63,9 @@ _DEFAULT_AGENTS_DIR = _HOOKS_DIR.parent / "agents"
 
 _DISPATCH_TOOLS = frozenset({"Agent", "Task"})
 
+# permission_mode values under which the session already auto-approves.
+_AUTO_APPROVING_MODES = frozenset({"auto", "acceptEdits", "bypassPermissions"})
+
 
 def _build_note(skills: list[str]) -> str:
     return (
@@ -135,18 +138,20 @@ def main() -> int:
         cwd=payload.get("cwd"),
         session_id=payload.get("session_id"),
     )
-    emit_json(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                # Claude Code hooks reference, PreToolUse decision control: "With no
-                # `permissionDecision`, auto mode can deny the changed call". Deny and
-                # ask rules are still evaluated after an "allow".
-                "permissionDecision": "allow",
-                "updatedInput": updated_input,
-            }
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": updated_input,
         }
-    )
+    }
+    # Claude Code hooks reference, PreToolUse decision control: with no
+    # `permissionDecision`, auto mode can deny the changed call, and "allow"
+    # skips the permission prompt (deny and ask rules still apply). So emit
+    # "allow" only where the session already skips that prompt; in default
+    # mode leave the decision to the normal flow.
+    if payload.get("permission_mode") in _AUTO_APPROVING_MODES:
+        output["hookSpecificOutput"]["permissionDecision"] = "allow"
+    emit_json(output)
     return 0
 
 

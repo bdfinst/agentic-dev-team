@@ -597,11 +597,27 @@ def _declared_ext(payload: dict) -> str:
     return Path(raw).suffix.lower() if raw else ""
 
 
+def will_lint(payload: object) -> bool:
+    """True when this payload names a file `evaluate` would lint."""
+    if not isinstance(payload, dict):
+        return False
+    try:
+        cwd = payload.get("cwd")
+        start = cwd if isinstance(cwd, str) and Path(cwd).is_dir() else os.getcwd()
+        return (
+            resolve_lint_target(payload, artifact_paths.project_root(start)) is not None
+        )
+    except Exception:  # noqa: BLE001 - a lint hook must never break an edit
+        return False
+
+
 def _format_first(payload: object) -> None:
     """Format the edited file before linting it. `post_format` is registered
     for the same event and runs concurrently, so it defers to this hook when
     lint is enabled; formatting here keeps the lint on the final content."""
-    with contextlib.suppress(Exception):  # formatting is best-effort
+    # Not a gate: a failed format changes no verdict. The sibling import is
+    # pinned by a script-mode test.
+    with contextlib.suppress(Exception):
         import post_format  # type: ignore[import-not-found]  # sibling hook
 
         post_format.format_payload(payload)
@@ -613,7 +629,8 @@ def main() -> int:
         return 0
     try:
         payload = read_stdin_json()
-        _format_first(payload)
+        if will_lint(payload):
+            _format_first(payload)
         result = evaluate(payload, env)
     except Exception:  # noqa: BLE001 - a lint hook must never break an edit
         queue_fail_open("internal-error")

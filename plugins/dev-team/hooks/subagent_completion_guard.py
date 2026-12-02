@@ -285,7 +285,9 @@ def _agent_transcript(payload: dict) -> str | None:
     The SubagentStop payload's `transcript_path` is the PARENT session's;
     the subagent's is `agent_transcript_path` (Claude Code hooks reference,
     SubagentStop input). Without it, derive the file from the parent path and
-    `agent_id`. Never classify the parent transcript itself.
+    `agent_id`. Never classify the parent transcript itself. With no usable
+    path the stop is still recorded, as `unreadable`: the row is the
+    denominator for the divergence rate, so a stop must never go uncounted.
     """
     own = payload.get("agent_transcript_path")
     if isinstance(own, str) and own:
@@ -293,11 +295,14 @@ def _agent_transcript(payload: dict) -> str | None:
     parent = payload.get("transcript_path")
     agent_id = payload.get("agent_id")
     if isinstance(parent, str) and parent and isinstance(agent_id, str) and agent_id:
-        from subagent_transcript import (  # type: ignore[import-not-found]
-            resolve_subagent_transcript,
-        )
+        try:
+            from subagent_transcript import (  # type: ignore[import-not-found]
+                resolve_subagent_transcript,
+            )
 
-        resolved = resolve_subagent_transcript(Path(parent), agent_id)
+            resolved = resolve_subagent_transcript(Path(parent), agent_id)
+        except Exception:  # noqa: BLE001 - fail open to "unreadable"
+            return None
         if str(resolved) != parent:
             return str(resolved)
     return None

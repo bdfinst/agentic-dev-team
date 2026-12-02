@@ -10,8 +10,8 @@ Output: silent on success (all formatters redirect stdout/stderr to devnull);
         exits 0 even when a formatter is missing or fails.
 
 When `DEVTEAM_POST_LINT=1` it does nothing: `post_lint` formats the file
-itself before linting, because hooks matched to one event run concurrently
-and two writers would race on the file.
+itself before linting a file it will lint, because hooks matched to one event
+run concurrently and two writers would race on the file.
 
 Ported per docs/python-hook-contract.md — stdlib-only,.
 """
@@ -45,6 +45,10 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             return on_error
 
 
+# A hung formatter must not stall the edit.
+_FORMAT_TIMEOUT_SECONDS = 60
+
+
 def _run(argv: list[str]) -> None:
     """Best-effort formatter invocation — swallow all errors, discard output."""
     try:
@@ -53,8 +57,9 @@ def _run(argv: list[str]) -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            timeout=_FORMAT_TIMEOUT_SECONDS,
         )
-    except (FileNotFoundError, OSError):
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
         # command not on PATH — bash `command -v` guards it, we just skip
         pass
 
@@ -130,7 +135,12 @@ _ESLINT_CONFIGS = (
 
 
 def _js_tools(file_path: str) -> tuple[bool, bool]:
-    """(prettier configured, eslint configured) for the nearest JS project."""
+    """(prettier configured, eslint configured) for the file's project.
+
+    Walks up to the repository root (`.git`), combining every level: in a
+    monorepo the package's own `package.json` need not repeat the root's
+    config. Prettier is never assumed: an unconfigured project never opted in.
+    """
     prettier = eslint = False
     for directory in Path(file_path).resolve().parents:
         prettier = prettier or any((directory / n).is_file() for n in _PRETTIER_CONFIGS)
@@ -145,7 +155,6 @@ def _js_tools(file_path: str) -> tuple[bool, bool]:
                 deps = {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})}
                 prettier = prettier or "prettier" in pkg or "prettier" in deps
                 eslint = eslint or "eslintConfig" in pkg
-            return prettier, eslint
         if (directory / ".git").exists():
             break
     return prettier, eslint
@@ -227,12 +236,24 @@ def format_payload(payload: object) -> None:
         format_file(file_path)
 
 
+def _lint_will_format(raw: str) -> bool:
+    """True when post_lint is enabled and will lint (and so format) this file.
+    Any doubt returns False: formatting twice beats not formatting."""
+    try:
+        import post_lint  # type: ignore[import-not-found]  # sibling hook
+
+        payload = json.loads(raw)
+        return bool(post_lint.will_lint(payload))
+    except Exception:  # noqa: BLE001 - fall back to formatting here
+        return False
+
+
 def main() -> int:
     # With lint on, post_lint formats first and then lints, in one process:
     # hooks matched to one event run concurrently and would race on the file.
-    if os.environ.get("DEVTEAM_POST_LINT") == "1":
-        return 0
     raw = sys.stdin.read()
+    if os.environ.get("DEVTEAM_POST_LINT") == "1" and _lint_will_format(raw):
+        return 0
     file_path = _extract_file_path(raw)
     if file_path and Path(file_path).is_file():
         format_file(file_path)

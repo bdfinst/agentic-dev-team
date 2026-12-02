@@ -8,6 +8,7 @@ plumbing in `main()`. Parity against the bash implementation lives in
 from __future__ import annotations
 
 import io
+import subprocess
 import sys
 
 import pytest
@@ -97,6 +98,7 @@ def test_js_family_runs_configured_prettier_then_eslint(mocked, tmp_path, filena
 def test_js_without_any_config_runs_nothing(mocked, tmp_path):
     which_map, calls = mocked
     which_map["npx"] = "/usr/bin/npx"
+    (tmp_path / ".git").mkdir()
     post_format.format_file(str(tmp_path / "app.ts"))
     assert calls == []
 
@@ -305,13 +307,15 @@ def test_pyproject_without_formatter_config_does_not_stop_the_search(mocked, tmp
 
 def test_main_leaves_formatting_to_post_lint_when_lint_is_enabled(monkeypatch, tmp_path):
     """Both hooks are registered for one event and run concurrently, so when
-    lint is on, post_lint formats first and post_format stays out of the way."""
-    src = tmp_path / "sample.py"
-    src.write_text("x = 1\n")
+    lint is on and will lint this file, post_lint formats first and
+    post_format stays out of the way."""
+    src = tmp_path / "sample.ts"
+    src.write_text("const x = 1;\n")
     dispatched = []
     monkeypatch.setattr(post_format, "format_file", lambda p: dispatched.append(p))
     monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
-    monkeypatch.setattr("sys.stdin", io.StringIO(f'{{"tool_input":{{"file_path":"{src}"}}}}'))
+    payload = f'{{"tool_name":"Write","cwd":"{tmp_path}","tool_input":{{"file_path":"{src}"}}}}'
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
 
     assert post_format.main() == 0
     assert dispatched == []
@@ -327,4 +331,59 @@ def test_format_payload_formats_the_declared_file(monkeypatch, tmp_path):
     post_format.format_payload({"tool_input": {}})
     post_format.format_payload(None)
 
+    assert dispatched == [str(src)]
+
+
+def test_js_config_at_the_repo_root_applies_to_a_nested_package(mocked, tmp_path):
+    """Monorepo: the package's own package.json names neither tool, but the
+    repo root configures both. Walk to the repo root and combine."""
+    which_map, calls = mocked
+    which_map["npx"] = "/usr/bin/npx"
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".prettierrc").write_text("{}")
+    (tmp_path / "eslint.config.js").write_text("export default [];\n")
+    package = tmp_path / "packages" / "web"
+    package.mkdir(parents=True)
+    (package / "package.json").write_text('{"name": "web"}')
+    target = str(package / "app.ts")
+    post_format.format_file(target)
+    assert calls == [
+        ["npx", "--no-install", "prettier", "--write", target],
+        ["npx", "--no-install", "eslint", "--fix", target],
+    ]
+
+
+def test_js_unconfigured_prettier_is_never_assumed(mocked, tmp_path):
+    """Prettier has defaults, but an unconfigured project never opted in."""
+    which_map, calls = mocked
+    which_map["npx"] = "/usr/bin/npx"
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "package.json").write_text('{"name": "x"}')
+    post_format.format_file(str(tmp_path / "app.ts"))
+    assert calls == []
+
+
+def test_formatter_runs_with_a_timeout_and_a_hang_is_swallowed(monkeypatch):
+    seen = {}
+
+    def hang(argv, **kwargs):
+        seen.update(kwargs)
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(post_format.subprocess, "run", hang)
+    post_format._run(["black", "x.py"])
+    assert 0 < seen["timeout"] <= 120
+
+
+def test_main_still_formats_when_lint_will_skip_the_file(monkeypatch, tmp_path):
+    """Lint is on, but post_lint skips a .py file, so nothing else formats it."""
+    src = tmp_path / "sample.py"
+    src.write_text("x = 1\n")
+    dispatched = []
+    monkeypatch.setattr(post_format, "format_file", lambda p: dispatched.append(p))
+    monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
+    payload = f'{{"tool_name":"Write","cwd":"{tmp_path}","tool_input":{{"file_path":"{src}"}}}}'
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+
+    assert post_format.main() == 0
     assert dispatched == [str(src)]

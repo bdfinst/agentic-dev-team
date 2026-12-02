@@ -642,3 +642,17 @@ def test_write_state_truncates_stdout_and_stderr_independently(tmp_path, monkeyp
     saved = json.loads(lib.read_state(tmp_path))["runner_stdout"]
     assert saved.endswith("E-TAIL")
     assert len(saved) <= 65536
+
+
+def test_a_null_exit_code_key_does_not_hide_the_legacy_key():
+    body = json.dumps({"tool_response": {"exitCode": None, "exit_code": 0}})
+    assert lib.detect_result(body) == "pass"
+
+
+def test_joined_output_never_exceeds_the_state_cap(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    body = json.dumps({"tool_response": {"stdout": "o" * 200000, "stderr": "e" * 200000}})
+    lib.write_state("fail", body, tmp_path)
+    saved = json.loads(lib.read_state(tmp_path))["runner_stdout"]
+    assert len(saved) <= 65536
+    assert saved.endswith("e" * 100)

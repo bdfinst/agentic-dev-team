@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _HOOKS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "hooks"
@@ -95,7 +97,8 @@ def test_known_agent_type_with_skills_emits_additional_context(
     assert "systematic-debugging" in updated_input["prompt"]
     assert updated_input["prompt"].startswith("original dispatch prompt")
     assert "additionalContext" not in updated_input
-    assert emitted["hookSpecificOutput"]["permissionDecision"] == "allow"
+    # Default mode keeps its prompt: no decision is emitted.
+    assert "permissionDecision" not in emitted["hookSpecificOutput"]
     assert updated_input["subagent_type"] == "fixture-agent"
     assert updated_input["description"] == "do the thing"
 
@@ -179,9 +182,7 @@ def test_malformed_stdin_is_silent_pass_no_traceback() -> None:
 
 def test_bash_tool_name_is_clean_no_op() -> None:
     result = _run_hook(
-        json.dumps(
-            {"tool_name": "Bash", "tool_input": {"command": "echo hi"}}
-        ).encode()
+        json.dumps({"tool_name": "Bash", "tool_input": {"command": "echo hi"}}).encode()
     )
     assert result.returncode == 0
     assert result.stdout == b""
@@ -203,3 +204,46 @@ def test_hook_is_idempotent_across_repeated_invocations() -> None:
 
     assert first.returncode == second.returncode == 0
     assert first.stdout == second.stdout == b""
+
+
+def _dispatch_payload(tmp_path: Path, mode: str | None) -> dict:
+    payload = {
+        "cwd": str(tmp_path),
+        "tool_name": "Agent",
+        "tool_input": {"subagent_type": "fixture-agent", "prompt": "do it"},
+    }
+    if mode is not None:
+        payload["permission_mode"] = mode
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("mode", "decision"),
+    [
+        (None, None),
+        ("default", None),
+        ("plan", None),
+        ("dontAsk", None),
+        ("auto", "allow"),
+        ("acceptEdits", "allow"),
+        ("bypassPermissions", "allow"),
+    ],
+)
+def test_permission_decision_only_when_the_session_already_auto_approves(
+    monkeypatch, tmp_path: Path, mode, decision
+) -> None:
+    """Hooks reference, PreToolUse decision control: with no
+    `permissionDecision`, auto mode can deny a changed call; "allow" skips
+    the prompt. So allow only where the session already skips it."""
+    _write_agent(
+        tmp_path,
+        "fixture-agent",
+        "---\nname: fixture-agent\ndescription: t\nskills:\n  - test-driven-development\n---\n",
+    )
+    monkeypatch.setattr(hook, "_DEFAULT_AGENTS_DIR", tmp_path)
+
+    emitted = json.loads(
+        _run_hook_main_inprocess(monkeypatch, _dispatch_payload(tmp_path, mode))
+    )
+
+    assert emitted["hookSpecificOutput"].get("permissionDecision") == decision

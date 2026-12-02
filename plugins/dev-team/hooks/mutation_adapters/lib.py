@@ -166,7 +166,8 @@ def _purge_stale_states(state_dir: Path) -> None:
             pass
 
 
-_STREAM_CAP = 32768
+# Two capped streams plus the newline stay within the 64 KiB state cap.
+_STREAM_CAP = (65536 - 1) // 2
 
 
 def _response_output(tool_response: dict) -> str:
@@ -186,7 +187,7 @@ def _response_output(tool_response: dict) -> str:
 
 def _response_exit_code(tool_response: dict):
     for key in ("exitCode", "exit_code"):
-        if key in tool_response:
+        if tool_response.get(key) is not None:
             return tool_response[key]
     return None
 

@@ -289,3 +289,17 @@ def test_main_records_unreadable_when_no_agent_transcript_is_usable(tmp_path):
     payload = {"session_id": "sess-1", "cwd": str(tmp_path), "agent_id": "a1"}
     assert _run_hook(json.dumps(payload).encode()).returncode == 0
     assert [r["classification"] for r in _stop_rows(tmp_path)] == ["unreadable"]
+
+
+def test_main_fails_open_when_the_transcript_resolver_breaks(tmp_path):
+    """No `agent_transcript_path` and a parent path that cannot be resolved
+    (NUL byte) must still end quietly with an `unreadable` stop row."""
+    payload = {
+        "transcript_path": "bad\x00path",
+        "agent_id": "a1",
+        "session_id": "sess-1",
+        "cwd": str(tmp_path),
+    }
+    result = _run_hook(json.dumps(payload).encode())
+    assert (result.returncode, result.stdout) == (0, b"")
+    assert [r["classification"] for r in _stop_rows(tmp_path)] == ["unreadable"]
