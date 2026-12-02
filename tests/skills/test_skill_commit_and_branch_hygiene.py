@@ -43,7 +43,7 @@ def test_ship_guard_commands_are_all_allowed_tools():
     text = _text("ship")
     guard = _section(text, "#### 1c. Branch guard", "### 2. Spec")
     commands = _guard_commands(guard)
-    assert {"git symbolic-ref", "gh repo view", "git rev-list", "git merge"} <= commands
+    assert {"git symbolic-ref", "gh repo view", "git rev-list", "git status"} <= commands
     allowed = _frontmatter("ship")
     for command in commands:
         assert f"Bash({command} *)" in allowed, command
@@ -115,31 +115,16 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
     assert "git switch -c <target> origin/<default>" in guard
     assert "ship/<slug>" in guard and "<slug>" in guard.split("ship/<slug>")[1]
     assert "git rev-list --count origin/<default>..HEAD" in guard
-    assert "git merge --no-edit origin/<default>" in guard
-    assert "git merge --abort" in guard
-    assert guard.index("git merge --abort") < guard.rindex("BRANCH_GUARD_FAILED")
+    assert "git merge" not in guard, "resume must not merge into a branch with an open PR"
+    assert "switch only" in guard
     assert "issue-<first>" in guard
     assert "`untitled`" in guard
-    assert re.search(r"issue-<M>", guard)
+    assert "autoship" not in guard.lower()
+    assert "another unit" not in guard
     assert "BRANCH_GUARD_FAILED" in guard
     assert guard.lstrip().split("\n")[2][0].isalpha(), "open with a prose sentence"
 
 
-def test_autoship_routes_the_marker_through_existing_failure_handling():
-    text = _text("autoship")
-    assert text.index("capture the full output of `/ship` as `ship_output`") < text.index(
-        "BRANCH_GUARD_FAILED"
-    )
-    assert "Step 3d.1" in text[text.index("BRANCH_GUARD_FAILED") :][:400]
-
-
-def test_autoship_returns_to_default_branch_between_units():
-    text = _text("autoship")
-    assert "git switch <default>" in text
-    assert "git status --porcelain" in text
-    allowed = _frontmatter("autoship")
-    for tool in ("git status", "git switch", "git symbolic-ref"):
-        assert f"Bash({tool} *)" in allowed, tool
 
 
 def test_build_start_state_is_written_only_when_missing_or_stale():
@@ -149,7 +134,11 @@ def test_build_start_state_is_written_only_when_missing_or_stale():
     assert "git branch --show-current" in guard.split("Start state")[0].split("never continue")[1] or (
         guard.count("git branch --show-current") >= 2
     )
-    assert "git status --porcelain" in guard.split("Start state")[0]
+    pre = guard.split("Start state")[0]
+    assert pre.index("git status --porcelain") < pre.index("git switch")
+    assert "recorded `branch` equals the current branch" in guard
+    assert "`**Status**: in-progress`" in guard
+    assert "Bash" in _frontmatter("build").split("allowed-tools:")[1].split("\n")[0]
     assert "overlap escalates by design" in _text("build")
 
 
@@ -161,13 +150,5 @@ def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     assert "only when 1a chose `monitor`" in guard
     assert "`resume` verdict still runs" in guard
-    assert "another unit's branch" in guard
-    assert "unrelated non-default branch" in guard
-    assert "ask the user" in guard.split("unrelated non-default branch")[1]
-
-
-def test_autoship_blocks_only_the_unit_with_its_own_leftovers():
-    text = _text("autoship")
-    tail = text[text.index("After each unit's outcome") :][:1500]
-    assert "leftovers" in tail
-    assert "autoship:blocked" in tail
+    assert "autoship" not in guard.lower()
+    assert "any other non-default branch is left as it is" in guard
