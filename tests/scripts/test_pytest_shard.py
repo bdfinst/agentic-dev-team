@@ -15,7 +15,7 @@ CI_LOCAL = (REPO / "scripts" / "ci-local.sh").read_text()
 def _run(*args: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
-        cwd=cwd, capture_output=True, text=True, timeout=60,
+        cwd=cwd, capture_output=True, text=True, timeout=60, check=False,
     )
 
 
