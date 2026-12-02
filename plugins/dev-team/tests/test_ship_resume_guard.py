@@ -9,9 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import ship_resume_guard as g
 
 
-def pr(n, state, head="x", body="", cross=False):
-    return {"number": n, "state": state, "headRefName": head, "body": body,
-            "isCrossRepository": cross}
+def pr(n, state, head="x", body=""):
+    return {"number": n, "state": state, "headRefName": head, "body": body}
 
 
 OPEN = {1: "OPEN"}

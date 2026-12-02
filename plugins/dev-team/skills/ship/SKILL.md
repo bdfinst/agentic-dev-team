@@ -103,7 +103,7 @@ the sub-issues, and the PR. Skip this guard only when `--force-restart` was
 given (a deliberate rebuild).
 
 Resolve the **issue** from `$ARGUMENTS`: the explicit issue number
-(a number or URL), else stop and ask — the guard keys off
+(for a URL, extract the bare number first), else stop and ask — the guard keys off
 tracker/PR state, **never** off conversation memory, so a re-fired command
 string (a `ScheduleWakeup`/loop prompt) lands on the same verdict. Then run the
 deterministic guard (issue numbers are separate argv elements, validated
@@ -113,9 +113,7 @@ deterministic guard (issue numbers are separate argv elements, validated
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ship_resume_guard.py" --issue <n>
 ```
 
-It probes PR state (`Closes #N` bodies and `issue-<N>`
-head branches, cross-repo heads never qualify as `/ship`'s own), issue state,
-and spec/plan artifacts, and prints a JSON `verdict` plus the `signal` that
+It probes PR state (`Closes #N` bodies and `issue-<N>` head branches), issue state, and spec/plan artifacts, and prints a JSON `verdict` plus the `signal` that
 fired. Report the signal so the decision is auditable, then act:
 
 | verdict | action |

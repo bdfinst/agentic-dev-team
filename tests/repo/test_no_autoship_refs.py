@@ -75,3 +75,15 @@ def test_history_files_are_exempt(monkeypatch, tmp_path, rel):
 def test_outside_the_marketplace_checkout_nothing_is_flagged(monkeypatch, tmp_path):
     _fake_repo(monkeypatch, tmp_path, {"docs/guide.md": _STALE}, marketplace=False)
     assert repo_invariants.check_no_autoship_refs() == []
+
+
+def test_a_filename_containing_the_name_is_flagged(monkeypatch, tmp_path):
+    rel = "scripts/" + "auto" + "ship_queue.py"
+    assert _flagged(monkeypatch, tmp_path, {rel: "print('x')\n"}) == [rel]
+
+
+def test_unlistable_git_state_is_a_finding_not_a_pass(monkeypatch, tmp_path):
+    _fake_repo(monkeypatch, tmp_path, {})
+    monkeypatch.setattr(repo_invariants, "_tracked_files", lambda: None)
+    findings = repo_invariants.check_no_autoship_refs()
+    assert [f["invariant"] for f in findings] == ["no-autoship-refs"]

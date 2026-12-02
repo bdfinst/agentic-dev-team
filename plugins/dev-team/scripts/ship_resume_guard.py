@@ -3,8 +3,9 @@
 
 Replaces the model-applied verdict tree in ``skills/ship`` Step 1a. ``verdict``
 is pure; ``probe`` is the I/O boundary (``gh`` via argv lists, never a shell
-string). Verdicts: ``shipped | monitor | resume | first-run | probe-failed``. ``probe-failed`` is fail-safe —
-the caller must ask the human, never assume ``first-run``.
+string). Verdicts: ``shipped | monitor | resume | first-run | probe-failed``.
+``probe-failed`` is fail-safe — the caller must ask the human, never assume
+``first-run``.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -52,8 +53,9 @@ def _gh(args: list[str]):
 
 def probe(issue: int, root: Path):
     """Return ``(issue_state, prs, artifacts)`` or raise on any probe error."""
-    issue_state = {issue: _gh(["issue", "view", str(issue), "--json", "state"])["state"]}
-    fields = "number,state,headRefName,body,isCrossRepository"
+    view = _gh(["issue", "view", str(issue), "--json", "state"])
+    issue_state = {issue: view["state"]}
+    fields = "number,state,headRefName,body"
     seen: dict[int, dict] = {}
     for q in (["--search", str(issue)], ["--head", f"issue-{issue}"]):
         for pr in _gh(["pr", "list", "--state", "all", "--json", fields, *q]) or []:

@@ -17,6 +17,7 @@
   ],
   "commit": "44b1fef12cc3d85e4a5bae77f8d474d5bc7f7bbf",
   "date": "2026-11-13",
+  "note": "Recorded 2026-11-13. The target plugins/dev-team/scripts/autoship_group.py was removed from the repo afterwards; it is kept here as measurement history and is not re-measurable.",
   "value": 66.25,
   "n": 12,
   "generated_properties": false,

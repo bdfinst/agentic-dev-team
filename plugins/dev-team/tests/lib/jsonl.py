@@ -2,8 +2,8 @@
 
 `read_jsonl` was duplicated verbatim across test_boundary_events.py,
 test_workflow_state.py, and test_iteration_journal_gate.py — each parsing a
-metrics stream's lines into dicts the same way. Extracted here so a future change to that shape (e.g. tolerating
-blank lines differently) lands once.
+metrics stream's lines into dicts the same way. Extracted here so a future
+change to that shape (e.g. tolerating blank lines differently) lands once.
 """
 
 from __future__ import annotations

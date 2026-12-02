@@ -1023,14 +1023,24 @@ def check_no_autoship_refs(changed_files=None) -> list[dict]:
     workflow (ADR 0045).
 
     Corpus-wide by design, like `check_no_live_ceiling_refs`: `changed_files`
-    is ignored. Returns [] outside this repo's own checkout and when git
-    cannot list files.
+    is ignored. Matches file contents and file paths. Returns [] outside this
+    repo's own checkout; when the file list is unavailable it reports a
+    finding rather than passing, because a gate that cannot look must not pass.
     """
     if not _is_marketplace_checkout():
         return []
     tracked = _tracked_files()
     if tracked is None:
-        return []
+        return [
+            {
+                "invariant": "no-autoship-refs",
+                "file": "",
+                "message": (
+                    "The tracked-file list was unavailable, so the autoship "
+                    "reference check could not run."
+                ),
+            }
+        ]
     findings = []
     self_rel = _repo_relative(Path(__file__).resolve())
     for rel in sorted(tracked):
@@ -1048,7 +1058,7 @@ def check_no_autoship_refs(changed_files=None) -> list[dict]:
             data = path.read_bytes()  # bytes: tracked binaries are not UTF-8
         except OSError:
             continue
-        if _AUTOSHIP_REF_RE.search(data):
+        if _AUTOSHIP_REF_RE.search(rel.encode()) or _AUTOSHIP_REF_RE.search(data):
             findings.append(
                 {
                     "invariant": "no-autoship-refs",
