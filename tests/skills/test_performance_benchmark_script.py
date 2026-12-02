@@ -7,8 +7,8 @@ SKILL = (
     Path(__file__).resolve().parents[2]
     / "plugins/dev-team/skills/performance-benchmark"
 )
-SCRIPT = (SKILL / "references/benchmark-script.md").read_text()
-SKILL_MD = (SKILL / "SKILL.md").read_text()
+SCRIPT = (SKILL / "references/benchmark-script.md").read_text(encoding="utf-8")
+SKILL_MD = (SKILL / "SKILL.md").read_text(encoding="utf-8")
 
 
 def _js():
@@ -82,7 +82,7 @@ def _node(snippet: str) -> dict:
         pytest.skip("node not installed")
     with tempfile.TemporaryDirectory() as d:
         lib = Path(d) / "bench.js"
-        lib.write_text(_js())
+        lib.write_text(_js(), encoding="utf-8")
         out = subprocess.run(
             [node, "-e", f"const b=require({json.dumps(str(lib))});{snippet}"],
             capture_output=True, text=True, check=True,
@@ -229,3 +229,33 @@ def test_mobile_flag_mapping_is_defined_once_and_linked():
         assert "Flag to options mapping" in text
     assert "375×812, 4x CPU throttle" not in bench
     assert "(4x for mobile, 1x for desktop)" not in perf
+
+
+def test_goto_timeout_is_caught_scaled_by_profile_and_recorded_as_a_failed_run():
+    js = _js()
+    assert "TimeoutError" in js
+    assert "navigation timed out under" in js
+    assert "failed: true" in js
+    assert "120000" in js and "30000" in js
+
+
+def test_all_failed_runs_are_reported_as_failed_not_as_not_measured():
+    result = _node(
+        "const s=b.summarize([{failed:true,vitals:{LCP:null},warnings:['w']},{failed:true,vitals:{LCP:null}}]);"
+        "console.log(JSON.stringify({f:s.failedRuns,b:b.checkBudget(s,{LCP:2500})}))"
+    )
+    assert result["f"] == 2
+    assert result["b"]["violations"][0]["status"] == "all runs failed (navigation timed out)"
+
+
+def test_unevaluated_inp_is_listed_beside_a_pass():
+    result = _node(
+        "const s=b.summarize([{vitals:{INP:null,LCP:100}}]);"
+        "console.log(JSON.stringify(b.checkBudget(s,{INP:200,LCP:2500})))"
+    )
+    assert result["status"] == "pass"
+    assert result["unevaluated"] == ["INP"]
+
+
+def test_report_documents_the_unevaluated_field():
+    assert '"unevaluated"' in SKILL_MD

@@ -1,6 +1,6 @@
 ---
 name: data-flow-tracer
-description: Traces a use case through all architecture layers, mapping data access patterns, caching, external integrations, and identifying gaps. Read-only analysis agent — it never edits code or writes files; its one execution grant is a scoped Bash(graphify *) for running the Graphify CLI's read-only query commands.
+description: Traces a use case through all architecture layers, mapping data access patterns, caching, external integrations, and identifying gaps. Analysis agent with no write tool — it never edits source code; its one execution grant is Bash(graphify *), limited by instruction (not enforced) to the query, path and explain subcommands.
 tools: Read, Grep, Glob, mcp__codegraph__*, mcp__plugin_repowise_repowise__get_context, mcp__plugin_repowise_repowise__get_symbol, mcp__plugin_repowise_repowise__search_codebase, mcp__plugin_repowise_repowise__get_risk, Bash(graphify *)
 model: sonnet
 effort: high

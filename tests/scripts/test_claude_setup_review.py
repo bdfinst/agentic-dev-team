@@ -575,3 +575,21 @@ def test_same_dir_twins_stay_an_error_even_with_a_cross_dir_third(
     assert result.returncode == 1
     dups = [i for i in json.loads(result.stdout)["issues"] if "Duplicate" in i["message"]]
     assert any(i["severity"] == "error" for i in dups)
+
+
+def test_auto_discovered_project_agent_findings_are_warnings_not_failures(
+    tmp_path: Path,
+) -> None:
+    project, plugin = _nested_project(tmp_path)
+    (project / ".claude" / "agents" / "twin.md").write_text("---\nname: solo\n---\n\nB.\n")
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    result = run_review(plugin, "--skip-llm")
+    assert result.returncode != 1, result.stdout
+    issues = json.loads(result.stdout)["issues"]
+    assert any("description" in i["message"] and i["severity"] == "warning" for i in issues)
+    explicit = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(project), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    assert explicit.returncode == 1

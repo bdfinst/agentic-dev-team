@@ -436,6 +436,13 @@ def main(argv: list[str] | None = None) -> int:
     project_root = (
         Path(args.project_root).resolve() if args.project_root else _project_root(root)
     )
+    # A project root found by walking up to the git toplevel was not asked for, so
+    # its agents' findings are warnings; only an explicit --project-root is strict.
+    implicit_dir = (
+        project_root / ".claude" / "agents"
+        if project_root is not None and not args.project_root
+        else None
+    )
     plugin_dirs = [root / "agents"]
     # A project's own subagents get only the native-contract checks: required
     # fields, effort, duplicate names. Kebab-case filenames, name == stem and the
@@ -457,10 +464,21 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
+    def _soften(issues: list[dict]) -> list[dict]:
+        if implicit_dir is None or implicit_dir == root / ".claude" / "agents":
+            return issues
+        prefix = str(implicit_dir)
+        return [
+            {**i, "severity": "warning"}
+            if str(i.get("file", "")).startswith(prefix)
+            else i
+            for i in issues
+        ]
+
     frontmatter_issues = [i for d in plugin_dirs for i in check_frontmatter(d)] + [
         i for d in user_dirs for i in check_frontmatter(d, plugin_agents=False)
     ]
-    for issue in frontmatter_issues:
+    for issue in _soften(frontmatter_issues):
         if issue["severity"] == "error":
             errors.append(issue)
         else:
@@ -481,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             warnings.append(issue)
 
     dup_issues = check_duplicate_names(agents_dirs)
-    for issue in dup_issues:
+    for issue in _soften(dup_issues):
         if issue["severity"] == "error":
             errors.append(issue)
         else:

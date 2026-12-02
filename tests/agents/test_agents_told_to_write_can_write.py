@@ -78,3 +78,9 @@ def test_a_read_only_agent_with_a_write_bullet_is_flagged(tmp_path):
 def test_write_instruction_known_limits():
     assert not WRITE_INSTRUCTION.search("- Produce a report in `docs/out.md`.")
     assert not WRITE_INSTRUCTION.search("Write specs to files, not chat.")
+
+
+def test_data_flow_tracer_states_that_graphify_scoping_is_by_instruction():
+    text = (AGENTS / "data-flow-tracer.md").read_text(encoding="utf-8")
+    assert "never edits code or writes files" not in text
+    assert "by instruction" in text.split("---", 2)[1]

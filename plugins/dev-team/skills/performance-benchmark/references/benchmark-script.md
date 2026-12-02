@@ -116,8 +116,25 @@ async function benchmark(url, options = {}) {
         dialog.dismiss().catch(() => {});
       });
 
-      // Navigate and wait for network idle
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+      // Navigate and wait for network idle. Throttled loads are slow: 120 s, not 30 s.
+      // A timeout fails this run (recorded, not thrown) so the other runs still finish.
+      const profileName = throttle ? (throttle === true ? 'mobile' : throttle) : null;
+      try {
+        await page.goto(url, {
+          waitUntil: 'networkidle',
+          timeout: profileName ? 120000 : 30000
+        });
+      } catch (err) {
+        if (err.name !== 'TimeoutError') throw err;
+        results.push({
+          failed: true,
+          interfered: false,
+          vitals: {},
+          resources: {},
+          warnings: [`navigation timed out under ${profileName || 'no'} throttle (${err.message})`]
+        });
+        continue; // the finally block still closes the browser
+      }
 
       // Wait for metrics to stabilize
       await page.waitForTimeout(2000);
@@ -256,10 +273,11 @@ const RESOURCES = ['totalTransferSize', 'jsSize', 'cssSize', 'imageSize', 'reque
 // medians but counted in `interferedRuns`, and every run's warnings are unioned
 // into `warnings`. A metric no clean run measured is measured:false, never a number.
 function summarize(runs) {
-  const clean = runs.filter((r) => !r.interfered);
+  const clean = runs.filter((r) => !r.interfered && !r.failed);
   const out = {
     runs: runs.length,
-    interferedRuns: runs.length - clean.length,
+    failedRuns: runs.filter((r) => r.failed).length,
+    interferedRuns: runs.filter((r) => r.interfered && !r.failed).length,
     warnings: [...new Set(runs.flatMap((r) => r.warnings || []))]
   };
   for (const name of [...VITALS, ...RESOURCES]) {
@@ -282,7 +300,10 @@ function checkBudget(summary, limits) {
   const violations = [];
   const warnings = [...(summary.warnings || [])];
   const unknown = [];
-  const allInterfered = summary.runs > 0 && summary.interferedRuns === summary.runs;
+  const allFailed = summary.runs > 0 && summary.failedRuns === summary.runs;
+  const allInterfered =
+    summary.runs > 0 && summary.interferedRuns + (summary.failedRuns || 0) === summary.runs;
+  const unevaluated = [];
   for (const [name, limit] of Object.entries(limits)) {
     if (name === 'FID') {
       warnings.push('FID is retired (replaced by INP); budget key ignored');
@@ -291,9 +312,12 @@ function checkBudget(summary, limits) {
     const stat = [...VITALS, ...RESOURCES].includes(name) ? summary[name] : undefined;
     if (!stat) {
       unknown.push(name);
+    } else if (!stat.measured && allFailed) {
+      violations.push({ metric: name, status: 'all runs failed (navigation timed out)', limit });
     } else if (!stat.measured && allInterfered) {
       violations.push({ metric: name, status: 'all runs interfered (page reacted to the key press)', limit });
     } else if (!stat.measured && name === 'INP') {
+      unevaluated.push(name);
       warnings.push('INP not measured: no interaction entry above the 16 ms observer threshold (common on fast pages); INP budget not evaluated');
     } else if (!stat.measured) {
       violations.push({ metric: name, status: 'not measured', limit });
@@ -301,7 +325,7 @@ function checkBudget(summary, limits) {
       violations.push({ metric: name, status: 'over budget', limit, value: stat.median });
     }
   }
-  return { status: violations.length ? 'fail' : 'pass', violations, warnings, unknown };
+  return { status: violations.length ? 'fail' : 'pass', violations, warnings, unknown, unevaluated };
 }
 
 module.exports = { benchmark, median, p95, summarize, checkBudget };

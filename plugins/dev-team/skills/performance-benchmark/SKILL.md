@@ -115,7 +115,7 @@ Check absolute budgets from `performance-budget.json` at the project root:
 }
 ```
 
-If no budget file, fall back to defaults above. A budgeted metric that no run measured fails as `not measured`; it never passes by comparing null. INP is the exception: it needs an interaction entry above the 16 ms observer floor, which fast pages never produce, so an unmeasured INP is reported as a warning and its budget is not evaluated. The retired `FID` budget key is ignored with a warning, and unknown budget keys are listed separately from unmeasured metrics. Runs where the page navigated or opened a dialog during the INP key press are excluded from medians.
+If no budget file, fall back to defaults above. A budgeted metric that no run measured fails as `not measured`; it never passes by comparing null. INP is the exception: it needs an interaction entry above the 16 ms observer floor, which fast pages never produce, so an unmeasured INP is reported as a warning and its budget is not evaluated; the status stays `pass` but `unevaluated: ["INP"]` lists it, so state "INP budget not evaluated" in the report line. A navigation timeout (120 s under `--mobile`/`--3g`, 30 s otherwise) fails that run only: it is counted in `failedRuns`, and if every run failed each budgeted metric fails as `all runs failed (navigation timed out)`. The retired `FID` budget key is ignored with a warning, and unknown budget keys are listed separately from unmeasured metrics. Runs where the page navigated or opened a dialog during the INP key press are excluded from medians.
 
 ### Trend (`--trend`)
 
@@ -153,7 +153,7 @@ Read `benchmarks/<slug>/history.jsonl` and produce a trend summary across the la
     "improvements": [],
     "stable": ["FCP", "CLS", "INP", "TTFB"]
   },
-  "budget": { "status": "pass", "violations": [] },
+  "budget": { "status": "pass", "violations": [], "unevaluated": [] },
   "status": "pass|warn|fail"
 }
 ```
