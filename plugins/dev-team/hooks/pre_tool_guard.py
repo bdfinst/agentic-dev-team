@@ -135,12 +135,13 @@ _AUTONOMOUS_PROTECTED = re.compile(
     r")$"
 )
 # `/autoship` writes this file (via Bash) for the round and removes it after.
-# The env var is a fallback for a `claude` process launched with it set.
+# Only this file arms the guard; one `/autoship` round at a time shares it.
 # This is a speed bump on the Write/Edit tools, not a security boundary: Bash
 # commands are not inspected, so a shell write or `rm` of the state file
 # bypasses it. A file older than the TTL is ignored so a crashed round cannot
 # leave the guard armed forever.
 AUTONOMOUS_STATE_TTL_SECONDS = 12 * 60 * 60
+_CLOCK_SKEW_SECONDS = 5
 _AUTONOMOUS_STATE_FILE = Path(".claude") / "hooks" / "autonomous-state.json"
 _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
@@ -305,6 +306,21 @@ def _normalize_for_match(path: str) -> str:
     return normalized.removeprefix("./")
 
 
+def _protected_match(file_path: str, cwd: str) -> bool:
+    """True when `file_path`, as written or with symlinks resolved, names a
+    protected path."""
+    if _AUTONOMOUS_PROTECTED.search(_normalize_for_match(file_path)):
+        return True
+    try:
+        candidate = Path(file_path)
+        if not candidate.is_absolute():
+            candidate = Path(cwd) / candidate
+        resolved = str(candidate.resolve())
+    except (OSError, RuntimeError):
+        return False
+    return bool(_AUTONOMOUS_PROTECTED.search(_normalize_for_match(resolved)))
+
+
 def _main_checkout_root(base: Path) -> Path:
     """Root of the main checkout `base` belongs to, so a linked worktree
     finds the state file `/autoship` wrote there. Falls back to `base`.
@@ -327,10 +343,11 @@ def _main_checkout_root(base: Path) -> Path:
 
 
 def _autonomous_active(autonomous_path: Path | None) -> bool:
-    """True when the autonomous-run flag is on: the state file says
-    `active`, or the hook process env carries `DEV_TEAM_AUTO_APPROVE=1`."""
-    if os.environ.get("DEV_TEAM_AUTO_APPROVE") == "1":
-        return True
+    """True when the state file says `active` and carries a numeric
+    `armed_at` that is neither in the future nor older than the TTL. A
+    missing or invalid `armed_at` counts as expired, never as armed forever.
+    The env var `DEV_TEAM_AUTO_APPROVE` deliberately does not arm the guard:
+    a human with it exported must still be able to edit plugin files."""
     if autonomous_path is None or not autonomous_path.is_file():
         return False
     try:
@@ -340,14 +357,17 @@ def _autonomous_active(autonomous_path: Path | None) -> bool:
     if not (isinstance(data, dict) and data.get("active") is True):
         return False
     armed_at = data.get("armed_at")
-    if isinstance(armed_at, (int, float)) and not isinstance(armed_at, bool):
-        return time.time() - armed_at <= AUTONOMOUS_STATE_TTL_SECONDS
-    return True
+    if isinstance(armed_at, bool) or not isinstance(armed_at, (int, float)):
+        return False
+    age = time.time() - armed_at
+    return -_CLOCK_SKEW_SECONDS <= age <= AUTONOMOUS_STATE_TTL_SECONDS
 
 
-def _freeze_block(file_path: str, allowed: list[str], cwd: str, session_id: str | None) -> tuple:
+def _freeze_block(
+    file_path: str, allowed: list[str], cwd: str, session_id: str | None, tool_name: str = "Write"
+) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "freeze-scope-lock", session_id)
+    emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "freeze-scope-lock", session_id)
     return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
@@ -363,6 +383,7 @@ def _freeze_verdict(
     cwd: str,
     repo_root: Path | None,
     session_id: str | None,
+    tool_name: str = "Write",
 ) -> tuple | None:
     """Freeze-mode lens, mirroring `pre_pr_review.py`'s named-verdict-lens
     pipeline shape: a decisive BLOCK `(exit_code, lines)` tuple when freeze
@@ -382,7 +403,7 @@ def _freeze_verdict(
     rel_path, in_scope = _relative_to_repo_root(file_path, cwd, repo_root)
     if repo_root is not None and not in_scope:
         if _unresolved_within_repo_root(file_path, cwd, repo_root):
-            return _freeze_block(file_path, allowed, cwd, session_id)
+            return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
         return None
 
     subjects = [file_path, lower_path]
@@ -393,7 +414,7 @@ def _freeze_verdict(
     )
     if matched:
         return None
-    return _freeze_block(file_path, allowed, cwd, session_id)
+    return _freeze_block(file_path, allowed, cwd, session_id, tool_name)
 
 
 def evaluate(
@@ -402,6 +423,7 @@ def evaluate(
     session_id: str | None = None,
     *,
     paths: GuardPaths,
+    tool_name: str = "Write",
 ) -> tuple:
     """Return (exit_code, [stdout_lines]) for a single file_path decision.
 
@@ -425,20 +447,34 @@ def evaluate(
 
     # Freeze mode first — scope lock trumps allow list.
     verdict = _freeze_verdict(
-        file_path, lower_path, paths.freeze_path, cwd, paths.repo_root, session_id
+        file_path,
+        lower_path,
+        paths.freeze_path,
+        cwd,
+        paths.repo_root,
+        session_id,
+        tool_name,
     )
     if verdict is not None:
         return verdict
 
-    if _AUTONOMOUS_PROTECTED.search(
-        _normalize_for_match(file_path)
-    ) and _autonomous_active(paths.autonomous_path):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "autonomous-protected-path", session_id)
+    state_path = paths.autonomous_path
+    if _protected_match(file_path, cwd):
+        if state_path is None:
+            state_path = (
+                _main_checkout_root(paths.repo_root or Path(cwd))
+                / _AUTONOMOUS_STATE_FILE
+            )
+        armed = _autonomous_active(state_path)
+    else:
+        armed = False
+    if armed:
+        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "autonomous-protected-path", session_id)
         return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed in an autonomous run.",
             "Workflows, git hooks, MCP config, and plugin/.claude settings, hooks, agents, skills, and commands can change what later runs execute.",
             "Stop and ask the user to make this change.",
-            f"If no autonomous run is active, delete the stale state file: {paths.autonomous_path}",
+            f"If no autonomous run is active, delete the stale state file: {state_path}",
         ]
 
     blocked_patterns, warn_patterns = _load_guards(paths.guards_path)
@@ -446,7 +482,7 @@ def evaluate(
     if _matches_any(lower_filename, blocked_patterns) or _matches_any(
         lower_path, blocked_patterns
     ):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "block", "sensitive-path", session_id)
+        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "sensitive-path", session_id)
         return BLOCK_EXIT_CODE, [
             f"BLOCKED: Write to '{file_path}' is not allowed.",
             "This path matches a sensitive-file pattern in .claude/hooks/guards.json.",
@@ -454,7 +490,7 @@ def evaluate(
         ]
 
     if _matches_any(lower_path, warn_patterns):
-        emit_boundary_event(cwd, "pre_tool_guard", "Write", "warn", "protected-config", session_id)
+        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
         return 0, [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "This write was not held. Tell the user what changed in it.",
@@ -512,9 +548,12 @@ def main() -> int:
         repo_root = artifact_paths.project_root(start=cwd)
         freeze_path = repo_root / ".claude" / "hooks" / "freeze-state.json"
 
-    autonomous_path = _main_checkout_root(repo_root or Path(cwd)) / _AUTONOMOUS_STATE_FILE
-    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, autonomous_path)
-    exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths)
+    paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root)
+    raw_tool = payload.get("tool_name")
+    tool_name = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
+    exit_code, lines = evaluate(
+        file_path, cwd, session_id, paths=paths, tool_name=tool_name
+    )
     if exit_code == BLOCK_EXIT_CODE:
         # Both blocks here (scope lock, sensitive path) need the user's decision.
         return block(lines, user_remedy=True)

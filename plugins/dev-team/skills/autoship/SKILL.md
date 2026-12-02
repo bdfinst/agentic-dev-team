@@ -138,16 +138,19 @@ mkdir -p .claude/hooks && python3 -c 'import json,time; print(json.dumps({"activ
 ```
 
 Run it from the main checkout root; the hook finds that file from a linked
-worktree too. The hook ignores the file after 12 hours, so a crashed round
+worktree too. The hook ignores the file when `armed_at` is missing, invalid, in the future, or older than 12 hours, so a crashed round
 cannot leave the guard on. A human can clear a stale one with
 `rm .claude/hooks/autonomous-state.json` (the block message names it).
 
 While that file exists, `pre_tool_guard.py` blocks writes to
-`.github/workflows/`, `.git/hooks/`, `.husky/`, `.claude-plugin/`,
-`plugins/*/hooks/`, `.mcp.json`, `scripts/ci-local.sh`, and `.claude/`
+`.github/workflows/`, `.github/actions/`, `.git/hooks/`, `.husky/`,
+`.githooks/`, `.claude-plugin/`, `plugins/*/hooks/`, `plugins/*/settings.json`,
+`.mcp.json`, `.pre-commit-config.yaml`, `scripts/ci-local.sh`, and `.claude/`
 settings, hooks, agents, skills, and commands. Remove the file in Step 4
-and on every early exit: `rm -f .claude/hooks/autonomous-state.json`. A
-`claude` process launched with `DEV_TEAM_AUTO_APPROVE=1` is guarded too.
+and on every early exit: `rm -f .claude/hooks/autonomous-state.json`.
+Only this file arms the guard; exporting `DEV_TEAM_AUTO_APPROVE=1` does
+not, so a human can still edit plugin files. Run one `/autoship` round at a
+time per repo: they share the one state file.
 This is a speed bump on the Write and Edit tools, not a security
 boundary: Bash commands are not inspected, so a shell write, or removing
 the state file, bypasses it. A write the guard blocks makes `/ship` stop on

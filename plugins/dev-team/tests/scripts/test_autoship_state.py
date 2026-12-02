@@ -421,3 +421,41 @@ def test_seam_args_accept_the_allow_missing_blocked_by_flag() -> None:
         parser.parse_args(["--allow-missing-blocked-by"]).allow_missing_blocked_by
         is True
     )
+
+
+@pytest.mark.parametrize(
+    "blocked_by",
+    [
+        {"nodes": None, "totalCount": 1},
+        {"totalCount": 2},
+        {"nodes": [], "totalCount": 1},
+        {"nodes": [{"number": 9, "state": "CLOSED"}], "totalCount": 2},
+    ],
+)
+def test_is_eligible_fails_closed_when_count_says_blocked_but_nodes_do_not(
+    blocked_by,
+) -> None:
+    issue = _issue(blockedBy=blocked_by)
+    assert autoship_state.is_eligible(issue, "autoship:ready") is False
+
+
+def test_is_eligible_allows_a_zero_count_connection_without_nodes() -> None:
+    issue = _issue(blockedBy={"nodes": [], "totalCount": 0})
+    assert autoship_state.is_eligible(issue, "autoship:ready") is True
+
+
+def test_missing_blocked_by_warning_says_grouping_is_degraded(
+    monkeypatch, capsys
+) -> None:
+    def _fake_run(argv, **kwargs):
+        if "blockedBy" in argv[argv.index("--json") + 1]:
+            raise subprocess.CalledProcessError(
+                1, argv, stderr='Unknown JSON field: "blockedBy"'
+            )
+        return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    autoship_state.fetch_issues_from_gh(
+        "autoship:ready", extra_fields=("blockedBy",), allow_missing_blocked_by=True
+    )
+    assert "grouping" in capsys.readouterr().err

@@ -954,3 +954,35 @@ class TestIssueCreatorsLinkNatively:
         self._skills(tmp_path, monkeypatch, alt, alt)
 
         assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_accepts_method_flag_after_the_endpoint_and_equals_form(
+        self, tmp_path, monkeypatch
+    ):
+        alt = (
+            "gh api repos/{owner}/{repo}/issues/$P/sub_issues -X POST -F a=1\n"
+            "gh api --method=POST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_accepts_a_continued_command_line(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api repos/o/r/issues/$P/sub_issues \\\n  -X POST\n"
+            "gh api repos/o/r/issues/$C/dependencies/blocked_by \\\n  --method POST\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_rejects_endpoint_and_post_on_different_commands(
+        self, tmp_path, monkeypatch
+    ):
+        split = (
+            "gh api repos/o/r/issues/$P/sub_issues\n"
+            "gh api -X POST repos/o/r/labels\n"
+            "gh api repos/o/r/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, split, split)
+
+        assert len(repo_invariants.check_issue_creators_link_natively()) == 4

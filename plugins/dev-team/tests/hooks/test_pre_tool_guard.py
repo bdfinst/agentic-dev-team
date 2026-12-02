@@ -246,7 +246,7 @@ def test_evaluate_blocks_execution_config_writes_in_autonomous_mode(
     guards, freeze = default_guards
     monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
     state = tmp_path / "autonomous-state.json"
-    state.write_text('{"active": true}')
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
     code, lines = pre_tool_guard.evaluate(
         path, paths=_paths(guards, freeze, autonomous=state)
     )
@@ -254,11 +254,11 @@ def test_evaluate_blocks_execution_config_writes_in_autonomous_mode(
     assert "autonomous" in lines[0].lower()
 
 
-def test_evaluate_blocks_when_only_the_env_flag_is_set(default_guards, monkeypatch):
+def test_evaluate_ignores_the_env_flag_without_a_state_file(default_guards, monkeypatch):
     guards, freeze = default_guards
     monkeypatch.setenv("DEV_TEAM_AUTO_APPROVE", "1")
     code, _ = pre_tool_guard.evaluate(".mcp.json", paths=_paths(guards, freeze))
-    assert code == 2
+    assert code == 0
 
 
 @pytest.mark.parametrize("content", ['{"active": false}', "not json", "[]"])
@@ -292,7 +292,9 @@ def test_main_reads_the_autonomous_state_file_from_the_repo(tmp_path, monkeypatc
     (tmp_path / ".git").mkdir()
     hooks = tmp_path / ".claude" / "hooks"
     hooks.mkdir(parents=True)
-    (hooks / "autonomous-state.json").write_text('{"active": true}')
+    (hooks / "autonomous-state.json").write_text(
+        json.dumps({"active": True, "armed_at": time.time()})
+    )
     payload = json.dumps(
         {"cwd": str(tmp_path), "tool_input": {"file_path": ".mcp.json"}}
     )
@@ -792,3 +794,74 @@ def test_main_in_a_linked_worktree_reads_the_main_checkouts_state_file(
     payload = json.dumps({"cwd": str(wt), "tool_input": {"file_path": ".mcp.json"}})
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload))
     assert pre_tool_guard.main() == 2
+
+
+@pytest.mark.parametrize(
+    "armed_at",
+    [None, "yesterday", True, "nan-ish", float("inf"), "future"],
+)
+def test_evaluate_treats_a_missing_invalid_or_future_armed_at_as_expired(
+    default_guards, monkeypatch, tmp_path, armed_at
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    state = tmp_path / "autonomous-state.json"
+    data = {"active": True}
+    if armed_at == "future":
+        armed_at = time.time() + 3600
+    if armed_at is not None:
+        data["armed_at"] = armed_at
+    state.write_text(json.dumps(data))
+    code, _ = pre_tool_guard.evaluate(
+        ".mcp.json", paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 0
+
+
+def test_evaluate_blocks_a_write_through_a_symlink_into_a_protected_dir(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / "docs").symlink_to(tmp_path / ".github" / "workflows")
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    code, _ = pre_tool_guard.evaluate(
+        "docs/ci.yml", str(tmp_path), paths=_paths(guards, freeze, autonomous=state)
+    )
+    assert code == 2
+
+
+def test_boundary_event_records_the_real_tool_name(
+    default_guards, monkeypatch, tmp_path
+):
+    guards, freeze = default_guards
+    monkeypatch.delenv("DEV_TEAM_AUTO_APPROVE", raising=False)
+    seen = []
+    monkeypatch.setattr(
+        pre_tool_guard, "emit_boundary_event", lambda *a, **k: seen.append(a)
+    )
+    state = tmp_path / "autonomous-state.json"
+    state.write_text(json.dumps({"active": True, "armed_at": time.time()}))
+    pre_tool_guard.evaluate(
+        ".mcp.json",
+        paths=_paths(guards, freeze, autonomous=state),
+        tool_name="MultiEdit",
+    )
+    assert seen[0][2] == "MultiEdit"
+
+
+def test_state_path_is_not_resolved_for_an_unprotected_write(
+    default_guards, monkeypatch
+):
+    guards, freeze = default_guards
+    calls = []
+    monkeypatch.setattr(
+        pre_tool_guard, "_main_checkout_root", lambda base: calls.append(base) or base
+    )
+    code, _ = pre_tool_guard.evaluate(
+        "src/app.py", paths=_paths(guards, freeze, repo_root=None)
+    )
+    assert code == 0
+    assert calls == []

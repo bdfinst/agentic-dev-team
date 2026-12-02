@@ -164,12 +164,17 @@ def _has_open_blocker(issue: dict[str, Any]) -> bool:
     field = issue.get("blockedBy")
     if not field:
         return False
+    total = None
     if isinstance(field, dict):
+        total = field.get("totalCount")
         field = field.get("nodes") or []
-    return any(
+    if any(
         not (isinstance(entry, dict) and entry.get("state") == "CLOSED")
         for entry in field
-    )
+    ):
+        return True
+    # The count says more blockers exist than the nodes list: fail closed.
+    return isinstance(total, int) and total > len(field)
 
 
 def is_eligible(issue: dict[str, Any], label: str) -> bool:
@@ -384,7 +389,8 @@ def fetch_issues_from_gh(
             print(
                 "autoship: this gh does not support `blockedBy` "
                 f"(needs gh >= {MIN_GH_FOR_BLOCKED_BY}); open-blocker check "
-                "skipped, so blocked issues may be queued. Upgrade gh.",
+                "skipped, so blocked issues may be queued and grouping is "
+                "degraded (no blocker edges). Upgrade gh.",
                 file=sys.stderr,
             )
             return fetch_issues_from_gh(

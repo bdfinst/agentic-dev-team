@@ -1153,7 +1153,7 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
 
 _NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
 _NATIVE_LINK_ENDPOINTS = ("/sub_issues", "/dependencies/blocked_by")
-_NATIVE_LINK_COMMAND = r"gh api (?:-X ?|--method[ =])POST\s+"
+_NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
 
 
 def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
@@ -1170,6 +1170,12 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
         path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
         rel = _repo_relative(path)
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # A logical line joins backslash continuations.
+        lines = [
+            line
+            for line in text.replace("\\\n", " ").splitlines()
+            if "gh api" in line
+        ]
         findings.extend(
             {
                 "invariant": "issue-creators-link-natively",
@@ -1181,8 +1187,8 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
                 ),
             }
             for endpoint in _NATIVE_LINK_ENDPOINTS
-            if not re.search(
-                _NATIVE_LINK_COMMAND + r"\S*" + re.escape(endpoint), text
+            if not any(
+                endpoint in line and _NATIVE_LINK_POST.search(line) for line in lines
             )
         )
     return findings
