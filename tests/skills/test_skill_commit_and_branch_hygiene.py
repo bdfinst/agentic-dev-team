@@ -51,7 +51,8 @@ def test_ship_guard_commands_are_all_allowed_tools():
     } <= commands
     allowed = _frontmatter("ship")
     for command in commands:
-        assert f"Bash({command} *)" in allowed, command
+        prefixes = [command, " ".join(command.split()[:2])]
+        assert any(f"Bash({p} *)" in allowed for p in prefixes), command
 
 
 def test_build_checkpoint_stages_explicit_paths_from_a_named_source():
@@ -140,8 +141,10 @@ def test_build_start_state_is_written_only_when_missing_or_stale():
     assert "To reset, write the file and truncate the decisions file" in guard
     assert "on a resume leave both untouched" in guard
     assert guard.count("git branch --show-current") >= 2
-    pre = guard.split("Start state")[0]
-    assert pre.index("git status --porcelain") < pre.index("git switch")
+    steps = dict(re.findall(r"^\s+(\d+)\. (.*)$", guard, re.MULTILINE))
+    status_no = next(n for n, t in steps.items() if "git status --porcelain" in t)
+    switch_no = next(n for n, t in steps.items() if "git switch" in t)
+    assert int(status_no) < int(switch_no)
     assert "its recorded `branch` equals the current branch" in guard
     assert "`**Status**: in-progress`" in guard
     assert "Bash" in _frontmatter("build").split("allowed-tools:")[1].split("\n")[0]
@@ -196,11 +199,6 @@ def test_build_resume_keys_on_progress_or_the_status_transition_point():
     assert "only after every slice is `[x]`" in guard
 
 
-def test_build_overlap_is_computed_from_the_actual_diff_not_declared_files():
-    text = _text("build")
-    assert "intersection of `dirty` and the actual" in text
-    assert "no step's **Files:** list names" in text
-
 
 def test_build_step8_removes_state_with_rm_f_and_keeps_decisions_for_pr():
     text = _text("build")
@@ -224,3 +222,57 @@ def test_ship_dirty_check_applies_the_same_ignore_rules():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     assert "under `plans/`" in guard
     assert "under `.claude/memory/`" in guard
+
+
+def _allows(allowed: str, command: str) -> bool:
+    tools = [t.strip() for t in allowed.split("allowed-tools:")[1].split("\n")[0].split(",")]
+    return "Bash" in tools or f"Bash({command} *)" in tools
+
+
+def test_build_allowed_tools_permit_every_guard_command():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    commands = _guard_commands(guard)
+    assert {"git status", "git switch", "git fetch", "git rev-list"} <= commands
+    allowed = _frontmatter("build")
+    for command in commands:
+        assert _allows(allowed, command), command
+
+
+def test_build_dirty_baseline_records_content_hashes_and_ignores_plan_and_memory():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "git hash-object -- <path>" in guard
+    assert "DELETED" in guard
+    start = guard.split("3. Start state.")[1]
+    assert "discovered plan file" in start and "`plans/`" in start
+    assert "`.claude/memory/`" in start
+
+
+def test_build_overlap_needs_a_changed_content_hash():
+    text = _text("build")
+    assert "current `git hash-object -- <path>` differs from the recorded hash" in text
+    assert "intersection of `dirty` and the actual" not in text
+    assert "unchanged hash" in text
+
+
+def test_build_guard_failure_names_the_operator_action_for_ignored_files():
+    guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
+    assert "commit, stash, or move" in guard
+
+
+def test_ship_treats_squash_merged_branches_as_landed_and_fails_safe():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "gh pr list --head <target> --state merged --json number" in guard
+    assert "gh errors" in guard
+    assert "Bash(gh pr *)" in _frontmatter("ship")
+
+
+def test_ship_slug_order_is_cut_then_trim_then_fallback():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    slug = guard.split("`<slug>` is")[1].split("\n")[0]
+    assert slug.index("cut to 40") < slug.index("trimmed") < slug.index("`untitled`")
+
+
+def test_fix_checks_whether_the_record_is_already_tracked_first():
+    text = _text("fix")
+    assert "git ls-files --error-unmatch -- <record-path>" in text
+    assert "expected" in text.split("git ls-files --error-unmatch -- <record-path>")[1][:900]
