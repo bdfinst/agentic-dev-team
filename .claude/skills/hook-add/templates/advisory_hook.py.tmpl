@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""{{name}} — Claude Code {{event}} hook, advisory.
+
+Scaffolded by /hook-add. It warns the model once per call and never blocks.
+Replace the placeholder warning and add the check that decides when to warn.
+When the warning text changes, change its row in `hook_cases._WARNING_CASES`
+(or `_POST_TOOL_USE_WARNING_CASES`) and the constant in the hook's unit test.
+
+Contract (docs/python-hook-contract.md):
+    Input : {{event}} JSON on stdin
+    Output: the warning as hook JSON on stdout, through `advise` and `emit_advice`
+    Exit  : 0 always (advisory)
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+_LIB_DIR = Path(__file__).resolve().parent / "lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
+
+from hook_output import advise, emit_advice  # type: ignore[import-not-found]
+from stdin_json import read_stdin_json  # type: ignore[import-not-found]
+
+WARNING = {{warning}}
+
+
+def main() -> int:
+    payload = read_stdin_json()
+    if payload is None:
+        return 0
+    advise("{{event}}", WARNING)
+    emit_advice()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(guarded(main, "{{name}}"))

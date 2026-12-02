@@ -1,0 +1,60 @@
+"""Unit tests for hooks/{{name}}.py, scaffolded by /hook-add.
+
+The hook is advisory: it exits 0 on every path, and it reaches the model only
+as one JSON object on stdout. Replace these tests with ones for the real check.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from _repo_root import REPO_ROOT as _REPO_ROOT
+
+_HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "{{name}}.py"
+# Literal on purpose: the hook's own constant is not the oracle.
+_WARNING = {{warning}}
+
+
+def _run(stdin: str, project: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(_HOOK)],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=project,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+        check=False,
+    )
+
+
+def test_it_writes_nothing_and_exits_zero_without_a_payload(tmp_path: Path) -> None:
+    done = _run("", tmp_path)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_it_writes_nothing_and_exits_zero_for_input_that_is_not_json(
+    tmp_path: Path,
+) -> None:
+    done = _run("{not json", tmp_path)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_it_warns_through_one_json_object_naming_the_event(tmp_path: Path) -> None:
+    payload = {"session_id": "s", "cwd": str(tmp_path), "tool_name": "Bash"}
+
+    done = _run(json.dumps(payload), tmp_path)
+
+    assert (done.returncode, done.stderr) == (0, "")
+    assert done.stdout.endswith("\n")
+    assert json.loads(done.stdout) == {
+        "hookSpecificOutput": {
+            "hookEventName": "{{event}}",
+            "additionalContext": _WARNING,
+        }
+    }

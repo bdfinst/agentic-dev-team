@@ -11,6 +11,11 @@ imports the unmodified and the changed source of each file, and only then
 replaces the files, each atomically. `validate` runs the same steps without the
 write, so every refusal fires before the first write.
 
+`scaffold` writes an advisory hook, its unit test, both registrations, and its
+registry rows. It plans every file in memory first, holds the original bytes of
+each file it replaces, and on any write failure restores them and removes the
+files it created.
+
 `registration_edits` adds the hook to both registration files: it appends to
 the group with the request's matcher, or appends a group to the event's list. It
 refuses when either file is not what `json.dumps(indent=2)` would write, so no
@@ -228,9 +233,17 @@ def registration_edits(request: Request, root: Path) -> dict[Path, str]:
     return edited
 
 
-def validate(request: Request, root: Path) -> None:
-    """Raise `Refusal` for the first condition that stops a scaffold. Reads
-    only; writes nothing."""
+def hook_path(root: Path, name: str) -> Path:
+    return plugin_dir(root) / "hooks" / f"{name}.py"
+
+
+def unit_test_path(root: Path, name: str) -> Path:
+    return plugin_dir(root) / "tests" / "hooks" / f"test_{name}.py"
+
+
+def _check_request(request: Request, root: Path) -> None:
+    """Raise `Refusal` for the first condition on the request itself that stops
+    a scaffold. Reads only."""
     if not _NAME.fullmatch(request.name):
         raise Refusal("invalid-name", repr(request.name))
     plugins = root / "plugins"
@@ -245,18 +258,25 @@ def validate(request: Request, root: Path) -> None:
         raise Refusal("unsupported-event", repr(request.event))
     if request.filter is not None:
         raise Refusal("unsupported-filter", repr(request.filter))
-    hook = plugin_dir(root) / "hooks" / f"{request.name}.py"
-    if hook.exists():
-        raise Refusal("duplicate-hook", f"{hook.name} exists")
+    for existing in (hook_path(root, request.name), unit_test_path(root, request.name)):
+        if existing.exists():
+            raise Refusal("duplicate-hook", f"{existing.name} exists")
     for registration in registration_files(root):
         if registers(registration, request.name):
             raise Refusal("duplicate-hook", f"registered in {registration.name}")
     for target, keys in table_keys(root).items():
         if table_key(target, request.name) in keys:
             raise Refusal("duplicate-hook", f"{target} has a row for it")
-    registration_edits(request, root)
+
+
+def validate(request: Request, root: Path) -> None:
+    """Raise `Refusal` for the first condition that stops a scaffold, by
+    planning every write of one. Reads only; writes nothing."""
     if request.disposition == "advisory":
-        verify_imports(root, prepare_rows(root, advisory_rows(request)))
+        plan_scaffold(request, root)
+    else:
+        _check_request(request, root)
+        registration_edits(request, root)
 
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
@@ -443,7 +463,8 @@ def write_atomic(path: Path, data: bytes) -> None:
     temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
         temp.write_bytes(data)
-        shutil.copymode(path, temp)
+        if path.exists():
+            shutil.copymode(path, temp)
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
@@ -480,19 +501,106 @@ def register_hook(
         write(path, text.encode("utf-8"))
 
 
+TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
+
+
+def render(template: str, values: dict[str, str]) -> str:
+    """The template file with each `{{key}}` replaced. Refuses a placeholder
+    left unfilled, so a template and its values cannot drift apart."""
+    text = (TEMPLATES / template).read_text(encoding="utf-8")
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", value)
+    if "{{" in text:
+        raise ValueError(f"{template} has a placeholder with no value")
+    return text
+
+
+def plan_scaffold(request: Request, root: Path) -> dict[Path, bytes]:
+    """The new bytes of every file an advisory scaffold creates or replaces, in
+    write order. Raises `Refusal` unless every precondition holds, every row
+    places, and every changed registry imports. Reads only."""
+    _check_request(request, root)
+    registrations = registration_edits(request, root)
+    changes = prepare_rows(root, advisory_rows(request))
+    verify_imports(root, changes)
+    values = {
+        "name": request.name,
+        "event": request.event,
+        "warning": json.dumps(PLACEHOLDER_WARNING.format(name=request.name)),
+    }
+    plan = {
+        hook_path(root, request.name): render("advisory_hook.py.tmpl", values),
+        unit_test_path(root, request.name): render("hook_test.py.tmpl", values),
+        **registrations,
+        **{path: result for path, (_, result) in changes.items()},
+    }
+    return {path: text.encode("utf-8") for path, text in plan.items()}
+
+
+def scaffold(
+    request: Request,
+    root: Path,
+    write: Callable[[Path, bytes], None] = write_atomic,
+) -> list[Path]:
+    """Write an advisory hook, its test, its registrations, and its rows, and
+    return the files written. Every file is planned first, so a refusal writes
+    nothing. When a write fails, every file already written is restored to its
+    original bytes, every file created is removed, and the failure is raised."""
+    if request.disposition != "advisory":
+        raise ValueError("only an advisory hook can be scaffolded")
+    plan = plan_scaffold(request, root)
+    originals = {path: path.read_bytes() for path in plan if path.exists()}
+    attempted: list[Path] = []
+    try:
+        for path, data in plan.items():
+            attempted.append(path)
+            write(path, data)
+        hook_path(root, request.name).chmod(0o755)
+    except BaseException as failure:
+        unrestored = _restore(attempted, originals)
+        if unrestored:
+            raise RuntimeError(
+                f"{failure!r}; could not restore {', '.join(unrestored)}"
+            ) from failure
+        raise
+    return list(plan)
+
+
+def _restore(attempted: list[Path], originals: dict[Path, bytes]) -> list[str]:
+    """Put `attempted` files back as they were; the names that could not be."""
+    unrestored = []
+    for path in reversed(attempted):
+        try:
+            if path in originals:
+                write_atomic(path, originals[path])
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            unrestored.append(str(path))
+    return unrestored
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser(
-        "check", help="refuse a request that cannot be scaffolded"
-    )
-    check.add_argument("--plugin", default=PLUGIN)
-    check.add_argument("--name", required=True)
-    check.add_argument("--event", required=True)
-    check.add_argument("--matcher", required=True)
-    check.add_argument("--disposition", choices=("advisory", "blocking"), required=True)
-    check.add_argument("--if", dest="filter", default=None)
-    check.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[4])
+    for command, help_text, dispositions in (
+        (
+            "check",
+            "refuse a request that cannot be scaffolded",
+            ("advisory", "blocking"),
+        ),
+        ("scaffold", "write an advisory hook, its test, and its rows", ("advisory",)),
+    ):
+        sub = commands.add_parser(command, help=help_text)
+        sub.add_argument("--plugin", default=PLUGIN)
+        sub.add_argument("--name", required=True)
+        sub.add_argument("--event", required=True)
+        sub.add_argument("--matcher", required=True)
+        sub.add_argument("--disposition", choices=dispositions, required=True)
+        sub.add_argument("--if", dest="filter", default=None)
+        sub.add_argument(
+            "--root", type=Path, default=Path(__file__).resolve().parents[4]
+        )
     return parser
 
 
@@ -502,11 +610,20 @@ def main(argv: list[str] | None = None) -> int:
         args.plugin, args.name, args.event, args.matcher, args.disposition, args.filter
     )
     try:
-        validate(request, args.root)
+        if args.command == "check":
+            validate(request, args.root)
+            print("OK")
+        else:
+            written = scaffold(request, args.root)
+            print(f"OK scaffolded {request.name}")
+            for path in written:
+                print(f"  {path.relative_to(args.root)}")
     except Refusal as refusal:
         print(f"REFUSED {refusal.code}: {refusal.message}", file=sys.stderr)
         return 1
-    print("OK")
+    except (OSError, RuntimeError) as failure:
+        print(f"FAILED {failure}; every file is as it was", file=sys.stderr)
+        return 1
     return 0
 
 
