@@ -9,13 +9,13 @@ detail changes; read it, not the prose.
 Registry rows go into dict literals: `prepare_rows` finds each assignment with
 `ast`, places the row, and chains every row of one file on one in-memory buffer;
 `verify_imports` imports the unmodified and the changed source of each file. For
-an advisory request `validate` runs the same steps `scaffold` does, without the
-write, so every refusal fires before the first write. For a blocking request it
-checks the request and the registration files only: the rows a blocking hook
-needs are not planned yet, and `check` says so.
+a request `validate` runs the same steps `scaffold` does, without the write, so
+every refusal fires before the first write.
 
-`scaffold` writes an advisory hook, its unit test, both registrations, and its
-registry rows. It plans every file in memory first, so a refusal writes nothing,
+`scaffold` writes an advisory or a blocking hook, its unit test, both
+registrations, and its registry rows. A blocking hook gets a placeholder block
+case, an allowed-state row, and a crash row; `--user-remedy` marks a block whose
+reason names a way to lift the guard. It plans every file in memory first, so a refusal writes nothing,
 then puts back a hook that a killed proof left broken, then writes. It holds the
 original bytes of each file it replaces, and on any write failure restores them
 and removes the files it created. A process that is killed part way through the
@@ -27,8 +27,9 @@ arrange helper (`_plain_command`) in its warning row; any other matcher gets the
 file-write one (`_source_write`). An empty or blank matcher is refused.
 
 `prove` shows that a hook's channel gate can fail. It checks the name and the
-event, as `check` does, before it reads or writes anything. It breaks the hook,
-runs the gate and requires it to fail, restores the hook's original bytes, runs
+event, as `check` does, before it reads or writes anything. It breaks the hook
+(an advisory hook's warning goes to a bare print; a blocking hook's block call
+becomes a print that exits 0), runs the gate and requires it to fail, restores the hook's original bytes, runs
 the gate again and requires it to pass, and only then prints `PROOF:`. A copy of
 the original sits next to the hook while it is broken; `prove` and `scaffold` put
 a leftover copy back before they write, so a killed proof is repaired by the
@@ -144,6 +145,7 @@ class Request:
     matcher: str
     disposition: str
     filter: str | None = None
+    user_remedy: bool = False
 
 
 def plugin_dir(root: Path) -> Path:
@@ -399,30 +401,45 @@ def _check_request(request: Request, root: Path) -> None:
             )
 
 
-# What `validate` does not check for a blocking request: its rows are added by
-# a later slice.
-UNCHECKED_FOR_BLOCKING = ("registry rows",)
-
-
-def validate(request: Request, root: Path) -> tuple[str, ...]:
+def validate(request: Request, root: Path) -> None:
     """Raise `Refusal` for the first condition that stops a scaffold, by
-    planning every write of one. Reads only; writes nothing. Returns what it did
-    not check: nothing for an advisory request, the registry rows for a blocking
-    one."""
-    if request.disposition == ADVISORY:
-        plan_scaffold(request, root)
-        return ()
-    _check_request(request, root)
-    registration_edits(request, root)
-    return UNCHECKED_FOR_BLOCKING
+    planning every write of one. Reads only; writes nothing."""
+    plan_scaffold(request, root)
 
 
 PLACEHOLDER_WARNING = "{name}: placeholder warning. Replace it with the real finding."
+PLACEHOLDER_BLOCK = (
+    "BLOCKED: {name}: placeholder block. Replace it with the real reason.\n"
+)
+USER_REMEDY_LINE = "Ask the user. Do not lift this guard yourself.\n"
 
 # The case helpers in `hook_cases.py` that arrange a call: a plain command for a
 # `Bash` matcher, a file write for any other.
 _BASH_ARRANGE_HELPER = "_plain_command"
 _TOOL_ARRANGE_HELPER = "_source_write"
+
+
+def _block_case_row(key: str, request: Request) -> str:
+    """The `REGISTRY` row of a blocking hook: one placeholder block case whose
+    call carries the hook's marker, the way the template's condition expects."""
+    call = (
+        '_bash_call("{name}_placeholder")'
+        if request.matcher == "Bash"
+        else '_write_call("src/{name}_placeholder.py")'
+    ).format(name=request.name)
+    remedy = "        user_remedy=True,\n" if request.user_remedy else ""
+    message = PLACEHOLDER_BLOCK.format(name=request.name)
+    return (
+        f"{key}: (\n"
+        "    BlockCase(\n"
+        '        rule="placeholder",\n'
+        f"        arrange=lambda _sandbox: {call},\n"
+        "        on_stdout=False,\n"
+        f"{remedy}"
+        f"        message={json.dumps(message)},\n"
+        "    ),\n"
+        "),"
+    )
 
 
 def row_text(target: str, request: Request) -> str:
@@ -433,6 +450,8 @@ def row_text(target: str, request: Request) -> str:
     )
     key = f'"{table_key(target, request.name)}"'
     if target == "REGISTRY":
+        if request.disposition == BLOCKING:
+            return _block_case_row(key, request)
         return f"{key}: NEVER_BLOCKS,"
     if target in ("ALLOW_STATES", "_SILENT_HOOKS"):
         return f"{key}: {arrange},"
@@ -458,14 +477,19 @@ def row_text(target: str, request: Request) -> str:
     return f"{key}: CrashRow(),"
 
 
-def advisory_rows(request: Request) -> list[tuple[str, str, str]]:
-    """`(target, key, row)` for each registry row an advisory hook needs."""
-    warning_table = (
-        "_WARNING_CASES"
-        if request.event == PRE_TOOL_USE
-        else "_POST_TOOL_USE_WARNING_CASES"
-    )
-    targets = ("REGISTRY", warning_table, "_DISPOSITION_ROWS", "_CRASH_ROWS")
+def registry_rows(request: Request) -> list[tuple[str, str, str]]:
+    """`(target, key, row)` for each registry row the hook needs. A blocking
+    hook is declared in `REGISTRY` and `ALLOW_STATES`, and has no warning or
+    disposition row."""
+    if request.disposition == BLOCKING:
+        targets = ("REGISTRY", "ALLOW_STATES", "_CRASH_ROWS")
+    else:
+        warning_table = (
+            "_WARNING_CASES"
+            if request.event == PRE_TOOL_USE
+            else "_POST_TOOL_USE_WARNING_CASES"
+        )
+        targets = ("REGISTRY", warning_table, "_DISPOSITION_ROWS", "_CRASH_ROWS")
     return [
         (target, table_key(target, request.name), row_text(target, request))
         for target in targets
@@ -645,21 +669,32 @@ def render(template: str, values: dict[str, str]) -> str:
 
 
 def plan_scaffold(request: Request, root: Path) -> dict[Path, bytes]:
-    """The new bytes of every file an advisory scaffold creates or replaces, in
+    """The new bytes of every file a scaffold creates or replaces, in
     write order. Raises `Refusal` unless every precondition holds, every row
     places, and every changed registry imports. Reads only."""
     _check_request(request, root)
     registrations = registration_edits(request, root)
-    changes = prepare_rows(root, advisory_rows(request))
+    changes = prepare_rows(root, registry_rows(request))
     verify_imports(root, changes)
-    values = {
-        "name": request.name,
-        "event": request.event,
-        "warning": json.dumps(PLACEHOLDER_WARNING.format(name=request.name)),
-    }
+    values = {"name": request.name, "event": request.event}
+    if request.disposition == BLOCKING:
+        reason = PLACEHOLDER_BLOCK.format(name=request.name)
+        stderr = reason + (USER_REMEDY_LINE if request.user_remedy else "")
+        values |= {
+            "reason": json.dumps(reason),
+            "stderr": json.dumps(stderr),
+            "user_remedy": repr(request.user_remedy),
+        }
+        hook_template, test_template = (
+            "blocking_hook.py.tmpl",
+            "blocking_hook_test.py.tmpl",
+        )
+    else:
+        values["warning"] = json.dumps(PLACEHOLDER_WARNING.format(name=request.name))
+        hook_template, test_template = "advisory_hook.py.tmpl", "hook_test.py.tmpl"
     plan = {
-        hook_path(root, request.name): render("advisory_hook.py.tmpl", values),
-        unit_test_path(root, request.name): render("hook_test.py.tmpl", values),
+        hook_path(root, request.name): render(hook_template, values),
+        unit_test_path(root, request.name): render(test_template, values),
         **registrations,
         **{path: result for path, (_, result) in changes.items()},
     }
@@ -667,13 +702,11 @@ def plan_scaffold(request: Request, root: Path) -> dict[Path, bytes]:
 
 
 def scaffold(request: Request, root: Path, write: Write = write_atomic) -> list[Path]:
-    """Write an advisory hook, its test, its registrations, and its rows, and
+    """Write a hook, its test, its registrations, and its rows, and
     return the files written. Every file is planned first, so a refusal writes
     nothing. A hook that a killed proof left broken is put back before the first
     write. When a write fails, every file already written is restored to its
     original bytes, every file created is removed, and the failure is raised."""
-    if request.disposition != ADVISORY:
-        raise ValueError("only an advisory hook can be scaffolded")
     plan = plan_scaffold(request, root)
     restore_leftover_backups(root, write)
     originals = {path: path.read_bytes() for path in plan if path.exists()}
@@ -737,6 +770,12 @@ MUTATIONS = {
         'advise("{event}", WARNING)',
         "print(WARNING)",
         "test_hook_warning_channels.py",
+    ),
+    BLOCKING: Mutation(
+        "exit-zero-print",
+        "return block(REASON, stdout=False, user_remedy=USER_REMEDY)",
+        "return print(REASON) or 0",
+        "test_hook_block_channels.py",
     ),
 }
 
@@ -945,41 +984,43 @@ def prove(
     return "PROOF: gate failed under mutation, passed after restore"
 
 
-def _add_hook_arguments(
-    sub: argparse.ArgumentParser, dispositions: tuple[str, ...]
-) -> None:
+def _add_hook_arguments(sub: argparse.ArgumentParser) -> None:
     """The arguments every command takes."""
     sub.add_argument("--name", required=True)
     sub.add_argument("--event", required=True)
-    sub.add_argument("--disposition", choices=dispositions, required=True)
+    sub.add_argument("--disposition", choices=(ADVISORY, BLOCKING), required=True)
     sub.add_argument("--root", type=Path, default=DEFAULT_ROOT)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command, help_text, dispositions in (
-        (
-            "check",
-            "refuse a request that cannot be scaffolded",
-            (ADVISORY, BLOCKING),
-        ),
-        ("scaffold", "write an advisory hook, its test, and its rows", (ADVISORY,)),
+    for command, help_text in (
+        ("check", "refuse a request that cannot be scaffolded"),
+        ("scaffold", "write a hook, its test, its registrations, and its rows"),
     ):
         sub = commands.add_parser(command, help=help_text)
-        _add_hook_arguments(sub, dispositions)
+        _add_hook_arguments(sub)
         sub.add_argument("--plugin", default=PLUGIN)
         sub.add_argument("--matcher", required=True)
         sub.add_argument("--if", dest="filter", default=None)
+        sub.add_argument(
+            "--user-remedy",
+            action="store_true",
+            help="the block reason names a way to lift the guard",
+        )
     proof = commands.add_parser(
         "prove", help="show that the hook's channel gate fails when the hook is broken"
     )
-    _add_hook_arguments(proof, (ADVISORY,))
+    _add_hook_arguments(proof)
     return parser
 
 
 def main(argv: list[str] | None = None, write: Write = write_atomic) -> int:
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "user_remedy", False) and args.disposition != BLOCKING:
+        parser.error("--user-remedy applies to a blocking hook only")
     try:
         if args.command == "prove":
             mutation = MUTATIONS[args.disposition]
@@ -992,10 +1033,11 @@ def main(argv: list[str] | None = None, write: Write = write_atomic) -> int:
             args.matcher,
             args.disposition,
             args.filter,
+            args.user_remedy,
         )
         if args.command == "check":
-            unchecked = validate(request, args.root)
-            print(f"OK (not checked: {', '.join(unchecked)})" if unchecked else "OK")
+            validate(request, args.root)
+            print("OK")
         else:
             written = scaffold(request, args.root, write)
             print(f"OK scaffolded {request.name}")
