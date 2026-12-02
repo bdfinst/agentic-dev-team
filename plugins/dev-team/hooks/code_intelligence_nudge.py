@@ -55,7 +55,7 @@ try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
 
-    def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
+    def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
 
 try:
@@ -252,7 +252,9 @@ def _careful_active(careful_path: Path) -> bool:
 
 
 def main() -> int:
-    payload = read_stdin_json(gate=True)
+    # It blocks only in careful mode, which it finds from the payload's `cwd`,
+    # so an unreadable payload is not recorded.
+    payload = read_stdin_json()
     if payload is None:
         return 0
 

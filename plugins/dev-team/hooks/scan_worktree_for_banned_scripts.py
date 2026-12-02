@@ -204,7 +204,9 @@ def find_banned_files(root: Path) -> tuple[list[str], list[str]]:
 
 
 def main() -> int:
-    payload = read_stdin_json(gate=True) or {}
+    # It runs after the tool call, and without a payload it scans the same
+    # tree, so input it cannot read weakens nothing and is not recorded.
+    payload = read_stdin_json() or {}
     cwd = Path(payload.get("cwd") or ".")
 
     # (#1861) Cheap, non-git early exit for any checkout where this

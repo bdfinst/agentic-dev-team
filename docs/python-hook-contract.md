@@ -285,7 +285,10 @@ to warn the model on exit 0. Call `advise` instead ([Warnings](#warnings)).
   lowercase dash-separated token such as `import-fallback`,
   `gate-state-unreadable`, `probe-failed`, `payload-unreadable`, or
   `internal-error`. `read_stdin_json(gate=True)` queues `payload-unreadable`.
-  Pass `gate=True` only where the hook can block. An import fallback queues
+  Pass `gate=True` only where the hook can block and an unreadable payload
+  lets the action through; a hook that blocks only in some mode passes it only
+  in that mode. `read_stdin_json` returns None, and does not raise, for input
+  that is not valid UTF-8 or is JSON nested too deep. An import fallback queues
   from inside the stand-in, and only when the stand-in switches the gate off:
   a stand-in that still blocks, and a run that never reaches the stand-in,
   record nothing. Never put an exception message, command text, or path in a

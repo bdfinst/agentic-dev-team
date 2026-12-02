@@ -354,15 +354,10 @@ def test_main_allows_a_payload_without_file_path(monkeypatch, capsys) -> None:
     assert _run_main(monkeypatch, capsys, {"tool_input": {}}) == (0, "", "")
 
 
-def test_main_allows_a_non_utf8_stdin_payload_with_one_notice(
+def test_main_allows_a_non_utf8_stdin_payload_as_an_unparseable_one(
     monkeypatch, capsys
 ) -> None:
-    code, out, err = _run_main(monkeypatch, capsys, b'{"tool_input": "\xff\xfe"}')
-    assert (code, err) == (0, "")
-    assert _skip_notice(out).startswith(
-        "feature record check skipped: UnicodeDecodeError"
-    )
-    assert out.count("\n") == 1
+    assert _run_main(monkeypatch, capsys, b'{"tool_input": "\xff\xfe"}') == (0, "", "")
 
 
 def test_main_allows_a_write_when_the_working_directory_is_gone(

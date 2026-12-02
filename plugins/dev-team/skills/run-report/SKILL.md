@@ -50,7 +50,9 @@ limitations below.
      empty, say no hook failed open.
    - `hooks_failed_open_no_session` as a separate table of `hook -> count`,
      labeled "no session". These events carry no `session_id`, so they are
-     not tied to this session.
+     not tied to this session. The report lists only those stamped at or after
+     this session's first event, so a crash from before the session does not
+     appear.
    - the `cost` section: if `joinable` is `false`, say so plainly and show
      `reason` plus the `most_recent_entry` (if any) labeled as a rough,
      unattributed proxy — never present it as this session's actual cost.

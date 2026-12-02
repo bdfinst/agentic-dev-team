@@ -914,6 +914,21 @@ _INNER_ROWS: dict[str, InnerRow] = {
         site=_STDIN_SITE,
         stdin=b"[1]",
     ),
+    "stdin-is-not-utf-8": InnerRow(
+        "destructive_guard",
+        "payload-unreadable",
+        site=_STDIN_SITE,
+        counts=False,
+        stdin=b"\xff\xfe",
+        env={"PYTHONIOENCODING": "utf-8"},
+    ),
+    "stdin-is-nested-too-deep": InnerRow(
+        "destructive_guard",
+        "payload-unreadable",
+        site=_STDIN_SITE,
+        counts=False,
+        stdin=b"[" * 200_000,
+    ),
     "boundary_events_write_guard-payload": InnerRow(
         "boundary_events_write_guard", **_UNREADABLE
     ),
@@ -927,12 +942,6 @@ _INNER_ROWS: dict[str, InnerRow] = {
     "pre_commit_knowledge_index-payload": InnerRow(
         "pre_commit_knowledge_index", **_UNREADABLE
     ),
-    "post_lint-payload": InnerRow(
-        "post_lint",
-        env={"DEVTEAM_POST_LINT": "1"},
-        says=b"lint skipped",
-        **_UNREADABLE,
-    ),
     "refactor_test_freeze_guard-payload": InnerRow(
         "refactor_test_freeze_guard", **_UNREADABLE
     ),
@@ -942,9 +951,6 @@ _INNER_ROWS: dict[str, InnerRow] = {
     "pre_pr_review-payload": InnerRow("pre_pr_review", **_UNREADABLE),
     "scan_bash_command_for_banned_scripts-payload": InnerRow(
         "scan_bash_command_for_banned_scripts", **_UNREADABLE
-    ),
-    "scan_worktree_for_banned_scripts-payload": InnerRow(
-        "scan_worktree_for_banned_scripts", **_UNREADABLE
     ),
     "stryker_xunit_shim_guard-payload": InnerRow(
         "stryker_xunit_shim_guard", **_UNREADABLE
@@ -956,9 +962,6 @@ _INNER_ROWS: dict[str, InnerRow] = {
     ),
     "mutation_gate-payload": InnerRow(
         "mutation_gate", needs=("jq",), **_OWN_PARSE
-    ),
-    "code_intelligence_nudge-payload": InnerRow(
-        "code_intelligence_nudge", **_UNREADABLE
     ),
     "pre_tool_guard-payload": InnerRow("pre_tool_guard", **_OWN_PARSE),
     "verify_guard-payload-not-json": InnerRow(
@@ -1472,6 +1475,26 @@ _DELIBERATE: dict[str, Deliberate] = {
     ),
     # Recording follows the inventory: a hook that cannot block says nothing
     # about input it cannot read.
+    "post_lint-ignores-unreadable-input": Deliberate(
+        "post_lint", 0, stdin=_NOT_JSON, env={"DEVTEAM_POST_LINT": "1"}
+    ),
+    # It runs after the tool call, and without a payload it scans the same tree.
+    "scan_worktree_for_banned_scripts-ignores-unreadable-input": Deliberate(
+        "scan_worktree_for_banned_scripts", 0, stdin=_NOT_JSON
+    ),
+    # It blocks only in careful mode, which it finds from the payload.
+    "code_intelligence_nudge-ignores-unreadable-input": Deliberate(
+        "code_intelligence_nudge", 0, stdin=_NOT_JSON
+    ),
+    "bash_regulator-advisory-mode-ignores-unreadable-state-on-a-destructive-command": Deliberate(
+        "bash_regulator",
+        0,
+        tool="Bash",
+        payload=_RM,
+        setup=_corrupt(".claude/hooks/careful-state.json"),
+        patch=(_forced("pathlib.Path.open", "OSError", "destructive-commands"),),
+        env=_REGULATOR_ON,
+    ),
     "repo_review_nudge-ignores-unreadable-input": Deliberate(
         "repo_review_nudge", 0, stdin=_NOT_JSON
     ),

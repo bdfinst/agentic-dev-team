@@ -40,10 +40,14 @@ def _write_events(tmp_path: Path, events: list) -> None:
 
 
 def _event(
-    decision: str, hook: str, rule: str, session_id: str | None = _SESSION
+    decision: str,
+    hook: str,
+    rule: str,
+    session_id: str | None = _SESSION,
+    ts: str = "2026-01-01T11:55:00Z",
 ) -> dict:
     event = {
-        "ts": "2026-01-01T11:55:00Z",
+        "ts": ts,
         "hook": hook,
         "tool": "Write",
         "decision": decision,
@@ -55,8 +59,16 @@ def _event(
     return event
 
 
-def _fail_open(hook: str, session_id: str | None = _SESSION) -> dict:
-    return _event("fail-open", hook, "OSError", session_id)
+def _fail_open(
+    hook: str, session_id: str | None = _SESSION, ts: str = "2026-01-01T11:55:00Z"
+) -> dict:
+    return _event("fail-open", hook, "OSError", session_id, ts)
+
+
+def _write_transitions(tmp_path: Path, transitions: list) -> None:
+    log = tmp_path / ".claude" / "metrics" / "workflow-states.jsonl"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text("".join(json.dumps(t) + "\n" for t in transitions), encoding="utf-8")
 
 
 def _verdicts(report: dict) -> dict:
@@ -111,6 +123,66 @@ def test_sessionless_failures_appear_when_no_session_resolves(tmp_path: Path) ->
     assert report["session_id"] is None
     assert report["hooks_failed_open"] == {}
     assert report["hooks_failed_open_no_session"] == {"post_lint": 1}
+
+
+def test_sessionless_failures_from_before_the_session_are_not_listed(
+    tmp_path: Path,
+) -> None:
+    _write_events(
+        tmp_path,
+        [
+            _fail_open("pre_tool_guard", None, ts="2026-01-01T09:00:00Z"),
+            _event("warn", "post_lint", "lint", ts="2026-01-01T11:00:00Z"),
+            _fail_open("post_lint", None, ts="2026-01-01T11:30:00Z"),
+        ],
+    )
+    report = run_report.build_report(tmp_path, _SESSION)
+    assert report["hooks_failed_open_no_session"] == {"post_lint": 1}
+
+
+def test_a_sessionless_failure_at_the_session_start_is_listed(tmp_path: Path) -> None:
+    _write_events(
+        tmp_path,
+        [
+            _event("warn", "post_lint", "lint", ts="2026-01-01T11:00:00Z"),
+            _fail_open("post_lint", None, ts="2026-01-01T11:00:00Z"),
+        ],
+    )
+    report = run_report.build_report(tmp_path, _SESSION)
+    assert report["hooks_failed_open_no_session"] == {"post_lint": 1}
+
+
+def test_the_session_start_can_come_from_the_workflow_stream(tmp_path: Path) -> None:
+    _write_events(
+        tmp_path,
+        [
+            _fail_open("pre_tool_guard", None, ts="2026-01-01T09:00:00Z"),
+            _fail_open("post_lint", None, ts="2026-01-01T10:30:00Z"),
+            _event("warn", "post_lint", "lint", ts="2026-01-01T11:00:00Z"),
+        ],
+    )
+    _write_transitions(
+        tmp_path,
+        [
+            {
+                "ts": "2026-01-01T10:00:00Z",
+                "session_id": _SESSION,
+                "workflow": "ship",
+                "prior_state": None,
+                "new_state": "SPEC",
+            }
+        ],
+    )
+    report = run_report.build_report(tmp_path, _SESSION)
+    assert report["hooks_failed_open_no_session"] == {"post_lint": 1}
+
+
+def test_a_session_with_no_events_lists_no_sessionless_failures(
+    tmp_path: Path,
+) -> None:
+    _write_events(tmp_path, [_fail_open("pre_tool_guard", None)])
+    report = run_report.build_report(tmp_path, "session-with-no-events")
+    assert report["hooks_failed_open_no_session"] == {}
 
 
 def test_empty_stream_has_no_failures(tmp_path: Path) -> None:
@@ -169,6 +241,7 @@ def test_run_report_skill_renders_failed_open_fields() -> None:
     )
     assert "`hooks_failed_open`" in skill
     assert "`hooks_failed_open_no_session`" in skill
+    assert "at or after" in skill  # the time bound on sessionless failures
 
 
 def test_harness_audit_names_failed_open_values() -> None:

@@ -600,7 +600,7 @@ def main() -> int:
     if env.get(ENV_ENABLE) != "1":
         return 0
     try:
-        result = evaluate(read_stdin_json(gate=True), env)
+        result = evaluate(read_stdin_json(), env)
     except Exception:  # noqa: BLE001 - a lint hook must never break an edit
         queue_fail_open("internal-error")
         return 0
