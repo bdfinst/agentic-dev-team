@@ -1,10 +1,6 @@
 ---
 name: benchmark
-description: >-
-  Capture runtime performance metrics (Core Web Vitals, resource sizes, load
-  times) for web pages. Compare against baselines and performance budgets.
-  Use when the user says "benchmark", "check performance", "page speed",
-  "web vitals", "performance regression", or "how fast is this page".
+description: "Capture runtime performance metrics (Core Web Vitals, resource sizes, load times) for web pages. Compare against baselines and performance budgets."
 argument-hint: "<url> [--baseline] [--budget] [--trend] [--mobile] [--3g] [--runs <n>]"
 user-invocable: true
 allowed-tools: Read, Write, Glob, Grep, Bash(npx playwright *), Bash(node *), Bash(mkdir *), Bash(date *), Bash(cat *)

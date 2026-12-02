@@ -1,11 +1,6 @@
 ---
 name: triage
-description: >-
-  Investigate a bug, find its root cause, and write a portable triage record to
-  .dev-team-reports/triage/<slug>.md with a TDD fix plan. Use when the user
-  reports a bug and wants it triaged, says "triage this", "investigate and
-  write it up", or wants a hands-off bug investigation that produces an
-  actionable record.
+description: "Investigate a bug, find its root cause, and write a portable triage record to .dev-team-reports/triage/<slug>.md with a TDD fix plan."
 argument-hint: "<bug description or error message> [--pdf]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write, Agent

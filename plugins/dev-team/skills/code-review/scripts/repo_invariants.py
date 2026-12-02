@@ -1151,6 +1151,99 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
+#: Longest skill `description` the session skill listing can show in full.
+#: The listing has a fixed character budget; past it, later skills appear
+#: with no description at all.
+SKILL_DESCRIPTION_MAX_CHARS = 250
+SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 26_500
+#: Skills whose description carries trigger phrases pinned by their own tests.
+SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 1400}
+_FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+_DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
+
+
+def _skill_description(text: str) -> str | None:
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return None
+    d = _DESCRIPTION_RE.search(fm.group(1))
+    if not d:
+        return None
+    return re.sub(r"\s+", " ", d.group(1).strip().lstrip(">|-").strip())
+
+
+def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict]:
+    """Each shipped skill description stays short, and all together stay
+    under the listing budget. Corpus-wide: `changed_files` is ignored.
+    """
+    findings = []
+    total = 0
+    for path in sorted((_PLUGIN_ROOT / "skills").glob("*/SKILL.md")):
+        desc = _skill_description(_read_text(path))
+        if desc is None:
+            continue
+        total += len(desc)
+        cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
+        if len(desc) > cap:
+            findings.append(
+                {
+                    "invariant": "skill-descriptions-fit-listing-budget",
+                    "file": _repo_relative(path),
+                    "message": (
+                        f"{_repo_relative(path)} description is {len(desc)} "
+                        f"chars; the cap is {cap}. "
+                        "Overflowing the skill listing hides later skills' "
+                        "descriptions. Move detail into the skill body."
+                    ),
+                }
+            )
+    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS:
+        findings.append(
+            {
+                "invariant": "skill-descriptions-fit-listing-budget",
+                "file": "plugins/dev-team/skills",
+                "message": (
+                    f"skill descriptions total {total} chars; the budget is "
+                    f"{SKILL_DESCRIPTION_TOTAL_MAX_CHARS}."
+                ),
+            }
+        )
+    return findings
+
+
+_SH_REF_RE = re.compile(r"`([\w./-]*[\w-]\.sh)`")
+_SH_REF_ROOTS = ("skills", "knowledge", "docs", "agents")
+
+
+def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
+    """A backticked `*.sh` name in plugin docs must match a real file by
+    basename. Shipped scripts are Python (ADR 0015), so a dangling `.sh`
+    name is stale. Corpus-wide: `changed_files` is ignored.
+    """
+    names = {p.name for p in _PLUGIN_ROOT.rglob("*.sh")}
+    tracked = _tracked_files() if _is_marketplace_checkout() else None
+    if tracked:
+        names |= {Path(r).name for r in tracked if r.endswith(".sh")}
+    findings = []
+    for root in _SH_REF_ROOTS:
+        for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):
+            for name in sorted(set(_SH_REF_RE.findall(_read_text(path)))):
+                if Path(name).name in names:
+                    continue
+                findings.append(
+                    {
+                        "invariant": "no-dangling-sh-script-refs",
+                        "file": _repo_relative(path),
+                        "message": (
+                            f"{_repo_relative(path)} names `{name}`, which "
+                            "does not exist. Shipped scripts are Python "
+                            "(ADR 0015); name the real `.py` script."
+                        ),
+                    }
+                )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1167,6 +1260,8 @@ CHECKS = [
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
+    check_skill_descriptions_fit_listing_budget,
+    check_no_dangling_sh_script_refs,
 ]
 
 

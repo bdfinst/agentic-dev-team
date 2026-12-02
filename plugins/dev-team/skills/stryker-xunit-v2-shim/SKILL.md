@@ -1,6 +1,6 @@
 ---
 name: stryker-xunit-v2-shim
-description: Build a xunit.v2 Stryker shim so Stryker.NET produces a valid mutation score for a xunit.v3 test project. Stryker.NET cannot observe mutant kills through xunit.v3 (it runs on the Microsoft Testing Platform), so a normal run reports a false near-zero score with almost every mutant reported Survived. Use this BEFORE running Stryker whenever the target .NET test project references xunit.v3 — including when mutation is enabled via /test-improve or /mutation-testing, or you are about to run dotnet-stryker — and as a rescue when a run already reported ~0% or everything Survived or the user says the score looks suspiciously low. When Stryker and xunit.v3 both appear, build the shim first.
+description: "Build a xunit.v2 Stryker shim so Stryker.NET produces a valid mutation score for a xunit.v3 test project."
 role: worker
 user-invocable: true
 ---

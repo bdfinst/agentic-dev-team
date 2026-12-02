@@ -1,12 +1,6 @@
 ---
 name: artifact-lifecycle
-description: >-
-  Report on skill and agent usage data from ~/.claude/metrics/artifact-usage.json,
-  classifying each artifact as active, stale (>= 30 days unused), or an archive
-  candidate (>= 90 days unused). Proposes CLAUDE.md overrides for stale artifacts
-  and exclusions for archive candidates. Pinned skills are always exempt.
-  Use when the user asks to "review artifact lifecycle", "find stale skills",
-  or "/artifact-lifecycle".
+description: "Report on skill and agent usage data from ~/.claude/metrics/artifact-usage.json, classifying each artifact as active, stale (>= 30 days unused), or an archive candidate (>= 90 days unused)."
 user-invocable: true
 allowed-tools: Read, Glob, Bash(date *), Write
 ---
@@ -84,8 +78,8 @@ that have entries):
 ## Stale Skills (>= 30 days unused)
 
 These skills have not been observed in telemetry for 30 or more days.
-Proposal: add each to `## Disabled Skills` in CLAUDE.md to stop loading them
-until re-enabled.
+Proposal: review each, and remove it or set `disable-model-invocation: true`
+in its frontmatter.
 
 | Skill | Last used | Days since used |
 |-------|-----------|----------------|
@@ -103,8 +97,8 @@ permanent removal from the active set.
 
 ### 5. Propose CLAUDE.md changes (interactive)
 
-For each Stale Skill, offer to add it to the `## Disabled Skills` section in
-the project `CLAUDE.md`. Show the proposed edit as a diff before applying.
+For each Stale Skill, list it with its last-used date. Do not edit `CLAUDE.md`;
+no code reads a `## Disabled Skills` section.
 
 Do **not** remove or modify any files under `plugins/dev-team/` (the plugin cache).
 All writes go exclusively to the project `CLAUDE.md`.

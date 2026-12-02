@@ -1,11 +1,6 @@
 ---
 name: agent-readiness
-description: >-
-  Score how ready the current repository is for AI-assisted development against
-  the Agent-Readiness Scorecard. Use when the user asks "how agent-ready is this
-  repo", "score this repo for agents", "agent readiness", or wants a tiered
-  readiness report. Scores YOUR project repo's readiness — not the dev-team
-  plugin's own review agents and routing (for that, use /harness-audit).
+description: "Score how ready the current repository is for AI-assisted development against the Agent-Readiness Scorecard. Use when asked \"how agent-ready is this repo\", \"score this repo for agents\", or \"agent readiness\"."
 argument-hint: "[repo-path] [--json <file>] [--markdown <file>]"
 user-invocable: true
 allowed-tools: >-

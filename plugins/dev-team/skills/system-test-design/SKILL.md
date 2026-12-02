@@ -1,6 +1,6 @@
 ---
 name: system-test-design
-description: Test design for a distributed system — an entry-point deployable plus the deployables it calls or that call it. Triage existing E2E tests (KEEP / PUSH DOWN / DELETE), find the minimum E2E set and gaps, spot entangled workflows, pair overlapping tests across layers using coverage and mutation evidence, and validate test doubles. Use when the user asks "which E2Es do we need", "are we over-testing", "which tests duplicate a cheaper layer", "is this entangled with service X", or "what is our minimum E2E set". Advisory — writes a report, does not edit tests.
+description: "Test design for a distributed system — an entry-point deployable plus the deployables it calls or that call it."
 role: worker
 user-invocable: true
 argument-hint: "<entry-repo> [related-repo...] [--coverage <repo>=<path>]... [--mutation <repo>=<path>]... [--aliases <path>] [--e2e-only] [--overlap-only]"

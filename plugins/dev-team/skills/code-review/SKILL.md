@@ -1,11 +1,6 @@
 ---
 name: code-review
-description: >-
-  Run all enabled review agents against target files. Use this whenever the
-  user asks for a code review, wants feedback on their code, says "review my
-  code", "check this before I PR", "what's wrong with this", "run the
-  agents", or has just finished implementing a feature. Use proactively
-  before commits and pull requests.
+description: "Run all enabled review agents against target files."
 argument-hint: >-
   [--agent <name>] [--since <ref>] [--path <dir>] [--all] [--json]
   [--expand <finding-id>|all]

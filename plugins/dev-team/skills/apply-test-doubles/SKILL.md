@@ -1,14 +1,6 @@
 ---
 name: apply-test-doubles
-description: >-
-  Apply `/cd-test-architecture`'s Step 4b build-vs-document decision logic
-  against an existing, saved assessment report — or, when no valid report
-  path is given, against a target to assess first — without re-running the
-  full Steps 0-6 assessment each time. Use when the user wants to revisit
-  or change a component's Build/Document choice from a saved
-  cd-test-architecture report, says "apply the test doubles", "re-run
-  Step 4b", "change the build-vs-document decision", or cites the
-  `/apply-test-doubles <path>` command from a test-double setup guide.
+description: "Apply the build-vs-document decision logic of /cd-test-architecture Step 4b to a saved assessment report, or assess a target first when no valid report path is given."
 argument-hint: "[<report-path-or-target>] [--component <name>] [--yes]"
 role: worker
 user-invocable: true

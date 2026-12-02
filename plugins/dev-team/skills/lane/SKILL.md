@@ -1,6 +1,6 @@
 ---
 name: lane
-description: Work in an isolated lane (a linked worktree and branch), then land it on local trunk only when the reviewed tree, review gate, and trunk commit still match. Use for repositories without PRs, or when the user says "open a lane", "compose the lane", "integrate the lane", or "land this locally without a PR".
+description: "Work in an isolated lane (a linked worktree and branch), then land it on local trunk only when the reviewed tree, review gate, and trunk commit still match."
 role: worker
 user-invocable: true
 argument-hint: "open <name> [--path <dir>] [--trunk <ref>] | compose [--trunk <ref>] | integrate --expected-trunk <sha> --expected-tree <sha> [--trunk <ref>] [--local-trunk]"

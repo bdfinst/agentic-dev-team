@@ -110,7 +110,7 @@ Severity: all actionlint findings map to `warning` by default; upgrade to
 - **Install hint**: `actionlint — GitHub Actions linting. install: brew install actionlint`
 - **Detection**: `command -v actionlint`
 - **Capability tier**: CI-CD
-- **Adapter**: thin JSON → SARIF wrapper (see `adapters/actionlint-to-sarif.sh` — created in P2 Step 3b alongside the optional adapters).
+- **Adapter**: none shipped. Run `actionlint -format` output through a Python adapter when one is added.
 
 ### Roslyn ErrorLog (C#)
 

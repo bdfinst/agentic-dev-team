@@ -1,10 +1,6 @@
 ---
 name: session-review
-description: >-
-  Mine real Claude Code session transcripts to suggest plugin improvements that
-  cut token spend, reduce re-work, and improve accuracy. Use when the user asks
-  to "review my sessions", "where am I wasting tokens", "why does this keep
-  re-doing work", or "/session-review".
+description: "Mine real Claude Code session transcripts to suggest plugin improvements that cut token spend, reduce re-work, and improve accuracy."
 argument-hint: "[--cwd <path>] [--transcript <file>] [--out <report>] [--cross-machine]"
 user-invocable: true
 allowed-tools: >-

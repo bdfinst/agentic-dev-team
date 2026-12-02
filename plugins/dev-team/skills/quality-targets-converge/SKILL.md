@@ -1,14 +1,6 @@
 ---
 name: quality-targets-converge
-description: >-
-  Multi-workflow convergence worker. Closes the gap between the current test
-  suite and the four quality targets (line+branch coverage ≥ 90%, zero
-  surviving mutants, 100% deterministic, fastest pre-merge wall-clock
-  achievable on-machine). Each iteration reads the latest measurements,
-  picks the largest gap, and dispatches the smallest action that moves it.
-  Stops only when all four targets are green or each gap is explicitly
-  waived by the operator with a recorded reason. Called by `/test-improve`
-  (Phase 8) via `--workflow test-improve`.
+description: "Multi-workflow convergence worker. Closes the gap between the current test suite and the four quality targets (line+branch coverage ≥ 90%, zero surviving mutants, 100% deterministic, fastest pre-merge wall-clock achievable on-machine)."
 argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--max-iterations <n>] [--refactor-mode <no-refactor|refactor-allowed>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write, Skill(coverage-delta *), Skill(mutation-testing *)

@@ -1,6 +1,6 @@
 ---
 name: source-verification
-description: Extract and verify factual claims in generated content (docs, diffs, review comments) against this repo's own code and, where needed, external sources. Use before publishing content that asserts specific behavior, version numbers, or API details — anywhere a wrong claim would mislead a reader. Flags every claim as verified, contradicted, or unverifiable; never silently drops one or defaults it to "verified".
+description: "Extract and verify factual claims in generated content (docs, diffs, review comments) against this repo's own code and, where needed, external sources."
 role: worker
 user-invocable: true
 ---

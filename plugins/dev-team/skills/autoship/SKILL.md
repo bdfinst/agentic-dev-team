@@ -1,12 +1,6 @@
 ---
 name: autoship
-description: >-
-  Orchestrate a bounded round of automated issue processing: reclaim orphaned
-  in-progress issues, discover eligible `autoship:ready` issues, and invoke
-  `/ship` sequentially for each — stopping at cost or count caps and surfacing
-  blocked items without halting the round. Requires `--max-issues` and
-  `--max-cost-usd`. Use when you want a self-contained automated delivery
-  round driven from the issue tracker.
+description: "Orchestrate a bounded round of automated issue processing: reclaim orphaned issues, discover eligible `autoship:ready` issues, and run /ship on each sequentially."
 argument-hint: "--max-issues N --max-cost-usd N [--dry-run] [--label LABEL] [--max-batch-size N]"
 user-invocable: true
 effort: medium

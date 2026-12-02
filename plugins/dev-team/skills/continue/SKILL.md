@@ -1,10 +1,6 @@
 ---
 name: continue
-description: >-
-  Resume work from a prior session by reading phase progress files in
-  .claude/memory/ and active plans. Use this when starting a new session on in-progress work,
-  or when the user says "continue", "pick up where I left off", "resume",
-  or "what was I working on".
+description: "Resume work from a prior session by reading phase progress files in .claude/memory/ and active plans."
 argument-hint: ""
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(git log *), Bash(git branch *), Bash(git status *), Bash(git diff *), Bash(ls *)
