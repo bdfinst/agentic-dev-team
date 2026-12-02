@@ -147,3 +147,52 @@ def test_browser_is_always_closed_and_a_failed_evaluate_after_the_press_flags_th
     assert js.index("finally {") < js.index("await browser.close()")
     assert js.count("await browser.close()") == 1
     assert "interferedWith = " in js and "context destroyed" in js
+
+
+def test_guard_stays_open_through_collection_and_url_is_compared():
+    js = _js()
+    assert js.index("metrics = await page.evaluate") < js.rindex("interacting = false")
+    assert "urlBeforePress" in js and "page.url() !== urlBeforePress" in js
+
+
+def test_body_tabindex_is_restored_after_the_press():
+    js = _js()
+    assert "removeAttribute('tabindex')" in js and "setAttribute('tabindex'" in js
+
+
+def test_summarize_carries_interfered_runs_and_unions_warnings():
+    result = _node(
+        "const s=b.summarize([{interfered:true,warnings:['w1'],vitals:{LCP:1}},"
+        "{warnings:['w1','w2'],vitals:{LCP:3}}]);"
+        "console.log(JSON.stringify({n:s.interferedRuns,w:s.warnings,lcp:s.LCP}))"
+    )
+    assert result["n"] == 1
+    assert sorted(result["w"]) == ["w1", "w2"]
+    assert result["lcp"]["median"] == 3
+
+
+def test_all_interfered_runs_are_reported_as_such_not_as_not_measured():
+    result = _node(
+        "const s=b.summarize([{interfered:true,vitals:{LCP:9}},{interfered:true,vitals:{LCP:8}}]);"
+        "console.log(JSON.stringify(b.checkBudget(s,{LCP:2500})))"
+    )
+    assert result["status"] == "fail"
+    assert result["violations"] == [
+        {
+            "metric": "LCP",
+            "status": "all runs interfered (page reacted to the key press)",
+            "limit": 2500,
+        }
+    ]
+
+
+def test_try_finally_body_is_indented_one_level():
+    js = _js()
+    body = js.split("try { // always close the browser", 1)[1].split("} finally {", 1)[0]
+    lines = [ln for ln in body.splitlines() if ln.strip() and not ln.lstrip().startswith("//")]
+    assert all(ln.startswith("      ") for ln in lines[1:]), "try body not re-indented"
+
+
+def test_guard_waits_for_delayed_handlers_before_collecting():
+    js = _js()
+    assert js.index("delayed handlers") < js.index("metrics = await page.evaluate")

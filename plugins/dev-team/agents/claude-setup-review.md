@@ -28,7 +28,7 @@ kind.
 
 This agent reviews by reading files with Read, Grep and Glob. It has no Bash
 tool and runs no code from the repository it reviews. The standalone validator
-`scripts/claude_setup_review.py` is a maintainer tool run by hand (and by
+`${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py` is a maintainer tool run by hand (and by
 `/agent-audit`), not by this agent.
 
 Output JSON: per `${CLAUDE_PLUGIN_ROOT}/knowledge/review-agent-output-contract.md` (Whole-file load: short, canonical schema).

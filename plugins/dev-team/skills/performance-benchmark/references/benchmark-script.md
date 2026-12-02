@@ -21,183 +21,203 @@ async function benchmark(url, options = {}) {
     });
     try { // always close the browser, even when the page misbehaves
 
-    const context = await browser.newContext({
-      viewport: device === 'mobile'
-        ? { width: 375, height: 812 }
-        : { width: 1280, height: 720 },
-      userAgent: device === 'mobile'
-        ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) Mobile'
-        : undefined
-    });
-
-    const page = await context.newPage();
-
-    // Throttle the page that is measured, not a throwaway page
-    if (throttle) {
-      const profile = THROTTLE_PROFILES[throttle === true ? 'mobile' : throttle];
-      if (!profile) {
-        throw new Error(`Unknown throttle profile '${throttle}'; use true, 'mobile' or '3g'`);
-      }
-      const cdp = await context.newCDPSession(page);
-      await cdp.send('Network.enable');
-      await cdp.send('Network.emulateNetworkConditions', {
-        offline: false,
-        downloadThroughput: profile.download,
-        uploadThroughput: profile.upload,
-        latency: profile.latency
+      const context = await browser.newContext({
+        viewport: device === 'mobile'
+          ? { width: 375, height: 812 }
+          : { width: 1280, height: 720 },
+        userAgent: device === 'mobile'
+          ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) Mobile'
+          : undefined
       });
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu });
-    }
 
-    // Inject Performance Observer before navigation
-    await page.addInitScript(() => {
-      window.__perfMetrics = {};
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (entry.entryType === 'largest-contentful-paint') {
-            window.__perfMetrics.LCP = entry.startTime;
-          }
-          if (entry.entryType === 'paint' && entry.name === 'first-contentful-paint') {
-            window.__perfMetrics.FCP = entry.startTime;
-          }
-          if (entry.entryType === 'layout-shift' && !entry.hadRecentInput) {
-            window.__perfMetrics.CLS = (window.__perfMetrics.CLS || 0) + entry.value;
-          }
+      const page = await context.newPage();
+
+      // Throttle the page that is measured, not a throwaway page
+      if (throttle) {
+        const profile = THROTTLE_PROFILES[throttle === true ? 'mobile' : throttle];
+        if (!profile) {
+          throw new Error(`Unknown throttle profile '${throttle}'; use true, 'mobile' or '3g'`);
         }
-      }).observe({ type: 'largest-contentful-paint', buffered: true });
-
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (entry.name === 'first-contentful-paint') {
-            window.__perfMetrics.FCP = entry.startTime;
-          }
-        }
-      }).observe({ type: 'paint', buffered: true });
-
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (!entry.hadRecentInput) {
-            window.__perfMetrics.CLS = (window.__perfMetrics.CLS || 0) + entry.value;
-          }
-        }
-      }).observe({ type: 'layout-shift', buffered: true });
-    });
-
-    // INP: worst interaction latency (needs at least one interaction; null otherwise)
-    await page.addInitScript(() => {
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (entry.interactionId) {
-            window.__perfMetrics.INP = Math.max(window.__perfMetrics.INP || 0, entry.duration);
-          }
-        }
-      }).observe({ type: 'event', durationThreshold: 16, buffered: true });
-    });
-
-    // Register guards before navigation so nothing during load or the INP key
-    // press goes unseen. Page handlers can react to a key press (navigate, open a
-    // dialog); if that happens the run is flagged, not trusted.
-    let interferedWith = null;
-    let interacting = false;
-    page.on('framenavigated', (frame) => {
-      if (interacting && frame === page.mainFrame()) interferedWith = `navigated to ${frame.url()}`;
-    });
-    page.on('dialog', (dialog) => {
-      if (interacting) interferedWith = `dialog: ${dialog.type()}`;
-      dialog.dismiss().catch(() => {});
-    });
-
-    // Navigate and wait for network idle
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
-
-    // Wait for metrics to stabilize
-    await page.waitForTimeout(2000);
-
-    // One keyboard interaction so INP has a sample: Escape on a focused body,
-    // then (if no interaction entry arrived) Shift on the first focusable element.
-    // Shift does not activate links or buttons.
-    const inpArrived = () =>
-      page
-        .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
-        .then(() => true, () => false);
-    try {
-        interacting = true;
-      await page.evaluate(() => {
-        document.body.tabIndex = -1;
-        document.body.focus();
-      });
-      await page.keyboard.press('Escape');
-      let gotInp = await inpArrived();
-      if (!gotInp) {
-        const focused = await page.evaluate(() => {
-          const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]:not(body)');
-          if (!el) return false;
-          el.focus();
-          return true;
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', {
+          offline: false,
+          downloadThroughput: profile.download,
+          uploadThroughput: profile.upload,
+          latency: profile.latency
         });
-        if (focused) {
-          await page.keyboard.press('Shift');
-          gotInp = await inpArrived();
-        }
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu });
       }
-    } catch (err) {
-      // A navigating key press destroys the execution context mid-interaction.
-      interferedWith = interferedWith || `context destroyed during the INP key press: ${err.message}`;
-    }
-    interacting = false;
 
-    // Collect all metrics
-    let metrics;
-    try {
-    metrics = await page.evaluate(() => {
-      const timing = performance.timing;
-      const resources = performance.getEntriesByType('resource');
+      // Inject Performance Observer before navigation
+      await page.addInitScript(() => {
+        window.__perfMetrics = {};
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.entryType === 'largest-contentful-paint') {
+              window.__perfMetrics.LCP = entry.startTime;
+            }
+            if (entry.entryType === 'paint' && entry.name === 'first-contentful-paint') {
+              window.__perfMetrics.FCP = entry.startTime;
+            }
+            if (entry.entryType === 'layout-shift' && !entry.hadRecentInput) {
+              window.__perfMetrics.CLS = (window.__perfMetrics.CLS || 0) + entry.value;
+            }
+          }
+        }).observe({ type: 'largest-contentful-paint', buffered: true });
 
-      const jsResources = resources.filter(r => r.name.endsWith('.js') || r.initiatorType === 'script');
-      const cssResources = resources.filter(r => r.name.endsWith('.css') || r.initiatorType === 'link');
-      const imgResources = resources.filter(r =>
-        r.initiatorType === 'img' || /\.(png|jpg|jpeg|gif|svg|webp|avif)/.test(r.name)
-      );
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.name === 'first-contentful-paint') {
+              window.__perfMetrics.FCP = entry.startTime;
+            }
+          }
+        }).observe({ type: 'paint', buffered: true });
 
-      return {
-        vitals: {
-          LCP: window.__perfMetrics.LCP || null,
-          FCP: window.__perfMetrics.FCP || null,
-          CLS: window.__perfMetrics.CLS || 0,
-          INP: window.__perfMetrics.INP ?? null,
-          TTFB: timing.responseStart - timing.navigationStart,
-          domInteractive: timing.domInteractive - timing.navigationStart,
-          loadComplete: timing.loadEventEnd - timing.navigationStart
-        },
-        resources: {
-          totalTransferSize: resources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
-          jsSize: jsResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
-          cssSize: cssResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
-          imageSize: imgResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
-          requestCount: resources.length,
-          largestResource: resources.reduce((max, r) =>
-            (r.transferSize || 0) > (max.size || 0)
-              ? { url: r.name, size: r.transferSize }
-              : max,
-            { url: '', size: 0 }
-          )
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (!entry.hadRecentInput) {
+              window.__perfMetrics.CLS = (window.__perfMetrics.CLS || 0) + entry.value;
+            }
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+
+      // INP: worst interaction latency (needs at least one interaction; null otherwise)
+      await page.addInitScript(() => {
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.interactionId) {
+              window.__perfMetrics.INP = Math.max(window.__perfMetrics.INP || 0, entry.duration);
+            }
+          }
+        }).observe({ type: 'event', durationThreshold: 16, buffered: true });
+      });
+
+      // Register guards before navigation so nothing during load, the INP key
+      // press, or the collection that follows goes unseen. Page handlers can react
+      // to a key press (navigate, open a dialog, even after a delay); if that
+      // happens the run is flagged, not trusted.
+      let interferedWith = null;
+      let interacting = false;
+      page.on('framenavigated', (frame) => {
+        if (interacting && frame === page.mainFrame()) interferedWith = `navigated to ${frame.url()}`;
+      });
+      page.on('dialog', (dialog) => {
+        if (interacting) interferedWith = `dialog: ${dialog.type()}`;
+        dialog.dismiss().catch(() => {});
+      });
+
+      // Navigate and wait for network idle
+      await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
+
+      // Wait for metrics to stabilize
+      await page.waitForTimeout(2000);
+
+      // One keyboard interaction so INP has a sample: Escape on a focused body,
+      // then (if no interaction entry arrived) Shift on the first focusable element.
+      // Shift does not activate links or buttons. The guard stays open until after
+      // collection, and the URL is compared again at the end, so a delayed
+      // navigation (setTimeout after the press) is still caught.
+      const inpArrived = () =>
+        page
+          .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
+          .then(() => true, () => false);
+      const urlBeforePress = page.url();
+      interacting = true;
+      try {
+        const previousTabindex = await page.evaluate(() => {
+          const previous = document.body.getAttribute('tabindex');
+          document.body.tabIndex = -1;
+          document.body.focus();
+          return previous;
+        });
+        await page.keyboard.press('Escape');
+        let gotInp = await inpArrived();
+        if (!gotInp) {
+          const focused = await page.evaluate(() => {
+            const el = document.querySelector('a[href],button,input,select,textarea,[tabindex]:not(body)');
+            if (!el) return false;
+            el.focus();
+            return true;
+          });
+          if (focused) {
+            await page.keyboard.press('Shift');
+            gotInp = await inpArrived();
+          }
         }
-      };
-    });
-    } catch (err) {
-      interferedWith = interferedWith || `context destroyed before collection: ${err.message}`;
-      metrics = { vitals: { LCP: null, FCP: null, CLS: null, INP: null, TTFB: null, domInteractive: null, loadComplete: null }, resources: {} };
-    }
+        // Put the body back as the page had it, so collection sees the original DOM.
+        await page.evaluate((previous) => {
+          if (previous === null) document.body.removeAttribute('tabindex');
+          else document.body.setAttribute('tabindex', previous);
+        }, previousTabindex);
+      } catch (err) {
+        // A navigating key press destroys the execution context mid-interaction.
+        interferedWith = interferedWith || `context destroyed during the INP key press: ${err.message}`;
+      }
 
-    metrics.interfered = Boolean(interferedWith);
-    metrics.warnings = [];
-    if (interferedWith) {
-      metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
-    }
-    if (metrics.vitals.INP === null) {
-      metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry above the 16 ms observer threshold (common on fast pages); INP is unknown, not good');
-    }
-    results.push(metrics);
+      // Let delayed handlers (a setTimeout navigation) fire while the guard is open.
+      await page.waitForTimeout(1000).catch(() => {});
+
+      // Collect all metrics
+      let metrics;
+      try {
+        metrics = await page.evaluate(() => {
+          const timing = performance.timing;
+          const resources = performance.getEntriesByType('resource');
+
+          const jsResources = resources.filter(r => r.name.endsWith('.js') || r.initiatorType === 'script');
+          const cssResources = resources.filter(r => r.name.endsWith('.css') || r.initiatorType === 'link');
+          const imgResources = resources.filter(r =>
+            r.initiatorType === 'img' || /\.(png|jpg|jpeg|gif|svg|webp|avif)/.test(r.name)
+          );
+
+          return {
+            vitals: {
+              LCP: window.__perfMetrics.LCP || null,
+              FCP: window.__perfMetrics.FCP || null,
+              CLS: window.__perfMetrics.CLS || 0,
+              INP: window.__perfMetrics.INP ?? null,
+              TTFB: timing.responseStart - timing.navigationStart,
+              domInteractive: timing.domInteractive - timing.navigationStart,
+              loadComplete: timing.loadEventEnd - timing.navigationStart
+            },
+            resources: {
+              totalTransferSize: resources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
+              jsSize: jsResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
+              cssSize: cssResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
+              imageSize: imgResources.reduce((sum, r) => sum + (r.transferSize || 0), 0),
+              requestCount: resources.length,
+              largestResource: resources.reduce((max, r) =>
+                (r.transferSize || 0) > (max.size || 0)
+                  ? { url: r.name, size: r.transferSize }
+                  : max,
+                { url: '', size: 0 }
+              )
+            }
+          };
+        });
+      } catch (err) {
+        interferedWith = interferedWith || `context destroyed before collection: ${err.message}`;
+        metrics = {
+          vitals: { LCP: null, FCP: null, CLS: null, INP: null, TTFB: null, domInteractive: null, loadComplete: null },
+          resources: {}
+        };
+      }
+      interacting = false;
+      if (page.url() !== urlBeforePress) {
+        interferedWith = interferedWith || `navigated to ${page.url()}`;
+      }
+
+      metrics.interfered = Boolean(interferedWith);
+      metrics.warnings = [];
+      if (interferedWith) {
+        metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
+      }
+      if (metrics.vitals.INP === null) {
+        metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry above the 16 ms observer threshold (common on fast pages); INP is unknown, not good');
+      }
+      results.push(metrics);
     } finally {
       await browser.close();
     }
@@ -226,11 +246,16 @@ const VITALS = ['LCP', 'FCP', 'CLS', 'INP', 'TTFB', 'domInteractive', 'loadCompl
 const RESOURCES = ['totalTransferSize', 'jsSize', 'cssSize', 'imageSize', 'requestCount'];
 
 // Aggregate runs into per-metric stats. Runs flagged `interfered` (the page
-// navigated or opened a dialog during the INP key press) are excluded. A metric
-// no clean run measured (INP with no interaction) is measured:false, never a number.
+// navigated or opened a dialog around the INP key press) are excluded from the
+// medians but counted in `interferedRuns`, and every run's warnings are unioned
+// into `warnings`. A metric no clean run measured is measured:false, never a number.
 function summarize(runs) {
   const clean = runs.filter((r) => !r.interfered);
-  const out = {};
+  const out = {
+    runs: runs.length,
+    interferedRuns: runs.length - clean.length,
+    warnings: [...new Set(runs.flatMap((r) => r.warnings || []))]
+  };
   for (const name of [...VITALS, ...RESOURCES]) {
     const values = clean
       .map((r) => (VITALS.includes(name) ? r.vitals : r.resources || {})[name])
@@ -241,23 +266,27 @@ function summarize(runs) {
 }
 
 // Compare a summary to budget limits. An unmeasured metric cannot pass a budget:
-// it is a violation with status 'not measured' (null <= limit is true in JS).
-// INP is the exception: it needs an interaction entry above the observer's 16 ms
-// floor, which fast pages never produce, so an unmeasured INP is a warning.
-// The retired FID key is ignored with a warning; other unknown keys are listed
-// in `unknown`, separate from unmeasured metrics.
+// it is a violation (null <= limit is true in JS). When every run was interfered
+// the status says so instead of "not measured". INP is the one exception when
+// runs were clean: it needs an interaction entry above the observer's 16 ms floor,
+// which fast pages never produce, so an unmeasured INP is a warning.
+// The retired FID key is ignored with a warning; other unknown keys are listed in
+// `unknown`, separate from unmeasured metrics.
 function checkBudget(summary, limits) {
   const violations = [];
-  const warnings = [];
+  const warnings = [...(summary.warnings || [])];
   const unknown = [];
+  const allInterfered = summary.runs > 0 && summary.interferedRuns === summary.runs;
   for (const [name, limit] of Object.entries(limits)) {
     if (name === 'FID') {
       warnings.push('FID is retired (replaced by INP); budget key ignored');
       continue;
     }
     const stat = summary[name];
-    if (!stat) {
+    if (!stat || typeof stat !== 'object') {
       unknown.push(name);
+    } else if (!stat.measured && allInterfered) {
+      violations.push({ metric: name, status: 'all runs interfered (page reacted to the key press)', limit });
     } else if (!stat.measured && name === 'INP') {
       warnings.push('INP not measured: no interaction entry above the 16 ms observer threshold (common on fast pages); INP budget not evaluated');
     } else if (!stat.measured) {

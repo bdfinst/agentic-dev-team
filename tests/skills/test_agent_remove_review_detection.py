@@ -31,7 +31,6 @@ def test_every_shipped_agent_has_exactly_one_registry_classification():
 def test_name_suffix_would_have_misclassified_these_review_agents():
     for name in ("spec-reviewer", "quality-reviewer", "ai-provenance-review"):
         assert classify(name) == {"Review Agents"}
-    assert not any(n.endswith("-review") for n in ("spec-reviewer", "quality-reviewer"))
 
 
 def test_skill_uses_the_registry_not_the_name_suffix():
@@ -40,3 +39,8 @@ def test_skill_uses_the_registry_not_the_name_suffix():
         "agent-registry.md"
         in SKILL.split("### 2. Detect agent type")[1].split("### 3.")[0]
     )
+
+
+def test_registry_review_agents_include_names_the_suffix_rule_misses():
+    review = {a for a in (p.stem for p in (DEV_TEAM / "agents").glob("*.md")) if classify(a) == {"Review Agents"}}
+    assert {a for a in review if not a.endswith("-review")} >= {"spec-reviewer", "quality-reviewer"}
