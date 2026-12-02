@@ -58,3 +58,23 @@ def test_write_instruction_pattern_matches_verbs_and_paths():
 def test_setup_review_agent_names_its_script_with_the_plugin_root_or_no_path():
     agent = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
     assert "`scripts/claude_setup_review.py`" not in agent
+
+
+def test_a_read_only_agent_with_a_write_bullet_is_flagged(tmp_path):
+    agent = tmp_path / "ro.md"
+    agent.write_text(
+        "---\nname: ro\ntools: Read, Grep, Glob\n---\n\n- Write notes to files, not chat.\n",
+        encoding="utf-8",
+    )
+    text = agent.read_text(encoding="utf-8")
+    assert WRITE_INSTRUCTION.search(text)
+    assert not any(t in WRITING_TOOLS for t in _tools(text))
+
+
+# Limits of WRITE_INSTRUCTION: it only sees list bullets that start with a write
+# verb (Write/Save/Persist/Record) and mention a file, a .md/.json name or a
+# backticked path. Prose such as "the report goes in docs/" or a bullet that
+# starts with another verb ("Produce a report in ...") is not detected.
+def test_write_instruction_known_limits():
+    assert not WRITE_INSTRUCTION.search("- Produce a report in `docs/out.md`.")
+    assert not WRITE_INSTRUCTION.search("Write specs to files, not chat.")

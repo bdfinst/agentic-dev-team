@@ -100,10 +100,18 @@ async function benchmark(url, options = {}) {
       // happens the run is flagged, not trusted.
       let interferedWith = null;
       let interacting = false;
-      page.on('framenavigated', (frame) => {
-        if (interacting && frame === page.mainFrame()) interferedWith = `navigated to ${frame.url()}`;
+      // Only a request that starts a NEW document counts. pushState, replaceState
+      // and hash changes (an SPA closing a modal on Escape) make no request.
+      page.on('request', (request) => {
+        if (interacting && request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          interferedWith = `navigated to ${request.url()}`;
+        }
       });
+      // Every dialog is recorded and dismissed (it would block the page
+      // otherwise); one opened during the press also flags the run.
+      const dialogs = [];
       page.on('dialog', (dialog) => {
+        dialogs.push(`${dialog.type()}${interacting ? ' during the key press' : ''}`);
         if (interacting) interferedWith = `dialog: ${dialog.type()}`;
         dialog.dismiss().catch(() => {});
       });
@@ -117,13 +125,11 @@ async function benchmark(url, options = {}) {
       // One keyboard interaction so INP has a sample: Escape on a focused body,
       // then (if no interaction entry arrived) Shift on the first focusable element.
       // Shift does not activate links or buttons. The guard stays open until after
-      // collection, and the URL is compared again at the end, so a delayed
-      // navigation (setTimeout after the press) is still caught.
+      // collection, so a delayed navigation (setTimeout after the press) is still caught.
       const inpArrived = () =>
         page
           .waitForFunction(() => window.__perfMetrics.INP !== undefined, null, { timeout: 1500 })
           .then(() => true, () => false);
-      const urlBeforePress = page.url();
       interacting = true;
       try {
         const previousTabindex = await page.evaluate(() => {
@@ -205,14 +211,14 @@ async function benchmark(url, options = {}) {
         };
       }
       interacting = false;
-      if (page.url() !== urlBeforePress) {
-        interferedWith = interferedWith || `navigated to ${page.url()}`;
-      }
 
       metrics.interfered = Boolean(interferedWith);
       metrics.warnings = [];
       if (interferedWith) {
         metrics.warnings.push(`page reacted to the INP key press (${interferedWith}); metrics are not trustworthy`);
+      }
+      for (const kind of dialogs) {
+        metrics.warnings.push(`dialog opened (${kind}) and was dismissed; page behaviour may differ from a real visit`);
       }
       if (metrics.vitals.INP === null) {
         metrics.warnings.push('INP not collected: neither Escape on body nor Shift on the first focusable element produced an interaction entry above the 16 ms observer threshold (common on fast pages); INP is unknown, not good');
@@ -282,8 +288,8 @@ function checkBudget(summary, limits) {
       warnings.push('FID is retired (replaced by INP); budget key ignored');
       continue;
     }
-    const stat = summary[name];
-    if (!stat || typeof stat !== 'object') {
+    const stat = [...VITALS, ...RESOURCES].includes(name) ? summary[name] : undefined;
+    if (!stat) {
       unknown.push(name);
     } else if (!stat.measured && allInterfered) {
       violations.push({ metric: name, status: 'all runs interfered (page reacted to the key press)', limit });
@@ -312,13 +318,17 @@ The command generates a runner script that:
 5. Checks against budget (if exists)
 6. Outputs structured JSON
 
-## CPU Throttling Profiles
+## Flag to options mapping
 
-| Profile | CPU Rate | Network | Use Case |
-|---------|----------|---------|----------|
-| Desktop (default) | 1x | No throttle | Standard desktop experience |
-| Mobile (`--mobile`) | 4x | 1.5 Mbps / 40ms | Mobile device simulation |
-| Slow 3G (`--3g`) | 4x | 400 Kbps / 400ms | Worst-case mobile |
+The one place the `/benchmark` flags are defined. Both skills link here.
+
+| Flag | `benchmark()` options | Effect |
+|------|-----------------------|--------|
+| (none) | `{ device: 'desktop', throttle: false }` | 1280x720 viewport, 1x CPU, no network throttle |
+| `--mobile` | `{ device: 'mobile', throttle: 'mobile' }` | 375x812 viewport and an iPhone user agent, 4x CPU, 1.5 Mbps / 40 ms |
+| `--3g` | `{ device: 'mobile', throttle: '3g' }` | mobile viewport and user agent, 4x CPU, 400 Kbps / 400 ms |
+
+Throttling is applied to the measured page (see `THROTTLE_PROFILES`).
 
 ## Console Error Capture
 

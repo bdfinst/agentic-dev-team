@@ -57,7 +57,7 @@ A running dev server (or accessible URL) for the pages being benchmarked.
 
 Run a Playwright script that:
 
-1. Launches headless Chromium with consistent viewport (1280×720) and CPU throttling (4x for mobile, 1x for desktop)
+1. Launches headless Chromium with the viewport and throttling for the chosen flag (see the [Flag to options mapping](references/benchmark-script.md#flag-to-options-mapping))
 2. Navigates with `waitUntil: 'networkidle'`
 3. Injects a Performance Observer for Web Vitals
 4. Waits 2s after load for metrics to stabilize
@@ -66,7 +66,7 @@ Run a Playwright script that:
 
 Full script template: `references/benchmark-script.md`.
 
-**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` throttles the measured page (4x CPU, 1.5 Mbps), `--3g` is the slow-3G profile (4x CPU, 400 Kbps / 400ms). INP needs an interaction; the script presses Escape on the focused body (then Shift on the first focusable element if that yields no entry), guards against navigation and dialogs, and reports a warning with a null INP if no interaction registers.
+**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` and `--3g` set the device and throttle the measured page, as defined in the [Flag to options mapping](references/benchmark-script.md#flag-to-options-mapping). INP needs an interaction; the script presses Escape on the focused body (then Shift on the first focusable element if that yields no entry), guards against navigation and dialogs, and reports a warning with a null INP if no interaction registers.
 
 ## Modes
 

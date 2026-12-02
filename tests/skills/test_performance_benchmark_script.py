@@ -44,7 +44,7 @@ def test_inp_sample_is_a_guarded_keyboard_interaction():
     js = _js()
     assert "mouse.click" not in js
     assert "keyboard.press" in js
-    assert "framenavigated" in js and "'dialog'" in js
+    assert "isNavigationRequest()" in js and "'dialog'" in js
     assert "waitForFunction" in js and "?? null" in js
     assert "INP not collected" in js
 
@@ -59,7 +59,7 @@ def test_unknown_throttle_profile_fails_clearly():
 
 def test_guards_are_registered_before_navigation_and_inp_has_a_fallback():
     js = _js()
-    assert js.index("framenavigated") < js.index("page.goto")
+    assert js.index("isNavigationRequest()") < js.index("page.goto")
     assert js.index("'dialog'") < js.index("page.goto")
     assert "keyboard.press('Shift')" in js
 
@@ -152,7 +152,7 @@ def test_browser_is_always_closed_and_a_failed_evaluate_after_the_press_flags_th
 def test_guard_stays_open_through_collection_and_url_is_compared():
     js = _js()
     assert js.index("metrics = await page.evaluate") < js.rindex("interacting = false")
-    assert "urlBeforePress" in js and "page.url() !== urlBeforePress" in js
+    assert "urlBeforePress" not in js  # same-document navigations must not flag runs
 
 
 def test_body_tabindex_is_restored_after_the_press():
@@ -196,3 +196,36 @@ def test_try_finally_body_is_indented_one_level():
 def test_guard_waits_for_delayed_handlers_before_collecting():
     js = _js()
     assert js.index("delayed handlers") < js.index("metrics = await page.evaluate")
+
+
+def test_only_new_document_navigations_flag_interference():
+    js = _js()
+    assert "isNavigationRequest()" in js
+    assert "page.url() !== urlBeforePress" not in js
+    assert "framenavigated" not in js
+
+
+def test_every_dialog_is_recorded_and_only_one_during_the_press_flags_the_run():
+    js = _js()
+    assert "dialogs.push" in js
+    assert "dialog opened" in js
+
+
+def test_budget_lookup_ignores_summary_bookkeeping_keys():
+    result = _node(
+        "const s=b.summarize([{vitals:{LCP:1}}]);"
+        "console.log(JSON.stringify(b.checkBudget(s,{runs:1,warnings:2,LCP:2500})))"
+    )
+    assert sorted(result["unknown"]) == ["runs", "warnings"]
+    assert result["status"] == "pass"
+
+
+def test_mobile_flag_mapping_is_defined_once_and_linked():
+    bench = (SKILL.parent / "benchmark/SKILL.md").read_text(encoding="utf-8")
+    perf = SKILL_MD
+    assert SCRIPT.count("## Flag to options mapping") == 1
+    assert "device: 'mobile'" in SCRIPT and "throttle: 'mobile'" in SCRIPT
+    for text in (bench, perf):
+        assert "Flag to options mapping" in text
+    assert "375×812, 4x CPU throttle" not in bench
+    assert "(4x for mobile, 1x for desktop)" not in perf
