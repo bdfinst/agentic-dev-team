@@ -140,7 +140,7 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
 
 def test_build_start_state_is_written_only_when_missing_or_stale():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
-    assert "To reset, write the file and truncate the decisions file" in guard
+    assert "To reset, write the file and create or truncate the decisions file" in guard
     assert "On a resume leave both untouched" in guard
     assert guard.count("git branch --show-current") >= 2
     steps = dict(re.findall(r"^\s+(\d+)\. (.*)$", guard, re.MULTILINE))
@@ -329,3 +329,39 @@ def test_fix_skips_the_ignore_check_for_a_tracked_unchanged_record():
         in text.split("git ls-files --error-unmatch -- <record-path>")[1][:700]
     )
     assert "skip the ignore check" in text
+
+
+def test_fix_stages_an_edited_tracked_record_and_skips_only_a_fully_clean_one():
+    text = _text("fix")
+    clean = text.split("git ls-files --error-unmatch -- <record-path>")[1][:900]
+    # Unchanged tracked record: both the worktree and the index are clean.
+    assert "git diff --quiet -- <record-path>" in clean
+    assert "git diff --cached --quiet -- <record-path>" in clean
+    assert "both" in clean
+    # Edited tracked record: the worktree differs, so `git add` runs first.
+    assert "worktree differs" in clean
+    assert "run `git add -- <record-path>` first" in clean
+
+
+def test_ship_dirty_check_lists_untracked_files_individually():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    assert "git status --porcelain -z --untracked-files=all" in guard
+
+
+def test_ship_landed_branch_has_a_non_interactive_outcome_and_a_known_limit():
+    guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
+    landed = guard.split("For a landed branch")[1].split("5. Target absent")[0]
+    assert "non-interactive" in landed
+    assert "BRANCH_GUARD_FAILED" in landed
+    assert "known limit" in guard.lower()
+
+
+def test_build_creates_or_truncates_the_decisions_file_to_empty():
+    text = _text("build")
+    assert "create or truncate the decisions file (write it empty)" in text
+
+
+def test_pr_says_which_plan_it_uses_for_the_decisions_file():
+    text = _text("pr")
+    assert "plan whose branch is the current `build/<slug>` branch" in text
+    assert "else ask" in text
