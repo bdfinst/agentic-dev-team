@@ -1151,6 +1151,48 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
+_NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
+_NATIVE_LINK_ENDPOINTS = ("/sub_issues", "/dependencies/blocked_by")
+_NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
+
+
+def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
+    """The issue-creating skills must link children with GitHub's native
+    sub-issue and blocked-by endpoints, not body text alone (ADR 0018):
+    `epic_auto_close.py` reads only the native links.
+
+    Corpus-wide by design: `changed_files` is ignored.
+    """
+    if not _is_marketplace_checkout():
+        return []
+    findings = []
+    for name in _NATIVE_LINK_SKILLS:
+        path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
+        rel = _repo_relative(path)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # A logical line joins backslash continuations.
+        lines = [
+            line
+            for line in text.replace("\\\n", " ").splitlines()
+            if "gh api" in line
+        ]
+        findings.extend(
+            {
+                "invariant": "issue-creators-link-natively",
+                "file": rel,
+                "message": (
+                    f"{rel} never calls the native `{endpoint}` endpoint; "
+                    "body-text links are invisible to epic_auto_close.py"
+                ),
+            }
+            for endpoint in _NATIVE_LINK_ENDPOINTS
+            if not any(
+                endpoint in line and _NATIVE_LINK_POST.search(line) for line in lines
+            )
+        )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1167,6 +1209,7 @@ CHECKS = [
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
+    check_issue_creators_link_natively,
 ]
 
 

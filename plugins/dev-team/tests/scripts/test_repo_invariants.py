@@ -892,3 +892,97 @@ class TestDetectBulletsTagged:
         repo_invariants._load_check_detect_tags()
 
         assert sys.path == before
+
+
+class TestIssueCreatorsLinkNatively:
+    LINKED = (
+        "gh api -X POST repos/{owner}/{repo}/issues/$P/sub_issues -F sub_issue_id=1\n"
+        "gh api -X POST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by -F issue_id=2\n"
+    )
+
+    def _skills(self, tmp_path, monkeypatch, plan_text, assessment_text):
+        (tmp_path / ".claude-plugin").mkdir()
+        (tmp_path / ".claude-plugin" / "marketplace.json").write_text("{}")
+        for name, text in (
+            ("issues-from-plan", plan_text),
+            ("issues-from-assessment", assessment_text),
+        ):
+            skill = tmp_path / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text(text)
+        monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+
+    def test_clean_in_the_real_repo(self):
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_registered_in_checks(self):
+        assert (
+            repo_invariants.check_issue_creators_link_natively in repo_invariants.CHECKS
+        )
+
+    def test_flags_a_skill_that_only_writes_body_text(self, tmp_path, monkeypatch):
+        self._skills(tmp_path, monkeypatch, self.LINKED, "Part of #1\ndepends on #2\n")
+
+        findings = repo_invariants.check_issue_creators_link_natively()
+
+        assert [f["file"] for f in findings] == [
+            "plugins/dev-team/skills/issues-from-assessment/SKILL.md"
+        ] * 2
+        assert {f["invariant"] for f in findings} == {"issue-creators-link-natively"}
+
+    def test_passes_when_both_skills_name_both_endpoints(self, tmp_path, monkeypatch):
+        self._skills(tmp_path, monkeypatch, self.LINKED, self.LINKED)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+
+    def test_flags_a_skill_that_only_mentions_the_endpoints_in_prose(
+        self, tmp_path, monkeypatch
+    ):
+        prose = "Link via POST /sub_issues and /dependencies/blocked_by.\n"
+        self._skills(tmp_path, monkeypatch, self.LINKED, prose)
+
+        findings = repo_invariants.check_issue_creators_link_natively()
+
+        assert len(findings) == 2
+
+    def test_accepts_method_flag_spellings(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api --method POST repos/{owner}/{repo}/issues/$P/sub_issues\n"
+            "gh api -XPOST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_accepts_method_flag_after_the_endpoint_and_equals_form(
+        self, tmp_path, monkeypatch
+    ):
+        alt = (
+            "gh api repos/{owner}/{repo}/issues/$P/sub_issues -X POST -F a=1\n"
+            "gh api --method=POST repos/{owner}/{repo}/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_accepts_a_continued_command_line(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api repos/o/r/issues/$P/sub_issues \\\n  -X POST\n"
+            "gh api repos/o/r/issues/$C/dependencies/blocked_by \\\n  --method POST\n"
+        )
+        self._skills(tmp_path, monkeypatch, alt, alt)
+
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_rejects_endpoint_and_post_on_different_commands(
+        self, tmp_path, monkeypatch
+    ):
+        split = (
+            "gh api repos/o/r/issues/$P/sub_issues\n"
+            "gh api -X POST repos/o/r/labels\n"
+            "gh api repos/o/r/issues/$C/dependencies/blocked_by\n"
+        )
+        self._skills(tmp_path, monkeypatch, split, split)
+
+        assert len(repo_invariants.check_issue_creators_link_natively()) == 4
