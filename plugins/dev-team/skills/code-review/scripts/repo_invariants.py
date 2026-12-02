@@ -1152,7 +1152,11 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
 
 
 _NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
-_NATIVE_LINK_ENDPOINTS = ("/sub_issues", "/dependencies/blocked_by")
+# endpoint -> the `-F` id field its POST must carry (`-f` would send a string).
+_NATIVE_LINK_ENDPOINTS = {
+    "/sub_issues": r"(?:^|\s)-F\s+sub_issue_id=",
+    "/dependencies/blocked_by": r"(?:^|\s)-F\s+issue_id=",
+}
 _NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
 # An explicit `repos/<owner>/<repo>/issues/<n>` path. The cwd-filled
 # `{owner}/{repo}` form is rejected: parent and children can live in
@@ -1176,8 +1180,14 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
         path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
         rel = _repo_relative(path)
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        # One command per `gh api` occurrence, joining backslash continuations.
-        commands = text.replace("\\\n", " ").split("gh api")[1:]
+        # One command per `gh api` occurrence, bounded to its logical line
+        # (backslash continuations joined) so prose on a later line cannot
+        # supply the POST flag.
+        commands = [
+            segment
+            for line in text.replace("\\\n", " ").splitlines()
+            for segment in line.split("gh api")[1:]
+        ]
         findings.extend(
             {
                 "invariant": "issue-creators-link-natively",
@@ -1185,13 +1195,14 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
                 "message": (
                     f"{rel} never calls the native `{endpoint}` endpoint with "
                     "`gh api -X POST repos/<owner>/<repo>/issues/<n>"
-                    f"{endpoint}`; body-text links are invisible to "
+                    f"{endpoint}` and its `-F` id field; body-text links are invisible to "
                     "epic_auto_close.py"
                 ),
             }
-            for endpoint in _NATIVE_LINK_ENDPOINTS
+            for endpoint, id_field in _NATIVE_LINK_ENDPOINTS.items()
             if not any(
                 _NATIVE_LINK_POST.search(command)
+                and re.search(id_field, command)
                 and re.search(_NATIVE_LINK_PATH + re.escape(endpoint), command)
                 for command in commands
             )
