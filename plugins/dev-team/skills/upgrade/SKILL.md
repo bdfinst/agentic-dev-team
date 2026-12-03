@@ -1,10 +1,9 @@
 ---
 name: upgrade
-description: >-
-  Check for and apply plugin updates using the official Claude Code plugin
-  update mechanism.
+description: "Check for and apply plugin updates using the official Claude Code plugin update mechanism."
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash
+disable-model-invocation: true
 ---
 
 # Upgrade

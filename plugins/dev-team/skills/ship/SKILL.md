@@ -1,13 +1,6 @@
 ---
 name: ship
-description: >-
-  Run the full spec-to-merge pipeline as one command: spec, plan, small-batch build,
-  code review, and a PR with auto-merge — pausing at the existing human gates.
-  Idempotent per issue — a re-invocation for work already shipped or in-flight
-  resumes/monitors instead of re-running the pipeline.
-  Use when the user says "ship this", "take this feature end to end",
-  "implement this issue", "we need to build", or wants the
-  spec->plan->build->PR flow without re-assembling it each time.
+description: "Run the full spec-to-merge pipeline as one command, pausing at human gates. Idempotent per issue; a re-invocation resumes or monitors. Use when: \"ship this\", \"take this feature end to end\", \"implement this issue\"."
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart] [--issues <n1,n2>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion

@@ -1,9 +1,6 @@
 ---
 name: issues-from-plan
-description: >-
-  Break a plan into independently-grabbable GitHub issues. Use when the user
-  says "create issues from this plan", "break this into tickets", "file issues",
-  or wants to distribute plan steps across a team.
+description: "Break a plan into independently-grabbable GitHub issues. Use when: \"create issues from this plan\", \"break this into tickets\", \"file issues\"."
 argument-hint: "[plan file path]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write

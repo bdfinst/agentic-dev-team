@@ -1,18 +1,10 @@
 ---
 name: harness-e2e-check
-description: >-
-  On-demand end-to-end integration check of the dev-team plugin's own
-  harness mechanisms — failure-class routing, dead-end detection, evidence
-  bundles, invariants/rollback, the REFACTOR-phase test-freeze guard family,
-  lesson-validation weighting, and the handoff rename — running each live
-  rather than trusting a per-PR test
-  result. Originated as issue #907's post-merge integration test plan;
-  this is that plan made repeatable. Use when the user says "run the
-  harness e2e check", "re-run 907", "smoke-test the harness", or after any
-  batch of harness-mechanism changes lands on main.
+description: "On-demand end-to-end integration check of the dev-team plugin's own harness mechanisms — failure-class routing, dead-end detection, evidence bundles. Use when: \"run the harness e2e check\", \"re-run 907\", \"smoke-test the harness\"."
 argument-hint: "[--item N] [--output <path>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(python3 *, git *, pytest *), Write
+disable-model-invocation: true
 ---
 
 # Harness E2E Check

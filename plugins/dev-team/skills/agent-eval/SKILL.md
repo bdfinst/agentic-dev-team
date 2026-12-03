@@ -1,10 +1,6 @@
 ---
 name: agent-eval
-description: >-
-  Run eval fixtures against review agents and grade results. Use this after
-  adding or modifying a review agent, to validate detection accuracy, or
-  when the user says "run the evals", "test the agents", "check for
-  regressions", or "how accurate is the agent".
+description: "Run eval fixtures against review agents and grade results. Use when: \"run the evals\", \"test the agents\", \"check for regressions\"."
 argument-hint: "[--agent <name>] [--skill <name>] [--fixture <name>] [--trials <n>] [--in-session] [--integration] [--ablation <agent>] [--no-cache] [--verbose]"
 user-invocable: true
 allowed-tools: >-

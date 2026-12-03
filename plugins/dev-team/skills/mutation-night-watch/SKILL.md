@@ -1,9 +1,10 @@
 ---
 name: mutation-night-watch
-description: Launch, schedule, and hand off an unattended, LLM-free overnight mutation night-watch run. Use when the user wants a mutation-score baseline waiting each morning without paying LLM cost or blocking a session overnight, says "run mutation testing overnight", "schedule a nightly mutation scan", "set up a mutation night watch", or asks how to get an unattended mutation baseline. Wraps mutation_nightwatch.py — report-only measurement, never generation.
+description: "Launch, schedule, and hand off an unattended, LLM-free overnight mutation night-watch run. Use when: \"run mutation testing overnight\", \"schedule a nightly mutation scan\", \"set up a mutation night watch\"."
 role: worker
 user-invocable: true
 allowed-tools: Read, Write, Bash(python3 *), Bash(launchctl *), Bash(crontab *), Bash(schtasks *)
+disable-model-invocation: true
 ---
 
 # Mutation Night-Watch

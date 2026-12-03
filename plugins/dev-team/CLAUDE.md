@@ -10,7 +10,7 @@ Every change must reduce friction: **fewer missteps, less rework, lower token co
 
 ## Architecture
 
-- **CLAUDE.md**: Core philosophy + quick reference (always loaded)
+- **CLAUDE.md**: Philosophy, quick reference (not auto-loaded)
 - **Skills**: Detailed procedures (loaded on-demand)
 - **Knowledge**: Registries, rubrics, patterns (loaded on-demand by agents)
 - **Agents**: Behavioral specifications (loaded per-phase, never all at once)

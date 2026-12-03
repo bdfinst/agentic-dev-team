@@ -1,11 +1,10 @@
 ---
 name: careful
-description: >-
-  Toggle careful mode. When active, destructive commands (rm -rf, force-push,
-  DROP TABLE, etc.) are blocked instead of just warned about.
+description: "Toggle careful mode. When active, destructive commands (rm -rf, force-push, DROP TABLE, etc.) are blocked instead of just warned about."
 argument-hint: "[off]"
 user-invocable: true
 allowed-tools: Write, Read, Bash(rm *)
+disable-model-invocation: true
 ---
 
 # Careful

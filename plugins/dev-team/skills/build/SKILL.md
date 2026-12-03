@@ -1,12 +1,6 @@
 ---
 name: build
-description: >-
-  Execute an approved implementation plan in small per-behavior batches.
-  Reads the plan, implements each step one behavior at a time in the
-  Code-First Small Batches cadence with a refactor on every green, runs
-  inline review checkpoints, and produces verification evidence. Use when
-  the user says "build this", "implement the plan", "start building", or
-  after /plan has been approved.
+description: "Execute an approved implementation plan in small per-behavior batches. Use when: \"build this\", \"implement the plan\", \"start building\"."
 argument-hint: "[--plan <path>] [--yes] [--backstop-review=skip] [--candidates N] [--max-cost-usd X]"
 user-invocable: true
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, Agent, AskUserQuestion
