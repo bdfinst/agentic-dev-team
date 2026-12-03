@@ -56,6 +56,22 @@ def test_extract_file_path_falls_back_to_path():
     assert pre_tool_guard._extract_file_path(raw) == "b.py"
 
 
+def test_extract_file_path_reads_notebook_path():
+    raw = '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/r/n.ipynb"}}'
+    assert pre_tool_guard._extract_file_path(raw) == "/r/n.ipynb"
+
+
+@pytest.mark.parametrize("path", ["plugins/dev-team/settings.json", "plugins/dev-team/hooks/hooks.json"])
+def test_pre_tool_guard_registered_for_notebook_edit(path):
+    data = json.loads((_REPO_ROOT / path).read_text())
+    groups = [
+        g
+        for g in data["hooks"]["PreToolUse"]
+        if any("pre_tool_guard" in h.get("command", "") for h in g["hooks"])
+    ]
+    assert any("NotebookEdit" in g["matcher"].split("|") for g in groups)
+
+
 def test_extract_file_path_empty_when_neither():
     assert pre_tool_guard._extract_file_path('{"tool_input":{}}') == ""
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pre_tool_guard.py — Claude Code PreToolUse hook (Python port of pre-tool-guard.sh).
 
-Runs before Write and Edit tool calls. Blocks writes to sensitive paths
+Runs before Write, Edit and NotebookEdit tool calls. Blocks writes to sensitive paths
 (credentials, secrets, keys). Warns on writes to protected config files.
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
@@ -151,7 +151,7 @@ _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
 
 def _extract_file_path(raw: str) -> str:
-    """Return `tool_input.file_path`, `tool_input.path`, or empty string.
+    """Return `tool_input.file_path`, `path`, `notebook_path` (NotebookEdit), or empty string.
 
     Mirrors the bash `jq -r '.tool_input.file_path // .tool_input.path // empty'`.
     """
@@ -167,9 +167,10 @@ def _extract_file_path(raw: str) -> str:
     file_path = tool_input.get("file_path")
     if isinstance(file_path, str) and file_path:
         return file_path
-    other = tool_input.get("path")
-    if isinstance(other, str) and other:
-        return other
+    for key in ("path", "notebook_path"):
+        other = tool_input.get(key)
+        if isinstance(other, str) and other:
+            return other
     return ""
 
 

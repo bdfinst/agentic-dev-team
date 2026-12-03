@@ -72,6 +72,15 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh hooks/py.sh hooks/pre_tool_guard.py"
+          }
+        ]
+      },
+      {
         "matcher": "Write|Edit",
         "hooks": [
           {

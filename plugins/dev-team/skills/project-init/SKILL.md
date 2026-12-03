@@ -161,7 +161,9 @@ no builds, no network:
 | `pyproject.toml`, `requirements*.txt`, `setup.cfg`/`setup.py`, `*.py` sources | Python |
 | `*.sln`, `*.csproj`, `global.json` | C# |
 | `pom.xml`, `build.gradle`/`build.gradle.kts`, `*.java` sources | Java |
+| `go.mod`, `*.go` sources | Go (detected, **not supported**: no install lane) |
 
+- **Go detected** → report that Go has no static-analysis lane, install nothing for it, and continue with any supported stack plus the capability tools. Go alone counts as unsupported: take the "something else" exit below.
 - **Multiple stacks detected** → multi-stack setup: run every matched
   language's inventory and install, mirroring the self-heal pass's
   mixed-language lane dispatch.
