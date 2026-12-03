@@ -22,6 +22,7 @@ from model_effort import estimate, invocation
 from model_effort import fixtures as fixture_resolution
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm
 from model_effort.errors import UsageError
+from model_effort.fixtures import staged_name
 from model_effort.outcome import Outcome
 
 
@@ -71,7 +72,7 @@ class TestEstimateRun:
             _priced_arm("baseline", "sonnet"),
             _priced_arm("candidate", "haiku"),
         ]
-        prompt_chars = len(invocation.build_user_prompt(fixtures[0].path.name))
+        prompt_chars = len(invocation.build_user_prompt(staged_name(fixtures[0].path)))
         system_prompt = "s" * (4000 - 3000 - prompt_chars)
         return estimate.estimate_run(
             arms, system_prompt, fixtures, trials, pricing_table

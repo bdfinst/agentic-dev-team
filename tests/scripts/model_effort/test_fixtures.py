@@ -66,6 +66,49 @@ class TestDescribeFixture:
         )
 
 
+class TestStagedName:
+    def test_a_known_stem_has_a_pinned_digest_name(self, fixture_root):
+        # Independent anchor: sha256("clean-form")[:10], computed outside the code.
+        path = make_file_fixture(fixture_root, "clean-form.html")
+
+        assert fixture_resolution.staged_name(path) == "241234a5e7.html"
+
+    @pytest.mark.parametrize(
+        ("name", "suffix"),
+        [
+            ("x.test.ts", ".test.ts"),
+            ("x.spec.js", ".spec.js"),
+            ("fp-effect-boundary.adapter.ts", ".adapter.ts"),
+            ("rr-form.component.ts", ".component.ts"),
+        ],
+    )
+    def test_every_dotted_suffix_after_the_stem_survives_staging(
+        self, fixture_root, name, suffix
+    ):
+        path = make_file_fixture(fixture_root, name)
+
+        assert fixture_resolution.staged_name(path).endswith(suffix)
+
+    def test_the_name_is_deterministic_and_differs_per_stem(self, fixture_root):
+        one = make_file_fixture(fixture_root, "one.md")
+        two = make_file_fixture(fixture_root, "two.md")
+
+        assert fixture_resolution.staged_name(one) == fixture_resolution.staged_name(one)
+        assert fixture_resolution.staged_name(one) != fixture_resolution.staged_name(two)
+
+    def test_a_file_keeps_its_suffixes_and_a_directory_keeps_none(
+        self, fixture_root
+    ):
+        multi = make_file_fixture(fixture_root, "a.tar.gz")
+        bare = make_file_fixture(fixture_root, "noext")
+        directory = fixture_root / "svc.v2"
+        directory.mkdir()
+
+        assert fixture_resolution.staged_name(multi).endswith(".tar.gz")
+        assert "." not in fixture_resolution.staged_name(bare)
+        assert "." not in fixture_resolution.staged_name(directory)
+
+
 class TestResolveFixtures:
     def test_agent_named_by_no_expected_entry_is_refused_saying_so(
         self, expected_dir, fixture_root

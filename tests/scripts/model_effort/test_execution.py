@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -43,6 +44,7 @@ from ab_world import (
 )
 from model_effort import external, grading, plan
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
+from model_effort.fixtures import staged_name
 
 FAIL_VERDICT = {"status": "fail", "issues": [], "summary": "Layer violation."}
 
@@ -235,8 +237,9 @@ class TestTwoArmRun:
             "haiku",
         ] * 6
         staged = [sorted(c["files_before"]) for c in calls]
-        assert staged[:6] == [["clean-form.html"]] * 6
-        assert staged[6:] == [["layered-svc/src/app.py"]] * 6
+        assert staged[:6] == [[staged_name(Path("clean-form.html"))]] * 6
+        layered = staged_name(Path("layered-svc"))
+        assert staged[6:] == [[f"{layered}/src/app.py"]] * 6
 
     def test_candidate_inherits_baseline_values_for_omitted_flags(self, world):
         stub = passing_stub(world)
@@ -274,7 +277,8 @@ class TestTwoArmRun:
 
         assert code == 0
         assert len(stub.calls) == 2
-        assert all("layered-svc/src/app.py" in c["files_before"] for c in stub.calls)
+        layered = staged_name(Path("layered-svc"))
+        assert all(f"{layered}/src/app.py" in c["files_before"] for c in stub.calls)
 
     def test_a_fixture_named_twice_runs_once_per_arm(self, world):
         deps, trial_calls = deps_with_canned_trials(world.deps)

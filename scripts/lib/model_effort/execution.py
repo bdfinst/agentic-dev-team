@@ -302,9 +302,7 @@ class _KindGrader:
                     {"id": point_id, "requirement": requirement}
                     for point_id, requirement in self._fixture.rubric_points
                 ],
-                invocation.build_user_prompt(
-                    self._fixture.path.name, self._fixture.task
-                ),
+                invocation.fixture_prompt(self._fixture.path, self._fixture.task),
                 self._parsed.result_text or "",
                 material=rubric_judge.fixture_material(self._fixture.path),
                 changes=self._record.work_diff,

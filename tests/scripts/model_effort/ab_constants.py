@@ -11,6 +11,7 @@ from model_effort import (
     estimate,
     invocation,
 )
+from model_effort.fixtures import staged_name
 
 TRANSCRIPT_FIXTURES = (
     Path(__file__).resolve().parent.parent / "fixtures" / "model_effort_ab"
@@ -60,8 +61,10 @@ def _arm_estimate_usd(input_chars: int, output_tokens: int, rate: dict) -> float
 # The `scout` world run over both fixtures with SCOUT_TRIALS trials per arm. A round
 # is one trial on each fixture. The agent file's body keeps its trailing newline.
 SCOUT_ROUND_INPUT_CHARS = _trial_input_chars(
-    len("You are scout.\n"), len("<form></form>"), "clean-form.html"
-) + _trial_input_chars(len("You are scout.\n"), len("app"), "layered-svc")
+    len("You are scout.\n"), len("<form></form>"), staged_name(Path("clean-form.html"))
+) + _trial_input_chars(
+    len("You are scout.\n"), len("app"), staged_name(Path("layered-svc"))
+)
 
 
 SCOUT_ROUND_OUTPUT_TOKENS = SCOUT_FIXTURE_COUNT * PINNED_OUTPUT_TOKENS

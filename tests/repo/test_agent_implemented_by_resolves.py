@@ -129,6 +129,7 @@ INTENTIONAL_BARE_INVOCATION = {
     ("agent-eval", "run_integration_eval.py"),
     ("agent-eval", "eval_variance.py"),
     ("agent-eval", "citation_lint.py"),
+    ("agent-eval", "stage_fixture.py"),
 }
 
 #: (skill, script) pairs whose invocation is `plugins/dev-team/scripts/<script>`

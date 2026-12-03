@@ -5,10 +5,10 @@ argument-hint: "[--agent <name>] [--skill <name>] [--fixture <name>] [--trials <
 user-invocable: true
 allowed-tools: >-
   Read, Grep, Glob,
-  Bash(readlink *, ls *, date *, mkdir *, command -v claude, claude -p *,
+  Bash(readlink *, ls *, date *, mkdir *, mktemp -d *, command -v claude, claude -p *,
        python3 scripts/eval_cache.py *, python3 scripts/run_integration_eval.py *,
        python3 scripts/eval_variance.py *, python3 "$CLAUDE_PLUGIN_ROOT/scripts/eval_ablation.py" *,
-       python3 scripts/citation_lint.py *,
+       python3 scripts/citation_lint.py *, python3 scripts/stage_fixture.py *,
        python3 "$CLAUDE_PLUGIN_ROOT/scripts/test_review_mechanics.py" *),
   Skill(review-agent *), Skill(test-design-advisor *)
 ---
@@ -350,8 +350,46 @@ above) and consult the cache (see *Cache* above):
 - **`--in-session`.** Skip the `claude` check and use the in-session
   invocations described under each pair below.
 
+**Staging directory.** Before the first pair, create one directory for the run
+and note its printed path:
+
+```bash
+mktemp -d "${TMPDIR:-/tmp}/agent-eval-staging-XXXXXX"
+```
+
+`mktemp -d` creates it private to the current user (mode 0700 per mktemp(1)),
+so concurrent runs get different directories and cannot overwrite each other.
+Shell variables do not persist between Bash calls: write the printed path
+literally into each `stage_fixture.py` call as `<staging-dir>`. The operating
+system clears the temp directory; nothing in this skill removes it.
+
+Staging hides a stem only from an agent that cannot read
+`.claude/evals/fixtures/`. The digest is unsalted, and an `--in-session`
+dispatch runs where that directory is readable, so staging reduces name
+leakage on that path and does not remove it. Dotted suffixes survive staging,
+so keep verdict words out of them; a role carried only by a stem (`x-claude.md`)
+is lost, so state it in the fixture's content.
+
 For each fixture/agent pair (agent fixtures):
 
+0. **Stage the fixture under an opaque name.** A fixture's stem often reveals
+   its verdict (`clean`, `all-criteria-met`), and the agent under test sees the
+   path it is given. This applies to skill fixtures below and to `--in-session`
+   dispatch as well. Copy the fixture and use the copy's path as
+   `<fixture-path>` in every sub-step below (the run-level staging directory
+   is created before the first pair, see *Staging directory* above):
+
+   ```bash
+   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> <staging-dir>
+   ```
+
+   The script prints the staged path. It replaces a fixture already staged
+   there, so repeated pairs and `--trials` reuse the directory. It creates a
+   missing `<staging-dir>` with mode 0700. It exits 2 on a missing or blank
+   fixture, a blank `<staging-dir>`, or one that is a symlink, is not yours, or
+   other users can write to. Only the top-level name is opaque, so keep the stem
+   out of file names nested in a directory fixture. Keep the real stem as the key
+   in `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the
    fixture file — the same invocation `/code-review` step 2b uses:
@@ -415,11 +453,14 @@ For each fixture/agent pair (agent fixtures):
      Phase 0 framing and JSON above)`).
 3. Parse the agent's JSON output to extract: `status`, `issues[]`,
    `summary`
-4. If running multiple trials (`--trials`), repeat and collect all
-   results
+4. If running multiple trials (`--trials`), repeat from step 0 (re-run
+   `stage_fixture.py`, so each trial starts from a fresh copy) and collect
+   all results
 
 For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 
+0. Stage the fixture as in step 0 above and use the staged path as
+   `<fixture-path>` below.
 1. Dispatch the skill (e.g. `test-design-advisor`) against the fixture file —
    the fixture is a behavior description the advisor designs tests for. Pass
    **only** the fixture file, never the expected JSON.
@@ -432,7 +473,7 @@ For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 2. Capture the advisor's report text — specifically the *Pyramid
    placement* table (the `Gate` column and recommended `Layer`(s)) and
    the surrounding rationale.
-3. Repeat per `--trials` as above.
+3. Repeat per `--trials` as above, re-staging before each trial.
 
 ### 4. Grade each result
 

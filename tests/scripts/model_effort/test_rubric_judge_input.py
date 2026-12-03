@@ -14,6 +14,7 @@ import ab_harness_path  # noqa: F401  (puts the harness on sys.path first)
 import pytest
 from ab_stub_claude import result_event, stream_of
 from model_effort import process_record, rubric_file, rubric_judge, runner
+from model_effort.fixtures import staged_name
 
 OPUS_JUDGE = "claude-opus-5-5"
 # Linux's limit on one argv string (MAX_ARG_STRLEN); a longer one fails with E2BIG.
@@ -129,3 +130,13 @@ class TestUnusableVerdict:
 
         assert judgement.failure is None
         assert judgement.criteria == criteria
+
+
+def test_a_single_file_fixtures_material_header_is_its_staged_name_not_its_stem(tmp_path):
+    fixture = tmp_path / "all-criteria-met.md"
+    fixture.write_text("the plan", encoding="utf-8")
+
+    material = rubric_judge.fixture_material(fixture)
+
+    assert f"### {staged_name(fixture)}" in material
+    assert "all-criteria-met" not in material
