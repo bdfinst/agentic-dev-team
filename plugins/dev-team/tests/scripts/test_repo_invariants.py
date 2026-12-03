@@ -1152,3 +1152,65 @@ class TestEveryHookRegistered:
         )
 
         assert repo_invariants.check_every_hook_registered() == []
+
+
+class TestBlockingHooksWriteReasonToStderr:
+    def _hooks(self, tmp_path, monkeypatch, files):
+        (tmp_path / "hooks").mkdir()
+        for name, body in files.items():
+            (tmp_path / "hooks" / name).write_text(body)
+        monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path)
+
+    def test_clean_in_the_real_repo(self):
+        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+
+    def test_registered_in_checks(self):
+        assert (
+            repo_invariants.check_blocking_hooks_write_reason_to_stderr
+            in repo_invariants.CHECKS
+        )
+
+    def test_flags_a_blocker_that_prints_only_to_stdout(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": "def main():\n    print('no')\n    return 2\n"},
+        )
+
+        findings = repo_invariants.check_blocking_hooks_write_reason_to_stderr()
+
+        assert [(Path(f["file"]).name, f["invariant"]) for f in findings] == [
+            ("g.py", "blocking-hooks-write-reason-to-stderr")
+        ]
+
+    def test_flags_a_blocker_that_only_documents_exit_2(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": '"""Exit 2 blocks."""\nprint("no")\n'},
+        )
+
+        assert len(repo_invariants.check_blocking_hooks_write_reason_to_stderr()) == 1
+
+    def test_accepts_the_shared_block_helper(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": "from hook_output import block\n\ndef main():\n    return block(['no'])\n"},
+        )
+
+        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+
+    def test_accepts_a_direct_stderr_write(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": "import sys\n\ndef main():\n    sys.stderr.write('no')\n    return 2\n"},
+        )
+
+        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+
+    def test_ignores_a_hook_that_never_blocks(self, tmp_path, monkeypatch):
+        self._hooks(tmp_path, monkeypatch, {"g.py": "def main():\n    return 0\n"})
+
+        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []

@@ -1652,6 +1652,44 @@ def check_every_hook_registered(changed_files=None) -> list[dict]:
     return findings
 
 
+# A hook that can block: its source mentions exit code 2, in code or in the
+# documented contract. Claude Code hands only stderr to the model on exit 2.
+_BLOCKING_HOOK_RE = re.compile(
+    r"\bBLOCK_EXIT_CODE\b|\bexit(?:s| code)?\s*2\b|\bsys\.exit\(2\)"
+    r"|\bSystemExit\(2\)|^\s*return 2\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# A hook routes its block reason to stderr through the shared helper or by
+# writing to `sys.stderr` itself.
+_STDERR_REASON_RE = re.compile(r"\bblock\(|sys\.stderr")
+
+
+def check_blocking_hooks_write_reason_to_stderr(changed_files=None) -> list[dict]:
+    """Every top-level `hooks/*.py` that can exit 2 writes its block reason to
+    stderr, via `hook_output.block()` or `sys.stderr`. On exit 2 the model
+    sees only stderr, so a reason printed to stdout alone reads as "No stderr
+    output". Corpus-wide by design: `changed_files` is ignored.
+    """
+    findings = []
+    for path in sorted((_PLUGIN_ROOT / "hooks").glob("*.py")):
+        text = _read_text(path)
+        if _BLOCKING_HOOK_RE.search(text) and not _STDERR_REASON_RE.search(text):
+            rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "blocking-hooks-write-reason-to-stderr",
+                    "file": rel,
+                    "message": (
+                        f"{rel} can exit 2 but never writes to stderr, so the "
+                        "model sees no block reason. Return "
+                        "`hook_output.block(lines)`, or write the reason to "
+                        "`sys.stderr`."
+                    ),
+                }
+            )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1674,6 +1712,7 @@ CHECKS = [
     check_disabled_skills_are_not_dispatched,
     check_no_dangling_sh_script_refs,
     check_every_hook_registered,
+    check_blocking_hooks_write_reason_to_stderr,
 ]
 
 
