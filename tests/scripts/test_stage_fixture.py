@@ -69,10 +69,12 @@ def test_missing_fixture_exits_2_names_it_and_creates_no_staging_dir(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_wrong_argument_count_exits_2(tmp_path):
-    result = _run_stage_script(str(tmp_path))
+@pytest.mark.parametrize("argument_count", [1, 3])
+def test_wrong_argument_count_exits_2_with_usage(tmp_path, argument_count):
+    result = _run_stage_script(*([str(tmp_path)] * argument_count))
 
     assert result.returncode == 2
+    assert "Usage: stage_fixture.py" in result.stderr
 
 
 def test_restaging_the_same_directory_fixture_replaces_stale_files(tmp_path):
@@ -112,14 +114,65 @@ def test_a_test_file_keeps_its_test_marker_when_staged(tmp_path):
     assert "clean" not in staged.name
 
 
-def test_an_empty_staging_dir_argument_exits_2_and_stages_nothing(tmp_path):
+@pytest.mark.parametrize("staging_arg", ["", "  "])
+def test_a_blank_staging_dir_argument_exits_2_and_stages_nothing(tmp_path, staging_arg):
     fixture = tmp_path / "x.md"
     fixture.write_text("x", encoding="utf-8")
 
-    result = _run_stage_script(str(fixture), "", cwd=tmp_path)
+    result = _run_stage_script(str(fixture), staging_arg, cwd=tmp_path)
 
     assert result.returncode == 2
     assert sorted(path.name for path in tmp_path.iterdir()) == ["x.md"]
+
+
+@pytest.mark.parametrize("fixture_arg", ["", "  "])
+def test_a_blank_fixture_argument_exits_2_and_stages_nothing(tmp_path, fixture_arg):
+    out = tmp_path / "out"
+
+    result = _run_stage_script(fixture_arg, str(out), cwd=tmp_path)
+
+    assert result.returncode == 2
+    assert not out.exists()
+
+
+def test_a_missing_staging_dir_is_created_private_with_its_parents(tmp_path):
+    fixture = tmp_path / "x.md"
+    fixture.write_text("x", encoding="utf-8")
+    out = tmp_path / "a" / "b"
+
+    staged = _staged_path(fixture, out)
+
+    assert staged.parent == out
+    assert out.stat().st_mode & 0o077 == 0
+
+
+def test_a_staging_dir_other_users_can_write_is_refused_and_stays_empty(tmp_path):
+    fixture = tmp_path / "x.md"
+    fixture.write_text("x", encoding="utf-8")
+    out = tmp_path / "out"
+    out.mkdir()
+    out.chmod(0o777)
+
+    result = _stage(fixture, out)
+
+    assert result.returncode == 2
+    assert "writable by other users" in result.stderr
+    assert list(out.iterdir()) == []
+
+
+def test_a_staging_dir_that_is_a_symlink_is_refused(tmp_path):
+    fixture = tmp_path / "x.md"
+    fixture.write_text("x", encoding="utf-8")
+    real = tmp_path / "real"
+    real.mkdir(mode=0o700)
+    link = tmp_path / "link"
+    link.symlink_to(real, target_is_directory=True)
+
+    result = _stage(fixture, link)
+
+    assert result.returncode == 2
+    assert "real directory" in result.stderr
+    assert list(real.iterdir()) == []
 
 
 def test_restaging_over_a_symlink_replaces_it_and_leaves_its_target_alone(tmp_path):

@@ -382,7 +382,7 @@ class TestJudgeTier:
     def test_an_opus_judge_may_judge_an_opus_agent(self):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), "", ("a",))
 
-        judge_tier.check_judge_tier(judge, ["opus", "sonnet"])
+        assert judge_tier.check_judge_tier(judge, ["opus", "sonnet"]) is None
 
     def test_an_unplaceable_arm_model_is_refused(self):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), "", ("a",))
@@ -707,9 +707,25 @@ class TestRubricRun:
         judge_argv = stub.calls[1]["argv"]
         assert flag_value(judge_argv, "--model") == OPUS_JUDGE
         assert "Use the queue." in stub.calls[1]["stdin"]
+
+    def test_the_judge_prompt_and_artifact_name_the_fixture_by_staged_name_and_stem(
+        self, gworld
+    ):
+        (gworld.root / "stub-dir").mkdir()
+        stub = StubClaude(gworld.root / "stub-dir")
+        stub.queue(
+            _answer_call("Use the queue."),
+            _judge_call(_met("commits", "grounded", "picks-queue")),
+            _answer_call("Use the queue."),
+            _judge_call(_met("commits", "grounded", "picks-queue")),
+        )
+
+        _run(gworld, stub, "thinker", "--model", "opus")
+
         judge_stdin = stub.calls[1]["stdin"]
         assert staged_name(Path("design-q")) in judge_stdin
         assert "design-q" not in judge_stdin
+        assert gworld.written()["arms"][0]["fixtures"][0]["stem"] == "design-q"
 
     def test_summary_artifact_and_echo_agree_on_the_judge_figures(self, gworld, capsys):
         (gworld.root / "stub-dir").mkdir()
@@ -1674,6 +1690,22 @@ class TestJudgeCost:
         assert one.judge_usd > 0
         assert three.judge_usd == pytest.approx(3 * one.judge_usd)
         assert three.per_judgement_usd() == pytest.approx(one.judge_usd / 2)
+
+    def test_the_judge_estimate_does_not_depend_on_the_length_of_the_fixtures_real_name(
+        self, tmp_path
+    ):
+        judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
+        arms = [Arm("baseline", "haiku", "low")]
+
+        def judge_usd(name: str) -> float:
+            path = tmp_path / name
+            path.mkdir()
+            fixture = fixtures.ResolvedFixture(
+                stem=name, path=path, kind=fixtures.FixtureKind.DIRECTORY, expected_clean=False
+            )
+            return estimate.estimate_run(arms, "p", [fixture], 1, PRICING, judge=judge).judge_usd
+
+        assert judge_usd("a") == pytest.approx(judge_usd("a-much-longer-fixture-name-than-the-staged-one"))
 
     def test_a_rubric_run_records_judge_costs_in_arm_totals_and_the_echo(
         self, gworld, tmp_path, capsys

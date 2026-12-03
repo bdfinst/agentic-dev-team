@@ -450,8 +450,9 @@ For each fixture/agent pair (agent fixtures):
      Phase 0 framing and JSON above)`).
 3. Parse the agent's JSON output to extract: `status`, `issues[]`,
    `summary`
-4. If running multiple trials (`--trials`), repeat and collect all
-   results
+4. If running multiple trials (`--trials`), repeat from step 0 (re-run
+   `stage_fixture.py`, so each trial starts from a fresh copy) and collect
+   all results
 
 For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 
@@ -469,7 +470,7 @@ For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 2. Capture the advisor's report text — specifically the *Pyramid
    placement* table (the `Gate` column and recommended `Layer`(s)) and
    the surrounding rationale.
-3. Repeat per `--trials` as above.
+3. Repeat per `--trials` as above, re-staging before each trial.
 
 ### 4. Grade each result
 

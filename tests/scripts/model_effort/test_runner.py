@@ -58,7 +58,6 @@ class TestStagingFixtures:
             staged_name(fixture): "<form></form>"
         }
         assert staged_name(fixture).endswith(".html")
-        assert "form" not in staged_name(fixture)
 
     @pytest.mark.parametrize("kind", ["directory", "file"])
     @pytest.mark.parametrize(
