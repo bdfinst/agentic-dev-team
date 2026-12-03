@@ -1,5 +1,42 @@
 # Changelog
 
+## [15.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.6.0...dev-team-v15.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* /autoship and the autoship:* label workflow are removed. Run /ship per issue instead.
+
+### Features
+
+* **hooks:** record and show hook failures ([#2439](https://github.com/bdfinst/agentic-dev-team/issues/2439)) ([395d412](https://github.com/bdfinst/agentic-dev-team/commit/395d412a01d60dab55f45430d439497621cd48e2))
+* **lint:** flag blocking hooks that never write a reason to stderr ([#2457](https://github.com/bdfinst/agentic-dev-team/issues/2457)) ([c4db071](https://github.com/bdfinst/agentic-dev-team/commit/c4db07118a8b5e70bdbe8dabf2beff2e88423a1c))
+* remove the autoship workflow ([#2452](https://github.com/bdfinst/agentic-dev-team/issues/2452)) ([dc7be95](https://github.com/bdfinst/agentic-dev-team/commit/dc7be95b6b61d87b840be43470390544c7efb3c4))
+
+
+### Bug Fixes
+
+* **hooks:** deliver or delete unseen hook warnings ([#2438](https://github.com/bdfinst/agentic-dev-team/issues/2438)) ([dece5d6](https://github.com/bdfinst/agentic-dev-team/commit/dece5d6d849699322bdc0bb3d98530509ee714cd))
+* **hooks:** fix subagent guard transcript, post_format registration, skill context, payload keys ([#2445](https://github.com/bdfinst/agentic-dev-team/issues/2445)) ([c1e8f83](https://github.com/bdfinst/agentic-dev-team/commit/c1e8f837c9df003a87f1bdc1bff39610fac2a61e))
+* **hooks:** send block reasons to the model ([#2433](https://github.com/bdfinst/agentic-dev-team/issues/2433)) ([d13ce47](https://github.com/bdfinst/agentic-dev-team/commit/d13ce476088e31a06d8c6d29d58fef6499ff1e81))
+* **hooks:** stop pre_tool_guard blocking ordinary files and match warn_paths on absolute paths ([#2449](https://github.com/bdfinst/agentic-dev-team/issues/2449)) ([bbd4ca9](https://github.com/bdfinst/agentic-dev-team/commit/bbd4ca946aeb3b3de8a2d901ae055de54200625b))
+* **plugin:** benchmark throttling, setup-review/eval checks, agent write tools ([#2450](https://github.com/bdfinst/agentic-dev-team/issues/2450)) ([5751b89](https://github.com/bdfinst/agentic-dev-team/commit/5751b898a139e6275b9ea503d59ea7cf8b8beaa3))
+* **plugin:** close remaining [#2421](https://github.com/bdfinst/agentic-dev-team/issues/2421) defects ([#2456](https://github.com/bdfinst/agentic-dev-team/issues/2456)) ([5ee8b1f](https://github.com/bdfinst/agentic-dev-team/commit/5ee8b1f49afaf3185c6735f258187f83ec75c025))
+* **plugin:** shorten skill descriptions, fix CLAUDE.md load claim and doc drift ([#2448](https://github.com/bdfinst/agentic-dev-team/issues/2448)) ([4f0c61a](https://github.com/bdfinst/agentic-dev-team/commit/4f0c61a39b5b84eaee886a41af354dd2b4b807ef))
+* **skills:** link plan and assessment issues as native sub-issues ([#2451](https://github.com/bdfinst/agentic-dev-team/issues/2451)) ([68c1cbe](https://github.com/bdfinst/agentic-dev-team/commit/68c1cbe7ea46c4f25398b3b62babbc91a9cbc1fe))
+* **skills:** make competitive-analysis report filename unique per target ([#2458](https://github.com/bdfinst/agentic-dev-team/issues/2458)) ([4b109c1](https://github.com/bdfinst/agentic-dev-team/commit/4b109c13a64df792415a073668c0af55b7aededf)), closes [#2394](https://github.com/bdfinst/agentic-dev-team/issues/2394)
+* **skills:** stop gitignored commit, tree-wide checkpoint, lost assumptions, default-branch commits ([#2446](https://github.com/bdfinst/agentic-dev-team/issues/2446)) ([d1fb6ad](https://github.com/bdfinst/agentic-dev-team/commit/d1fb6ad4fc97a8375d5a9b2c30a24a7585187956))
+
+
+### Documentation
+
+* state what destructive_guard blocks ([#2437](https://github.com/bdfinst/agentic-dev-team/issues/2437)) ([c630ab9](https://github.com/bdfinst/agentic-dev-team/commit/c630ab961a43451e50f4af6cbf8f2b001c6e0228))
+
+
+### Miscellaneous
+
+* **hooks:** probe command filters and register none ([#2436](https://github.com/bdfinst/agentic-dev-team/issues/2436)) ([eb92682](https://github.com/bdfinst/agentic-dev-team/commit/eb92682932275709c4181337952127d01911fe5e))
+
 ## [14.6.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.5.0...dev-team-v14.6.0) (2026-11-26)
 
 

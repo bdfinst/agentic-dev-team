@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.7](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.6...security-assessment-v3.7.7) (2026-12-03)
+
+
+### Bug Fixes
+
+* **plugin:** shorten skill descriptions, fix CLAUDE.md load claim and doc drift ([#2448](https://github.com/bdfinst/agentic-dev-team/issues/2448)) ([4f0c61a](https://github.com/bdfinst/agentic-dev-team/commit/4f0c61a39b5b84eaee886a41af354dd2b4b807ef))
+
 ## [3.7.6](https://github.com/bdfinst/agentic-dev-team/compare/security-assessment-v3.7.5...security-assessment-v3.7.6) (2026-10-03)
 
 
