@@ -5,7 +5,8 @@ Runs before Write, Edit and NotebookEdit tool calls. Blocks writes to sensitive 
 (credentials, secrets, keys). Warns on writes to protected config files.
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
-Input : JSON on stdin with `tool_input.file_path` or `tool_input.path`.
+Input : JSON on stdin with `tool_input.file_path`, `tool_input.path` or
+        `tool_input.notebook_path` (NotebookEdit), read in that order.
 Output: exit 2 to block (message on stderr and stdout); exit 0 to allow,
 with a protected-file warning as hook JSON on stdout.
 Config: `hooks/guards.json` (same directory as the hook itself — shared
@@ -153,7 +154,7 @@ _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 def _extract_file_path(raw: str) -> str:
     """Return `tool_input.file_path`, `path`, `notebook_path` (NotebookEdit), or empty string.
 
-    Mirrors the bash `jq -r '.tool_input.file_path // .tool_input.path // empty'`.
+    Keys are tried in that order; the first non-empty string wins.
     """
     try:
         payload = json.loads(raw)
@@ -168,9 +169,9 @@ def _extract_file_path(raw: str) -> str:
     if isinstance(file_path, str) and file_path:
         return file_path
     for key in ("path", "notebook_path"):
-        other = tool_input.get(key)
-        if isinstance(other, str) and other:
-            return other
+        candidate_path = tool_input.get(key)
+        if isinstance(candidate_path, str) and candidate_path:
+            return candidate_path
     return ""
 
 

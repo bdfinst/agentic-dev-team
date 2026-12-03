@@ -61,15 +61,13 @@ def test_extract_file_path_reads_notebook_path():
     assert pre_tool_guard._extract_file_path(raw) == "/r/n.ipynb"
 
 
-@pytest.mark.parametrize("path", ["plugins/dev-team/settings.json", "plugins/dev-team/hooks/hooks.json"])
-def test_pre_tool_guard_registered_for_notebook_edit(path):
-    data = json.loads((_REPO_ROOT / path).read_text())
-    groups = [
-        g
-        for g in data["hooks"]["PreToolUse"]
-        if any("pre_tool_guard" in h.get("command", "") for h in g["hooks"])
-    ]
-    assert any("NotebookEdit" in g["matcher"].split("|") for g in groups)
+def test_extract_file_path_prefers_path_over_notebook_path():
+    raw = '{"tool_input":{"path":"b.py","notebook_path":"n.ipynb"}}'
+    assert pre_tool_guard._extract_file_path(raw) == "b.py"
+
+
+def test_extract_file_path_ignores_empty_notebook_path():
+    assert pre_tool_guard._extract_file_path('{"tool_input":{"notebook_path":""}}') == ""
 
 
 def test_extract_file_path_empty_when_neither():
@@ -609,3 +607,72 @@ def test_main_prints_the_protected_config_warning_and_allows_the_write(tmp_path)
         },
         "systemMessage": warning,
     }
+
+
+# ---------------------------------------------------------------------------
+# NotebookEdit — the guard must actually decide on `notebook_path`
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["plugins/dev-team/settings.json", "plugins/dev-team/hooks/hooks.json"])
+def test_pre_tool_guard_registered_for_notebook_edit(path):
+    data = json.loads((_REPO_ROOT / path).read_text())
+    groups = [
+        g
+        for g in data["hooks"]["PreToolUse"]
+        if any("pre_tool_guard" in h.get("command", "") for h in g["hooks"])
+    ]
+    assert groups, f"pre_tool_guard is not registered under PreToolUse in {path}"
+    matchers = [g.get("matcher", "") for g in groups]
+    assert any("NotebookEdit" in m.split("|") for m in matchers), matchers
+
+
+def _run_main(monkeypatch, payload: dict) -> int:
+    import io
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    return pre_tool_guard.main()
+
+
+def test_main_blocks_a_notebook_edit_to_a_sensitive_path(monkeypatch, capsys):
+    code = _run_main(
+        monkeypatch,
+        {"tool_name": "NotebookEdit", "tool_input": {"notebook_path": ".env"}, "cwd": 123},
+    )
+    assert code == 2
+    assert "BLOCKED: NotebookEdit to '.env'" in capsys.readouterr().out
+
+
+def _freeze_repo(tmp_path: Path, allowed) -> Path:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".claude" / "hooks").mkdir(parents=True)
+    _write_freeze(repo / ".claude" / "hooks" / "freeze-state.json", True, allowed)
+    return repo
+
+
+def test_main_blocks_a_notebook_edit_outside_the_freeze_scope(monkeypatch, tmp_path, capsys):
+    repo = _freeze_repo(tmp_path, ["src/*"])
+    code = _run_main(
+        monkeypatch,
+        {
+            "tool_name": "NotebookEdit",
+            "tool_input": {"notebook_path": str(repo / "docs" / "n.ipynb")},
+            "cwd": str(repo),
+        },
+    )
+    assert code == 2
+    assert capsys.readouterr().out.startswith("BLOCKED: Freeze mode is active.")
+
+
+def test_main_allows_a_notebook_edit_inside_the_freeze_scope(monkeypatch, tmp_path):
+    repo = _freeze_repo(tmp_path, ["src/*"])
+    code = _run_main(
+        monkeypatch,
+        {
+            "tool_name": "NotebookEdit",
+            "tool_input": {"notebook_path": str(repo / "src" / "n.ipynb")},
+            "cwd": str(repo),
+        },
+    )
+    assert code == 0
