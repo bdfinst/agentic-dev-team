@@ -1,13 +1,10 @@
 ---
 name: benchmark
-description: >-
-  Capture runtime performance metrics (Core Web Vitals, resource sizes, load
-  times) for web pages. Compare against baselines and performance budgets.
-  Use when the user says "benchmark", "check performance", "page speed",
-  "web vitals", "performance regression", or "how fast is this page".
+description: "Capture runtime performance metrics (Core Web Vitals, resource sizes, load times) for web pages. Use when: \"check performance\", \"page speed\", \"web vitals\", \"performance regression\"."
 argument-hint: "<url> [--baseline] [--budget] [--trend] [--mobile] [--3g] [--runs <n>]"
 user-invocable: true
 allowed-tools: Read, Write, Glob, Grep, Bash(npx playwright *), Bash(node *), Bash(mkdir *), Bash(date *), Bash(cat *)
+disable-model-invocation: true
 ---
 
 # Benchmark
@@ -30,8 +27,9 @@ Arguments: $ARGUMENTS
 - `--baseline`: Capture current metrics as the new baseline (overwrites existing)
 - `--budget`: Check against performance budgets in `performance-budget.json`
 - `--trend`: Show performance trends from historical data
-- `--mobile`: Simulate mobile device (375×812 viewport, 4x CPU throttle)
-- `--3g`: Simulate slow 3G network (400 Kbps, 400ms latency, 4x CPU)
+- `--mobile`: Simulate a mobile device (viewport, user agent and throttling)
+- `--3g`: Simulate a mobile device on slow 3G
+- Exact options for each flag: [Flag to options mapping](../performance-benchmark/references/benchmark-script.md#flag-to-options-mapping)
 - `--runs <n>`: Number of measurement runs (default: 3, median reported)
 
 If no URL is provided, look for a `performance-budget.json` file and benchmark all paths listed there.

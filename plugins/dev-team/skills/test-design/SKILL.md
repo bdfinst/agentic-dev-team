@@ -1,14 +1,6 @@
 ---
 name: test-design
-description: >-
-  Deep test-design review and forward-design advisor. Dispatches test-review
-  (tactical quality) and test-smell-review (xUnit smells, double selection,
-  pyramid placement) in parallel, and runs the test-design-advisor worker
-  to recommend how to test hard-to-test code. Use when the user says "review
-  my tests", "how should I test this", "is this testable", "design tests for
-  this", "what's the right test for X", "test design review", or before
-  writing a suite for an untested module. For a single unit, pass
-  --advise --path <file>. Advisory — it recommends, it does not edit.
+description: "Deep test-design review and forward-design advisor. Use when: \"review my tests\", \"how should I test this\", \"is this testable\"."
 argument-hint: "[--path <dir>] [--since <ref>] [--advise] [--architecture] [--no-architecture]"
 role: orchestrator
 user-invocable: true

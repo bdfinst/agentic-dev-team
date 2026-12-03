@@ -217,3 +217,65 @@ def test_context_needs_existing_values_still_pass():
         assert "Context needs" not in out or "invalid" not in out, (
             f"Value {value!r} should pass but got: {out}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Retired Model tier field and user-subagent scope
+# ---------------------------------------------------------------------------
+
+
+def test_missing_model_tier_is_not_flagged():
+    findings = ecc._agent_checks(_AGENT_BODY.replace("model tier: mid\n", ""), "security-review")
+    assert not any("Model tier" in f for f in findings), findings
+
+
+def test_user_subagent_under_dot_claude_agents_is_not_checked(tmp_path: Path):
+    user_agents = tmp_path / ".claude" / "agents"
+    user_agents.mkdir(parents=True)
+    target = user_agents / "my-helper.md"
+    target.write_text("---\nname: my-helper\n---\n\nHelps.\n", encoding="utf-8")
+    result = _run(
+        {"tool_input": {"file_path": str(target)}, "cwd": str(tmp_path)},
+        {"CLAUDE_PROJECT_DIR": str(tmp_path)},
+    )
+    assert result.returncode == 0
+    assert result.stdout.strip() == ""
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/agents/helper.md",
+        "/home/u/proj/.claude/agents/helper.md",
+        "C:\\Users\\u\\proj\\.claude\\agents\\helper.md",
+    ],
+)
+def test_user_subagent_paths_are_not_classified_as_agents(path: str):
+    assert ecc._classify(path) == "other"
+
+
+def test_plugin_agent_path_is_still_classified_as_agent():
+    assert ecc._classify("/x/plugins/dev-team/agents/foo.md") == "agent"
+
+
+def test_plugin_agents_dir_under_a_dot_claude_path_is_still_checked():
+    path = "/home/u/.claude/plugins/cache/bfinster/dev-team/1.0/plugins/dev-team/agents/foo.md"
+    assert ecc._classify(path) == "agent"
+
+
+def test_plugin_local_dot_claude_agents_are_exempt():
+    assert ecc._classify("/r/plugins/dev-team/.claude/agents/helper.md") == "other"
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ("/r/foo.claude/agents/x.md", "agent"),
+        ("/r/.claude/agents/sub/x.md", "other"),
+        ("/r/.claude/agents.md", "other"),
+        ("/r/.claude/agents/x.md", "other"),
+        ("/r/.claudeX/agents/x.md", "agent"),
+    ],
+)
+def test_classify_anchors_dot_claude_agents_to_the_files_parent(path, expected):
+    assert ecc._classify(path) == expected

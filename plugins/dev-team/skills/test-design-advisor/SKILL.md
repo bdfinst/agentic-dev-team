@@ -1,6 +1,6 @@
 ---
 name: test-design-advisor
-description: Worker skill — assess testability, recommend the right test-pyramid layer and test-double strategy, and propose a behavior-preserving refactor sequence to make hard-to-test code testable. Invoked by /test-design and /test-health; not user-invocable. For a user-facing entry point use /test-design (add --advise --path <file> for forward-design on a single unit).
+description: "Worker skill — assess testability, recommend the right test-pyramid layer and test-double strategy. Invoked by /test-design and /test-health; not user-invocable."
 role: worker
 ---
 

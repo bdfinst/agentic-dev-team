@@ -1,16 +1,9 @@
 ---
 name: ship
-description: >-
-  Run the full spec-to-merge pipeline as one command: spec, plan, small-batch build,
-  code review, and a PR with auto-merge — pausing at the existing human gates.
-  Idempotent per issue — a re-invocation for work already shipped or in-flight
-  resumes/monitors instead of re-running the pipeline.
-  Use when the user says "ship this", "take this feature end to end",
-  "implement this issue", "we need to build", or wants the
-  spec->plan->build->PR flow without re-assembling it each time.
+description: "Run the full spec-to-merge pipeline as one command, pausing at human gates. Idempotent per issue; a re-invocation resumes or monitors. Use when: \"ship this\", \"take this feature end to end\", \"implement this issue\"."
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
@@ -130,6 +123,25 @@ Once the guard confirms a genuine first run (or `--force-restart` was given),
 screen the request against `${CLAUDE_PLUGIN_ROOT}/knowledge/decision-defaults.md`. Surface any ambiguous
 axis to the user in a single batch and get the answers before proceeding. Stop here if
 a genuinely blocking ambiguity remains.
+
+#### 1c. Branch guard
+
+This guard keeps autonomous commits off the default branch. Run it after 1a, so a `monitor` verdict exits before any branch change. Skip it only when 1a chose `monitor`; a `resume` verdict still runs the guard.
+
+1. Run `git branch --show-current`. Derive `<default>` with `git symbolic-ref --short refs/remotes/origin/HEAD` (strip `origin/`); when that fails, use `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
+2. Set `<target>`: `issue-<N>` for an issue; otherwise `ship/<slug>`, where `<slug>` is the feature description in lowercase, each run of non-alphanumeric characters replaced by `-`, cut to 40 characters, trimmed of leading and trailing `-`, and `untitled` when that leaves nothing.
+3. When the current branch equals `<default>` or HEAD is detached, branch off; any other non-default branch is left as it is, and the guard ends.
+   1. Run `git status --porcelain -z --untracked-files=all` (NUL-separated, one entry per file; a rename entry takes two fields). Ignore entries whose path is under `plans/` or under `.claude/memory/`. When any other dirty path remains, stop with `BRANCH_GUARD_FAILED`; do not carry edits onto a new branch.
+   2. Run `git fetch origin <default>`.
+   3. Run `git rev-list --count origin/<default>..HEAD`. When it prints more than 0, local commits are unpushed: stop and ask the user. In non-interactive mode, stop with `BRANCH_GUARD_FAILED` instead. Do not branch from them silently.
+   4. Target exists (`git show-ref --verify --quiet refs/heads/<target>` exits 0): first decide whether it has already landed.
+      - It has landed when `git branch --merged origin/<default>` lists it and `git rev-parse <target>` differs from `git rev-parse origin/<default>`. A just-created branch with no commits of its own has the same tip and does not count.
+      - It has also landed when `gh pr list --head <target> --state merged --json number` prints a non-empty list. Squash merges never appear in `--merged`.
+      - When gh errors, treat the branch as landed.
+      For a landed branch, ask the user whether to reuse it, recreate it from `origin/<default>`, or stop. In non-interactive mode, stop with `BRANCH_GUARD_FAILED`. Never reuse a landed branch silently. Known limit: a never-committed branch cut from an older default tip also matches the first test, which causes a harmless extra question. Otherwise run `git switch <target>`: switch only. Do not merge `origin/<default>` into it, because a resumed branch can have an open PR.
+   5. Target absent: run `git switch -c <target> origin/<default>`.
+   Any command in this step that exits non-zero (for example `git switch` refused) stops the guard with `BRANCH_GUARD_FAILED`.
+4. Run `git branch --show-current` again. When it still equals `<default>` or is empty, print `BRANCH_GUARD_FAILED` and stop. Never commit autonomously on the default branch.
 
 ### 2. Spec (unless `--skip-spec`)
 

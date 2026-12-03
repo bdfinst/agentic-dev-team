@@ -1,11 +1,6 @@
 ---
 name: agent-audit
-description: >-
-  Audit code-review agents, skills, and hooks for structural compliance.
-  Use this when adding or modifying any agent, skill, or hook file, or for
-  a periodic health check of the toolkit. Trigger phrases: "audit the
-  agents", "check compliance", "validate the skills", "are the agents
-  correct", or any time agent/skill files change.
+description: "Audit code-review agents, skills, and hooks for structural compliance. Use when: \"audit the agents\", \"check compliance\", \"validate the skills\"."
 argument-hint: "[file-path | --all] [--fix]"
 user-invocable: true
 allowed-tools: >-
@@ -442,10 +437,10 @@ operator-authored hook code; see [`docs/python-hook-contract.md`](../../../../do
 # Agent Audit Report
 
 ## Agents
-| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Model Tier | Context Needs | Skills-Tool | No-Colon Desc | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | PASS | OK |
-| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
+| Agent | Output Format | Severity | Detection | Scope | Self-Describing | File Scope | Skip | Context Needs | Skills-Tool | No-Colon Desc | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| test-review | PASS | PASS | PASS | PASS | PASS | N/A | PASS | PASS | PASS | PASS | OK |
+| js-fp-review | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | N/A | PASS | OK |
 | ... | | | | | | | | | | |
 
 ## Skills

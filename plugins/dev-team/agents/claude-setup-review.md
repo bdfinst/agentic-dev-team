@@ -14,7 +14,6 @@ Scope: on-demand
 Cites:
 - adversarial-review-protocol
 - directory-enumeration
-Enforcement: script
 
 Dispatched by the user-invocable `/claude-setup-review` command and by the
 whole-tree `/repo-review` command (#1735), never by `/code-review`'s
@@ -27,12 +26,10 @@ directly and never selects it for the per-diff roster — the agent body is
 the single source of truth for this exclusion, same as any other `Scope:`
 kind.
 
-> **Implemented by:** `${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py`
-> — a deterministic validator, so prefer running it over re-deriving its checks
-> by reading files. It was previously named as a bare `scripts/…` path while
-> living only at this repository's root, so for anyone who installed the plugin
-> the reference resolved nowhere and the agent silently degraded to a pure-LLM
-> pass.
+This agent reviews by reading files with Read, Grep and Glob. It has no Bash
+tool and runs no code from the repository it reviews. The standalone validator
+`${CLAUDE_PLUGIN_ROOT}/scripts/claude_setup_review.py` is a maintainer tool run by hand (and by
+`/agent-audit`), not by this agent.
 
 Output JSON: per `${CLAUDE_PLUGIN_ROOT}/knowledge/review-agent-output-contract.md` (Whole-file load: short, canonical schema).
 

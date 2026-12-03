@@ -806,7 +806,6 @@ def _long_source_file(sandbox: Sandbox) -> Invocation:
 _COMPLIANT_AGENT = """---
 name: widget-review
 role: worker
-model tier: mid
 context needs: diff-only
 ---
 
@@ -1209,6 +1208,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "pending_review_notify.py": NEVER_BLOCKS,
     "phase_marker.py": NEVER_BLOCKS,
     "post_compact_state_reinject.py": NEVER_BLOCKS,
+    "post_format.py": NEVER_BLOCKS,
     "post_lint.py": NEVER_BLOCKS,
     "pre_commit_knowledge_index.py": (
         BlockCase(
@@ -1875,6 +1875,7 @@ _SILENT_HOOKS = {
     "code_intelligence_turn_mark.py": _plain_command,
     "mutation_gate.py": _plain_command_with_jq_installed,
     "phase_marker.py": _plain_command,
+    "post_format.py": _source_write,
     "post_lint.py": _source_write,
     "subagent_skill_context.py": _agent_dispatch,
     "telemetry.py": _plain_command,

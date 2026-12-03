@@ -1,8 +1,6 @@
 ---
 name: browse
-description: >-
-  Launch a browser to navigate URLs, take screenshots, click elements, and fill
-  forms. Use for visual verification, e2e testing, and interactive debugging.
+description: "Launch a browser to navigate URLs, take screenshots, click elements, and fill forms. Use for visual verification, e2e testing, and interactive debugging."
 argument-hint: "<url> [--screenshot <path>] [--click <selector>] [--fill <selector> <value>] [--wait <ms>] [--viewport <WxH>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(npx playwright *), Bash(node *)

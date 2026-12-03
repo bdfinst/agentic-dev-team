@@ -6,9 +6,9 @@
     "*.key",
     "*.p12",
     "*.pfx",
+    "*.token",
     "*credential*",
-    "*secret*",
-    "*.token"
+    "*secret*"
   ],
   "warn_paths": [
     ".claude/settings.json",

@@ -354,3 +354,38 @@ def test_classify_memory_non_mutating_agent_not_applicable() -> None:
 
 def test_classify_memory_compliant_passes() -> None:
     assert classify_memory_declaration("project", "Read, Edit, Write") is None
+
+
+# ---------------------------------------------------------------------------
+# Counts documented in knowledge/agent-registry.md must match the fleet
+# ---------------------------------------------------------------------------
+
+_REGISTRY = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "agent-registry.md"
+
+
+def _fleet_counts() -> dict:
+    colors = {c: 0 for c in ALLOWED_COLORS}
+    skills = memory = 0
+    files = _agent_files()
+    for agent_file in files:
+        fm = frontmatter_block(agent_file)
+        colors[frontmatter_field(fm, "color")] += 1
+        skills += 1 if _skills_list(fm) else 0
+        memory += 1 if frontmatter_field(fm, "memory") == "project" else 0
+    return {"total": len(files), "colors": colors, "skills": skills, "memory": memory}
+
+
+def test_registry_documents_the_real_fleet_counts() -> None:
+    counts = _fleet_counts()
+    text = " ".join(_REGISTRY.read_text(encoding="utf-8").split())
+    c = counts["colors"]
+    color_line = (
+        f"Current fleet: {c['purple']} purple, {c['yellow']} yellow, "
+        f"{c['green']} green, {c['cyan']} cyan ({counts['total']} agents total"
+    )
+    skills_line = (
+        f"Current fleet: {counts['skills']}/{counts['total']} agents carry `skills:`, "
+        f"{counts['memory']}/{counts['total']} carry `memory: project`."
+    )
+    assert color_line in text, color_line
+    assert skills_line in text, skills_line

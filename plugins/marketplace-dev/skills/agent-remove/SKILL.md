@@ -23,7 +23,7 @@ agent and update all required documentation.
 
 1. **Confirm before deleting.** Always show the user what will be removed
    and wait for confirmation before any destructive action.
-2. **Detect agent type first.** Review agents (declare `Model tier:`) and
+2. **Detect agent type first.** Review agents (listed under `## Review Agents` in the registry) and
    team agents (declare persona sections) require different cleanup paths.
 3. **Remove all references.** An agent that is deleted but still referenced
    in other files leaves the system in an inconsistent state.
@@ -61,8 +61,12 @@ and report that the named agent was not found.
 
 Read `$PLUGIN/agents/<name>.md`:
 
-- If it declares `Model tier:` → **review agent**
-- Otherwise → **team agent**
+Find the agent's row (its `agents/<name>.md` File cell) in
+`$PLUGIN/knowledge/agent-registry.md`:
+
+- Row under `## Review Agents` → **review agent**
+- Row under `## Team Agents` → **team agent**
+- No registry, or no row → ask the user which type it is; never guess from the name
 
 ### 3. Show removal plan
 

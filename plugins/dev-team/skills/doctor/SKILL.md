@@ -1,10 +1,10 @@
 ---
 name: doctor
-description: >-
-  Diagnose the dev-team plugin install and this repo's dev-team configuration, and create missing runtime directories with --fix.
+description: "Diagnose the dev-team plugin install and this repo's dev-team configuration, and create missing runtime directories with --fix."
 argument-hint: "[--json] [--fix]"
 user-invocable: true
 allowed-tools: Bash
+disable-model-invocation: true
 ---
 
 # Doctor

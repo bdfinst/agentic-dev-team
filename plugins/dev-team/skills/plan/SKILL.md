@@ -1,11 +1,6 @@
 ---
 name: plan
-description: >-
-  Create a structured implementation plan with goal, acceptance criteria,
-  incremental Code-First Small Batches steps, and a pre-PR quality gate. Use this for tasks that
-  need a plan but not the full three-phase orchestration, or when the user
-  says "plan this", "make a plan", "break this down", or "how should I
-  implement this".
+description: "Create a structured implementation plan with goal, acceptance criteria, incremental Code-First Small Batches steps, and a pre-PR quality gate. Use when: \"plan this\", \"make a plan\", \"break this down\", \"how should I implement this\"."
 argument-hint: "<task-description> [--output <path>] [--yes] [--spec-issue <url>]"
 user-invocable: true
 allowed-tools: Read, Write, Glob, Grep, Bash(mkdir *), Bash(date *), Bash(git branch *), Bash(test *), Bash(gh issue view *), AskUserQuestion

@@ -12,9 +12,9 @@ An artifact used within the last 30 days. No lifecycle transition is needed.
 
 ### stale
 An artifact **not used in more than 30 days** (i.e., `days_since_used >= 30` and
-`< 90`). Stale artifacts are candidates for disabling — add them to
-`## Disabled Skills` in project `CLAUDE.md` so they do not load into context
-until deliberately re-enabled.
+`< 90`). Stale artifacts are candidates for disabling. Claude Code has no
+`## Disabled Skills` mechanism: remove the skill from the project, or set
+`disable-model-invocation: true` in its frontmatter.
 
 ### archived
 An artifact **not used in more than 90 days** (i.e., `days_since_used >= 90`).

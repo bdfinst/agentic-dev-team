@@ -86,17 +86,36 @@ def test_1_1_missing_name_field_is_exit_1(plugin_root: Path) -> None:
     assert any("name" in m for m in msgs), msgs
 
 
-def test_1_1_missing_effort_field_is_exit_1(plugin_root: Path) -> None:
+def test_1_1_missing_effort_field_is_accepted(plugin_root: Path) -> None:
     make_valid_claude_md(plugin_root)
     (plugin_root / "agents" / "my-agent.md").write_text(
         "---\nname: my-agent\ndescription: does stuff\n---\n\nBody.\n"
     )
     result = run_review(plugin_root, "--skip-llm")
+    data = json.loads(result.stdout)
+    assert not any("effort" in i["message"] for i in data["issues"]), data
+
+
+@pytest.mark.parametrize("effort", ["xhigh", "max"])
+def test_1_1_native_effort_levels_are_accepted(plugin_root: Path, effort: str) -> None:
+    make_valid_claude_md(plugin_root)
+    (plugin_root / "agents" / "my-agent.md").write_text(
+        f"---\nname: my-agent\ndescription: does stuff\neffort: {effort}\n---\n\nBody.\n"
+    )
+    result = run_review(plugin_root, "--skip-llm")
+    data = json.loads(result.stdout)
+    assert not any("effort" in i["message"] for i in data["issues"]), data
+
+
+def test_1_1_dot_claude_agents_are_scanned(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "mine.md").write_text("---\nname: mine\n---\n\nBody.\n")
+    result = run_review(plugin_root, "--skip-llm")
     assert result.returncode == 1
     data = json.loads(result.stdout)
-    assert data["status"] == "fail", data
-    msgs = [i["message"] for i in data["issues"]]
-    assert any("effort" in m for m in msgs), msgs
+    assert any("description" in i["message"] for i in data["issues"]), data
 
 
 def test_1_1_invalid_effort_value_ultra_is_exit_1(plugin_root: Path) -> None:
@@ -410,3 +429,167 @@ def test_the_real_plugin_tree_has_no_unresolvable_references(plugin_root: Path) 
     clean, or the validator is still crying wolf."""
     result = run_review(REPO_ROOT / "plugins" / "dev-team", "--skip-llm")
     assert "Unresolvable path reference" not in result.stdout, result.stdout
+
+
+def test_1_1_duplicate_name_across_plugin_and_dot_claude_agents_is_flagged(
+    plugin_root: Path,
+) -> None:
+    make_valid_claude_md(plugin_root)
+    make_valid_agent(plugin_root, "twin")
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text(
+        "---\nname: twin\ndescription: another\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data
+
+
+def test_1_1_cross_directory_duplicate_is_warning_not_error(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    make_valid_agent(plugin_root, "twin")
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text(
+        "---\nname: twin\ndescription: another\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
+    assert dups and all(i["severity"] == "warning" for i in dups), data
+
+
+def _nested_project(tmp_path: Path) -> tuple[Path, Path]:
+    project = tmp_path / "proj"
+    plugin = project / "plugins" / "p"
+    (plugin / "agents").mkdir(parents=True)
+    (project / ".claude" / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    (project / ".claude" / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: b\n---\n\nBody.\n"
+    )
+    return project, plugin
+
+
+def test_project_root_arg_scans_project_dot_claude_agents(tmp_path: Path) -> None:
+    project, plugin = _nested_project(tmp_path)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(project), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    data = json.loads(result.stdout)
+    dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
+    assert dups and dups[0]["severity"] == "warning", data
+
+
+def test_project_root_defaults_to_git_toplevel(tmp_path: Path) -> None:
+    project, plugin = _nested_project(tmp_path)
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    data = json.loads(run_review(plugin, "--skip-llm").stdout)
+    assert any("Duplicate agent name" in i["message"] for i in data["issues"]), data
+
+
+def test_user_subagents_are_not_held_to_plugin_only_checks(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "My_Helper.md").write_text(
+        "---\nname: helper\ndescription: does stuff\n"
+        "mcpServers: {}\npermissionMode: plan\n---\n\nBody.\n"
+    )
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    msgs = [i["message"] for i in data["issues"]]
+    assert not [m for m in msgs if "My_Helper" in m or "helper" in m], msgs
+
+
+def test_user_subagents_still_need_name_and_description(plugin_root: Path) -> None:
+    make_valid_claude_md(plugin_root)
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "x.md").write_text("---\neffort: ultra\n---\n\nBody.\n")
+    data = json.loads(run_review(plugin_root, "--skip-llm").stdout)
+    text = " ".join(i["message"] for i in data["issues"])
+    assert "name" in text and "description" in text and "ultra" in text
+
+
+def test_no_git_toplevel_skips_project_scan(tmp_path: Path) -> None:
+    plugin = tmp_path / "plug"
+    (plugin / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    elsewhere = tmp_path / "cwd" / ".claude" / "agents"
+    elsewhere.mkdir(parents=True)
+    (elsewhere / "twin.md").write_text("---\nname: twin\ndescription: b\n---\n\nB.\n")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin), "--skip-llm"],
+        capture_output=True, text=True, check=False, cwd=tmp_path / "cwd",
+        env={**os.environ, "GIT_CEILING_DIRECTORIES": str(tmp_path)},
+    )
+    data = json.loads(result.stdout)
+    assert not any("Duplicate" in i["message"] for i in data["issues"]), data
+
+
+def test_project_scan_requires_project_root_outside_the_plugins_own_repo(
+    tmp_path: Path,
+) -> None:
+    # plugin cache under a git-repo home dir: the git toplevel is NOT the plugin's repo
+    home = tmp_path / "home"
+    plugin = home / ".claude" / "plugins" / "cache" / "m" / "p" / "1.0"
+    (plugin / "agents").mkdir(parents=True)
+    (plugin / "CLAUDE.md").write_text("# P\n")
+    (plugin / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: a\n---\n\nBody.\n"
+    )
+    (home / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "agents" / "twin.md").write_text(
+        "---\nname: twin\ndescription: b\n---\n\nB.\n"
+    )
+    subprocess.run(["git", "init", "-q", str(home)], check=True)
+    data = json.loads(run_review(plugin, "--skip-llm").stdout)
+    assert not any("Duplicate" in i["message"] for i in data["issues"]), data
+    explicit = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(home), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    assert any("Duplicate" in i["message"] for i in json.loads(explicit.stdout)["issues"])
+
+
+def test_same_dir_twins_stay_an_error_even_with_a_cross_dir_third(
+    plugin_root: Path,
+) -> None:
+    make_valid_claude_md(plugin_root)
+    for fname in ("a.md", "b.md"):
+        (plugin_root / "agents" / fname).write_text(
+            "---\nname: twin\ndescription: x\n---\n\nBody.\n"
+        )
+    user_dir = plugin_root / ".claude" / "agents"
+    user_dir.mkdir(parents=True)
+    (user_dir / "twin.md").write_text("---\nname: twin\ndescription: y\n---\n\nB.\n")
+    result = run_review(plugin_root, "--skip-llm")
+    assert result.returncode == 1
+    dups = [i for i in json.loads(result.stdout)["issues"] if "Duplicate" in i["message"]]
+    assert any(i["severity"] == "error" for i in dups)
+
+
+def test_auto_discovered_project_agent_findings_are_warnings_not_failures(
+    tmp_path: Path,
+) -> None:
+    project, plugin = _nested_project(tmp_path)
+    (project / ".claude" / "agents" / "twin.md").write_text("---\nname: solo\n---\n\nB.\n")
+    subprocess.run(["git", "init", "-q", str(project)], check=True)
+    result = run_review(plugin, "--skip-llm")
+    assert result.returncode != 1, result.stdout
+    issues = json.loads(result.stdout)["issues"]
+    assert any("description" in i["message"] and i["severity"] == "warning" for i in issues)
+    explicit = subprocess.run(
+        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
+         "--project-root", str(project), "--skip-llm"],
+        capture_output=True, text=True, check=False,
+    )
+    assert explicit.returncode == 1
