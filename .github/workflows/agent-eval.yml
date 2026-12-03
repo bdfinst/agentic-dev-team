@@ -218,9 +218,11 @@ jobs:
       - name: Plan cache replay (skip unchanged pairs)
         id: cacheplan
         if: steps.cred.outputs.run_live == 'true'
+        env:
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           python3 scripts/eval_cache.py --plan \
-            --only "${{ steps.scope.outputs.only }}" \
+            --only "$ONLY" \
             --plan-out plan.json --replay-out replay.json
           hits=$(jq -r '.hits | join(", ")' plan.json 2>/dev/null || echo "")
           nhits=$(jq -r '.hits | length' plan.json 2>/dev/null || echo 0)
@@ -389,12 +391,14 @@ jobs:
       # still memoized; the gate's pass/fail is decided by the grade step above.
       - name: Store passing pairs to replay cache
         if: steps.cred.outputs.run_live == 'true' && always()
+        env:
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           [ -s actuals.json ] && jq -e 'keys|length>0' actuals.json >/dev/null 2>&1 || exit 0
           python3 scripts/eval_cache.py --store \
             --actuals actuals.json \
             --baseline evals/baseline.json \
-            --only "${{ steps.scope.outputs.only }}" || true
+            --only "$ONLY" || true
 
       # Upload the updated cache as a workflow artifact for inspection. The
       # functional restore/save across runs is handled by actions/cache above;

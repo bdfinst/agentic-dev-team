@@ -51,7 +51,7 @@ def aggregate_trials(expected_dir: Path, trial_actuals: list[dict],
             trials[pair] += 1
             if passed:
                 passes[pair] += 1
-    return _assemble(passes, trials, flap_threshold)
+    return _assemble(passes, trials, flap_threshold, len(trial_actuals))
 
 
 def aggregate_per_agent(expected_dir: Path, trials_root: Path, only: set,
@@ -64,24 +64,29 @@ def aggregate_per_agent(expected_dir: Path, trials_root: Path, only: set,
     produces, so the same K-trial pass@k feeds the trust-gated baseline write."""
     passes: dict[str, int] = defaultdict(int)
     trials: dict[str, int] = defaultdict(int)
+    harvest_trials = 0
     for agent in only:
         adir = trials_root / agent
         if not adir.is_dir():
             continue
+        agent_trials = 0
         for tf in sorted(adir.glob("trial-*.json")):
             try:
                 actuals = json.loads(tf.read_text())
             except (OSError, json.JSONDecodeError):
                 continue
+            agent_trials += 1
             results, _ = run_grading(expected_dir, actuals, None, only={agent})
             for pair, passed, _fails in results:
                 trials[pair] += 1
                 if passed:
                     passes[pair] += 1
-    return _assemble(passes, trials, flap_threshold)
+        harvest_trials = max(harvest_trials, agent_trials)
+    return _assemble(passes, trials, flap_threshold, harvest_trials)
 
 
-def _assemble(passes: dict, trials: dict, flap_threshold: float) -> dict:
+def _assemble(passes: dict, trials: dict, flap_threshold: float,
+              harvest_trials: int) -> dict:
     by_pair: dict[str, dict] = {}
     flaky: list[str] = []
     for pair in sorted(trials):
@@ -112,6 +117,9 @@ def _assemble(passes: dict, trials: dict, flap_threshold: float) -> dict:
     return {
         "schema": "eval-variance/v1",
         "trials": max(trials.values()) if trials else 0,
+        # Trials the harvest ran, graded or not: a trial lost to a harness error
+        # is in this count but in no pair's `trials`.
+        "harvest_trials": harvest_trials,
         "pairs_evaluated": len(by_pair),
         "flaky_count": len(flaky),
         "quarantine": flaky,  # flaky fixtures inform — they must not block #99
@@ -153,7 +161,7 @@ def write_baseline(report: dict, target_path, demote_below: float,
     # A trial with a harness error is not graded, so it is not in `trials`:
     # require every harvest trial to have graded, else a pair that passed one
     # trial and errored in the rest would count as passing every trial.
-    harvest_trials = report.get("trials", 0)
+    harvest_trials = report.get("harvest_trials", report.get("trials", 0))
     add = {p for p, d in by_pair.items()
            if d["pass_at_k"] >= 1.0 and d["trials"] >= harvest_trials}
     remove = {p for p, d in by_pair.items()
@@ -169,7 +177,7 @@ def write_baseline(report: dict, target_path, demote_below: float,
                     "eval_variance.py --write-baseline.",
         "provenance": "measured",
         "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "trials": report.get("trials", 0),
+        "trials": report.get("harvest_trials", report.get("trials", 0)),
         "passing": sorted(merged),
     }
     resolved_model = model or existing_model
