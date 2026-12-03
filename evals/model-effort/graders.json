@@ -9,7 +9,6 @@
     "acceptance-examiner": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/acceptance-examiner.md"},
     "adr-author": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/adr-author.md"},
     "architect": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/architect.md"},
-    "autoship-batch-proposer": {"grader": "rubric", "judge": {"model": "claude-opus-5-5", "effort": "high"}, "rubric": "rubrics/autoship-batch-proposer.md"},
     "codebase-recon": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/codebase-recon.md"},
     "platform-engineer": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/platform-engineer.md"},
     "product-manager": {"grader": "rubric", "sandbox": true, "rubric": "rubrics/product-manager.md"},

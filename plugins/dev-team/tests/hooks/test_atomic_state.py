@@ -290,11 +290,10 @@ def test_locked_state_strict_false_behavior_is_unchanged(
 
 # ---------------------------------------------------------------------------
 # atomic_write's `fail_open` parameter (issue #1920) — mirrors
-# `append_line_locked`'s own `fail_open` contract (see
-# test_autoship_log.py::test_append_round_propagates_oserror_from_a_failed_write
-# for the sibling pattern this borrows: a real OSError, not a monkeypatch, is
-# preferred where practical; a monkeypatch is used here for the fd-leak case
-# since there is no filesystem-level way to force `os.fdopen` itself to fail).
+# `append_line_locked`'s own `fail_open` contract (a real OSError, not a
+# monkeypatch, is preferred where practical; a monkeypatch is used here for the
+# fd-leak case since there is no filesystem-level way to force `os.fdopen`
+# itself to fail).
 # ---------------------------------------------------------------------------
 
 

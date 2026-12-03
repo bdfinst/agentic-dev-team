@@ -44,3 +44,4 @@
 * [42. Unify the session extractors](0042-unify-the-session-extractors.md)
 * [43. Replace the context ceiling guard with harness autocompact](0043-replace-the-context-ceiling-guard-with-harness-autocompact.md)
 * [44. Critic stage for the review-fix loop](0044-critic-stage-for-the-review-fix-loop.md)
+* [45. Remove the autoship workflow](0045-remove-the-autoship-workflow.md)

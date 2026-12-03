@@ -72,7 +72,6 @@ INPUT_FLAGS: tuple[StdinFlag, ...] = (
         stdin_argvs=(("--mode", "outcome"), ("--mode", "merge")),
     ),
     StdinFlag("pr_close_keyword_lint.py", "--body-file"),
-    StdinFlag("autoship_queue.py", "--input-file"),
     StdinFlag("sql_anti_patterns.py", "--files-from", stdin_only_on_dash=True),
     StdinFlag("sql_review_roster.py", "--files-from", stdin_only_on_dash=True),
     StdinFlag("select_lenses.py", "--files-from", stdin_only_on_dash=True),
@@ -82,7 +81,6 @@ INPUT_FLAGS: tuple[StdinFlag, ...] = (
         stdin_only_on_dash=True,
         stdin_argvs=(("--added-from", "-"),),
     ),
-    StdinFlag("autoship_proposals.py", "--agent-response-file", stdin_only_on_dash=True),
     StdinFlag("review_round_log.py", "--findings", stdin_only_on_dash=True),
     StdinFlag(
         "review_round_log.py",
@@ -140,10 +138,6 @@ _FINDINGS_FIXTURE = json.dumps(
 
 _CHEAP_RESULTS_FIXTURE = json.dumps(
     [{"agent": "a", "issues": [{"severity": "error", "confidence": "high"}]}]
-)
-
-_GROUPING_FIXTURE = json.dumps(
-    {"batches": [], "ungrouped": [{"number": 1, "createdAt": "2026-01-01T00:00:00Z"}]}
 )
 
 #: Larger than a pipe buffer (64 KiB): a PR body whose only finding sits after
@@ -267,14 +261,6 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         devnull=Golden(0, ""),
     ),
     StdinScript(
-        "scripts/autoship_queue.py",
-        ("--max-issues", "5"),
-        "--input-file",
-        _GROUPING_FIXTURE,
-        piped=Golden(0, '{"queue": [{"type": "solo", "issue": 1}], "deferred": []}\n'),
-        devnull=Golden(1, "", "grouping output is not valid JSON"),
-    ),
-    StdinScript(
         "scripts/sql_anti_patterns.py",
         (),
         "--files-from",
@@ -315,15 +301,6 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         piped=Golden(0, _SELECT_LENSES_OUTPUT),
         devnull=Golden(0, _SELECT_LENSES_OUTPUT),
         stdin_argv=("--files-from", "-"),
-    ),
-    StdinScript(
-        "scripts/autoship_proposals.py",
-        ("validate-proposals", "--ungrouped-file", "/dev/null"),
-        "--agent-response-file",
-        "[]",
-        piped=Golden(1, "", "'/dev/null' is not valid JSON"),
-        devnull=Golden(1, "", "'/dev/null' is not valid JSON"),
-        stdin_argv=("--agent-response-file", "-"),
     ),
     StdinScript(
         "skills/code-review/scripts/review_round_log.py",

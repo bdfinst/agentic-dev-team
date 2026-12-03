@@ -4,7 +4,7 @@ Per-agent record of the Haiku 5.5 re-evaluation (issues #2250, #2251). Agent fro
 
 ## Feasibility findings (2026-10-08)
 
-- Candidates evaluated: 37
+- Candidates evaluated: 36
 - Alias resolved: claude-haiku-5-5
 - Alias check: `claude -p --model haiku` reports `modelUsage` key `claude-haiku-5-5`.
 - Effort variable: yes
@@ -37,11 +37,11 @@ Cost is the USD the CLI reported, summed over all trials of one arm, not a figur
 - `data-flow-tracer`: candidate passed 9 of 9 at cost 0.239 to 0.027, but the agent traces code with tools the harness withheld, so the 2026-10 run counted as `weak evidence: tools withheld`. The sonnet stress batch, with tools, replaced it: the haiku arm lost recall, so reason `failed eval`.
 - `not selected`: the agent has 3 or more fixtures but was not run. The 2026-10-08 run capped candidates at 8 (issue #2250) and left `a11y-review`, `component-architecture-review`, `doc-review`, `progress-guardian` and `refactor-opportunity-review` unselected; the haiku stress batch below evaluated all five. `not selected` means untested, not disproven.
 - `evals/model-effort/runs/20261008T213541Z-doc-review-haiku-low-8569.json` is a harness smoke run, not a candidate evaluation.
-- Haiku stress batch (`scripts/model_effort_ab.py --batch haiku`, 2026-11-15, actual cost $25.80 plus $1.48 of opus judge cost): each haiku agent ran its current tier, one rung up and, where a lower rung exists, one rung down; 5 trials per fixture, 10 for the rubric-graded `autoship-batch-proposer`; artifacts `evals/model-effort/runs/20261115T0129*Z-*.json`. Each row follows the artifact's `verdict`. Ten agents moved: nine downgrades and one upgrade (`angular-reactivity-review` to sonnet/medium; sonnet catches `ang-reactivity-long-order-dashboard`, which haiku/medium misses in every trial). Seven stay as they were, with reason `failed eval`:
+- Haiku stress batch (`scripts/model_effort_ab.py --batch haiku`, 2026-11-15, actual cost $25.80 plus $1.48 of opus judge cost, both including the arm of an agent since removed): each haiku agent ran its current tier, one rung up and, where a lower rung exists, one rung down; 5 trials per fixture; artifacts `evals/model-effort/runs/20261115T0129*Z-*.json`. Each row follows the artifact's `verdict`. Ten agents moved: nine downgrades and one upgrade (`angular-reactivity-review` to sonnet/medium; sonnet catches `ang-reactivity-long-order-dashboard`, which haiku/medium misses in every trial). Six stay as they were, with reason `failed eval`:
   - `claude-setup-review`: one step-down trial was a tool violation.
   - `performance-review`, `spec-compliance-review`, `vue-reactivity-review`: the step-down arm lost recall.
   - `token-efficiency-review`: the step-down arm's clean-fixture false positives rose.
-  - `autoship-batch-proposer`, `js-fp-review`: already at haiku/low, and the step-up arm caught nothing new. `js-fp-review` keeps its earlier downgrade evidence, which predates its tenth fixture, so its row still counts 9.
+  - `js-fp-review`: already at haiku/low, and the step-up arm caught nothing new. It keeps its earlier downgrade evidence, which predates its tenth fixture, so its row still counts 9.
 - `a11y-upload-form-icons` fails in every arm, sonnet included (status `warn`, 2 to 6 issues against an expected clean pass), and both haiku arms of `angular-reactivity-review` fail most of its fixtures (3 and 6 of 25 trials passed; sonnet/medium passed 17). Their fixtures or expected entries need a look before the next re-run.
 - Sonnet stress batch (`--batch sonnet`, 2026-11-15, actual cost $141.74 plus $28.78 of opus judge cost, against a $331.57 estimate), artifacts `evals/model-effort/runs/20261115T13*Z-*.json`:
   - Downgraded to haiku/high: `plan-review-parallelization`, `product-manager`.
@@ -74,7 +74,6 @@ Cost is the USD the CLI reported, summed over all trials of one arm, not a figur
 | angular-reactivity-review | plugins/dev-team/agents/angular-reactivity-review.md | haiku | medium | sonnet | medium | upgrade | 5 | eval:20261115T012929Z-angular-reactivity-review-haiku-medium-b468; model:claude-sonnet-5-5; effort:medium; fixtures:5; trials:5; delta:+1; cost:0.0731->0.9452 |  |
 | arch-review | plugins/dev-team/agents/arch-review.md | opus | high | opus | high | keep | 5 | failed eval |  |
 | architect | plugins/dev-team/agents/architect.md | opus | high | opus | high | keep | 3 | harness gap: sandbox denials |  |
-| autoship-batch-proposer | plugins/dev-team/agents/autoship-batch-proposer.md | haiku | low | haiku | low | keep | 3 | failed eval |  |
 | claude-setup-review | plugins/dev-team/agents/claude-setup-review.md | haiku | high | haiku | high | keep | 8 | failed eval |  |
 | codebase-recon | plugins/dev-team/agents/codebase-recon.md | opus | high | opus | high | keep | 3 | harness gap: sandbox denials |  |
 | component-architecture-review | plugins/dev-team/agents/component-architecture-review.md | haiku | high | haiku | medium | downgrade | 5 | eval:20261115T012930Z-component-architecture-review-haiku-high-928b; model:claude-haiku-5-5; effort:medium; fixtures:5; trials:5; delta:0; cost:0.1309->0.0983 | 0.0326 |
@@ -116,4 +115,3 @@ Cost is the USD the CLI reported, summed over all trials of one arm, not a figur
 | ui-ux-designer | plugins/dev-team/agents/ui-ux-designer.md | sonnet | high | sonnet | high | keep | 3 | failed eval |  |
 | vue-reactivity-review | plugins/dev-team/agents/vue-reactivity-review.md | haiku | medium | haiku | medium | keep | 5 | failed eval |  |
 | co-evolution-audit | plugins/dev-team/skills/co-evolution-audit/SKILL.md | n/a | low | n/a | low | keep | 0 | no fixture |  |
-| autoship | plugins/dev-team/skills/autoship/SKILL.md | n/a | medium | n/a | medium | keep | 0 | no fixture |  |

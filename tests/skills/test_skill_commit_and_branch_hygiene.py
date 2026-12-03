@@ -128,9 +128,7 @@ def test_ship_branch_guard_runs_after_resume_guard_and_handles_both_targets():
         "resume must not merge into a branch with an open PR"
     )
     assert "switch only" in guard
-    assert "issue-<first>" in guard
     assert "`untitled`" in guard
-    assert "autoship" not in guard.lower()
     assert "another unit" not in guard
     assert "BRANCH_GUARD_FAILED" in guard
     assert not guard.split("\n", 2)[2].startswith(("1.", "-")), (
@@ -161,7 +159,6 @@ def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     assert "only when 1a chose `monitor`" in guard
     assert "`resume` verdict still runs" in guard
-    assert "autoship" not in guard.lower()
     assert "any other non-default branch is left as it is" in guard
 
 

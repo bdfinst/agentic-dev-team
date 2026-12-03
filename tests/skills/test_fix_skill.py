@@ -1,8 +1,7 @@
 """Content-guard for fix/SKILL.md (issue #1845, plan Steps 1.1-1.6; issue
 #2099: consolidated from 91 one-fact-one-function tests into one
 parametrized table — see `skill_doc_helpers.Fact`/`assert_fact` for the
-shared mechanism and tests/skills/test_autoship_skill_doc.py for its
-sibling conversion).
+shared mechanism).
 
 `/fix` is a prompt file, not compiled code — these are structural sensors
 over the shipped markdown, the same content-guard pattern

@@ -11,9 +11,8 @@ cleanly.
 Separately, a handful of small on-disk state files are lock-serialized (`hooks/lib/atomic_state.py`, #1501/#1874/#1889). A single worktree's own hooks read-modify-write or append to these files
 
 - Session and retry counters (`bash_retry_guard.py`, `session_learning_trigger.py`).
-- Four of the `.claude/metrics/*.jsonl` telemetry streams: `boundary-events.jsonl`,
-  `workflow-states.jsonl`, `iteration-journal.jsonl`, and an `/autoship`
-  round log.
+- Three of the `.claude/metrics/*.jsonl` telemetry streams: `boundary-events.jsonl`,
+  `workflow-states.jsonl`, and `iteration-journal.jsonl`.
 
 Those races occur within one worktree, between concurrent
 tool calls or sliced-mode parallel dispatches. They are not the cross-worktree case

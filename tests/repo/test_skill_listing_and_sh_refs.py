@@ -175,18 +175,6 @@ def test_dangling_sh_ref_is_flagged_and_real_one_is_not(monkeypatch, tmp_path):
     assert len(found) == 1 and "plan-waves.sh" in found[0]["message"]
 
 
-def test_cap_exempt_skill_skips_the_cap_but_counts_in_the_total(monkeypatch, tmp_path):
-    _plugin(monkeypatch, tmp_path)
-    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_CAP_EXEMPT", frozenset({"gone"}))
-    monkeypatch.setattr(repo_invariants, "SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS", 0)
-    _skill(tmp_path, "gone", "x" * 2000)
-    found = repo_invariants.check_skill_descriptions_fit_listing_budget()
-    assert found == []  # over the cap, but the cap does not apply to it
-    monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_TOTAL_MAX_CHARS", 100)
-    found = repo_invariants.check_skill_descriptions_fit_listing_budget()
-    assert len(found) == 1 and "entries total" in found[0]["message"]
-
-
 def test_a_too_short_or_cut_off_description_is_flagged(monkeypatch, tmp_path):
     _plugin(monkeypatch, tmp_path)
     monkeypatch.setattr(repo_invariants, "SKILL_DESCRIPTION_MIN_CHARS", 40)

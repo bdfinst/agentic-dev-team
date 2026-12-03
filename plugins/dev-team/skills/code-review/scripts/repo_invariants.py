@@ -1006,6 +1006,74 @@ def check_no_live_ceiling_refs(changed_files=None) -> list[dict]:
     return findings
 
 
+_AUTOSHIP_REF_RE = re.compile(rb"autoship", re.IGNORECASE)
+_AUTOSHIP_REF_EXEMPT_PREFIXES = ("docs/adr/",)
+_AUTOSHIP_REF_EXEMPT_FILES = frozenset(
+    {
+        # Append-only audit log and a recorded measurement: history, not live refs.
+        ".claude/metrics/config-changelog.jsonl",
+        ".dev-team-reports/baselines/benefit-pbt-mutants-killed.json",
+        # The test that pins the removal, so it names what must stay absent.
+        "tests/repo/test_no_autoship_refs.py",
+    }
+)
+
+
+def check_no_autoship_refs(changed_files=None) -> list[dict]:
+    """No tracked file outside history may reference the removed /autoship
+    workflow (ADR 0045).
+
+    Corpus-wide by design, like `check_no_live_ceiling_refs`: `changed_files`
+    is ignored. Matches file contents and file paths. Returns [] outside this
+    repo's own checkout; when the file list is unavailable it reports a
+    finding rather than passing, because a gate that cannot look must not pass.
+    """
+    if not _is_marketplace_checkout():
+        return []
+    tracked = _tracked_files()
+    if tracked is None:
+        return [
+            {
+                "invariant": "no-autoship-refs",
+                "file": "",
+                "message": (
+                    "The tracked-file list was unavailable, so the autoship "
+                    "reference check could not run."
+                ),
+            }
+        ]
+    findings = []
+    self_rel = _repo_relative(Path(__file__).resolve())
+    for rel in sorted(tracked):
+        if (
+            rel == self_rel
+            or rel in _AUTOSHIP_REF_EXEMPT_FILES
+            or rel.endswith("CHANGELOG.md")
+            or rel.startswith(_AUTOSHIP_REF_EXEMPT_PREFIXES)
+        ):
+            continue
+        path = _REPO_ROOT / rel
+        try:
+            if not path.is_file() or path.stat().st_size > _CEILING_REF_MAX_BYTES:
+                continue
+            data = path.read_bytes()  # bytes: tracked binaries are not UTF-8
+        except OSError:
+            continue
+        if _AUTOSHIP_REF_RE.search(rel.encode()) or _AUTOSHIP_REF_RE.search(data):
+            findings.append(
+                {
+                    "invariant": "no-autoship-refs",
+                    "file": rel,
+                    "message": (
+                        f"{rel} references the removed /autoship workflow. "
+                        "It was removed by ADR 0045; drop the reference or "
+                        "point at docs/adr/0045-remove-the-autoship-workflow.md."
+                    ),
+                }
+            )
+    return findings
+
+
 _STDIN_GUARD_IMPORT_RE = re.compile(
     r"^\s*(from\s+stdin_guard\s+import|import\s+stdin_guard)\b", re.MULTILINE
 )
@@ -1233,13 +1301,6 @@ SKILL_DESCRIPTION_MAX_CHARS = 300
 SKILL_DESCRIPTION_MAX_OVERRIDES = {"project-init": 700}
 #: A description shorter than this says too little to route on.
 SKILL_DESCRIPTION_MIN_CHARS = 40
-#: Skills exempt from the per-skill cap only: they still count in the total.
-#: Temporary: `autoship` is removed by a separate change. Delete this
-#: constant, the allowance below and the exemption together with the skill.
-SKILL_DESCRIPTION_CAP_EXEMPT = frozenset({"autoship"})
-#: Temporary extra room in the total for the exempt skill's listing entry
-#: (404-char description + `autoship` + entry overhead).
-SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS = 425
 _FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:(.*?)(?=^\S|\Z)", re.DOTALL | re.MULTILINE)
 _BLOCK_SCALAR_RE = re.compile(r"\A[>|][+-]?\d*[ \t]*\r?\n")
@@ -1345,8 +1406,6 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                 }
             )
         cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
-        if path.parent.name in SKILL_DESCRIPTION_CAP_EXEMPT:
-            continue
         if len(desc) > cap:
             findings.append(
                 {
@@ -1360,19 +1419,14 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                     ),
                 }
             )
-    allowance = (
-        SKILL_LISTING_TEMPORARY_AUTOSHIP_ALLOWANCE_CHARS
-        if (_PLUGIN_ROOT / "skills" / "autoship" / "SKILL.md").is_file()
-        else 0
-    )
-    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS + allowance:
+    if total > SKILL_DESCRIPTION_TOTAL_MAX_CHARS:
         findings.append(
             {
                 "invariant": "skill-descriptions-fit-listing-budget",
                 "file": "plugins/dev-team/skills",
                 "message": (
                     f"model-invocable skill listing entries total {total} chars; "
-                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS + allowance} (the "
+                    f"the budget is {SKILL_DESCRIPTION_TOTAL_MAX_CHARS} (the "
                     f"largest size known to display in full is "
                     f"{SKILL_LISTING_KNOWN_DISPLAYED_CHARS}). Shorten "
                     "descriptions or set `disable-model-invocation: true` on "
@@ -1611,6 +1665,7 @@ CHECKS = [
     check_normative_content_single_sourced,
     check_ledger_filename_single_sourced,
     check_no_live_ceiling_refs,
+    check_no_autoship_refs,
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,

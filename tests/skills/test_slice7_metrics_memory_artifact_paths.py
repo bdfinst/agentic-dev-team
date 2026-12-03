@@ -3,7 +3,7 @@ references identified by Slice 7's live sweep resolve to their .claude/-
 nested equivalents (plan opt-in-metrics-and-claude-scoped-artifacts.md,
 Slice 7, Step 7.2).
 
-Covers agent-eval/SKILL.md, autoship/SKILL.md, code-review/SKILL.md +
+Covers agent-eval/SKILL.md, code-review/SKILL.md +
 output-format.md (override-audit.jsonl only — the reports-domain content in
 these two files was already handled by Slice 9's sweep and is untouched
 here), context-loading-protocol/SKILL.md, and continue/SKILL.md.
@@ -20,9 +20,6 @@ import re
 from skill_doc_helpers import PLUGIN_ROOT
 
 AGENT_EVAL = (PLUGIN_ROOT / "skills" / "agent-eval" / "SKILL.md").read_text(
-    encoding="utf-8"
-)
-AUTOSHIP = (PLUGIN_ROOT / "skills" / "autoship" / "SKILL.md").read_text(
     encoding="utf-8"
 )
 CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
@@ -54,13 +51,6 @@ def test_agent_eval_ablation_and_variance_paths_relocated() -> None:
     assert ".claude/memory/eval-variance.json" in AGENT_EVAL
     # the unrelated .claude/evals/reports/ convention is untouched
     assert ".claude/evals/reports/" in AGENT_EVAL
-
-
-def test_autoship_review_value_and_autoship_log_paths_relocated() -> None:
-    assert ".claude/metrics/review-value.jsonl" in AUTOSHIP
-    assert ".claude/metrics/autoship-log.jsonl" in AUTOSHIP
-    assert ".claude/metrics/verify-log.jsonl" in AUTOSHIP
-    assert not _BARE_METRICS_RE.search(AUTOSHIP)
 
 
 def test_code_review_override_audit_relocated() -> None:

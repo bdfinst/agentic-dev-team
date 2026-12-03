@@ -63,7 +63,6 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 | `/build` | `skills/build/SKILL.md` | Execute an approved plan in small per-behavior batches (Code-First Small Batches) with inline review checkpoints and verification evidence | `[--plan <path>] [--yes]` |
 | `/setup` | `skills/setup/SKILL.md` | Provision a repo end to end: install prerequisites, generate project config, activate agent templates | `[--yes] [--dry-run]` |
 | `/project-init` | `skills/project-init/SKILL.md` | Detect the stack, inventory tools, install only what's missing; offers opt-in graph-tools | `[--yes]` |
-| `/autoship` | `skills/autoship/SKILL.md` | Orchestrate a bounded round of automated issue processing: reclaim orphaned in-progress issues, discover `autoship:ready` issues, and invoke `/ship` for each until a cost or count cap is hit | `--max-issues N --max-cost-usd N [--dry-run] [--label LABEL]` |
 
 ### Standalone
 

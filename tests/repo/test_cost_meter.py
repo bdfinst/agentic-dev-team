@@ -408,9 +408,9 @@ def test_settings_json_registers_cost_meter_py_on_stop_and_subagentstop() -> Non
 #
 # `unpriced_models` was computed, warned about in `report`, and persisted to the
 # incremental state file — but omitted from the jsonl line every downstream
-# consumer actually reads (/autoship's `--max-cost-usd` gate, /cost-report's
-# regression and pace). A model with no pricing entry therefore contributed
-# $0.00 to a budget ceiling with nothing anywhere to say so.
+# consumer actually reads (/cost-report's regression and pace). A model with no
+# pricing entry therefore contributed $0.00 to any budget ceiling built on that
+# line, with nothing anywhere to say so.
 # ---------------------------------------------------------------------------
 
 UNPRICED_TRANSCRIPT = (
@@ -428,7 +428,7 @@ UNPRICED_TRANSCRIPT = (
 
 
 def test_record_line_names_unpriced_models(tmp_path: Path) -> None:
-    """The durable log line is what /autoship's cost cap reads. Without this
+    """The durable log line is what any budget ceiling reads. Without this
     field an unpriced model is indistinguishable from a genuinely free one."""
     transcript = tmp_path / "t.jsonl"
     transcript.write_text(UNPRICED_TRANSCRIPT)

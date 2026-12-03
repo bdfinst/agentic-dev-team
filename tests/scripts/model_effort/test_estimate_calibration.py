@@ -30,20 +30,11 @@ MIN_ESTIMATE_TO_ACTUAL = 1.0
 # short answers lands furthest above its cost; this bounds how far. The highest
 # measured is about 20.7x, a gherkin-quality-critic baseline arm.
 MAX_ESTIMATE_TO_ACTUAL = 22.0
-# The flat per-trial output allowance fits an agent that reports findings or
-# works with tools. These agents answer in a few hundred tokens with no tool
-# use, so their estimate lands 80x to 130x above their cost; this looser ceiling
-# still catches a runaway.
-SHORT_ANSWER_AGENTS = frozenset({"autoship-batch-proposer"})
-MAX_SHORT_ANSWER_ESTIMATE_TO_ACTUAL = 160.0
 # Fewer arms than this means the guard is checking almost nothing.
-MIN_ARMS_CHECKED = 10
+MIN_ARMS_CHECKED = 50
 # The tool that lets an agent dispatch subagents, whose trials then spend on
 # several models.
 SUBAGENT_DISPATCH_TOOL = "Agent"
-# Fewer arms under the tight ceiling than this means arms have silently moved
-# out from under it.
-MIN_TIGHTLY_BOUNDED_ARMS = 50
 
 
 def _artifacts() -> list[Path]:
@@ -71,11 +62,10 @@ def _arm_estimate_usd(
     return total
 
 
-def _artifact_ratios(artifact: Path, pricing: dict) -> list[tuple[str, float, bool]]:
-    """(arm name, estimate-to-actual ratio, whether the agent gives short answers)."""
+def _artifact_ratios(artifact: Path, pricing: dict) -> list[tuple[str, float]]:
+    """(arm name, estimate-to-actual ratio)."""
     written = json.loads(artifact.read_text(encoding="utf-8"))
     agent = written["agent"]
-    is_short_answer = agent in SHORT_ANSWER_AGENTS
     system_prompt = build_agent_spec(
         agent, load_agent_file(agent, paths.AGENTS_DIR)
     ).system_prompt
@@ -94,11 +84,11 @@ def _artifact_ratios(artifact: Path, pricing: dict) -> list[tuple[str, float, bo
             _arm_estimate_usd(agent, system_prompt, arm, pricing)
             / totals["actual_cost_usd"]
         )
-        ratios.append((f"{artifact.name}:{arm['label']}", ratio, is_short_answer))
+        ratios.append((f"{artifact.name}:{arm['label']}", ratio))
     return ratios
 
 
-def _ratios() -> list[tuple[str, float, bool]]:
+def _ratios() -> list[tuple[str, float]]:
     external.load_for_run()
     pricing = json.loads(paths.PRICING_PATH.read_text(encoding="utf-8"))
     ratios = []
@@ -115,7 +105,7 @@ def _ratios() -> list[tuple[str, float, bool]]:
 
 
 @pytest.fixture(scope="module")
-def ratios() -> list[tuple[str, float, bool]]:
+def ratios() -> list[tuple[str, float]]:
     return _ratios()
 
 
@@ -126,7 +116,7 @@ def test_enough_arms_are_checked(ratios):
 def test_no_arm_cost_more_than_estimated(ratios):
     under = [
         (name, round(ratio, 2))
-        for name, ratio, _ in ratios
+        for name, ratio in ratios
         if ratio < MIN_ESTIMATE_TO_ACTUAL
     ]
 
@@ -136,24 +126,11 @@ def test_no_arm_cost_more_than_estimated(ratios):
 def test_no_arm_was_estimated_far_above_its_cost(ratios):
     over = [
         (name, round(ratio, 2))
-        for name, ratio, is_short_answer in ratios
-        if ratio
-        > (
-            MAX_SHORT_ANSWER_ESTIMATE_TO_ACTUAL
-            if is_short_answer
-            else MAX_ESTIMATE_TO_ACTUAL
-        )
+        for name, ratio in ratios
+        if ratio > MAX_ESTIMATE_TO_ACTUAL
     ]
 
     assert over == [], "the estimate is far above what these arms cost: recalibrate"
-
-
-def test_the_tight_ceiling_covers_enough_arms(ratios):
-    tight = sum(1 for *_, is_short_answer in ratios if not is_short_answer)
-
-    assert tight >= MIN_TIGHTLY_BOUNDED_ARMS, (
-        f"only {tight} arms under the {MAX_ESTIMATE_TO_ACTUAL}x ceiling"
-    )
 
 
 def test_only_subagent_dispatchers_record_no_model_id():
