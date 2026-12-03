@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.3.0...marketplace-dev-v1.3.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **plugin:** benchmark throttling, setup-review/eval checks, agent write tools ([#2450](https://github.com/bdfinst/agentic-dev-team/issues/2450)) ([5751b89](https://github.com/bdfinst/agentic-dev-team/commit/5751b898a139e6275b9ea503d59ea7cf8b8beaa3))
+
 ## [1.3.0](https://github.com/bdfinst/agentic-dev-team/compare/marketplace-dev-v1.2.4...marketplace-dev-v1.3.0) (2026-11-18)
 
 
