@@ -55,6 +55,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.util
 import json
 import re
@@ -1652,6 +1653,74 @@ def check_every_hook_registered(changed_files=None) -> list[dict]:
     return findings
 
 
+# A hook that can block: its source mentions exit code 2, in code or in the
+# documented contract. Claude Code hands only stderr to the model on exit 2.
+# Prose such as "never exits 2" also matches: a documented-contract marker is
+# deliberately broader than the code forms, so a false positive is possible.
+_BLOCKING_HOOK_RE = re.compile(
+    r"\bBLOCK_EXIT_CODE\b|\bexit(?:s| code)?\s*2\b|\b_?exit\(2\)|\bquit\(2\)"
+    r"|\bSystemExit\(2\)|^\s*return 2\s*(?:[,#].*)?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _writes_block_reason_to_stderr(source: str) -> bool:
+    """True when the code references `sys.stderr` or calls `block(...)`.
+
+    Reads the syntax tree, so a comment, docstring or string that merely
+    mentions either does not count. Source that does not parse is judged by
+    plain text instead.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return bool(re.search(r"\bblock\(|sys\.stderr", source))
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr == "stderr"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "sys"
+        ):
+            return True
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == "block") or (
+                isinstance(func, ast.Attribute) and func.attr == "block"
+            ):
+                return True
+    return False
+
+
+def check_blocking_hooks_write_reason_to_stderr(changed_files=None) -> list[dict]:
+    """Every top-level `hooks/*.py` that can exit 2 writes its block reason to
+    stderr, via `hook_output.block()` or `sys.stderr`. On exit 2 the model
+    sees only stderr, so a reason printed to stdout alone reads as "No stderr
+    output". Corpus-wide by design: `changed_files` is ignored. Per file, not
+    per exit path: a second exit-2 path that prints to stdout still passes
+    when another path in the same file writes to stderr. Only the top-level
+    hooks are scanned; `hooks/lib/` and the adapters are not hooks.
+    """
+    findings = []
+    for path in sorted((_PLUGIN_ROOT / "hooks").glob("*.py")):
+        text = _read_text(path)
+        if _BLOCKING_HOOK_RE.search(text) and not _writes_block_reason_to_stderr(text):
+            rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "blocking-hooks-write-reason-to-stderr",
+                    "file": rel,
+                    "message": (
+                        f"{rel} can exit 2 but never writes to stderr, so the "
+                        "model sees no block reason. Return "
+                        "`hook_output.block(lines)`, or write the reason to "
+                        "`sys.stderr`."
+                    ),
+                }
+            )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1674,6 +1743,7 @@ CHECKS = [
     check_disabled_skills_are_not_dispatched,
     check_no_dangling_sh_script_refs,
     check_every_hook_registered,
+    check_blocking_hooks_write_reason_to_stderr,
 ]
 
 
