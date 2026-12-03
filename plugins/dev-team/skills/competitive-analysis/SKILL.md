@@ -104,7 +104,13 @@ After listing all gaps, rank the top 5 by impact. Impact considers:
 
 ## Output Format
 
-Write the report to `.dev-team-reports/competitive-analysis-<date>.md` using this structure.
+Write the report to `.dev-team-reports/competitive-analysis-<target-slug>-<date>.md` using this structure. Get the file name from `report_slug.py` — never hand-build it. Write the target text to a temporary file with the Write tool (no shell involved, so pasted text can neither expand nor end a heredoc), then run the script. It prints a bare file name; place it under `.dev-team-reports/`:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/competitive-analysis/scripts/report_slug.py" --target-file <temp-file> --date <date>
+```
+
+Earlier reports named `competitive-analysis-<date>.md` keep their names.
 
 For the header block and closing Provenance section, follow
 `knowledge/report-template.md`; the sections below are this skill's own

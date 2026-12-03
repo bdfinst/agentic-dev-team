@@ -85,7 +85,7 @@ def test_frontend_architecture_report_path_relocated() -> None:
 
 
 def test_competitive_analysis_report_path_relocated() -> None:
-    assert ".dev-team-reports/competitive-analysis-<date>.md" in COMPETITIVE_ANALYSIS
+    assert ".dev-team-reports/competitive-analysis-<target-slug>-<date>.md" in COMPETITIVE_ANALYSIS
     assert not _BARE_REPORTS_RE.search(COMPETITIVE_ANALYSIS)
 
 

@@ -3155,7 +3155,7 @@
       "anchor": "step-5-prioritization"
     },
     "Output Format": {
-      "summary": "Write the report to `.dev-team-reports/competitive-analysis-<date>.md` using this structure.",
+      "summary": "Write the report to `.dev-team-reports/competitive-analysis-<target-slug>-<date>.md` using this structure.",
       "anchor": "output-format"
     },
     "Presenting Results": {
