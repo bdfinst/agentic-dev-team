@@ -1,0 +1,49 @@
+"""stage_fixture.py copies a fixture under a name that hides its stem."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "stage_fixture.py"
+
+
+def _stage(fixture: Path, out: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), str(fixture), str(out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("stem", ["clean-form", "all-criteria-met"])
+def test_file_fixture_is_staged_without_its_stem_and_keeps_its_content(tmp_path, stem):
+    fixture = tmp_path / f"{stem}.md"
+    fixture.write_text("body", encoding="utf-8")
+
+    result = _stage(fixture, tmp_path / "out")
+
+    staged = Path(result.stdout.strip())
+    assert result.returncode == 0
+    assert stem not in str(staged.relative_to(tmp_path / "out"))
+    assert staged.suffix == ".md"
+    assert staged.read_text(encoding="utf-8") == "body"
+
+
+def test_directory_fixture_is_staged_with_nested_files(tmp_path):
+    fixture = tmp_path / "all-criteria-met"
+    (fixture / "src").mkdir(parents=True)
+    (fixture / "src" / "a.py").write_text("x", encoding="utf-8")
+
+    staged = Path(_stage(fixture, tmp_path / "out").stdout.strip())
+
+    assert "criteria" not in staged.name
+    assert (staged / "src" / "a.py").read_text(encoding="utf-8") == "x"
+
+
+def test_missing_fixture_exits_2(tmp_path):
+    assert _stage(tmp_path / "nope.md", tmp_path / "out").returncode == 2

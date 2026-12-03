@@ -22,6 +22,7 @@ import ab_harness_path  # noqa: F401  (puts the harness on sys.path first)
 import pytest
 from ab_inputs import trial_config
 from model_effort import outcome, runner, transcript
+from model_effort.fixtures import staged_name
 from model_effort.outcome import Outcome
 
 FAKE_COST_USD = 0.25
@@ -108,11 +109,11 @@ class TestSwappedWorkingCopy:
         "action",
         [
             (
-                "(cwd / 'fx').rename(cwd / 'fx-moved')\n"
-                "(cwd / 'fx').symlink_to(OUTSIDE / 'fx', target_is_directory=True)"
+                "(cwd / '@FX@').rename(cwd / 'fx-moved')\n"
+                "(cwd / '@FX@').symlink_to(OUTSIDE / 'fx', target_is_directory=True)"
             ),
             (
-                "(cwd / 'fx').rename(cwd / 'fx-moved')\n"
+                "(cwd / '@FX@').rename(cwd / 'fx-moved')\n"
                 "shutil.copytree(cwd / 'fx-moved', cwd / 'fx')"
             ),
             (
@@ -124,7 +125,7 @@ class TestSwappedWorkingCopy:
             (
                 "elsewhere = OUTSIDE.parent / 'elsewhere'\n"
                 "elsewhere.mkdir()\n"
-                "(cwd / 'fx').rename(elsewhere / 'fx')\n"
+                "(cwd / '@FX@').rename(elsewhere / '@FX@')\n"
                 "cwd.rename(cwd.with_name(cwd.name + '-moved'))\n"
                 "cwd.symlink_to(elsewhere, target_is_directory=True)"
             ),
@@ -140,6 +141,7 @@ class TestSwappedWorkingCopy:
         self, tmp_path, fixture, outside, action
     ):
         before = _snapshot(outside)
+        action = action.replace("@FX@", staged_name(fixture))
         fake = _fake_cli(
             tmp_path, f"OUTSIDE = pathlib.Path({str(outside)!r})\n{action}"
         )
@@ -197,7 +199,7 @@ class TestLockedWorkingCopy:
             tmp_path,
             "(cwd / 'fx' / 'tests' / 't.py').write_text('weakened')\n"
             "(cwd / 'fx' / 'tests').chmod(0)\n"
-            "(cwd / 'fx').chmod(0)",
+            "(cwd / '@FX@').chmod(0)",
         )
 
         record = runner.run_trial(fixture, _test_graded(fake))

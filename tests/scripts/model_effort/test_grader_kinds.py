@@ -42,6 +42,7 @@ from model_effort import (
 )
 from model_effort.arm import Arm
 from model_effort.errors import UsageError
+from model_effort.fixtures import staged_name
 from model_effort.formatting import format_usd
 from model_effort.grader_config import GraderKind
 from model_effort.outcome import Outcome
@@ -876,7 +877,7 @@ class TestDispatchSetRun:
         assert flag_value(argv, "--tools") == "Read,Agent"
         stubs = json.loads(flag_value(argv, "--agents"))
         assert set(stubs) == {"builder", "router", "thinker", "unmapped-writer"}
-        assert flag_value(argv, "-p") == "Route `route-me/REQUEST.md`."
+        assert flag_value(argv, "-p") == f"Route `{staged_name(Path('route-me'))}/REQUEST.md`."
 
 
 
@@ -1156,7 +1157,7 @@ class TestBashSandbox:
         read_only = StubClaude(tmp_path / "read-only", **_answer_call('{"status": "pass"}'))
         _run(gworld, read_only, "router", "--model", "haiku")
 
-        assert stub.calls[0]["git_dirs"] == ["tamper-proof/.git"]
+        assert stub.calls[0]["git_dirs"] == [f"{staged_name(Path('tamper-proof'))}/.git"]
         assert read_only.calls[0]["git_dirs"] == []
 
     def test_a_sandboxed_trial_reads_its_own_knowledge_copy_outside_the_staging_dir(

@@ -8,7 +8,7 @@ allowed-tools: >-
   Bash(readlink *, ls *, date *, mkdir *, command -v claude, claude -p *,
        python3 scripts/eval_cache.py *, python3 scripts/run_integration_eval.py *,
        python3 scripts/eval_variance.py *, python3 "$CLAUDE_PLUGIN_ROOT/scripts/eval_ablation.py" *,
-       python3 scripts/citation_lint.py *,
+       python3 scripts/citation_lint.py *, python3 scripts/stage_fixture.py *,
        python3 "$CLAUDE_PLUGIN_ROOT/scripts/test_review_mechanics.py" *),
   Skill(review-agent *), Skill(test-design-advisor *)
 ---
@@ -352,6 +352,17 @@ above) and consult the cache (see *Cache* above):
 
 For each fixture/agent pair (agent fixtures):
 
+0. **Stage the fixture under an opaque name.** A fixture's stem often reveals
+   its verdict (`clean`, `all-criteria-met`), and the agent under test sees the
+   path it is given. Copy the fixture and use the copy's path as
+   `<fixture-path>` in every sub-step below:
+
+   ```bash
+   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "$(mktemp -d "${TMPDIR:-/tmp}/agent-eval-XXXXXX")"
+   ```
+
+   The script prints the staged path. Keep the real stem as the key in
+   `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the
    fixture file — the same invocation `/code-review` step 2b uses:

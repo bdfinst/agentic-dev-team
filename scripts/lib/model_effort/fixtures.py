@@ -7,6 +7,7 @@ directories as arguments and does no printing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from dataclasses import dataclass
@@ -81,6 +82,21 @@ def describe_fixture(path: Path) -> tuple[str, FixtureKind]:
     if path.is_dir():
         return path.name, FixtureKind.DIRECTORY
     return path.stem, FixtureKind.FILE
+
+
+STAGED_NAME_DIGEST_CHARS = 10
+
+
+def staged_name(fixture: Path) -> str:
+    """The name an agent sees for `fixture`: a digest of its stem, never the stem.
+
+    A fixture's stem often says what the verdict is (`clean`, `all-criteria-met`),
+    and the agent under test reads the staged name. A file keeps its extension so
+    the agent still sees its type. The stem stays the key in every artifact.
+    """
+    stem, kind = describe_fixture(fixture)
+    digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:STAGED_NAME_DIGEST_CHARS]
+    return digest if kind is FixtureKind.DIRECTORY else digest + "".join(fixture.suffixes[-1:])
 
 
 def copy_fixture(fixture: Path, target: Path) -> None:

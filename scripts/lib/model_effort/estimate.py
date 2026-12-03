@@ -23,7 +23,7 @@ from . import external, invocation
 from .arm import Arm
 from .cost import total_cost_usd
 from .errors import UsageError
-from .fixtures import ResolvedFixture
+from .fixtures import ResolvedFixture, staged_name
 from .rubric_file import Judge
 from .rubric_judge import JUDGE_SYSTEM_PROMPT, fixture_material
 
@@ -199,7 +199,7 @@ def _judge_cost_usd(
             len(JUDGE_SYSTEM_PROMPT)
             + len(judge.rubric_text)
             + sum(len(point_id) + len(text) for point_id, text in fixture.rubric_points)
-            + len(invocation.build_user_prompt(fixture.path.name, fixture.task))
+            + len(invocation.build_user_prompt(staged_name(fixture.path), fixture.task))
             + len(fixture_material(fixture.path))
             + answer_chars
         )
@@ -229,7 +229,7 @@ def _input_tokens(system_prompt: str, fixture: ResolvedFixture) -> float:
     chars = (
         len(system_prompt)
         + fixture_size_bytes(fixture.path)
-        + len(invocation.build_user_prompt(fixture.path.name, fixture.task))
+        + len(invocation.build_user_prompt(staged_name(fixture.path), fixture.task))
     )
     return chars / CHARS_PER_TOKEN * TOOL_TURN_MULTIPLIER
 

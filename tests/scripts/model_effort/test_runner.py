@@ -23,8 +23,9 @@ from ab_signals import (
     raise_keyboard_interrupt,
     signal_own_thread,
 )
-from ab_stub_claude import StubClaude
+from ab_stub_claude import StubClaude, flag_value
 from model_effort import invocation, runner
+from model_effort.fixtures import staged_name
 
 # Timing bounds are derived from these, not fixed seconds, so a machine loaded by
 # `pytest -n auto` does not fail them.
@@ -45,13 +46,38 @@ HOLDER_GRACE_SECONDS = 1
 
 
 class TestStagingFixtures:
-    def test_file_fixture_is_staged_under_its_own_name(self, stub_dir, fixture_root):
+    def test_file_fixture_is_staged_under_an_opaque_name_that_keeps_its_extension(
+        self, stub_dir, fixture_root
+    ):
         stub = StubClaude(stub_dir)
         fixture = make_file_fixture(fixture_root)
 
         runner.run_trial(fixture, trial_config(stub))
 
-        assert stub.calls[0]["files_before"] == {"form.html": "<form></form>"}
+        assert stub.calls[0]["files_before"] == {
+            staged_name(fixture): "<form></form>"
+        }
+        assert staged_name(fixture).endswith(".html")
+        assert "form" not in staged_name(fixture)
+
+    @pytest.mark.parametrize(
+        "stem", ["clean-pagination", "all-criteria-met", "scope-drift-fake-red"]
+    )
+    def test_neither_staged_path_nor_prompt_contains_a_verdict_revealing_stem(
+        self, stub_dir, fixture_root, stem
+    ):
+        stub = StubClaude(stub_dir)
+        fixture = fixture_root / stem
+        (fixture / "src").mkdir(parents=True)
+        (fixture / "src" / "app.py").write_text("x", encoding="utf-8")
+        flat = make_file_fixture(fixture_root, f"{stem}.md", "x")
+
+        for target in (fixture, flat):
+            runner.run_trial(target, trial_config(stub))
+
+        for call in stub.calls:
+            assert stem not in "".join(call["files_before"])
+            assert stem not in flag_value(call["argv"], "-p")
 
     def test_directory_fixture_is_staged_with_nested_files(
         self, stub_dir, fixture_root
@@ -61,10 +87,11 @@ class TestStagingFixtures:
 
         runner.run_trial(fixture, trial_config(stub))
 
+        staged = staged_name(fixture)
         assert stub.calls[0]["files_before"] == {
-            "service/README.md": "readme",
-            "service/src/app.py": "print('app')",
-            "service/src/deep/util.py": "print('util')",
+            f"{staged}/README.md": "readme",
+            f"{staged}/src/app.py": "print('app')",
+            f"{staged}/src/deep/util.py": "print('util')",
         }
 
     @pytest.mark.parametrize(
@@ -126,7 +153,7 @@ class TestStagingFixtures:
 
         runner.run_trial(fixture, trial_config(stub))
 
-        assert stub.calls[0]["symlinks"] == ["service/link.txt"]
+        assert stub.calls[0]["symlinks"] == [f"{staged_name(fixture)}/link.txt"]
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
     def test_temp_dir_that_cannot_be_removed_is_reported_on_stderr(

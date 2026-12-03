@@ -20,10 +20,13 @@ NO_CHANGES_TEXT = "(no files changed)"
 _HARNESS_GIT_DIR = ".git"
 
 
-def _entries(root: Path) -> dict[str, Path]:
-    """Every file and symlink under `root` (or `root` itself, a file), by relative POSIX path."""
+def _entries(root: Path, file_name: str | None = None) -> dict[str, Path]:
+    """Every file and symlink under `root` (or `root` itself, a file), by relative POSIX path.
+
+    A file root is keyed by `file_name` when given, else by its own name.
+    """
     if root.is_file() and not root.is_symlink():
-        return {root.name: root}
+        return {file_name or root.name: root}
     if not root.exists():
         return {}
     return {
@@ -67,7 +70,11 @@ def _label(described: list[str] | str, present: bool) -> str:
 
 
 def working_copy_diff(
-    pristine: Path, work: Path, max_chars: int = DIFF_MAX_CHARS
+    pristine: Path,
+    work: Path,
+    max_chars: int = DIFF_MAX_CHARS,
+    *,
+    pristine_name: str | None = None,
 ) -> str:
     """A unified diff from `pristine` to `work`, `.git` skipped, capped at `max_chars`.
 
@@ -75,7 +82,7 @@ def working_copy_diff(
     named with its size and SHA-256. An empty file created or deleted gets a
     labeled section, since a line diff of it is empty.
     """
-    before, after = _entries(pristine), _entries(work)
+    before, after = _entries(pristine, pristine_name), _entries(work)
     sections = []
     for name in sorted(before.keys() | after.keys()):
         was_present, is_present = name in before, name in after

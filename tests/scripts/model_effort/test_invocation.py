@@ -7,6 +7,7 @@ from pathlib import Path
 from ab_inputs import make_file_fixture, snapshot_paths_with, trial_config
 from ab_stub_claude import StubClaude, flag_value
 from model_effort import invocation, paths, runner
+from model_effort.fixtures import staged_name
 
 from _repo_root import REPO_ROOT
 
@@ -114,7 +115,8 @@ class TestTrialArgv:
         call = self._run(stub_dir, fixture_root)
 
         prompt = flag_value(call["argv"], "-p")
-        assert "`form.html`" in prompt
+        assert f"`{staged_name(fixture_root / 'form.html')}`" in prompt
+        assert "form.html" not in prompt
         assert str(fixture_root) not in prompt
         assert "only the JSON object" in prompt
 

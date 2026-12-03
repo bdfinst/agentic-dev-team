@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import invocation
+from .fixtures import staged_name
 from .outcome import GraderUnavailableError
 from .process_record import TrialProcessRecord
 from .rubric_file import Judge
@@ -108,7 +109,7 @@ def fixture_material(fixture: Path, max_chars: int = MATERIAL_MAX_CHARS) -> str:
             continue
         if "\x00" in text:
             continue
-        name = path.name if path == fixture else path.relative_to(fixture).as_posix()
+        name = staged_name(fixture) if path == fixture else path.relative_to(fixture).as_posix()
         sections.append(f"### {name}\n\n{MATERIAL_FENCE}\n{text.rstrip()}\n{MATERIAL_FENCE}")
     material = "\n\n".join(sections)
     if len(material) > max_chars:
