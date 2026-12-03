@@ -1220,6 +1220,65 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
+_NATIVE_LINK_SKILLS = ("issues-from-plan", "issues-from-assessment")
+# endpoint -> the `-F` id field its POST must carry (`-f` would send a string).
+_NATIVE_LINK_ENDPOINTS = {
+    "/sub_issues": r"(?:^|\s)-F\s+sub_issue_id=",
+    "/dependencies/blocked_by": r"(?:^|\s)-F\s+issue_id=",
+}
+_NATIVE_LINK_POST = re.compile(r"(?:^|\s)(?:-X ?|--method[ =])POST\b")
+# An explicit `repos/<owner>/<repo>/issues/<n>` path. The cwd-filled
+# `{owner}/{repo}` form is rejected: parent and children can live in
+# different repos than the working directory.
+_NATIVE_LINK_PATH = r"repos/(?!\{owner\})[^/\s]+/(?!\{repo\})[^/\s]+/issues/[^/\s]+"
+
+
+def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
+    """The issue-creating skills must link children with GitHub's native
+    sub-issue and blocked-by endpoints, not body text alone (ADR 0018):
+    `epic_auto_close.py` reads only the native links. Each endpoint needs its
+    own `gh api` command carrying the POST flag and an explicit
+    `repos/<owner>/<repo>/issues/<n>` path.
+
+    Corpus-wide by design: `changed_files` is ignored.
+    """
+    if not _is_marketplace_checkout():
+        return []
+    findings = []
+    for name in _NATIVE_LINK_SKILLS:
+        path = _REPO_ROOT / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
+        rel = _repo_relative(path)
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # One command per `gh api` occurrence, bounded to its logical line
+        # (backslash continuations joined) so prose on a later line cannot
+        # supply the POST flag.
+        commands = [
+            segment
+            for line in text.replace("\\\n", " ").splitlines()
+            for segment in line.split("gh api")[1:]
+        ]
+        findings.extend(
+            {
+                "invariant": "issue-creators-link-natively",
+                "file": rel,
+                "message": (
+                    f"{rel} never calls the native `{endpoint}` endpoint with "
+                    "`gh api -X POST repos/<owner>/<repo>/issues/<n>"
+                    f"{endpoint}` and its `-F` id field; body-text links are invisible to "
+                    "epic_auto_close.py"
+                ),
+            }
+            for endpoint, id_field in _NATIVE_LINK_ENDPOINTS.items()
+            if not any(
+                _NATIVE_LINK_POST.search(command)
+                and re.search(id_field, command)
+                and re.search(_NATIVE_LINK_PATH + re.escape(endpoint), command)
+                for command in commands
+            )
+        )
+    return findings
+
+
 #: The session skill listing has a fixed character budget; past it, later
 #: skills appear with no description at all.
 #:
@@ -1610,6 +1669,7 @@ CHECKS = [
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
+    check_issue_creators_link_natively,
     check_skill_descriptions_fit_listing_budget,
     check_disabled_skills_are_not_dispatched,
     check_no_dangling_sh_script_refs,
