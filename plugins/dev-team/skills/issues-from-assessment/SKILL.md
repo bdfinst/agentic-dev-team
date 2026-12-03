@@ -170,7 +170,11 @@ Leave the partial state on disk and let the operator decide whether to resume.
 
 For tracker mode, after every child exists, walk the child-slug → tracker-id map and add the predecessor links:
 
-- GitHub: append `Depends on #<n>` lines to the body, or use `gh issue edit` to update the issue.
+- GitHub (tracker mode only; local-files mode has no issues, so skip every native link): append `Depends on #<n>` lines to the body, then set the native links (body text alone is invisible to `epic_auto_close.py`). Take `<owner>/<repo>` for the parent from the `--parent` URL and for each child from the URL `gh issue create` printed, because they can live in different repos. Look up each issue's database id in its own repo, then run one command per link:
+  - Database id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`
+  - Sub-issue, for every child: `gh api -X POST repos/<parent-owner>/<parent-repo>/issues/<parent-n>/sub_issues -F sub_issue_id=<child id>`
+  - Blocked-by, per predecessor: `gh api -X POST repos/<child-owner>/<child-repo>/issues/<child-n>/dependencies/blocked_by -F issue_id=<predecessor id>`
+  - On HTTP 422, read the link back: `gh api repos/<child-owner>/<child-repo>/issues/<child-n>/parent --jq '[.number,.repository_url]'` for a sub-issue, or `gh api repos/<child-owner>/<child-repo>/issues/<child-n>/dependencies/blocked_by --jq '.[]|[.number,.repository_url]'` for blocked-by. Count the 422 as success only when the read returns exactly the expected number and repository (`repository_url` ends in `/repos/<owner>/<repo>`). A child already under a different parent is a conflict: do not re-parent it, report it to the user, and treat the link as a partial failure (step 4). A missing link is a partial failure too. Every other failed native call is a partial failure. (see `/issues-from-plan` step 4).
 - ADO: `az boards work-item relation add --relation-type "System.LinkTypes.Dependency-Reverse" --id <child> --target-id <predecessor>`.
 - GitLab: `glab issue note add <child-iid> --message "Depends on #<predecessor>"`.
 - Jira: `acli jira workitem link --inward "is blocked by" --from <child> --to <predecessor>`.

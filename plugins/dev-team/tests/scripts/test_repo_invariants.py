@@ -895,6 +895,162 @@ class TestDetectBulletsTagged:
         assert sys.path == before
 
 
+class TestIssueCreatorsLinkNatively:
+    LINKED = (
+        "gh api -X POST repos/<owner>/<repo>/issues/<n>/sub_issues -F sub_issue_id=1\n"
+        "gh api -X POST repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by"
+        " -F issue_id=2\n"
+    )
+
+    def _skills(self, tmp_path, monkeypatch, plan_text, assessment_text):
+        (tmp_path / ".claude-plugin").mkdir()
+        (tmp_path / ".claude-plugin" / "marketplace.json").write_text("{}")
+        for name, text in (
+            ("issues-from-plan", plan_text),
+            ("issues-from-assessment", assessment_text),
+        ):
+            skill = tmp_path / "plugins" / "dev-team" / "skills" / name / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text(text)
+        monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
+
+    def _findings(self, tmp_path, monkeypatch, plan_text, assessment_text=None):
+        self._skills(
+            tmp_path,
+            monkeypatch,
+            plan_text,
+            self.LINKED if assessment_text is None else assessment_text,
+        )
+        return repo_invariants.check_issue_creators_link_natively()
+
+    def test_clean_in_the_real_repo(self):
+        assert repo_invariants.check_issue_creators_link_natively() == []
+
+    def test_registered_in_checks(self):
+        assert (
+            repo_invariants.check_issue_creators_link_natively in repo_invariants.CHECKS
+        )
+
+    def test_flags_a_skill_that_only_writes_body_text(self, tmp_path, monkeypatch):
+        findings = self._findings(
+            tmp_path, monkeypatch, self.LINKED, "Part of #1\ndepends on #2\n"
+        )
+
+        assert [f["file"] for f in findings] == [
+            "plugins/dev-team/skills/issues-from-assessment/SKILL.md"
+        ] * 2
+        assert {f["invariant"] for f in findings} == {"issue-creators-link-natively"}
+
+    def test_passes_when_both_skills_name_both_endpoints(self, tmp_path, monkeypatch):
+        assert self._findings(tmp_path, monkeypatch, self.LINKED) == []
+
+    def test_flags_a_skill_that_only_mentions_the_endpoints_in_prose(
+        self, tmp_path, monkeypatch
+    ):
+        prose = "Link via POST /sub_issues and /dependencies/blocked_by.\n"
+
+        assert len(self._findings(tmp_path, monkeypatch, self.LINKED, prose)) == 2
+
+    def test_accepts_method_flag_spellings(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api --method POST repos/<o>/<r>/issues/<n>/sub_issues -F sub_issue_id=1\n"
+            "gh api -XPOST repos/<o>/<r>/issues/<n>/dependencies/blocked_by -F issue_id=2\n"
+        )
+
+        assert self._findings(tmp_path, monkeypatch, alt, alt) == []
+
+    def test_accepts_method_flag_after_the_endpoint_and_equals_form(
+        self, tmp_path, monkeypatch
+    ):
+        alt = (
+            "gh api repos/<o>/<r>/issues/<n>/sub_issues -X POST -F sub_issue_id=1\n"
+            "gh api --method=POST repos/<o>/<r>/issues/<n>/dependencies/blocked_by"
+            " -F issue_id=2\n"
+        )
+
+        assert self._findings(tmp_path, monkeypatch, alt, alt) == []
+
+    def test_accepts_a_continued_command_line(self, tmp_path, monkeypatch):
+        alt = (
+            "gh api repos/o/r/issues/1/sub_issues \\\n  -X POST -F sub_issue_id=1\n"
+            "gh api repos/o/r/issues/1/dependencies/blocked_by \\\n"
+            "  --method POST -F issue_id=2\n"
+        )
+
+        assert self._findings(tmp_path, monkeypatch, alt, alt) == []
+
+    def test_rejects_endpoint_and_post_on_different_commands(
+        self, tmp_path, monkeypatch
+    ):
+        split = (
+            "gh api repos/o/r/issues/1/sub_issues\n"
+            "gh api -X POST repos/o/r/labels\n"
+            "gh api repos/o/r/issues/1/dependencies/blocked_by\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, split, split)) == 4
+
+    def test_rejects_both_endpoints_sharing_one_post_on_one_line(
+        self, tmp_path, monkeypatch
+    ):
+        one_line = (
+            "gh api -X POST repos/o/r/issues/1/sub_issues -F sub_issue_id=1, then "
+            "gh api repos/o/r/issues/2/dependencies/blocked_by -F issue_id=2\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, one_line, one_line)) == 2
+
+    def test_rejects_the_cwd_filled_owner_repo_placeholders(
+        self, tmp_path, monkeypatch
+    ):
+        cwd_bound = (
+            "gh api -X POST repos/{owner}/{repo}/issues/1/sub_issues -F sub_issue_id=1\n"
+            "gh api -X POST repos/{owner}/{repo}/issues/1/dependencies/blocked_by"
+            " -F issue_id=2\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, cwd_bound, cwd_bound)) == 4
+
+    def test_trailing_prose_on_a_later_line_cannot_supply_the_post_flag(
+        self, tmp_path, monkeypatch
+    ):
+        prose_after = (
+            "gh api repos/o/r/issues/1/sub_issues -F sub_issue_id=1\n"
+            "Run it with -X POST.\n"
+            "gh api repos/o/r/issues/1/dependencies/blocked_by -F issue_id=2\n"
+            "Use --method POST here.\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, prose_after, prose_after)) == 4
+
+    def test_requires_the_id_field_with_capital_f(self, tmp_path, monkeypatch):
+        lower = (
+            "gh api -X POST repos/o/r/issues/1/sub_issues -f sub_issue_id=1\n"
+            "gh api -X POST repos/o/r/issues/1/dependencies/blocked_by -f issue_id=2\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, lower, lower)) == 4
+
+    def test_requires_the_id_field_at_all(self, tmp_path, monkeypatch):
+        bare = (
+            "gh api -X POST repos/o/r/issues/1/sub_issues\n"
+            "gh api -X POST repos/o/r/issues/1/dependencies/blocked_by\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, bare, bare)) == 4
+
+    def test_sub_issue_id_does_not_satisfy_the_blocked_by_field(
+        self, tmp_path, monkeypatch
+    ):
+        crossed = (
+            "gh api -X POST repos/o/r/issues/1/sub_issues -F sub_issue_id=1\n"
+            "gh api -X POST repos/o/r/issues/1/dependencies/blocked_by"
+            " -F sub_issue_id=2\n"
+        )
+
+        assert len(self._findings(tmp_path, monkeypatch, crossed, crossed)) == 2
+
+
 def _registration_json(names: str) -> str:
     """A registration file naming each space-separated hook path."""
     commands = [
