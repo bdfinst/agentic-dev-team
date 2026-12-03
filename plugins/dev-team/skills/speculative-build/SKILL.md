@@ -1,9 +1,9 @@
 ---
 name: speculative-build
 description: >-
-  Implement one complex /build step N times in independent worktrees, screen
-  and rank the candidates, and merge the winner. Reached only through
-  /build --candidates N. Not user-invocable: do not run it directly.
+  Implement one complex /build step N times in independent worktrees,
+  screen and rank the candidates, and merge the winner. Reached only
+  through /build --candidates N. Not user-invocable.
 role: orchestrator
 allowed-tools: Bash, Agent, Read, Write
 ---

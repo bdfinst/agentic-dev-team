@@ -1,6 +1,6 @@
 """Non-standard agent body declarations must be documented (issue #732).
 
-`Cites:` (used by ~32 agents) and `Enforcement: script` (used by 5 agents)
+`Cites:` (used by ~32 agents) and `Enforcement: script` (used by a few agents)
 are intentional internal tooling metadata read by `scripts/citation_lint.py`
 and the "Implemented by:" agent convention respectively — not schema errors.
 Both are body-level declarations, not frontmatter (issue #1333 — neither is

@@ -156,7 +156,7 @@ def main() -> int:
     if behind > 0:
         msg = (
             f"📦 dev-team@bfinster: {behind} update(s) available. "
-            "Run /upgrade to update."
+            "Run /upgrade to update."  # human-facing: shown to the user
         )
         try:
             cache_file.touch()

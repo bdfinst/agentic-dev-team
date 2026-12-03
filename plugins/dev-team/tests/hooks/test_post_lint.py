@@ -1351,3 +1351,79 @@ def test_registered_command_runs_nothing_by_default(project):
     done = _run_registered_command(project, **{post_lint.ENV_ENABLE: "1"})
     assert done.returncode == 0
     assert project.invoked
+
+
+def test_main_formats_the_file_before_linting_it(monkeypatch):
+    """post_format is registered for the same event and would race the lint,
+    so post_lint formats first, in one process."""
+    import io
+
+    import post_format
+
+    order = []
+    monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
+    monkeypatch.setattr(post_lint, "will_lint", lambda payload: True)
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input":{"file_path":"a.ts"}}'))
+    monkeypatch.setattr(post_format, "format_payload", lambda payload: order.append("format"))
+    monkeypatch.setattr(
+        post_lint,
+        "evaluate",
+        lambda payload, env: order.append("lint") or post_lint.Result(post_lint.SKIPPED, None),
+    )
+
+    assert post_lint.main() == 0
+    assert order == ["format", "lint"]
+
+
+def test_main_does_not_format_a_file_it_will_not_lint(monkeypatch):
+    import io
+
+    import post_format
+
+    formatted = []
+    monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
+    monkeypatch.setattr(post_lint, "will_lint", lambda payload: False)
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input":{"file_path":"a.py"}}'))
+    monkeypatch.setattr(post_format, "format_payload", lambda payload: formatted.append(1))
+    monkeypatch.setattr(post_lint, "evaluate", lambda payload, env: post_lint.Result(post_lint.SKIPPED))
+
+    assert post_lint.main() == 0
+    assert formatted == []
+
+
+def test_will_lint_is_true_only_for_a_lintable_edit(tmp_path):
+    ts = tmp_path / "a.ts"
+    ts.write_text("x\n")
+    py = tmp_path / "a.py"
+    py.write_text("x\n")
+    base = {"tool_name": "Write", "cwd": str(tmp_path)}
+
+    assert post_lint.will_lint({**base, "tool_input": {"file_path": str(ts)}}) is True
+    assert post_lint.will_lint({**base, "tool_input": {"file_path": str(py)}}) is False
+    assert post_lint.will_lint(None) is False
+
+
+def test_post_format_imports_as_a_sibling_when_post_lint_runs_as_a_script(tmp_path):
+    """post_lint formats through a sibling import; the hook runs as a script
+    with only its own directory on sys.path, so prove that import resolves."""
+    import subprocess
+
+    payload = json.dumps({"tool_name": "Write", "cwd": str(tmp_path), "tool_input": {}})
+    result = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", ""), "DEVTEAM_POST_LINT": "1", "HOME": str(tmp_path)},
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert "ModuleNotFoundError" not in result.stderr
+    probe = subprocess.run(
+        [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HOOK.parent)!r}); import post_lint, post_format"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr

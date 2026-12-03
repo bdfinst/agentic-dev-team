@@ -110,7 +110,7 @@ Severity: all actionlint findings map to `warning` by default; upgrade to
 - **Install hint**: `actionlint — GitHub Actions linting. install: brew install actionlint`
 - **Detection**: `command -v actionlint`
 - **Capability tier**: CI-CD
-- **Adapter**: thin JSON → SARIF wrapper (see `adapters/actionlint-to-sarif.sh` — created in P2 Step 3b alongside the optional adapters).
+- **Adapter**: none shipped. Run `actionlint -format` output through a Python adapter when one is added.
 
 ### Roslyn ErrorLog (C#)
 
@@ -238,9 +238,9 @@ ruff check --select N,PLR2004 --output-format sarif .
 - **Rule ids**: `ruff.python.n802`, `ruff.python.plr2004`, … (see the `ruff` row of the tier map in `sarif-parser.md`).
 - **Presence**: language-conditional and non-gating, exactly like the main ruff lane. No extra install — same binary.
 
-## Tier 2 — optional SARIF adapters (shipped in P2 Step 3b)
+## Tier 2 — optional SARIF adapters (none shipped)
 
-Placeholder for the remaining Step 3b tools: checkov, kube-linter, bandit, gosec, bearer, osv-scanner, grype, trufflehog.
+No Tier 2 adapter ships. The tools checkov, kube-linter, bandit, gosec, bearer, osv-scanner, grype, and trufflehog have no entry here; oxlint below emits native SARIF and needs no adapter.
 
 ### oxlint
 
@@ -314,7 +314,7 @@ Decidable checklist — a project drops ESLint only when **all three** hold:
 
 Otherwise run both, with `eslint-plugin-oxlint` suppressing the overlap. In the build-time lane's provider terms (§ Build-time lanes → JS/TS lane), this checklist is the decidable test for rebinding the autofix slot from eslint to oxlint.
 
-## Tier 3 — bespoke JSON adapters (shipped in P2 Step 3b)
+## Tier 3 — bespoke JSON adapters
 
 Placeholder — populated by Step 3b. Expected tools: detect-secrets, depcheck, deptry, kube-score, govulncheck. Each adapter is ≤ 40 LOC.
 

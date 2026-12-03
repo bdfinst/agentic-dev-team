@@ -1,13 +1,9 @@
 ---
 name: pr
-description: >-
-  Run a pre-PR quality gate (tests, typecheck, lint, code review) and then
-  create a pull request with a structured summary. Use when the user says
-  "create a PR", "open a PR", "submit for review", or "I'm done with this
-  feature".
+description: "Run a pre-PR quality gate (tests, typecheck, lint, code review) and then create a pull request with a structured summary. Use when: \"create a PR\", \"open a PR\"."
 argument-hint: "[--skip-review] [--draft] [--base <branch>]"
 user-invocable: true
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(mvn *), Bash(gradle *), Bash(./gradlew *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)
 ---
 
 # Pull Request
@@ -56,6 +52,8 @@ Run each check sequentially. Stop on first failure:
 1. **Tests**: Detect and run the project's test suite
    - `package.json` scripts: `npm test` or `pnpm test` or `yarn test`
    - `pytest.ini` / `pyproject.toml`: `pytest`
+   - `pom.xml`: `mvn test`
+   - `build.gradle` / `build.gradle.kts`: `./gradlew test` (or `gradle test` without a wrapper)
    - `go.mod`: `go test ./...`
    - `Cargo.toml`: `cargo test`
    - `*.csproj`: `dotnet test`
@@ -158,7 +156,7 @@ Analyze the diff against the base branch (`git diff <base>...HEAD`) and commit h
   loop, from the run's artifacts: the plan's `## Approval` auto-approval record and
   any auto-passed gate lines from the build output; the plan's stated stances on
   `knowledge/decision-defaults.md` axes; the spec's `## Ambiguity Log` entries
-  classified `inferable`; `assumptions` entries from software-engineer step outputs;
+  classified `inferable`; `assumptions` entries in `.claude/memory/decisions-<plan-slug>.md` (written by `/build`; `<plan-slug>` is the basename without `.md` of the plan whose branch is the current `build/<slug>` branch, as `/build` computes it, else ask which plan; a missing file means no assumptions recorded);
   auto-applied review fixes with `confidence: medium`; and deferred follow-ups.
   Omit the section only when every gate had an interactive human approval.
 - **Evidence bundle**: Assemble per `${CLAUDE_PLUGIN_ROOT}/knowledge/evidence-bundle.md`

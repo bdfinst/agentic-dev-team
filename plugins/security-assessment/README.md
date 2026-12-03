@@ -33,7 +33,7 @@ Static coverage handles hardcoded LLM keys, insecure model loading (ONNX/pickle 
 
 **Tier-1 static-analysis tools (required for `/security-assessment` to produce useful output):** `semgrep`, `gitleaks`, `trivy`, `hadolint`, `actionlint`. See the [User Guide tool-install matrix](docs/user-guide-security-assessment.md#tool-install-matrix) for per-tool coverage, install commands, and missing-tool impact.
 
-**Optional tools** (broader coverage; the pipeline degrades gracefully without them): `checkov`, `bandit`, `gosec`, `bearer`, `osv-scanner`, `grype`, `kube-linter`, `trufflehog`, `detect-secrets`, `deptry`, `kube-score`, `govulncheck`, `joern` (call-graph reachability for FP-reduction), `pandoc`, `weasyprint`.
+**Optional tools** (broader coverage; the pipeline degrades gracefully without them): `checkov`, `bandit`, `gosec`, `bearer`, `grype`, `kube-linter`, `trufflehog`, `detect-secrets`, `kube-score`, `joern` (call-graph reachability for FP-reduction), `pandoc`, `weasyprint`. `osv-scanner`, `deptry`, and `govulncheck` are not run: no adapter ships for them.
 
 ### Install the tools
 

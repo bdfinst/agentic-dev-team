@@ -1,17 +1,11 @@
 ---
 name: run-report
-description: >-
-  Report one orchestrated run's timeline — per-state dwell time, rejection
-  count, hook denials/bypasses grouped by cause, hooks that failed open, and
-  cost — joined from boundary-events.jsonl, cost-metering.jsonl, and
-  workflow-states.jsonl for a given session_id (default: most recent). Use when the user asks "how did
-  that run go", "show the run report", "/run-report", or wants a single view
-  of a `/ship`/`/autoship`/`/build` run instead of cross-referencing streams
-  by hand.
+description: "Report one orchestrated run's timeline — per-state dwell time, rejection count, hook denials/bypasses grouped by cause, hooks that failed open, and cost. Use when: \"how did that run go\", \"show the run report\"."
 argument-hint: "[--session <id>]"
 user-invocable: true
 allowed-tools: >-
   Bash(python3 *, jq *, tail *, cat *, ls *, test *)
+disable-model-invocation: true
 ---
 
 # Run Report (#1167)

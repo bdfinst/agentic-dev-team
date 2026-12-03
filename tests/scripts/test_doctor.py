@@ -1445,7 +1445,7 @@ def test_the_probe_gives_the_shim_a_private_cache_not_the_session_cache(tmp_path
     _probe_context(tmp_path, shim).probe()
 
     cache = Path(seen.read_text().strip())
-    assert cache != Path("/tmp/.dev-team-python")
+    assert cache != Path("/tmp/.dev-team-python-v2")
     assert cache.name == "python"
     assert not cache.parent.exists()  # the scratch directory is gone afterwards
 

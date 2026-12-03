@@ -1,17 +1,11 @@
 ---
 name: long-eval
-description: >-
-  Run an eval that takes longer than one cloud-session container lifetime —
-  agent calibration, prompt A/B sweeps, judge-panel scoring — so it survives the
-  frequent container recycles that kill in-process work. Use when the user says
-  "run this long eval", "the eval keeps dying on restart", "make the eval
-  survive restarts", "resume the eval", "keep the eval alive", or when a
-  full-corpus calibration/benchmark will clearly outlast a single session. Ships
-  a restart-durable engine + CLI so nothing is re-invented per eval.
+description: "Run an eval that takes longer than one cloud-session container lifetime — agent calibration, prompt A/B sweeps, judge-panel scoring. Use when: \"run this long eval\", \"the eval keeps dying on restart\", \"make the eval survive restarts\"."
 argument-hint: "[status|ensure-alive] --module <file> --out <dir>"
 user-invocable: true
 allowed-tools: >-
   Bash(python3 *), Read, Glob
+disable-model-invocation: true
 ---
 
 # Long (Restart-Durable) Eval

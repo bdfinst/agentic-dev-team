@@ -64,6 +64,20 @@ exec "{_REAL_PY}" "$@"
     )
 
 
+def _fake_old_python3(path: Path, version: tuple) -> None:
+    """A Python 3 interpreter older than the shipped floor: the probe code is
+    evaluated for real, under a patched `sys.version_info`."""
+    _write(
+        path,
+        f"""#!/bin/sh
+if [ "$1" = "-c" ]; then
+  exec "{_REAL_PY}" -c "import sys; sys.version_info = {version!r}; exec(sys.argv[1])" "$2"
+fi
+exec "{_REAL_PY}" "$@"
+""",
+    )
+
+
 def _fake_stub(path: Path) -> None:
     """The WindowsApps app-execution-alias stub: refuses to run, exit non-zero."""
     _write(
@@ -190,3 +204,132 @@ def test_resolves_with_real_interpreter_no_path_override():
     )
     assert r.returncode == 0
     assert "OK" in r.stdout
+
+
+def test_rejects_python3_below_the_shipped_floor(sandbox):
+    bindir, marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))  # below ADR 0031's 3.10
+    _fake_valid(bindir / "python", "python")
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python"
+
+
+def test_accepts_python_3_10(sandbox):
+    bindir, _marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 10, 0))
+    r = run()
+    assert r.returncode == 0
+    assert "SENTINEL" in r.stdout
+
+
+def test_only_a_python_below_the_floor_still_runs_the_script_with_a_warning(sandbox):
+    """A hook must not block (exit 2) on a machine whose only python3 is 3.9,
+    and /doctor must still start so it can report `fail python-floor`."""
+    bindir, _marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))
+    r = run()
+    assert r.returncode == 0
+    assert "SENTINEL" in r.stdout
+    assert "3.10+" in r.stderr and "python3" in r.stderr
+
+
+def test_exit_2_only_when_no_python_3_exists(sandbox):
+    bindir, _marker, _env, run = sandbox
+    _fake_py2(bindir / "python3")
+    r = run()
+    assert r.returncode == 2
+    assert "no Python 3 interpreter found" in r.stderr
+
+
+def _fake_versioned(path: Path, name: str, version: str, *, probe_ok: bool = True) -> None:
+    """A Python 3 stand-in that prints `version` for the tag query and records
+    its own name when it runs the script. `probe_ok=False` makes the version
+    probe fail, to show a caller did not probe."""
+    probe = "exit 0" if probe_ok else "exit 1"
+    _write(
+        path,
+        f"""#!/bin/sh
+if [ "$1" = "-c" ]; then
+  case "$2" in *print*) echo {version}; exit 0;; esac
+  {probe}
+fi
+printf '{name}\\n' >> "$MARKER"
+exec "{_REAL_PY}" "$@"
+""",
+    )
+
+
+def test_cache_records_the_version_tag_of_a_valid_interpreter(sandbox):
+    bindir, _marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11")
+    assert run().returncode == 0
+    assert Path(env["DEV_TEAM_PY_CACHE"]).read_text().rstrip("\n") == "python3\t3.11"
+
+
+def test_a_tagged_cache_is_trusted_without_probing_again(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11", probe_ok=False)  # a probe would reject it
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\t3.11\n")
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python3"
+
+
+def test_a_cache_without_a_tag_or_below_the_floor_is_probed(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_versioned(bindir / "python3", "python3", "3.11", probe_ok=False)
+    _fake_valid(bindir / "python", "python")
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\n")  # old format: no tag
+    assert run().returncode == 0
+    assert marker.read_text().strip() == "python"
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\t3.9\n")  # tagged below the floor
+    marker.write_text("")
+    assert run().returncode == 0
+    assert marker.read_text().strip() == "python"
+
+
+def test_cached_interpreter_below_the_floor_is_not_trusted(sandbox):
+    bindir, marker, env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))
+    _fake_valid(bindir / "python", "python")
+    Path(env["DEV_TEAM_PY_CACHE"]).write_text("python3\n")  # left by an older py.sh
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "python"
+    assert Path(env["DEV_TEAM_PY_CACHE"]).read_text().strip() == "python"  # cache repaired
+
+
+def test_explicit_override_below_the_floor_is_still_honored(sandbox):
+    """`doctor` hands py.sh an old interpreter on purpose so its python-floor
+    row can report it; the override must not be skipped."""
+    bindir, marker, env, run = sandbox
+    old = bindir / "oldpy"
+    _fake_old_python3(old, (3, 9, 0))
+    _write(
+        old,
+        old.read_text().replace(f'exec "{_REAL_PY}" "$@"', f'echo oldpy >> "$MARKER"; exec "{_REAL_PY}" "$@"'),
+    )
+    _fake_valid(bindir / "python3", "python3")
+    env["DEV_TEAM_PYTHON"] = str(old)
+    r = run()
+    assert r.returncode == 0
+    assert marker.read_text().strip() == "oldpy"
+
+
+def test_the_below_floor_warning_prints_once_per_cache(sandbox):
+    """A below-floor-only machine runs every hook; the warning must not repeat."""
+    bindir, _marker, _env, run = sandbox
+    _fake_old_python3(bindir / "python3", (3, 9, 0))
+    first, second = run(), run()
+    assert "3.10+" in first.stderr
+    assert second.returncode == 0 and "SENTINEL" in second.stdout
+    assert "3.10+" not in second.stderr
+
+
+def test_default_cache_file_is_not_the_one_an_older_py_sh_wrote():
+    """An older py.sh misreads the `<cmd><TAB><tag>` format (`py -3<TAB>3.11`),
+    so the default cache path must differ from the old one."""
+    text = PY_SH.read_text()
+    assert "/tmp/.dev-team-python}" not in text
+    assert "/tmp/.dev-team-python-v2" in text

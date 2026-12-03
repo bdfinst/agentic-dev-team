@@ -82,7 +82,7 @@ The Context Loading Protocol describes how to estimate utilization from proxy si
 
 | Component | ~Tokens |
 | --- | --- |
-| CLAUDE.md (always loaded) | ~800 |
+| CLAUDE.md (project root; not loaded from the plugin root) | ~800 |
 | Single team agent | 290-560 |
 | Single skill | 420-1,020 |
 | All team agents (no skills) | ~3,590 |
