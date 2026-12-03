@@ -38,6 +38,9 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
+    if not argv[1].strip():
+        print("staging-dir must not be empty", file=sys.stderr)
+        return 2
     fixture = Path(argv[0])
     if not fixture.exists():
         print(f"no such fixture: {fixture}", file=sys.stderr)

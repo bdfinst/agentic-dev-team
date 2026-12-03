@@ -20,14 +20,14 @@ NO_CHANGES_TEXT = "(no files changed)"
 _HARNESS_GIT_DIR = ".git"
 
 
-def _entries(root: Path, file_name: str | None = None) -> dict[str, Path]:
+def _entries(root: Path, name_in_work: str | None = None) -> dict[str, Path]:
     """Every file and symlink under `root` (or `root` itself, a file), by relative POSIX path.
 
-    A file root is keyed by `file_name` when given, else by its own name; a
-    directory root ignores `file_name`.
+    A file root is keyed by `name_in_work` when given, else by its own name; a
+    directory root ignores `name_in_work`.
     """
     if root.is_file() and not root.is_symlink():
-        return {file_name or root.name: root}
+        return {name_in_work or root.name: root}
     if not root.exists():
         return {}
     return {
@@ -75,7 +75,7 @@ def working_copy_diff(
     work: Path,
     max_chars: int = DIFF_MAX_CHARS,
     *,
-    pristine_name: str | None = None,
+    name_in_work: str | None = None,
 ) -> str:
     """A unified diff from `pristine` to `work`, `.git` skipped, capped at `max_chars`.
 
@@ -83,10 +83,10 @@ def working_copy_diff(
     named with its size and SHA-256. An empty file created or deleted gets a
     labeled section, since a line diff of it is empty.
 
-    `pristine_name` applies only when `pristine` is a file: it is the name the
+    `name_in_work` applies only when `pristine` is a file: it is the name the
     working copy holds that file under. A directory `pristine` ignores it.
     """
-    before, after = _entries(pristine, pristine_name), _entries(work)
+    before, after = _entries(pristine, name_in_work), _entries(work)
     sections = []
     for name in sorted(before.keys() | after.keys()):
         was_present, is_present = name in before, name in after

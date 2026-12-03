@@ -15,7 +15,7 @@ from . import interrupts, invocation, paths, rubric_judge, stop_rules, transcrip
 from .arm import Arm
 from .cost import total_cost_usd
 from .estimate import RunEstimate
-from .fixtures import ResolvedFixture, staged_name
+from .fixtures import ResolvedFixture
 from .grader_config import GraderKind
 from .grading import grade_trial
 from .outcome import MAX_MESSAGE_CHARS, Outcome, TrialResult, resolve_outcome
@@ -302,9 +302,7 @@ class _KindGrader:
                     {"id": point_id, "requirement": requirement}
                     for point_id, requirement in self._fixture.rubric_points
                 ],
-                invocation.build_user_prompt(
-                    staged_name(self._fixture.path), self._fixture.task
-                ),
+                invocation.fixture_prompt(self._fixture.path, self._fixture.task),
                 self._parsed.result_text or "",
                 material=rubric_judge.fixture_material(self._fixture.path),
                 changes=self._record.work_diff,

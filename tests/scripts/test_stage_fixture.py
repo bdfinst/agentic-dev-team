@@ -28,8 +28,8 @@ def test_file_fixture_is_staged_without_its_stem_and_keeps_its_content(tmp_path,
 
     result = _stage(fixture, tmp_path / "out")
 
+    assert result.returncode == 0, result.stderr
     staged = Path(result.stdout.strip())
-    assert result.returncode == 0
     assert stem not in str(staged.relative_to(tmp_path / "out"))
     assert staged.suffix == ".md"
     assert staged.read_text(encoding="utf-8") == "body"
@@ -104,3 +104,20 @@ def test_a_test_file_keeps_its_test_marker_when_staged(tmp_path):
 
     assert staged.name.endswith(".test.ts")
     assert "clean" not in staged.name
+
+
+def test_an_empty_staging_dir_argument_exits_2_and_stages_nothing(tmp_path):
+    fixture = tmp_path / "x.md"
+    fixture.write_text("x", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(fixture), ""],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+        cwd=tmp_path,
+    )
+
+    assert result.returncode == 2
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["x.md"]

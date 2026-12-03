@@ -262,7 +262,7 @@ def run_trial(
         if config.sandbox:
             config = _with_own_knowledge(config, private / "plugin")
         argv = invocation.build_argv(
-            config, invocation.build_user_prompt(staged, config.task)
+            config, invocation.fixture_prompt(fixture, config.task)
         )
         env = {
             **invocation.build_trial_env(os.environ, _fresh_dir(private / "home")),
@@ -281,7 +281,7 @@ def run_trial(
             return dataclasses.replace(record, workspace_error=SWAPPED_WORK_DIR_ERROR)
         if config.sandbox:
             record = dataclasses.replace(
-                record, work_diff=working_copy_diff(fixture, work_dir, pristine_name=staged)
+                record, work_diff=working_copy_diff(fixture, work_dir, name_in_work=staged)
             )
         if not config.test_commands or record.timed_out:
             return record

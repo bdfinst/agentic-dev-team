@@ -14,6 +14,7 @@ from pathlib import Path
 from . import external, paths
 from .arm import Arm
 from .check_jail import CheckJail
+from .fixtures import staged_name
 from .tools import ToolProfile
 
 DEFAULT_CLAUDE_BIN = "claude"
@@ -52,6 +53,11 @@ class TrialConfig:
 
 
 FIXTURE_PLACEHOLDER = "{fixture}"
+
+
+def fixture_prompt(fixture: Path, task: str | None = None) -> str:
+    """The user prompt for `fixture`: it names the staged copy, never the stem."""
+    return build_user_prompt(staged_name(fixture), task)
 
 
 def build_user_prompt(staged_name: str, task: str | None = None) -> str:

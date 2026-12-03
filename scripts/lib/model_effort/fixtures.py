@@ -85,15 +85,16 @@ def describe_fixture(path: Path) -> tuple[str, FixtureKind]:
 
 
 STAGED_NAME_DIGEST_CHARS = 10
-TEST_FILE_MARKERS = frozenset({".test", ".spec"})
 
 
 def staged_name(fixture: Path) -> str:
     """The name an agent sees for `fixture`: a digest of its stem, never the stem.
 
     A fixture's stem often says what the verdict is (`clean`, `all-criteria-met`),
-    and the agent under test reads the staged name. A file keeps its extension so
-    the agent still sees its type. The stem stays the key in every artifact.
+    and the agent under test reads the staged name. A file keeps every dotted
+    suffix after its first dot (`.adapter.ts`, `.test.ts`) because agents read
+    them as the file's role, not its verdict. The stem stays the key in every
+    artifact.
 
     The digest is unsalted: it hides the stem from an agent that cannot read the
     fixture corpus, not from one that can hash a guessed stem and compare.
@@ -102,10 +103,7 @@ def staged_name(fixture: Path) -> str:
     digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:STAGED_NAME_DIGEST_CHARS]
     if kind is FixtureKind.DIRECTORY:
         return digest
-    # `.test`/`.spec` before the extension is how agents and the mechanical
-    # pre-phases recognise a test file, so it survives staging.
-    markers = [s for s in fixture.suffixes[:-1] if s in TEST_FILE_MARKERS]
-    return digest + "".join(markers) + "".join(fixture.suffixes[-1:])
+    return digest + "".join(fixture.suffixes)
 
 
 def copy_fixture(fixture: Path, target: Path) -> None:

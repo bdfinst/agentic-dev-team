@@ -1296,6 +1296,30 @@ class TestWorkDiff:
         assert "+textTAMPERED" in sandboxed.work_diff
         assert read_only.work_diff is None
 
+    def test_a_sandboxed_file_fixture_trial_diffs_against_its_staged_name(self, tmp_path):
+        fixture = tmp_path / "all-criteria-met.md"
+        fixture.write_text("text")
+        (tmp_path / "idle").mkdir()
+        (tmp_path / "tamper").mkdir()
+        config = invocation.TrialConfig(
+            arm=Arm("candidate", "haiku", "low"),
+            system_prompt="p",
+            profile=tools.ToolProfile(("Read",), (), ()),
+            snapshot_paths=snapshot_paths_with(),
+            claude_bin=str(_stub(tmp_path / "idle").path),
+            sandbox=True,
+        )
+        tampering = dataclasses.replace(
+            config, claude_bin=str(_stub(tmp_path / "tamper", tamper=True).path)
+        )
+
+        untouched = runner.run_trial(fixture, config)
+        edited = runner.run_trial(fixture, tampering)
+
+        assert untouched.work_diff == work_diff.NO_CHANGES_TEXT
+        assert "+textTAMPERED" in edited.work_diff
+        assert "all-criteria-met" not in edited.work_diff
+
     def test_the_judge_of_a_sandboxed_trial_sees_its_changes(self):
         prompt = rubric_judge.build_judge_prompt(
             rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("commits",)),

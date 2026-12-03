@@ -75,15 +75,19 @@ class TestStagedName:
 
     @pytest.mark.parametrize(
         ("name", "suffix"),
-        [("x.test.ts", ".test.ts"), ("x.spec.js", ".spec.js"), ("x.v2.md", ".md")],
+        [
+            ("x.test.ts", ".test.ts"),
+            ("x.spec.js", ".spec.js"),
+            ("fp-effect-boundary.adapter.ts", ".adapter.ts"),
+            ("rr-form.component.ts", ".component.ts"),
+        ],
     )
-    def test_a_test_marker_survives_staging_and_other_inner_suffixes_do_not(
+    def test_every_dotted_suffix_after_the_stem_survives_staging(
         self, fixture_root, name, suffix
     ):
         path = make_file_fixture(fixture_root, name)
 
         assert fixture_resolution.staged_name(path).endswith(suffix)
-        assert "v2" not in fixture_resolution.staged_name(path)
 
     def test_the_name_is_deterministic_and_differs_per_stem(self, fixture_root):
         one = make_file_fixture(fixture_root, "one.md")
@@ -92,7 +96,7 @@ class TestStagedName:
         assert fixture_resolution.staged_name(one) == fixture_resolution.staged_name(one)
         assert fixture_resolution.staged_name(one) != fixture_resolution.staged_name(two)
 
-    def test_a_file_keeps_only_its_last_extension_and_a_directory_keeps_none(
+    def test_a_file_keeps_its_suffixes_and_a_directory_keeps_none(
         self, fixture_root
     ):
         multi = make_file_fixture(fixture_root, "a.tar.gz")
@@ -100,7 +104,7 @@ class TestStagedName:
         directory = fixture_root / "svc.v2"
         directory.mkdir()
 
-        assert fixture_resolution.staged_name(multi).endswith(".gz")
+        assert fixture_resolution.staged_name(multi).endswith(".tar.gz")
         assert "." not in fixture_resolution.staged_name(bare)
         assert "." not in fixture_resolution.staged_name(directory)
 

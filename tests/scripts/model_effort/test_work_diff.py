@@ -25,7 +25,7 @@ class TestFileFixtureStagedUnderAnotherName:
         (work / "abc123.md").write_text("body\n")
 
         diff = work_diff.working_copy_diff(
-            pristine / "all-criteria-met.md", work, pristine_name="abc123.md"
+            pristine / "all-criteria-met.md", work, name_in_work="abc123.md"
         )
 
         assert diff == work_diff.NO_CHANGES_TEXT
@@ -37,7 +37,19 @@ class TestFileFixtureStagedUnderAnotherName:
 
         diff = work_diff.working_copy_diff(pristine / "all-criteria-met.md", work)
 
-        assert diff != work_diff.NO_CHANGES_TEXT
+        assert "--- a/all-criteria-met.md" in diff
+        assert "+++ b/abc123.md" in diff
+
+    def test_a_directory_pristine_ignores_the_name_given(self, trees):
+        pristine, work = trees
+        (pristine / "a.md").write_text("one\n")
+        (work / "a.md").write_text("two\n")
+
+        with_name = work_diff.working_copy_diff(pristine, work, name_in_work="zzz")
+        without = work_diff.working_copy_diff(pristine, work)
+
+        assert with_name == without
+        assert "+two" in without
 
 
 class TestPresence:

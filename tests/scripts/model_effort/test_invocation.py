@@ -126,3 +126,25 @@ class TestTrialArgv:
         argv = invocation.build_argv(config, "go")
 
         assert argv[:3] == ["/opt/bin/claude-x", "-p", "go"]
+
+
+class TestFixturePrompt:
+    def test_names_the_staged_copy_never_the_stem(self, tmp_path):
+        fixture = tmp_path / "all-criteria-met.md"
+        fixture.write_text("x", encoding="utf-8")
+
+        prompt = invocation.fixture_prompt(fixture, "Check `{fixture}` now.")
+
+        assert prompt == f"Check `{staged_name(fixture)}` now."
+        assert "all-criteria-met" not in prompt
+
+    def test_no_other_harness_module_builds_a_user_prompt_from_a_raw_name(self):
+        package = Path(invocation.__file__).parent
+        callers = [
+            path.name
+            for path in sorted(package.glob("*.py"))
+            if path.name != "invocation.py"
+            and "build_user_prompt(" in path.read_text(encoding="utf-8")
+        ]
+
+        assert callers == [], f"use invocation.fixture_prompt instead: {callers}"

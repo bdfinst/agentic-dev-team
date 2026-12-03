@@ -60,24 +60,27 @@ class TestStagingFixtures:
         assert staged_name(fixture).endswith(".html")
         assert "form" not in staged_name(fixture)
 
+    @pytest.mark.parametrize("kind", ["directory", "file"])
     @pytest.mark.parametrize(
         "stem", ["clean-pagination", "all-criteria-met", "scope-drift-fake-red"]
     )
     def test_neither_staged_path_nor_prompt_contains_a_verdict_revealing_stem(
-        self, stub_dir, fixture_root, stem
+        self, stub_dir, fixture_root, stem, kind
     ):
         stub = StubClaude(stub_dir)
-        fixture = fixture_root / stem
-        (fixture / "src").mkdir(parents=True)
-        (fixture / "src" / "app.py").write_text("x", encoding="utf-8")
-        flat = make_file_fixture(fixture_root, f"{stem}.md", "x")
+        if kind == "directory":
+            fixture = fixture_root / stem
+            (fixture / "src").mkdir(parents=True)
+            (fixture / "src" / "app.py").write_text("x", encoding="utf-8")
+        else:
+            fixture = make_file_fixture(fixture_root, f"{stem}.md", "x")
 
-        for target in (fixture, flat):
-            runner.run_trial(target, trial_config(stub))
+        runner.run_trial(fixture, trial_config(stub))
 
-        for call in stub.calls:
-            assert stem not in "".join(call["files_before"])
-            assert stem not in flag_value(call["argv"], "-p")
+        call = stub.calls[0]
+        assert stem not in "".join(call["files_before"]), f"{kind} staged path leaks"
+        assert stem not in flag_value(call["argv"], "-p"), f"{kind} prompt leaks"
+        assert stem not in call["cwd"], f"{kind} cwd leaks"
 
     def test_directory_fixture_is_staged_with_nested_files(
         self, stub_dir, fixture_root

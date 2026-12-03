@@ -350,27 +350,41 @@ above) and consult the cache (see *Cache* above):
 - **`--in-session`.** Skip the `claude` check and use the in-session
   invocations described under each pair below.
 
+**Staging directory.** Before the first pair, create one directory for the run
+and note its printed path:
+
+```bash
+mktemp -d "${TMPDIR:-/tmp}/agent-eval-staging-XXXXXX"
+```
+
+`mktemp -d` creates it private to the current user (mode 0700 per mktemp(1)),
+so concurrent runs get different directories and cannot overwrite each other.
+Shell variables do not persist between Bash calls: write the printed path
+literally into each `stage_fixture.py` call as `<staging-dir>`. The operating
+system clears the temp directory; nothing in this skill removes it.
+
+Staging hides a stem only from an agent that cannot read
+`.claude/evals/fixtures/`. The digest is unsalted, and an `--in-session`
+dispatch runs where that directory is readable, so staging reduces name
+leakage on that path and does not remove it.
+
 For each fixture/agent pair (agent fixtures):
 
 0. **Stage the fixture under an opaque name.** A fixture's stem often reveals
    its verdict (`clean`, `all-criteria-met`), and the agent under test sees the
    path it is given. This applies to skill fixtures below and to `--in-session`
    dispatch as well. Copy the fixture and use the copy's path as
-   `<fixture-path>` in every sub-step below:
+   `<fixture-path>` in every sub-step below (the run-level staging directory
+   is created before the first pair, see *Staging directory* below):
 
    ```bash
-   STAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-eval-staging-XXXXXX")   # once per run
-   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "$STAGE_DIR"
+   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> <staging-dir>
    ```
 
-   The script prints the staged path. Create `STAGE_DIR` once at the start of
-   the run: it is private to this run (mode 0700), so concurrent runs cannot
-   overwrite each other. A fixture already staged there is replaced, so
-   repeated pairs and `--trials` reuse it; the operating system clears the
-   temp directory. The
-   digest is unsalted, so opacity holds only while the agent under test cannot
-   read `.claude/evals/fixtures/`. Keep the real stem as the key in
-   `actuals.json`, the cache, and the report.
+   The script prints the staged path. It replaces a fixture already staged
+   there, so repeated pairs and `--trials` reuse the directory. It exits 2 on a
+   missing fixture or an empty `<staging-dir>`. Keep the real stem as the key
+   in `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the
    fixture file — the same invocation `/code-review` step 2b uses:
