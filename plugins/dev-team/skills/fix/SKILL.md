@@ -319,7 +319,7 @@ summarizing:
   confirmed root cause — carrying that caveat forward rather than dropping
   it now that the record is closing
 
-**Commit the closure.** `git add` the record file, then commit via
+**Commit the closure.** First run `git ls-files --error-unmatch -- <record-path>`: exit 0 means the record is already tracked, so a plain `git add -- <record-path>` suffices and no force or prompt is needed. When it is tracked, run `git diff --quiet -- <record-path>` and `git diff --cached --quiet -- <record-path>`. When both exit 0 (the record is unchanged in the worktree and the index), skip the ignore check and treat the closure as already recorded. When the worktree differs (the record was just edited to `resolved`), run `git add -- <record-path>` first. For an untracked record run `git add -- <record-path>` on the exact triage record file (never a directory or glob); a failing plain `git add` on an ignored path is expected and leads to the ignore check below. Then verify with `git diff --cached --quiet -- <record-path>`: exit 1 means it is staged. On exit 0 nothing is staged; run `git check-ignore -v -- <record-path>` and read its source. When the matching pattern is `/.dev-team-reports/*` from the `.gitignore` block `/setup` writes, run `git add -f -- <record-path>`. For any other ignore source, or when `git check-ignore` exits 1 or 128, ask the user once before forcing it. The record is intentionally tracked as the closure evidence — then commit via
 `git commit -m "<message>"` naming the record closure, as its own commit —
 separate from each cycle's Step 4 commit. Same reasoning as Step 4(d): a
 bare commit is sufficient, since `hooks/pre_commit_review.py`'s
@@ -327,7 +327,7 @@ dispatch-corroboration gate is now a no-op (#1886) — the real review gate is
 Step 6's `/pr` dispatch before merge. This leaves a clean working tree — this
 is what `/pr`'s own pre-flight check looks for; a dirty tree there only
 triggers `/pr`'s commit-or-stash prompt (Step 6(i)), which this commit
-avoids.
+avoids. If the commit reports nothing to commit and the record is already tracked with `status: resolved`, treat the closure as already recorded and continue.
 
 **Append a verify-log entry.** Once the closure commit above lands, append
 one entry to `.claude/metrics/verify-log.jsonl` matching `../build/SKILL.md`

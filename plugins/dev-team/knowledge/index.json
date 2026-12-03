@@ -2790,6 +2790,10 @@
       "summary": "If `--plan` was provided, read that file.",
       "anchor": "1-find-the-plan"
     },
+    "1.2. Branch guard": {
+      "summary": "This guard keeps autonomous commits off the default branch.",
+      "anchor": "12-branch-guard"
+    },
     "1.5. JS project bootstrap gate": {
       "summary": "Before any implementation step runs, make sure a JS-flavored plan has a project to build in.",
       "anchor": "15-js-project-bootstrap-gate"
@@ -2835,7 +2839,7 @@
       "anchor": "75-assemble-the-evidence-bundle"
     },
     "8. Update plan status": {
-      "summary": "Use the Edit tool to change `**Status**: in-progress` to `**Status**: implemented` in the plan file.",
+      "summary": "Use the Edit tool to change `**Status**: in-progress` to `**Status**: implemented` in the plan file, then run `rm -f .claude/memory/build-start-<plan-slug>.json` so a later build starts from a fresh baseline.",
       "anchor": "8-update-plan-status"
     },
     "9. Learning loop": {
