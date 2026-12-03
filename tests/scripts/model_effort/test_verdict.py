@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import _model_effort_gate as gate
 import ab_harness_path  # noqa: F401  (puts the harness on sys.path first)
 import pytest
@@ -31,6 +33,28 @@ FINDING = "planted-defect"
 CLEAN = "clean-file"
 
 
+def fixture_tally(
+    stem,
+    expected_clean,
+    trials,
+    passes,
+    *,
+    recall_hits=None,
+    verdict_hits=None,
+    cap_violations=0,
+):
+    """A FixtureTally whose recall and verdict hits default to its whole-trial passes."""
+    return FixtureTally(
+        stem,
+        expected_clean,
+        trials,
+        passes,
+        recall_hits=passes if recall_hits is None else recall_hits,
+        verdict_hits=passes if verdict_hits is None else verdict_hits,
+        cap_violations=cap_violations,
+    )
+
+
 def _tally(
     label: str,
     finding_passes: int,
@@ -48,10 +72,10 @@ def _tally(
         effort=effort,
         fixtures=(
             *(
-                FixtureTally(stem, expected_clean=False, trials=TRIALS, passes=passes)
+                fixture_tally(stem, expected_clean=False, trials=TRIALS, passes=passes)
                 for stem, passes in findings.items()
             ),
-            FixtureTally(
+            fixture_tally(
                 CLEAN,
                 expected_clean=True,
                 trials=TRIALS,
@@ -156,7 +180,7 @@ def test_no_arm_either_way_keeps_and_names_both_missing_arms():
 
 def _single_fixture(label: str, model: str, passes: int, trials: int) -> ArmTally:
     return ArmTally(
-        label, model, "high", (FixtureTally(FINDING, False, trials, passes),), 0, {}
+        label, model, "high", (fixture_tally(FINDING, False, trials, passes),), 0, {}
     )
 
 
@@ -208,13 +232,18 @@ def test_current_tier_catching_the_finding_once_blocks_the_upgrade():
 def test_odd_trial_count_needs_more_than_the_lower_half():
     odd = 5
     current = ArmTally(
-        BASELINE_LABEL, "sonnet", "high", (FixtureTally(FINDING, False, odd, 0),), 0, {}
+        BASELINE_LABEL,
+        "sonnet",
+        "high",
+        (fixture_tally(FINDING, False, odd, 0),),
+        0,
+        {},
     )
     up_two = ArmTally(
-        STEP_UP_LABEL, "opus", "high", (FixtureTally(FINDING, False, odd, 2),), 0, {}
+        STEP_UP_LABEL, "opus", "high", (fixture_tally(FINDING, False, odd, 2),), 0, {}
     )
     up_three = ArmTally(
-        STEP_UP_LABEL, "opus", "high", (FixtureTally(FINDING, False, odd, 3),), 0, {}
+        STEP_UP_LABEL, "opus", "high", (fixture_tally(FINDING, False, odd, 3),), 0, {}
     )
 
     assert decide(current, None, up_two).decision == DECISION_KEEP
@@ -223,10 +252,10 @@ def test_odd_trial_count_needs_more_than_the_lower_half():
 
 def test_a_clean_fixture_is_never_an_upgrade_finding():
     current = ArmTally(
-        BASELINE_LABEL, "sonnet", "high", (FixtureTally(CLEAN, True, 4, 0),), 4, {}
+        BASELINE_LABEL, "sonnet", "high", (fixture_tally(CLEAN, True, 4, 0),), 4, {}
     )
     up = ArmTally(
-        STEP_UP_LABEL, "opus", "high", (FixtureTally(CLEAN, True, 4, 4),), 0, {}
+        STEP_UP_LABEL, "opus", "high", (fixture_tally(CLEAN, True, 4, 4),), 0, {}
     )
 
     assert decide(current, None, up).decision == DECISION_KEEP
@@ -238,7 +267,7 @@ def test_a_clean_fixture_is_never_an_upgrade_finding():
         # The current arm never ran the fixture.
         (),
         # The current arm has the fixture with no trial on it.
-        (FixtureTally(FINDING, False, 0, 0),),
+        (fixture_tally(FINDING, False, 0, 0),),
     ],
 )
 def test_a_finding_the_current_tier_has_no_trial_on_is_never_an_upgrade(
@@ -419,8 +448,8 @@ def test_tally_counts_passes_false_positives_and_every_ungraded_outcome():
         model="haiku",
         effort="high",
         fixtures=(
-            FixtureTally(FINDING, expected_clean=False, trials=3, passes=1),
-            FixtureTally(CLEAN, expected_clean=True, trials=3, passes=1),
+            fixture_tally(FINDING, expected_clean=False, trials=3, passes=1),
+            fixture_tally(CLEAN, expected_clean=True, trials=3, passes=1),
         ),
         clean_false_positives=1,
         ungraded={Outcome.PARSE_FAILURE.value: 1, Outcome.JUDGE_ERROR.value: 1},
@@ -445,9 +474,7 @@ def test_a_parse_failure_in_the_lower_arm_keeps_through_the_full_run():
 
 def test_a_fixture_whose_every_trial_failed_to_parse_blocks_the_run():
     current = _arm_run(BASELINE_LABEL, "sonnet", {FINDING: [Outcome.PASS] * 3})
-    lower = _arm_run(
-        STEP_DOWN_LABEL, "haiku", {FINDING: [Outcome.PARSE_FAILURE] * 3}
-    )
+    lower = _arm_run(STEP_DOWN_LABEL, "haiku", {FINDING: [Outcome.PARSE_FAILURE] * 3})
 
     verdict = stress_verdict(
         "scout", [current, lower], DEFAULT_GRADING, [FINDING], None
@@ -509,10 +536,23 @@ def test_verdict_dict_records_the_decision_the_arm_and_both_directions():
             STEP_DOWN_LABEL: {"passes": 0, "trials": TRIALS},
             STEP_UP_LABEL: {"passes": TRIALS, "trials": TRIALS},
         },
+        "verdict_accuracy": {
+            BASELINE_LABEL: {"correct": TRIALS, "trials": 2 * TRIALS},
+            STEP_DOWN_LABEL: {"correct": TRIALS, "trials": 2 * TRIALS},
+            STEP_UP_LABEL: {"correct": 2 * TRIALS, "trials": 2 * TRIALS},
+        },
+        "noise": {
+            label: {
+                "cap_violations": 0,
+                "clean_false_positives": 0,
+                "trials": 2 * TRIALS,
+            }
+            for label in (BASELINE_LABEL, STEP_DOWN_LABEL, STEP_UP_LABEL)
+        },
     }
     assert f"step-up catches {FINDING} in at least half its trials" in reasons[0]
     assert reasons[0] == upgrade_reason
-    assert reasons[1] == "recall, clean-fixture false positives and parse all hold"
+    assert reasons[1] == "recall, verdict accuracy, noise and parse all hold"
 
 
 def test_verdict_dict_for_a_blocked_keep_has_no_arm():
@@ -578,3 +618,114 @@ def test_the_gate_rejects_a_row_the_harness_verdict_keeps():
     (problem,) = _gate_check(verdict, "haiku", "high", DECISION_DOWNGRADE, "0")
     assert "verdict is 'keep', not 'downgrade'" in problem
     assert "recall 2/4 below the current tier's 3/4" in problem
+
+
+# --- recall, verdict accuracy and noise are weighed apart ---------------------
+
+
+def _arm(label, model, *, recall_hits, cap_violations=0, trials=TRIALS):
+    """One arm with a finding fixture: `recall_hits` trials matched every expected finding."""
+    return ArmTally(
+        label,
+        model,
+        "high",
+        (
+            fixture_tally(
+                FINDING,
+                False,
+                trials,
+                recall_hits,
+                recall_hits=recall_hits,
+                verdict_hits=trials,
+                cap_violations=cap_violations,
+            ),
+        ),
+        0,
+        {},
+    )
+
+
+def test_a_cap_violation_alone_does_not_lower_recall():
+    arm = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS, cap_violations=1)
+
+    assert arm.recall == (TRIALS, TRIALS)
+    assert arm.cap_violations == 1
+
+
+def test_a_downgrade_is_not_blocked_by_the_current_tiers_cap_violations():
+    current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS, cap_violations=1)
+    lower = _arm(STEP_DOWN_LABEL, "haiku", recall_hits=TRIALS)
+
+    assert decide(current, lower, None).decision == DECISION_DOWNGRADE
+
+
+def test_a_lower_tier_that_exceeds_a_cap_more_often_is_blocked_as_noise_not_as_recall():
+    current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS)
+    lower = _arm(STEP_DOWN_LABEL, "haiku", recall_hits=TRIALS, cap_violations=2)
+
+    verdict = decide(current, lower, None)
+
+    assert verdict.decision == DECISION_KEEP
+    assert verdict.downgrade_reason == (
+        "2 trial(s) over a finding-count cap, above the current tier's 0"
+    )
+
+
+def test_a_wrong_verdict_alone_blocks_a_downgrade_without_lowering_recall():
+    current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS)
+    lower = ArmTally(
+        STEP_DOWN_LABEL,
+        "haiku",
+        "high",
+        (fixture_tally(FINDING, False, TRIALS, 0, recall_hits=TRIALS, verdict_hits=1),),
+        0,
+        {},
+    )
+
+    verdict = decide(current, lower, None)
+
+    assert verdict.decision == DECISION_KEEP
+    assert verdict.downgrade_reason == (
+        f"verdict accuracy 1/{TRIALS} below the current tier's {TRIALS}/{TRIALS}"
+    )
+
+
+def test_the_upgrade_rule_reads_recall_so_a_capped_current_tier_is_not_a_miss():
+    # Current finds every defect but exceeds the cap in every trial: no passes, full recall.
+    current = ArmTally(
+        BASELINE_LABEL,
+        "sonnet",
+        "high",
+        (
+            fixture_tally(
+                FINDING, False, TRIALS, 0, recall_hits=TRIALS, cap_violations=TRIALS
+            ),
+        ),
+        0,
+        {},
+    )
+    higher = _arm(STEP_UP_LABEL, "opus", recall_hits=TRIALS)
+
+    assert decide(current, None, higher).upgrade_findings == ()
+
+
+def test_tally_sorts_a_failed_trial_by_the_checks_that_failed():
+    arm_run = _arm_run(STEP_DOWN_LABEL, "haiku", {FINDING: [Outcome.GRADED_FAIL] * 3})
+    messages = [
+        ("maxFindings: expected at most 7, got 8",),
+        ("expectedFindingIds: no finding matches 'a' (keywords ['x'])",),
+        ("status: expected 'pass', got 'fail'",),
+    ]
+    results = [
+        dataclasses.replace(r, grader_messages=m)
+        for r, m in zip(arm_run.fixture_trials[0].results, messages, strict=True)
+    ]
+    fixture = dataclasses.replace(arm_run.fixture_trials[0], results=results)
+
+    fixture_tallied = tally(
+        dataclasses.replace(arm_run, fixture_trials=[fixture])
+    ).fixtures[0]
+
+    assert (fixture_tallied.recall_hits, fixture_tallied.verdict_hits) == (1, 2)
+    assert fixture_tallied.cap_violations == 1
+    assert fixture_tallied.passes == 0

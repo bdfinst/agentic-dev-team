@@ -451,16 +451,25 @@ python3 scripts/model_effort_ab.py naming-review --stress
 ```
 
 The artifact's `verdict` is `downgrade`, `upgrade` or `keep`, with its reason.
-An expected finding is a fixture whose expected entry is not clean; recall is the
-passing trials over all trials on those fixtures.
+An expected finding is a fixture whose expected entry is not clean. Each arm
+gets three counts, each shown with its trial count:
 
-- **Downgrade** to the step-down tier when, over all its trials, its recall is at
-  least the current tier's, its clean-fixture false positives are no more than
-  the current tier's, and every trial produced output the grader could judge. A
-  parse failure, timeout, CLI error, tool violation or judge error blocks it.
-- **Upgrade** to the step-up tier when it passes some expected finding in at
-  least half its trials that the current tier misses in every trial, its
-  clean-fixture false positives are no more than the current tier's, and every
+- **Recall**: trials that matched every expected finding ID, over all trials on
+  the fixtures that expect a finding. A finding-count cap (`maxFindings`,
+  `maxBySeverity`) never lowers it. A wrong verdict does, because the `verdict`
+  grader reports a missed finding as a wrong status.
+- **Verdict accuracy**: trials with the right verdict, over all trials.
+- **Noise**: trials over a finding-count cap on the fixtures that expect a
+  finding, plus clean-fixture false positives.
+
+- **Downgrade** to the step-down tier when, over all its trials, its recall and
+  verdict accuracy are at least the current tier's, its noise is no more than
+  the current tier's (cap violations and clean-fixture false positives each),
+  and every trial produced output the grader could judge. A parse failure,
+  timeout, CLI error, tool violation or judge error blocks it.
+- **Upgrade** to the step-up tier when it matches every expected finding in at
+  least half its trials on some fixture where the current tier does so in none,
+  its noise is no more than the current tier's, and every
   one of its trials produced output the grader could judge. A failed check is
   named in the reason. An upgrade wins over a downgrade that also passes.
 - **Keep** otherwise, with the failed checks as the reason. A run also keeps when
@@ -589,7 +598,7 @@ trial writes no artifact and exits 1. The key fields:
 | `judge` | For `rubric`: the pinned judge `model`, `effort`, `rubric` path and `criteria`; otherwise `null`. |
 | `tier_change_eligible` | `true` when every arm has at least one graded trial (`pass` or `graded_fail`) on every planned fixture and, for `rubric`, at least 10. Timeouts, CLI errors, tool violations, parse failures and judge errors do not count. |
 | `mode` | `stress` for a `--stress` or `--batch` run; absent for an A/B run. |
-| `verdict` | Stress runs only: `decision` (`downgrade`, `upgrade` or `keep`), `reason`, the `arm`, `model` and `effort` it moves to (`null` for `keep`), the `downgrade` check (`passes`, `reason`), the `upgrade` check (`findings`, the fixture stems the step-up tier gains, and `reason`), and `recall` per arm (`passes`, `trials`). The decision log's gate checks a row against it. |
+| `verdict` | Stress runs only: `decision` (`downgrade`, `upgrade` or `keep`), `reason`, the `arm`, `model` and `effort` it moves to (`null` for `keep`), the `downgrade` check (`passes`, `reason`), the `upgrade` check (`findings`, the fixture stems the step-up tier gains, and `reason`), and, per arm, `recall` (`passes`, `trials`), `verdict_accuracy` (`correct`, `trials`) and `noise` (`cap_violations`, `clean_false_positives`, `trials`). The decision log's gate checks a row against it. |
 | `fidelity` | `read-only-profile`, or `sandboxed-write-profile` when the agent's write tools were enabled. |
 | `arms[].fixtures[].trials[].outcome` | The trial result, such as `pass`, `timeout`, `cli_error` or `judge_error`. |
 | `arms[].fixtures[].trials[].judge_cost_usd` | What the rubric judge reported for grading the trial, or `null`. |
