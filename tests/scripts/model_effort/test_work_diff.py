@@ -18,6 +18,28 @@ def trees(tmp_path: Path) -> tuple[Path, Path]:
     return pristine, work
 
 
+class TestFileFixtureStagedUnderAnotherName:
+    def test_a_file_root_is_compared_under_the_staged_name_given(self, trees):
+        pristine, work = trees
+        (pristine / "all-criteria-met.md").write_text("body\n")
+        (work / "abc123.md").write_text("body\n")
+
+        diff = work_diff.working_copy_diff(
+            pristine / "all-criteria-met.md", work, pristine_name="abc123.md"
+        )
+
+        assert diff == work_diff.NO_CHANGES_TEXT
+
+    def test_without_the_staged_name_the_rename_shows_as_a_phantom_change(self, trees):
+        pristine, work = trees
+        (pristine / "all-criteria-met.md").write_text("body\n")
+        (work / "abc123.md").write_text("body\n")
+
+        diff = work_diff.working_copy_diff(pristine / "all-criteria-met.md", work)
+
+        assert diff != work_diff.NO_CHANGES_TEXT
+
+
 class TestPresence:
     def test_a_deleted_empty_file_is_shown(self, trees):
         pristine, work = trees

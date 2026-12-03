@@ -33,13 +33,16 @@ CHECKER = (
 
 
 def _fake_cli(directory: Path, action: str) -> Path:
-    """A fake `claude` that runs `action` in its cwd (the staging dir), then reports a cost."""
+    """A fake `claude` that runs `action` in its cwd (the staging dir), then reports a cost.
+
+    `@FX@` in `action` is the staged name of the `fx` fixture.
+    """
     path = directory / "fake-claude"
     path.write_text(
         f"#!{sys.executable}\n"
         "import json, os, pathlib, shutil\n"
         "cwd = pathlib.Path(os.getcwd())\n"
-        f"{action}\n"
+        f"{action.replace('@FX@', staged_name(Path('fx')))}\n"
         "print(json.dumps({'type': 'result', 'result': 'done', 'is_error': False,"
         f" 'total_cost_usd': {FAKE_COST_USD}, 'modelUsage': {{}}}}))\n",
         encoding="utf-8",
@@ -114,7 +117,7 @@ class TestSwappedWorkingCopy:
             ),
             (
                 "(cwd / '@FX@').rename(cwd / 'fx-moved')\n"
-                "shutil.copytree(cwd / 'fx-moved', cwd / 'fx')"
+                "shutil.copytree(cwd / 'fx-moved', cwd / '@FX@')"
             ),
             (
                 "moved = cwd.with_name(cwd.name + '-moved')\n"
@@ -141,7 +144,6 @@ class TestSwappedWorkingCopy:
         self, tmp_path, fixture, outside, action
     ):
         before = _snapshot(outside)
-        action = action.replace("@FX@", staged_name(fixture))
         fake = _fake_cli(
             tmp_path, f"OUTSIDE = pathlib.Path({str(outside)!r})\n{action}"
         )
@@ -197,8 +199,8 @@ class TestLockedWorkingCopy:
     def test_a_copy_locked_with_chmod_is_unlocked_and_restored(self, tmp_path, fixture):
         fake = _fake_cli(
             tmp_path,
-            "(cwd / 'fx' / 'tests' / 't.py').write_text('weakened')\n"
-            "(cwd / 'fx' / 'tests').chmod(0)\n"
+            "(cwd / '@FX@' / 'tests' / 't.py').write_text('weakened')\n"
+            "(cwd / '@FX@' / 'tests').chmod(0)\n"
             "(cwd / '@FX@').chmod(0)",
         )
 
@@ -347,7 +349,7 @@ class TestDeeplyNestedProtectedPath:
     ):
         fake = _fake_cli(
             tmp_path,
-            "target = cwd / 'fx' / 'tests' / 't.py'\n"
+            "target = cwd / '@FX@' / 'tests' / 't.py'\n"
             "target.unlink()\n"
             "target.mkdir()\n"
             "os.chdir(target)\n"

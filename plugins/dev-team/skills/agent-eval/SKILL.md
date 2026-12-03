@@ -361,7 +361,7 @@ For each fixture/agent pair (agent fixtures):
    python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "$(mktemp -d "${TMPDIR:-/tmp}/agent-eval-XXXXXX")"
    ```
 
-   The script prints the staged path. Keep the real stem as the key in
+   The script prints the staged path. The digest is unsalted, so opacity holds only while the agent under test cannot read `.claude/evals/fixtures/`. Keep the real stem as the key in
    `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the

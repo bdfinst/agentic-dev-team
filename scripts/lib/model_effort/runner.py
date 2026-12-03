@@ -257,17 +257,18 @@ def run_trial(
     a new random temp dir, and the working copy and that TMPDIR are checked
     again before every test command.
     """
+    staged = staged_name(fixture)
     with staged_fixture(fixture) as staging_dir, _private_dirs() as private:
         if config.sandbox:
             config = _with_own_knowledge(config, private / "plugin")
         argv = invocation.build_argv(
-            config, invocation.build_user_prompt(staged_name(fixture), config.task)
+            config, invocation.build_user_prompt(staged, config.task)
         )
         env = {
             **invocation.build_trial_env(os.environ, _fresh_dir(private / "home")),
             "TMPDIR": str(_fresh_dir(private / "tmp")),
         }
-        work_dir = staging_dir / staged_name(fixture) if fixture.is_dir() else staging_dir
+        work_dir = staging_dir / staged if fixture.is_dir() else staging_dir
         # Resolved now, while only the harness has touched these paths; the jail
         # is later given these real paths and never resolves one itself.
         real_work_dir = Path(os.path.realpath(work_dir))
@@ -280,7 +281,7 @@ def run_trial(
             return dataclasses.replace(record, workspace_error=SWAPPED_WORK_DIR_ERROR)
         if config.sandbox:
             record = dataclasses.replace(
-                record, work_diff=working_copy_diff(fixture, work_dir, pristine_name=staged_name(fixture))
+                record, work_diff=working_copy_diff(fixture, work_dir, pristine_name=staged)
             )
         if not config.test_commands or record.timed_out:
             return record

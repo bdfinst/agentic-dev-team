@@ -17,6 +17,7 @@ def _stage(fixture: Path, out: Path) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
 
 
@@ -39,11 +40,30 @@ def test_directory_fixture_is_staged_with_nested_files(tmp_path):
     (fixture / "src").mkdir(parents=True)
     (fixture / "src" / "a.py").write_text("x", encoding="utf-8")
 
-    staged = Path(_stage(fixture, tmp_path / "out").stdout.strip())
+    result = _stage(fixture, tmp_path / "out")
+    staged = Path(result.stdout.strip())
 
-    assert "criteria" not in staged.name
+    assert result.returncode == 0
+    assert staged.parent == tmp_path / "out"
+    assert "all-criteria-met" not in staged.name
     assert (staged / "src" / "a.py").read_text(encoding="utf-8") == "x"
 
 
-def test_missing_fixture_exits_2(tmp_path):
-    assert _stage(tmp_path / "nope.md", tmp_path / "out").returncode == 2
+def test_missing_fixture_exits_2_names_it_and_creates_no_staging_dir(tmp_path):
+    result = _stage(tmp_path / "nope.md", tmp_path / "out")
+
+    assert result.returncode == 2
+    assert "no such fixture" in result.stderr
+    assert not (tmp_path / "out").exists()
+
+
+def test_wrong_argument_count_exits_2(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+    assert result.returncode == 2
