@@ -124,10 +124,11 @@ def test_prose_without_a_count_is_allowed(tmp_path, prose):
     assert _run(root) == []
 
 
-def test_crlf_skill_frontmatter_is_counted(tmp_path):
-    root = _build_plugin_tree(tmp_path)
-    (root / "skills" / "s1" / "SKILL.md").write_bytes(b"---\r\nname: s1\r\nuser-invocable: true\r\n---\r\n")
-    assert _run(root) == []
+def test_crlf_skill_frontmatter_is_user_invocable():
+    # Called directly: `_read_text` normalizes newlines, so only a direct call
+    # sees raw CRLF.
+    crlf_text = "---\r\nname: s1\r\nuser-invocable: true\r\n---\r\n"
+    assert repo_invariants._is_user_invocable(crlf_text)
 
 
 def test_missing_count_free_doc_fails(tmp_path):
