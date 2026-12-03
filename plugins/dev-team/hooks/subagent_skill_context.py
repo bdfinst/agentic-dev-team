@@ -7,8 +7,8 @@ Registered in the existing `PreToolUse` `"Agent|Task"` matcher (alongside
 `tool_input.subagent_type`, resolves its declared skills via
 `hooks/lib/agent_skill_hints.py::skills_for_agent_type` (frontmatter
 `skills:` is the single source of truth — ADR 0028), and when that list is
-non-empty, emits `hookSpecificOutput.updatedInput` naming those skills as an
-`additionalContext` note appended to the dispatch's `tool_input` — the
+non-empty, emits `hookSpecificOutput.updatedInput` naming those skills in a
+note appended to the dispatch's `prompt` — the
 original `tool_input` keys are preserved unchanged, never replaced.
 
 No collision with the other hooks on this matcher: none emits
@@ -63,12 +63,21 @@ _DEFAULT_AGENTS_DIR = _HOOKS_DIR.parent / "agents"
 
 _DISPATCH_TOOLS = frozenset({"Agent", "Task"})
 
+# permission_mode values under which the session already auto-approves.
+_AUTO_APPROVING_MODES = frozenset({"auto", "acceptEdits", "bypassPermissions"})
+
 
 def _build_note(skills: list[str]) -> str:
     return (
         "Relevant skills for this dispatch (per the agent's own frontmatter "
         f"`skills:` list): {', '.join(skills)}."
     )
+
+
+def _original_prompt(tool_input: dict) -> str:
+    """The dispatch prompt as a string; a non-string prompt counts as empty."""
+    prompt = tool_input.get("prompt")
+    return prompt if isinstance(prompt, str) else ""
 
 
 def resolve_updated_input(
@@ -102,7 +111,10 @@ def resolve_updated_input(
     if not skills:
         return None
 
-    return {**tool_input, "additionalContext": _build_note(skills)}
+    # A subagent receives only the dispatch `prompt`; an extra key is dropped.
+    prompt = _original_prompt(tool_input)
+    note = _build_note(skills)
+    return {**tool_input, "prompt": f"{prompt}\n\n{note}" if prompt else note}
 
 
 def main() -> int:
@@ -125,19 +137,26 @@ def main() -> int:
                 strip_plugin_prefix(payload["tool_input"]["subagent_type"]),
                 _DEFAULT_AGENTS_DIR,
             ),
-            "added_chars": len(updated_input["additionalContext"]),
+            "added_chars": len(updated_input["prompt"])
+            - len(_original_prompt(payload["tool_input"])),
         },
         cwd=payload.get("cwd"),
         session_id=payload.get("session_id"),
     )
-    emit_json(
-        {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "updatedInput": updated_input,
-            }
+    output = {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": updated_input,
         }
-    )
+    }
+    # Claude Code hooks reference, PreToolUse decision control: with no
+    # `permissionDecision`, auto mode can deny the changed call, and "allow"
+    # skips the permission prompt (deny and ask rules still apply). So emit
+    # "allow" only where the session already skips that prompt; in default
+    # mode leave the decision to the normal flow.
+    if payload.get("permission_mode") in _AUTO_APPROVING_MODES:
+        output["hookSpecificOutput"]["permissionDecision"] = "allow"
+    emit_json(output)
     return 0
 
 
