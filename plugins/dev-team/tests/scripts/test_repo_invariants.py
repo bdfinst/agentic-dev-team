@@ -12,6 +12,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 sys.path.insert(
@@ -1155,11 +1157,21 @@ class TestEveryHookRegistered:
 
 
 class TestBlockingHooksWriteReasonToStderr:
-    def _hooks(self, tmp_path, monkeypatch, files):
+    def _hooks(self, tmp_path, monkeypatch, files, lib_files=None):
         (tmp_path / "hooks").mkdir()
         for name, body in files.items():
             (tmp_path / "hooks" / name).write_text(body)
+        if lib_files:
+            (tmp_path / "hooks" / "lib").mkdir()
+            for name, body in lib_files.items():
+                (tmp_path / "hooks" / "lib" / name).write_text(body)
         monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path)
+
+    def _flagged(self):
+        return [
+            (Path(f["file"]).name, f["invariant"])
+            for f in repo_invariants.check_blocking_hooks_write_reason_to_stderr()
+        ]
 
     def test_clean_in_the_real_repo(self):
         assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
@@ -1170,36 +1182,54 @@ class TestBlockingHooksWriteReasonToStderr:
             in repo_invariants.CHECKS
         )
 
-    def test_flags_a_blocker_that_prints_only_to_stdout(self, tmp_path, monkeypatch):
+    def test_surfaces_through_run_all(self, tmp_path, monkeypatch):
+        self._hooks(tmp_path, monkeypatch, {"g.py": "print('no')\nraise SystemExit(2)\n"})
+
+        invariants = {f["invariant"] for f in repo_invariants.run_all()}
+
+        assert "blocking-hooks-write-reason-to-stderr" in invariants
+
+    @pytest.mark.parametrize(
+        "marker",
+        [
+            "return 2",
+            "return 2  # block",
+            "return 2, ['no']",
+            "return BLOCK_EXIT_CODE",
+            "sys.exit(2)",
+            "raise SystemExit(2)",
+            "os._exit(2)",
+            "quit(2)",
+            "# exit code 2 blocks",
+        ],
+    )
+    def test_flags_each_way_of_exiting_2_without_stderr(self, tmp_path, monkeypatch, marker):
         self._hooks(
             tmp_path,
             monkeypatch,
-            {"g.py": "def main():\n    print('no')\n    return 2\n"},
+            {"g.py": f"def main():\n    print('no')\n    {marker}\n"},
         )
 
-        findings = repo_invariants.check_blocking_hooks_write_reason_to_stderr()
+        assert self._flagged() == [("g.py", "blocking-hooks-write-reason-to-stderr")]
 
-        assert [(Path(f["file"]).name, f["invariant"]) for f in findings] == [
-            ("g.py", "blocking-hooks-write-reason-to-stderr")
-        ]
+    def test_a_doc_only_mention_of_exit_2_is_enough_to_require_stderr(
+        self, tmp_path, monkeypatch
+    ):
+        self._hooks(tmp_path, monkeypatch, {"g.py": '"""Exit 2 blocks."""\nprint("no")\n'})
 
-    def test_flags_a_blocker_that_only_documents_exit_2(self, tmp_path, monkeypatch):
+        assert self._flagged() == [("g.py", "blocking-hooks-write-reason-to-stderr")]
+
+    def test_accepts_a_blocker_that_returns_the_shared_block_helper(
+        self, tmp_path, monkeypatch
+    ):
         self._hooks(
             tmp_path,
             monkeypatch,
-            {"g.py": '"""Exit 2 blocks."""\nprint("no")\n'},
+            {"g.py": "# exits 2 on a block\nfrom hook_output import block\n\n"
+             "def main():\n    return block(['no'])\n"},
         )
 
-        assert len(repo_invariants.check_blocking_hooks_write_reason_to_stderr()) == 1
-
-    def test_accepts_the_shared_block_helper(self, tmp_path, monkeypatch):
-        self._hooks(
-            tmp_path,
-            monkeypatch,
-            {"g.py": "from hook_output import block\n\ndef main():\n    return block(['no'])\n"},
-        )
-
-        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+        assert self._flagged() == []
 
     def test_accepts_a_direct_stderr_write(self, tmp_path, monkeypatch):
         self._hooks(
@@ -1208,9 +1238,45 @@ class TestBlockingHooksWriteReasonToStderr:
             {"g.py": "import sys\n\ndef main():\n    sys.stderr.write('no')\n    return 2\n"},
         )
 
-        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+        assert self._flagged() == []
+
+    def test_a_comment_or_docstring_naming_stderr_does_not_count(
+        self, tmp_path, monkeypatch
+    ):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {
+                "g.py": '"""The reason goes to sys.stderr and block(x)."""\n'
+                "def main():\n"
+                "    # reason goes to sys.stderr\n"
+                "    print('no')\n"
+                "    return 2\n"
+            },
+        )
+
+        assert self._flagged() == [("g.py", "blocking-hooks-write-reason-to-stderr")]
+
+    def test_judges_source_that_does_not_parse_by_text(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": "def (:\n    sys.stderr.write('x')\n    return 2\n"},
+        )
+
+        assert self._flagged() == []
 
     def test_ignores_a_hook_that_never_blocks(self, tmp_path, monkeypatch):
         self._hooks(tmp_path, monkeypatch, {"g.py": "def main():\n    return 0\n"})
 
-        assert repo_invariants.check_blocking_hooks_write_reason_to_stderr() == []
+        assert self._flagged() == []
+
+    def test_scans_top_level_hooks_only(self, tmp_path, monkeypatch):
+        self._hooks(
+            tmp_path,
+            monkeypatch,
+            {"g.py": "def main():\n    return 0\n"},
+            lib_files={"helper.py": "def f():\n    return 2\n"},
+        )
+
+        assert self._flagged() == []
