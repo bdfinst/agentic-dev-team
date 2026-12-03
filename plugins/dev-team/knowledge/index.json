@@ -2515,12 +2515,12 @@
       "anchor": "3-classify-artifacts"
     },
     "4. Produce report": {
-      "summary": "For each Stale Skill, offer to add it to the `## Disabled Skills` section in",
+      "summary": "For each Stale Skill, list it with its last-used date.",
       "anchor": "4-produce-report"
     },
-    "5. Propose CLAUDE.md changes (interactive)": {
-      "summary": "For each Stale Skill, offer to add it to the `## Disabled Skills` section in",
-      "anchor": "5-propose-claudemd-changes-interactive"
+    "5. Recommend actions (advisory)": {
+      "summary": "For each Stale Skill, list it with its last-used date.",
+      "anchor": "5-recommend-actions-advisory"
     },
     "Pinned skills note": {
       "summary": "If any artifacts were skipped because they appear in `## Pinned Skills`, note",
@@ -6297,11 +6297,11 @@
       "anchor": "tier-1-required-baseline-sarif-native"
     },
     "Tier 2 — optional SARIF adapters": {
-      "summary": "Shipped in P2 Step 3b.",
+      "summary": "None shipped.",
       "anchor": "tier-2-optional-sarif-adapters"
     },
     "Tier 3 — bespoke JSON adapters": {
-      "summary": "Shipped in P2 Step 3b for tools without upstream SARIF.",
+      "summary": "Shipped for tools without upstream SARIF.",
       "anchor": "tier-3-bespoke-json-adapters"
     },
     "Convention, accessibility, and performance probes (#1979)": {

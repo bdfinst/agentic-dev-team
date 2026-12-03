@@ -1,10 +1,6 @@
 ---
 name: performance-benchmark
-description: >-
-  Capture runtime performance metrics (Core Web Vitals, resource sizes, load
-  times) against defined budgets. Compare to baselines, flag regressions, and
-  maintain trend history. Complements the code-level performance-review agent
-  with actual runtime measurement.
+description: "Capture runtime performance metrics (Core Web Vitals, resource sizes, load times) against defined budgets. Compare to baselines, flag regressions, and maintain trend history."
 role: worker
 user-invocable: false
 ---

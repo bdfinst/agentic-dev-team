@@ -1,12 +1,6 @@
 ---
 name: harness-audit
-description: >-
-  Analyze review agent effectiveness, model routing, and orchestration complexity
-  against actual usage data. Produces a report of harness components that may be
-  candidates for simplification or removal. Use periodically to prevent harness
-  staleness as model capabilities improve. Audits the dev-team plugin's OWN
-  harness from runtime metrics — not your project repo's readiness (for that,
-  use /agent-readiness).
+description: "Analyze review agent effectiveness, model routing, and orchestration complexity against usage data, and flag harness parts to simplify or remove. Use periodically."
 argument-hint: "[--output <path>] [--pdf]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash(date *, python3 *, jq *), Write

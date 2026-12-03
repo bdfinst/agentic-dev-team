@@ -59,7 +59,7 @@ Install these if you work with the ecosystems they cover.
 | **bandit** | `pip install bandit` | Python-specific SAST (supplements semgrep) | Python services |
 | **gosec** | `brew install gosec` | Go-specific SAST | Go services |
 | **bearer** | `brew install bearer` | Data-flow / PII scanning | Services handling PII/PHI |
-| **osv-scanner** | `brew install osv-scanner` | OSV-backed CVE scanning on dep manifests | Deep supply-chain audits |
+| **osv-scanner** | `brew install osv-scanner` | Not run: no adapter ships | Not needed |
 | **grype** | `brew install grype` | Container vulnerability scanning | Docker image audits |
 | **kube-linter** | `brew install kube-linter` | Kubernetes manifest linting | k8s-heavy projects |
 | **trufflehog** | `brew install trufflehog` | Secrets across git history | Deep-history scans |

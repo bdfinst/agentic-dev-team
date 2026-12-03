@@ -1,9 +1,6 @@
 ---
 name: browser-testing
-description: >-
-  Patterns and templates for browser-based QA using Playwright. Covers
-  navigation, form interaction, screenshot capture, visual verification,
-  and CAPTCHA/auth handoff.
+description: "Patterns and templates for browser-based QA using Playwright. Covers navigation, form interaction, screenshot capture, visual verification, and CAPTCHA/auth handoff."
 role: worker
 user-invocable: false
 ---

@@ -1,13 +1,9 @@
 ---
 name: pr
-description: >-
-  Run a pre-PR quality gate (tests, typecheck, lint, code review) and then
-  create a pull request with a structured summary. Use when the user says
-  "create a PR", "open a PR", "submit for review", or "I'm done with this
-  feature".
+description: "Run a pre-PR quality gate (tests, typecheck, lint, code review) and then create a pull request with a structured summary. Use when: \"create a PR\", \"open a PR\"."
 argument-hint: "[--skip-review] [--draft] [--base <branch>]"
 user-invocable: true
-allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)
+allowed-tools: Read, Write, Edit, Glob, Grep, Bash(git *), Bash(gh *), Bash(npm *), Bash(npx *), Bash(pnpm *), Bash(yarn *), Bash(make *), Bash(pytest *), Bash(go *), Bash(mvn *), Bash(gradle *), Bash(./gradlew *), Bash(cargo *), Bash(dotnet *), Skill(code-review *)
 ---
 
 # Pull Request
@@ -56,6 +52,8 @@ Run each check sequentially. Stop on first failure:
 1. **Tests**: Detect and run the project's test suite
    - `package.json` scripts: `npm test` or `pnpm test` or `yarn test`
    - `pytest.ini` / `pyproject.toml`: `pytest`
+   - `pom.xml`: `mvn test`
+   - `build.gradle` / `build.gradle.kts`: `./gradlew test` (or `gradle test` without a wrapper)
    - `go.mod`: `go test ./...`
    - `Cargo.toml`: `cargo test`
    - `*.csproj`: `dotnet test`
