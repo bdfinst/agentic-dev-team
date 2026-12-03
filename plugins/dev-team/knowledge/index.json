@@ -2329,7 +2329,7 @@
       "anchor": "3-run-agents-against-fixtures"
     },
     "4. Grade each result": {
-      "summary": "Compare agent output against expected JSON:",
+      "summary": "A pair the dispatch produced no output for is not graded: record a",
       "anchor": "4-grade-each-result"
     },
     "5. Compute pass@k (multi-trial)": {

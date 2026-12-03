@@ -26,6 +26,15 @@ Inputs
                            }
                          }
                        }
+                     A pair the dispatcher could not get output for is recorded
+                     as a harness error instead of an output:
+                       "<agent>": {"harness_error": {"class": "dispatch_error"
+                                                              | "timeout"
+                                                              | "parse_failure",
+                                                     "detail": "optional text"}}
+                     A pair with neither output nor such a record is a
+                     `no_output` harness error. A harness error is never a pass
+                     and never a regression: it is reported on its own.
 --baseline FILE      Optional JSON: {"passing": ["<stem>::<agent>", ...]}.
                      Any pair listed there that now FAILS is a regression and
                      forces a non-zero exit. Missing baseline => any failure
@@ -42,6 +51,10 @@ Exit codes
 0  all graded pairs pass (or, with baseline, no baseline-passing pair regressed)
 1  a regression / failure was detected (readable diff on stdout)
 2  usage / corpus-integrity error
+3  no pair was graded (every selected pair was a harness error, or none was
+   selected): the run says nothing about the agents, so it is neither a pass
+   nor a failure. A run that graded some pairs and also had harness errors
+   exits on its graded pairs and lists the errors.
 """
 
 from __future__ import annotations
@@ -63,6 +76,29 @@ from eval_graders import (
     is_registered,
     registered_graders,
 )
+
+HARNESS_ERROR_KEY = "harness_error"
+HARNESS_ERROR_CLASSES = ("dispatch_error", "timeout", "parse_failure")
+NO_OUTPUT_CLASS = "no_output"
+UNKNOWN_ERROR_CLASS = "unknown"
+EXIT_NOTHING_GRADED = 3
+
+
+def _harness_error(got) -> tuple[str, str] | None:
+    """The (class, detail) of a harness-error record, or None for real output.
+
+    A class outside HARNESS_ERROR_CLASSES is reported as `unknown`, never
+    dropped: a record that says the dispatch failed is a failure to grade.
+    """
+    if not isinstance(got, dict) or HARNESS_ERROR_KEY not in got:
+        return None
+    record = got[HARNESS_ERROR_KEY]
+    if not isinstance(record, dict):
+        return UNKNOWN_ERROR_CLASS, ""
+    error_class = record.get("class")
+    if error_class not in HARNESS_ERROR_CLASSES:
+        error_class = UNKNOWN_ERROR_CLASS
+    return error_class, str(record.get("detail") or "")
 
 
 def _load_json(path: Path):
@@ -264,7 +300,16 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
 # --------------------------------------------------------------------------
 
 def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
-                only: set | None = None):
+                only: set | None = None, harness_errors: list | None = None):
+    """Grade `actuals`; return (results, baseline_pass).
+
+    `results` holds a (pair, passed, fails) tuple per graded pair. When
+    `harness_errors` is a list, a pair with no output, or with a harness-error
+    record, is appended to it as (pair, class, detail) and left out of
+    `results`: it is neither a pass nor a failure. When it is None, a pair with
+    no output keeps the older behaviour (a failure only if the baseline expected
+    it) for callers that count trials.
+    """
     baseline_pass = set(baseline.get("passing", [])) if baseline else None
     results = []  # (pair, passed, fails)
     for ef in sorted(expected_dir.glob("*.json")):
@@ -282,6 +327,14 @@ def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
                     continue  # diff-scoped run: this target did not change
                 pair = f"{stem}::{name}"
                 got = actual_entry.get(block, {}).get(name)
+                if harness_errors is not None:
+                    if got is None:
+                        harness_errors.append((pair, NO_OUTPUT_CLASS, ""))
+                        continue
+                    recorded = _harness_error(got)
+                    if recorded is not None:
+                        harness_errors.append((pair, *recorded))
+                        continue
                 if got is None:
                     # No recorded output. Only a failure if baseline expected it.
                     if baseline_pass is None or pair in baseline_pass:
@@ -353,7 +406,9 @@ def main(argv: list[str]) -> int:
         quarantined = set(q.get("quarantine", []) if isinstance(q, dict) else q)
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} or None
-    results, baseline_pass = run_grading(expected_dir, actuals, baseline, only)
+    harness_errors: list = []
+    results, baseline_pass = run_grading(
+        expected_dir, actuals, baseline, only, harness_errors)
     if only:
         print(f"(diff-scoped to: {', '.join(sorted(only))})\n")
 
@@ -397,7 +452,17 @@ def main(argv: list[str]) -> int:
     passed = [r for r in results if r[1]]
     failed = [r for r in results if not r[1]]
 
-    print(f"# Eval grade — {len(passed)}/{len(results)} pairs passed\n")
+    errors_note = (f" ({len(harness_errors)} harness error(s), not graded)"
+                   if harness_errors else "")
+    print(f"# Eval grade — {len(passed)}/{len(results)} pairs passed"
+          f"{errors_note}\n")
+    if harness_errors:
+        print("## Harness errors (not graded; neither a pass nor a regression)")
+        for pair, error_class, detail in harness_errors:
+            print(f"  ! {pair}: {error_class}")
+            if detail:
+                print(f"      - {detail}")
+        print()
     if failed:
         print("## Failures")
         for pair, _, fails in failed:
@@ -411,6 +476,11 @@ def main(argv: list[str]) -> int:
             print(f"  ✗ {pair}{tag}")
             for f in fails:
                 print(f"      - {f}")
+
+    if not results:
+        print(f"Result: no pair was graded ({len(harness_errors)} harness "
+              f"error(s)). This run says nothing about the agents.")
+        return EXIT_NOTHING_GRADED
 
     # Determine exit: with a baseline, only baseline-passing regressions block —
     # and a quarantined (flaky) pair informs but never blocks (#231).

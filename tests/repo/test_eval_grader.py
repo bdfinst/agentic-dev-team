@@ -1022,3 +1022,160 @@ def test_mustmention_counts_the_smell_field_of_an_issue(case: Path) -> None:
         str(case / "actuals.json"),
     )
     assert "mustMention" not in res.stdout + res.stderr
+
+
+# --- Harness errors: a pair with no output is not a pass or a regression ------
+
+EXPECTED_DOC_DEMO = """{
+  "fixture": "doc-demo.md",
+  "applicableAgents": ["doc-review"],
+  "agents": {
+    "doc-review": {
+      "expectedStatus": "pass",
+      "issueCount": { "min": 0, "max": 0 }
+    }
+  }
+}
+"""
+
+GOOD_DOC_ACTUAL = '{ "status": "pass", "issues": [], "summary": "" }'
+
+
+def _grade_actuals(case: Path, actuals: str, *args: str) -> subprocess.CompletedProcess:
+    _write(case, "actuals.json", actuals)
+    return _grade(
+        case,
+        "--expected-dir",
+        str(case / "expected"),
+        "--actuals",
+        str(case / "actuals.json"),
+        *args,
+    )
+
+
+def _with_doc_demo(case: Path) -> None:
+    (case / "expected" / "doc-demo.json").write_text(EXPECTED_DOC_DEMO)
+    (case / "fixtures" / "doc-demo.md").write_text("")
+
+
+def test_empty_actuals_is_not_a_pass_even_without_a_baseline_pair(case: Path) -> None:
+    (case / "baseline.json").write_text('{ "passing": [] }')
+
+    res = _grade_actuals(
+        case, "{}", "--baseline", str(case / "baseline.json"), "--only", "arch-review"
+    )
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 3, out
+    assert "No regressions" not in out
+    assert "## Harness errors" in out
+    assert "ar-demo::arch-review" in out
+    assert "no_output" in out
+
+
+def test_empty_actuals_for_a_baseline_pair_is_a_harness_error_not_a_regression(
+    case: Path,
+) -> None:
+    (case / "baseline.json").write_text('{ "passing": ["ar-demo::arch-review"] }')
+
+    res = _grade_actuals(case, "{}", "--baseline", str(case / "baseline.json"))
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 3, out
+    assert "[REGRESSION]" not in out
+    assert "regression(s) against baseline" not in out
+    assert "no_output" in out
+
+
+@pytest.mark.parametrize("error_class", ["dispatch_error", "timeout", "parse_failure"])
+def test_a_harness_error_record_is_reported_under_its_class(
+    case: Path, error_class: str
+) -> None:
+    (case / "baseline.json").write_text('{ "passing": ["ar-demo::arch-review"] }')
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        f'{{ "harness_error": {{ "class": "{error_class}", "detail": "boom" }} }} }} }} }}'
+    )
+
+    res = _grade_actuals(case, actuals, "--baseline", str(case / "baseline.json"))
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 3, out
+    assert "## Harness errors" in out
+    assert f"ar-demo::arch-review: {error_class}" in out
+    assert "boom" in out
+    assert "[REGRESSION]" not in out
+    assert "0/0 pairs passed" in out
+
+
+def test_an_unrecognized_error_class_is_still_a_harness_error(case: Path) -> None:
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        '{ "harness_error": { "class": "cosmic_ray" } } } } }'
+    )
+
+    res = _grade_actuals(case, actuals)
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 3, out
+    assert "ar-demo::arch-review: unknown" in out
+
+
+def test_a_harness_error_does_not_fail_a_run_that_graded_other_pairs(case: Path) -> None:
+    _with_doc_demo(case)
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        '{ "harness_error": { "class": "timeout" } } } },'
+        f' "doc-demo": {{ "agents": {{ "doc-review": {GOOD_DOC_ACTUAL} }} }} }}'
+    )
+
+    res = _grade_actuals(case, actuals)
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 0, out
+    assert "1/1 pairs passed" in out
+    assert "ar-demo::arch-review: timeout" in out
+    assert "1 harness error" in out
+
+
+def test_a_regression_still_exits_1_when_a_harness_error_is_also_present(
+    case: Path,
+) -> None:
+    _with_doc_demo(case)
+    (case / "baseline.json").write_text('{ "passing": ["doc-demo::doc-review"] }')
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        '{ "harness_error": { "class": "timeout" } } } },'
+        ' "doc-demo": { "agents": { "doc-review": '
+        '{ "status": "fail", "issues": [], "summary": "" } } } }'
+    )
+
+    res = _grade_actuals(case, actuals, "--baseline", str(case / "baseline.json"))
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 1, out
+    assert "[REGRESSION]" in out
+    assert "ar-demo::arch-review: timeout" in out
+
+
+def test_a_run_that_grades_no_pair_does_not_claim_no_regressions(case: Path) -> None:
+    (case / "baseline.json").write_text('{ "passing": ["ar-demo::arch-review"] }')
+
+    res = _grade_actuals(
+        case, "{}", "--baseline", str(case / "baseline.json"), "--only", "nobody"
+    )
+
+    out = res.stdout + res.stderr
+    assert res.returncode == 3, out
+    assert "No regressions" not in out
+    assert "no pair was graded" in out
+
+
+def test_write_baseline_keeps_a_pair_whose_run_had_a_harness_error(case: Path) -> None:
+    baseline = case / "baseline.json"
+    baseline.write_text('{ "passing": ["ar-demo::arch-review"] }')
+
+    res = _grade_actuals(case, "{}", "--write-baseline", str(baseline))
+
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(baseline.read_text())["passing"] == ["ar-demo::arch-review"]

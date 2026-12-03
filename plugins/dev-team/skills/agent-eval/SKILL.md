@@ -436,6 +436,10 @@ For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 
 ### 4. Grade each result
 
+A pair the dispatch produced no output for is not graded: record a
+`harness_error` in its place (see `evals/README.md` § Harness errors). It is
+never a PASS and never a FAIL.
+
 Compare agent output against expected JSON:
 
 **Status match:**
