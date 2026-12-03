@@ -58,8 +58,9 @@ Display:
 - The `hooks/pre_tool_guard.py` hook resolves this same path per invoking
   repo via `hooks/lib/artifact_paths.py`'s `resolve_file("hooks",
   "freeze-state.json")` — the same `.claude/`-scoped convention `.review-passed`
-  and other per-repo runtime state already use — and blocks Write/Edit to
-  files that do NOT match the allowed patterns.
+  and other per-repo runtime state already use — and blocks Write, Edit and NotebookEdit to
+  files that do NOT match the allowed patterns. Bash writes (`>`, `tee`, `sed -i`) are
+  not checked: freeze limits the file-editing tools only.
 - Freeze state persists across tool calls within a session, and is scoped to
   the repo it was activated in.
 - If a session crashes while frozen, use `/unfreeze` in the next session to clear stale state.

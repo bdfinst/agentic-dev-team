@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """pre_tool_guard.py — Claude Code PreToolUse hook (Python port of pre-tool-guard.sh).
 
-Runs before Write and Edit tool calls. Blocks writes to sensitive paths
+Runs before Write, Edit and NotebookEdit tool calls. Blocks writes to sensitive paths
 (credentials, secrets, keys). Warns on writes to protected config files.
 Enforces freeze-mode's scope lock when a freeze-state file is active.
 
-Input : JSON on stdin with `tool_input.file_path` or `tool_input.path`.
+Input : JSON on stdin with `tool_input.file_path`, `tool_input.path` or
+        `tool_input.notebook_path` (NotebookEdit), read in that order.
 Output: exit 2 to block (message on stderr and stdout); exit 0 to allow,
 with a protected-file warning as hook JSON on stdout.
 Config: `hooks/guards.json` (same directory as the hook itself — shared
@@ -151,9 +152,10 @@ _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 
 
 def _extract_file_path(raw: str) -> str:
-    """Return `tool_input.file_path`, `tool_input.path`, or empty string.
+    """Return `tool_input.file_path`, `path`, `notebook_path` (NotebookEdit), or empty string.
 
-    Mirrors the bash `jq -r '.tool_input.file_path // .tool_input.path // empty'`.
+    Keys are tried in that order; the first non-empty string wins. For a
+    NotebookEdit payload `notebook_path` is tried first.
     """
     try:
         payload = json.loads(raw)
@@ -164,12 +166,15 @@ def _extract_file_path(raw: str) -> str:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return ""
-    file_path = tool_input.get("file_path")
-    if isinstance(file_path, str) and file_path:
-        return file_path
-    other = tool_input.get("path")
-    if isinstance(other, str) and other:
-        return other
+    # NotebookEdit writes to `notebook_path`; a decoy `file_path`/`path` on
+    # that payload must not mask the real target, so it is read first there.
+    keys = ("file_path", "path", "notebook_path")
+    if payload.get("tool_name") == "NotebookEdit":
+        keys = ("notebook_path", "file_path", "path")
+    for key in keys:
+        candidate_path = tool_input.get(key)
+        if isinstance(candidate_path, str) and candidate_path:
+            return candidate_path
     return ""
 
 
