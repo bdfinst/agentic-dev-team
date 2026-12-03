@@ -6,7 +6,8 @@ arms and applies the checks that block any tier change first.
 Three metrics are kept apart, because a whole-trial pass mixes them:
 
 - Recall: trials in which every expected finding ID was matched, on the
-  fixtures that expect a finding. A finding-count cap never lowers it.
+  fixtures that expect a finding. A `maxFindings` or `maxBySeverity` cap never
+  lowers it; an `issueCount` range overshoot from the `verdict` grader still does.
 - Verdict accuracy: trials with the right verdict, on every fixture.
 - Noise: finding-count cap violations on the fixtures that expect a finding,
   plus clean-fixture false positives.

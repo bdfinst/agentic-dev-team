@@ -96,6 +96,12 @@ def _trial(outcome_name: str, error: str | None = None) -> dict:
         "grader_messages": [],
         "error": error,
         "judge_cost_usd": None,
+        # A passed trial met every metric; a trial with no graded answer has none.
+        "metrics": (
+            {"recall_met": True, "verdict_correct": True, "cap_violated": False}
+            if outcome_name == "pass"
+            else None
+        ),
     }
 
 

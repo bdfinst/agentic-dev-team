@@ -29,6 +29,7 @@ from ab_stub_claude import (
 )
 from model_effort import grading, outcome, process_record, runner, transcript
 from model_effort.outcome import Outcome
+from model_effort.trial_metrics import TrialMetrics
 
 
 def _record(
@@ -105,6 +106,26 @@ class TestTrialOutcomes:
 
         assert result.outcome == Outcome.GRADED_FAIL
         assert any("status" in m for m in result.grader_messages)
+
+    def test_a_cap_message_the_message_limit_cuts_still_counts_as_a_cap_violation(self):
+        missed = [
+            f"expectedFindingIds: no finding matches {'x' * 120!r} (keywords [])"
+        ] * 6
+        messages = [*missed, "maxFindings: expected at most 1, got 2"]
+
+        result = _resolve(_verdict_stream(PASS_VERDICT), lambda _: (False, messages))
+
+        assert not any(m.startswith("maxFindings") for m in result.grader_messages)
+        assert result.metrics == TrialMetrics(
+            recall_met=False, verdict_correct=True, cap_violated=True
+        )
+
+    def test_a_passing_trial_carries_passing_metrics_and_an_ungraded_one_none(self):
+        passed = _resolve(_verdict_stream(PASS_VERDICT))
+        unparsed = _resolve("not a stream")
+
+        assert passed.metrics == TrialMetrics(True, True, False)
+        assert unparsed.metrics is None
 
     @pytest.mark.parametrize(
         ("malformed", "error_type"),

@@ -37,20 +37,21 @@ def fixture_tally(
     stem,
     expected_clean,
     trials,
-    passes,
+    recall_hits,
     *,
-    recall_hits=None,
+    passes=None,
     verdict_hits=None,
     cap_violations=0,
 ):
-    """A FixtureTally whose recall and verdict hits default to its whole-trial passes."""
+    """A FixtureTally. A trial over a cap is not a whole-trial pass, so `passes` defaults to
+    `recall_hits` less the cap violations; `verdict_hits` defaults to `recall_hits`."""
     return FixtureTally(
         stem,
         expected_clean,
         trials,
-        passes,
-        recall_hits=passes if recall_hits is None else recall_hits,
-        verdict_hits=passes if verdict_hits is None else verdict_hits,
+        recall_hits - cap_violations if passes is None else passes,
+        recall_hits=recall_hits,
+        verdict_hits=recall_hits if verdict_hits is None else verdict_hits,
         cap_violations=cap_violations,
     )
 
@@ -72,15 +73,10 @@ def _tally(
         effort=effort,
         fixtures=(
             *(
-                fixture_tally(stem, expected_clean=False, trials=TRIALS, passes=passes)
+                fixture_tally(stem, False, TRIALS, passes)
                 for stem, passes in findings.items()
             ),
-            fixture_tally(
-                CLEAN,
-                expected_clean=True,
-                trials=TRIALS,
-                passes=TRIALS - false_positives,
-            ),
+            fixture_tally(CLEAN, True, TRIALS, TRIALS - false_positives),
         ),
         clean_false_positives=false_positives,
         ungraded=ungraded or {},
@@ -448,8 +444,27 @@ def test_tally_counts_passes_false_positives_and_every_ungraded_outcome():
         model="haiku",
         effort="high",
         fixtures=(
-            fixture_tally(FINDING, expected_clean=False, trials=3, passes=1),
-            fixture_tally(CLEAN, expected_clean=True, trials=3, passes=1),
+            # Trials are out of 3 although one ended unparsed: an ungraded trial adds
+            # to the denominator and to no hit. The graded failure carries no message,
+            # so it cannot be shown to have met recall or verdict.
+            FixtureTally(
+                FINDING,
+                False,
+                3,
+                passes=1,
+                recall_hits=1,
+                verdict_hits=1,
+                cap_violations=0,
+            ),
+            FixtureTally(
+                CLEAN,
+                True,
+                3,
+                passes=1,
+                recall_hits=1,
+                verdict_hits=1,
+                cap_violations=0,
+            ),
         ),
         clean_false_positives=1,
         ungraded={Outcome.PARSE_FAILURE.value: 1, Outcome.JUDGE_ERROR.value: 1},
@@ -635,7 +650,6 @@ def _arm(label, model, *, recall_hits, cap_violations=0, trials=TRIALS):
                 False,
                 trials,
                 recall_hits,
-                recall_hits=recall_hits,
                 verdict_hits=trials,
                 cap_violations=cap_violations,
             ),
@@ -677,7 +691,7 @@ def test_a_wrong_verdict_alone_blocks_a_downgrade_without_lowering_recall():
         STEP_DOWN_LABEL,
         "haiku",
         "high",
-        (fixture_tally(FINDING, False, TRIALS, 0, recall_hits=TRIALS, verdict_hits=1),),
+        (fixture_tally(FINDING, False, TRIALS, TRIALS, passes=0, verdict_hits=1),),
         0,
         {},
     )
@@ -696,11 +710,7 @@ def test_the_upgrade_rule_reads_recall_so_a_capped_current_tier_is_not_a_miss():
         BASELINE_LABEL,
         "sonnet",
         "high",
-        (
-            fixture_tally(
-                FINDING, False, TRIALS, 0, recall_hits=TRIALS, cap_violations=TRIALS
-            ),
-        ),
+        (fixture_tally(FINDING, False, TRIALS, TRIALS, cap_violations=TRIALS),),
         0,
         {},
     )
@@ -729,3 +739,135 @@ def test_tally_sorts_a_failed_trial_by_the_checks_that_failed():
     assert (fixture_tallied.recall_hits, fixture_tallied.verdict_hits) == (1, 2)
     assert fixture_tallied.cap_violations == 1
     assert fixture_tallied.passes == 0
+
+
+def _capped_current_and_step_up(*, step_up_caps: int, current_caps: int):
+    """The current tier recalls nothing; step-up recalls every trial, `step_up_caps` of them over a cap."""
+    current = ArmTally(
+        BASELINE_LABEL,
+        "sonnet",
+        "high",
+        (fixture_tally(FINDING, False, TRIALS, 0, cap_violations=current_caps),),
+        0,
+        {},
+    )
+    higher = ArmTally(
+        STEP_UP_LABEL,
+        "opus",
+        "high",
+        (fixture_tally(FINDING, False, TRIALS, TRIALS, cap_violations=step_up_caps),),
+        0,
+        {},
+    )
+    return current, higher
+
+
+def test_a_step_up_that_finds_every_defect_but_over_reports_still_upgrades_at_equal_noise():
+    current, higher = _capped_current_and_step_up(
+        step_up_caps=TRIALS, current_caps=TRIALS
+    )
+
+    verdict = decide(current, None, higher)
+
+    assert verdict.decision == DECISION_UPGRADE
+    assert verdict.upgrade_findings == (FINDING,)
+
+
+def test_a_step_up_with_more_cap_violations_than_the_current_tier_is_blocked_as_noise():
+    current, higher = _capped_current_and_step_up(step_up_caps=TRIALS, current_caps=0)
+
+    verdict = decide(current, None, higher)
+
+    assert verdict.decision == DECISION_KEEP
+    assert verdict.upgrade_findings == (FINDING,)
+    assert verdict.upgrade_reason.endswith(
+        f"but step-up has {TRIALS} trial(s) over a finding-count cap, above the current tier's 0"
+    )
+
+
+def test_verdict_dict_records_each_metric_with_its_trial_count():
+    current = ArmTally(
+        BASELINE_LABEL,
+        "sonnet",
+        "high",
+        (
+            fixture_tally(FINDING, False, 5, 4, verdict_hits=3, cap_violations=2),
+            fixture_tally(CLEAN, True, 3, 2),
+        ),
+        1,
+        {},
+    )
+
+    data = verdict_dict(decide(current, None, None))
+
+    assert data["recall"] == {BASELINE_LABEL: {"passes": 4, "trials": 5}}
+    assert data["verdict_accuracy"] == {BASELINE_LABEL: {"correct": 5, "trials": 8}}
+    assert data["noise"] == {
+        BASELINE_LABEL: {"cap_violations": 2, "clean_false_positives": 1, "trials": 8}
+    }
+
+
+def test_a_blocked_run_still_records_each_metric_per_arm():
+    runs = _runs(3)
+
+    data = verdict_dict(
+        stress_verdict("scout", runs, DEFAULT_GRADING, [FINDING], AbortReason.INTERRUPT)
+    )
+
+    labels = {run.arm.label for run in runs}
+    assert (
+        set(data["recall"])
+        == set(data["verdict_accuracy"])
+        == set(data["noise"])
+        == labels
+    )
+
+
+def test_a_cap_message_on_a_clean_fixture_is_one_false_positive_not_also_a_cap_violation():
+    arm_run = _arm_run(
+        STEP_DOWN_LABEL, "haiku", {CLEAN: [Outcome.GRADED_FAIL]}, (CLEAN,)
+    )
+    trial = dataclasses.replace(
+        arm_run.fixture_trials[0].results[0],
+        grader_messages=("maxFindings: expected at most 1, got 5",),
+    )
+    fixture = dataclasses.replace(arm_run.fixture_trials[0], results=[trial])
+
+    arm = tally(dataclasses.replace(arm_run, fixture_trials=[fixture]))
+
+    assert (arm.cap_violations, arm.clean_false_positives, arm.noise) == (0, 1, 1)
+
+
+def test_an_ungraded_trial_adds_to_the_denominators_and_to_no_hit():
+    arm = tally(
+        _arm_run(
+            STEP_DOWN_LABEL,
+            "haiku",
+            {FINDING: [Outcome.PASS, Outcome.PARSE_FAILURE]},
+        )
+    )
+
+    assert arm.recall == (1, 2)
+    assert arm.verdict_accuracy == (1, 2)
+
+
+def test_a_run_with_only_clean_fixtures_has_vacuous_recall_and_decides_on_the_rest():
+    clean_only = ArmTally(
+        BASELINE_LABEL,
+        "sonnet",
+        "high",
+        (fixture_tally(CLEAN, True, TRIALS, TRIALS),),
+        0,
+        {},
+    )
+    lower = ArmTally(
+        STEP_DOWN_LABEL,
+        "haiku",
+        "high",
+        (fixture_tally(CLEAN, True, TRIALS, TRIALS),),
+        0,
+        {},
+    )
+
+    assert clean_only.recall == (0, 0)
+    assert decide(clean_only, lower, None).decision == DECISION_DOWNGRADE

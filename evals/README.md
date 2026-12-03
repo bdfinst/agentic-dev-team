@@ -602,6 +602,7 @@ trial writes no artifact and exits 1. The key fields:
 | `fidelity` | `read-only-profile`, or `sandboxed-write-profile` when the agent's write tools were enabled. |
 | `arms[].fixtures[].trials[].outcome` | The trial result, such as `pass`, `timeout`, `cli_error` or `judge_error`. |
 | `arms[].fixtures[].trials[].judge_cost_usd` | What the rubric judge reported for grading the trial, or `null`. |
+| `arms[].fixtures[].trials[].metrics` | For a graded trial, `recall_met` (every expected finding matched, and a right verdict), `verdict_correct` and `cap_violated`, sorted from the grader's full failure messages; `null` otherwise. Runs recorded before this field exist without it. |
 | `arms[].fixtures[].trials[].cost_reported` | `false` when `claude` reported no cost; `cost_usd` is then 0. |
 | `arms[].estimated_cost_usd` | The pre-run estimate for the arm's trials. |
 | `arms[].estimated_judge_cost_usd` | The arm's share of the pre-run rubric judge estimate; `0` without a judge. |
