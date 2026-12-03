@@ -24,13 +24,18 @@ the bash hooks already parse. All fields are optional from the hook's point of
 view. A well-behaved hook silently passes when a field it needs is missing,
 rather than crashing.
 
-Canonical (partial) shape:
+Canonical shape (a PreToolUse payload; `tool_response` is PostToolUse only,
+`prompt` is UserPromptSubmit only):
 
 ```json
 {
   "session_id": "<uuid>",
   "hook_event_name": "PreToolUse",
   "cwd": "/abs/path/to/project",
+  "permission_mode": "default",
+  "effort": "<effort>",
+  "prompt_id": "<uuid>",
+  "tool_use_id": "toolu_...",
   "tool_name": "Bash",
   "tool_input": {
     "command": "dotnet stryker ..."
@@ -44,6 +49,19 @@ Canonical (partial) shape:
   "prompt": "the user prompt (UserPromptSubmit only)"
 }
 ```
+
+Verified on Claude Code 2.1.335 with a logging PreToolUse hook under
+`claude -p`, in the `default`, `acceptEdits`, `dontAsk`, and `plan` modes
+(`bypassPermissions` is not tested). Every PreToolUse payload carried
+`cwd`, `effort`, `hook_event_name`, `permission_mode`, `prompt_id`,
+`session_id`, `tool_input`, `tool_name`, `tool_use_id`, and `transcript_path`.
+
+- `agent_id` and `agent_type` are present only when the tool call comes from
+  inside a subagent. In the main session both keys are absent. `agent_type`
+  is the subagent's name, and a plugin agent keeps its plugin prefix
+  (`dev-team:architect`, not `architect`). Strip the prefix before you match
+  against a bare agent name.
+- `scratchpad_dir` is not always present. Do not require it.
 
 - Read stdin with `sys.stdin.read()` once. Do not use `readline()`. Payloads
   may span multiple lines, and future events may embed newlines in string

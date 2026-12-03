@@ -1721,6 +1721,96 @@ def check_blocking_hooks_write_reason_to_stderr(changed_files=None) -> list[dict
     return findings
 
 
+_README_COUNT_RES = {
+    "team agents": re.compile(r"\*\*(\d+) team agents\*\*"),
+    "review agents": re.compile(r"\*\*(\d+) review agents\*\*"),
+    "skills": re.compile(r"\*\*(\d+) skills\*\*"),
+    "user-invocable skills": re.compile(r"(\d+) of them user-invocable"),
+}
+
+#: Docs that must not hard-code a fleet total; the README is the only place
+#: that states counts, and the check above keeps it true. The registry's own
+#: fleet lines are gated by `test_agent_fleet_conventions.py`.
+_COUNT_FREE_DOCS = (
+    "docs/team-structure.md",
+    "docs/eval-running-guide.md",
+)
+_HARD_CODED_FLEET_COUNT_RE = re.compile(
+    r"(?:~?\b\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\s+"
+    r"(?:team |review )?agents\b(?! in)|\b\d+ agents total",
+    re.IGNORECASE,
+)
+
+
+def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
+    agents = sorted((plugin_root / "agents").glob("*.md"))
+    review = [
+        p for p in agents if p.stem.endswith("-review") or p.stem.startswith("plan-review-")
+    ]
+    skills = sorted((plugin_root / "skills").glob("*/SKILL.md"))
+    invocable = [
+        p for p in skills if re.search(r"^user-invocable:\s*true\s*$", _read_text(p), re.MULTILINE)
+    ]
+    return {
+        "team agents": len(agents) - len(review),
+        "review agents": len(review),
+        "skills": len(skills),
+        "user-invocable skills": len(invocable),
+    }
+
+
+def check_doc_fleet_counts_match_filesystem(
+    changed_files=None, plugin_root: Path = _PLUGIN_ROOT
+) -> list[dict]:
+    """The plugin README's agent and skill counts equal the filesystem, and
+    the other fleet docs state no total of their own. Corpus-wide by design:
+    `changed_files` is ignored, because adding an agent file drifts a doc the
+    changeset never touches. A review agent is any `agents/*-review.md` or
+    `agents/plan-review-*.md`; every other agent file is a team agent.
+    """
+    findings = []
+    readme = plugin_root / "README.md"
+    text = _read_text(readme)
+    actual = _filesystem_counts(plugin_root)
+    rel = _repo_relative(readme)
+    for label, pattern in _README_COUNT_RES.items():
+        match = pattern.search(text)
+        if match is None:
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": rel,
+                    "message": f"{rel} states no count for {label}; expected {actual[label]}.",
+                }
+            )
+        elif int(match.group(1)) != actual[label]:
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": rel,
+                    "message": (
+                        f"{rel} says {match.group(1)} {label}; the filesystem "
+                        f"has {actual[label]}."
+                    ),
+                }
+            )
+    for doc in _COUNT_FREE_DOCS:
+        path = plugin_root / doc
+        for match in _HARD_CODED_FLEET_COUNT_RE.finditer(_read_text(path)):
+            doc_rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": doc_rel,
+                    "message": (
+                        f"{doc_rel} hard-codes a fleet count (`{match.group(0)}`). "
+                        "Remove it; the plugin README is the one place that states counts."
+                    ),
+                }
+            )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1744,6 +1834,7 @@ CHECKS = [
     check_no_dangling_sh_script_refs,
     check_every_hook_registered,
     check_blocking_hooks_write_reason_to_stderr,
+    check_doc_fleet_counts_match_filesystem,
 ]
 
 
