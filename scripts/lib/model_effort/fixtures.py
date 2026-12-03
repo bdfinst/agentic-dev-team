@@ -93,8 +93,10 @@ def staged_name(fixture: Path) -> str:
     A fixture's stem often says what the verdict is (`clean`, `all-criteria-met`),
     and the agent under test reads the staged name. A file keeps every dotted
     suffix after its first dot (`.adapter.ts`, `.test.ts`) because agents read
-    them as the file's role, not its verdict. The stem stays the key in every
-    artifact.
+    them as the file's role, not its verdict, so a verdict word in a dotted
+    suffix (`x.clean.md`) stays visible, and a role carried only by the stem
+    (`x-claude.md`) is lost: state it in the content or in a suffix. The stem
+    stays the key in every artifact.
 
     The digest is unsalted: it hides the stem from an agent that cannot read the
     fixture corpus, not from one that can hash a guessed stem and compare.
@@ -112,6 +114,18 @@ def copy_fixture(fixture: Path, target: Path) -> None:
         shutil.copytree(fixture, target, symlinks=True)
     else:
         shutil.copy2(fixture, target)
+
+
+def stage_copy(fixture: Path, staging_dir: Path) -> Path:
+    """Copy `fixture` into `staging_dir` under its opaque name, replacing a stale copy; return the path."""
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    target = staging_dir / staged_name(fixture)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+    copy_fixture(fixture, target)
+    return target
 
 
 def expected_entries(agent: str, expected_dir: Path) -> dict[str, dict]:

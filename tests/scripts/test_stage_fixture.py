@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -9,16 +10,29 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "stage_fixture.py"
+SUBPROCESS_TIMEOUT_SECONDS = 60
 
 
-def _stage(fixture: Path, out: Path) -> subprocess.CompletedProcess[str]:
+def _run_stage_script(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), str(fixture), str(out)],
+        [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
         check=False,
-        timeout=60,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
+        cwd=cwd,
     )
+
+
+def _stage(fixture: Path, staging_dir: Path) -> subprocess.CompletedProcess[str]:
+    return _run_stage_script(str(fixture), str(staging_dir))
+
+
+def _staged_path(fixture: Path, staging_dir: Path) -> Path:
+    """Stage `fixture`, require success, and return the staged path."""
+    result = _stage(fixture, staging_dir)
+    assert result.returncode == 0, result.stderr
+    return Path(result.stdout.strip())
 
 
 @pytest.mark.parametrize("stem", ["clean-form", "all-criteria-met"])
@@ -40,10 +54,8 @@ def test_directory_fixture_is_staged_with_nested_files(tmp_path):
     (fixture / "src").mkdir(parents=True)
     (fixture / "src" / "a.py").write_text("x", encoding="utf-8")
 
-    result = _stage(fixture, tmp_path / "out")
-    staged = Path(result.stdout.strip())
+    staged = _staged_path(fixture, tmp_path / "out")
 
-    assert result.returncode == 0
     assert staged.parent == tmp_path / "out"
     assert "all-criteria-met" not in staged.name
     assert (staged / "src" / "a.py").read_text(encoding="utf-8") == "x"
@@ -58,13 +70,7 @@ def test_missing_fixture_exits_2_names_it_and_creates_no_staging_dir(tmp_path):
 
 
 def test_wrong_argument_count_exits_2(tmp_path):
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(tmp_path)],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
+    result = _run_stage_script(str(tmp_path))
 
     assert result.returncode == 2
 
@@ -74,7 +80,7 @@ def test_restaging_the_same_directory_fixture_replaces_stale_files(tmp_path):
     fixture.mkdir()
     (fixture / "a.py").write_text("one", encoding="utf-8")
     out = tmp_path / "out"
-    staged = Path(_stage(fixture, out).stdout.strip())
+    staged = _staged_path(fixture, out)
     (staged / "stale.txt").write_text("old", encoding="utf-8")
 
     again = _stage(fixture, out)
@@ -87,7 +93,7 @@ def test_restaging_a_file_fixture_replaces_stale_content(tmp_path):
     fixture = tmp_path / "all-criteria-met.md"
     fixture.write_text("new", encoding="utf-8")
     out = tmp_path / "out"
-    staged = Path(_stage(fixture, out).stdout.strip())
+    staged = _staged_path(fixture, out)
     staged.write_text("stale", encoding="utf-8")
 
     again = _stage(fixture, out)
@@ -100,7 +106,7 @@ def test_a_test_file_keeps_its_test_marker_when_staged(tmp_path):
     fixture = tmp_path / "test-clean-doubles.test.ts"
     fixture.write_text("x", encoding="utf-8")
 
-    staged = Path(_stage(fixture, tmp_path / "out").stdout.strip())
+    staged = _staged_path(fixture, tmp_path / "out")
 
     assert staged.name.endswith(".test.ts")
     assert "clean" not in staged.name
@@ -110,14 +116,27 @@ def test_an_empty_staging_dir_argument_exits_2_and_stages_nothing(tmp_path):
     fixture = tmp_path / "x.md"
     fixture.write_text("x", encoding="utf-8")
 
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), str(fixture), ""],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-        cwd=tmp_path,
-    )
+    result = _run_stage_script(str(fixture), "", cwd=tmp_path)
 
     assert result.returncode == 2
     assert sorted(path.name for path in tmp_path.iterdir()) == ["x.md"]
+
+
+def test_restaging_over_a_symlink_replaces_it_and_leaves_its_target_alone(tmp_path):
+    fixture = tmp_path / "all-criteria-met"
+    fixture.mkdir()
+    (fixture / "a.py").write_text("one", encoding="utf-8")
+    out = tmp_path / "out"
+    staged = _staged_path(fixture, out)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    shutil.rmtree(staged)
+    staged.symlink_to(outside, target_is_directory=True)
+
+    restaged = _staged_path(fixture, out)
+
+    assert restaged == staged
+    assert not restaged.is_symlink()
+    assert (restaged / "a.py").read_text(encoding="utf-8") == "one"
+    assert [path.name for path in outside.iterdir()] == ["keep.txt"]

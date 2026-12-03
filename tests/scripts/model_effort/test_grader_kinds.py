@@ -439,7 +439,7 @@ class TestToolProfiles:
 
 
 class TestInvocation:
-    def test_a_fixture_task_replaces_the_review_prompt_naming_the_staged_fixture(self):
+    def test_a_fixture_task_has_its_placeholder_replaced_by_the_given_name(self):
         prompt = invocation.build_user_prompt("design-q", "Decide using `{fixture}/b.md`.")
 
         assert prompt == "Decide using `design-q/b.md`."
@@ -707,6 +707,9 @@ class TestRubricRun:
         judge_argv = stub.calls[1]["argv"]
         assert flag_value(judge_argv, "--model") == OPUS_JUDGE
         assert "Use the queue." in stub.calls[1]["stdin"]
+        judge_stdin = stub.calls[1]["stdin"]
+        assert staged_name(Path("design-q")) in judge_stdin
+        assert "design-q" not in judge_stdin
 
     def test_summary_artifact_and_echo_agree_on_the_judge_figures(self, gworld, capsys):
         (gworld.root / "stub-dir").mkdir()

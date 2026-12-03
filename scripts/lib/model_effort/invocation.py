@@ -60,12 +60,12 @@ def fixture_prompt(fixture: Path, task: str | None = None) -> str:
     return build_user_prompt(staged_name(fixture), task)
 
 
-def build_user_prompt(staged_name: str, task: str | None = None) -> str:
+def build_user_prompt(fixture_name: str, task: str | None = None) -> str:
     """The trial's user prompt: the fixture's task, else the default review request."""
     if task is not None:
-        return task.replace(FIXTURE_PLACEHOLDER, staged_name)
+        return task.replace(FIXTURE_PLACEHOLDER, fixture_name)
     return (
-        f"Review `{staged_name}` in the current working directory. "
+        f"Review `{fixture_name}` in the current working directory. "
         "Respond with only the JSON object defined by your output contract, "
         "with no other text."
     )

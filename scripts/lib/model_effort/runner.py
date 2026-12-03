@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 
 from . import interrupts, invocation
 from .check_jail import CheckJail
-from .fixtures import copy_fixture, staged_name
+from .fixtures import stage_copy, staged_name
 from .process_record import TrialProcessRecord
 from .temp_tree import remove_tree
 from .work_diff import working_copy_diff
@@ -46,7 +46,7 @@ def staged_fixture(fixture: Path) -> Iterator[Path]:
     """Copy a file or directory fixture into a fresh temp dir and yield that dir."""
     staging_dir = Path(tempfile.mkdtemp(prefix=TEMP_DIR_PREFIX))
     try:
-        copy_fixture(fixture, staging_dir / staged_name(fixture))
+        stage_copy(fixture, staging_dir)
         yield staging_dir
     finally:
         remove_tree(staging_dir)

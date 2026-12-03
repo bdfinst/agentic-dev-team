@@ -366,7 +366,9 @@ system clears the temp directory; nothing in this skill removes it.
 Staging hides a stem only from an agent that cannot read
 `.claude/evals/fixtures/`. The digest is unsalted, and an `--in-session`
 dispatch runs where that directory is readable, so staging reduces name
-leakage on that path and does not remove it.
+leakage on that path and does not remove it. Dotted suffixes survive staging,
+so keep verdict words out of them; a role carried only by a stem (`x-claude.md`)
+is lost, so state it in the fixture's content.
 
 For each fixture/agent pair (agent fixtures):
 
@@ -375,7 +377,7 @@ For each fixture/agent pair (agent fixtures):
    path it is given. This applies to skill fixtures below and to `--in-session`
    dispatch as well. Copy the fixture and use the copy's path as
    `<fixture-path>` in every sub-step below (the run-level staging directory
-   is created before the first pair, see *Staging directory* below):
+   is created before the first pair, see *Staging directory* above):
 
    ```bash
    python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> <staging-dir>
