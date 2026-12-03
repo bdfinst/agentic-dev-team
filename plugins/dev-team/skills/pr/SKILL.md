@@ -158,7 +158,7 @@ Analyze the diff against the base branch (`git diff <base>...HEAD`) and commit h
   loop, from the run's artifacts: the plan's `## Approval` auto-approval record and
   any auto-passed gate lines from the build output; the plan's stated stances on
   `knowledge/decision-defaults.md` axes; the spec's `## Ambiguity Log` entries
-  classified `inferable`; `assumptions` entries from software-engineer step outputs;
+  classified `inferable`; `assumptions` entries in `.claude/memory/decisions-<plan-slug>.md` (written by `/build`; `<plan-slug>` is the basename without `.md` of the plan whose branch is the current `build/<slug>` branch, as `/build` computes it, else ask which plan; a missing file means no assumptions recorded);
   auto-applied review fixes with `confidence: medium`; and deferred follow-ups.
   Omit the section only when every gate had an interactive human approval.
 - **Evidence bundle**: Assemble per `${CLAUDE_PLUGIN_ROOT}/knowledge/evidence-bundle.md`
