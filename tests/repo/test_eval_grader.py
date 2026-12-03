@@ -1136,6 +1136,7 @@ def test_a_harness_error_does_not_fail_a_run_that_graded_other_pairs(case: Path)
     assert "1/1 pairs passed" in out
     assert "ar-demo::arch-review: timeout" in out
     assert "1 harness error" in out
+    assert "\nharness_errors=1\n" in "\n" + out
 
 
 def test_a_regression_still_exits_1_when_a_harness_error_is_also_present(
@@ -1177,5 +1178,51 @@ def test_write_baseline_keeps_a_pair_whose_run_had_a_harness_error(case: Path) -
 
     res = _grade_actuals(case, "{}", "--write-baseline", str(baseline))
 
-    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.returncode == 3, res.stdout + res.stderr
+    assert "ar-demo::arch-review: no_output" in res.stdout
     assert json.loads(baseline.read_text())["passing"] == ["ar-demo::arch-review"]
+
+
+def test_blocks_flag_leaves_other_blocks_out_of_the_harness_errors(case: Path) -> None:
+    res = _grade_actuals(case, "{}", "--blocks", "integration")
+
+    out = res.stdout + res.stderr
+    assert "ar-demo::arch-review" not in out
+
+
+def test_unknown_block_exits_2(case: Path) -> None:
+    res = _grade_actuals(case, "{}", "--blocks", "nonsense")
+
+    assert res.returncode == 2, res.stdout + res.stderr
+    assert "unknown block" in res.stderr
+
+
+@pytest.mark.parametrize("record", ['"boom"', "[]", "7", "null"])
+def test_a_malformed_harness_error_record_never_grades_as_a_pass(
+    case: Path, record: str
+) -> None:
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        f'{{ "harness_error": {record} }} }} }} }}'
+    )
+
+    res = _grade_actuals(case, actuals)
+
+    assert res.returncode == 3, res.stdout + res.stderr
+    assert "ar-demo::arch-review" in res.stdout
+
+
+def test_run_grading_leaves_a_harness_error_record_out_of_the_graded_pairs(
+    case: Path,
+) -> None:
+    actuals = {"ar-demo": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}}}
+
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+
+    results, _ = eval_grade.run_grading(case / "expected", actuals, None)
+
+    assert results == []

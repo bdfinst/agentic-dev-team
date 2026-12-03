@@ -353,7 +353,9 @@ jobs:
           # Exit 3 means no pair was graded: every selected pair was a harness
           # error (no output, dispatch error, timeout, parse failure). That is a
           # dispatch problem, not a model result, so it keeps the opt-in skip —
-          # but it names the error count instead of passing silently.
+          # but it names the error count instead of passing silently. A run that
+          # graded some pairs and hit harness errors on others also warns, so a
+          # partial dispatch failure stays visible.
           set +e
           python3 scripts/eval_grade.py \
             --actuals actuals.json \
@@ -362,8 +364,14 @@ jobs:
             --only "${{ steps.scope.outputs.only }}" | tee grade-output.txt
           grade_status=${PIPESTATUS[0]}
           set -e
+          errors=$(sed -n 's/^harness_errors=//p' grade-output.txt | head -n 1)
+          errors=${errors:-0}
+          if [ "$grade_status" -eq 0 ] && [ "$errors" -gt 0 ]; then
+            echo "::warning title=live eval had harness errors::${errors} pair(s)" \
+              "produced no usable output and were not graded; see the harness" \
+              "errors listed above."
+          fi
           if [ "$grade_status" -eq 3 ]; then
-            errors=$(grep -c '^  ! ' grade-output.txt || true)
             echo "::warning title=live eval graded no pair::${errors} harness" \
               "error(s) and no graded pair — the dispatch produced no usable" \
               "output. Skipping the grade rather than failing the opt-in gate;" \
@@ -467,6 +475,7 @@ jobs:
         if: steps.gate.outputs.run_integration == 'true'
         run: |
           python3 scripts/eval_grade.py \
+            --blocks integration \
             --actuals integration-actuals.json \
             --baseline evals/baseline.json \
             --quarantine evals/quarantine.json

@@ -13,9 +13,13 @@ from _repo_root import REPO_ROOT
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "agent-eval.yml"
 BLOCK_START = "# Exit 3 means no pair was graded"
 BLOCK_END = 'exit "$grade_status"'
+# Prints the same `harness_errors=N` line the real grader prints (asserted in
+# test_eval_grader.py); argv ends with the error count and the exit status.
 STUB_GRADER = """\
 import sys
-print("  ! a::b: no_output")
+print("grader output line")
+if int(sys.argv[-2]):
+    print(f"harness_errors={sys.argv[-2]}")
 sys.exit(int(sys.argv[-1]))
 """
 
@@ -27,11 +31,12 @@ def _grade_step_script() -> str:
     return textwrap.dedent(text[start:end]).replace("${{ steps.scope.outputs.only }}", "x")
 
 
-def _run_step(tmp_path, grader_exit: int) -> subprocess.CompletedProcess:
+def _run_step(tmp_path, grader_exit: int, errors: int = 0) -> subprocess.CompletedProcess:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "eval_grade.py").write_text(STUB_GRADER, encoding="utf-8")
     (tmp_path / "actuals.json").write_text("{}", encoding="utf-8")
-    script = _grade_step_script().replace('--only "x"', f'--only "x" {grader_exit}')
+    script = _grade_step_script().replace('--only "x"', f'--only "x" {errors} {grader_exit}')
+    assert f"{errors} {grader_exit}" in script
     # `python3` in the step is the interpreter running these tests.
     script = script.replace("python3 ", f"{sys.executable} ")
     return subprocess.run(
@@ -45,14 +50,42 @@ def _run_step(tmp_path, grader_exit: int) -> subprocess.CompletedProcess:
 
 
 def test_no_graded_pair_is_a_skip_warning_that_names_the_error_count(tmp_path):
-    result = _run_step(tmp_path, 3)
+    result = _run_step(tmp_path, 3, errors=4)
 
     assert result.returncode == 0, result.stderr
-    assert "::warning title=live eval graded no pair::1 harness error(s)" in result.stdout
+    assert "::warning title=live eval graded no pair::4 harness error(s)" in result.stdout
 
 
-@pytest.mark.parametrize("grader_exit", [0, 1, 2])
-def test_every_other_grader_status_passes_through(tmp_path, grader_exit):
+def test_a_partial_dispatch_failure_warns_and_still_passes(tmp_path):
+    result = _run_step(tmp_path, 0, errors=2)
+
+    assert result.returncode == 0, result.stderr
+    assert "::warning title=live eval had harness errors::2 pair(s)" in result.stdout
+    assert "graded no pair" not in result.stdout
+
+
+def test_a_clean_pass_raises_no_warning(tmp_path):
+    result = _run_step(tmp_path, 0, errors=0)
+
+    assert result.returncode == 0, result.stderr
+    assert "::warning" not in result.stdout
+
+
+def test_a_regression_with_harness_errors_still_fails_the_step(tmp_path):
+    result = _run_step(tmp_path, 1, errors=2)
+
+    assert result.returncode == 1
+    assert "graded no pair" not in result.stdout
+
+
+def test_grader_output_still_reaches_the_log(tmp_path):
+    result = _run_step(tmp_path, 0, errors=1)
+
+    assert "grader output line" in result.stdout
+
+
+@pytest.mark.parametrize("grader_exit", [2])
+def test_a_usage_error_passes_through(tmp_path, grader_exit):
     result = _run_step(tmp_path, grader_exit)
 
     assert result.returncode == grader_exit

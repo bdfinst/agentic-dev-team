@@ -37,8 +37,9 @@ Inputs
                      and never a regression: it is reported on its own.
 --baseline FILE      Optional JSON: {"passing": ["<stem>::<agent>", ...]}.
                      Any pair listed there that now FAILS is a regression and
-                     forces a non-zero exit. Missing baseline => any failure
-                     fails the run.
+                     forces a non-zero exit. A baseline pair with no output
+                     is a harness error, not a regression. Missing baseline
+                     => any failure fails the run.
 
 Modes
 -----
@@ -62,6 +63,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 # Make the grader registry importable whether this module is run as a script
@@ -78,16 +80,38 @@ from eval_graders import (
 )
 
 HARNESS_ERROR_KEY = "harness_error"
-HARNESS_ERROR_CLASSES = ("dispatch_error", "timeout", "parse_failure")
-NO_OUTPUT_CLASS = "no_output"
+# The classes a dispatcher may record. `no_output` (nothing recorded for the
+# pair) and `unknown` (a record naming any other class) are assigned here.
+RECORDABLE_ERROR_CLASSES = ("dispatch_error", "timeout", "parse_failure")
+NO_OUTPUT_ERROR_CLASS = "no_output"
 UNKNOWN_ERROR_CLASS = "unknown"
 EXIT_NOTHING_GRADED = 3
+# Printed so a caller can read the count without parsing the report layout.
+HARNESS_ERROR_COUNT_PREFIX = "harness_errors="
 
 
-def _harness_error(got) -> tuple[str, str] | None:
+@dataclass(frozen=True)
+class HarnessError:
+    """A pair that could not be graded because the harness produced no usable output."""
+
+    pair: str
+    error_class: str
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class GradeRun:
+    """What grading `actuals` produced: graded pairs and, apart from them, harness errors."""
+
+    results: list  # (pair, passed, fails) per graded pair
+    baseline_pass: set | None
+    harness_errors: list
+
+
+def _parse_harness_error(got) -> tuple[str, str] | None:
     """The (class, detail) of a harness-error record, or None for real output.
 
-    A class outside HARNESS_ERROR_CLASSES is reported as `unknown`, never
+    A class outside RECORDABLE_ERROR_CLASSES is reported as `unknown`, never
     dropped: a record that says the dispatch failed is a failure to grade.
     """
     if not isinstance(got, dict) or HARNESS_ERROR_KEY not in got:
@@ -96,7 +120,7 @@ def _harness_error(got) -> tuple[str, str] | None:
     if not isinstance(record, dict):
         return UNKNOWN_ERROR_CLASS, ""
     error_class = record.get("class")
-    if error_class not in HARNESS_ERROR_CLASSES:
+    if error_class not in RECORDABLE_ERROR_CLASSES:
         error_class = UNKNOWN_ERROR_CLASS
     return error_class, str(record.get("detail") or "")
 
@@ -299,19 +323,40 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
 # Run grading against actuals.
 # --------------------------------------------------------------------------
 
-def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
-                only: set | None = None, harness_errors: list | None = None):
-    """Grade `actuals`; return (results, baseline_pass).
+def _pair_harness_error(pair: str, got) -> HarnessError | None:
+    """The harness error for a pair whose recorded output is `got`, or None when it is real output."""
+    if got is None:
+        return HarnessError(pair, NO_OUTPUT_ERROR_CLASS)
+    recorded_error = _parse_harness_error(got)
+    if recorded_error is None:
+        return None
+    error_class, detail = recorded_error
+    return HarnessError(pair, error_class, detail)
 
-    `results` holds a (pair, passed, fails) tuple per graded pair. When
-    `harness_errors` is a list, a pair with no output, or with a harness-error
-    record, is appended to it as (pair, class, detail) and left out of
-    `results`: it is neither a pass nor a failure. When it is None, a pair with
-    no output keeps the older behaviour (a failure only if the baseline expected
-    it) for callers that count trials.
+
+def _grade_pair(block: str, espec: dict, got) -> tuple[bool, list]:
+    """Grade one pair's real output through its registered grader; return (passed, fails)."""
+    grader_name = _entry_grader(block, espec)
+    grader = get_grader(grader_name)
+    if grader is None:
+        return False, [(f"unknown grader {grader_name!r} (known: "
+                        f"{', '.join(registered_graders())})")]
+    fails = grader(espec, got)
+    return not fails, fails
+
+
+def grade_run(expected_dir: Path, actuals: dict, baseline: dict | None,
+              only: set | None = None, blocks: set | None = None) -> GradeRun:
+    """Grade `actuals` against the expected entries.
+
+    A pair with no recorded output, or with a harness-error record, is a
+    harness error: it goes in `harness_errors` and never in `results`, so it is
+    neither a pass nor a failure. `only` limits grading to the named agents or
+    skills; `blocks` limits it to the named blocks (agents, skills, integration).
     """
     baseline_pass = set(baseline.get("passing", [])) if baseline else None
     results = []  # (pair, passed, fails)
+    harness_errors = []
     for ef in sorted(expected_dir.glob("*.json")):
         spec = json.loads(ef.read_text())
         stem = ef.stem  # canonical stem (matches --check-corpus pairing)
@@ -322,37 +367,45 @@ def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
         # `grader` field overrides the per-block default. Adding a block type is
         # a DEFAULT_GRADERS entry — no new branch here.
         for block in DEFAULT_GRADERS:
+            if blocks and block not in blocks:
+                continue
             for name, espec in spec.get(block, {}).items():
                 if only and name not in only:
                     continue  # diff-scoped run: this target did not change
                 pair = f"{stem}::{name}"
                 got = actual_entry.get(block, {}).get(name)
-                if harness_errors is not None:
-                    if got is None:
-                        harness_errors.append((pair, NO_OUTPUT_CLASS, ""))
-                        continue
-                    recorded = _harness_error(got)
-                    if recorded is not None:
-                        harness_errors.append((pair, *recorded))
-                        continue
-                if got is None:
-                    # No recorded output. Only a failure if baseline expected it.
-                    if baseline_pass is None or pair in baseline_pass:
-                        results.append(
-                            (pair, False, ["no actual output recorded"]))
+                error = _pair_harness_error(pair, got)
+                if error is not None:
+                    harness_errors.append(error)
                     continue
-                grader_name = _entry_grader(block, espec)
-                grader = get_grader(grader_name)
-                if grader is None:
-                    results.append(
-                        (pair, False,
-                         [(f"unknown grader {grader_name!r} (known: "
-                          f"{', '.join(registered_graders())})")]))
-                    continue
-                fails = grader(espec, got)
-                results.append((pair, not fails, fails))
+                passed, fails = _grade_pair(block, espec, got)
+                results.append((pair, passed, fails))
 
-    return results, baseline_pass
+    return GradeRun(results, baseline_pass, harness_errors)
+
+
+def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
+                only: set | None = None):
+    """Grade `actuals`; return (results, baseline_pass), harness errors left out.
+
+    For callers that count graded pairs (pass@k, the replay cache, ablation): a
+    harness error is not a graded pair, so it is not in `results`. `grade_run`
+    returns the harness errors too.
+    """
+    run = grade_run(expected_dir, actuals, baseline, only)
+    return run.results, run.baseline_pass
+
+
+def _print_harness_errors(harness_errors: list) -> None:
+    """Print harness errors under their own heading, then their count on a stable line."""
+    if not harness_errors:
+        return
+    print("## Harness errors (not graded; neither a pass nor a regression)")
+    for error in harness_errors:
+        print(f"  ! {error.pair}: {error.error_class}")
+        if error.detail:
+            print(f"      - {error.detail}")
+    print(f"{HARNESS_ERROR_COUNT_PREFIX}{len(harness_errors)}\n")
 
 
 def main(argv: list[str]) -> int:
@@ -367,6 +420,11 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--only", default="",
                     help="comma-separated agent/skill names to grade "
                          "(diff-scoped run); empty means all")
+    ap.add_argument("--blocks", default="",
+                    help="comma-separated blocks to grade (agents, skills, "
+                         "integration); empty means all. A run whose actuals "
+                         "hold only one block names it, so the other blocks' "
+                         "pairs are not reported as having no output")
     ap.add_argument("--write-baseline", metavar="PATH",
                     help="write a baseline.json of all currently-passing pairs "
                          "to PATH (use with --actuals; records the pass set)")
@@ -406,9 +464,15 @@ def main(argv: list[str]) -> int:
         quarantined = set(q.get("quarantine", []) if isinstance(q, dict) else q)
 
     only = {s.strip() for s in args.only.split(",") if s.strip()} or None
-    harness_errors: list = []
-    results, baseline_pass = run_grading(
-        expected_dir, actuals, baseline, only, harness_errors)
+    blocks = {s.strip() for s in args.blocks.split(",") if s.strip()} or None
+    unknown_blocks = sorted((blocks or set()) - set(DEFAULT_GRADERS))
+    if unknown_blocks:
+        print(f"error: unknown block(s) {', '.join(unknown_blocks)} "
+              f"(known: {', '.join(DEFAULT_GRADERS)})", file=sys.stderr)
+        return 2
+    run = grade_run(expected_dir, actuals, baseline, only, blocks)
+    results, baseline_pass = run.results, run.baseline_pass
+    harness_errors = run.harness_errors
     if only:
         print(f"(diff-scoped to: {', '.join(sorted(only))})\n")
 
@@ -423,6 +487,7 @@ def main(argv: list[str]) -> int:
                 existing = set(json.loads(target.read_text()).get("passing", []))
             except (OSError, json.JSONDecodeError):
                 existing = set()
+        _print_harness_errors(harness_errors)
         graded_pass = {p for p, ok, _ in results if ok}
         graded_fail = {p for p, ok, _ in results if not ok}
         merged = (existing | graded_pass) - graded_fail
@@ -447,22 +512,16 @@ def main(argv: list[str]) -> int:
             print("  added:   " + ", ".join(added))
         if removed:
             print("  removed: " + ", ".join(removed))
-        return 0
+        return 0 if results else EXIT_NOTHING_GRADED
 
     passed = [r for r in results if r[1]]
     failed = [r for r in results if not r[1]]
 
-    errors_note = (f" ({len(harness_errors)} harness error(s), not graded)"
-                   if harness_errors else "")
+    error_note = (f" ({len(harness_errors)} harness error(s), not graded)"
+                  if harness_errors else "")
     print(f"# Eval grade — {len(passed)}/{len(results)} pairs passed"
-          f"{errors_note}\n")
-    if harness_errors:
-        print("## Harness errors (not graded; neither a pass nor a regression)")
-        for pair, error_class, detail in harness_errors:
-            print(f"  ! {pair}: {error_class}")
-            if detail:
-                print(f"      - {detail}")
-        print()
+          f"{error_note}\n")
+    _print_harness_errors(harness_errors)
     if failed:
         print("## Failures")
         for pair, _, fails in failed:

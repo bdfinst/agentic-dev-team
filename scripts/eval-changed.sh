@@ -123,7 +123,15 @@ fi
 
 # --- 4. grade against the baseline, diff-scoped ----------------------------
 echo "eval-changed: grading against evals/baseline.json…"
+# Exit 3 = no pair was graded (every selected pair was a harness error): the
+# run says nothing about the agents, so it is a skip, like a missing actuals.json.
+grade_status=0
 python3 scripts/eval_grade.py \
   --actuals actuals.json \
   --baseline evals/baseline.json \
-  --only "$ONLY"
+  --only "$ONLY" || grade_status=$?
+if [ "$grade_status" -eq 3 ]; then
+  echo "eval-changed: no pair was graded — treating as skip (not a failure)." >&2
+  exit 0
+fi
+exit "$grade_status"
