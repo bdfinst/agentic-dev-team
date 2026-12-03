@@ -477,11 +477,11 @@ def test_main_falls_through_to_git_resolution_when_cwd_is_a_subdirectory(
     (repo / ".git").mkdir()
     calls = []
 
-    def _fake_project_root(*a, **k):
+    def _fake_git_toplevel(*a, **k):
         calls.append((a, k))
         return repo
 
-    monkeypatch.setattr(pre_tool_guard.artifact_paths, "project_root", _fake_project_root)
+    monkeypatch.setattr(pre_tool_guard.artifact_paths, "git_toplevel", _fake_git_toplevel)
     payload = json.dumps({"tool_input": {"file_path": "src/app.py"}, "cwd": str(sub)})
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
 
