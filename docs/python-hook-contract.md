@@ -57,10 +57,9 @@ Verified on Claude Code 2.1.335 with a logging PreToolUse hook under
 `session_id`, `tool_input`, `tool_name`, `tool_use_id`, and `transcript_path`.
 
 - `agent_id` and `agent_type` are present only when the tool call comes from
-  inside a subagent. In the main session both keys are absent. A second run
-  on 2.1.335 dispatched `general-purpose` and `dev-team:architect` subagents
-  and recorded both keys on every subagent tool call. `agent_type`
-  is the subagent's name, and a plugin agent keeps its plugin prefix
+  inside a subagent. In the main session both keys are absent. Observed on
+  2.1.335 for both `general-purpose` and plugin subagents. `agent_type` is
+  the subagent's name, and a plugin agent keeps its plugin prefix
   (`dev-team:architect`, not `architect`). Strip the prefix before you match
   against a bare agent name.
 - `scratchpad_dir` is not always present. Do not require it.

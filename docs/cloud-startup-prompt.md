@@ -46,7 +46,7 @@ Before doing any task work, verify this environment is sound and report honestly
    late — its install lands next session):
        claude -p "List the names of every skill available to you, one per line." \
          --max-turns 1 | grep -c '^dev-team:'
-   Expect a non-zero count (~86). Zero means the Setup script did not run or the
+   Expect a non-zero count. Zero means the Setup script did not run or the
    plugin install was blocked; say so rather than proceeding as if skills exist.
 
 4. Establish a baseline before you change anything: run `bash scripts/ci-local.sh`

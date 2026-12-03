@@ -1760,7 +1760,7 @@ def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
 
 def _is_user_invocable(skill_text: str) -> bool:
     """True when the leading `---` frontmatter block sets `user-invocable: true`."""
-    match = re.match(r"---\n(.*?)\n---", skill_text, re.DOTALL)
+    match = re.match(r"---\r?\n(.*?)\r?\n---", skill_text, re.DOTALL)
     return bool(match and re.search(r"^user-invocable:\s*true\s*$", match.group(1), re.MULTILINE))
 
 

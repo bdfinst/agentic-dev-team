@@ -19,7 +19,7 @@ MATCHING_README_TEXT = (
     "- **1 other agents** — a\n- **2 review agents** — b\n"
     "- **2 skills** — c, 1 of them user-invocable\n"
 )
-COUNT_FREE_DOCS = ("team-structure.md", "eval-running-guide.md")
+COUNT_FREE_DOCS = tuple(doc.removeprefix("docs/") for doc in repo_invariants._COUNT_FREE_DOCS)
 
 
 def _build_plugin_tree(tmp_path, readme=MATCHING_README_TEXT, with_count_free_docs=True):
@@ -88,20 +88,45 @@ def test_body_mention_of_user_invocable_is_not_counted(tmp_path):
     assert _run(root) == []
 
 
-@pytest.mark.parametrize("phrase", ["ten team agents", "~20 agents", "11 review agents", "Ten other agents", "61 agents total"])
-def test_hard_coded_total_in_count_free_doc_fails(tmp_path, phrase):
+@pytest.mark.parametrize(
+    ("phrase", "matched"),
+    [
+        ("ten team agents", "ten team agents"),
+        ("~20 agents", "~20 agents"),
+        ("11 review agents", "11 review agents"),
+        ("Ten other agents", "Ten other agents"),
+        ("61 agents total", "61 agents"),
+        ("five agents in a group", "five agents"),
+    ],
+)
+def test_hard_coded_total_in_count_free_doc_fails(tmp_path, phrase, matched):
     root = _build_plugin_tree(tmp_path)
     (root / "docs" / "team-structure.md").write_text(f"routes to {phrase} today\n")
     findings = _run(root)
     assert len(findings) == 1
     assert findings[0]["file"].endswith("team-structure.md")
-    assert phrase.lstrip("~").split()[0].lower() in findings[0]["message"].lower()
+    assert f"`{matched}`" in findings[0]["message"]
 
 
-@pytest.mark.parametrize("prose", ["an agent loads on demand", "all agents share one contract", "agent counts live in the README"])
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "an agent loads on demand",
+        "one agent per task",
+        "agents total nothing here",
+        "3 agentsmith",
+        "all agents share one contract",
+    ],
+)
 def test_prose_without_a_count_is_allowed(tmp_path, prose):
     root = _build_plugin_tree(tmp_path)
     (root / "docs" / "eval-running-guide.md").write_text(prose + "\n")
+    assert _run(root) == []
+
+
+def test_crlf_skill_frontmatter_is_counted(tmp_path):
+    root = _build_plugin_tree(tmp_path)
+    (root / "skills" / "s1" / "SKILL.md").write_bytes(b"---\r\nname: s1\r\nuser-invocable: true\r\n---\r\n")
     assert _run(root) == []
 
 
@@ -110,3 +135,5 @@ def test_missing_count_free_doc_fails(tmp_path):
     findings = _run(root)
     assert len(findings) == len(COUNT_FREE_DOCS)
     assert all("does not exist" in f["message"] for f in findings)
+    for doc in COUNT_FREE_DOCS:
+        assert sum(f["file"].endswith(doc) for f in findings) == 1
