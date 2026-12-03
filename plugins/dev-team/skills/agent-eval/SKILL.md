@@ -5,7 +5,7 @@ argument-hint: "[--agent <name>] [--skill <name>] [--fixture <name>] [--trials <
 user-invocable: true
 allowed-tools: >-
   Read, Grep, Glob,
-  Bash(readlink *, ls *, date *, mkdir *, command -v claude, claude -p *,
+  Bash(readlink *, ls *, date *, mkdir *, mktemp -d *, command -v claude, claude -p *,
        python3 scripts/eval_cache.py *, python3 scripts/run_integration_eval.py *,
        python3 scripts/eval_variance.py *, python3 "$CLAUDE_PLUGIN_ROOT/scripts/eval_ablation.py" *,
        python3 scripts/citation_lint.py *, python3 scripts/stage_fixture.py *,
@@ -359,12 +359,15 @@ For each fixture/agent pair (agent fixtures):
    `<fixture-path>` in every sub-step below:
 
    ```bash
-   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "${TMPDIR:-/tmp}/agent-eval-staging"
+   STAGE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-eval-staging-XXXXXX")   # once per run
+   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "$STAGE_DIR"
    ```
 
-   The script prints the staged path. It creates one shared staging directory
-   per run and replaces a fixture already staged there, so repeated pairs and
-   `--trials` reuse it; the operating system clears the temp directory. The
+   The script prints the staged path. Create `STAGE_DIR` once at the start of
+   the run: it is private to this run (mode 0700), so concurrent runs cannot
+   overwrite each other. A fixture already staged there is replaced, so
+   repeated pairs and `--trials` reuse it; the operating system clears the
+   temp directory. The
    digest is unsalted, so opacity holds only while the agent under test cannot
    read `.claude/evals/fixtures/`. Keep the real stem as the key in
    `actuals.json`, the cache, and the report.

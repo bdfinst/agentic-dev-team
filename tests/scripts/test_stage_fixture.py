@@ -81,3 +81,26 @@ def test_restaging_the_same_directory_fixture_replaces_stale_files(tmp_path):
 
     assert again.returncode == 0
     assert sorted(path.name for path in staged.iterdir()) == ["a.py"]
+
+
+def test_restaging_a_file_fixture_replaces_stale_content(tmp_path):
+    fixture = tmp_path / "all-criteria-met.md"
+    fixture.write_text("new", encoding="utf-8")
+    out = tmp_path / "out"
+    staged = Path(_stage(fixture, out).stdout.strip())
+    staged.write_text("stale", encoding="utf-8")
+
+    again = _stage(fixture, out)
+
+    assert again.returncode == 0
+    assert staged.read_text(encoding="utf-8") == "new"
+
+
+def test_a_test_file_keeps_its_test_marker_when_staged(tmp_path):
+    fixture = tmp_path / "test-clean-doubles.test.ts"
+    fixture.write_text("x", encoding="utf-8")
+
+    staged = Path(_stage(fixture, tmp_path / "out").stdout.strip())
+
+    assert staged.name.endswith(".test.ts")
+    assert "clean" not in staged.name

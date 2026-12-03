@@ -85,6 +85,7 @@ def describe_fixture(path: Path) -> tuple[str, FixtureKind]:
 
 
 STAGED_NAME_DIGEST_CHARS = 10
+TEST_FILE_MARKERS = frozenset({".test", ".spec"})
 
 
 def staged_name(fixture: Path) -> str:
@@ -99,7 +100,12 @@ def staged_name(fixture: Path) -> str:
     """
     stem, kind = describe_fixture(fixture)
     digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:STAGED_NAME_DIGEST_CHARS]
-    return digest if kind is FixtureKind.DIRECTORY else digest + "".join(fixture.suffixes[-1:])
+    if kind is FixtureKind.DIRECTORY:
+        return digest
+    # `.test`/`.spec` before the extension is how agents and the mechanical
+    # pre-phases recognise a test file, so it survives staging.
+    markers = [s for s in fixture.suffixes[:-1] if s in TEST_FILE_MARKERS]
+    return digest + "".join(markers) + "".join(fixture.suffixes[-1:])
 
 
 def copy_fixture(fixture: Path, target: Path) -> None:

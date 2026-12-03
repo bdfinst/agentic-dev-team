@@ -73,6 +73,18 @@ class TestStagedName:
 
         assert fixture_resolution.staged_name(path) == "241234a5e7.html"
 
+    @pytest.mark.parametrize(
+        ("name", "suffix"),
+        [("x.test.ts", ".test.ts"), ("x.spec.js", ".spec.js"), ("x.v2.md", ".md")],
+    )
+    def test_a_test_marker_survives_staging_and_other_inner_suffixes_do_not(
+        self, fixture_root, name, suffix
+    ):
+        path = make_file_fixture(fixture_root, name)
+
+        assert fixture_resolution.staged_name(path).endswith(suffix)
+        assert "v2" not in fixture_resolution.staged_name(path)
+
     def test_the_name_is_deterministic_and_differs_per_stem(self, fixture_root):
         one = make_file_fixture(fixture_root, "one.md")
         two = make_file_fixture(fixture_root, "two.md")
