@@ -2,7 +2,7 @@
 
 The JSON shape every read-only `*-review` agent emits. This is the single
 source of truth — agent files cite this instead of inlining the schema, so
-the contract can't drift between the ~20 agents that share it.
+the contract can't drift between the review agents that share it.
 
 ## Canonical schema
 

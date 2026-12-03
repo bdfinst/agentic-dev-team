@@ -1722,14 +1722,14 @@ def check_blocking_hooks_write_reason_to_stderr(changed_files=None) -> list[dict
 
 
 _README_COUNT_RES = {
-    "team agents": re.compile(r"\*\*(\d+) team agents\*\*"),
+    "other agents": re.compile(r"\*\*(\d+) other agents\*\*"),
     "review agents": re.compile(r"\*\*(\d+) review agents\*\*"),
     "skills": re.compile(r"\*\*(\d+) skills\*\*"),
     "user-invocable skills": re.compile(r"(\d+) of them user-invocable"),
 }
 
 #: Docs that must not hard-code a fleet total; the README is the only place
-#: that states counts, and the check above keeps it true. The registry's own
+#: that states counts, and the check above keeps it true. `agent-registry.md` is not listed: its own
 #: fleet lines are gated by `test_agent_fleet_conventions.py`.
 _COUNT_FREE_DOCS = (
     "docs/team-structure.md",
@@ -1737,26 +1737,31 @@ _COUNT_FREE_DOCS = (
 )
 _HARD_CODED_FLEET_COUNT_RE = re.compile(
     r"(?:~?\b\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve))\s+"
-    r"(?:team |review )?agents\b(?! in)|\b\d+ agents total",
+    r"(?:team |review |other )?agents\b",
     re.IGNORECASE,
 )
 
 
 def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
-    agents = sorted((plugin_root / "agents").glob("*.md"))
-    review = [
-        p for p in agents if p.stem.endswith("-review") or p.stem.startswith("plan-review-")
-    ]
-    skills = sorted((plugin_root / "skills").glob("*/SKILL.md"))
-    invocable = [
-        p for p in skills if re.search(r"^user-invocable:\s*true\s*$", _read_text(p), re.MULTILINE)
-    ]
+    agents_dir = plugin_root / "agents"
+    all_agent_files = set(agents_dir.glob("*.md"))
+    review_agent_files = set(find_review_agent_files(agents_dir)) | set(
+        agents_dir.glob("plan-review-*.md")
+    )
+    skill_files = sorted((plugin_root / "skills").glob("*/SKILL.md"))
+    invocable_skill_files = [p for p in skill_files if _is_user_invocable(_read_text(p))]
     return {
-        "team agents": len(agents) - len(review),
-        "review agents": len(review),
-        "skills": len(skills),
-        "user-invocable skills": len(invocable),
+        "other agents": len(all_agent_files - review_agent_files),
+        "review agents": len(review_agent_files),
+        "skills": len(skill_files),
+        "user-invocable skills": len(invocable_skill_files),
     }
+
+
+def _is_user_invocable(skill_text: str) -> bool:
+    """True when the leading `---` frontmatter block sets `user-invocable: true`."""
+    match = re.match(r"---\n(.*?)\n---", skill_text, re.DOTALL)
+    return bool(match and re.search(r"^user-invocable:\s*true\s*$", match.group(1), re.MULTILINE))
 
 
 def check_doc_fleet_counts_match_filesystem(
@@ -1766,7 +1771,7 @@ def check_doc_fleet_counts_match_filesystem(
     the other fleet docs state no total of their own. Corpus-wide by design:
     `changed_files` is ignored, because adding an agent file drifts a doc the
     changeset never touches. A review agent is any `agents/*-review.md` or
-    `agents/plan-review-*.md`; every other agent file is a team agent.
+    `agents/plan-review-*.md`; every other agent file counts as an other agent.
     """
     findings = []
     readme = plugin_root / "README.md"
@@ -1796,8 +1801,20 @@ def check_doc_fleet_counts_match_filesystem(
             )
     for doc in _COUNT_FREE_DOCS:
         path = plugin_root / doc
+        doc_rel = _repo_relative(path)
+        if not path.is_file():
+            findings.append(
+                {
+                    "invariant": "doc-fleet-counts-match-filesystem",
+                    "file": doc_rel,
+                    "message": (
+                        f"{doc_rel} is listed in _COUNT_FREE_DOCS but does not "
+                        "exist, so the check no longer guards it. Update the list."
+                    ),
+                }
+            )
+            continue
         for match in _HARD_CODED_FLEET_COUNT_RE.finditer(_read_text(path)):
-            doc_rel = _repo_relative(path)
             findings.append(
                 {
                     "invariant": "doc-fleet-counts-match-filesystem",

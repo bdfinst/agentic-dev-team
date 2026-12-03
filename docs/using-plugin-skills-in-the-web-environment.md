@@ -40,7 +40,7 @@ policy blocks the install.
 
 Paste this script into your environment's **Setup script** field
 (claude.ai/code → Environment → Setup script). It installs the repo's toolchain
-**and** the `dev-team` plugin before Claude boots. The plugin's ~86 skills
+**and** the `dev-team` plugin before Claude boots. The plugin's skills
 (including `/ship`) are then available in the session that starts.
 
 The body of [`.claude/cloud-setup.sh`](https://github.com/bdfinst/agentic-dev-team/blob/main/.claude/cloud-setup.sh) is exactly that
