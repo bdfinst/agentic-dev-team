@@ -26,7 +26,6 @@ A running dev server (or accessible URL) for the pages being benchmarked.
 | Metric | API | Budget Default | Measures |
 |---|---|---|---|
 | **LCP** (Largest Contentful Paint) | `PerformanceObserver('largest-contentful-paint')` | ≤ 2500ms | When main content is visible |
-| **FID** (First Input Delay) | `PerformanceObserver('first-input')` | ≤ 100ms | First-interaction responsiveness |
 | **CLS** (Cumulative Layout Shift) | `PerformanceObserver('layout-shift')` | ≤ 0.1 | Visual stability during load |
 | **INP** (Interaction to Next Paint) | `PerformanceObserver('event')` | ≤ 200ms | Responsiveness across lifecycle |
 
@@ -54,7 +53,7 @@ A running dev server (or accessible URL) for the pages being benchmarked.
 
 Run a Playwright script that:
 
-1. Launches headless Chromium with consistent viewport (1280×720) and CPU throttling (4x for mobile, 1x for desktop)
+1. Launches headless Chromium with the viewport and throttling for the chosen flag (see the [Flag to options mapping](references/benchmark-script.md#flag-to-options-mapping))
 2. Navigates with `waitUntil: 'networkidle'`
 3. Injects a Performance Observer for Web Vitals
 4. Waits 2s after load for metrics to stabilize
@@ -63,7 +62,7 @@ Run a Playwright script that:
 
 Full script template: `references/benchmark-script.md`.
 
-**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No network throttling by default; `--3g` flag for mobile simulation.
+**Reliability**: run each page **3 times**, take the **median**. Use `--disable-gpu` and `--disable-extensions`. Clear cookies and use a fresh context per run. No throttling by default; `--mobile` and `--3g` set the device and throttle the measured page, as defined in the [Flag to options mapping](references/benchmark-script.md#flag-to-options-mapping). INP needs an interaction; the script presses Escape on the focused body (then Shift on the first focusable element if that yields no entry), guards against navigation and dialogs, and reports a warning with a null INP if no interaction registers.
 
 ## Modes
 
@@ -112,7 +111,7 @@ Check absolute budgets from `performance-budget.json` at the project root:
 }
 ```
 
-If no budget file, fall back to defaults above.
+If no budget file, fall back to defaults above. A budgeted metric that no run measured fails as `not measured`; it never passes by comparing null. INP is the exception: it needs an interaction entry above the 16 ms observer floor, which fast pages never produce, so an unmeasured INP is reported as a warning and its budget is not evaluated; the status stays `pass` but `unevaluated: ["INP"]` lists it, so state "INP budget not evaluated" in the report line. A navigation timeout (120 s under `--mobile`/`--3g`, 30 s otherwise) fails that run only: it is counted in `failedRuns`, and if every run failed each budgeted metric fails as `all runs failed (navigation timed out)`. The retired `FID` budget key is ignored with a warning, and unknown budget keys are listed separately from unmeasured metrics. Runs where the page navigated or opened a dialog during the INP key press are excluded from medians.
 
 ### Trend (`--trend`)
 
@@ -150,7 +149,7 @@ Read `benchmarks/<slug>/history.jsonl` and produce a trend summary across the la
     "improvements": [],
     "stable": ["FCP", "CLS", "INP", "TTFB"]
   },
-  "budget": { "status": "pass", "violations": [] },
+  "budget": { "status": "pass", "violations": [], "unevaluated": [] },
   "status": "pass|warn|fail"
 }
 ```

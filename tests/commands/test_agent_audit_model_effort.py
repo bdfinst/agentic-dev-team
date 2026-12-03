@@ -56,3 +56,8 @@ def test_no_shipped_agent_template_carries_model_tier_line() -> None:
         if p.is_file() and "Model tier:" in p.read_text(encoding="utf-8")
     ]
     assert not offenders, offenders
+
+
+def test_agent_audit_report_has_no_retired_model_tier_column() -> None:
+    text = AUDIT.read_text(encoding="utf-8")
+    assert "Model Tier" not in text

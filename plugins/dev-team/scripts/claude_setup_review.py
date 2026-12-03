@@ -1,9 +1,13 @@
 """claude_setup_review.py — deterministic validator for Claude Code plugin layout.
 
+A maintainer tool, run by hand or by `/agent-audit`. The `claude-setup-review`
+agent does not run it (it has no Bash tool) and the `/claude-setup-review` skill
+does not either.
+
 Checks:
   - CLAUDE.md present in plugin root
-  - Agent frontmatter: required fields (name, description, effort)
-  - Effort value membership in VALID_EFFORT
+  - Agent frontmatter: required fields (name, description)
+  - Effort value membership in VALID_EFFORT, when present
   - Unsupported top-level fields (hooks/mcpServers/permissionMode → warning)
   - Filename kebab-case convention
   - name field matches filename stem
@@ -37,9 +41,11 @@ from minimal_yaml import YamlError, parse_yaml
 # Module-level constants (REFACTOR: extracted here for easy maintenance)
 # ---------------------------------------------------------------------------
 
-REQUIRED_FIELDS: list[str] = ["name", "description", "effort"]
+# Only name and description are required by the native agent contract
+# (agent-contract.json); effort is optional (ADR 0026).
+REQUIRED_FIELDS: list[str] = ["name", "description"]
 
-VALID_EFFORT: list[str] = ["low", "medium", "high"]
+VALID_EFFORT: list[str] = ["low", "medium", "high", "xhigh", "max"]
 
 # Fields that are valid in native Claude Code agents but silently ignored
 # when an agent is shipped as part of a plugin — warn, do not error. `model`
@@ -92,6 +98,38 @@ def _parse_frontmatter(text: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
+def _project_root(plugin_root: Path) -> Path | None:
+    """The plugin's own repo toplevel, or None.
+
+    Defaults only when the plugin lives inside a checkout. A plugin cache under a
+    git-tracked home directory (``~/.claude/plugins/cache/...``) resolves to the
+    home repo, which is not the plugin's project: any path from the toplevel to
+    the plugin that passes through a ``.claude`` directory is treated as a cache
+    and returns None. Scanning ``.claude/agents`` there needs ``--project-root``.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(plugin_root), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    top = result.stdout.strip()
+    if result.returncode != 0 or not top:
+        return None
+    top_path = Path(top).resolve()
+    try:
+        relative = plugin_root.resolve().relative_to(top_path)
+    except ValueError:
+        return None
+    if ".claude" in relative.parts:
+        return None
+    return top_path
+
+
 def check_claude_md_exists(root: Path) -> list[dict]:
     """Exit 1 with message if CLAUDE.md is missing from root."""
     claude_md = root / "CLAUDE.md"
@@ -106,7 +144,7 @@ def check_claude_md_exists(root: Path) -> list[dict]:
     return []
 
 
-def check_frontmatter(agents_dir: Path) -> list[dict]:
+def check_frontmatter(agents_dir: Path, plugin_agents: bool = True) -> list[dict]:
     """Check frontmatter required fields, effort values, and unsupported fields."""
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -157,8 +195,9 @@ def check_frontmatter(agents_dir: Path) -> list[dict]:
                     )
                 )
 
-        # Unsupported fields — warning only
-        for field in UNSUPPORTED_FIELDS:
+        # Unsupported fields — warning only, and only for plugin agents: they are
+        # valid native fields for a project's own .claude/agents subagents.
+        for field in UNSUPPORTED_FIELDS if plugin_agents else []:
             if field in fm:
                 warnings.append(
                     make_issue(
@@ -268,16 +307,14 @@ def check_path_references(root: Path) -> list[dict]:
     return errors
 
 
-def check_duplicate_names(agents_dir: Path) -> list[dict]:
-    """Check for duplicate name fields across agent files."""
+def check_duplicate_names(agents_dir: Path | list[Path]) -> list[dict]:
+    """Check for duplicate name fields across agent files (one or several dirs)."""
     errors: list[dict] = []
-
-    if not agents_dir.exists():
-        return []
+    dirs = agents_dir if isinstance(agents_dir, list) else [agents_dir]
 
     name_to_files: dict = {}
 
-    for agent_file in sorted(agents_dir.glob("*.md")):
+    for agent_file in sorted(f for d in dirs if d.exists() for f in d.glob("*.md")):
         text = agent_file.read_text(encoding="utf-8")
         fm = _parse_frontmatter(text)
         if fm is None or "name" not in fm or fm["name"] is None:
@@ -289,9 +326,16 @@ def check_duplicate_names(agents_dir: Path) -> list[dict]:
 
     for name, files in name_to_files.items():
         if len(files) > 1:
+            # Same directory: one file shadows the other, a hard error. Across
+            # directories (plugin vs project .claude/agents): Claude Code's
+            # precedence rules resolve it, so it is only worth a warning.
+            per_dir: dict[str, int] = {}
+            for f in files:
+                per_dir[str(Path(f).parent)] = per_dir.get(str(Path(f).parent), 0) + 1
+            same_dir = any(n >= 2 for n in per_dir.values())
             errors.append(
                 make_issue(
-                    "error",
+                    "error" if same_dir else "warning",
                     message=(
                         f"Duplicate agent name '{name}' declared in multiple files: "
                         + ", ".join(files)
@@ -368,6 +412,15 @@ def main(argv: list[str] | None = None) -> int:
         help="Root directory of the plugin (default: CWD)",
     )
     parser.add_argument(
+        "--project-root",
+        default=None,
+        help=(
+            "Project whose .claude/agents is scanned too (default: the git "
+            "toplevel when the plugin is inside a checkout, never for a plugin cache; "
+            "none means no project scan)"
+        ),
+    )
+    parser.add_argument(
         "--skip-llm",
         action="store_true",
         help="Skip the LLM quality check and add a warning finding instead.",
@@ -377,7 +430,28 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.plugin_root).resolve()
     print(f"plugin-root: {root}", file=sys.stderr)
 
-    agents_dir = root / "agents"
+    # Plugin agents plus a project's own subagents under .claude/agents. Both are
+    # held to the native frontmatter contract only; eval_compliance_check applies
+    # the dev-team review-agent body rules to plugin agents, never to these.
+    project_root = (
+        Path(args.project_root).resolve() if args.project_root else _project_root(root)
+    )
+    # A project root found by walking up to the git toplevel was not asked for, so
+    # its agents' findings are warnings; only an explicit --project-root is strict.
+    implicit_dir = (
+        project_root / ".claude" / "agents"
+        if project_root is not None and not args.project_root
+        else None
+    )
+    plugin_dirs = [root / "agents"]
+    # A project's own subagents get only the native-contract checks: required
+    # fields, effort, duplicate names. Kebab-case filenames, name == stem and the
+    # plugin-ignored-field warnings apply to plugin agents alone.
+    user_dirs = [root / ".claude" / "agents"]
+    if project_root is not None:
+        user_dirs.append(project_root / ".claude" / "agents")
+    user_dirs = [d for i, d in enumerate(user_dirs) if d not in user_dirs[:i]]
+    agents_dirs = plugin_dirs + user_dirs
 
     errors: list[dict] = []
     warnings: list[dict] = []
@@ -390,14 +464,27 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    frontmatter_issues = check_frontmatter(agents_dir)
-    for issue in frontmatter_issues:
+    def _soften(issues: list[dict]) -> list[dict]:
+        if implicit_dir is None or implicit_dir == root / ".claude" / "agents":
+            return issues
+        prefix = str(implicit_dir)
+        return [
+            {**i, "severity": "warning"}
+            if str(i.get("file", "")).startswith(prefix)
+            else i
+            for i in issues
+        ]
+
+    frontmatter_issues = [i for d in plugin_dirs for i in check_frontmatter(d)] + [
+        i for d in user_dirs for i in check_frontmatter(d, plugin_agents=False)
+    ]
+    for issue in _soften(frontmatter_issues):
         if issue["severity"] == "error":
             errors.append(issue)
         else:
             warnings.append(issue)
 
-    naming_issues = check_naming(agents_dir)
+    naming_issues = [i for d in plugin_dirs for i in check_naming(d)]
     for issue in naming_issues:
         if issue["severity"] == "error":
             errors.append(issue)
@@ -411,8 +498,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             warnings.append(issue)
 
-    dup_issues = check_duplicate_names(agents_dir)
-    for issue in dup_issues:
+    dup_issues = check_duplicate_names(agents_dirs)
+    for issue in _soften(dup_issues):
         if issue["severity"] == "error":
             errors.append(issue)
         else:

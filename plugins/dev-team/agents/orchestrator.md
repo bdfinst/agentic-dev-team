@@ -1,10 +1,11 @@
 ---
 name: orchestrator
 description: Central dispatcher that routes tasks to specialized agents and coordinates multi-agent collaboration
-tools: Read, Grep, Glob, Agent, Skill
+tools: Read, Write, Grep, Glob, Agent, Skill
 model: sonnet
 effort: high
 color: purple
+memory: project
 skills:
   - context-loading-protocol
   - handoff
@@ -36,7 +37,7 @@ The orchestrator classifies incoming requests, routes them to the appropriate pi
 
 ## Output discipline
 
-- Write artifacts (progress files, review aggregates, phase summaries) to files, not chat.
+- Write artifacts (progress files, review aggregates, phase summaries) to files under `.dev-team-reports/`, not chat.
 - No preamble. State routing decisions and phase status directly.
 - End-of-turn: one sentence on what was dispatched and what the human needs to do next.
 - For structured deliverables (phase progress files, review aggregates), emit only the structure.

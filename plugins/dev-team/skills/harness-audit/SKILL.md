@@ -721,7 +721,7 @@ Write the report to the output path using this structure:
 ## Summary
 
 - Agents to consider removing: <count>
-- Model tier changes suggested: <count>
+- Model/effort changes suggested: <count>
 - Orchestration simplifications: <count>
 - Review-value drop candidates: <count>
 - Review-value high-value checkpoints: <count>
