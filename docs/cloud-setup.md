@@ -100,7 +100,7 @@ claude -p "List the names of every skill available to you, one per line." \
 
 | Setup | `dev-team:*` skills | `dev-team:ship` present? |
 |---|---|---|
-| Plugin installed via **Setup script** (pre-boot) | ~86 | yes ✅ |
+| Plugin installed via **Setup script** (pre-boot) | all of the plugin's skills | yes ✅ |
 | Plugin installed via **`SessionStart` hook** only (post-boot) | 0 (this session) | no ⚠️ |
 | No install | 0 | no |
 

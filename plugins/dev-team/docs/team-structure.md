@@ -4,9 +4,9 @@ This document is a visual index of the agent team. For behavioral details of eac
 
 ## Team agents
 
-![Org chart showing the Orchestrator at the top, dispatching to ten team agents: Software Engineer, QA Engineer, UI/UX Designer, Architect, Product Manager, Technical Writer, Security Engineer, Platform Engineer, ADR Author, and Codebase Recon.](diagrams/team-agents.svg)
+![Org chart showing the Orchestrator at the top, dispatching to its core team agents: Software Engineer, QA Engineer, UI/UX Designer, Architect, Product Manager, Technical Writer, Security Engineer, Platform Engineer, ADR Author, and Codebase Recon.](diagrams/team-agents.svg)
 
-The Orchestrator sits at the root and routes every request to one or more of the ten team agents based on task classification. Only the Orchestrator spans phases. The other agents load on demand when their phase begins. Summarization unloads them before the next phase starts. Full roster: [Agents → Team agents](agent_info.md#team-agents).
+The Orchestrator sits at the root and routes every request to one or more team agents based on task classification. Only the Orchestrator spans phases. The other agents load on demand when their phase begins. Summarization unloads them before the next phase starts. Full roster: [Agents → Team agents](agent_info.md#team-agents).
 
 ## Review agent dispatch (Phase 3 inline checkpoints)
 
