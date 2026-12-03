@@ -58,6 +58,7 @@ import argparse
 import importlib.util
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -1219,6 +1220,80 @@ def check_detect_bullets_tagged(changed_files=None) -> list[dict]:
     return findings
 
 
+#: Hook modules that are intentionally not registered, with the reason.
+#: `pre_commit_review.py` is a documented no-op kept so references to it keep
+#: resolving.
+_UNREGISTERED_HOOKS_ALLOWED = {
+    "pre_commit_review.py": "documented no-op",
+}
+
+
+def _registered_hook_names(text: str) -> set[str]:
+    """Hook file names a registration file runs: the script path after
+    `py.sh` in a `command` under `hooks.<Event>[].hooks[]`."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return set()
+    events = data.get("hooks") if isinstance(data, dict) else None
+    names: set[str] = set()
+    if not isinstance(events, dict):
+        return names
+    for groups in events.values():
+        for group in groups if isinstance(groups, list) else []:
+            entries = group.get("hooks") if isinstance(group, dict) else None
+            for entry in entries if isinstance(entries, list) else []:
+                command = entry.get("command") if isinstance(entry, dict) else None
+                if isinstance(command, str):
+                    names.update(_script_after_py_sh(command))
+    return names
+
+
+def _script_after_py_sh(command: str) -> set[str]:
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return set()
+    found = set()
+    for index, token in enumerate(tokens[:-1]):
+        script = tokens[index + 1]
+        if token.endswith("py.sh") and re.search(r"(^|/)hooks/[\w.-]+\.py$", script):
+            found.add(script.rsplit("/", 1)[-1])
+    return found
+
+
+def check_every_hook_registered(changed_files=None) -> list[dict]:
+    """Every top-level `hooks/*.py` is named by a `command` in both
+    `hooks/hooks.json` (the installed plugin) and `settings.json` (this
+    checkout). An unregistered hook never runs. Corpus-wide by design:
+    `changed_files` is ignored.
+    """
+    hooks_dir = _PLUGIN_ROOT / "hooks"
+    registrations = {
+        "hooks/hooks.json": _registered_hook_names(_read_text(hooks_dir / "hooks.json")),
+        "settings.json": _registered_hook_names(_read_text(_PLUGIN_ROOT / "settings.json")),
+    }
+    findings = []
+    for path in sorted(hooks_dir.glob("*.py")):
+        if path.name in _UNREGISTERED_HOOKS_ALLOWED:
+            continue
+        missing = [name for name, names in registrations.items() if path.name not in names]
+        if missing:
+            rel = _repo_relative(path)
+            findings.append(
+                {
+                    "invariant": "every-hook-registered",
+                    "file": rel,
+                    "message": (
+                        f"{rel} is not registered in {', '.join(missing)}, so it "
+                        "never runs. Register it, or add it to "
+                        "_UNREGISTERED_HOOKS_ALLOWED with the reason."
+                    ),
+                }
+            )
+    return findings
+
+
 # Registered checks. Each entry takes an optional `changed_files` list and
 # returns findings. See the module docstring for why that argument exists.
 CHECKS = [
@@ -1236,6 +1311,7 @@ CHECKS = [
     check_no_bare_stdin_read_in_shipped_scripts,
     check_test_skill_shared_core_in_sync,
     check_detect_bullets_tagged,
+    check_every_hook_registered,
 ]
 
 
