@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 
 from . import interrupts, invocation
 from .check_jail import CheckJail
-from .fixtures import copy_fixture
+from .fixtures import stage_copy
 from .process_record import TrialProcessRecord
 from .temp_tree import remove_tree
 from .work_diff import working_copy_diff
@@ -42,12 +42,11 @@ INTERRUPT_POLL_SECONDS = 0.1
 
 
 @contextmanager
-def staged_fixture(fixture: Path) -> Iterator[Path]:
-    """Copy a file or directory fixture into a fresh temp dir and yield that dir."""
+def staged_fixture(fixture: Path) -> Iterator[tuple[Path, Path]]:
+    """Copy a fixture into a fresh temp dir; yield that dir and the staged copy's path."""
     staging_dir = Path(tempfile.mkdtemp(prefix=TEMP_DIR_PREFIX))
     try:
-        copy_fixture(fixture, staging_dir / fixture.name)
-        yield staging_dir
+        yield staging_dir, stage_copy(fixture, staging_dir)
     finally:
         remove_tree(staging_dir)
 
@@ -257,17 +256,17 @@ def run_trial(
     a new random temp dir, and the working copy and that TMPDIR are checked
     again before every test command.
     """
-    with staged_fixture(fixture) as staging_dir, _private_dirs() as private:
+    with staged_fixture(fixture) as (staging_dir, staged), _private_dirs() as private:
         if config.sandbox:
             config = _with_own_knowledge(config, private / "plugin")
         argv = invocation.build_argv(
-            config, invocation.build_user_prompt(fixture.name, config.task)
+            config, invocation.staged_prompt(staged, config.task)
         )
         env = {
             **invocation.build_trial_env(os.environ, _fresh_dir(private / "home")),
             "TMPDIR": str(_fresh_dir(private / "tmp")),
         }
-        work_dir = staging_dir / fixture.name if fixture.is_dir() else staging_dir
+        work_dir = staged if fixture.is_dir() else staging_dir
         # Resolved now, while only the harness has touched these paths; the jail
         # is later given these real paths and never resolves one itself.
         real_work_dir = Path(os.path.realpath(work_dir))
@@ -280,7 +279,7 @@ def run_trial(
             return dataclasses.replace(record, workspace_error=SWAPPED_WORK_DIR_ERROR)
         if config.sandbox:
             record = dataclasses.replace(
-                record, work_diff=working_copy_diff(fixture, work_dir)
+                record, work_diff=working_copy_diff(fixture, work_dir, name_in_work=staged.name)
             )
         if not config.test_commands or record.timed_out:
             return record

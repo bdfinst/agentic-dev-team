@@ -42,6 +42,7 @@ from model_effort import (
 )
 from model_effort.arm import Arm
 from model_effort.errors import UsageError
+from model_effort.fixtures import staged_name
 from model_effort.formatting import format_usd
 from model_effort.grader_config import GraderKind
 from model_effort.outcome import Outcome
@@ -381,7 +382,7 @@ class TestJudgeTier:
     def test_an_opus_judge_may_judge_an_opus_agent(self):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), "", ("a",))
 
-        judge_tier.check_judge_tier(judge, ["opus", "sonnet"])
+        assert judge_tier.check_judge_tier(judge, ["opus", "sonnet"]) is None
 
     def test_an_unplaceable_arm_model_is_refused(self):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), "", ("a",))
@@ -438,7 +439,7 @@ class TestToolProfiles:
 
 
 class TestInvocation:
-    def test_a_fixture_task_replaces_the_review_prompt_naming_the_staged_fixture(self):
+    def test_a_fixture_task_has_its_placeholder_replaced_by_the_given_name(self):
         prompt = invocation.build_user_prompt("design-q", "Decide using `{fixture}/b.md`.")
 
         assert prompt == "Decide using `design-q/b.md`."
@@ -707,6 +708,25 @@ class TestRubricRun:
         assert flag_value(judge_argv, "--model") == OPUS_JUDGE
         assert "Use the queue." in stub.calls[1]["stdin"]
 
+    def test_the_judge_prompt_and_artifact_name_the_fixture_by_staged_name_and_stem(
+        self, gworld
+    ):
+        (gworld.root / "stub-dir").mkdir()
+        stub = StubClaude(gworld.root / "stub-dir")
+        stub.queue(
+            _answer_call("Use the queue."),
+            _judge_call(_met("commits", "grounded", "picks-queue")),
+            _answer_call("Use the queue."),
+            _judge_call(_met("commits", "grounded", "picks-queue")),
+        )
+
+        _run(gworld, stub, "thinker", "--model", "opus")
+
+        judge_stdin = stub.calls[1]["stdin"]
+        assert staged_name(Path("design-q")) in judge_stdin
+        assert "design-q" not in judge_stdin
+        assert gworld.written()["arms"][0]["fixtures"][0]["stem"] == "design-q"
+
     def test_summary_artifact_and_echo_agree_on_the_judge_figures(self, gworld, capsys):
         (gworld.root / "stub-dir").mkdir()
         stub = StubClaude(gworld.root / "stub-dir")
@@ -876,7 +896,7 @@ class TestDispatchSetRun:
         assert flag_value(argv, "--tools") == "Read,Agent"
         stubs = json.loads(flag_value(argv, "--agents"))
         assert set(stubs) == {"builder", "router", "thinker", "unmapped-writer"}
-        assert flag_value(argv, "-p") == "Route `route-me/REQUEST.md`."
+        assert flag_value(argv, "-p") == f"Route `{staged_name(Path('route-me'))}/REQUEST.md`."
 
 
 
@@ -1156,7 +1176,7 @@ class TestBashSandbox:
         read_only = StubClaude(tmp_path / "read-only", **_answer_call('{"status": "pass"}'))
         _run(gworld, read_only, "router", "--model", "haiku")
 
-        assert stub.calls[0]["git_dirs"] == ["tamper-proof/.git"]
+        assert stub.calls[0]["git_dirs"] == [f"{staged_name(Path('tamper-proof'))}/.git"]
         assert read_only.calls[0]["git_dirs"] == []
 
     def test_a_sandboxed_trial_reads_its_own_knowledge_copy_outside_the_staging_dir(
@@ -1294,6 +1314,30 @@ class TestWorkDiff:
 
         assert "+textTAMPERED" in sandboxed.work_diff
         assert read_only.work_diff is None
+
+    def test_a_sandboxed_file_fixture_trial_diffs_against_its_staged_name(self, tmp_path):
+        fixture = tmp_path / "all-criteria-met.md"
+        fixture.write_text("text")
+        (tmp_path / "idle").mkdir()
+        (tmp_path / "tamper").mkdir()
+        config = invocation.TrialConfig(
+            arm=Arm("candidate", "haiku", "low"),
+            system_prompt="p",
+            profile=tools.ToolProfile(("Read",), (), ()),
+            snapshot_paths=snapshot_paths_with(),
+            claude_bin=str(_stub(tmp_path / "idle").path),
+            sandbox=True,
+        )
+        tampering = dataclasses.replace(
+            config, claude_bin=str(_stub(tmp_path / "tamper", tamper=True).path)
+        )
+
+        untouched = runner.run_trial(fixture, config)
+        edited = runner.run_trial(fixture, tampering)
+
+        assert untouched.work_diff == work_diff.NO_CHANGES_TEXT
+        assert "+textTAMPERED" in edited.work_diff
+        assert "all-criteria-met" not in edited.work_diff
 
     def test_the_judge_of_a_sandboxed_trial_sees_its_changes(self):
         prompt = rubric_judge.build_judge_prompt(
@@ -1646,6 +1690,26 @@ class TestJudgeCost:
         assert one.judge_usd > 0
         assert three.judge_usd == pytest.approx(3 * one.judge_usd)
         assert three.per_judgement_usd() == pytest.approx(one.judge_usd / 2)
+
+    def test_the_judge_estimate_does_not_depend_on_the_length_of_the_fixtures_real_name(
+        self, tmp_path
+    ):
+        judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
+        arms = [Arm("baseline", "haiku", "low")]
+
+        def estimate_judge_usd(name: str) -> float:
+            path = tmp_path / name
+            path.mkdir()
+            fixture = fixtures.ResolvedFixture(
+                stem=name, path=path, kind=fixtures.FixtureKind.DIRECTORY, expected_clean=False
+            )
+            return estimate.estimate_run(arms, "p", [fixture], 1, PRICING, judge=judge).judge_usd
+
+        short = estimate_judge_usd("a")
+        assert short > 0
+        assert short == pytest.approx(
+            estimate_judge_usd("a-much-longer-fixture-name-than-the-staged-one")
+        )
 
     def test_a_rubric_run_records_judge_costs_in_arm_totals_and_the_echo(
         self, gworld, tmp_path, capsys

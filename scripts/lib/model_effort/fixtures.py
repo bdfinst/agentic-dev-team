@@ -7,6 +7,7 @@ directories as arguments and does no printing.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from dataclasses import dataclass
@@ -83,12 +84,49 @@ def describe_fixture(path: Path) -> tuple[str, FixtureKind]:
     return path.stem, FixtureKind.FILE
 
 
+STAGED_NAME_DIGEST_CHARS = 10
+
+
+def staged_name(fixture: Path) -> str:
+    """The name an agent sees for `fixture`: a digest of its stem, never the stem.
+
+    A fixture's stem often says what the verdict is (`clean`, `all-criteria-met`),
+    and the agent under test reads the staged name. A file keeps every dotted
+    suffix after its first dot (`.adapter.ts`, `.test.ts`) because agents read
+    them as the file's role, not its verdict, so a verdict word in a dotted
+    suffix (`x.clean.md`) stays visible, and a role carried only by the stem
+    (`x-claude.md`) is lost: state it in the content or in a suffix. Only the
+    top-level name is opaque: a directory fixture's nested file names are kept,
+    so they must not carry the stem. The stem stays the key in every artifact.
+
+    The digest is unsalted: it hides the stem from an agent that cannot read the
+    fixture corpus, not from one that can hash a guessed stem and compare.
+    """
+    stem, kind = describe_fixture(fixture)
+    digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:STAGED_NAME_DIGEST_CHARS]
+    if kind is FixtureKind.DIRECTORY:
+        return digest
+    return digest + "".join(fixture.suffixes)
+
+
 def copy_fixture(fixture: Path, target: Path) -> None:
     """Copy a file or directory fixture to `target`, keeping symlinks inside a directory."""
     if fixture.is_dir():
         shutil.copytree(fixture, target, symlinks=True)
     else:
         shutil.copy2(fixture, target)
+
+
+def stage_copy(fixture: Path, staging_dir: Path) -> Path:
+    """Copy `fixture` into `staging_dir` under its opaque name, replacing a stale copy; return the path."""
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    target = staging_dir / staged_name(fixture)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
+    copy_fixture(fixture, target)
+    return target
 
 
 def expected_entries(agent: str, expected_dir: Path) -> dict[str, dict]:
