@@ -93,6 +93,9 @@ def staged_name(fixture: Path) -> str:
     A fixture's stem often says what the verdict is (`clean`, `all-criteria-met`),
     and the agent under test reads the staged name. A file keeps its extension so
     the agent still sees its type. The stem stays the key in every artifact.
+
+    The digest is unsalted: it hides the stem from an agent that cannot read the
+    fixture corpus, not from one that can hash a guessed stem and compare.
     """
     stem, kind = describe_fixture(fixture)
     digest = hashlib.sha256(stem.encode("utf-8")).hexdigest()[:STAGED_NAME_DIGEST_CHARS]

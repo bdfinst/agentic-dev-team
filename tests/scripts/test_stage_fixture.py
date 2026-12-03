@@ -67,3 +67,17 @@ def test_wrong_argument_count_exits_2(tmp_path):
     )
 
     assert result.returncode == 2
+
+
+def test_restaging_the_same_directory_fixture_replaces_stale_files(tmp_path):
+    fixture = tmp_path / "all-criteria-met"
+    fixture.mkdir()
+    (fixture / "a.py").write_text("one", encoding="utf-8")
+    out = tmp_path / "out"
+    staged = Path(_stage(fixture, out).stdout.strip())
+    (staged / "stale.txt").write_text("old", encoding="utf-8")
+
+    again = _stage(fixture, out)
+
+    assert again.returncode == 0
+    assert sorted(path.name for path in staged.iterdir()) == ["a.py"]

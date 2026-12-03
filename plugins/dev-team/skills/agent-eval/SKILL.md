@@ -354,14 +354,19 @@ For each fixture/agent pair (agent fixtures):
 
 0. **Stage the fixture under an opaque name.** A fixture's stem often reveals
    its verdict (`clean`, `all-criteria-met`), and the agent under test sees the
-   path it is given. Copy the fixture and use the copy's path as
+   path it is given. This applies to skill fixtures below and to `--in-session`
+   dispatch as well. Copy the fixture and use the copy's path as
    `<fixture-path>` in every sub-step below:
 
    ```bash
-   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "$(mktemp -d "${TMPDIR:-/tmp}/agent-eval-XXXXXX")"
+   python3 scripts/stage_fixture.py .claude/evals/fixtures/<fixture> "${TMPDIR:-/tmp}/agent-eval-staging"
    ```
 
-   The script prints the staged path. The digest is unsalted, so opacity holds only while the agent under test cannot read `.claude/evals/fixtures/`. Keep the real stem as the key in
+   The script prints the staged path. It creates one shared staging directory
+   per run and replaces a fixture already staged there, so repeated pairs and
+   `--trials` reuse it; the operating system clears the temp directory. The
+   digest is unsalted, so opacity holds only while the agent under test cannot
+   read `.claude/evals/fixtures/`. Keep the real stem as the key in
    `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the
@@ -431,6 +436,8 @@ For each fixture/agent pair (agent fixtures):
 
 For each fixture/skill pair (skill fixtures, e.g. `tlg-*`):
 
+0. Stage the fixture as in step 0 above and use the staged path as
+   `<fixture-path>` below.
 1. Dispatch the skill (e.g. `test-design-advisor`) against the fixture file —
    the fixture is a behavior description the advisor designs tests for. Pass
    **only** the fixture file, never the expected JSON.

@@ -11,6 +11,7 @@ Usage: stage_fixture.py <fixture-path> <staging-dir>
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -25,6 +26,10 @@ def stage(fixture: Path, staging_dir: Path) -> Path:
     """Copy `fixture` into `staging_dir` under its opaque name; return the copy's path."""
     staging_dir.mkdir(parents=True, exist_ok=True)
     target = staging_dir / staged_name(fixture)
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target)
+    else:
+        target.unlink(missing_ok=True)
     copy_fixture(fixture, target)
     return target
 

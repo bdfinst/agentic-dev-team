@@ -23,7 +23,8 @@ _HARNESS_GIT_DIR = ".git"
 def _entries(root: Path, file_name: str | None = None) -> dict[str, Path]:
     """Every file and symlink under `root` (or `root` itself, a file), by relative POSIX path.
 
-    A file root is keyed by `file_name` when given, else by its own name.
+    A file root is keyed by `file_name` when given, else by its own name; a
+    directory root ignores `file_name`.
     """
     if root.is_file() and not root.is_symlink():
         return {file_name or root.name: root}
@@ -81,6 +82,9 @@ def working_copy_diff(
     Symlinks are described, never followed; a file that is not UTF-8 text is
     named with its size and SHA-256. An empty file created or deleted gets a
     labeled section, since a line diff of it is empty.
+
+    `pristine_name` applies only when `pristine` is a file: it is the name the
+    working copy holds that file under. A directory `pristine` ignores it.
     """
     before, after = _entries(pristine, pristine_name), _entries(work)
     sections = []
