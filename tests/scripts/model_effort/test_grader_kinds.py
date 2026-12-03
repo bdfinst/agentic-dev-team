@@ -1697,7 +1697,7 @@ class TestJudgeCost:
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
         arms = [Arm("baseline", "haiku", "low")]
 
-        def judge_usd(name: str) -> float:
+        def estimate_judge_usd(name: str) -> float:
             path = tmp_path / name
             path.mkdir()
             fixture = fixtures.ResolvedFixture(
@@ -1705,7 +1705,11 @@ class TestJudgeCost:
             )
             return estimate.estimate_run(arms, "p", [fixture], 1, PRICING, judge=judge).judge_usd
 
-        assert judge_usd("a") == pytest.approx(judge_usd("a-much-longer-fixture-name-than-the-staged-one"))
+        short = estimate_judge_usd("a")
+        assert short > 0
+        assert short == pytest.approx(
+            estimate_judge_usd("a-much-longer-fixture-name-than-the-staged-one")
+        )
 
     def test_a_rubric_run_records_judge_costs_in_arm_totals_and_the_echo(
         self, gworld, tmp_path, capsys

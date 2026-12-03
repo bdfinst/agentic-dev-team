@@ -260,7 +260,7 @@ def run_trial(
         if config.sandbox:
             config = _with_own_knowledge(config, private / "plugin")
         argv = invocation.build_argv(
-            config, invocation.fixture_prompt(fixture, config.task)
+            config, invocation.staged_prompt(staged, config.task)
         )
         env = {
             **invocation.build_trial_env(os.environ, _fresh_dir(private / "home")),

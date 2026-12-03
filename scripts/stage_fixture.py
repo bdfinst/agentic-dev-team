@@ -11,7 +11,8 @@ Usage: stage_fixture.py <fixture-path> <staging-dir>
 `<staging-dir>` must be private to the current user: one that does not exist is
 created with mode 0700; an existing one must be a real directory the user owns
 that no other user can write to (`mktemp -d` makes one). Run one invocation at
-a time per staging dir.
+a time per staging dir. Only a fixture's top-level name is made opaque: keep the
+stem out of file names nested inside a directory fixture.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from model_effort.fixtures import stage_copy
 from model_effort.session import EXIT_OK, EXIT_USAGE
 
 PRIVATE_DIR_MODE = 0o700
-OTHERS_CAN_WRITE = stat.S_IWGRP | stat.S_IWOTH
+GROUP_OR_OTHER_WRITE_BITS = stat.S_IWGRP | stat.S_IWOTH
 
 
 def _staging_dir_problem(staging_dir: Path) -> str | None:
@@ -41,7 +42,7 @@ def _staging_dir_problem(staging_dir: Path) -> str | None:
     status = staging_dir.stat()
     if hasattr(os, "getuid") and status.st_uid != os.getuid():
         return f"staging-dir is not owned by you: {staging_dir}"
-    if status.st_mode & OTHERS_CAN_WRITE:
+    if status.st_mode & GROUP_OR_OTHER_WRITE_BITS:
         return f"staging-dir is writable by other users: {staging_dir}"
     return None
 
@@ -67,6 +68,11 @@ def main(argv: list[str]) -> int:
         print(problem, file=sys.stderr)
         return EXIT_USAGE
     staging_dir.mkdir(mode=PRIVATE_DIR_MODE, parents=True, exist_ok=True)
+    # Checked again: a path that was absent above may have been created by someone else since.
+    problem = _staging_dir_problem(staging_dir)
+    if problem:
+        print(problem, file=sys.stderr)
+        return EXIT_USAGE
     print(stage_copy(fixture, staging_dir))
     return EXIT_OK
 

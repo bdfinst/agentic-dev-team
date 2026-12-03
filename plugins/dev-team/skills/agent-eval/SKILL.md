@@ -384,8 +384,11 @@ For each fixture/agent pair (agent fixtures):
    ```
 
    The script prints the staged path. It replaces a fixture already staged
-   there, so repeated pairs and `--trials` reuse the directory. It exits 2 on a
-   missing fixture or an empty `<staging-dir>`. Keep the real stem as the key
+   there, so repeated pairs and `--trials` reuse the directory. It creates a
+   missing `<staging-dir>` with mode 0700. It exits 2 on a missing or blank
+   fixture, a blank `<staging-dir>`, or one that is a symlink, is not yours, or
+   other users can write to. Only the top-level name is opaque, so keep the stem
+   out of file names nested in a directory fixture. Keep the real stem as the key
    in `actuals.json`, the cache, and the report.
 1. **Test-review Phase 0 pre-phase (#2169 follow-up).** When `<agent-name>`
    is `test-review`, first compute the mechanical pre-phase result for the

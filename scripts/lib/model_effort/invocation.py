@@ -60,6 +60,11 @@ def fixture_prompt(fixture: Path, task: str | None = None) -> str:
     return build_user_prompt(staged_name(fixture), task)
 
 
+def staged_prompt(staged: Path, task: str | None = None) -> str:
+    """The user prompt for a fixture already copied to `staged`: it names that copy."""
+    return build_user_prompt(staged.name, task)
+
+
 def build_user_prompt(fixture_name: str, task: str | None = None) -> str:
     """The trial's user prompt: the fixture's task, else the default review request."""
     if task is not None:

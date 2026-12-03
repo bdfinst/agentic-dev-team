@@ -95,8 +95,9 @@ def staged_name(fixture: Path) -> str:
     suffix after its first dot (`.adapter.ts`, `.test.ts`) because agents read
     them as the file's role, not its verdict, so a verdict word in a dotted
     suffix (`x.clean.md`) stays visible, and a role carried only by the stem
-    (`x-claude.md`) is lost: state it in the content or in a suffix. The stem
-    stays the key in every artifact.
+    (`x-claude.md`) is lost: state it in the content or in a suffix. Only the
+    top-level name is opaque: a directory fixture's nested file names are kept,
+    so they must not carry the stem. The stem stays the key in every artifact.
 
     The digest is unsalted: it hides the stem from an agent that cannot read the
     fixture corpus, not from one that can hash a guessed stem and compare.

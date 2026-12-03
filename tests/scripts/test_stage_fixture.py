@@ -132,6 +132,7 @@ def test_a_blank_fixture_argument_exits_2_and_stages_nothing(tmp_path, fixture_a
     result = _run_stage_script(fixture_arg, str(out), cwd=tmp_path)
 
     assert result.returncode == 2
+    assert "fixture-path must not be empty" in result.stderr
     assert not out.exists()
 
 
@@ -146,12 +147,13 @@ def test_a_missing_staging_dir_is_created_private_with_its_parents(tmp_path):
     assert out.stat().st_mode & 0o077 == 0
 
 
-def test_a_staging_dir_other_users_can_write_is_refused_and_stays_empty(tmp_path):
+@pytest.mark.parametrize("mode", [0o770, 0o707, 0o777])
+def test_a_staging_dir_other_users_can_write_is_refused_and_stays_empty(tmp_path, mode):
     fixture = tmp_path / "x.md"
     fixture.write_text("x", encoding="utf-8")
     out = tmp_path / "out"
     out.mkdir()
-    out.chmod(0o777)
+    out.chmod(mode)
 
     result = _stage(fixture, out)
 
@@ -193,3 +195,19 @@ def test_restaging_over_a_symlink_replaces_it_and_leaves_its_target_alone(tmp_pa
     assert not restaged.is_symlink()
     assert (restaged / "a.py").read_text(encoding="utf-8") == "one"
     assert [path.name for path in outside.iterdir()] == ["keep.txt"]
+
+
+def test_a_staging_dir_that_is_a_file_or_a_dangling_symlink_is_refused(tmp_path):
+    fixture = tmp_path / "x.md"
+    fixture.write_text("x", encoding="utf-8")
+    a_file = tmp_path / "a-file"
+    a_file.write_text("not a dir", encoding="utf-8")
+    dangling = tmp_path / "dangling"
+    dangling.symlink_to(tmp_path / "nowhere", target_is_directory=True)
+
+    for bad in (a_file, dangling):
+        result = _stage(fixture, bad)
+
+        assert result.returncode == 2, bad
+        assert "real directory" in result.stderr
+    assert not (tmp_path / "nowhere").exists()
