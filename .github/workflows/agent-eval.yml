@@ -331,6 +331,9 @@ jobs:
 
       - name: Grade against baseline (or skip if dispatch produced nothing)
         if: steps.cred.outputs.run_live == 'true'
+        env:
+          # Via env, not inlined in the script: the value is built from PR file names.
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           # If the bare-CLI dispatch produced no parseable actuals.json (it
           # exited non-zero, wrote nothing, or every pair replayed from an empty
@@ -358,10 +361,11 @@ jobs:
           # partial dispatch failure stays visible.
           set +e
           python3 scripts/eval_grade.py \
+            --blocks agents,skills \
             --actuals actuals.json \
             --baseline evals/baseline.json \
             --quarantine evals/quarantine.json \
-            --only "${{ steps.scope.outputs.only }}" | tee grade-output.txt
+            --only "$ONLY" | tee grade-output.txt
           grade_status=${PIPESTATUS[0]}
           set -e
           errors=$(sed -n 's/^harness_errors=//p' grade-output.txt | head -n 1)

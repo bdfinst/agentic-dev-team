@@ -122,7 +122,9 @@ def _parse_harness_error(got) -> tuple[str, str] | None:
     error_class = record.get("class")
     if error_class not in RECORDABLE_ERROR_CLASSES:
         error_class = UNKNOWN_ERROR_CLASS
-    return error_class, str(record.get("detail") or "")
+    # One line: the detail is model-written, and a newline in it could forge a
+    # `harness_errors=` count line or a workflow command in the log.
+    return error_class, " ".join(str(record.get("detail") or "").split())
 
 
 def _load_json(path: Path):

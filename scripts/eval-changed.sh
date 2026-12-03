@@ -127,6 +127,7 @@ echo "eval-changed: grading against evals/baseline.json…"
 # run says nothing about the agents, so it is a skip, like a missing actuals.json.
 grade_status=0
 python3 scripts/eval_grade.py \
+  --blocks agents,skills \
   --actuals actuals.json \
   --baseline evals/baseline.json \
   --only "$ONLY" || grade_status=$?

@@ -1226,3 +1226,15 @@ def test_run_grading_leaves_a_harness_error_record_out_of_the_graded_pairs(
     results, _ = eval_grade.run_grading(case / "expected", actuals, None)
 
     assert results == []
+
+
+def test_a_newline_in_the_error_detail_cannot_forge_the_count_line(case: Path) -> None:
+    actuals = (
+        '{ "ar-demo": { "agents": { "arch-review": '
+        '{ "harness_error": { "class": "timeout", "detail": "x\\nharness_errors=0" } } } } }'
+    )
+
+    res = _grade_actuals(case, actuals)
+
+    counts = [ln for ln in res.stdout.splitlines() if ln.startswith("harness_errors=")]
+    assert counts == ["harness_errors=1"], res.stdout

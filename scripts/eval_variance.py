@@ -124,7 +124,8 @@ def write_baseline(report: dict, target_path, demote_below: float,
                    min_trials: int, harvest_id: str | None = None,
                    model: str | None = None) -> tuple[list, list]:
     """Trust-gated baseline write (#230). A pair is **added** only when it passed
-    every trial (pass@k == 1.0); **removed** only when it failed consistently
+    every trial (pass@k == 1.0 over all K harvest trials, none lost to a harness
+    error); **removed** only when it failed consistently
     (pass@k <= demote_below) over >= min_trials AND is not flaky. A flaky pair is
     never removed — it is quarantined instead (write_quarantine). So a single
     noisy trial (trials < min_trials) can add but never delete. Returns
@@ -149,7 +150,12 @@ def write_baseline(report: dict, target_path, demote_below: float,
         except (OSError, json.JSONDecodeError):
             existing = set()
     by_pair = report["by_pair"]
-    add = {p for p, d in by_pair.items() if d["pass_at_k"] >= 1.0}
+    # A trial with a harness error is not graded, so it is not in `trials`:
+    # require every harvest trial to have graded, else a pair that passed one
+    # trial and errored in the rest would count as passing every trial.
+    harvest_trials = report.get("trials", 0)
+    add = {p for p, d in by_pair.items()
+           if d["pass_at_k"] >= 1.0 and d["trials"] >= harvest_trials}
     remove = {p for p, d in by_pair.items()
               if d["trials"] >= min_trials and d["pass_at_k"] <= demote_below
               and not d["flap"]}
