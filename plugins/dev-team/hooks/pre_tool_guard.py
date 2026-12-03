@@ -154,7 +154,8 @@ _UNFREEZE_REMEDY = "Use /unfreeze to lift the scope lock."
 def _extract_file_path(raw: str) -> str:
     """Return `tool_input.file_path`, `path`, `notebook_path` (NotebookEdit), or empty string.
 
-    Keys are tried in that order; the first non-empty string wins.
+    Keys are tried in that order; the first non-empty string wins. For a
+    NotebookEdit payload `notebook_path` is tried first.
     """
     try:
         payload = json.loads(raw)
@@ -165,10 +166,12 @@ def _extract_file_path(raw: str) -> str:
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return ""
-    file_path = tool_input.get("file_path")
-    if isinstance(file_path, str) and file_path:
-        return file_path
-    for key in ("path", "notebook_path"):
+    # NotebookEdit writes to `notebook_path`; a decoy `file_path`/`path` on
+    # that payload must not mask the real target, so it is read first there.
+    keys = ("file_path", "path", "notebook_path")
+    if payload.get("tool_name") == "NotebookEdit":
+        keys = ("notebook_path", "file_path", "path")
+    for key in keys:
         candidate_path = tool_input.get(key)
         if isinstance(candidate_path, str) and candidate_path:
             return candidate_path

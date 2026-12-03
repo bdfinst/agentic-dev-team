@@ -66,6 +66,26 @@ def test_extract_file_path_prefers_path_over_notebook_path():
     assert pre_tool_guard._extract_file_path(raw) == "b.py"
 
 
+def test_extract_file_path_judges_a_notebook_edit_on_notebook_path_not_a_decoy():
+    raw = (
+        '{"tool_name":"NotebookEdit","tool_input":'
+        '{"file_path":"src/ok.py","path":"src/ok2.py","notebook_path":".env"}}'
+    )
+    assert pre_tool_guard._extract_file_path(raw) == ".env"
+
+
+def test_main_blocks_a_notebook_edit_whose_decoy_file_path_is_harmless(monkeypatch, capsys):
+    code = _run_main(
+        monkeypatch,
+        {
+            "tool_name": "NotebookEdit",
+            "tool_input": {"file_path": "src/ok.py", "notebook_path": ".env"},
+            "cwd": 123,
+        },
+    )
+    assert code == 2
+
+
 def test_extract_file_path_ignores_empty_notebook_path():
     assert pre_tool_guard._extract_file_path('{"tool_input":{"notebook_path":""}}') == ""
 
