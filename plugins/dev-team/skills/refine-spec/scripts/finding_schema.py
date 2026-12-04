@@ -199,6 +199,10 @@ def _present(value: Any) -> bool:
     return isinstance(value, (list, dict)) and bool(value)
 
 
+def is_text_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
 def _object(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -359,6 +363,26 @@ def _apply_predictability(
         checked["notes"] = notes
 
 
+def rejected_entry(
+    raw: Any, reason: str | None, raised_by: list[str]
+) -> dict[str, Any]:
+    """Describe a rejected finding by its raisers, reason, issue text, and quotes."""
+    finding = _object(raw)
+    citations = finding.get("citations")
+    quotes = [
+        citation["quote"]
+        for citation in (citations if isinstance(citations, list) else [])
+        if isinstance(citation, dict) and isinstance(citation.get("quote"), str)
+    ]
+    issue = finding.get("issue")
+    return {
+        "raised_by": raised_by,
+        "reason": reason,
+        "issue": issue if isinstance(issue, str) else "",
+        "quotes": quotes,
+    }
+
+
 class Verdict(NamedTuple):
     """An accepted finding in its checked form, or the reason it was rejected."""
 
@@ -421,6 +445,8 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     for name in INTERNAL_FIELDS:
         if name in finding:
             checked[name] = finding[name]
+    if not is_text_list(checked.get("notes", [])):
+        del checked["notes"]
     if category in ALTERNATIVE_CATEGORIES:
         _apply_predictability(checked, finding["alternative"], sources)
     return Verdict(checked, None)

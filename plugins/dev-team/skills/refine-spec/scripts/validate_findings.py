@@ -27,6 +27,13 @@ TRIGGER_NOT_FOUND = "trigger quote not found"
 TRIGGER_MISSING = "trigger quote missing"
 
 
+def work_dir_error(
+    work_dir: Path | str, name: str, reason: str
+) -> workdir.WorkDirError:
+    """A one-line `WorkDirError` in the form `workdir.py` uses."""
+    return workdir.WorkDirError(f"{name} in work directory {work_dir}: {reason}")
+
+
 def load_source_texts(work_dir: Path | str) -> tuple[dict[str, Any], dict[str, str]]:
     """Read the manifest and every source text, keyed by source id."""
     work_dir = Path(work_dir)
@@ -35,34 +42,9 @@ def load_source_texts(work_dir: Path | str) -> tuple[dict[str, Any], dict[str, s
     for source in manifest["sources"]:
         text = workdir.source_text(work_dir, source)
         if text is None:
-            raise workdir.WorkDirError(
-                f"{source['text_path']} in work directory {work_dir}: is missing"
-            )
+            raise work_dir_error(work_dir, source["text_path"], "is missing")
         texts[source["id"]] = text
     return manifest, texts
-
-
-def _string(value: Any) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def rejected_entry(
-    raw: Any, reason: str | None, raised_by: list[str]
-) -> dict[str, Any]:
-    """Describe a rejected finding by its raisers, reason, issue text, and quotes."""
-    finding = raw if isinstance(raw, dict) else {}
-    citations = finding.get("citations")
-    quotes = [
-        citation["quote"]
-        for citation in (citations if isinstance(citations, list) else [])
-        if isinstance(citation, dict) and isinstance(citation.get("quote"), str)
-    ]
-    return {
-        "raised_by": raised_by,
-        "reason": reason,
-        "issue": _string(finding.get("issue")),
-        "quotes": quotes,
-    }
 
 
 def _without_internal_fields(raw: Any) -> Any:
@@ -107,7 +89,7 @@ def validate(work_dir: Path | str) -> dict[str, Any]:
             verdict = fs.check_finding(_without_internal_fields(raw), sources)
             if verdict.finding is None:
                 validated["rejected"].append(
-                    rejected_entry(raw, verdict.reason, [panelist])
+                    fs.rejected_entry(raw, verdict.reason, [panelist])
                 )
                 continue
             verdict.finding["id"] = f"F{len(validated['accepted']) + 1}"
