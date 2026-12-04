@@ -21,6 +21,7 @@ sys.path.insert(
 )
 
 import classify_spec_input
+import fetch_issue
 import workdir
 
 EXIT_REFUSED = 2
@@ -917,3 +918,172 @@ def test_manifest_records_the_slug_hint_and_rerun_command(
     assert code == 0
     assert manifest["slug_hint"] == "export-flow"
     assert manifest["rerun"] == "/refine-spec specs/export-flow.md"
+
+
+def _source(number: int, kind: str, label: str, load: str) -> dict:
+    return {
+        "id": f"S{number}",
+        "kind": kind,
+        "label": label,
+        "text_path": f"sources/S{number}.txt",
+        "load": load,
+    }
+
+
+def _loaded_work_dir(work_dir: Path, sources: list[dict], texts: dict[str, str]):
+    manifest = {"slug_hint": "x", "rerun": "/refine-spec x", "sources": sources}
+    workdir.write_sources(work_dir, manifest, texts)
+    (work_dir / workdir.SOURCES_DIR).mkdir(exist_ok=True)
+
+
+def _check_loaded(work_dir: Path, capsys):
+    code = classify_spec_input.main(["--check-loaded", str(work_dir)])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+PDF_BLANK = (
+    "specs/a.pdf: no extractable text; "
+    "export it as text or Markdown, or run OCR on it\n"
+)
+PDF_MISSING = (
+    "specs/a.pdf: could not be loaded; check that the PDF opens, or export it as text\n"
+)
+ISSUE_BLANK = "acme/shop#42: issue body is empty; add the spec to the issue body\n"
+ISSUE_NOT_FOUND = (
+    "acme/shop#42: not found or not accessible (private or deleted); "
+    "check the URL and that gh can read this repo\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "text", "expected"),
+    [
+        (_source(1, "file", "specs/a.pdf", "pdf"), "", PDF_BLANK),
+        (_source(1, "file", "specs/a.pdf", "pdf"), " \n\t", PDF_BLANK),
+        (_source(1, "file", "specs/a.pdf", "pdf"), chr(0xFEFF), PDF_BLANK),
+        (_source(1, "file", "specs/a.pdf", "pdf"), None, PDF_MISSING),
+        (_source(1, "issue", "acme/shop#42", "issue"), "  \n", ISSUE_BLANK),
+        (
+            _source(1, "issue", "acme/shop#42", "issue"),
+            None,
+            (
+                "acme/shop#42: could not be loaded; "
+                "check the URL and that gh can read this repo\n"
+            ),
+        ),
+    ],
+)
+def test_a_loaded_source_with_no_text_stops_the_review_before_dispatch(
+    work_dir, capsys, source, text, expected
+):
+    _loaded_work_dir(work_dir, [source], {} if text is None else {"S1": text})
+
+    code, out, err = _check_loaded(work_dir, capsys)
+
+    assert (code, out, err) == (EXIT_REFUSED, "", expected)
+
+
+def test_a_recorded_fetch_failure_is_reported_with_its_cause_and_remedy(
+    work_dir, capsys
+):
+    _loaded_work_dir(work_dir, [_source(1, "issue", "acme/shop#42", "issue")], {})
+    fetch_issue.error_path(work_dir / "sources" / "S1.txt").write_text(
+        "not found or not accessible (private or deleted)\n"
+        "check the URL and that gh can read this repo\n"
+        "gh: Not Found (HTTP 404)\n",
+        encoding="utf-8",
+    )
+
+    code, out, err = _check_loaded(work_dir, capsys)
+
+    assert (code, out) == (EXIT_REFUSED, "")
+    assert err == ISSUE_NOT_FOUND + "  gh said: gh: Not Found (HTTP 404)\n"
+
+
+def test_every_load_failure_is_reported_in_one_run(work_dir, capsys):
+    sources = [
+        _source(1, "file", "specs/a.pdf", "pdf"),
+        _source(2, "file", "specs/b.pdf", "pdf"),
+        _source(3, "issue", "acme/shop#42", "issue"),
+        _source(4, "file", "specs/ok.pdf", "pdf"),
+    ]
+    _loaded_work_dir(work_dir, sources, {"S1": "", "S2": "", "S4": "Fine text"})
+    fetch_issue.error_path(work_dir / "sources" / "S3.txt").write_text(
+        "authentication failed\nrun gh auth login\n", encoding="utf-8"
+    )
+
+    code, out, err = _check_loaded(work_dir, capsys)
+
+    assert (code, out) == (EXIT_REFUSED, "")
+    assert err == (
+        "specs/a.pdf: no extractable text; "
+        "export it as text or Markdown, or run OCR on it\n"
+        "specs/b.pdf: no extractable text; "
+        "export it as text or Markdown, or run OCR on it\n"
+        "acme/shop#42: authentication failed; run gh auth login\n"
+    )
+
+
+def test_loaded_sources_with_text_pass(work_dir, capsys):
+    sources = [
+        _source(1, "inline", "inline", "none"),
+        _source(2, "file", "specs/a.pdf", "pdf"),
+        _source(3, "issue", "acme/shop#42", "issue"),
+    ]
+    _loaded_work_dir(work_dir, sources, {"S1": "Inline", "S2": "Café", "S3": "Body"})
+
+    assert _check_loaded(work_dir, capsys) == (0, "", "")
+
+
+def test_a_source_with_no_load_step_is_not_checked(work_dir, capsys):
+    _loaded_work_dir(work_dir, [_source(1, "file", "specs/a.md", "none")], {})
+
+    assert _check_loaded(work_dir, capsys) == (0, "", "")
+
+
+def test_a_stale_fetch_failure_does_not_fail_a_source_that_has_text(work_dir, capsys):
+    _loaded_work_dir(
+        work_dir, [_source(1, "issue", "acme/shop#42", "issue")], {"S1": "Body"}
+    )
+    fetch_issue.error_path(work_dir / "sources" / "S1.txt").write_text(
+        "authentication failed\nrun gh auth login\n", encoding="utf-8"
+    )
+
+    assert _check_loaded(work_dir, capsys) == (0, "", "")
+
+
+def test_a_source_text_that_is_not_utf_8_is_reported_as_not_loaded(work_dir, capsys):
+    _loaded_work_dir(work_dir, [_source(1, "file", "specs/a.pdf", "pdf")], {})
+    (work_dir / "sources" / "S1.txt").write_bytes("café".encode("latin-1"))
+
+    code, _, err = _check_loaded(work_dir, capsys)
+
+    assert (code, err) == (EXIT_REFUSED, PDF_MISSING)
+
+
+def test_a_missing_manifest_is_reported_in_one_line(work_dir, capsys):
+    work_dir.mkdir()
+
+    code, out, err = _check_loaded(work_dir, capsys)
+
+    assert (code, out) == (EXIT_REFUSED, "")
+    assert err == f"sources.json in work directory {work_dir}: is missing\n"
+
+
+def test_check_loaded_takes_no_other_option(work_dir, tmp_path, capsys):
+    with pytest.raises(SystemExit) as raised:
+        classify_spec_input.main(
+            ["--check-loaded", str(work_dir), "--args-file", str(tmp_path / "a.txt")]
+        )
+
+    assert raised.value.code == EXIT_REFUSED
+    capsys.readouterr()
+
+
+def test_classifying_needs_both_an_argument_file_and_a_work_directory(tmp_path, capsys):
+    with pytest.raises(SystemExit) as raised:
+        classify_spec_input.main(["--args-file", str(tmp_path / "a.txt")])
+
+    assert raised.value.code == EXIT_REFUSED
+    capsys.readouterr()

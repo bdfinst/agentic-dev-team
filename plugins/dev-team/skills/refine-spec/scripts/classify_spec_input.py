@@ -6,6 +6,10 @@ through `workdir.write_sources`. When any token is unusable, it prints every
 reason to stderr, writes nothing, and exits 2, so no review starts on a
 partial spec.
 
+`--check-loaded D` runs after the PDF and issue texts are loaded. It exits 2
+and reports every source whose text is missing or blank, each with a cause
+and a remedy, so no review starts on a source with nothing to review.
+
 Only double quotes group words. Apostrophes, single quotes, and backslashes
 are literal. The argument text reaches this script only through the file
 `F`, never through a shell command line.
@@ -46,8 +50,8 @@ _ISSUES_SEGMENT = 2
 _EXTENSION_TAIL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,6}")
 _DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
 
-# Supported file extension -> the manifest `load` for it.
 FEATURE_EXTENSION = ".feature"
+# Supported file extension -> the manifest `load` for it.
 _EXTENSION_LOADS = {
     ".md": "none",
     ".txt": "none",
@@ -541,6 +545,67 @@ def classify(argument: str, base_dir: Path) -> Classification:
     return result
 
 
+# Load kind -> state of its text -> (cause, remedy).
+_LOAD_FAILURES = {
+    "pdf": {
+        "blank": (
+            "no extractable text",
+            "export it as text or Markdown, or run OCR on it",
+        ),
+        "missing": (
+            "could not be loaded",
+            "check that the PDF opens, or export it as text",
+        ),
+    },
+    "issue": {
+        "blank": fetch_issue.CAUSES["empty"],
+        "missing": ("could not be loaded", fetch_issue.CAUSES["not_found"][1]),
+    },
+}
+
+
+def _load_failure(work_dir: Path, source: dict) -> fetch_issue.FetchFailure | None:
+    """Why a source's loaded text is unusable, or None when it has text."""
+    try:
+        text = workdir.source_text(work_dir, source)
+    except workdir.WorkDirError:
+        text = None
+    if text is not None and has_text(text):
+        return None
+    recorded = fetch_issue.read_error(work_dir / source["text_path"])
+    if recorded is not None:
+        return recorded
+    state = "missing" if text is None else "blank"
+    cause, remedy = _LOAD_FAILURES[source["load"]][state]
+    return fetch_issue.FetchFailure(cause, remedy)
+
+
+def check_loaded(work_dir: Path) -> list[str]:
+    """One message per source that needs loading and has no usable text."""
+    messages = []
+    for source in workdir.load_sources(work_dir)["sources"]:
+        if source["load"] == "none":
+            continue
+        problem = _load_failure(work_dir, source)
+        if problem is not None:
+            message = f"{source['label']}: {problem.cause}; {problem.remedy}"
+            if problem.detail:
+                message += f"\n  gh said: {problem.detail}"
+            messages.append(message)
+    return messages
+
+
+def _check_main(work_dir: Path) -> int:
+    try:
+        messages = check_loaded(work_dir)
+    except workdir.WorkDirError as exc:
+        print(exc, file=sys.stderr)
+        return EXIT_REFUSED
+    for message in messages:
+        print(message, file=sys.stderr)
+    return EXIT_REFUSED if messages else 0
+
+
 def _read_argument(path: Path) -> str | None:
     try:
         return path.read_text(encoding="utf-8-sig")
@@ -568,9 +633,16 @@ def _classify_main(args_file: Path, work_dir: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--args-file", type=Path, required=True)
-    parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--args-file", type=Path)
+    parser.add_argument("--work-dir", type=Path)
+    parser.add_argument("--check-loaded", type=Path, metavar="WORK_DIR")
     options = parser.parse_args(argv)
+    if options.check_loaded is not None:
+        if options.args_file or options.work_dir:
+            parser.error("--check-loaded takes no other option")
+        return _check_main(options.check_loaded)
+    if not (options.args_file and options.work_dir):
+        parser.error("--args-file and --work-dir are required")
     return _classify_main(options.args_file, options.work_dir)
 
 
