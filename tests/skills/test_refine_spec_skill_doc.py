@@ -230,6 +230,14 @@ def test_description_is_one_quoted_line() -> None:
     assert lines[0].removeprefix("description:").strip().startswith('"')
 
 
+def test_registry_lists_the_command() -> None:
+    assert f"`{COMMAND}" in REGISTRY.read_text(encoding="utf-8")
+
+
+def test_catalog_lists_the_command() -> None:
+    assert f"`{COMMAND}`" in CATALOG.read_text(encoding="utf-8")
+
+
 def test_allowed_tools_grant_no_edit_gh_or_rm() -> None:
     tools = _tools()
 
