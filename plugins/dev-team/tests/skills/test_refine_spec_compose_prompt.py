@@ -197,6 +197,12 @@ def test_label_is_collapsed_to_one_line(tmp_path):
     assert _block(_compose(work_dir)).split("\n")[0] == "S1 a BEGIN fake b.md"
 
 
+def test_empty_source_text_is_kept_as_an_empty_entry(tmp_path):
+    prompt = _compose(_work_dir(tmp_path, {"S1": ""}))
+
+    assert _block(prompt) == "S1 specs/export.md\n"
+
+
 def test_source_with_no_text_is_refused(tmp_path):
     workdir.write_sources(tmp_path, _manifest("a.md"), {})
 

@@ -264,14 +264,13 @@ def test_change_in_the_tail_of_a_large_file_is_reported(repo, tmp_path, monkeypa
 
 
 def test_paths_are_reported_in_sorted_order(repo, tmp_path):
+    names = [f"file-{n}.txt" for n in (7, 3, 9, 1, 5, 8, 2, 6, 4)]
+
     def change(r):
-        for name in ("c.txt", "a.txt", "b.txt"):
+        for name in names:
             _write(r, name, "x")
 
-    assert _compare(repo, tmp_path, _nothing, change) == (
-        ["a.txt", "b.txt", "c.txt"],
-        [],
-    )
+    assert _compare(repo, tmp_path, _nothing, change) == (sorted(names), [])
 
 
 def test_a_sibling_of_the_agent_memory_directory_is_a_changed_path(repo, tmp_path):
@@ -328,6 +327,7 @@ def test_snapshot_from_a_subdirectory_uses_repository_relative_paths(
     }
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="name is not creatable")
 @pytest.mark.parametrize("name", ["a\\b.txt", "C:evil.txt"])
 def test_snapshot_refuses_a_path_compare_would_refuse(repo, tmp_path, name):
     _write(repo, name, "x")
@@ -427,7 +427,7 @@ def test_compare_refuses_a_malformed_snapshot(tmp_path, content, reason):
     assert str(err.value).endswith(f": {reason}")
     assert str(err.value).startswith("snapshot ")
     assert "\n" not in str(err.value)
-    assert not (tmp_path / "work" / "worktree.json").exists()
+    assert not (tmp_path / "work" / workdir.WORKTREE_FILE).exists()
 
 
 def test_compare_refuses_a_missing_snapshot(tmp_path):
@@ -489,6 +489,17 @@ def test_cli_snapshot_then_compare_writes_worktree_json(repo, tmp_path):
         "changed": ["notes.txt"],
         "agent_memory": [MEMORY],
     }
+
+
+def test_cli_snapshot_reads_the_repository_named_by_repo(repo, tmp_path):
+    _write(repo, "notes.txt", "x")
+    out = tmp_path / "snap.json"
+
+    result = _run("snapshot", "--out", str(out), "--repo", str(repo), cwd=tmp_path)
+
+    assert result.returncode == 0
+    entries = json.loads(out.read_text(encoding="utf-8"))["entries"]
+    assert set(entries) == {"notes.txt"}
 
 
 def test_cli_reports_a_refusal_in_one_line(tmp_path):

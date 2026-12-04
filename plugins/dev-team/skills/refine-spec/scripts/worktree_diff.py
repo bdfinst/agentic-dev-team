@@ -5,11 +5,13 @@ A snapshot holds, for each path `git status --porcelain=v1 -z
 --untracked-files=all --renames` lists, its status code and a hash of its
 content: the SHA-256 of a file, `deleted` when the path is gone, `symlink:`
 plus the SHA-256 of the link's target text (a link is not followed),
-`directory` for anything else that is not a regular file, and `unreadable:`
-plus the size and modification time when the file cannot be read. A staged
+`directory` for anything else that is not a regular file (a nested
+repository's content is not compared), `unreadable:` plus the size and
+modification time when the file cannot be read, and bare `unreadable` when
+the path cannot be inspected at all. A staged
 rename is one entry under the new path, with the old path under `from`.
 Ignored paths are not listed, so they are not compared. A path is reported
-when its status or hash differs between the two snapshots, so a file that was
+when its status, hash, or rename source differs between the two snapshots, so a file that was
 already modified and changes again is reported, and a change undone during the
 review is not. A path that is not valid UTF-8 refuses the snapshot, so no two
 paths share one key.
@@ -63,7 +65,7 @@ class WorktreeError(Exception):
     """A snapshot cannot be taken or read; the message is one line."""
 
 
-def _path_defect(path: str) -> str | None:
+def _path_refusal(path: str) -> str | None:
     """Return why `path` is not a safe repository-relative path, or None.
 
     The snapshot writer and reader both call this, so the writer refuses
@@ -129,7 +131,7 @@ def _content_hash(root: Path, raw_path: bytes) -> str:
     path = root / os.fsdecode(raw_path)
     try:
         info = path.lstat()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return DELETED
     except OSError:
         return UNREADABLE
@@ -176,7 +178,7 @@ def take_snapshot(repo: Path | str | None = None) -> dict[str, Any]:
         path = _decode(raw_path)
         renamed_from = None if raw_renamed_from is None else _decode(raw_renamed_from)
         for checked in (path, renamed_from):
-            if checked is not None and _path_defect(checked) is not None:
+            if checked is not None and _path_refusal(checked) is not None:
                 raise WorktreeError(f"working tree path {checked!r}: {_PATH_REFUSAL}")
         entries[path] = _build_entry(root, status, raw_path, renamed_from)
     return {"entries": entries}
@@ -198,7 +200,7 @@ def _snapshot_error(file: Path, reason: str) -> WorktreeError:
 
 
 def _checked_entry(file: Path, path: str, entry: Any) -> dict[str, str]:
-    if _path_defect(path) is not None:
+    if _path_refusal(path) is not None:
         raise _snapshot_error(file, f"path {path!r}: {_PATH_REFUSAL}")
     if not isinstance(entry, dict):
         raise _snapshot_error(file, f"entry for {path!r} must be a JSON object")
@@ -213,7 +215,7 @@ def _checked_entry(file: Path, path: str, entry: Any) -> dict[str, str]:
         raise _snapshot_error(
             file, f"entry for {path!r} has a from that is not a path string"
         )
-    if isinstance(renamed_from, str) and _path_defect(renamed_from) is not None:
+    if isinstance(renamed_from, str) and _path_refusal(renamed_from) is not None:
         raise _snapshot_error(file, f"path {renamed_from!r}: {_PATH_REFUSAL}")
     return entry
 
