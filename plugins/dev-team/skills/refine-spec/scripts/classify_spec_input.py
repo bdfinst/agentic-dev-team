@@ -419,13 +419,20 @@ class _Intake:
         self.refusals: list[str] = []
         self._seen: set[Path] = set()
         self._seen_issues: set[tuple[str, str, str]] = set()
+        self.slug_hint: str | None = None
 
     def refuse(self, reason: str) -> None:
         self.refusals.append(reason)
 
+    def _note_hint(self, hint: str) -> None:
+        """Keep the hint of the first token that contributed an input."""
+        if self.slug_hint is None:
+            self.slug_hint = hint
+
     def add_phrase(self, token: Token) -> None:
         if has_text(token.text):
             self.inputs.append(SpecInput("inline", INLINE_LABEL, "none", token.text))
+            self._note_hint(_first_words(token.text))
         else:
             self.refuse(f"{token.raw}: empty quoted phrase")
 
@@ -435,8 +442,10 @@ class _Intake:
             self.refuse(_unresolved_reason(token.text, self.base_dir))
         elif path.is_file():
             self._add_file(token.text, path)
+            self._note_hint(path.stem)
         elif path.is_dir():
             self._add_directory(token.text, path)
+            self._note_hint(path.resolve().name)
         else:
             self.refuse(f"{token.text}: not a regular file")
 
@@ -451,6 +460,7 @@ class _Intake:
         if key not in self._seen_issues:
             self._seen_issues.add(key)
             self.inputs.append(SpecInput("issue", ref.label, "issue", None))
+            self._note_hint(f"issue-{ref.number}")
 
     def _add_directory(self, label: str, root: Path) -> None:
         relatives = _feature_files(root)
@@ -514,6 +524,7 @@ def _classify_mixed(
         intake.refuse(_words_reason(words, kept))
     result.refusals = intake.refusals
     result.inputs = [] if intake.refusals else intake.inputs
+    result.slug_hint = intake.slug_hint or ""
 
 
 def classify(argument: str, base_dir: Path) -> Classification:

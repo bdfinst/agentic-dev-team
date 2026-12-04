@@ -845,3 +845,75 @@ def test_issue_input_is_written_to_the_manifest_with_no_text(
         "issue",
     )
     assert workdir.source_text(work_dir, source) is None
+
+
+@pytest.mark.parametrize(
+    ("argument", "hint"),
+    [
+        (
+            "Users can export their orders to CSV every night again",
+            "Users can export their orders to CSV every",
+        ),
+        ("Users\ncan\texport  orders", "Users can export orders"),
+        ("specs/export-flow.md", "export-flow"),
+        ("specs/a.spec.md", "a.spec"),
+        ("specs/Export.MD", "Export"),
+        ("specs/café.md", "café"),
+        ("features", "features"),
+        ("features/", "features"),
+        ("https://github.com/acme/shop/issues/42", "issue-42"),
+        ('"Lock after 5 tries" specs/export-flow.md', "Lock after 5 tries"),
+        ("specs/export-flow.md features", "export-flow"),
+        ("features specs/export-flow.md", "features"),
+        ("specs/export-flow.md specs/export-flow.md features", "export-flow"),
+    ],
+)
+def test_slug_hint_comes_from_the_first_input(cwd, argument, hint):
+    for name in ("specs/export-flow.md", "specs/a.spec.md", "specs/Export.MD"):
+        _touch(cwd, name)
+    _touch(cwd, "specs/café.md")
+    _touch(cwd, "features/a.feature")
+
+    result = _classify(argument, cwd)
+
+    assert result.refusals == []
+    assert result.slug_hint == hint
+
+
+def test_slug_hint_names_a_directory_reached_by_a_dot_path(cwd):
+    _touch(cwd, "features/a.feature")
+    (cwd / "features" / "sub").mkdir()
+
+    result = _classify("features/sub/..", cwd)
+
+    assert result.slug_hint == "features"
+
+
+@pytest.mark.parametrize(
+    "argument",
+    [
+        "Admins can reset any user's password",
+        "Lock after 5\ttries\nand more",
+        'Show the "Save" button',
+        "specs/a.md",
+    ],
+)
+def test_rerun_command_is_the_argument_as_typed(cwd, argument):
+    _touch(cwd, "specs/a.md")
+
+    result = _classify(argument, cwd)
+
+    assert result.rerun == f"/refine-spec {argument}"
+
+
+def test_manifest_records_the_slug_hint_and_rerun_command(
+    cwd, work_dir, tmp_path, capsys
+):
+    _touch(cwd, "specs/export-flow.md", "Orders ship")
+
+    code, _, _ = _run("specs/export-flow.md", work_dir, tmp_path, capsys)
+
+    manifest = workdir.load_sources(work_dir)
+    assert code == 0
+    assert manifest["slug_hint"] == "export-flow"
+    assert manifest["rerun"] == "/refine-spec specs/export-flow.md"
