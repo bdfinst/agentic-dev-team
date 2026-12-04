@@ -611,14 +611,22 @@ def test_a_long_emphasized_passage_is_still_stripped_of_its_markers():
     assert fs.normalize(f"**{passage}**") == passage.strip()
 
 
+def _best_normalize_seconds(text: str) -> float:
+    times = []
+    for _ in range(3):
+        started = time.perf_counter()
+        fs.normalize(text)
+        times.append(time.perf_counter() - started)
+    return min(times)
+
+
 def test_unclosed_emphasis_markers_normalize_in_linear_time():
-    text = "*a " * 40000
+    small, large = "*a " * 5000, "*a " * 20000
 
-    started = time.perf_counter()
-    result = fs.normalize(text)
-
-    assert time.perf_counter() - started < 5
-    assert result == text.strip()
+    assert fs.normalize(large) == large.strip()
+    # Four times the input costs about four times as much when linear, and
+    # sixteen times as much when each opener scans to the end of the text.
+    assert _best_normalize_seconds(large) < 10 * _best_normalize_seconds(small)
 
 
 def test_downgraded_finding_asks_about_the_open_alternative():
