@@ -20,6 +20,7 @@ REPORT_SUFFIX = ".md"
 
 _DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _DATE_RE = re.compile(_DATE)
+DATE_ERROR = "date must be YYYY-MM-DD, got {value!r}"
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -28,6 +29,11 @@ class ReportPlan(NamedTuple):
 
     path: Path
     previous: str | None
+
+
+def is_report_date(value: str) -> bool:
+    """Return whether `value` is a `YYYY-MM-DD` date string."""
+    return _DATE_RE.fullmatch(value) is not None
 
 
 def slugify(hint: str) -> str:
@@ -94,8 +100,8 @@ def plan_report(report_dir: Path | str, hint: str, date: str) -> ReportPlan:
     `date` is `YYYY-MM-DD`. The report directory need not exist; this function
     does not create it.
     """
-    if not _DATE_RE.fullmatch(date):
-        raise ValueError(f"date must be YYYY-MM-DD, got {date!r}")
+    if not is_report_date(date):
+        raise ValueError(DATE_ERROR.format(value=date))
     report_dir = Path(report_dir)
     slug = slugify(hint)
     copy = _first_free_copy(report_dir, slug, date)

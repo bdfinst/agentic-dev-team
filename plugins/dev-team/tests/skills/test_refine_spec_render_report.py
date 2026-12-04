@@ -668,3 +668,161 @@ def test_a_report_that_loses_a_race_for_its_name_takes_the_next_free_one(
 
     assert rendered.path.name == "refine-spec-users-can-export-2026-12-04-2.md"
     assert taken.read_text(encoding="utf-8") == "won the race\n"
+
+
+# --- printed summary and the command line -------------------------------------
+
+
+def _main(tmp_path, capsys, report_dir=None, **setup) -> tuple[int, str, str]:
+    work_dir = _setup(tmp_path, **setup)
+    report_dir = report_dir or tmp_path / ".dev-team-reports"
+    code = rr.main(
+        ["--work-dir", str(work_dir), "--report-dir", str(report_dir), "--date", DATE]
+    )
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_the_printed_summary_gives_path_counts_flags_panelists_and_work_directory(
+    tmp_path, capsys
+):
+    asking = _finding("F1", issue="MARKER-7731 is unclear")
+    panel = _full_panel()
+    panel["plan-review-design"] = {"status": "failed", "reason": "MARKER-7731 timeout"}
+    del panel["plan-review-strategic"]
+    report_dir = tmp_path / ".dev-team-reports"
+
+    code, out, err = _main(
+        tmp_path,
+        capsys,
+        report_dir=report_dir,
+        accepted=[asking],
+        rejected=[_rejected("MARKER-7731 rejected")],
+        panel=panel,
+    )
+
+    report_path = report_dir / "refine-spec-users-can-export-2026-12-04.md"
+    work_dir = tmp_path / "work"
+    assert (code, err) == (0, "")
+    assert out.splitlines() == [
+        f"Report: {report_path}",
+        "Findings: 1 (1 requiring stakeholder input, 0 inferable)",
+        "Rejected findings: 1",
+        "Flags: partial",
+        "Failed: plan-review-design",
+        "Not run: plan-review-strategic",
+        (
+            "Next step: Re-run to complete the review: plan-review-design failed; "
+            f"plan-review-strategic did not run. Command: {RERUN}"
+        ),
+        (
+            f"Work directory: {work_dir} (holds a copy of the spec; the operating "
+            "system clears it)"
+        ),
+    ]
+    assert "MARKER-7731" not in out
+
+
+def test_a_complete_review_prints_no_flags_failed_or_not_run_lines(tmp_path, capsys):
+    code, out, _ = _main(tmp_path, capsys)
+
+    assert code == 0
+    assert out.splitlines()[1:3] == [
+        "Findings: 0 (0 requiring stakeholder input, 0 inferable)",
+        "Rejected findings: 0",
+    ]
+    assert not any(
+        line.startswith(("Flags:", "Failed:", "Not run:")) for line in out.splitlines()
+    )
+    assert f"Next step: {SPECS_STEP}" in out.splitlines()
+
+
+def test_a_malformed_validated_file_prints_one_line_and_writes_no_report(
+    tmp_path, capsys
+):
+    work_dir = _setup(tmp_path)
+    (work_dir / "validated.json").write_text("{not json", encoding="utf-8")
+    report_dir = tmp_path / ".dev-team-reports"
+
+    code = rr.main(["--work-dir", str(work_dir), "--report-dir", str(report_dir)])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert captured.err == (
+        f"validated.json in work directory {work_dir}: not valid JSON\n"
+    )
+    assert not report_dir.exists()
+
+
+@pytest.mark.parametrize(
+    ("remove", "message"),
+    [
+        ("validated.json", "validated.json in work directory {d}: is missing"),
+        ("sources.json", "sources.json in work directory {d}: is missing"),
+        ("sources/S1.txt", "sources/S1.txt in work directory {d}: is missing"),
+    ],
+)
+def test_a_missing_work_directory_file_prints_one_line_and_exits_2(
+    tmp_path, capsys, remove, message
+):
+    work_dir = _setup(tmp_path)
+    (work_dir / remove).unlink()
+    report_dir = tmp_path / ".dev-team-reports"
+
+    code = rr.main(["--work-dir", str(work_dir), "--report-dir", str(report_dir)])
+
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.err == message.format(d=work_dir) + "\n"
+    assert not report_dir.exists()
+
+
+@pytest.mark.parametrize("key", ["accepted", "rejected", "panel", "triggers"])
+def test_a_validated_file_with_the_wrong_shape_prints_one_line(tmp_path, capsys, key):
+    work_dir = _setup(tmp_path)
+    validated = workdir.load_json(work_dir, "validated.json")
+    validated[key] = "wrong"
+    workdir.write_json(work_dir, "validated.json", validated)
+    expected_type = "object" if key in ("panel", "triggers") else "list"
+
+    code = rr.main(
+        ["--work-dir", str(work_dir), "--report-dir", str(tmp_path / "reports")]
+    )
+
+    assert code == 2
+    assert capsys.readouterr().err == (
+        f"validated.json in work directory {work_dir}: "
+        f"{key} must be a JSON {expected_type}\n"
+    )
+
+
+def test_a_date_that_is_not_year_month_day_is_a_usage_error(tmp_path, capsys):
+    work_dir = _setup(tmp_path)
+
+    with pytest.raises(SystemExit) as excinfo:
+        rr.main(
+            [
+                "--work-dir",
+                str(work_dir),
+                "--report-dir",
+                str(tmp_path / "reports"),
+                "--date",
+                "tomorrow",
+            ]
+        )
+
+    assert excinfo.value.code == 2
+    assert "date must be YYYY-MM-DD" in capsys.readouterr().err
+
+
+def test_the_date_defaults_to_today(tmp_path, capsys):
+    work_dir = _setup(tmp_path)
+
+    code = rr.main(
+        ["--work-dir", str(work_dir), "--report-dir", str(tmp_path / "reports")]
+    )
+
+    assert code == 0
+    first_line = capsys.readouterr().out.splitlines()[0]
+    assert re.fullmatch(r".*-\d{4}-\d{2}-\d{2}\.md", first_line)

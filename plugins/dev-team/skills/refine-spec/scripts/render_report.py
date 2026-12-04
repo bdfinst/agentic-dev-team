@@ -85,6 +85,19 @@ TEXT = {
     ),
     "next_specs": "No question remains. Run /specs to take the spec into /plan.",
     "none_value": "none",
+    "print_report": "Report: {path}",
+    "print_findings": (
+        "Findings: {total} ({asking} requiring stakeholder input, {inferable} inferable)"
+    ),
+    "print_rejected": "Rejected findings: {count}",
+    "print_flags": "Flags: {flags}",
+    "print_failed": "Failed: {names}",
+    "print_not_run": "Not run: {names}",
+    "print_next": "Next step: {text}",
+    "print_work_dir": (
+        "Work directory: {path} (holds a copy of the spec; the operating system "
+        "clears it)"
+    ),
 }
 
 CATEGORY_HEADINGS = dict(
@@ -305,30 +318,31 @@ def _header(report: Report, previous: str | None) -> list[str]:
     return lines
 
 
+def _count(report: Report, category: str | None = None, kind: str | None = None) -> int:
+    """Count accepted findings, optionally of one category and one class."""
+    return sum(
+        1
+        for finding in report.accepted
+        if category in (None, finding["category"])
+        and kind in (None, finding["classification"]["class"])
+    )
+
+
+def _table_row(label: str, cells: list[int]) -> str:
+    return f"| {label} | {' | '.join(map(str, cells))} | {sum(cells)} |"
+
+
 def _summary(report: Report) -> list[str]:
     classes = fs.CLASSIFICATIONS
     lines = [
         f"| {TEXT['table_category']} | {' | '.join(classes)} | {TEXT['total']} |",
         f"|---|{'---|' * (len(classes) + 1)}",
     ]
-    totals = dict.fromkeys(classes, 0)
-    for category in fs.CATEGORIES:
-        counts = [
-            sum(
-                1
-                for f in report.accepted
-                if f["category"] == category and f["classification"]["class"] == kind
-            )
-            for kind in classes
-        ]
-        totals.update(
-            {kind: totals[kind] + n for kind, n in zip(classes, counts, strict=True)}
-        )
-        lines.append(f"| {category} | {' | '.join(map(str, counts))} | {sum(counts)} |")
-    lines.append(
-        f"| {TEXT['total']} | {' | '.join(str(totals[k]) for k in classes)} "
-        f"| {sum(totals.values())} |"
-    )
+    lines += [
+        _table_row(category, [_count(report, category, kind) for kind in classes])
+        for category in fs.CATEGORIES
+    ]
+    lines.append(_table_row(TEXT["total"], [_count(report, kind=k) for k in classes]))
     lines += ["", TEXT["count_rejected"].format(count=len(report.rejected))]
     lines.append(_review_line(report))
     lines.append(TEXT["next_step"].format(text=_next_step_text(report)))
@@ -531,16 +545,56 @@ def render(work_dir: Path | str, report_dir: Path | str, date: str) -> Rendered:
     return Rendered(path, text, report)
 
 
+def format_summary(rendered: Rendered, work_dir: Path | str) -> str:
+    """Format the printed summary: path, counts, flags, panelists, next step.
+
+    It never holds finding text: no issue, quote, question, or reason.
+    """
+    report = rendered.report
+    step = report.next_step
+    lines = [
+        TEXT["print_report"].format(path=rendered.path.absolute()),
+        TEXT["print_findings"].format(
+            total=_count(report),
+            asking=_count(report, kind=fs.STAKEHOLDER_INPUT),
+            inferable=_count(report, kind=fs.INFERABLE),
+        ),
+        TEXT["print_rejected"].format(count=len(report.rejected)),
+    ]
+    report_flags = panel_roster.flags(report.partial, {})
+    if report_flags:
+        lines.append(TEXT["print_flags"].format(flags=", ".join(report_flags)))
+    if step.failed:
+        lines.append(TEXT["print_failed"].format(names=", ".join(step.failed)))
+    if step.not_run:
+        lines.append(TEXT["print_not_run"].format(names=", ".join(step.not_run)))
+    lines.append(TEXT["print_next"].format(text=_next_step_text(report)))
+    lines.append(TEXT["print_work_dir"].format(path=work_dir))
+    return "\n".join(lines) + "\n"
+
+
+def _date_argument(value: str) -> str:
+    if not report_path.is_report_date(value):
+        raise argparse.ArgumentTypeError(report_path.DATE_ERROR.format(value=value))
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--work-dir", required=True, type=Path)
     parser.add_argument("--report-dir", required=True, type=Path)
     parser.add_argument(
-        "--date", default=datetime.datetime.now().astimezone().date().isoformat()
+        "--date",
+        type=_date_argument,
+        default=datetime.datetime.now().astimezone().date().isoformat(),
     )
     args = parser.parse_args(argv)
-    rendered = render(args.work_dir, args.report_dir, args.date)
-    print(rendered.path)
+    try:
+        rendered = render(args.work_dir, args.report_dir, args.date)
+    except workdir.WorkDirError as exc:
+        print(exc, file=sys.stderr)
+        return vf.EXIT_BAD_WORK_DIR
+    print(format_summary(rendered, args.work_dir), end="")
     return 0
 
 
