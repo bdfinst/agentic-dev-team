@@ -1,0 +1,380 @@
+"""Tests for skills/refine-spec/scripts/worktree_diff.py.
+
+Runs against a temporary git repository. Covers which paths a comparison
+reports (created, deleted, modified again, restored, ignored, renamed,
+agent-memory), the snapshot's handling of non-ASCII paths and symlinks, the
+refusal of unsafe paths by both the snapshot writer and reader, and the
+command line.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from _repo_root import REPO_ROOT
+
+SCRIPTS = REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import workdir
+import worktree_diff
+from worktree_diff import WorktreeError
+
+PATH_REFUSAL = (
+    "path must be relative, inside the repository, "
+    "and free of backslashes and drive letters"
+)
+MEMORY = ".claude/agent-memory/security-engineer/m.md"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git_config(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def _git(repo, *args: str) -> None:
+    subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+    )
+
+
+def _write(repo, relative: str, text: str) -> None:
+    path = repo / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.fixture
+def repo(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q")
+    _git(root, "config", "user.name", "tester")
+    _git(root, "config", "user.email", "tester@example.invalid")
+    _git(root, "config", "commit.gpgsign", "false")
+    _write(root, "a.md", "original a\n")
+    _write(root, "old.md", "original old\n")
+    _write(root, ".gitignore", "build/\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "initial")
+    return root
+
+
+def _compare(repo, tmp_path, before_state, change) -> tuple[list[str], list[str]]:
+    work_dir = tmp_path / "work"
+    before_state(repo)
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    worktree_diff.snapshot(repo, before)
+    change(repo)
+    worktree_diff.snapshot(repo, after)
+    worktree_diff.compare(before, after, work_dir)
+    result = workdir.load_json(work_dir, workdir.WORKTREE_FILE)
+    return result["changed"], result["agent_memory"]
+
+
+def _nothing(repo):
+    return None
+
+
+def _modify_a(repo):
+    _write(repo, "a.md", "modified a\n")
+
+
+def _modify_a_again(repo):
+    _write(repo, "a.md", "modified a again\n")
+
+
+def _create(relative: str, text: str = "new\n"):
+    return lambda repo: _write(repo, relative, text)
+
+
+def _delete_old(repo):
+    (repo / "old.md").unlink()
+
+
+def _modify_then_restore(repo):
+    _write(repo, "a.md", "modified a\n")
+    _write(repo, "a.md", "original a\n")
+
+
+@pytest.mark.parametrize(
+    ("before_state", "change", "changed", "memory"),
+    [
+        pytest.param(_nothing, _create("notes.txt"), ["notes.txt"], [], id="created"),
+        pytest.param(_modify_a, _nothing, [], [], id="already-modified-untouched"),
+        pytest.param(_modify_a, _modify_a_again, ["a.md"], [], id="modified-again"),
+        pytest.param(
+            _nothing,
+            _create("new/deep/file.txt"),
+            ["new/deep/file.txt"],
+            [],
+            id="created-in-new-directories",
+        ),
+        pytest.param(_nothing, _delete_old, ["old.md"], [], id="tracked-deleted"),
+        pytest.param(_nothing, _modify_then_restore, [], [], id="restored"),
+        pytest.param(
+            _nothing, _create("build/out.log"), [], [], id="ignored-path-created"
+        ),
+        pytest.param(_nothing, _create(MEMORY), [], [MEMORY], id="agent-memory"),
+    ],
+)
+def test_comparison_reports_only_changes_made_during_the_review(
+    repo, tmp_path, before_state, change, changed, memory
+):
+    assert _compare(repo, tmp_path, before_state, change) == (changed, memory)
+
+
+def test_changed_and_agent_memory_paths_are_reported_apart(repo, tmp_path):
+    def change(r):
+        _write(r, "notes.txt", "x")
+        _write(r, MEMORY, "y")
+
+    assert _compare(repo, tmp_path, _nothing, change) == (["notes.txt"], [MEMORY])
+
+
+def test_staged_rename_is_one_changed_path(repo, tmp_path):
+    def rename(r):
+        _git(r, "mv", "old.md", "renamed.md")
+
+    assert _compare(repo, tmp_path, _nothing, rename) == (["renamed.md"], [])
+
+
+def test_non_ascii_paths_and_content_round_trip(repo, tmp_path):
+    change = _create("café/日本語.md", "ünïcode ✓\n")
+
+    assert _compare(repo, tmp_path, _nothing, change) == (["café/日本語.md"], [])
+    raw = (tmp_path / "work" / "worktree.json").read_bytes().decode("utf-8")
+    assert "café/日本語.md" in raw
+
+
+def test_content_change_with_the_same_status_is_reported(repo, tmp_path):
+    def before(r):
+        _write(r, "u.txt", "one")
+
+    def change(r):
+        _write(r, "u.txt", "two")
+
+    assert _compare(repo, tmp_path, before, change) == (["u.txt"], [])
+
+
+def test_untracked_file_deleted_during_the_review_is_reported(repo, tmp_path):
+    def before(r):
+        _write(r, "u.txt", "one")
+
+    def change(r):
+        (r / "u.txt").unlink()
+
+    assert _compare(repo, tmp_path, before, change) == (["u.txt"], [])
+
+
+def test_symlink_is_hashed_by_its_target_path_not_followed(repo, tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("one", encoding="utf-8")
+    link = repo / "link"
+    link.symlink_to(outside)
+
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    worktree_diff.snapshot(repo, before)
+    outside.write_text("two", encoding="utf-8")
+    worktree_diff.snapshot(repo, after)
+    worktree_diff.compare(before, after, tmp_path / "work")
+
+    assert workdir.load_json(tmp_path / "work", "worktree.json")["changed"] == []
+
+
+def test_snapshot_records_status_and_hash_for_each_listed_path(repo, tmp_path):
+    _write(repo, "a.md", "modified a\n")
+    (repo / "old.md").unlink()
+    out = tmp_path / "snap.json"
+
+    worktree_diff.snapshot(repo, out)
+
+    entries = json.loads(out.read_text(encoding="utf-8"))["entries"]
+    assert set(entries) == {"a.md", "old.md"}
+    assert entries["a.md"]["status"] == " M"
+    assert len(entries["a.md"]["hash"]) == 64
+    assert entries["old.md"] == {"status": " D", "hash": "deleted"}
+
+
+def test_snapshot_from_a_subdirectory_uses_repository_relative_paths(
+    repo, tmp_path, monkeypatch
+):
+    _write(repo, "sub/inner.txt", "x")
+    monkeypatch.chdir(repo / "sub")
+    out = tmp_path / "snap.json"
+
+    worktree_diff.snapshot(None, out)
+
+    assert set(json.loads(out.read_text(encoding="utf-8"))["entries"]) == {
+        "sub/inner.txt"
+    }
+
+
+@pytest.mark.parametrize("name", ["a\\b.txt", "C:evil.txt"])
+def test_snapshot_refuses_a_path_compare_would_refuse(repo, tmp_path, name):
+    _write(repo, name, "x")
+
+    with pytest.raises(WorktreeError) as err:
+        worktree_diff.snapshot(repo, tmp_path / "snap.json")
+
+    assert str(err.value) == (f"working tree path {name!r}: {PATH_REFUSAL}")
+    assert not (tmp_path / "snap.json").exists()
+
+
+def test_snapshot_outside_a_repository_is_refused(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    with pytest.raises(WorktreeError) as err:
+        worktree_diff.snapshot(plain, tmp_path / "snap.json")
+
+    assert str(err.value).startswith("git failed: ")
+
+
+def _snapshot_file(tmp_path, content, name="snap.json"):
+    path = tmp_path / name
+    path.write_text(
+        content if isinstance(content, str) else json.dumps(content),
+        encoding="utf-8",
+    )
+    return path
+
+
+def _entry(**fields):
+    return {"status": "??", "hash": "h", **fields}
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        ("{not json", "not valid JSON"),
+        ("[]", "must be a JSON object"),
+        ({}, "has no entries object"),
+        ({"entries": []}, "has no entries object"),
+        ({"entries": {"a": "x"}}, "entry for 'a' must be a JSON object"),
+        ({"entries": {"a": {"status": "??"}}}, "entry for 'a' has no hash"),
+        ({"entries": {"a": {"hash": "h"}}}, "entry for 'a' has no status"),
+        ({"entries": {"a": _entry(extra=1)}}, "entry for 'a' has unknown key extra"),
+        (
+            {"entries": {"a": _entry(**{"from": 3})}},
+            "entry for 'a' has a from that is not a path string",
+        ),
+        (
+            {"entries": {"../a": _entry()}},
+            f"path '../a': {PATH_REFUSAL}",
+        ),
+        (
+            {"entries": {"/a": _entry()}},
+            f"path '/a': {PATH_REFUSAL}",
+        ),
+        (
+            {"entries": {"a\\b": _entry()}},
+            f"path 'a\\\\b': {PATH_REFUSAL}",
+        ),
+        (
+            {"entries": {"C:x": _entry()}},
+            f"path 'C:x': {PATH_REFUSAL}",
+        ),
+        (
+            {"entries": {"a": _entry(**{"from": "D:/x"})}},
+            f"path 'D:/x': {PATH_REFUSAL}",
+        ),
+    ],
+)
+def test_compare_refuses_a_malformed_snapshot(tmp_path, content, reason):
+    bad = _snapshot_file(tmp_path, content, "bad.json")
+    good = _snapshot_file(tmp_path, {"entries": {}}, "good.json")
+
+    with pytest.raises(WorktreeError) as err:
+        worktree_diff.compare(bad, good, tmp_path / "work")
+
+    assert str(err.value) == f"snapshot {bad}: {reason}"
+    assert not (tmp_path / "work" / "worktree.json").exists()
+
+
+def test_compare_refuses_a_missing_snapshot(tmp_path):
+    good = _snapshot_file(tmp_path, {"entries": {}})
+    missing = tmp_path / "missing.json"
+
+    with pytest.raises(WorktreeError) as err:
+        worktree_diff.compare(good, missing, tmp_path / "work")
+
+    assert str(err.value) == f"snapshot {missing}: is missing"
+
+
+def test_compare_refuses_a_non_utf8_snapshot(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_bytes(b'{"entries": {"\xff": {}}}')
+    good = _snapshot_file(tmp_path, {"entries": {}})
+
+    with pytest.raises(WorktreeError) as err:
+        worktree_diff.compare(bad, good, tmp_path / "work")
+
+    assert str(err.value) == f"snapshot {bad}: unreadable (UnicodeDecodeError)"
+
+
+def _run(*args: str, cwd=None):
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "worktree_diff.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=cwd,
+        check=False,
+    )
+
+
+def test_cli_snapshot_then_compare_writes_worktree_json(repo, tmp_path):
+    before = tmp_path / "before.json"
+    after = tmp_path / "after.json"
+    work_dir = tmp_path / "work"
+
+    first = _run("snapshot", "--out", str(before), cwd=repo)
+    _write(repo, "notes.txt", "x")
+    _write(repo, MEMORY, "y")
+    second = _run("snapshot", "--out", str(after), cwd=repo)
+    third = _run(
+        "compare",
+        "--before",
+        str(before),
+        "--after",
+        str(after),
+        "--work-dir",
+        str(work_dir),
+    )
+
+    assert [r.returncode for r in (first, second, third)] == [0, 0, 0]
+    assert [r.stderr for r in (first, second, third)] == ["", "", ""]
+    assert workdir.load_json(work_dir, "worktree.json") == {
+        "changed": ["notes.txt"],
+        "agent_memory": [MEMORY],
+    }
+
+
+def test_cli_reports_a_refusal_in_one_line(tmp_path):
+    missing = tmp_path / "missing.json"
+
+    result = _run(
+        "compare",
+        "--before",
+        str(missing),
+        "--after",
+        str(missing),
+        "--work-dir",
+        str(tmp_path / "work"),
+    )
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr == f"snapshot {missing}: is missing\n"
