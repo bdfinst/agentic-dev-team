@@ -20,11 +20,9 @@ from typing import Any
 import finding_schema as fs
 import panel_output
 import workdir
+from panel_roster import TRIGGER_MISSING, TRIGGER_NOT_FOUND
 
 EXIT_BAD_WORK_DIR = 2
-
-TRIGGER_NOT_FOUND = "trigger quote not found"
-TRIGGER_MISSING = "trigger quote missing"
 
 
 def work_dir_error(
