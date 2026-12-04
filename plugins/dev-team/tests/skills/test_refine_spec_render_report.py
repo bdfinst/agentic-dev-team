@@ -1257,3 +1257,83 @@ def test_a_malformed_decision_list_is_a_one_line_work_directory_error(tmp_path):
 
     assert "\n" not in str(error.value)
     assert str(error.value).startswith("merges.json in work directory ")
+
+
+# --- completions of gherkin findings -------------------------------------------
+
+CRITIC_1 = "gherkin-quality-critic-1"
+FEATURE_TEXT = "Scenario: Transfer succeeds"
+
+
+def _awaiting_gap() -> dict:
+    return {
+        "id": "F1",
+        "raised_by": [CRITIC_1],
+        "category": "gap",
+        "citations": [{"source": "S1", "quote": "Transfer succeeds"}],
+        "needs_completion": True,
+        **finding_schema.empty_content(),
+    }
+
+
+def _gap_completion(**overrides) -> dict:
+    completion = {
+        "id": "F1",
+        "issue": "No scenario covers a failed transfer",
+        "consequence": "Overdrafts ship untested",
+        "alternative": {"text": "reject silently", "ruled_out_by": None},
+        "classification": {
+            "class": STAKEHOLDER,
+            "question": "What happens on insufficient funds?",
+            "recommended_answer": "Reject with an error",
+        },
+        "suggested_rewrite": {
+            "source": "S1",
+            "target": "Transfer succeeds",
+            "action": "insert-after",
+            "text": " and Transfer fails",
+        },
+    }
+    completion.update(overrides)
+    return {key: value for key, value in completion.items() if value is not ...}
+
+
+def _render_feature(tmp_path, completions):
+    work_dir = _setup(
+        tmp_path,
+        accepted=[_awaiting_gap()],
+        sources=(("file", "specs/pay.feature", FEATURE_TEXT),),
+    )
+    workdir.write_json(work_dir, "merges.json", {"completions": completions})
+    return rr.render(work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({}))
+
+
+def test_a_gherkin_finding_completed_by_consolidation_is_reported_with_its_raiser(
+    tmp_path,
+):
+    rendered = _render_feature(tmp_path, [_gap_completion()])
+
+    findings = _section(rendered.text, "Findings")
+    assert _headings(findings, "####") == ["F1"]
+    assert f"- **Raised by:** {CRITIC_1}" in findings
+    assert "No scenario covers a failed transfer" in findings
+    assert _section(rendered.text, "Rejected findings").strip() == "None."
+
+
+@pytest.mark.parametrize(
+    ("completions", "reason"),
+    [
+        ([_gap_completion(consequence=...)], "missing consequence"),
+        ([], "not completed"),
+    ],
+)
+def test_a_gherkin_finding_consolidation_did_not_complete_is_a_rejected_lead(
+    tmp_path, completions, reason
+):
+    rendered = _render_feature(tmp_path, completions)
+
+    assert _section(rendered.text, "Findings").strip() == "None."
+    rejected = _section(rendered.text, "Rejected findings")
+    assert f"- Rejected: {reason}" in rejected
+    assert f"  - Raised by: {CRITIC_1}" in rejected
+    assert '  - Quotes: "Transfer succeeds"' in rejected

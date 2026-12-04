@@ -6,7 +6,9 @@ Usage: validate_findings.py --work-dir D
 Reads the sources manifest, the source texts, and the panel result files
 through `workdir.py`; derives each panelist's status; checks every finding one
 at a time with `finding_schema.check_finding`; and checks each `.trigger` quote
-against the sources. A repo citation is read through the git repository that
+against the sources. A gherkin critic's native output goes through
+`gherkin_adapter` instead, and only the citations of its findings are checked;
+consolidation completes them later. A repo citation is read through the git repository that
 holds the current directory, resolved only when a finding has one. The file
 lists `overlap_groups`: the ids of accepted findings that may describe one
 problem. One bad finding never fails its panelist. Exit 2 with one line on a
@@ -21,9 +23,11 @@ from pathlib import Path
 from typing import Any
 
 import finding_schema as fs
+import gherkin_adapter
 import panel_output
 import workdir
 from panel_roster import (
+    GHERKIN_PANELISTS,
     REQUIRED_PANELISTS,
     TRIGGER_MISSING,
     TRIGGER_NOT_FOUND,
@@ -68,6 +72,37 @@ def _check_trigger(trigger: str, sources: dict[str, str]) -> dict[str, str]:
     return {"quote": trigger, "source": span.source}
 
 
+def _adapted_output(
+    panelist: str, files: dict[str, str | None], sources: dict[str, str]
+) -> gherkin_adapter.Adapted | None:
+    """Adapt a gherkin critic's native output; None when it has none.
+
+    An error fails the critic whatever its output, so it is never adapted.
+    """
+    output = files["output"]
+    if panelist not in GHERKIN_PANELISTS or output is None or files["error"]:
+        return None
+    try:
+        parsed = panel_output.parse_output(output)
+    except ValueError:
+        return None
+    if not gherkin_adapter.is_native_output(parsed):
+        return None
+    return gherkin_adapter.adapt(parsed, sources)
+
+
+def _adapted_verdict(
+    finding: dict[str, Any],
+    sources: dict[str, str],
+    repo_reader: fs.RepoReader,
+) -> fs.Verdict:
+    """Check only an adapted finding's citations; its content is still empty."""
+    spans, reason = fs.resolve_citations(finding["citations"], sources, repo_reader)
+    if reason is not None:
+        return fs.Verdict(None, reason)
+    return fs.Verdict(finding, None, tuple(spans))
+
+
 def validate(
     work_dir: Path | str, repo_reader: fs.RepoReader | None = None
 ) -> dict[str, Any]:
@@ -89,7 +124,12 @@ def validate(
     members: list[tuple[dict[str, Any], tuple[fs.Span, ...]]] = []
     for panelist, files in workdir.read_panel(work_dir).items():
         skip = None if panelist in REQUIRED_PANELISTS else files["skip"]
-        status = panel_output.panel_status(files["output"], files["error"], skip)
+        adapted = _adapted_output(panelist, files, sources)
+        status = (
+            panel_output.PanelStatus(panel_output.RAN, None, adapted.findings)
+            if adapted is not None
+            else panel_output.panel_status(files["output"], files["error"], skip)
+        )
         if status is None:
             continue
         validated["panel"][panelist] = {
@@ -99,7 +139,11 @@ def validate(
         if files["trigger"] is not None:
             validated["triggers"][panelist] = _check_trigger(files["trigger"], sources)
         for raw in status.findings or []:
-            verdict = fs.check_finding(_without_internal_fields(raw), sources, reader)
+            verdict = (
+                _adapted_verdict(raw, sources, reader)
+                if adapted is not None
+                else fs.check_finding(_without_internal_fields(raw), sources, reader)
+            )
             if verdict.finding is None:
                 validated["rejected"].append(
                     fs.rejected_entry(raw, verdict.reason, [panelist])
@@ -109,6 +153,8 @@ def validate(
             verdict.finding["raised_by"] = [panelist]
             validated["accepted"].append(verdict.finding)
             members.append((verdict.finding, verdict.spans))
+        for raw, reason in adapted.rejected if adapted is not None else []:
+            validated["rejected"].append(fs.rejected_entry(raw, reason, [panelist]))
     validated["overlap_groups"] = fs.overlap_groups(members)
     workdir.write_json(work_dir, workdir.VALIDATED_FILE, validated)
     return validated

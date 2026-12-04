@@ -12,6 +12,10 @@ Consolidation records its decisions in `merges.json`:
 - `merges`: `{"merged_from": ["F1", "F2"]}` joins findings of one overlap group.
 - `kept_separate`: `{"findings": ["F1", "F2"], "reason": "..."}` keeps a group's
   findings apart; the reason must not be blank.
+- `completions`: `{"id": "F3", "issue": "...", ...}` supplies the content fields
+  of an adapted gherkin-critic finding, which awaits completion. Only the
+  content fields apply. A finding with no completion is rejected as `not
+  completed`; a completed one is checked in full.
 
 A merge is a selection, never new text. The strictest finding (one requiring
 stakeholder input before an inferable one; ties go to the lowest id number)
@@ -35,6 +39,11 @@ from repo_reader import GitRepoReader
 _FINDING_ID_RE = re.compile(r"F[1-9][0-9]{0,8}")
 _MALFORMED_REJECTED = "malformed rejected entry"
 _MALFORMED_MERGE = "malformed merge"
+_MALFORMED_COMPLETION = "malformed completion"
+_NOT_COMPLETED = "not completed"
+_COMPLETION_UNKNOWN = "completion names unknown finding {finding_id}"
+_COMPLETION_DUPLICATE = "duplicate completion for {finding_id}"
+_COMPLETION_NOT_AWAITED = "completion for {finding_id} does not await completion"
 _MERGE_TOO_SMALL = "merge has fewer than two findings"
 _MERGE_UNKNOWN = "merge names unknown finding {finding_id}"
 _MERGE_ACROSS_GROUPS = "merge spans overlap groups"
@@ -99,6 +108,78 @@ def _decisions(merges: dict[str, Any] | None, key: str) -> list[Any]:
     """Return the decision list `key` of `merges`; anything else reads as empty."""
     value = (merges or {}).get(key, [])
     return value if isinstance(value, list) else []
+
+
+def _text_id(raw: Any) -> str | None:
+    """Return a finding's id when it is text; a stored id may be any JSON value."""
+    finding_id = raw.get("id") if isinstance(raw, dict) else None
+    return finding_id if isinstance(finding_id, str) else None
+
+
+def _awaits_completion(raw: Any) -> bool:
+    return isinstance(raw, dict) and bool(raw.get("needs_completion"))
+
+
+def _completions_by_id(
+    entries: list[Any], accepted_in: list[Any], rejected: list[dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Pick the completion that applies to each finding awaiting one.
+
+    A completion that cannot apply goes to `rejected` with its reason; the
+    first completion of a finding wins.
+    """
+    awaiting = {_text_id(raw) for raw in accepted_in if _awaits_completion(raw)}
+    known = {_text_id(raw) for raw in accepted_in}
+    by_id: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        finding_id = entry.get("id") if isinstance(entry, dict) else None
+        if not isinstance(finding_id, str):
+            reason = _MALFORMED_COMPLETION
+        elif finding_id in by_id:
+            reason = _COMPLETION_DUPLICATE.format(finding_id=finding_id)
+        elif finding_id not in known:
+            reason = _COMPLETION_UNKNOWN.format(finding_id=finding_id)
+        elif finding_id not in awaiting:
+            reason = _COMPLETION_NOT_AWAITED.format(finding_id=finding_id)
+        else:
+            by_id[finding_id] = entry
+            continue
+        subject = f"Completion of {finding_id}" if isinstance(finding_id, str) else ""
+        rejected.append(_decision_rejection(reason, subject))
+    return by_id
+
+
+def _completed(
+    accepted_in: list[Any],
+    completions: list[Any],
+    rejected: list[dict[str, Any]],
+) -> list[Any]:
+    """Apply each completion to the finding it completes.
+
+    A finding that awaits completion and has none is rejected as not completed.
+    The flag never survives: a completed finding is a finding like any other.
+    """
+    by_id = _completions_by_id(completions, accepted_in, rejected)
+    result = []
+    for raw in accepted_in:
+        if not (isinstance(raw, dict) and "needs_completion" in raw):
+            result.append(raw)
+            continue
+        finding = {k: v for k, v in raw.items() if k != "needs_completion"}
+        if _awaits_completion(raw):
+            entry = by_id.get(_text_id(raw) or "")
+            if entry is None:
+                rejected.append(
+                    fs.rejected_entry(
+                        raw, _NOT_COMPLETED, _text_list(raw.get("raised_by"))
+                    )
+                )
+                continue
+            finding.update(
+                {name: entry[name] for name in fs.CONTENT_FIELDS if name in entry}
+            )
+        result.append(finding)
+    return result
 
 
 def _verified(
@@ -169,9 +250,14 @@ def _merged_finding(members: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _decision_rejection(reason: str, subject: str) -> dict[str, Any]:
+    """Describe a refused consolidation decision; `subject` says what it concerned."""
+    return {"raised_by": [], "reason": reason, "issue": subject, "quotes": []}
+
+
 def _merge_rejection(reason: str, ids: list[str]) -> dict[str, Any]:
-    issue = f"Merge of {', '.join(ids)}" if ids else ""
-    return {"raised_by": [], "reason": reason, "issue": issue, "quotes": []}
+    subject = f"Merge of {', '.join(ids)}" if ids else ""
+    return _decision_rejection(reason, subject)
 
 
 def _merge_defect(ids: list[str], held: Held, group_of: dict[str, int]) -> str | None:
@@ -252,6 +338,7 @@ def recheck(
     rejected = [
         _coerced_rejected(entry) for entry in _checked_list(validated, "rejected")
     ]
+    accepted_in = _completed(accepted_in, _decisions(merges, "completions"), rejected)
     held = _verified(accepted_in, sources, repo_reader, rejected)
     groups = fs.overlap_groups(list(held.values()))
     group_of = {

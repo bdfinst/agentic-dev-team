@@ -15,6 +15,7 @@ from panel_output import FAILED, RAN, SKIPPED
 
 NOT_RUN = "not run"
 SECURITY_PANELIST = "security-engineer"
+GHERKIN_PANELISTS = ("gherkin-quality-critic-1", "gherkin-quality-critic-2")
 TRIGGER_MISSING = "trigger quote missing"
 TRIGGER_NOT_FOUND = "trigger quote not found"
 
@@ -45,8 +46,7 @@ ROSTER = (
     Panelist("plan-review-design", True),
     Panelist("plan-review-ux", True),
     Panelist(SECURITY_PANELIST, False),
-    Panelist("gherkin-quality-critic-1", False),
-    Panelist("gherkin-quality-critic-2", False),
+    *(Panelist(name, False) for name in GHERKIN_PANELISTS),
 )
 REQUIRED_PANELISTS = tuple(p.name for p in ROSTER if p.required)
 

@@ -28,6 +28,7 @@ REWRITE_ACTIONS = ("replace", "insert-after", "delete")
 NO_ALTERNATIVE = "no plausible alternative"
 
 INFERABLE, STAKEHOLDER_INPUT = CLASSIFICATIONS
+GAP = "gap"
 CONFLICT = "conflict"
 DELETE = "delete"
 
@@ -50,12 +51,19 @@ PANELIST_FIELDS = {
     for category in CATEGORIES
 }
 
-# Fields only scripts set; a panelist never supplies them.
-INTERNAL_FIELDS = ("id", "raised_by", "notes")
+# Fields only scripts set; a panelist never supplies them. `needs_completion`
+# marks an adapted gherkin-critic finding that consolidation has yet to complete.
+INTERNAL_FIELDS = ("id", "raised_by", "notes", "needs_completion")
 
 # A repo citation's span names its file as `repo:<path>`; a source id never
 # starts with it.
 REPO_PREFIX = "repo:"
+
+# The fields consolidation supplies when it completes an adapted finding; the
+# category and citations stay as adapted.
+CONTENT_FIELDS = tuple(
+    name for name in PANELIST_FIELDS[GAP] if name not in ("category", "citations")
+)
 
 # Fields a classification holds, per class.
 _CLASSIFICATION_FIELDS = {
@@ -300,6 +308,11 @@ def _missing_field(finding: dict[str, Any], category: str) -> str | None:
                 if not _present(value.get(sub)):
                     return f"classification.{sub}"
     return None
+
+
+def empty_content() -> dict[str, Any]:
+    """Return every content field, empty: text for a text field, `{}` otherwise."""
+    return {name: {} if name in _OBJECT_FIELDS else "" for name in CONTENT_FIELDS}
 
 
 def _unknown_classification(finding: dict[str, Any]) -> str | None:

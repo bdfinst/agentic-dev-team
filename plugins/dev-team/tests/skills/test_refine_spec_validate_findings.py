@@ -582,3 +582,184 @@ def test_an_empty_panel_writes_no_groups(tmp_path):
     work_dir = _work_dir(tmp_path, ORDERS)
 
     assert _validate(work_dir)["overlap_groups"] == []
+
+
+# --- gherkin critics -------------------------------------------------------------
+
+CRITIC_1 = "gherkin-quality-critic-1"
+CRITIC_2 = "gherkin-quality-critic-2"
+TRANSFER = "Scenario: Transfer succeeds"
+
+
+def _native(gaps=(), balance_issues=()) -> str:
+    def item(title):
+        return {"feature_file": "pay.feature", "title": title, "rationale": "why"}
+
+    return json.dumps(
+        {
+            "reviewer": "gherkin-quality-critic",
+            "gaps": [item(title) for title in gaps],
+            "balance_issues": [item(title) for title in balance_issues],
+            "summary": "ok",
+        }
+    )
+
+
+def test_a_critics_gap_and_balance_issue_become_two_gap_findings_awaiting_completion(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(
+        work_dir, CRITIC_1, "out", _native(["Transfer succeeds"], ["Transfer succeeds"])
+    )
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1] == {"status": "ran", "reason": None}
+    assert validated["rejected"] == []
+    assert [
+        (
+            f["id"],
+            f["category"],
+            f["raised_by"],
+            f["citations"],
+            f["needs_completion"],
+            f["consequence"],
+            f["classification"],
+            f["suggested_rewrite"],
+        )
+        for f in validated["accepted"]
+    ] == [
+        (
+            f"F{number}",
+            "gap",
+            [CRITIC_1],
+            [{"source": "S1", "quote": "Transfer succeeds"}],
+            True,
+            "",
+            {},
+            {},
+        )
+        for number in (1, 2)
+    ]
+
+
+def test_adapted_findings_are_numbered_in_the_critics_order(tmp_path):
+    work_dir = _work_dir(tmp_path, "Scenario: A\nScenario: B\nScenario: C")
+    _put(work_dir, CRITIC_1, "out", _native(["B"], ["C", "A"]))
+
+    accepted = _validate(work_dir)["accepted"]
+
+    assert [(f["id"], f["citations"][0]["quote"]) for f in accepted] == [
+        ("F1", "B"),
+        ("F2", "C"),
+        ("F3", "A"),
+    ]
+
+
+def test_a_title_in_no_source_is_listed_as_rejected_and_the_critic_still_ran(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_2, "out", _native(["Transfer succeeds", "Nowhere"]))
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_2]["status"] == "ran"
+    assert len(validated["accepted"]) == 1
+    assert validated["rejected"] == [
+        {
+            "raised_by": [CRITIC_2],
+            "reason": "scenario title not found in any source",
+            "issue": "why",
+            "quotes": ["Nowhere"],
+        }
+    ]
+
+
+def test_a_critic_with_no_gaps_or_balance_issues_ran_and_raised_nothing(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", _native())
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1]["status"] == "ran"
+    assert validated["accepted"] == []
+
+
+def test_a_critics_native_output_in_a_code_fence_is_adapted(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(
+        work_dir,
+        CRITIC_1,
+        "out",
+        f"Review:\n```json\n{_native(['Transfer succeeds'])}\n```",
+    )
+
+    assert len(_validate(work_dir)["accepted"]) == 1
+
+
+def test_a_critics_error_still_fails_the_critic_whatever_its_output(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", _native(["Transfer succeeds"]))
+    _put(work_dir, CRITIC_1, "err", "timeout")
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1] == {"status": "failed", "reason": "timeout"}
+    assert validated["accepted"] == []
+
+
+@pytest.mark.parametrize(
+    "output",
+    ['{"gaps": "none", "balance_issues": []}', '{"summary": "x"}', "not json"],
+)
+def test_output_that_is_neither_native_nor_a_findings_list_fails_the_critic(
+    tmp_path, output
+):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", output)
+
+    assert _validate(work_dir)["panel"][CRITIC_1]["status"] == "failed"
+
+
+def test_a_critic_that_writes_the_findings_shape_is_checked_like_any_panelist(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, CRITIC_1, [_finding(), _finding(consequence=...)])
+
+    validated = _validate(work_dir)
+
+    assert len(validated["accepted"]) == 1
+    assert "needs_completion" not in validated["accepted"][0]
+    assert [r["reason"] for r in validated["rejected"]] == ["missing consequence"]
+
+
+def test_a_panelist_cannot_mark_its_own_finding_as_awaiting_completion(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_finding(needs_completion=True)])
+
+    (accepted,) = _validate(work_dir)["accepted"]
+
+    assert "needs_completion" not in accepted
+
+
+def test_an_ordinary_panelist_writing_native_output_fails(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, "plan-review-acceptance", "out", _native(["Transfer succeeds"]))
+
+    assert _validate(work_dir)["panel"]["plan-review-acceptance"]["status"] == "failed"
+
+
+def test_the_two_critics_overlapping_titles_form_one_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put(work_dir, CRITIC_1, "out", _native(["within 2 days"]))
+    _put(work_dir, CRITIC_2, "out", _native(["ship within 2"]))
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+def test_one_critic_listing_overlapping_titles_forms_no_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put(work_dir, CRITIC_1, "out", _native(["within 2 days"], ["ship within 2"]))
+
+    assert _validate(work_dir)["overlap_groups"] == []

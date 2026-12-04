@@ -20,6 +20,7 @@ sys.path.insert(
     str(REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"),
 )
 
+import finding_schema as fs
 import recheck
 import validate_findings as vf
 import workdir
@@ -611,3 +612,251 @@ def test_a_merge_whose_result_fails_the_re_check_leaves_the_findings_in_place(
     assert [f["id"] for f in result.accepted] == ["F1", "F2"]
     assert [r["reason"] for r in result.rejected] == ["forced failure"]
     assert result.undecided_groups == 1
+
+
+# --- completions of adapted gherkin findings -----------------------------------
+
+CRITIC_1 = "gherkin-quality-critic-1"
+CRITIC_2 = "gherkin-quality-critic-2"
+FEATURE = "Scenario: Transfer succeeds"
+
+
+def _awaiting(finding_id: str, panelist: str = CRITIC_1, title="Transfer succeeds"):
+    return {
+        "id": finding_id,
+        "raised_by": [panelist],
+        "category": "gap",
+        "citations": [{"source": "S1", "quote": title}],
+        "needs_completion": True,
+        **fs.empty_content(),
+    }
+
+
+def _content(**overrides) -> dict:
+    content = {
+        "issue": "No scenario covers a failed transfer",
+        "consequence": "Overdrafts ship untested",
+        "alternative": {"text": "reject silently", "ruled_out_by": None},
+        "classification": {
+            "class": "requires-stakeholder-input",
+            "question": "What happens on insufficient funds?",
+            "recommended_answer": "Reject with an error",
+        },
+        "suggested_rewrite": {
+            "source": "S1",
+            "target": "Transfer succeeds",
+            "action": "insert-after",
+            "text": " and Transfer fails",
+        },
+    }
+    content.update(overrides)
+    return {key: value for key, value in content.items() if value is not ...}
+
+
+def _completion(finding_id: str, **overrides) -> dict:
+    return {"id": finding_id, **_content(**overrides)}
+
+
+def _completed(*awaiting: dict, completions=(), **extra):
+    validated = _validated(*awaiting)
+    return recheck.recheck(
+        validated, {"S1": FEATURE}, {"completions": list(completions), **extra}
+    )
+
+
+def test_a_finding_completed_with_every_content_field_is_reported_with_its_raiser():
+    result = _completed(_awaiting("F1"), completions=[_completion("F1")])
+
+    (finding,) = result.accepted
+    assert finding["id"] == "F1"
+    assert finding["raised_by"] == [CRITIC_1]
+    assert finding["citations"] == [{"source": "S1", "quote": "Transfer succeeds"}]
+    assert finding["consequence"] == "Overdrafts ship untested"
+    assert "needs_completion" not in finding
+    assert result.rejected == []
+
+
+@pytest.mark.parametrize(
+    ("completions", "reason"),
+    [
+        ([_completion("F1", consequence=...)], "missing consequence"),
+        ([_completion("F1", suggested_rewrite=...)], "missing suggested_rewrite"),
+        ([_completion("F1", issue="  ")], "missing issue"),
+        ([_completion("F1", alternative=...)], "missing alternative"),
+        (
+            [
+                _completion(
+                    "F1",
+                    suggested_rewrite={
+                        "source": "S1",
+                        "target": "Nowhere",
+                        "action": "delete",
+                    },
+                )
+            ],
+            "rewrite target not found in S1",
+        ),
+        ([], "not completed"),
+        ([_completion("F2")], "not completed"),
+    ],
+)
+def test_a_finding_that_completion_leaves_incomplete_is_rejected_with_its_reason(
+    completions, reason
+):
+    result = _completed(_awaiting("F1"), completions=completions)
+
+    assert result.accepted == []
+    assert result.rejected[-1]["reason"] == reason
+    assert result.rejected[-1]["raised_by"] == [CRITIC_1]
+    assert result.rejected[-1]["quotes"] == ["Transfer succeeds"]
+
+
+def test_a_completion_is_checked_in_full_like_any_finding():
+    forged = _completion(
+        "F1",
+        classification={
+            "class": "inferable",
+            "resolution": "Reject",
+            "rationale": "Obvious",
+        },
+    )
+
+    (finding,) = _completed(_awaiting("F1"), completions=[forged]).accepted
+
+    assert finding["classification"]["class"] == "requires-stakeholder-input"
+
+
+def test_a_completion_changes_content_fields_only():
+    completion = _completion(
+        "F1",
+        category="conflict",
+        citations=[{"source": "S1", "quote": "Scenario"}],
+        raised_by=["someone-else"],
+        notes=["planted"],
+        needs_completion=True,
+    )
+
+    (finding,) = _completed(_awaiting("F1"), completions=[completion]).accepted
+
+    assert finding["category"] == "gap"
+    assert finding["citations"] == [{"source": "S1", "quote": "Transfer succeeds"}]
+    assert finding["raised_by"] == [CRITIC_1]
+    assert "notes" not in finding
+    assert "needs_completion" not in finding
+
+
+def test_a_completion_for_a_finding_that_does_not_await_one_is_rejected_and_ignored():
+    complete = _finding(
+        "F1", citations=[{"source": "S1", "quote": "Transfer succeeds"}]
+    )
+    complete["suggested_rewrite"]["target"] = "Transfer succeeds"
+
+    result = _completed(complete, completions=[_completion("F1", issue="Overwritten")])
+
+    assert [f["issue"] for f in result.accepted] == [
+        "The delivery window is not defined"
+    ]
+    assert result.rejected == [
+        {
+            "raised_by": [],
+            "reason": "completion for F1 does not await completion",
+            "issue": "Completion of F1",
+            "quotes": [],
+        }
+    ]
+
+
+def test_a_completion_for_an_unknown_finding_is_rejected():
+    result = _completed(
+        _awaiting("F1"), completions=[_completion("F1"), _completion("F7")]
+    )
+
+    assert len(result.accepted) == 1
+    assert [r["reason"] for r in result.rejected] == [
+        "completion names unknown finding F7"
+    ]
+
+
+def test_a_second_completion_of_one_finding_is_rejected_and_the_first_applies():
+    result = _completed(
+        _awaiting("F1"),
+        completions=[_completion("F1"), _completion("F1", issue="Second")],
+    )
+
+    assert [f["issue"] for f in result.accepted] == [
+        "No scenario covers a failed transfer"
+    ]
+    assert [r["reason"] for r in result.rejected] == ["duplicate completion for F1"]
+
+
+@pytest.mark.parametrize("entry", [None, "F1", ["F1"], {}, {"id": 1}, {"id": ["F1"]}])
+def test_a_malformed_completion_is_rejected_not_raised(entry):
+    result = _completed(_awaiting("F1"), completions=[entry, _completion("F1")])
+
+    assert len(result.accepted) == 1
+    assert [r["reason"] for r in result.rejected] == ["malformed completion"]
+
+
+def test_a_flag_set_on_an_ordinary_finding_after_validation_still_needs_completion():
+    forged = _finding("F1", needs_completion=True)
+
+    result = _recheck(_validated(forged))
+
+    assert result.accepted == []
+    assert [r["reason"] for r in result.rejected] == ["not completed"]
+
+
+def test_a_false_flag_is_dropped_from_the_report_finding():
+    result = _recheck(_validated(_finding("F1", needs_completion=False)))
+
+    assert "needs_completion" not in result.accepted[0]
+
+
+def test_completed_findings_take_part_in_overlap_groups_and_merges():
+    sources = {"S1": "Scenario: Transfer succeeds\nScenario: Transfer fails"}
+    first = _awaiting("F1", CRITIC_1, "Transfer succeeds")
+    second = _awaiting("F2", CRITIC_2, "Scenario: Transfer succeeds")
+
+    result = recheck.recheck(
+        _validated(first, second),
+        sources,
+        {
+            "completions": [_completion("F1"), _completion("F2")],
+            "merges": [{"merged_from": ["F1", "F2"]}],
+        },
+    )
+
+    (merged,) = result.accepted
+    assert merged["raised_by"] == [CRITIC_1, CRITIC_2]
+    assert result.undecided_groups == 0
+
+
+def test_an_uncompleted_finding_is_in_no_group_and_a_merge_naming_it_is_rejected():
+    sources = {"S1": "Scenario: Transfer succeeds"}
+    first = _awaiting("F1", CRITIC_1, "Transfer succeeds")
+    second = _awaiting("F2", CRITIC_2, "Scenario: Transfer succeeds")
+
+    result = recheck.recheck(
+        _validated(first, second),
+        sources,
+        {"completions": [_completion("F1")], "merges": [{"merged_from": ["F1", "F2"]}]},
+    )
+
+    assert [f["id"] for f in result.accepted] == ["F1"]
+    assert [r["reason"] for r in result.rejected] == [
+        "not completed",
+        "merge names unknown finding F2",
+    ]
+    assert result.undecided_groups == 0
+
+
+@pytest.mark.parametrize("finding_id", [["F1"], {"a": 1}, 7, None])
+def test_an_awaiting_finding_with_an_id_that_is_not_text_is_rejected_not_raised(
+    finding_id,
+):
+    awaiting = {**_awaiting("F1"), "id": finding_id}
+
+    result = _completed(awaiting, completions=[_completion("F1")])
+
+    assert result.accepted == []
+    assert [r["reason"] for r in result.rejected][-1] == "not completed"
