@@ -53,6 +53,16 @@ def test_quote_differing_only_in_whitespace_or_typography_is_found(source, quote
     assert resolution.span is not None
 
 
+def test_the_content_fields_a_gap_leaves_for_completion_are_the_panelist_fields():
+    assert fs.CONTENT_FIELDS == (
+        "issue",
+        "consequence",
+        "alternative",
+        "classification",
+        "suggested_rewrite",
+    )
+
+
 def test_quote_spanning_a_source_line_break_is_found():
     sources = _sources(S1="Refunds are issued\nwithin 5 days")
 

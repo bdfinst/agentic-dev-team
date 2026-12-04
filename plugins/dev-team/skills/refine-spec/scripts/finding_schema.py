@@ -576,7 +576,8 @@ def check_finding(
     return Verdict(checked, None, tuple(spans))
 
 
-def _id_number(finding: dict[str, Any]) -> int:
+def finding_number(finding: dict[str, Any]) -> int:
+    """Return the number in a finding id of the form `F<n>`."""
     return int(finding["id"][1:])
 
 
@@ -594,7 +595,8 @@ def overlap_groups(
 
     Each member is a checked finding with its resolved citation spans. Two
     findings are joined when they share a category, have no raiser in common,
-    and quote overlapping passages of one source; joins carry across findings,
+    and quote overlapping passages of one source or one repository file;
+    joins carry across findings,
     so a chain of overlaps is one group. Returns only groups of two or more
     ids, each sorted by finding number, ordered by their first id.
     """
@@ -618,7 +620,7 @@ def overlap_groups(
     for index, (finding, _) in enumerate(members):
         grouped.setdefault(root(index), []).append(finding)
     groups = [
-        sorted(map(_id_number, findings))
+        sorted(map(finding_number, findings))
         for findings in grouped.values()
         if len(findings) > 1
     ]

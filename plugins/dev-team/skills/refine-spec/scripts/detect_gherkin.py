@@ -3,7 +3,8 @@
 
 Usage: detect_gherkin.py --work-dir D
 
-A source holds Gherkin when it is a `.feature` file, or when a line starting
+A source holds Gherkin when it is a file source whose label ends in
+`.feature` (case-insensitive), or when a line starting
 with `Scenario:`, `Scenario Outline:`, `Scenario Template:`, or `Example:` is
 followed by a line starting with a step keyword (`Given`, `When`, `Then`,
 `And`, `But`, or `*`). Blank lines and `#` comment lines between the two are
@@ -15,6 +16,7 @@ one line on a missing or malformed work-directory file.
 from __future__ import annotations
 
 import argparse
+import itertools
 import re
 import sys
 from pathlib import Path
@@ -36,7 +38,7 @@ _COMMENT_RE = re.compile(r"[ \t]*#")
 
 def _next_content_line(lines: list[str], start: int) -> str | None:
     """Return the first line from `start` that is neither blank nor a comment."""
-    for line in lines[start:]:
+    for line in itertools.islice(lines, start, None):
         if line.strip() and _COMMENT_RE.match(line) is None:
             return line
     return None

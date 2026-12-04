@@ -13,6 +13,8 @@ The repository root is resolved on the first path that needs it.
 
 from __future__ import annotations
 
+import os
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -45,6 +47,24 @@ class RepoRead(NamedTuple):
 
 
 RepoReader = Callable[[Any], RepoRead]
+
+
+def _read_regular_bytes(path: Path) -> bytes | None:
+    """Return up to `MAX_FILE_BYTES + 1` bytes of `path`, or None if not a regular file.
+
+    The open never follows a link or waits on a pipe. The checks that ran
+    before it can be outdated by the time it runs, so the opened file is
+    checked again by its descriptor.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        with os.fdopen(descriptor, "rb", closefd=False) as handle:
+            return handle.read(MAX_FILE_BYTES + 1)
+    finally:
+        os.close(descriptor)
 
 
 def _failed(template: str, path: str) -> RepoRead:
@@ -116,10 +136,11 @@ class GitRepoReader:
         if not self._is_tracked(resolved.relative_to(root).as_posix()):
             return _failed(_NOT_TRACKED, path)
         try:
-            with resolved.open("rb") as handle:
-                data = handle.read(MAX_FILE_BYTES + 1)
+            data = _read_regular_bytes(resolved)
         except OSError:
             return _failed(_UNREADABLE, path)
+        if data is None:
+            return _failed(_NOT_REGULAR, path)
         if len(data) > MAX_FILE_BYTES:
             return _failed(_TOO_LARGE, path)
         try:

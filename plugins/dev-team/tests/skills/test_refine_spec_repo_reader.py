@@ -24,6 +24,11 @@ sys.path.insert(
 import repo_reader
 from repo_reader import GitRepoReader, RepoRead
 
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the fixture repository needs symlinks and FIFOs",
+)
+
 OUTSIDE = "repo path outside the repository"
 MIB = 1024 * 1024
 
@@ -158,6 +163,15 @@ def test_a_fifo_is_not_a_regular_file_and_is_never_opened(repo):
     assert _read(repo, "pipe") == RepoRead(
         None, "repo path is not a regular file: pipe"
     )
+
+
+def test_a_path_that_stops_being_a_regular_file_after_the_checks_is_refused(
+    repo, monkeypatch
+):
+    monkeypatch.setattr(repo_reader.Path, "is_file", lambda self: True)
+    monkeypatch.setattr(GitRepoReader, "_is_tracked", lambda self, relative: True)
+
+    assert _read(repo, "src") == RepoRead(None, "repo path is not a regular file: src")
 
 
 def test_outside_a_repository_every_path_is_refused_with_one_reason(tmp_path):

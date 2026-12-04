@@ -68,8 +68,8 @@ class WorktreeError(Exception):
 def is_repo_relative(path: str) -> bool:
     """Return whether `path` is a safe repository-relative path.
 
-    Safe means non-empty, relative, free of backslashes, drive letters, and
-    `..` parts. Every reader and writer of a path that comes from data calls
+    Safe means non-empty, relative, free of backslashes, NUL bytes, drive
+    letters, and `..` parts. Every reader and writer of a path that comes from data calls
     this, so the writer refuses what the reader would.
     """
     posix = PurePosixPath(path)

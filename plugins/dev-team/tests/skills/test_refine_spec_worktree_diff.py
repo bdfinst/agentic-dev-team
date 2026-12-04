@@ -520,3 +520,15 @@ def test_cli_reports_a_refusal_in_one_line(tmp_path):
     assert result.stderr.startswith("snapshot ")
     assert result.stderr.endswith(": is missing\n")
     assert result.stderr.count("\n") == 1
+
+
+@pytest.mark.parametrize(
+    "path", ["", "/a", "../a", "a/../b", "a\\b", "C:x", "D:/x", "a\0b"]
+)
+def test_a_path_that_could_leave_the_repository_is_not_repo_relative(path):
+    assert not worktree_diff.is_repo_relative(path)
+
+
+@pytest.mark.parametrize("path", ["a", "a/b.py", "café/naïve.py", "-dash.py"])
+def test_a_plain_relative_path_is_repo_relative(path):
+    assert worktree_diff.is_repo_relative(path)

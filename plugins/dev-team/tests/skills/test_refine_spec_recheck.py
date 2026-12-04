@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -595,22 +596,64 @@ def test_findings_that_overlap_nothing_need_no_decision():
     assert _merged(validated, None).undecided_groups == 0
 
 
-def test_a_merge_whose_result_fails_the_re_check_leaves_the_findings_in_place(
-    monkeypatch,
-):
-    real_check = recheck.fs.check_finding
+IDS_PY = "def new_id():\n    return uuid4().hex\n"
 
-    def check(finding, sources, repo_reader=None):
-        if len(finding.get("citations", [])) > 1:
-            return recheck.fs.Verdict(None, "forced failure")
-        return real_check(finding, sources, repo_reader)
 
-    monkeypatch.setattr(recheck.fs, "check_finding", check)
+def _repo_finding(finding_id: str, quote: str, panelist: str) -> dict:
+    return _ambiguity(finding_id, panelist, quote) | {
+        "citations": [{"path": "src/ids.py", "line": 2, "quote": quote}],
+        "suggested_rewrite": {
+            "source": "S1",
+            "target": "within 2 days",
+            "action": "replace",
+            "text": "Rewrite",
+        },
+    }
 
-    result = _merged(_overlapping_pair(), {"merges": [_merge("F1", "F2")]})
+
+def _ids_reader(path):
+    return SimpleNamespace(text=IDS_PY, error=None)
+
+
+def test_a_repo_citation_both_findings_hold_is_kept_once_in_a_merge():
+    validated = _validated(
+        _repo_finding("F1", "return uuid4().hex", ACCEPTANCE),
+        _repo_finding("F2", "return  uuid4().hex", STRATEGIC),
+    )
+
+    result = recheck.recheck(
+        validated, {"S1": ORDERS}, {"merges": [_merge("F1", "F2")]}, _ids_reader
+    )
+
+    assert result.undecided_groups == 0
+    assert [f["citations"] for f in result.accepted] == [
+        [{"path": "src/ids.py", "line": 2, "quote": "return uuid4().hex"}]
+    ]
+
+
+def test_a_merge_whose_result_fails_the_re_check_leaves_the_findings_in_place():
+    calls = []
+
+    def reader_that_vouches_twice(path):
+        calls.append(path)
+        if len(calls) <= 2:
+            return _ids_reader(path)
+        return SimpleNamespace(text=None, error="repo file not found: " + path)
+
+    validated = _validated(
+        _repo_finding("F1", "return uuid4().hex", ACCEPTANCE),
+        _repo_finding("F2", "uuid4().hex", STRATEGIC),
+    )
+
+    result = recheck.recheck(
+        validated,
+        {"S1": ORDERS},
+        {"merges": [_merge("F1", "F2")]},
+        reader_that_vouches_twice,
+    )
 
     assert [f["id"] for f in result.accepted] == ["F1", "F2"]
-    assert [r["reason"] for r in result.rejected] == ["forced failure"]
+    assert [r["reason"] for r in result.rejected] == ["repo file not found: src/ids.py"]
     assert result.undecided_groups == 1
 
 

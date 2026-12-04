@@ -24,7 +24,8 @@ class Adapted(NamedTuple):
     """Adapted findings, and each rejected item with the reason as `(raw, reason)`.
 
     `raw` has the `issue` and `citations` shape `finding_schema.rejected_entry`
-    reads, so a caller can list the item under Rejected findings.
+    reads, so a caller can list the item under Rejected findings. A non-object
+    item is rejected with an empty `raw`.
     """
 
     findings: list[dict[str, Any]]

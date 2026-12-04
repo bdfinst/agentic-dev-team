@@ -219,10 +219,6 @@ def _citation_text(citation: dict[str, Any], labels: dict[str, str]) -> str:
     return f"{where}: {_quoted(citation['quote'])}"
 
 
-def _finding_number(finding: dict[str, Any]) -> int:
-    return int(finding["id"][1:])
-
-
 def _earliest_citation(
     spans: tuple[fs.Span, ...], order: dict[str, int]
 ) -> tuple[int, int]:
@@ -246,7 +242,7 @@ def _ordered_questions(
         asking,
         key=lambda finding: (
             *_earliest_citation(spans[finding["id"]], order),
-            _finding_number(finding),
+            fs.finding_number(finding),
         ),
     )
 
@@ -303,7 +299,7 @@ def build_report(
         date=date,
         rerun=" ".join(manifest["rerun"].split()),
         labels={source["id"]: source["label"] for source in manifest["sources"]},
-        accepted=sorted(final.accepted, key=_finding_number),
+        accepted=sorted(final.accepted, key=fs.finding_number),
         rejected=final.rejected,
         questions=questions,
         entries=entries,

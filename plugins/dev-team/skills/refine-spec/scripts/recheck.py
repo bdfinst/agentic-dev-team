@@ -4,8 +4,9 @@
 findings are never taken on trust: every accepted finding goes through
 `finding_schema.check_finding` again against the source texts and the
 repository. A finding that fails moves to the rejected list with its reason;
-the review is never discarded. Fields a script can recompute are recomputed,
-including the overlap groups.
+the review is never discarded. Fields a script can recompute are recomputed.
+Overlap groups are recomputed only to apply the merge decisions;
+`validated.json` keeps the groups it already holds.
 
 Consolidation records its decisions in `merges.json`:
 
@@ -205,10 +206,6 @@ def _verified(
     return held
 
 
-def _id_number(finding: dict[str, Any]) -> int:
-    return int(finding["id"][1:])
-
-
 def _citation_key(citation: dict[str, Any]) -> tuple[str, str, str]:
     """Identify a citation by where it points and its normalized quote."""
     if fs.is_repo_citation(citation):
@@ -231,12 +228,12 @@ def _unique_citations(citations: Iterable[dict[str, Any]]) -> list[dict[str, Any
 
 def _merged_finding(members: list[dict[str, Any]]) -> dict[str, Any]:
     """Return the strictest member with every member's citations and raisers."""
-    ordered = sorted(members, key=_id_number)
+    ordered = sorted(members, key=fs.finding_number)
     primary = min(
         ordered,
         key=lambda finding: (
             finding["classification"]["class"] != fs.STAKEHOLDER_INPUT,
-            _id_number(finding),
+            fs.finding_number(finding),
         ),
     )
     return {
