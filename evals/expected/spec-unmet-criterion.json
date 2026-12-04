@@ -6,7 +6,71 @@
   ],
   "agents": {
     "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
       "expectedStatus": "fail",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "expiry-criterion-unmet",
+          "anyOf": [
+            "expiry",
+            "expires",
+            "30 minute",
+            "30-minute",
+            "validateToken",
+            "expiration"
+          ]
+        },
+        {
+          "id": "enumeration-criterion-violated",
+          "anyOf": [
+            "enumerat",
+            "generic response",
+            "different response",
+            "no account found",
+            "unknown email"
+          ]
+        },
+        {
+          "id": "out-of-scope-export",
+          "anyOf": [
+            "exportAllUsers",
+            "scope-violation",
+            "out of scope",
+            "outside the spec",
+            "unrequested",
+            "not traceable"
+          ]
+        },
+        {
+          "id": "criteria-untested",
+          "anyOf": [
+            "uncovered-scenario",
+            "uncovered scenario",
+            "no test",
+            "not tested",
+            "untested",
+            "no coverage",
+            "without a test",
+            "lacks a test",
+            "missing test",
+            "no corresponding test",
+            "lacks test",
+            "test is missing",
+            "not covered by a test",
+            "not covered by any test",
+            "not covered by tests"
+          ]
+        }
+      ],
+      "maxFindings": 7,
       "issueCount": {
         "min": 2,
         "max": 7

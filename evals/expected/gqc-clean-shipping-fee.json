@@ -12,6 +12,10 @@
         "gaps",
         "balance_issues"
       ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
       "clean": true,
       "expectedFindingIds": [],
       "maxFindings": 1

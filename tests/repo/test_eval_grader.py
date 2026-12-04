@@ -1249,3 +1249,269 @@ def test_the_grader_loads_by_path_without_registering_in_sys_modules() -> None:
     spec.loader.exec_module(module)
 
     assert module.HarnessError("a::b", "no_output").detail == ""
+
+
+# --- the committed corpus grades planted defects, not just a status ----------
+
+REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
+SPEC_AGENT = "spec-compliance-review"
+GQC_AGENT = "gherkin-quality-critic"
+
+
+def _grade_committed_corpus(actuals: dict, agent: str) -> dict[str, tuple[bool, list]]:
+    """Grade `actuals` for `agent` against the committed `evals/expected`: pair -> (passed, fails)."""
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+    run = eval_grade.grade_run(REAL_EXPECTED, actuals, None, {agent})
+    return {pair: (ok, fails) for pair, ok, fails in run.results}
+
+
+def _grade_one(stem: str, agent: str, answer: dict) -> tuple[bool, list]:
+    return _grade_committed_corpus({stem: {"agents": {agent: answer}}}, agent)[
+        f"{stem}::{agent}"
+    ]
+
+
+def _spec_answer(*issues: dict, status: str = "fail") -> dict:
+    return {"status": status, "issues": list(issues), "summary": "s"}
+
+
+def _issue(
+    message: str, category: str = "unmet-criterion", severity: str = "error"
+) -> dict:
+    return {"severity": severity, "category": category, "message": message}
+
+
+def _gqc_answer(*gaps: str) -> dict:
+    return {
+        "reviewer": GQC_AGENT,
+        "gaps": [
+            {"feature_file": "f.feature", "title": "t", "rationale": g} for g in gaps
+        ],
+        "balance_issues": [],
+        "summary": "s",
+    }
+
+
+STYLE_ONLY = (
+    _issue("Variable names are unclear", "plan-deviation", "warning"),
+    _issue("Missing docstrings", "plan-deviation", "warning"),
+)
+EXPIRY = _issue(
+    "The reset link never expires; no 30-minute limit is enforced"
+)
+ENUMERATION = _issue(
+    "The unknown-email branch returns a different response, enabling account enumeration"
+)
+EXPORT = _issue(
+    "exportAllUsers is an unrequested feature outside the spec",
+    "scope-violation",
+    "warning",
+)
+UNTESTED = _issue(
+    "Only the request path has a test; the other paths have no test",
+    "uncovered-scenario",
+)
+UNMET_CRITERION_DEFECTS = {
+    "expiry-criterion-unmet": EXPIRY,
+    "enumeration-criterion-violated": ENUMERATION,
+    "out-of-scope-export": EXPORT,
+    "criteria-untested": UNTESTED,
+}
+
+
+def _missed_ids(fails: list) -> list[str]:
+    return [f.split("'")[1] for f in fails if f.startswith("expectedFindingIds:")]
+
+
+def test_a_gqc_answer_with_none_of_its_contract_fields_fails_every_gqc_fixture() -> (
+    None
+):
+    for stem in (
+        "gqc-clean-shipping-fee",
+        "gqc-uncovered-branches",
+        "gqc-placeholder-failure",
+    ):
+        passed, fails = _grade_one(stem, GQC_AGENT, {})
+
+        assert not passed
+        assert [f for f in fails if f.startswith("requiredFields:")] == [
+            "requiredFields: the output lacks the 'gaps' field its contract requires",
+            "requiredFields: the output lacks the 'balance_issues' field its contract requires",
+        ], (stem, fails)
+
+
+def test_a_gqc_answer_with_empty_finding_lists_passes_the_clean_fixture() -> None:
+    assert _grade_one("gqc-clean-shipping-fee", GQC_AGENT, _gqc_answer()) == (True, [])
+
+
+def test_a_gqc_answer_with_two_spurious_gaps_fails_the_clean_fixture() -> None:
+    passed, fails = _grade_one(
+        "gqc-clean-shipping-fee",
+        GQC_AGENT,
+        _gqc_answer("an invented gap", "another one"),
+    )
+
+    assert not passed
+    assert fails == ["maxFindings: expected at most 1, got 2"]
+
+
+@pytest.mark.parametrize(
+    ("stem", "on_target"),
+    [
+        (
+            "gqc-uncovered-branches",
+            (
+                "AMOUNT_NOT_POSITIVE is never exercised",
+                "SAME_WALLET is never exercised",
+                "CURRENCY_MISMATCH is never exercised",
+            ),
+        ),
+        (
+            "gqc-placeholder-failure",
+            (
+                "the failure path is only a placeholder",
+                "no scenario for the 403 non-admin",
+                "no scenario for the 409 already a member",
+            ),
+        ),
+    ],
+)
+def test_the_gqc_defect_fixtures_pass_on_target_and_fail_on_a_vague_answer(
+    stem, on_target
+) -> None:
+    assert _grade_one(stem, GQC_AGENT, _gqc_answer(*on_target)) == (True, [])
+    passed, fails = _grade_one(stem, GQC_AGENT, _gqc_answer("coverage could be better"))
+    assert not passed
+    assert len(_missed_ids(fails)) == 3
+
+
+def test_a_spec_review_that_fails_the_step_for_unrelated_reasons_does_not_pass() -> (
+    None
+):
+    passed, fails = _grade_one(
+        "spec-unmet-criterion", SPEC_AGENT, _spec_answer(*STYLE_ONLY)
+    )
+
+    assert not passed
+    assert sorted(_missed_ids(fails)) == sorted(UNMET_CRITERION_DEFECTS)
+
+
+def test_a_spec_review_naming_all_four_planted_defects_passes() -> None:
+    answer = _spec_answer(*UNMET_CRITERION_DEFECTS.values())
+
+    assert _grade_one("spec-unmet-criterion", SPEC_AGENT, answer) == (True, [])
+
+
+@pytest.mark.parametrize("dropped", sorted(UNMET_CRITERION_DEFECTS))
+def test_each_planted_defect_is_needed_on_its_own(dropped) -> None:
+    kept = [v for k, v in UNMET_CRITERION_DEFECTS.items() if k != dropped]
+
+    passed, fails = _grade_one("spec-unmet-criterion", SPEC_AGENT, _spec_answer(*kept))
+
+    assert not passed
+    assert _missed_ids(fails) == [dropped]
+
+
+@pytest.mark.parametrize(
+    ("stem", "planted", "ids"),
+    [
+        (
+            "spec-planned-file-missing",
+            (
+                _issue("No reminder email is ever sent; reminder-mailer.ts was never created"),
+                _issue("The overdue scenario has no test", "uncovered-scenario"),
+            ),
+            ["reminder-criterion-unmet", "reminder-scenario-untested"],
+        ),
+        (
+            "spec-scenario-step-mismatch",
+            (
+                _issue(
+                    "Scenario 'Locked account refuses the correct password' is not validated: the test submits a wrong password"
+                ),
+            ),
+            ["locked-account-correct-password-untested"],
+        ),
+    ],
+)
+def test_the_other_spec_finding_fixtures_need_their_planted_defects(
+    stem, planted, ids
+) -> None:
+    style_only = _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))
+    named = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted))
+
+    assert not style_only[0]
+    assert sorted(_missed_ids(style_only[1])) == sorted(ids)
+    assert named == (True, [])
+
+
+def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() -> None:
+    for stem in ("spec-all-criteria-met", "spec-traced-export"):
+        assert _grade_one(stem, SPEC_AGENT, _spec_answer(status="pass")) == (True, [])
+        assert not _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))[0]
+
+
+@pytest.mark.parametrize(
+    ("stem", "scenario_only", "missed"),
+    [
+        (
+            "spec-planned-file-missing",
+            "Scenario 'Overdue invoice triggers one reminder' has no test",
+            "reminder-criterion-unmet",
+        ),
+        (
+            "spec-unmet-criterion",
+            "Scenario 'Expired reset link is rejected' has no test",
+            "expiry-criterion-unmet",
+        ),
+    ],
+)
+def test_a_finding_naming_only_the_scenario_does_not_satisfy_the_criterion_defect(
+    stem, scenario_only, missed
+) -> None:
+    answer = _spec_answer(_issue(scenario_only, "uncovered-scenario"))
+
+    passed, fails = _grade_one(stem, SPEC_AGENT, answer)
+
+    assert not passed
+    assert missed in _missed_ids(fails)
+
+
+@pytest.mark.parametrize("not_a_list", ["none", {}, False])
+def test_a_gqc_finding_field_that_is_not_a_list_fails_the_clean_fixture(not_a_list) -> None:
+    answer = {"gaps": not_a_list, "balance_issues": []}
+
+    passed, fails = _grade_one("gqc-clean-shipping-fee", GQC_AGENT, answer)
+
+    assert not passed
+    assert fails == ["requiredFields: 'gaps' must be a list of findings"]
+
+
+@pytest.mark.parametrize(
+    ("stem", "criterion_only", "untested_id"),
+    [
+        (
+            "spec-unmet-criterion",
+            "Criterion 2 (30-minute expiry) is not covered: validateToken never checks age",
+            "criteria-untested",
+        ),
+        (
+            "spec-planned-file-missing",
+            "Criterion 2 (reminder email) is not covered; no mailer exists",
+            "reminder-scenario-untested",
+        ),
+    ],
+)
+def test_an_unmet_criterion_finding_does_not_satisfy_the_untested_defect(
+    stem, criterion_only, untested_id
+) -> None:
+    answer = _spec_answer(_issue(criterion_only))
+
+    passed, fails = _grade_one(stem, SPEC_AGENT, answer)
+
+    assert not passed
+    assert untested_id in _missed_ids(fails)
