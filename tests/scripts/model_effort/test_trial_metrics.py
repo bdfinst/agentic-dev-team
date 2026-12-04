@@ -69,7 +69,7 @@ def test_a_wrong_verdict_fails_verdict_and_recall():
     assert trial_metrics(result) == TrialMetrics(False, False, False)
 
 
-@pytest.mark.parametrize("messages", [(), ("issueCount: expected 1..2, got 0",)])
+@pytest.mark.parametrize("messages", [(), ("issueCount: expected 1-2, got 0",)])
 def test_a_failure_it_cannot_sort_counts_against_recall_and_verdict(messages):
     result = _graded(Outcome.GRADED_FAIL, *messages)
 
@@ -86,7 +86,10 @@ def test_a_failure_it_cannot_sort_counts_against_recall_and_verdict(messages):
             FailureKind.MISSED_FINDING,
         ),
         ("status: expected 'fail', got 'pass'", FailureKind.WRONG_VERDICT),
-        ('verdict: expected "fail", got None', FailureKind.WRONG_VERDICT),
+        (
+            "status: expected 'pass', but the answer has no JSON verdict",
+            FailureKind.WRONG_VERDICT,
+        ),
         ("issueCount: expected 1-3, got 0", FailureKind.OTHER),
         ("expectedFindings: expected ['a'], got []", FailureKind.OTHER),
         ("unknown grader 'x'", FailureKind.OTHER),
@@ -218,3 +221,15 @@ def test_the_spec_reviewer_run_found_every_planted_defect_in_every_arm():
         "step-down": (10, 10),
         "step-up": (10, 10),
     }
+
+
+def test_a_result_carries_its_own_metrics_over_what_its_capped_messages_would_say():
+    # The stored messages hold only a cap message (the rest were cut); the carried
+    # metrics, sorted from the full messages, also record the missed finding.
+    carried = TrialMetrics(recall_met=False, verdict_correct=True, cap_violated=True)
+    result = dataclasses.replace(
+        _graded(Outcome.GRADED_FAIL, "maxFindings: expected at most 1, got 2"),
+        metrics=carried,
+    )
+
+    assert trial_metrics(result) is carried

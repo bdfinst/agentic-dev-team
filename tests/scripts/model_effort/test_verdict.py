@@ -44,12 +44,12 @@ def fixture_tally(
     cap_violations=0,
 ):
     """A FixtureTally. A trial over a cap is not a whole-trial pass, so `passes` defaults to
-    `recall_hits` less the cap violations; `verdict_hits` defaults to `recall_hits`."""
+    `recall_hits` less the cap violations, not below 0; `verdict_hits` defaults to `recall_hits`."""
     return FixtureTally(
         stem,
         expected_clean,
         trials,
-        recall_hits - cap_violations if passes is None else passes,
+        max(0, recall_hits - cap_violations) if passes is None else passes,
         recall_hits=recall_hits,
         verdict_hits=recall_hits if verdict_hits is None else verdict_hits,
         cap_violations=cap_violations,
@@ -685,7 +685,8 @@ def test_a_lower_tier_that_exceeds_a_cap_more_often_is_blocked_as_noise_not_as_r
     )
 
 
-def test_a_wrong_verdict_alone_blocks_a_downgrade_without_lowering_recall():
+def test_the_verdict_accuracy_rule_blocks_a_downgrade_on_its_own_in_a_synthetic_tally():
+    # Synthetic: a graded wrong verdict also clears recall, so real tallies cannot split these two.
     current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS)
     lower = ArmTally(
         STEP_DOWN_LABEL,
@@ -814,13 +815,14 @@ def test_a_blocked_run_still_records_each_metric_per_arm():
         stress_verdict("scout", runs, DEFAULT_GRADING, [FINDING], AbortReason.INTERRUPT)
     )
 
-    labels = {run.arm.label for run in runs}
-    assert (
-        set(data["recall"])
-        == set(data["verdict_accuracy"])
-        == set(data["noise"])
-        == labels
-    )
+    for label in (BASELINE_LABEL, STEP_DOWN_LABEL):
+        assert data["recall"][label] == {"passes": 3, "trials": 3}
+        assert data["verdict_accuracy"][label] == {"correct": 3, "trials": 3}
+        assert data["noise"][label] == {
+            "cap_violations": 0,
+            "clean_false_positives": 0,
+            "trials": 3,
+        }
 
 
 def test_a_cap_message_on_a_clean_fixture_is_one_false_positive_not_also_a_cap_violation():
@@ -871,3 +873,22 @@ def test_a_run_with_only_clean_fixtures_has_vacuous_recall_and_decides_on_the_re
 
     assert clean_only.recall == (0, 0)
     assert decide(clean_only, lower, None).decision == DECISION_DOWNGRADE
+
+
+def test_a_missed_finding_with_the_right_verdict_blocks_a_downgrade_as_recall_alone():
+    current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS)
+    lower = ArmTally(
+        STEP_DOWN_LABEL,
+        "haiku",
+        "high",
+        (fixture_tally(FINDING, False, TRIALS, TRIALS - 1, verdict_hits=TRIALS),),
+        0,
+        {},
+    )
+
+    verdict = decide(current, lower, None)
+
+    assert verdict.decision == DECISION_KEEP
+    assert verdict.downgrade_reason == (
+        f"recall {TRIALS - 1}/{TRIALS} below the current tier's {TRIALS}/{TRIALS}"
+    )
