@@ -82,7 +82,7 @@ Preview: only the acceptance critic runs. The report lists the other required cr
 
 11. Consolidate, as `references/consolidation.md` says.
 
-12. Render the report and relay the printed summary:
+12. Render the report. Show the printed summary to the user unchanged. It holds the report path, the counts, the flags, the work-directory path, and the next step. Add nothing to it.
 
     ```bash
     python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/render_report.py" --work-dir D --report-dir .dev-team-reports

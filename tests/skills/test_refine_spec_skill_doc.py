@@ -136,6 +136,11 @@ SAFEGUARDS = [
         r"Never remove the work directory",
     ),
     (
+        "the printed summary is shown unchanged",
+        _skill,
+        r"Show the printed summary to the user unchanged\. .*work-directory path.*Add nothing to it",
+    ),
+    (
         "a failed render prints the work-directory path",
         _skill,
         r"If rendering fails, print its one-line cause and the path of `D`",
