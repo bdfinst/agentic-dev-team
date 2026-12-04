@@ -22,6 +22,7 @@ _DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _DATE_RE = re.compile(_DATE)
 DATE_ERROR = "date must be YYYY-MM-DD, got {value!r}"
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_LETTER_RE = re.compile(r"[a-z]")
 
 
 class ReportPlan(NamedTuple):
@@ -41,7 +42,7 @@ def slugify(hint: str) -> str:
 
     Accents fold to their base letter. The slug is cut at a word boundary; a
     single word longer than the limit is cut mid-word. A hint with no ASCII
-    word becomes `spec`.
+    word, or only digits, becomes `spec`.
     """
     folded = unicodedata.normalize("NFKD", hint).encode("ascii", "ignore").decode()
     words = _WORD_RE.findall(folded.lower())
@@ -49,9 +50,10 @@ def slugify(hint: str) -> str:
     for word in words:
         candidate = f"{slug}-{word}" if slug else word
         if len(candidate) > MAX_SLUG_LENGTH:
-            return slug or word[:MAX_SLUG_LENGTH]
+            slug = slug or word[:MAX_SLUG_LENGTH]
+            break
         slug = candidate
-    return slug or FALLBACK_SLUG
+    return slug if _LETTER_RE.search(slug) else FALLBACK_SLUG
 
 
 def _report_name(slug: str, date: str, copy: int) -> str:

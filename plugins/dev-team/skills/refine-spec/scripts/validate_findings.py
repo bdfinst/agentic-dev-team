@@ -20,7 +20,11 @@ from typing import Any
 import finding_schema as fs
 import panel_output
 import workdir
-from panel_roster import TRIGGER_MISSING, TRIGGER_NOT_FOUND
+from panel_roster import (
+    REQUIRED_PANELISTS,
+    TRIGGER_MISSING,
+    TRIGGER_NOT_FOUND,
+)
 
 EXIT_BAD_WORK_DIR = 2
 
@@ -72,9 +76,8 @@ def validate(work_dir: Path | str) -> dict[str, Any]:
         "triggers": {},
     }
     for panelist, files in workdir.read_panel(work_dir).items():
-        status = panel_output.panel_status(
-            files["output"], files["error"], files["skip"]
-        )
+        skip = None if panelist in REQUIRED_PANELISTS else files["skip"]
+        status = panel_output.panel_status(files["output"], files["error"], skip)
         if status is None:
             continue
         validated["panel"][panelist] = {

@@ -80,9 +80,10 @@ _TYPOGRAPHY = str.maketrans(
 _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 # Paired emphasis: the opener follows a non-word character, the closer precedes
 # one, and neither touches whitespace on its inner side. An unpaired marker, or
-# one set apart by spaces such as "2 * 3", stays in the text.
-_STRONG_RE = re.compile(r"(?<!\w)(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?!\w)")
-_EMPHASIS_RE = re.compile(r"(?<!\w)(\*|_)(?=\S)(.+?)(?<=\S)\1(?!\w)")
+# one set apart by spaces such as "2 * 3", stays in the text. A span is at
+# most 500 characters, so a run of unclosed markers costs linear time.
+_STRONG_RE = re.compile(r"(?<!\w)(\*\*|__)(?=\S)(.{1,500}?)(?<=\S)\1(?!\w)")
+_EMPHASIS_RE = re.compile(r"(?<!\w)(\*|_)(?=\S)(.{1,500}?)(?<=\S)\1(?!\w)")
 
 
 def _collapse(text: str) -> str:
@@ -194,9 +195,17 @@ def resolve_citations(
 
 
 def _present(value: Any) -> bool:
-    if isinstance(value, str):
-        return bool(value.strip())
-    return isinstance(value, (list, dict)) and bool(value)
+    """Return whether `value` is text with something other than whitespace."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _field_present(name: str, value: Any) -> bool:
+    """Return whether a required field holds the type its name calls for."""
+    if name == "citations":
+        return isinstance(value, list) and bool(value)
+    if name in _OBJECT_FIELDS:
+        return isinstance(value, dict) and bool(value)
+    return _present(value)
 
 
 def is_text_list(value: Any) -> bool:
@@ -211,9 +220,7 @@ def _missing_field(finding: dict[str, Any], category: str) -> str | None:
     """Return the dotted name of the first required field that is absent."""
     for name in PANELIST_FIELDS[category]:
         value = finding.get(name)
-        if not _present(value) or (
-            name in _OBJECT_FIELDS and not isinstance(value, dict)
-        ):
+        if not _field_present(name, value):
             return name
         if name == "alternative" and not _present(value.get("text")):
             return "alternative.text"
@@ -304,27 +311,22 @@ def _checked_ruled_out_by(citation: Any) -> dict[str, Any] | None:
     return {"source": citation.get("source"), "quote": citation.get("quote")}
 
 
-def _is_proven(
+def _ruled_out_check(
     alternative: dict[str, Any], sources: Mapping[str, str]
 ) -> tuple[bool, str | None]:
-    """Return whether the predictability check passed, and a note when it failed.
+    """Return whether the ruled-out quote is verified, and a note when it is not.
 
-    It passes when the alternative is the sentinel or a verified quote of the
-    source rules the alternative out.
+    A missing citation is unverified and carries no note.
     """
-    if _collapse(alternative["text"]) == NO_ALTERNATIVE:
-        return True, None
-    ruled_out_by = alternative.get("ruled_out_by")
-    if ruled_out_by is None:
+    citation = alternative.get("ruled_out_by")
+    if citation is None:
         return False, None
-    if not isinstance(ruled_out_by, dict):
+    if not isinstance(citation, dict):
         return False, "ruled-out citation must be a JSON object"
-    resolution = resolve_quote(
-        ruled_out_by.get("source"),
-        ruled_out_by.get("quote"),
-        sources,
-        "ruled-out quote",
-    )
+    source, quote = citation.get("source"), citation.get("quote")
+    if not isinstance(source, str) or not isinstance(quote, str):
+        return False, "ruled-out citation needs a text source and quote"
+    resolution = resolve_quote(source, quote, sources, "ruled-out quote")
     return resolution.span is not None, resolution.error
 
 
@@ -347,11 +349,17 @@ def _apply_predictability(
     raw_alternative: dict[str, Any],
     sources: Mapping[str, str],
 ) -> None:
-    """Downgrade `checked` in place when its inferable class is unproven."""
+    """Drop an unverified ruled-out quote; downgrade an unproven inferable class.
+
+    An inferable class is proven when the alternative is the sentinel or a
+    verified quote of the source rules the alternative out.
+    """
+    verified, note = _ruled_out_check(raw_alternative, sources)
+    if not verified:
+        checked["alternative"]["ruled_out_by"] = None
     if checked["classification"]["class"] != INFERABLE:
         return
-    proven, note = _is_proven(raw_alternative, sources)
-    if proven:
+    if verified or _collapse(raw_alternative["text"]) == NO_ALTERNATIVE:
         return
     checked["classification"] = _downgraded(
         checked["classification"], checked["alternative"]

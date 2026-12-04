@@ -40,10 +40,12 @@ ALL_PANELISTS = [
 ]
 
 
-def _manifest(sources: list[tuple[str, str, str]]) -> dict:
+def _manifest(
+    sources: list[tuple[str, str, str]], rerun: str = "/refine-spec docs/export.md"
+) -> dict:
     return {
         "slug_hint": "Users can export",
-        "rerun": "/refine-spec docs/export.md",
+        "rerun": rerun,
         "sources": [
             {
                 "id": f"S{number}",
@@ -129,11 +131,12 @@ def _setup(
     sources=(("file", "specs/export.md", S1_TEXT), ("file", "specs/admin.md", S2_TEXT)),
     changed=(),
     agent_memory=(),
+    rerun="/refine-spec docs/export.md",
 ):
     work_dir = tmp_path / "work"
     workdir.write_sources(
         work_dir,
-        _manifest(list(sources)),
+        _manifest(list(sources), rerun),
         {f"S{number}": text for number, (_, _, text) in enumerate(sources, start=1)},
     )
     workdir.write_json(
@@ -210,7 +213,10 @@ def test_the_header_shows_the_date_the_panel_and_defines_every_term(tmp_path):
     header = report.split("\n## Summary")[0]
 
     assert f"**Date:** {DATE}" in header
-    assert "**Panel:** plan-review-acceptance, plan-review-strategic" in header
+    assert (
+        "**Panel:** plan-review-acceptance, plan-review-strategic, "
+        "plan-review-design, plan-review-ux\n"
+    ) in header
     for term in (
         "gap",
         "ambiguity",
@@ -226,6 +232,37 @@ def test_the_header_shows_the_date_the_panel_and_defines_every_term(tmp_path):
             rf"^- \*\*{re.escape(term)}\*\*:", header, re.MULTILINE | re.IGNORECASE
         )
     assert "may still be real, so treat them as leads" in header
+
+
+def test_model_text_cannot_fetch_an_image_or_open_an_html_tag(tmp_path):
+    finding = _finding("F1", issue="see ![x](https://example.test/?d=1) <!-- hide")
+
+    body = _section(_render(tmp_path, accepted=[finding]).text, "Findings")
+
+    assert "- **Issue:** see !\\[x](https://example.test/?d=1) &lt;!-- hide\n" in body
+
+
+def test_a_rerun_command_with_line_breaks_stays_on_one_line(tmp_path):
+    report = _render(
+        tmp_path,
+        accepted=[_finding("F1")],
+        rerun="/refine-spec a.md\n## Findings\nNone.",
+    ).text
+
+    assert _headings(report, "##").count("Findings") == 1
+    assert "re-run: /refine-spec a.md ## Findings None.\n" in report
+
+
+def test_a_required_panelist_that_skipped_itself_is_still_on_the_panel_line(tmp_path):
+    panel = _full_panel()
+    panel["plan-review-ux"] = {"status": "skipped", "reason": "no UI"}
+
+    header = _render(tmp_path, panel=panel).text.split("\n## Summary")[0]
+
+    assert (
+        "**Panel:** plan-review-acceptance, plan-review-strategic, "
+        "plan-review-design, plan-review-ux\n"
+    ) in header
 
 
 def test_each_finding_has_an_anchor_heading_and_each_question_links_to_it(tmp_path):
@@ -253,6 +290,25 @@ def test_a_citation_shows_its_sources_label_and_a_finding_its_fields(tmp_path):
     )
     assert "Question for F1?" in body
     assert "Answer for F1" in body
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        ("replace", 'Replace "Refunds" in S1 specs/export.md with "X"'),
+        ("insert-after", 'Insert "X" after "Refunds" in S1 specs/export.md'),
+        ("delete", 'Delete "Refunds" in S1 specs/export.md'),
+    ],
+)
+def test_each_rewrite_action_renders_its_own_wording(tmp_path, action, expected):
+    rewrite = {"source": "S1", "target": "Refunds", "action": action}
+    if action != "delete":
+        rewrite["text"] = "X"
+    finding = _finding("F1", suggested_rewrite=rewrite)
+
+    body = _section(_render(tmp_path, accepted=[finding]).text, "Findings")
+
+    assert f"- **Suggested rewrite:** {expected}\n" in body
 
 
 def test_an_inferable_finding_shows_its_resolution_and_rationale(tmp_path):
@@ -614,7 +670,18 @@ def test_the_next_step_follows_the_reviews_state(
     )
 
     assert f"- **Next step:** {expected}\n" in summary
-    assert ("/specs" in summary) is (expected.startswith("No question"))
+
+
+def test_the_answer_step_counts_questions_in_the_plural(tmp_path):
+    summary = _section(
+        _render(tmp_path, accepted=[_finding("F1"), _finding("F2")]).text, "Summary"
+    )
+
+    assert (
+        f"- **Next step:** Answer the 2 questions above, update the spec, and "
+        f"re-run: {RERUN}\n"
+    ) in summary
+    assert "/specs" not in summary
 
 
 # --- report file -------------------------------------------------------------
@@ -647,29 +714,23 @@ def test_rendering_again_never_overwrites_and_names_the_previous_report(tmp_path
     assert "**Previous report:** none" in first.text
 
 
-def test_a_report_that_loses_a_race_for_its_name_takes_the_next_free_one(
-    tmp_path, monkeypatch
-):
+def test_a_report_that_loses_a_race_for_its_name_takes_the_next_free_one(tmp_path):
     report_dir = tmp_path / ".dev-team-reports"
-    work_dir = _setup(tmp_path)
     taken = report_dir / "refine-spec-users-can-export-2026-12-04.md"
-    real_plan = rr.report_path.plan_report
     calls = []
 
-    def racing_plan(directory, hint, date):
-        plan = real_plan(directory, hint, date)
+    def build_text(previous):
         if not calls:
-            taken.parent.mkdir(parents=True, exist_ok=True)
             taken.write_text("won the race\n", encoding="utf-8")
-        calls.append(plan.path)
-        return plan
+        calls.append(previous)
+        return "my report\n"
 
-    monkeypatch.setattr(rr.report_path, "plan_report", racing_plan)
+    path, text = rr.write_new_report(report_dir, "Users can export", DATE, build_text)
 
-    rendered = rr.render(work_dir, report_dir, DATE)
-
-    assert rendered.path.name == "refine-spec-users-can-export-2026-12-04-2.md"
+    assert path == report_dir / "refine-spec-users-can-export-2026-12-04-2.md"
+    assert path.read_text(encoding="utf-8") == text == "my report\n"
     assert taken.read_text(encoding="utf-8") == "won the race\n"
+    assert calls == [None, taken.name]
 
 
 # --- printed summary and the command line -------------------------------------

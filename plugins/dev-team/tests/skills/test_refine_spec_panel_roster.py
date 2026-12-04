@@ -71,21 +71,17 @@ def test_coverage_has_one_entry_per_roster_panelist_in_roster_order():
 
 
 @pytest.mark.parametrize(
-    ("missing", "partial"),
-    [
-        ("plan-review-design", True),
-        ("security-engineer", True),
-        ("gherkin-quality-critic-1", True),
-    ],
+    "missing",
+    ["plan-review-design", "security-engineer", "gherkin-quality-critic-1"],
 )
-def test_a_panelist_with_no_result_and_no_skip_reason_is_not_run(missing, partial):
+def test_a_panelist_with_no_result_and_no_skip_reason_is_not_run(missing):
     panel = _complete_panel()
     del panel[missing]
 
     entries = pr.coverage(panel, {})
 
     assert _entry(entries, missing) == pr.CoverageEntry(missing, "not run", None, None)
-    assert pr.is_partial(entries) is partial
+    assert pr.is_partial(entries) is True
 
 
 @pytest.mark.parametrize(
@@ -136,6 +132,24 @@ def test_a_panel_entry_with_an_unknown_status_counts_as_failed(stored):
     assert (entry.status, entry.reason) == ("failed", "invalid panel status")
 
 
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"status": "failed"},
+        {"status": "failed", "reason": "  "},
+        {"status": "skipped", "reason": 3},
+        {"status": "skipped", "reason": None},
+    ],
+)
+def test_a_failed_or_skipped_entry_without_a_reason_counts_as_invalid(stored):
+    panel = _complete_panel()
+    panel["plan-review-ux"] = stored
+
+    entry = _entry(pr.coverage(panel, {}), "plan-review-ux")
+
+    assert (entry.status, entry.reason) == ("failed", "invalid panel status")
+
+
 def test_a_panelist_off_the_roster_is_ignored():
     panel = {**_complete_panel(), "stray-agent": _ran()}
 
@@ -162,6 +176,9 @@ def test_a_panelist_off_the_roster_is_ignored():
         ),
         ({}, {"error": "trigger quote missing"}),
         ({"security-engineer": "junk"}, {"error": "trigger quote missing"}),
+        ({"security-engineer": {}}, {"error": "trigger quote missing"}),
+        ({"security-engineer": {"quote": "x"}}, {"error": "trigger quote missing"}),
+        ({"security-engineer": {"source": "S1"}}, {"error": "trigger quote missing"}),
     ],
 )
 def test_security_engineer_that_ran_carries_its_trigger_result(triggers, expected):

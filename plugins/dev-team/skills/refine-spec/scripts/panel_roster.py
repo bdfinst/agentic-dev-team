@@ -74,18 +74,28 @@ class NextStep(NamedTuple):
 def _status_and_reason(stored: Any) -> tuple[str, str | None]:
     if not isinstance(stored, dict) or stored.get("status") not in _COVERAGE_STATUSES:
         return FAILED, _INVALID_STATUS
+    status = stored["status"]
     reason = stored.get("reason")
-    return stored["status"], reason if isinstance(reason, str) else None
+    if status == RAN:
+        return RAN, None
+    if not isinstance(reason, str) or not reason.strip():
+        return FAILED, _INVALID_STATUS
+    return status, reason
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _trigger(panelist: str, triggers: Mapping[str, Any]) -> dict[str, str] | None:
     if panelist != SECURITY_PANELIST:
         return None
     stored = triggers.get(panelist)
-    if isinstance(stored, dict) and ("quote" in stored or "error" in stored):
-        return {
-            key: stored[key] for key in ("quote", "source", "error") if key in stored
-        }
+    if isinstance(stored, dict):
+        if _is_text(stored.get("error")):
+            return {"error": stored["error"]}
+        if _is_text(stored.get("quote")) and _is_text(stored.get("source")):
+            return {"quote": stored["quote"], "source": stored["source"]}
     return {"error": TRIGGER_MISSING}
 
 

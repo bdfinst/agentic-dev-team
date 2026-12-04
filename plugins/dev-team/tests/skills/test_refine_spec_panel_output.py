@@ -81,6 +81,32 @@ def test_a_result_wins_over_a_skip_reason():
     assert _status(output=ENVELOPE, skip="no security surface").status == "ran"
 
 
+@pytest.mark.parametrize("error", ["", "  \n"])
+def test_a_blank_error_file_is_no_error(error):
+    assert _status(output=ENVELOPE, error=error) == po.PanelStatus(
+        "ran", None, FINDINGS
+    )
+    assert _status(error=error) is None
+
+
+def test_an_empty_skip_envelope_with_empty_findings_is_still_skipped():
+    output = json.dumps({"skipped": True, "reason": "no UI", "findings": []})
+
+    assert _status(output=output) == po.PanelStatus("skipped", "no UI", None)
+
+
+def test_a_text_skipped_value_is_the_reason_when_no_reason_is_given():
+    assert _status(output='{"skipped": "no UI"}') == po.PanelStatus(
+        "skipped", "no UI", None
+    )
+
+
+def test_deeply_nested_json_is_unparseable_not_a_crash():
+    assert _status(output="[" * 100000) == po.PanelStatus(
+        "failed", "unparseable output", None
+    )
+
+
 def test_a_panelist_with_no_files_has_no_status():
     assert _status() is None
     assert _status(skip="   ") is None

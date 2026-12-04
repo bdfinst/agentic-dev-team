@@ -103,8 +103,8 @@ def panel_status(
     over a skip reason. Returns None when the panelist left nothing: the roster
     then decides whether that means `not run`.
     """
-    if error is not None:
-        message = _one_line(error)
+    message = _one_line(error or "")
+    if message:
         return _failed(TIMEOUT if message == TIMEOUT else f"error: {message}")
     if output is not None:
         try:

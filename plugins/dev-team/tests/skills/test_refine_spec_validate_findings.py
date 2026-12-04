@@ -288,12 +288,29 @@ def test_non_ascii_findings_round_trip_through_validated_json(tmp_path):
 def test_each_panelists_raw_result_is_recorded_as_its_status(tmp_path, files, expected):
     work_dir = _work_dir(tmp_path, ORDERS)
     for extension, text in files.items():
-        _put(work_dir, "plan-review-ux", extension, text)
+        _put(work_dir, "security-engineer", extension, text)
 
     validated = _validate(work_dir)
 
-    assert validated["panel"] == {"plan-review-ux": expected}
+    assert validated["panel"] == {"security-engineer": expected}
     assert validated["accepted"] == [] and validated["rejected"] == []
+
+
+def test_a_skip_file_for_a_required_panelist_leaves_it_not_run(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put(work_dir, "plan-review-design", "skip", "not dispatched")
+
+    assert _validate(work_dir)["panel"] == {}
+
+
+def test_a_required_panelist_may_still_skip_itself_in_its_output(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    output = json.dumps({"skipped": True, "reason": "no user-facing surface"})
+    _put(work_dir, "plan-review-ux", "out", output)
+
+    assert _validate(work_dir)["panel"] == {
+        "plan-review-ux": {"status": "skipped", "reason": "no user-facing surface"}
+    }
 
 
 def test_a_panelist_with_no_files_has_no_panel_entry(tmp_path):

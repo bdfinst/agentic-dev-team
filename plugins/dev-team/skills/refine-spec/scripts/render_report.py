@@ -190,13 +190,19 @@ class Report:
 
 
 def _inline(value: Any) -> str:
-    """Return `value` on one line, so it cannot start a heading or list item."""
-    return " ".join(str(value).split())
+    """Return `value` on one line, so it cannot start a heading or list item.
+
+    A raw HTML tag and an image link are defanged: the report may be previewed
+    where either would fetch or hide content.
+    """
+    text = " ".join(str(value).split())
+    return text.replace("<", "&lt;").replace("![", "!\\[")
 
 
 def _where(source_id: str, labels: dict[str, str]) -> str:
     label = labels.get(source_id)
-    return f"{source_id} {_inline(label)}" if label is not None else source_id
+    source = _inline(source_id)
+    return f"{source} {_inline(label)}" if label is not None else source
 
 
 def _quoted(quote: Any) -> str:
@@ -278,7 +284,7 @@ def build_report(work_dir: Path, date: str) -> Report:
     return Report(
         hint=manifest["slug_hint"],
         date=date,
-        rerun=manifest["rerun"],
+        rerun=_inline(manifest["rerun"]),
         labels={source["id"]: source["label"] for source in manifest["sources"]},
         accepted=sorted(final.accepted, key=_finding_number),
         rejected=final.rejected,
@@ -322,6 +328,10 @@ def _header(report: Report, previous: str | None) -> list[str]:
         entry.panelist
         for entry in report.entries
         if entry.status in (panel_output.RAN, panel_output.FAILED)
+        or (
+            entry.status == panel_output.SKIPPED
+            and entry.panelist in panel_roster.REQUIRED_PANELISTS
+        )
     ]
     sources = ", ".join(_where(id_, report.labels) for id_ in report.labels)
     previous_text = (
@@ -545,7 +555,7 @@ def format_report(report: Report, previous: str | None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _write_new_report(
+def write_new_report(
     report_dir: Path, hint: str, date: str, build_text: Callable[[str | None], str]
 ) -> tuple[Path, str]:
     """Write the report to the first free name, never replacing a file."""
@@ -567,7 +577,7 @@ def _write_new_report(
 def render(work_dir: Path | str, report_dir: Path | str, date: str) -> Rendered:
     """Build the report from `work_dir` and write it under `report_dir`."""
     report = build_report(Path(work_dir), date)
-    path, text = _write_new_report(
+    path, text = write_new_report(
         Path(report_dir),
         report.hint,
         date,

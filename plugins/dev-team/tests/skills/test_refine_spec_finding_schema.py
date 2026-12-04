@@ -8,6 +8,7 @@ the downgrade of an inferable classification that is not proven.
 from __future__ import annotations
 
 import sys
+import time
 
 import pytest
 
@@ -359,6 +360,44 @@ def test_finding_missing_a_field_its_panelist_owns_is_rejected(overrides, field)
     assert verdict.finding is None
 
 
+@pytest.mark.parametrize("wrong", [["text"], {"a": 1}, 7, True])
+@pytest.mark.parametrize(
+    ("build", "field"),
+    [
+        (lambda v: {"issue": v}, "issue"),
+        (lambda v: {"consequence": v}, "consequence"),
+        (
+            lambda v: {"alternative": {"text": v, "ruled_out_by": None}},
+            "alternative.text",
+        ),
+        (
+            lambda v: {"classification": {**_stakeholder(), "question": v}},
+            "classification.question",
+        ),
+        (
+            lambda v: {"classification": {**_inferable(), "rationale": v}},
+            "classification.rationale",
+        ),
+        (
+            lambda v: {"suggested_rewrite": _rewrite(target=v)},
+            "suggested_rewrite.target",
+        ),
+    ],
+)
+def test_a_text_field_that_is_not_text_is_rejected_not_a_crash(build, field, wrong):
+    verdict = _check(_finding(**build(wrong)))
+
+    assert verdict.finding is None
+    assert verdict.reason == f"missing {field}"
+
+
+@pytest.mark.parametrize("wrong", [["x"], {"a": 1}, 7])
+def test_a_rewrite_text_that_is_not_text_is_rejected(wrong):
+    verdict = _check(_finding(suggested_rewrite=_rewrite(text=wrong)))
+
+    assert verdict.reason == "rewrite text required"
+
+
 def test_conflict_and_scope_violation_need_no_alternative():
     assert _check(_finding("scope-violation")).reason is None
 
@@ -517,6 +556,63 @@ def test_a_stakeholder_finding_stays_as_it_is_whatever_its_ruled_out_quote():
 
     assert verdict.finding["classification"] == _stakeholder()
     assert "notes" not in verdict.finding
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: _predictable(_stakeholder(), _ruled_out("nope")),
+        lambda: _predictable(_inferable(), _ruled_out("nope")),
+        lambda: _predictable(
+            _inferable(),
+            {"text": fs.NO_ALTERNATIVE, "ruled_out_by": _cite("S1", "nope")},
+        ),
+    ],
+)
+def test_an_unverified_ruled_out_quote_is_never_kept(build):
+    verdict = _check(build(), S1=REFUNDS)
+
+    assert verdict.finding["alternative"]["ruled_out_by"] is None
+
+
+def test_a_verified_ruled_out_quote_is_kept():
+    finding = _predictable(_stakeholder(), _ruled_out("rounded to the nearest cent"))
+
+    verdict = _check(finding, S1=REFUNDS)
+
+    assert verdict.finding["alternative"]["ruled_out_by"] == _cite(
+        "S1", "rounded to the nearest cent"
+    )
+
+
+@pytest.mark.parametrize(
+    "citation",
+    [
+        {"source": ["S1"], "quote": "rounded to the nearest cent"},
+        {"source": "S1", "quote": ["rounded to the nearest cent"]},
+        {"source": {"id": "S1"}, "quote": 3},
+    ],
+)
+def test_a_ruled_out_citation_with_non_text_parts_downgrades_not_crashes(citation):
+    alternative = {"text": "round down", "ruled_out_by": citation}
+
+    verdict = _check(_predictable(_inferable(), alternative), S1=REFUNDS)
+
+    assert verdict.finding["classification"]["class"] == "requires-stakeholder-input"
+    assert verdict.finding["notes"] == [
+        "ruled-out citation needs a text source and quote"
+    ]
+    assert verdict.finding["alternative"]["ruled_out_by"] is None
+
+
+def test_unclosed_emphasis_markers_normalize_in_linear_time():
+    text = "*a " * 40000
+
+    started = time.perf_counter()
+    result = fs.normalize(text)
+
+    assert time.perf_counter() - started < 5
+    assert result == text.strip()
 
 
 def test_downgraded_finding_asks_about_the_open_alternative():
