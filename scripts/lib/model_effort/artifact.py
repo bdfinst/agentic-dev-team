@@ -7,6 +7,7 @@ contract defines.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 
 from .arm import BASELINE_LABEL
@@ -140,6 +141,9 @@ def _trial_dict(result: TrialResult) -> dict:
         "grader_messages": list(result.grader_messages),
         "error": result.error,
         "judge_cost_usd": result.judge_cost_usd,
+        "metrics": None
+        if result.metrics is None
+        else dataclasses.asdict(result.metrics),
     }
 
 

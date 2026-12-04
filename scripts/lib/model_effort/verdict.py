@@ -3,23 +3,32 @@
 `decide` is pure and works on per-arm tallies; `stress_verdict` tallies a run's
 arms and applies the checks that block any tier change first.
 
+Three metrics are kept apart, because a whole-trial pass mixes them:
+
+- Recall: trials in which every expected finding ID was matched, on the
+  fixtures that expect a finding. A `maxFindings` or `maxBySeverity` cap never
+  lowers it; an `issueCount` range overshoot from the `verdict` grader still does.
+- Verdict accuracy: trials with the right verdict, on every fixture.
+- Noise: finding-count cap violations on the fixtures that expect a finding,
+  plus clean-fixture false positives.
+
 The rules, over every trial of each arm:
 
-- Downgrade: the step-down arm's recall is at least the current arm's, its
-  clean-fixture false positives are no more than the current arm's, and every
-  one of its trials produced output the grader could judge (`pass` or
-  `graded_fail`).
-- Upgrade: on some fixture with an expected finding, the step-up arm passes at
-  least half its trials and the current arm passes none of its trials; and, as
-  for a downgrade, the step-up arm's clean-fixture false positives are no more
-  than the current arm's and every one of its trials produced gradeable output.
+- Downgrade: the step-down arm's recall and verdict accuracy are at least the
+  current arm's, its noise is no more than the current arm's (cap violations and
+  clean-fixture false positives each), and every one of its trials produced
+  output the grader could judge (`pass` or `graded_fail`).
+- Upgrade: on some fixture with an expected finding, the step-up arm matches
+  every expected finding in at least half its trials and the current arm in none
+  of its trials; and, as for a downgrade, the step-up arm's noise is no more than
+  the current arm's and every one of its trials produced gradeable output.
 - An upgrade wins over a downgrade that also passes: the current tier misses a
   finding outright, and a cheaper tier cannot add it back.
 - Anything else, and every blocked run, is `keep` with a stated reason.
 
-An expected finding is a fixture whose expected entry is not clean: a trial that
-passes on it caught what the fixture planted. Recall is passes over trials on
-those fixtures. A run is blocked when it is incomplete, when its graded trials
+An expected finding is a fixture whose expected entry is not clean. Each metric
+is a count over trials, and the artifact records it with its trial count so a
+difference can be read against its noise floor. A run is blocked when it is incomplete, when its graded trials
 cannot justify a tier change (rubric-judged evidence needs `RUBRIC_TRIALS` per
 arm per fixture), or when the agent's results are excluded from evidence.
 """
@@ -36,9 +45,10 @@ from .eligibility import tier_change_eligible
 from .grader_config import AgentGrading, GraderKind
 from .outcome import GRADED_OUTCOMES, Outcome
 from .run_status import AbortReason
-from .run_types import ArmRun
+from .run_types import ArmRun, FixtureTrials
 from .stress_arms import STEP_DOWN_LABEL, STEP_UP_LABEL
 from .trial_count import RUBRIC_TRIALS
+from .trial_metrics import trial_metrics
 
 DECISION_KEEP = "keep"
 DECISION_DOWNGRADE = "downgrade"
@@ -54,12 +64,16 @@ RECALL_GAP_EXCLUDED_AGENTS = {
 
 @dataclass(frozen=True)
 class FixtureTally:
-    """One arm's trials on one fixture and how many passed."""
+    """One arm's trials on one fixture: how many passed, matched every expected
+    finding, had the right verdict, and exceeded a finding-count cap."""
 
     stem: str
     expected_clean: bool
     trials: int
     passes: int
+    recall_hits: int
+    verdict_hits: int
+    cap_violations: int
 
 
 @dataclass(frozen=True)
@@ -79,12 +93,30 @@ class ArmTally:
 
     @property
     def recall(self) -> tuple[int, int]:
-        """Passes and trials on the fixtures that expect a finding."""
+        """Trials that matched every expected finding, and trials, on the fixtures that expect one."""
         finding_fixtures = [f for f in self.fixtures if not f.expected_clean]
         return (
-            sum(f.passes for f in finding_fixtures),
+            sum(f.recall_hits for f in finding_fixtures),
             sum(f.trials for f in finding_fixtures),
         )
+
+    @property
+    def verdict_accuracy(self) -> tuple[int, int]:
+        """Trials with the right verdict, and trials, on every fixture."""
+        return (
+            sum(f.verdict_hits for f in self.fixtures),
+            sum(f.trials for f in self.fixtures),
+        )
+
+    @property
+    def cap_violations(self) -> int:
+        """Trials over a finding-count cap on the fixtures that expect a finding."""
+        return sum(f.cap_violations for f in self.fixtures if not f.expected_clean)
+
+    @property
+    def noise(self) -> int:
+        """Cap violations plus clean-fixture false positives."""
+        return self.cap_violations + self.clean_false_positives
 
     def fixture(self, stem: str) -> FixtureTally | None:
         return next((f for f in self.fixtures if f.stem == stem), None)
@@ -118,7 +150,7 @@ def decide(
     downgrade_reason = (
         "; ".join(downgrade_failures)
         if downgrade_failures
-        else "recall, clean-fixture false positives and parse all hold"
+        else "recall, verdict accuracy, noise and parse all hold"
     )
     findings = _upgrade_findings(current, step_up)
     upgrade_failures = (
@@ -149,9 +181,7 @@ def decide(
     )
 
 
-def _moving_verdict(
-    decision: str, reason: str, arm: ArmTally, common: dict
-) -> Verdict:
+def _moving_verdict(decision: str, reason: str, arm: ArmTally, common: dict) -> Verdict:
     return Verdict(
         decision=decision,
         reason=reason,
@@ -166,20 +196,31 @@ def _downgrade_failures(current: ArmTally, lower: ArmTally | None) -> list[str]:
     if lower is None:
         return [_no_arm_reason(STEP_DOWN_LABEL, current, "lower")]
     failures = []
-    lower_passes, lower_trials = lower.recall
-    current_passes, current_trials = current.recall
-    # Cross-multiplied, so unequal trial counts compare as rates without rounding.
-    if lower_passes * current_trials < current_passes * lower_trials:
-        failures.append(
-            f"recall {lower_passes}/{lower_trials} below the current tier's "
-            f"{current_passes}/{current_trials}"
-        )
+    for name, lower_rate, current_rate in (
+        ("recall", lower.recall, current.recall),
+        ("verdict accuracy", lower.verdict_accuracy, current.verdict_accuracy),
+    ):
+        hits, trials = lower_rate
+        current_hits, current_trials = current_rate
+        # Cross-multiplied, so unequal trial counts compare as rates without rounding.
+        if hits * current_trials < current_hits * trials:
+            failures.append(
+                f"{name} {hits}/{trials} below the current tier's "
+                f"{current_hits}/{current_trials}"
+            )
     return failures + _quality_failures(current, lower)
 
 
-def _quality_failures(current: ArmTally, other: ArmTally, prefix: str = "") -> list[str]:
-    """What blocks moving to `other` beyond recall: extra clean-fixture false positives, ungraded trials."""
+def _quality_failures(
+    current: ArmTally, other: ArmTally, prefix: str = ""
+) -> list[str]:
+    """What blocks moving to `other` beyond recall: extra noise, ungraded trials."""
     failures = []
+    if other.cap_violations > current.cap_violations:
+        failures.append(
+            f"{prefix}{other.cap_violations} trial(s) over a finding-count cap, "
+            f"above the current tier's {current.cap_violations}"
+        )
     if other.clean_false_positives > current.clean_false_positives:
         failures.append(
             f"{prefix}{other.clean_false_positives} clean-fixture false positives, "
@@ -203,9 +244,9 @@ def _upgrade_findings(current: ArmTally, higher: ArmTally | None) -> tuple[str, 
         if fixture.expected_clean or fixture.trials == 0:
             continue
         mine = current.fixture(fixture.stem)
-        if mine is None or mine.trials == 0 or mine.passes > 0:
+        if mine is None or mine.trials == 0 or mine.recall_hits > 0:
             continue
-        if 2 * fixture.passes >= fixture.trials:
+        if 2 * fixture.recall_hits >= fixture.trials:
             caught.append(fixture.stem)
     return tuple(caught)
 
@@ -238,7 +279,7 @@ def _upgrade_reason(
 
 
 def tally(arm_run: ArmRun) -> ArmTally:
-    """Count one arm's passes per fixture, clean-fixture false positives and ungraded trials."""
+    """Count one arm's metrics per fixture, clean-fixture false positives and ungraded trials."""
     ungraded = Counter(
         result.outcome.value
         for result in arm_run.results
@@ -248,15 +289,7 @@ def tally(arm_run: ArmRun) -> ArmTally:
         label=arm_run.arm.label,
         model=arm_run.arm.model,
         effort=arm_run.arm.effort,
-        fixtures=tuple(
-            FixtureTally(
-                stem=fixture.stem,
-                expected_clean=fixture.expected_clean,
-                trials=len(fixture.results),
-                passes=sum(1 for r in fixture.results if r.outcome is Outcome.PASS),
-            )
-            for fixture in arm_run.fixture_trials
-        ),
+        fixtures=tuple(_fixture_tally(fixture) for fixture in arm_run.fixture_trials),
         clean_false_positives=sum(
             1
             for fixture in arm_run.fixture_trials
@@ -264,6 +297,20 @@ def tally(arm_run: ArmRun) -> ArmTally:
             if is_clean_fixture_false_positive(fixture, result)
         ),
         ungraded={o.value: ungraded[o.value] for o in Outcome if ungraded[o.value]},
+    )
+
+
+def _fixture_tally(fixture: FixtureTrials) -> FixtureTally:
+    metrics = [trial_metrics(result) for result in fixture.results]
+    graded = [m for m in metrics if m is not None]
+    return FixtureTally(
+        stem=fixture.stem,
+        expected_clean=fixture.expected_clean,
+        trials=len(fixture.results),
+        passes=sum(1 for r in fixture.results if r.outcome is Outcome.PASS),
+        recall_hits=sum(m.recall_met for m in graded),
+        verdict_hits=sum(m.verdict_correct for m in graded),
+        cap_violations=sum(m.cap_violated for m in graded),
     )
 
 
@@ -336,8 +383,22 @@ def verdict_dict(verdict: Verdict) -> dict:
             "findings": list(verdict.upgrade_findings),
             "reason": verdict.upgrade_reason,
         },
+        # `passes` is trials that matched every expected finding; a finding-count
+        # cap does not lower it.
         "recall": {
             t.label: {"passes": t.recall[0], "trials": t.recall[1]}
+            for t in verdict.tallies
+        },
+        "verdict_accuracy": {
+            t.label: {"correct": t.verdict_accuracy[0], "trials": t.verdict_accuracy[1]}
+            for t in verdict.tallies
+        },
+        "noise": {
+            t.label: {
+                "cap_violations": t.cap_violations,
+                "clean_false_positives": t.clean_false_positives,
+                "trials": sum(f.trials for f in t.fixtures),
+            }
             for t in verdict.tallies
         },
     }

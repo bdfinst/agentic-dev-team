@@ -195,7 +195,8 @@ def test_stress_cli_keeps_when_the_step_down_arm_loses_recall(world, capsys):
     assert code == 0
     assert written["verdict"]["decision"] == DECISION_KEEP
     assert (
-        "Verdict: keep: downgrade: recall 0/2 below the current tier's 2/2. "
+        "Verdict: keep: downgrade: recall 0/2 below the current tier's 2/2; "
+        "verdict accuracy 2/4 below the current tier's 4/4. "
         "upgrade: step-up catches no expected finding in at least half its trials "
         "that the current tier misses in every trial"
     ) in stderr_lines(capsys)

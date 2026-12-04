@@ -18,6 +18,7 @@ from pathlib import Path
 from .path_scrub import scrub_paths
 from .process_record import TrialProcessRecord
 from .transcript import ParsedTranscript, extract_agent_json
+from .trial_metrics import PASSED, TrialMetrics, metrics_for_failure
 
 MAX_MESSAGE_CHARS = 500
 
@@ -63,6 +64,8 @@ class TrialResult:
     judged: bool = False
     # How many issues the agent's JSON listed; `None` when no JSON was graded.
     reported_issue_count: int | None = None
+    # Recall, verdict and cap results sorted from the grader's full messages; `None` when no answer was graded.
+    metrics: TrialMetrics | None = None
 
 
 def resolve_outcome(
@@ -113,7 +116,16 @@ def resolve_outcome(
             if outcome in (Outcome.GRADED_FAIL, Outcome.PASS)
             else None
         ),
+        metrics=_metrics(outcome, messages),
     )
+
+
+def _metrics(outcome: Outcome, messages: list[str]) -> TrialMetrics | None:
+    if outcome is Outcome.PASS:
+        return PASSED
+    if outcome is Outcome.GRADED_FAIL:
+        return metrics_for_failure(messages)
+    return None
 
 
 def _issue_count(parsed: ParsedTranscript) -> int:
