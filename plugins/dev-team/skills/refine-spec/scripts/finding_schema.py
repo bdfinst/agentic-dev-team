@@ -86,6 +86,9 @@ _STRONG_RE = re.compile(r"(?<!\w)(\*\*|__)(?=\S)(.{1,1000}?)(?<=\S)\1(?!\w)")
 _EMPHASIS_RE = re.compile(r"(?<!\w)(\*|_)(?=\S)(.{1,1000}?)(?<=\S)\1(?!\w)")
 
 
+MAX_EMPHASIS_PASSES = 4
+
+
 def _collapse(text: str) -> str:
     return " ".join(text.split())
 
@@ -95,17 +98,18 @@ def normalize(text: Any) -> str:
 
     Applies Unicode compatibility folding, maps curly quotes and dashes to
     ASCII, collapses whitespace and line breaks, and removes paired Markdown
-    emphasis (spans up to 1000 characters) and inline-code markers. A non-string normalizes to "".
+    emphasis (spans up to 1000 characters, nested up to 4 deep) and
+    inline-code markers. A non-string normalizes to "".
     """
     if not isinstance(text, str):
         return ""
     folded = _collapse(unicodedata.normalize("NFKC", text).translate(_TYPOGRAPHY))
     folded = _INLINE_CODE_RE.sub(r"\1", folded)
-    previous = None
-    while previous != folded:
-        previous = folded
-        folded = _STRONG_RE.sub(r"\2", folded)
-        folded = _EMPHASIS_RE.sub(r"\2", folded)
+    for _ in range(MAX_EMPHASIS_PASSES):
+        stripped = _EMPHASIS_RE.sub(r"\2", _STRONG_RE.sub(r"\2", folded))
+        if stripped == folded:
+            break
+        folded = stripped
     return _collapse(folded)
 
 

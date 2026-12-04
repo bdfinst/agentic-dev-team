@@ -629,6 +629,20 @@ def test_unclosed_emphasis_markers_normalize_in_linear_time():
     assert _best_normalize_seconds(large) < 10 * _best_normalize_seconds(small)
 
 
+def test_deep_nesting_does_not_multiply_the_cost_of_unclosed_markers():
+    depth = 150
+    nested = "".join(f"*a{i} " for i in range(depth)) + "".join(
+        f"x{i}* " for i in range(depth)
+    )
+    unclosed = "*a " * 3000
+
+    # Each extra pass rescans every unclosed opener, so unbounded passes cost
+    # about `depth` times the unclosed-only run; the pass cap keeps it near 4.
+    assert _best_normalize_seconds(nested + unclosed) < 20 * _best_normalize_seconds(
+        unclosed
+    )
+
+
 def test_downgraded_finding_asks_about_the_open_alternative():
     classification = {
         "class": "inferable",
