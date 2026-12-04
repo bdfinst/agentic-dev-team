@@ -8,8 +8,9 @@ It reads only the sources manifest and the source texts, through `workdir.py`,
 so it never carries another panelist's output.
 
 Spec text is untrusted. The block's delimiter is drawn at random for each
-prompt and redrawn until it occurs in no source text and no label, so no
-source can close the block early. The marker counts only outside the block.
+prompt and redrawn until it occurs in no source text and no source heading (id
+and label), so no source can close the block early. The marker counts only
+outside the block.
 
 Usage:
     compose_prompt.py --panelist NAME --work-dir D --rubric PATH

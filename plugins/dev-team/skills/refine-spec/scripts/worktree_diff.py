@@ -2,14 +2,19 @@
 """Compare working-tree snapshots taken before and after panel dispatch.
 
 A snapshot holds, for each path `git status --porcelain=v1 -z
---untracked-files=all` lists, its status code and a SHA-256 of its content
-(`deleted` when the path is gone). Ignored paths are not listed, so they are
-not compared. A path is reported when its status or hash differs between the
-two snapshots, so a file that was already modified and changes again is
-reported, and a change undone during the review is not. A staged rename is one
-path: the new one.
+--untracked-files=all --renames` lists, its status code and a hash of its
+content: the SHA-256 of a file, `deleted` when the path is gone, `symlink:`
+plus the SHA-256 of the link's target text (a link is not followed),
+`directory` for anything else that is not a regular file, and `unreadable:`
+plus the size and modification time when the file cannot be read. A staged
+rename is one entry under the new path, with the old path under `from`.
+Ignored paths are not listed, so they are not compared. A path is reported
+when its status or hash differs between the two snapshots, so a file that was
+already modified and changes again is reported, and a change undone during the
+review is not. A path that is not valid UTF-8 refuses the snapshot, so no two
+paths share one key.
 
-`compare` writes `worktree.json` through `workdir.py` with the changed paths
+The `compare` command writes `worktree.json` through `workdir.py` with the changed paths
 under `changed`, except those under `.claude/agent-memory/`, which go under
 `agent_memory`. Nothing is reverted.
 
@@ -48,7 +53,7 @@ SYMLINK_PREFIX = "symlink:"
 _READ_CHUNK = 1 << 20
 _ENTRY_KEYS = {"status", "hash", "from"}
 _DRIVE_RE = re.compile(r"[A-Za-z]:")
-_PATH_DEFECT = (
+_PATH_REFUSAL = (
     "path must be relative, inside the repository, "
     "and free of backslashes and drive letters"
 )
@@ -72,7 +77,7 @@ def _path_defect(path: str) -> str | None:
         or ".." in posix.parts
         or _DRIVE_RE.match(path) is not None
     )
-    return _PATH_DEFECT if unsafe else None
+    return _PATH_REFUSAL if unsafe else None
 
 
 def _git(repo: Path, *args: str) -> bytes:
@@ -93,8 +98,11 @@ def _git(repo: Path, *args: str) -> bytes:
 
 
 def _decode(raw: bytes) -> str:
-    """Decode a git path for reporting; bytes that are not UTF-8 become U+FFFD."""
-    return raw.decode("utf-8", "replace")
+    """Decode a git path as UTF-8, so distinct paths never share a key."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise WorktreeError(f"working tree path {raw!r}: not valid UTF-8") from exc
 
 
 def _parse_status(output: bytes) -> list[tuple[str, bytes, bytes | None]]:
@@ -106,13 +114,13 @@ def _parse_status(output: bytes) -> list[tuple[str, bytes, bytes | None]]:
     index = 0
     while index < len(records):
         record = records[index]
-        status, path = record[:2].decode("ascii", "replace"), record[3:]
+        status, raw_path = record[:2].decode("ascii", "replace"), record[3:]
         index += 1
-        origin = None
+        renamed_from = None
         if "R" in status or "C" in status:
-            origin = records[index] if index < len(records) else None
+            renamed_from = records[index] if index < len(records) else None
             index += 1
-        entries.append((status, path, origin))
+        entries.append((status, raw_path, renamed_from))
     return entries
 
 
@@ -120,11 +128,16 @@ def _content_hash(root: Path, raw_path: bytes) -> str:
     """Hash a path's content; a symlink is hashed by its target text, not followed."""
     path = root / os.fsdecode(raw_path)
     try:
-        mode = path.lstat().st_mode
-        if stat.S_ISLNK(mode):
+        info = path.lstat()
+    except FileNotFoundError:
+        return DELETED
+    except OSError:
+        return UNREADABLE
+    try:
+        if stat.S_ISLNK(info.st_mode):
             digest = hashlib.sha256(os.fsencode(os.readlink(path)))
             return SYMLINK_PREFIX + digest.hexdigest()
-        if not stat.S_ISREG(mode):
+        if not stat.S_ISREG(info.st_mode):
             return DIRECTORY
         digest = hashlib.sha256()
         with path.open("rb") as handle:
@@ -134,16 +147,15 @@ def _content_hash(root: Path, raw_path: bytes) -> str:
     except FileNotFoundError:
         return DELETED
     except OSError:
-        return UNREADABLE
+        return f"{UNREADABLE}:{info.st_size}:{info.st_mtime_ns}"
 
 
-def _entry(root: Path, status: str, raw_path: bytes, raw_origin: bytes | None):
-    entry: dict[str, str] = {
-        "status": status,
-        "hash": _content_hash(root, raw_path),
-    }
-    if raw_origin is not None:
-        entry["from"] = _decode(raw_origin)
+def _build_entry(
+    root: Path, status: str, raw_path: bytes, renamed_from: str | None
+) -> dict[str, str]:
+    entry = {"status": status, "hash": _content_hash(root, raw_path)}
+    if renamed_from is not None:
+        entry["from"] = renamed_from
     return entry
 
 
@@ -160,16 +172,17 @@ def take_snapshot(repo: Path | str | None = None) -> dict[str, Any]:
         "--renames",
     )
     entries: dict[str, dict[str, str]] = {}
-    for status, raw_path, raw_origin in _parse_status(output):
-        entry = _entry(root, status, raw_path, raw_origin)
-        for path in (_decode(raw_path), entry.get("from")):
-            if path is not None and _path_defect(path) is not None:
-                raise WorktreeError(f"working tree path {path!r}: {_PATH_DEFECT}")
-        entries[_decode(raw_path)] = entry
+    for status, raw_path, raw_renamed_from in _parse_status(output):
+        path = _decode(raw_path)
+        renamed_from = None if raw_renamed_from is None else _decode(raw_renamed_from)
+        for checked in (path, renamed_from):
+            if checked is not None and _path_defect(checked) is not None:
+                raise WorktreeError(f"working tree path {checked!r}: {_PATH_REFUSAL}")
+        entries[path] = _build_entry(root, status, raw_path, renamed_from)
     return {"entries": entries}
 
 
-def snapshot(repo: Path | str | None, out: Path | str) -> None:
+def write_snapshot(repo: Path | str | None, out: Path | str) -> None:
     """Write the working-tree snapshot of `repo` to the file `out`."""
     data = take_snapshot(repo)
     out = Path(out)
@@ -186,7 +199,7 @@ def _snapshot_error(file: Path, reason: str) -> WorktreeError:
 
 def _checked_entry(file: Path, path: str, entry: Any) -> dict[str, str]:
     if _path_defect(path) is not None:
-        raise _snapshot_error(file, f"path {path!r}: {_PATH_DEFECT}")
+        raise _snapshot_error(file, f"path {path!r}: {_PATH_REFUSAL}")
     if not isinstance(entry, dict):
         raise _snapshot_error(file, f"entry for {path!r} must be a JSON object")
     for key in entry:
@@ -195,13 +208,13 @@ def _checked_entry(file: Path, path: str, entry: Any) -> dict[str, str]:
     for key in ("status", "hash"):
         if not isinstance(entry.get(key), str):
             raise _snapshot_error(file, f"entry for {path!r} has no {key}")
-    origin = entry.get("from")
-    if "from" in entry and not isinstance(origin, str):
+    renamed_from = entry.get("from")
+    if "from" in entry and not isinstance(renamed_from, str):
         raise _snapshot_error(
             file, f"entry for {path!r} has a from that is not a path string"
         )
-    if isinstance(origin, str) and _path_defect(origin) is not None:
-        raise _snapshot_error(file, f"path {origin!r}: {_PATH_DEFECT}")
+    if isinstance(renamed_from, str) and _path_defect(renamed_from) is not None:
+        raise _snapshot_error(file, f"path {renamed_from!r}: {_PATH_REFUSAL}")
     return entry
 
 
@@ -209,13 +222,13 @@ def load_snapshot(file: Path | str) -> dict[str, dict[str, str]]:
     """Read and shape-check a snapshot file; return its path -> entry map."""
     file = Path(file)
     try:
-        raw = file.read_text(encoding="utf-8")
+        text = file.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
         raise _snapshot_error(file, "is missing") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise _snapshot_error(file, f"unreadable ({type(exc).__name__})") from exc
     try:
-        data = json.loads(raw)
+        data = json.loads(text)
     except ValueError as exc:
         raise _snapshot_error(file, "not valid JSON") from exc
     if not isinstance(data, dict):
@@ -226,7 +239,11 @@ def load_snapshot(file: Path | str) -> dict[str, dict[str, str]]:
     return {path: _checked_entry(file, path, entry) for path, entry in entries.items()}
 
 
-def compare(
+def _is_agent_memory(path: str) -> bool:
+    return path.startswith(AGENT_MEMORY_PREFIX)
+
+
+def write_worktree_changes(
     before: Path | str, after: Path | str, work_dir: Path | str
 ) -> dict[str, list[str]]:
     """Write and return `worktree.json`: the paths that differ across dispatch."""
@@ -238,8 +255,8 @@ def compare(
         if before_entries.get(path) != after_entries.get(path)
     )
     result = {
-        "changed": [p for p in differing if not p.startswith(AGENT_MEMORY_PREFIX)],
-        "agent_memory": [p for p in differing if p.startswith(AGENT_MEMORY_PREFIX)],
+        "changed": [p for p in differing if not _is_agent_memory(p)],
+        "agent_memory": [p for p in differing if _is_agent_memory(p)],
     }
     workdir.write_json(work_dir, workdir.WORKTREE_FILE, result)
     return result
@@ -248,19 +265,21 @@ def compare(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    snap = commands.add_parser("snapshot", help="record the working-tree state")
-    snap.add_argument("--out", required=True)
-    snap.add_argument("--repo", default=None)
-    comp = commands.add_parser("compare", help="write worktree.json")
-    comp.add_argument("--before", required=True)
-    comp.add_argument("--after", required=True)
-    comp.add_argument("--work-dir", required=True)
+    snapshot_parser = commands.add_parser(
+        "snapshot", help="record the working-tree state"
+    )
+    snapshot_parser.add_argument("--out", required=True)
+    snapshot_parser.add_argument("--repo", default=None)
+    compare_parser = commands.add_parser("compare", help="write worktree.json")
+    compare_parser.add_argument("--before", required=True)
+    compare_parser.add_argument("--after", required=True)
+    compare_parser.add_argument("--work-dir", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "snapshot":
-            snapshot(args.repo, args.out)
+            write_snapshot(args.repo, args.out)
         else:
-            compare(args.before, args.after, args.work_dir)
+            write_worktree_changes(args.before, args.after, args.work_dir)
     except (WorktreeError, workdir.WorkDirError) as exc:
         print(exc, file=sys.stderr)
         return 2
