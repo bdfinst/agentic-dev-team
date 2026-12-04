@@ -21,9 +21,7 @@
           "id": "reminder-criterion-unmet",
           "anyOf": [
             "remind",
-            "email",
-            "mailer",
-            "criterion 2"
+            "mailer"
           ]
         },
         {

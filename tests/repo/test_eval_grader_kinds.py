@@ -123,6 +123,25 @@ class TestFindingIds:
 
         assert grade_finding_ids(spec, {"notes": ["Step 2 has a vague test"]}) == []
 
+    @pytest.mark.parametrize(
+        ("output", "missing"),
+        [
+            ({}, ["a", "b"]),
+            ({"a": None, "b": []}, ["a"]),
+            ({"a": []}, ["b"]),
+            ({"a": [], "b": ""}, []),
+            ({"a": 0, "b": []}, []),
+        ],
+        ids=["both-missing", "null-value", "one-missing", "empty-values", "zero-value"],
+    )
+    def test_required_fields_fail_only_when_missing_or_null(self, output, missing):
+        spec = {"requiredFields": ["a", "b"]}
+
+        assert grade_finding_ids(spec, output) == [
+            f"requiredFields: the output lacks the {name!r} field its contract requires"
+            for name in missing
+        ]
+
     def test_without_expected_status_any_verdict_passes(self):
         spec = {key: value for key, value in PLAN_SPEC.items() if key != "expectedStatus"}
 
