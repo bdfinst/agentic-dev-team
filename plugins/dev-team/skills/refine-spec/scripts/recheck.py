@@ -16,16 +16,21 @@ from typing import Any, NamedTuple
 import finding_schema as fs
 import validate_findings as vf
 import workdir
+from repo_reader import GitRepoReader
 
 _FINDING_ID_RE = re.compile(r"F[1-9][0-9]{0,8}")
 _MALFORMED_REJECTED = "malformed rejected entry"
 
 
 class Rechecked(NamedTuple):
-    """Findings that still verify, and every rejected entry with its reason."""
+    """Findings that still verify, and every rejected entry with its reason.
+
+    `spans` maps each accepted finding's id to its resolved citations.
+    """
 
     accepted: list[dict[str, Any]]
     rejected: list[dict[str, Any]]
+    spans: dict[str, tuple[fs.Span, ...]]
 
 
 def _text_list(value: Any) -> list[str]:
@@ -67,8 +72,14 @@ def _checked_list(validated: dict[str, Any], key: str) -> list[Any]:
     return value
 
 
-def recheck(validated: dict[str, Any], sources: dict[str, str]) -> Rechecked:
+def recheck(
+    validated: dict[str, Any],
+    sources: dict[str, str],
+    repo_reader: fs.RepoReader | None = None,
+) -> Rechecked:
     """Re-verify `validated`'s accepted findings against normalized `sources`.
+
+    Repo citations are read through `repo_reader`; without one they fail.
 
     Raises `TypeError` when `accepted` or `rejected` is not a list.
     """
@@ -77,25 +88,38 @@ def recheck(validated: dict[str, Any], sources: dict[str, str]) -> Rechecked:
         _coerced_rejected(entry) for entry in _checked_list(validated, "rejected")
     ]
     accepted: list[dict[str, Any]] = []
+    spans: dict[str, tuple[fs.Span, ...]] = {}
     seen_ids: set[str] = set()
     for raw in accepted_in:
         defect = _identity_defect(raw, seen_ids)
-        verdict = fs.Verdict(None, defect) if defect else fs.check_finding(raw, sources)
+        verdict = (
+            fs.Verdict(None, defect)
+            if defect
+            else fs.check_finding(raw, sources, repo_reader)
+        )
         if verdict.finding is None:
             raisers = _text_list(raw.get("raised_by")) if isinstance(raw, dict) else []
             rejected.append(fs.rejected_entry(raw, verdict.reason, raisers))
             continue
         seen_ids.add(verdict.finding["id"])
         accepted.append(verdict.finding)
-    return Rechecked(accepted, rejected)
+        spans[verdict.finding["id"]] = verdict.spans
+    return Rechecked(accepted, rejected, spans)
 
 
-def recheck_work_dir(work_dir: Path | str) -> Rechecked:
-    """Re-check `validated.json` in `work_dir` against its source texts."""
+def recheck_work_dir(
+    work_dir: Path | str, repo_reader: fs.RepoReader | None = None
+) -> Rechecked:
+    """Re-check `validated.json` in `work_dir` against its source texts.
+
+    Repo citations are read through `repo_reader`, by default the git
+    repository that holds the current directory.
+    """
+    reader = GitRepoReader() if repo_reader is None else repo_reader
     work_dir = Path(work_dir)
     _, texts = vf.load_source_texts(work_dir)
     validated = workdir.load_json(work_dir, workdir.VALIDATED_FILE)
     try:
-        return recheck(validated, fs.normalize_sources(texts))
+        return recheck(validated, fs.normalize_sources(texts), reader)
     except TypeError as exc:
         raise vf.work_dir_error(work_dir, workdir.VALIDATED_FILE, str(exc)) from exc

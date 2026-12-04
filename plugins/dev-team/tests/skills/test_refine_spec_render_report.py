@@ -24,6 +24,7 @@ sys.path.insert(
 import finding_schema
 import render_report as rr
 import workdir
+from repo_reader import RepoRead
 
 DATE = "2026-12-04"
 S1_TEXT = "Refunds take 5 days. Exports use CSV."
@@ -1062,3 +1063,65 @@ def test_a_worktree_path_list_of_the_wrong_shape_prints_one_line(
         f"worktree.json in work directory {work_dir}: "
         f"{key} must be a JSON list of paths\n"
     )
+
+
+# --- repo citations ------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+IDS_FILE = {"src/ids.py": "return uuid4().hex"}
+
+
+def _repo_gap(finding_id: str) -> dict:
+    return _finding(
+        finding_id,
+        citations=[
+            {"path": "src/ids.py", "line": 3, "quote": "return uuid4().hex"},
+        ],
+    )
+
+
+def test_a_repo_citation_shows_its_path_and_line(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_repo_gap("F1")])
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo(IDS_FILE)
+    )
+
+    assert '- **Quotes:** src/ids.py:3: "return uuid4().hex"' in rendered.text
+
+
+def test_a_repo_only_question_is_placed_after_every_question_citing_an_input(
+    tmp_path,
+):
+    work_dir = _setup(
+        tmp_path,
+        accepted=[_repo_gap("F1"), _finding("F2", quote="Exports use CSV")],
+    )
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo(IDS_FILE)
+    )
+
+    assert _question_ids(rendered.text) == ["F2", "F1"]
+
+
+def test_a_repo_citation_the_reader_no_longer_vouches_for_moves_to_rejected(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_repo_gap("F1")])
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({})
+    )
+
+    assert [r["reason"] for r in rendered.report.rejected] == [
+        "repo file not found: src/ids.py"
+    ]
+    assert rendered.report.accepted == []

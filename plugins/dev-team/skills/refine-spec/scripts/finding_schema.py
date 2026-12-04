@@ -6,16 +6,19 @@ decide whether a panelist's finding can be trusted. Callers load the source
 texts, pass them through `normalize_sources` once, and hand the result to the
 checks.
 
-A source citation is `{"source": "S1", "quote": "..."}`. A quote is found when
-its normalized form occurs, case-sensitively, in the normalized text of the
-source it names. An ellipsis is not expanded.
+A source citation is `{"source": "S1", "quote": "..."}`. A repo citation is
+`{"path": "src/ids.py", "line": 3, "quote": "..."}`; an injected reader supplies
+the file's text, so the checks here stay free of I/O. A quote is found when its
+normalized form occurs, case-sensitively, in the normalized text of the source
+or file it names. An ellipsis is not expanded.
 """
 
 from __future__ import annotations
 
+import functools
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
@@ -49,6 +52,10 @@ PANELIST_FIELDS = {
 
 # Fields only scripts set; a panelist never supplies them.
 INTERNAL_FIELDS = ("id", "raised_by", "notes")
+
+# A repo citation's span names its file as `repo:<path>`; a source id never
+# starts with it.
+REPO_PREFIX = "repo:"
 
 # Fields a classification holds, per class.
 _CLASSIFICATION_FIELDS = {
@@ -120,11 +127,20 @@ def normalize_sources(texts: Mapping[str, str]) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Span:
-    """A half-open character range in one source's normalized text."""
+    """A half-open character range in one source's or repo file's normalized text."""
 
     source: str
     start: int
     end: int
+
+    @property
+    def is_repo(self) -> bool:
+        return self.source.startswith(REPO_PREFIX)
+
+
+# Reads a repo citation's path: returns an object with `text` (the file's
+# text, or None) and `error` (why it cannot be cited, or None).
+RepoReader = Callable[[Any], Any]
 
 
 class Resolution(NamedTuple):
@@ -171,17 +187,59 @@ def locate_quote(quote: Any, sources: Mapping[str, str]) -> Span | None:
     return None
 
 
-def resolve_citation(
-    citation: Any, sources: Mapping[str, str], noun: str = "citation"
+def is_repo_citation(citation: Any) -> bool:
+    """Return whether `citation` names a repo file rather than a source."""
+    return isinstance(citation, dict) and "path" in citation
+
+
+@functools.lru_cache(maxsize=16)
+def _normalized_repo_text(text: str) -> str:
+    """Normalize a repo file's text; a file cited again is not normalized twice."""
+    return normalize(text)
+
+
+def _resolve_repo_citation(
+    citation: dict[str, Any], repo_reader: RepoReader | None, noun: str
 ) -> Resolution:
-    """Resolve one source citation `{"source", "quote"}` to its span."""
+    if "source" in citation:
+        return Resolution(None, f"{noun} names both a source and a repo path")
+    if repo_reader is None:
+        return Resolution(None, "repo citations are not available")
+    path = citation["path"]
+    read = repo_reader(path)
+    if read.error is not None:
+        return Resolution(None, read.error)
+    wanted = normalize(citation.get("quote"))
+    if not wanted:
+        return Resolution(None, f"empty {noun}")
+    start = _normalized_repo_text(read.text).find(wanted)
+    if start < 0:
+        return Resolution(None, f"{noun} not found in {path}")
+    return Resolution(Span(f"{REPO_PREFIX}{path}", start, start + len(wanted)), None)
+
+
+def resolve_citation(
+    citation: Any,
+    sources: Mapping[str, str],
+    repo_reader: RepoReader | None = None,
+    noun: str = "citation",
+) -> Resolution:
+    """Resolve one citation, to a source's span or to a repo file's span.
+
+    A source citation is `{"source", "quote"}`; a repo citation is `{"path",
+    "line", "quote"}` and needs `repo_reader`. The line is informational.
+    """
     if not isinstance(citation, dict):
         return Resolution(None, f"{noun} must be a JSON object")
+    if "path" in citation:
+        return _resolve_repo_citation(citation, repo_reader, noun)
     return resolve_quote(citation.get("source"), citation.get("quote"), sources, noun)
 
 
 def resolve_citations(
-    citations: Any, sources: Mapping[str, str]
+    citations: Any,
+    sources: Mapping[str, str],
+    repo_reader: RepoReader | None = None,
 ) -> tuple[list[Span], str | None]:
     """Resolve every citation of a finding, in order.
 
@@ -191,7 +249,7 @@ def resolve_citations(
         return [], "missing citations"
     spans: list[Span] = []
     for citation in citations:
-        resolution = resolve_citation(citation, sources)
+        resolution = resolve_citation(citation, sources, repo_reader)
         if resolution.span is None:
             return [], resolution.error
         spans.append(resolution.span)
@@ -271,12 +329,24 @@ def _overlap(first: Span, second: Span) -> bool:
     )
 
 
-def _has_distinct_pair(spans: list[Span]) -> bool:
+def _has_distinct_pair(spans: Sequence[Span]) -> bool:
     return any(
         not _overlap(first, second)
         for index, first in enumerate(spans)
         for second in spans[index + 1 :]
     )
+
+
+def _conflict_defect(spans: Sequence[Span]) -> str | None:
+    """Return why a conflict's citations are not two sides of it, or None.
+
+    The sides are two distinct citations, at least one from an input.
+    """
+    if not _has_distinct_pair(spans):
+        return "conflict needs two distinct citations"
+    if all(span.is_repo for span in spans):
+        return "conflict needs an input citation"
+    return None
 
 
 def _checked_rewrite(
@@ -309,14 +379,25 @@ def _checked_classification(classification: dict[str, Any]) -> dict[str, str]:
     return {"class": kind, **{name: classification[name] for name in fields}}
 
 
+def _checked_citation(citation: dict[str, Any]) -> dict[str, Any]:
+    """Return a citation holding only its schema fields."""
+    if "path" not in citation:
+        return {"source": citation.get("source"), "quote": citation.get("quote")}
+    checked = {"path": citation["path"], "quote": citation.get("quote")}
+    line = citation.get("line")
+    if isinstance(line, int) and not isinstance(line, bool):
+        checked["line"] = line
+    return checked
+
+
 def _checked_ruled_out_by(citation: Any) -> dict[str, Any] | None:
-    if not isinstance(citation, dict):
-        return None
-    return {"source": citation.get("source"), "quote": citation.get("quote")}
+    return _checked_citation(citation) if isinstance(citation, dict) else None
 
 
 def _ruled_out_check(
-    alternative: dict[str, Any], sources: Mapping[str, str]
+    alternative: dict[str, Any],
+    sources: Mapping[str, str],
+    repo_reader: RepoReader | None,
 ) -> tuple[bool, str | None]:
     """Return whether the ruled-out quote is verified, and a note when it is not.
 
@@ -327,6 +408,9 @@ def _ruled_out_check(
         return False, None
     if not isinstance(citation, dict):
         return False, "ruled-out citation must be a JSON object"
+    if is_repo_citation(citation):
+        resolution = resolve_citation(citation, sources, repo_reader, "ruled-out quote")
+        return resolution.span is not None, resolution.error
     source, quote = citation.get("source"), citation.get("quote")
     if not isinstance(source, str) or not isinstance(quote, str):
         return False, "ruled-out citation needs a text source and quote"
@@ -352,13 +436,14 @@ def _apply_predictability(
     checked: dict[str, Any],
     raw_alternative: dict[str, Any],
     sources: Mapping[str, str],
+    repo_reader: RepoReader | None,
 ) -> None:
     """Drop an unverified ruled-out quote; downgrade an unproven inferable class.
 
     An inferable class is proven when the alternative is the sentinel or a
     verified quote of the source rules the alternative out.
     """
-    verified, note = _ruled_out_check(raw_alternative, sources)
+    verified, note = _ruled_out_check(raw_alternative, sources, repo_reader)
     if not verified:
         checked["alternative"]["ruled_out_by"] = None
     if checked["classification"]["class"] != INFERABLE:
@@ -396,18 +481,27 @@ def rejected_entry(
 
 
 class Verdict(NamedTuple):
-    """An accepted finding in its checked form, or the reason it was rejected."""
+    """An accepted finding in its checked form, or the reason it was rejected.
+
+    `spans` are the finding's resolved citations, in order; they are empty for
+    a rejected finding.
+    """
 
     finding: dict[str, Any] | None
     reason: str | None
+    spans: tuple[Span, ...] = ()
 
 
 def _rejected(reason: str | None) -> Verdict:
     return Verdict(None, reason)
 
 
-def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
-    """Check one finding against the normalized `sources`.
+def check_finding(
+    finding: Any,
+    sources: Mapping[str, str],
+    repo_reader: RepoReader | None = None,
+) -> Verdict:
+    """Check one finding against the normalized `sources` and the repository.
 
     Verifies, in order: the category, the fields the category requires, every
     citation, a conflict's two sides, and the suggested rewrite. A gap or
@@ -428,11 +522,12 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     if reason is not None:
         return _rejected(reason)
 
-    spans, reason = resolve_citations(finding["citations"], sources)
+    spans, reason = resolve_citations(finding["citations"], sources, repo_reader)
     if reason is not None:
         return _rejected(reason)
-    if category == CONFLICT and not _has_distinct_pair(spans):
-        return _rejected("conflict needs two distinct citations")
+    reason = _conflict_defect(spans) if category == CONFLICT else None
+    if reason is not None:
+        return _rejected(reason)
     rewrite, reason = _checked_rewrite(finding["suggested_rewrite"], sources)
     if reason is not None:
         return _rejected(reason)
@@ -440,10 +535,7 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     checked: dict[str, Any] = {
         "category": category,
         "issue": finding["issue"],
-        "citations": [
-            {"source": cite["source"], "quote": cite["quote"]}
-            for cite in finding["citations"]
-        ],
+        "citations": [_checked_citation(cite) for cite in finding["citations"]],
         "consequence": finding["consequence"],
         "classification": _checked_classification(finding["classification"]),
         "suggested_rewrite": rewrite,
@@ -460,5 +552,5 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     if not is_text_list(checked.get("notes", [])):
         del checked["notes"]
     if category in ALTERNATIVE_CATEGORIES:
-        _apply_predictability(checked, finding["alternative"], sources)
-    return Verdict(checked, None)
+        _apply_predictability(checked, finding["alternative"], sources, repo_reader)
+    return Verdict(checked, None, tuple(spans))

@@ -25,6 +25,7 @@ from panel_roster import (
     TRIGGER_MISSING,
     TRIGGER_NOT_FOUND,
 )
+from repo_reader import GitRepoReader
 
 EXIT_BAD_WORK_DIR = 2
 
@@ -64,9 +65,16 @@ def _check_trigger(trigger: str, sources: dict[str, str]) -> dict[str, str]:
     return {"quote": trigger, "source": span.source}
 
 
-def validate(work_dir: Path | str) -> dict[str, Any]:
-    """Validate the panel in `work_dir` and write `validated.json`."""
+def validate(
+    work_dir: Path | str, repo_reader: fs.RepoReader | None = None
+) -> dict[str, Any]:
+    """Validate the panel in `work_dir` and write `validated.json`.
+
+    Repo citations are read through `repo_reader`, by default the git
+    repository that holds the current directory.
+    """
     work_dir = Path(work_dir)
+    reader = GitRepoReader() if repo_reader is None else repo_reader
     _, texts = load_source_texts(work_dir)
     sources = fs.normalize_sources(texts)
     validated: dict[str, Any] = {
@@ -87,7 +95,7 @@ def validate(work_dir: Path | str) -> dict[str, Any]:
         if files["trigger"] is not None:
             validated["triggers"][panelist] = _check_trigger(files["trigger"], sources)
         for raw in status.findings or []:
-            verdict = fs.check_finding(_without_internal_fields(raw), sources)
+            verdict = fs.check_finding(_without_internal_fields(raw), sources, reader)
             if verdict.finding is None:
                 validated["rejected"].append(
                     fs.rejected_entry(raw, verdict.reason, [panelist])

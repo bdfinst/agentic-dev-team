@@ -65,21 +65,27 @@ class WorktreeError(Exception):
     """A snapshot cannot be taken or read; the message is one line."""
 
 
-def _path_refusal(path: str) -> str | None:
-    """Return why `path` is not a safe repository-relative path, or None.
+def is_repo_relative(path: str) -> bool:
+    """Return whether `path` is a safe repository-relative path.
 
-    The snapshot writer and reader both call this, so the writer refuses
-    every path the reader would.
+    Safe means non-empty, relative, free of backslashes, drive letters, and
+    `..` parts. Every reader and writer of a path that comes from data calls
+    this, so the writer refuses what the reader would.
     """
     posix = PurePosixPath(path)
-    unsafe = (
+    return not (
         not path
         or "\\" in path
+        or "\0" in path
         or posix.is_absolute()
         or ".." in posix.parts
         or _DRIVE_RE.match(path) is not None
     )
-    return _PATH_REFUSAL if unsafe else None
+
+
+def _path_refusal(path: str) -> str | None:
+    """Return why `path` is not a safe repository-relative path, or None."""
+    return None if is_repo_relative(path) else _PATH_REFUSAL
 
 
 def _git(repo: Path, *args: str) -> bytes:

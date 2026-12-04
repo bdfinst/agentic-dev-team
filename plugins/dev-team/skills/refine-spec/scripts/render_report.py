@@ -26,6 +26,7 @@ import recheck
 import report_path
 import validate_findings as vf
 import workdir
+from repo_reader import GitRepoReader
 
 MAX_NAME_ATTEMPTS = 100
 
@@ -210,7 +211,11 @@ def _quoted(quote: Any) -> str:
 
 
 def _citation_text(citation: dict[str, Any], labels: dict[str, str]) -> str:
-    where = _where(citation["source"], labels)
+    if fs.is_repo_citation(citation):
+        line = citation.get("line")
+        where = _inline(citation["path"]) + (f":{line}" if line is not None else "")
+    else:
+        where = _where(citation["source"], labels)
     return f"{where}: {_quoted(citation['quote'])}"
 
 
@@ -219,14 +224,17 @@ def _finding_number(finding: dict[str, Any]) -> int:
 
 
 def _earliest_citation(
-    finding: dict[str, Any], sources: dict[str, str], order: dict[str, int]
+    spans: tuple[fs.Span, ...], order: dict[str, int]
 ) -> tuple[int, int]:
-    spans, _ = fs.resolve_citations(finding["citations"], sources)
-    return min((order[span.source], span.start) for span in spans)
+    """Place a finding by its first input citation; repo-only ones come last."""
+    placed = [(order[span.source], span.start) for span in spans if not span.is_repo]
+    return min(placed, default=(len(order), 0))
 
 
 def _ordered_questions(
-    accepted: list[dict[str, Any]], sources: dict[str, str]
+    accepted: list[dict[str, Any]],
+    sources: dict[str, str],
+    spans: dict[str, tuple[fs.Span, ...]],
 ) -> list[dict[str, Any]]:
     order = {source_id: index for index, source_id in enumerate(sources)}
     asking = [
@@ -237,7 +245,7 @@ def _ordered_questions(
     return sorted(
         asking,
         key=lambda finding: (
-            *_earliest_citation(finding, sources, order),
+            *_earliest_citation(spans[finding["id"]], order),
             _finding_number(finding),
         ),
     )
@@ -265,20 +273,27 @@ def _worktree(work_dir: Path) -> dict[str, Any]:
     return worktree
 
 
-def build_report(work_dir: Path, date: str) -> Report:
-    """Load the work directory and decide everything the report shows."""
+def build_report(
+    work_dir: Path, date: str, repo_reader: fs.RepoReader | None = None
+) -> Report:
+    """Load the work directory and decide everything the report shows.
+
+    Repo citations are read through `repo_reader`, by default the git
+    repository that holds the current directory.
+    """
+    reader = GitRepoReader() if repo_reader is None else repo_reader
     manifest, texts = vf.load_source_texts(work_dir)
     validated = workdir.load_json(work_dir, workdir.VALIDATED_FILE)
     sources = fs.normalize_sources(texts)
     try:
-        final = recheck.recheck(validated, sources)
+        final = recheck.recheck(validated, sources, reader)
     except TypeError as exc:
         raise vf.work_dir_error(work_dir, workdir.VALIDATED_FILE, str(exc)) from exc
     entries = panel_roster.coverage(
         _mapping(work_dir, validated, "panel"),
         _mapping(work_dir, validated, "triggers"),
     )
-    questions = _ordered_questions(final.accepted, sources)
+    questions = _ordered_questions(final.accepted, sources, final.spans)
     worktree = _worktree(work_dir)
     partial = panel_roster.is_partial(entries)
     return Report(
@@ -577,9 +592,14 @@ def write_new_report(
     )
 
 
-def render(work_dir: Path | str, report_dir: Path | str, date: str) -> Rendered:
+def render(
+    work_dir: Path | str,
+    report_dir: Path | str,
+    date: str,
+    repo_reader: fs.RepoReader | None = None,
+) -> Rendered:
     """Build the report from `work_dir` and write it under `report_dir`."""
-    report = build_report(Path(work_dir), date)
+    report = build_report(Path(work_dir), date, repo_reader)
     path, text = write_new_report(
         Path(report_dir),
         report.hint,

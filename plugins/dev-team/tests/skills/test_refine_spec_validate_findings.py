@@ -20,8 +20,10 @@ sys.path.insert(
     str(REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"),
 )
 
+import repo_reader
 import validate_findings as vf
 import workdir
+from repo_reader import RepoRead
 
 ORDERS = "Orders ship within 2 days of payment"
 
@@ -408,3 +410,104 @@ def test_main_exits_2_when_a_source_text_file_is_missing(tmp_path, capsys):
     assert capsys.readouterr().err == (
         f"sources/S1.txt in work directory {tmp_path}: is missing\n"
     )
+
+
+# --- repo citations -------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+def _repo_cite(path: str, quote: str, line: int = 3) -> dict:
+    return {"path": path, "line": line, "quote": quote}
+
+
+def _validate_with_repo(work_dir, files: dict[str, str]) -> dict:
+    vf.validate(work_dir, repo_reader=_fake_repo(files))
+    return workdir.load_json(work_dir, "validated.json")
+
+
+def test_a_repo_citation_the_reader_vouches_for_is_accepted_and_kept_whole(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    citation = _repo_cite("src/ids.py", "return uuid4().hex")
+    _put_findings(work_dir, "plan-review-acceptance", [_finding(citations=[citation])])
+
+    validated = _validate_with_repo(work_dir, {"src/ids.py": "return uuid4().hex"})
+
+    assert [f["citations"] for f in validated["accepted"]] == [[citation]]
+
+
+def test_a_repo_citation_the_reader_refuses_rejects_the_finding_with_its_reason(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(
+        work_dir,
+        "plan-review-acceptance",
+        [_finding(citations=[_repo_cite("src/gone.py", "x")])],
+    )
+
+    validated = _validate_with_repo(work_dir, {})
+
+    assert validated["accepted"] == []
+    assert [r["reason"] for r in validated["rejected"]] == [
+        "repo file not found: src/gone.py"
+    ]
+    assert [r["quotes"] for r in validated["rejected"]] == [["x"]]
+
+
+def _conflict(*citations: dict) -> dict:
+    return _finding(
+        category="conflict",
+        citations=list(citations),
+        alternative=...,
+        suggested_rewrite={
+            "source": "S1",
+            "target": "IDs are integers",
+            "action": "replace",
+            "text": "IDs are UUIDs",
+        },
+    )
+
+
+CONFLICT_REPO = {"src/ids.py": "return uuid4().hex", "src/db.py": "id INTEGER"}
+INPUT_CITE = {"source": "S1", "quote": "IDs are integers"}
+IDS_CITE = _repo_cite("src/ids.py", "return uuid4().hex")
+DB_CITE = _repo_cite("src/db.py", "id INTEGER", line=1)
+
+
+@pytest.mark.parametrize(
+    ("citations", "reason"),
+    [
+        ([INPUT_CITE, IDS_CITE], None),
+        ([INPUT_CITE, IDS_CITE, DB_CITE], None),
+        ([IDS_CITE, DB_CITE], "conflict needs an input citation"),
+    ],
+)
+def test_a_conflict_needs_at_least_one_citation_from_an_input(
+    tmp_path, citations, reason
+):
+    work_dir = _work_dir(tmp_path, "IDs are integers")
+    _put_findings(work_dir, "plan-review-acceptance", [_conflict(*citations)])
+
+    validated = _validate_with_repo(work_dir, CONFLICT_REPO)
+
+    assert [r["reason"] for r in validated["rejected"]] == ([reason] if reason else [])
+    assert len(validated["accepted"]) == (0 if reason else 1)
+
+
+def test_the_default_reader_runs_git_only_for_a_repo_citation(tmp_path, monkeypatch):
+    def no_git(*args, **kwargs):
+        pytest.fail("git ran although no finding has a repo citation")
+
+    monkeypatch.setattr(repo_reader.subprocess, "run", no_git)
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_finding()])
+
+    assert len(_validate(work_dir)["accepted"]) == 1

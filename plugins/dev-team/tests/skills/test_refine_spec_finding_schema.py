@@ -20,6 +20,7 @@ sys.path.insert(
 )
 
 import finding_schema as fs
+from repo_reader import RepoRead
 
 
 def _sources(**texts: str) -> dict[str, str]:
@@ -682,3 +683,210 @@ def test_conflict_with_an_inferable_class_needs_no_alternative_proof():
 
     assert verdict.finding["classification"]["class"] == "inferable"
     assert "alternative" not in verdict.finding
+
+
+# --- repo citations ------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    """A repo reader over path -> text; any other path is not found."""
+
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+IDS_PY = "def new_id():\n    return uuid4().hex\n"
+REPO = {"src/ids.py": IDS_PY, "src/db.py": "id INTEGER"}
+
+
+def _repo_cite(path: str, quote: str, line: int | None = 3) -> dict:
+    cite = {"path": path, "quote": quote}
+    if line is not None:
+        cite["line"] = line
+    return cite
+
+
+def test_a_repo_quote_resolves_to_a_span_named_for_its_file():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", "return uuid4().hex"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error is None
+    assert resolution.span == fs.Span("repo:src/ids.py", 14, 32)
+    assert resolution.span.is_repo
+
+
+def test_a_source_span_is_not_a_repo_span():
+    resolution = fs.resolve_citation(_cite("S1", "within"), _sources(S1=ORDERS))
+
+    assert not resolution.span.is_repo
+
+
+def test_a_repo_quote_that_the_file_lacks_names_the_cited_path():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", "return 42"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error == "citation not found in src/ids.py"
+
+
+def test_a_repo_citation_passes_the_readers_reason_through():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/missing.py", "x"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error == "repo file not found: src/missing.py"
+
+
+def test_a_repo_citation_without_a_reader_is_refused():
+    resolution = fs.resolve_citation(_repo_cite("src/ids.py", "x"), _sources())
+
+    assert resolution.error == "repo citations are not available"
+
+
+def test_a_citation_naming_both_a_source_and_a_path_is_refused():
+    both = {"source": "S1", "path": "src/ids.py", "quote": "x"}
+
+    resolution = fs.resolve_citation(both, _sources(S1="x"), _fake_repo(REPO))
+
+    assert resolution.error == "citation names both a source and a repo path"
+
+
+def test_a_repo_quote_is_matched_after_normalization_and_may_be_non_ascii():
+    reader = _fake_repo({"docs/naïve.md": "Le café   “ouvert”\nà 9h"})
+
+    resolution = fs.resolve_citation(
+        _repo_cite("docs/naïve.md", 'café "ouvert" à 9h'), _sources(), reader
+    )
+
+    assert resolution.error is None
+
+
+def test_an_empty_repo_quote_is_refused():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", " ` ` "), {}, _fake_repo(REPO)
+    )
+
+    assert resolution.error == "empty citation"
+
+
+def test_a_finding_keeps_repo_citations_with_only_their_schema_fields():
+    finding = _finding(
+        "conflict",
+        citations=[
+            _cite("S1", "within 2 days"),
+            {**_repo_cite("src/ids.py", "return uuid4().hex"), "extra": "x"},
+        ],
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.reason is None
+    assert verdict.finding["citations"] == [
+        _cite("S1", "within 2 days"),
+        _repo_cite("src/ids.py", "return uuid4().hex"),
+    ]
+    assert [span.source for span in verdict.spans] == ["S1", "repo:src/ids.py"]
+
+
+@pytest.mark.parametrize("line", ["3", True, None])
+def test_a_line_that_is_not_a_number_is_dropped_from_the_accepted_citation(line):
+    cite = {"path": "src/ids.py", "quote": "return uuid4().hex", "line": line}
+
+    verdict = fs.check_finding(
+        _finding(citations=[cite]), _sources(S1=ORDERS), _fake_repo(REPO)
+    )
+
+    assert verdict.finding["citations"] == [
+        {"path": "src/ids.py", "quote": "return uuid4().hex"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("citations", "reason"),
+    [
+        (
+            [_cite("S1", "IDs are integers"), _repo_cite("src/ids.py", "uuid4")],
+            None,
+        ),
+        (
+            [
+                _cite("S1", "IDs are integers"),
+                _repo_cite("src/ids.py", "uuid4"),
+                _repo_cite("src/db.py", "INTEGER"),
+            ],
+            None,
+        ),
+        (
+            [_repo_cite("src/ids.py", "uuid4"), _repo_cite("src/db.py", "INTEGER")],
+            "conflict needs an input citation",
+        ),
+        (
+            [_repo_cite("src/ids.py", "uuid4"), _repo_cite("src/ids.py", "uuid4")],
+            "conflict needs two distinct citations",
+        ),
+        (
+            [_cite("S1", "IDs are integers"), _cite("S1", "IDs are integers")],
+            "conflict needs two distinct citations",
+        ),
+    ],
+)
+def test_a_conflict_needs_two_distinct_citations_and_at_least_one_from_an_input(
+    citations, reason
+):
+    verdict = fs.check_finding(
+        _finding(
+            "conflict",
+            citations=citations,
+            suggested_rewrite=_rewrite(target="IDs are integers"),
+        ),
+        _sources(S1="IDs are integers"),
+        _fake_repo(REPO),
+    )
+
+    assert verdict.reason == reason
+
+
+def test_a_non_conflict_may_cite_only_repo_files():
+    verdict = fs.check_finding(
+        _finding("gap", citations=[_repo_cite("src/ids.py", "uuid4")]),
+        _sources(S1=ORDERS),
+        _fake_repo(REPO),
+    )
+
+    assert verdict.reason is None
+
+
+def test_a_repo_citation_can_rule_out_an_alternative():
+    ruled_out_by = _repo_cite("src/ids.py", "uuid4().hex")
+    finding = _finding(
+        "ambiguity",
+        alternative={"text": "integer ids", "ruled_out_by": ruled_out_by},
+        classification=_inferable(),
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.finding["classification"]["class"] == "inferable"
+    assert verdict.finding["alternative"]["ruled_out_by"] == ruled_out_by
+
+
+def test_a_repo_ruled_out_quote_the_file_lacks_downgrades_the_class():
+    finding = _finding(
+        "ambiguity",
+        alternative={
+            "text": "integer ids",
+            "ruled_out_by": _repo_cite("src/ids.py", "return 42"),
+        },
+        classification=_inferable(),
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.finding["classification"]["class"] == "requires-stakeholder-input"
+    assert verdict.finding["alternative"]["ruled_out_by"] is None
+    assert verdict.finding["notes"] == ["ruled-out quote not found in src/ids.py"]
