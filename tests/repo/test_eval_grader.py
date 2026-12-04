@@ -1481,6 +1481,8 @@ def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() ->
     for stem in ("spec-all-criteria-met", "spec-traced-export"):
         assert _grade_one(stem, SPEC_AGENT, _spec_answer(status="pass")) == (True, [])
         assert not _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))[0]
+        status_only = _grade_one(stem, SPEC_AGENT, _spec_answer(status="fail"))
+        assert status_only == (False, ["status: expected 'pass', got 'fail'"])
         passed, fails = _grade_one(
             stem,
             SPEC_AGENT,
@@ -1606,6 +1608,8 @@ def test_a_spec_review_over_the_finding_cap_fails_even_with_every_defect_named(
     [
         "The login lockout scenario refuses login correctly and is covered",
         "Both scenarios are covered, including 'Fifth wrong password locks the account'",
+        "Both are covered: 'When the user submits a wrong password' and 'When the user submits the correct password' each map to a test",
+        "Scenario 'Locked account refuses the correct password' is covered by the lockout test",
     ],
 )
 def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defect(
@@ -1619,11 +1623,24 @@ def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defe
     assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
 
 
+def test_a_covered_finding_with_a_no_gaps_fix_does_not_satisfy_the_locked_defect() -> None:
+    issue = {
+        **_issue("The locked account scenario is covered", "plan-deviation", "warning"),
+        "suggestedFix": "No test gaps; no test changes needed",
+    }
+
+    passed, fails = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, _spec_answer(issue))
+
+    assert not passed
+    assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
+
+
 @pytest.mark.parametrize(
     "message",
     [
         "Scenario 'Locked account refuses the correct password' is not covered: the test passes a wrong value",
         "Locked-account scenario has no test that submits the correct password",
+        "Test 'refuses login on a locked account' passes \"wrong\" instead of the correct password, so it doesn't match the scenario steps",
     ],
 )
 def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(message) -> None:
