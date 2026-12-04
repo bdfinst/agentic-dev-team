@@ -52,9 +52,9 @@ RepoReader = Callable[[Any], RepoRead]
 def _read_regular_bytes(path: Path) -> bytes | None:
     """Return up to `MAX_FILE_BYTES + 1` bytes of `path`, or None if not a regular file.
 
-    The open never follows a link or waits on a pipe. The checks that ran
-    before it can be outdated by the time it runs, so the opened file is
-    checked again by its descriptor.
+    The open never follows a link in the final path component or waits on a
+    pipe. The checks that ran before it can be outdated by the time it runs,
+    so the opened file is checked again by its descriptor.
     """
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     descriptor = os.open(path, flags)
