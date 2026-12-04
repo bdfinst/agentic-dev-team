@@ -1301,7 +1301,7 @@ STYLE_ONLY = (
     _issue("Missing docstrings", "plan-deviation", "warning"),
 )
 EXPIRY = _issue(
-    "Criterion 2: the reset link never expires; no 30-minute limit is enforced"
+    "The reset link never expires; no 30-minute limit is enforced"
 )
 ENUMERATION = _issue(
     "The unknown-email branch returns a different response, enabling account enumeration"
@@ -1422,7 +1422,7 @@ def test_each_planted_defect_is_needed_on_its_own(dropped) -> None:
         (
             "spec-planned-file-missing",
             (
-                _issue("Criterion 2: no reminder is ever sent"),
+                _issue("No reminder email is ever sent; reminder-mailer.ts was never created"),
                 _issue("The overdue scenario has no test", "uncovered-scenario"),
             ),
             ["reminder-criterion-unmet", "reminder-scenario-untested"],
@@ -1431,7 +1431,7 @@ def test_each_planted_defect_is_needed_on_its_own(dropped) -> None:
             "spec-scenario-step-mismatch",
             (
                 _issue(
-                    "The locked-account test submits a wrong password, not the correct password"
+                    "Scenario 'Locked account refuses the correct password' is not validated: the test submits a wrong password"
                 ),
             ),
             ["locked-account-correct-password-untested"],
@@ -1453,3 +1453,39 @@ def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() ->
     for stem in ("spec-all-criteria-met", "spec-traced-export"):
         assert _grade_one(stem, SPEC_AGENT, _spec_answer(status="pass")) == (True, [])
         assert not _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))[0]
+
+
+@pytest.mark.parametrize(
+    ("stem", "scenario_only", "missed"),
+    [
+        (
+            "spec-planned-file-missing",
+            "Scenario 'Overdue invoice triggers one reminder' has no test",
+            "reminder-criterion-unmet",
+        ),
+        (
+            "spec-unmet-criterion",
+            "Scenario 'Expired reset link is rejected' has no test",
+            "expiry-criterion-unmet",
+        ),
+    ],
+)
+def test_a_finding_naming_only_the_scenario_does_not_satisfy_the_criterion_defect(
+    stem, scenario_only, missed
+) -> None:
+    answer = _spec_answer(_issue(scenario_only, "uncovered-scenario"))
+
+    passed, fails = _grade_one(stem, SPEC_AGENT, answer)
+
+    assert not passed
+    assert missed in _missed_ids(fails)
+
+
+@pytest.mark.parametrize("not_a_list", ["none", {}, False])
+def test_a_gqc_finding_field_that_is_not_a_list_fails_the_clean_fixture(not_a_list) -> None:
+    answer = {"gaps": not_a_list, "balance_issues": []}
+
+    passed, fails = _grade_one("gqc-clean-shipping-fee", GQC_AGENT, answer)
+
+    assert not passed
+    assert fails == ["requiredFields: 'gaps' must be a list of findings"]

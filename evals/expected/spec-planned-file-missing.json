@@ -20,8 +20,11 @@
         {
           "id": "reminder-criterion-unmet",
           "anyOf": [
-            "remind",
-            "mailer"
+            "mailer",
+            "reminder email",
+            "no implementation",
+            "not implemented",
+            "never sent"
           ]
         },
         {
@@ -39,6 +42,10 @@
         }
       ],
       "maxFindings": 5,
+      "issueCount": {
+        "min": 2,
+        "max": 5
+      },
       "_calibration": {
         "source": "estimated-by-analogy",
         "note": "Unmet criterion 2 and the uncovered scenario are errors; the missing planned file is a warning that may be folded into the criterion finding. Window by analogy to spec-unmet-criterion"

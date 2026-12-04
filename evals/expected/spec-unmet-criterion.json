@@ -20,9 +20,11 @@
         {
           "id": "expiry-criterion-unmet",
           "anyOf": [
-            "expir",
+            "expiry",
+            "expires",
             "30 minute",
-            "30-minute"
+            "30-minute",
+            "validateToken"
           ]
         },
         {
@@ -61,7 +63,11 @@
           ]
         }
       ],
-      "maxFindings": 7
+      "maxFindings": 7,
+      "issueCount": {
+        "min": 2,
+        "max": 7
+      }
     }
   }
 }

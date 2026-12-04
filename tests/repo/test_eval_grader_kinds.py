@@ -142,6 +142,18 @@ class TestFindingIds:
             for name in missing
         ]
 
+    def test_a_required_finding_field_that_is_not_a_list_fails(self):
+        spec = {"findingFields": ["gaps"], "requiredFields": ["gaps", "summary"]}
+
+        assert grade_finding_ids(spec, {"gaps": "none", "summary": "x"}) == [
+            "requiredFields: 'gaps' must be a list of findings"
+        ]
+
+    def test_a_required_field_outside_the_finding_fields_may_be_any_type(self):
+        spec = {"findingFields": ["gaps"], "requiredFields": ["gaps", "summary"]}
+
+        assert grade_finding_ids(spec, {"gaps": [], "summary": "x"}) == []
+
     def test_without_expected_status_any_verdict_passes(self):
         spec = {key: value for key, value in PLAN_SPEC.items() if key != "expectedStatus"}
 

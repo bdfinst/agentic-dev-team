@@ -9,7 +9,8 @@ and, if the spec names severities, its `severity` is one of them.
 Spec fields (one agent block of an `evals/expected` entry)::
 
     requiredFields     output keys the agent's contract requires; a missing or null
-                       key fails the trial, so an empty object cannot pass
+                       key fails the trial, so an empty object cannot pass, and so
+                       does a key in `findingFields` that is not a list
     statusField        output key holding the verdict (default "status")
     expectedStatus     required value of that key (omit when the agent has no verdict)
     findingFields      output keys holding finding lists; an entry is a key name or
@@ -27,9 +28,12 @@ from ._common import check_status, mentions
 def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     """Return a list of check-failure strings; empty list == PASS."""
     fails = check_status(spec, actual)
+    finding_field_names = {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}
     for field in spec.get("requiredFields", []):
         if actual.get(field) is None:
             fails.append(f"requiredFields: the output lacks the {field!r} field its contract requires")
+        elif field in finding_field_names and not isinstance(actual[field], list):
+            fails.append(f"requiredFields: {field!r} must be a list of findings")
 
     findings = collect_findings(actual, spec.get("findingFields", []))
     for expected in spec.get("expectedFindingIds", []):
