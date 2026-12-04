@@ -85,6 +85,11 @@ TEXT = {
     ),
     "next_specs": "No question remains. Run /specs to take the spec into /plan.",
     "none_value": "none",
+    "worktree_notice": (
+        "> **Working tree changed during the review.** Changed paths: {paths}. "
+        "Nothing was reverted. Run `git status` to review them."
+    ),
+    "bad_path_list": "{key} must be a JSON list of paths",
     "print_report": "Report: {path}",
     "print_findings": (
         "Findings: {total} ({asking} requiring stakeholder input, {inferable} inferable)"
@@ -180,6 +185,8 @@ class Report:
     entries: list[panel_roster.CoverageEntry]
     partial: bool
     next_step: panel_roster.NextStep
+    flags: list[str]
+    changed: list[str]
 
 
 def _inline(value: Any) -> str:
@@ -239,6 +246,19 @@ def _mapping(work_dir: Path, validated: dict[str, Any], key: str) -> dict[str, A
     return value
 
 
+def _worktree(work_dir: Path) -> dict[str, Any]:
+    """Read `worktree.json`; each path list must hold only text."""
+    worktree = workdir.load_json(work_dir, workdir.WORKTREE_FILE)
+    for key in ("changed", "agent_memory"):
+        if not fs.is_text_list(worktree.get(key, [])):
+            raise vf.work_dir_error(
+                work_dir,
+                workdir.WORKTREE_FILE,
+                TEXT["bad_path_list"].format(key=key),
+            )
+    return worktree
+
+
 def build_report(work_dir: Path, date: str) -> Report:
     """Load the work directory and decide everything the report shows."""
     manifest, texts = vf.load_source_texts(work_dir)
@@ -253,6 +273,8 @@ def build_report(work_dir: Path, date: str) -> Report:
         _mapping(work_dir, validated, "triggers"),
     )
     questions = _ordered_questions(final.accepted, sources)
+    worktree = _worktree(work_dir)
+    partial = panel_roster.is_partial(entries)
     return Report(
         hint=manifest["slug_hint"],
         date=date,
@@ -262,8 +284,10 @@ def build_report(work_dir: Path, date: str) -> Report:
         rejected=final.rejected,
         questions=questions,
         entries=entries,
-        partial=panel_roster.is_partial(entries),
+        partial=partial,
         next_step=panel_roster.next_step(entries, len(questions)),
+        flags=panel_roster.flags(partial, worktree),
+        changed=worktree.get("changed", []),
     )
 
 
@@ -303,7 +327,12 @@ def _header(report: Report, previous: str | None) -> list[str]:
     previous_text = (
         TEXT["previous_link"].format(name=previous) if previous else TEXT["none_value"]
     )
+    notice = []
+    if report.changed:
+        paths = ", ".join(_quoted(path) for path in report.changed)
+        notice = [TEXT["worktree_notice"].format(paths=paths), ""]
     lines = [
+        *notice,
         TEXT["title"].format(hint=_inline(report.hint)),
         "",
         TEXT["date"].format(value=report.date),
@@ -345,6 +374,8 @@ def _summary(report: Report) -> list[str]:
     lines.append(_table_row(TEXT["total"], [_count(report, kind=k) for k in classes]))
     lines += ["", TEXT["count_rejected"].format(count=len(report.rejected))]
     lines.append(_review_line(report))
+    if report.flags:
+        lines.append(TEXT["flags"].format(flags=", ".join(report.flags)))
     lines.append(TEXT["next_step"].format(text=_next_step_text(report)))
     return lines
 
@@ -561,9 +592,8 @@ def format_summary(rendered: Rendered, work_dir: Path | str) -> str:
         ),
         TEXT["print_rejected"].format(count=len(report.rejected)),
     ]
-    report_flags = panel_roster.flags(report.partial, {})
-    if report_flags:
-        lines.append(TEXT["print_flags"].format(flags=", ".join(report_flags)))
+    if report.flags:
+        lines.append(TEXT["print_flags"].format(flags=", ".join(report.flags)))
     if step.failed:
         lines.append(TEXT["print_failed"].format(names=", ".join(step.failed)))
     if step.not_run:

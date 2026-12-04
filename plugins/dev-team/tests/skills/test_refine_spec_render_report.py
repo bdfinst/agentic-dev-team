@@ -7,7 +7,9 @@ overwritten.
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
 import sys
 
 import pytest
@@ -826,3 +828,160 @@ def test_the_date_defaults_to_today(tmp_path, capsys):
     assert code == 0
     first_line = capsys.readouterr().out.splitlines()[0]
     assert re.fullmatch(r".*-\d{4}-\d{2}-\d{2}\.md", first_line)
+
+
+def test_the_scripts_run_as_commands_from_panel_files_to_a_report(tmp_path):
+    work_dir = _setup(tmp_path)
+    (work_dir / "validated.json").unlink()
+    finding = {
+        key: value
+        for key, value in _finding("F1").items()
+        if key not in ("id", "raised_by")
+    }
+    panel = work_dir / "panel"
+    panel.mkdir()
+    (panel / "plan-review-acceptance.out").write_text(
+        json.dumps({"findings": [finding]}), encoding="utf-8"
+    )
+    scripts = REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"
+    report_dir = tmp_path / ".dev-team-reports"
+
+    validated = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "validate_findings.py"),
+            "--work-dir",
+            str(work_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    rendered = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "render_report.py"),
+            "--work-dir",
+            str(work_dir),
+            "--report-dir",
+            str(report_dir),
+            "--date",
+            DATE,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (validated.returncode, validated.stderr) == (0, "")
+    assert validated.stdout == "validated: 1 accepted, 0 rejected\n"
+    assert (rendered.returncode, rendered.stderr) == (0, "")
+    report = report_dir / "refine-spec-users-can-export-2026-12-04.md"
+    assert rendered.stdout.splitlines()[0] == f"Report: {report}"
+    assert "#### F1" in report.read_text(encoding="utf-8")
+
+
+# --- worktree changes --------------------------------------------------------
+
+MEMORY_PATH = ".claude/agent-memory/security-engineer/m.md"
+
+
+def _only_report(tmp_path) -> str:
+    (path,) = (tmp_path / ".dev-team-reports").iterdir()
+    return path.read_text(encoding="utf-8")
+
+
+def test_changed_paths_start_the_report_with_a_notice_and_a_working_tree_flag(
+    tmp_path, capsys
+):
+    code, out, _ = _main(tmp_path, capsys, changed=["notes.txt", "src/a b.py"])
+
+    report = _only_report(tmp_path)
+    notice = report.split("\n\n")[0]
+    assert code == 0
+    assert report.startswith("> **Working tree changed during the review.**")
+    assert 'Changed paths: "notes.txt", "src/a b.py".' in notice
+    assert "Nothing was reverted." in notice
+    assert "`git status`" in notice
+    assert "- **Flags:** working tree changed\n" in _section(report, "Summary")
+    assert "Flags: working tree changed" in out.splitlines()
+
+
+def test_agent_memory_alone_adds_a_flag_but_no_notice(tmp_path, capsys):
+    code, out, _ = _main(tmp_path, capsys, agent_memory=[MEMORY_PATH])
+
+    report = _only_report(tmp_path)
+    assert code == 0
+    assert report.startswith("# Spec review")
+    assert "Nothing was reverted" not in report
+    assert MEMORY_PATH not in report
+    assert "- **Flags:** agent memory updated\n" in _section(report, "Summary")
+    assert "Flags: agent memory updated" in out.splitlines()
+
+
+def test_the_notice_lists_changed_paths_only_when_agent_memory_also_changed(tmp_path):
+    report = _render(tmp_path, changed=["notes.txt"], agent_memory=[MEMORY_PATH]).text
+
+    assert '"notes.txt"' in report.split("\n\n")[0]
+    assert MEMORY_PATH not in report
+    assert "- **Flags:** working tree changed, agent memory updated\n" in report
+
+
+def test_no_worktree_change_means_no_notice_and_no_flag(tmp_path, capsys):
+    code, out, _ = _main(tmp_path, capsys)
+
+    report = _only_report(tmp_path)
+    assert code == 0
+    assert report.startswith("# Spec review")
+    assert "Flags" not in report
+    assert "Flags" not in out
+
+
+def test_flags_list_partial_before_the_worktree_flags(tmp_path):
+    panel = _full_panel()
+    del panel["plan-review-ux"]
+
+    report = _render(tmp_path, panel=panel, changed=["a.txt"]).text
+
+    assert "- **Flags:** partial, working tree changed\n" in report
+
+
+def test_a_path_with_a_line_break_stays_on_the_notice_line(tmp_path):
+    report = _render(tmp_path, changed=["odd\n## Summary\nname"]).text
+
+    assert _headings(report, "##").count("Summary") == 1
+    assert '"odd ## Summary name"' in report.split("\n\n")[0]
+
+
+def test_a_missing_worktree_file_prints_one_line_and_exits_2(tmp_path, capsys):
+    work_dir = _setup(tmp_path)
+    (work_dir / "worktree.json").unlink()
+
+    code = rr.main(
+        ["--work-dir", str(work_dir), "--report-dir", str(tmp_path / "reports")]
+    )
+
+    assert code == 2
+    assert capsys.readouterr().err == (
+        f"worktree.json in work directory {work_dir}: is missing\n"
+    )
+
+
+@pytest.mark.parametrize("key", ["changed", "agent_memory"])
+@pytest.mark.parametrize("value", ["notes.txt", [1], {"a": 1}])
+def test_a_worktree_path_list_of_the_wrong_shape_prints_one_line(
+    tmp_path, capsys, key, value
+):
+    work_dir = _setup(tmp_path)
+    shape = {"changed": [], "agent_memory": [], key: value}
+    (work_dir / "worktree.json").write_text(json.dumps(shape), encoding="utf-8")
+
+    code = rr.main(
+        ["--work-dir", str(work_dir), "--report-dir", str(tmp_path / "reports")]
+    )
+
+    assert code == 2
+    assert capsys.readouterr().err == (
+        f"worktree.json in work directory {work_dir}: "
+        f"{key} must be a JSON list of paths\n"
+    )
