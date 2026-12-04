@@ -20,6 +20,7 @@ sys.path.insert(
 )
 
 import fetch_issue
+import workdir
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="the fake gh is a POSIX executable script"
@@ -35,8 +36,8 @@ import sys
 import time
 
 here = pathlib.Path(__file__).parent
-config = json.loads((here / "gh.json").read_text(encoding="utf-8"))
 (here / "argv.json").write_text(json.dumps(sys.argv[1:]), encoding="utf-8")
+config = json.loads((here / "gh.json").read_text(encoding="utf-8"))
 time.sleep(config.get("sleep", 0))
 sys.stdout.buffer.write(config.get("stdout", "").encode("utf-8"))
 sys.stderr.buffer.write(config.get("stderr", "").encode("utf-8"))
@@ -48,8 +49,8 @@ class FakeGh:
     def __init__(self, directory):
         self.directory = directory
 
-    def reply(self, *, exit=0, stdout="", stderr="", sleep=0):
-        config = {"exit": exit, "stdout": stdout, "stderr": stderr, "sleep": sleep}
+    def reply(self, *, exit_code=0, stdout="", stderr="", sleep=0):
+        config = {"exit": exit_code, "stdout": stdout, "stderr": stderr, "sleep": sleep}
         (self.directory / "gh.json").write_text(json.dumps(config), encoding="utf-8")
 
     def reply_issue(self, body, **extra):
@@ -57,7 +58,7 @@ class FakeGh:
         self.reply(stdout=payload)
 
     def reply_http(self, status, message="Reason"):
-        self.reply(exit=1, stderr=f"gh: {message} (HTTP {status})\n")
+        self.reply(exit_code=1, stderr=f"gh: {message} (HTTP {status})\n")
 
     @property
     def argv(self):
@@ -81,11 +82,12 @@ def gh(tmp_path, monkeypatch) -> FakeGh:
 
 @pytest.fixture
 def out(tmp_path):
-    return tmp_path / "sources" / "S1.txt"
+    return tmp_path / workdir.SOURCES_DIR / "S1.txt"
 
 
 def _error_lines(out) -> list[str]:
-    return fetch_issue.error_path(out).read_text(encoding="utf-8").splitlines()
+    error_file = out.with_name(out.name + ".error")
+    return error_file.read_text(encoding="utf-8").splitlines()
 
 
 def test_fetched_body_is_written_exactly(gh, out):
@@ -107,17 +109,34 @@ def test_body_keeps_non_ascii_text_and_windows_line_endings(gh, out):
     assert out.read_bytes() == body.encode("utf-8")
 
 
-def test_gh_runs_without_a_shell_and_names_the_issue_endpoint(gh, out):
+def test_gh_is_called_with_the_issue_endpoint_for_github_dot_com(gh, out):
     gh.reply_issue("Spec")
 
     fetch_issue.fetch_to_file("Acme/my.shop_1#7", out)
 
+    assert gh.was_run
     assert gh.argv == [
         "api",
         "--hostname",
         "github.com",
         "repos/Acme/my.shop_1/issues/7",
     ]
+
+
+def test_gh_cannot_wait_on_the_terminal(gh, out, monkeypatch):
+    real_run = fetch_issue.subprocess.run
+    seen = []
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs)
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(fetch_issue.subprocess, "run", spy)
+    gh.reply_issue("Spec")
+
+    fetch_issue.fetch_to_file(ISSUE, out)
+
+    assert [call["stdin"] for call in seen] == [fetch_issue.subprocess.DEVNULL]
 
 
 @pytest.mark.parametrize(
@@ -136,6 +155,17 @@ def test_gh_runs_without_a_shell_and_names_the_issue_endpoint(gh, out):
         ),
         (500, "GitHub error (HTTP 500)", "retry later"),
         (503, "GitHub error (HTTP 503)", "retry later"),
+        (599, "GitHub error (HTTP 599)", "retry later"),
+        (
+            499,
+            "unexpected response (HTTP 499)",
+            "open the URL in a browser to check it",
+        ),
+        (
+            600,
+            "unexpected response (HTTP 600)",
+            "open the URL in a browser to check it",
+        ),
         (
             410,
             "unexpected response (HTTP 410)",
@@ -157,19 +187,16 @@ def test_http_failure_is_refused_with_a_cause_and_a_remedy(
 
 
 @pytest.mark.parametrize(
-    ("stderr", "exit_code"),
+    "stderr",
     [
-        ("error connecting to api.github.com\ncheck your internet connection\n", 1),
-        (
-            'Get "https://api.github.com": dial tcp: lookup api.github.com: no such host',
-            1,
-        ),
+        "error connecting to api.github.com\ncheck your internet connection\n",
+        'Get "https://api.github.com": dial tcp: lookup api.github.com: no such host',
+        "dial tcp 140.82.112.5:443: connect: connection refused",
+        "Get api.github.com: net/http: i/o timeout",
     ],
 )
-def test_network_failure_is_refused_with_a_cause_and_a_remedy(
-    gh, out, stderr, exit_code
-):
-    gh.reply(exit=exit_code, stderr=stderr)
+def test_network_failure_is_refused_with_a_cause_and_a_remedy(gh, out, stderr):
+    gh.reply(exit_code=1, stderr=stderr)
 
     problem = fetch_issue.fetch_to_file(ISSUE, out)
 
@@ -185,11 +212,15 @@ def test_a_gh_that_hangs_is_a_network_failure(gh, out, monkeypatch):
 
     problem = fetch_issue.fetch_to_file(ISSUE, out)
 
-    assert problem.cause == "network failure"
+    assert (problem.cause, problem.remedy, problem.detail) == (
+        "network failure",
+        "check your connection and retry",
+        "gh timed out",
+    )
 
 
 def test_a_gh_failure_with_no_status_names_its_own_error(gh, out):
-    gh.reply(exit=1, stderr="something odd happened\nsecond line\n")
+    gh.reply(exit_code=1, stderr="something odd happened\nsecond line\n")
 
     problem = fetch_issue.fetch_to_file(ISSUE, out)
 
@@ -197,6 +228,26 @@ def test_a_gh_failure_with_no_status_names_its_own_error(gh, out):
         "gh failed without an HTTP status",
         "run gh auth status, then retry",
         "something odd happened",
+    )
+
+
+def test_gh_error_detail_skips_leading_blank_lines_and_is_cut_to_a_limit(gh, out):
+    long_line = "x" * (fetch_issue._DETAIL_LIMIT + 50)
+    gh.reply(exit_code=1, stderr=f"\n  \n  {long_line}\nsecond\n")
+
+    problem = fetch_issue.fetch_to_file(ISSUE, out)
+
+    assert problem.detail == "x" * fetch_issue._DETAIL_LIMIT
+
+
+def test_a_gh_that_cannot_be_executed_is_refused(gh, out):
+    (gh.directory / "gh").chmod(0o644)
+
+    problem = fetch_issue.fetch_to_file(ISSUE, out)
+
+    assert (problem.cause, problem.remedy) == (
+        "gh could not be run",
+        "check that gh is executable",
     )
 
 
@@ -270,16 +321,21 @@ def test_a_failure_with_no_gh_line_records_two_lines(gh, out):
     ]
 
 
-def test_a_failed_fetch_removes_stale_text_and_a_good_fetch_removes_a_stale_error(
-    gh, out
-):
+def test_a_failed_fetch_removes_stale_text(gh, out):
     out.parent.mkdir(parents=True)
     out.write_text("old text", encoding="utf-8")
     gh.reply_http(404)
+
     fetch_issue.fetch_to_file(ISSUE, out)
+
     assert not out.exists()
 
+
+def test_a_good_fetch_removes_a_stale_error(gh, out):
+    out.parent.mkdir(parents=True)
+    fetch_issue.error_path(out).write_text("old cause\nold remedy\n", encoding="utf-8")
     gh.reply_issue("New text")
+
     fetch_issue.fetch_to_file(ISSUE, out)
 
     assert out.read_text(encoding="utf-8") == "New text"
@@ -325,6 +381,7 @@ def test_a_malformed_error_file_reads_as_none(out, content):
     ],
 )
 def test_a_malformed_issue_reference_never_reaches_gh(gh, out, issue):
+    gh.reply_issue("A body that must never be fetched")
     problem = fetch_issue.fetch_to_file(issue, out)
 
     assert problem is not None
@@ -337,5 +394,21 @@ def test_success_exits_zero_and_prints_nothing(gh, out, capsys):
 
     code = fetch_issue.main(["--issue", ISSUE, "--out", str(out)])
 
-    assert code == 0
-    assert capsys.readouterr().err == ""
+    captured = capsys.readouterr()
+    assert (code, captured.out, captured.err) == (0, "", "")
+    assert out.read_text(encoding="utf-8") == "Spec"
+
+
+def test_a_multi_line_issue_reference_is_recorded_on_one_line(gh, out, capsys):
+    code = fetch_issue.main(["--issue", "acme/shop#1\nsecond line", "--out", str(out)])
+
+    assert code == EXIT_FAILED
+    assert _error_lines(out) == [
+        "acme/shop#1 second line is not an issue reference",
+        "pass an owner/repo#number issue",
+    ]
+    assert fetch_issue.read_error(out) is not None
+    assert capsys.readouterr().err == (
+        "acme/shop#1 second line: acme/shop#1 second line is not an issue reference; "
+        "pass an owner/repo#number issue\n"
+    )

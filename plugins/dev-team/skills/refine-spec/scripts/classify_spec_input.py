@@ -43,20 +43,29 @@ SHAPE_URL = "URL-like"
 SHAPE_PROSE = "prose"
 
 _URL_PREFIXES = ("http://", "https://")
-_GITHUB_HOST = "github.com"
+_GITHUB_HOST = fetch_issue.GH_HOSTNAME
+_DOUBLE_QUOTE = '"'
+_HOME_PREFIX = "~/"
 _ISSUE_URL_FORM = f"https://{_GITHUB_HOST}/<owner>/<repo>/issues/<number>"
 _ISSUE_PATH_SEGMENTS = 4
 _ISSUES_SEGMENT = 2
 _EXTENSION_TAIL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,6}")
 _DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
 
+KIND_INLINE = "inline"
+KIND_FILE = "file"
+KIND_ISSUE = "issue"
+LOAD_NONE = "none"
+LOAD_PDF = "pdf"
+LOAD_ISSUE = "issue"
+
 FEATURE_EXTENSION = ".feature"
 # Supported file extension -> the manifest `load` for it.
 _EXTENSION_LOADS = {
-    ".md": "none",
-    ".txt": "none",
-    ".pdf": "pdf",
-    FEATURE_EXTENSION: "none",
+    ".md": LOAD_NONE,
+    ".txt": LOAD_NONE,
+    ".pdf": LOAD_PDF,
+    FEATURE_EXTENSION: LOAD_NONE,
 }
 _CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
@@ -86,6 +95,14 @@ class SpecInput:
     load: str
     text: str | None
 
+    def __post_init__(self) -> None:
+        if self.kind not in workdir.SOURCE_KINDS:
+            raise ValueError(f"unknown source kind {self.kind}")
+        if self.load not in workdir.SOURCE_LOADS:
+            raise ValueError(f"unknown load {self.load}")
+        if (self.text is None) == (self.load == LOAD_NONE):
+            raise ValueError("text is given exactly when the source needs no loading")
+
 
 @dataclass
 class Classification:
@@ -94,10 +111,13 @@ class Classification:
     slug_hint: str = ""
     rerun: str = ""
 
+    def numbered(self) -> list[tuple[str, SpecInput]]:
+        """The inputs with their source ids, S1, S2, ... in order."""
+        return [(f"S{n}", item) for n, item in enumerate(self.inputs, start=1)]
+
     def manifest(self) -> dict:
         sources = []
-        for number, item in enumerate(self.inputs, start=1):
-            source_id = f"S{number}"
+        for source_id, item in self.numbered():
             sources.append(
                 {
                     "id": source_id,
@@ -111,8 +131,8 @@ class Classification:
 
     def texts(self) -> dict[str, str]:
         return {
-            f"S{number}": item.text
-            for number, item in enumerate(self.inputs, start=1)
+            source_id: item.text
+            for source_id, item in self.numbered()
             if item.text is not None
         }
 
@@ -142,8 +162,8 @@ def tokenize(argument: str) -> tuple[list[Token], str | None]:
             index += 1
             continue
         start = index
-        if argument[index] == '"':
-            close = argument.find('"', index + 1)
+        if argument[index] == _DOUBLE_QUOTE:
+            close = argument.find(_DOUBLE_QUOTE, index + 1)
             if close == -1:
                 return tokens, argument[start:]
             end = close + 1
@@ -185,9 +205,9 @@ def _resolve(text: str, base_dir: Path) -> Path | None:
     """
     if "\\" in text or _DRIVE_PREFIX.match(text):
         return None
-    if text.startswith("~/"):
+    if text.startswith(_HOME_PREFIX):
         try:
-            return Path.home() / text[2:]
+            return Path.home() / text.removeprefix(_HOME_PREFIX)
         except (RuntimeError, KeyError):
             return None
     return base_dir / text
@@ -231,10 +251,13 @@ def _token_kind(token: Token, base_dir: Path) -> str:
     """Classify a token.
 
     A token that names an existing file or directory is a path whatever its
-    shape. A double-quoted multi-word token is a path only when it ends in a
-    supported extension.
+    shape. A double-quoted token with no whitespace is classified like an
+    unquoted one; a double-quoted multi-word token is a path only when it ends
+    in a supported extension, and a blank one is an empty phrase.
     """
     text = token.text
+    if token.quoted and not has_text(text):
+        return _PHRASE
     if _exists(_resolve(text, base_dir)):
         return _EXISTING
     if _is_url_like(text):
@@ -243,7 +266,7 @@ def _token_kind(token: Token, base_dir: Path) -> str:
         return _UNRESOLVED
     if _has_whitespace(text) and _supported_extension(text) is not None:
         return _UNRESOLVED
-    return _PHRASE if token.quoted else _WORD
+    return _PHRASE if token.quoted and _has_whitespace(text) else _WORD
 
 
 def token_shape(text: str, base_dir: Path) -> str:
@@ -262,8 +285,8 @@ def _usage_reason() -> str:
 
 def _unbalanced_reason(argument: str, open_quote: str) -> str:
     reason = f"unbalanced double quote, no closing quote after: {open_quote}"
-    if argument.startswith('"'):
-        return _refusal(reason, f"close it: {_command_line(argument + chr(34))}")
+    if argument.startswith(_DOUBLE_QUOTE):
+        return _refusal(reason, f"close it: {_command_line(argument + _DOUBLE_QUOTE)}")
     return _refusal(reason, "close the quote, or remove it from the prose")
 
 
@@ -285,16 +308,16 @@ def _read_spec_file(label: str, path: Path, load: str) -> SpecInput | str:
     A PDF is only checked for content here; its text is loaded later.
     """
     try:
-        if load == "pdf":
+        if load == LOAD_PDF:
             with path.open("rb") as handle:
                 raw = handle.read(1)
         else:
             raw = path.read_bytes()
     except OSError:
         return f"{label}: unreadable file; check its permissions"
-    if load == "pdf":
+    if load == LOAD_PDF:
         if raw:
-            return SpecInput("file", label, load, None)
+            return SpecInput(KIND_FILE, label, load, None)
         return f"{label}: empty file; add the spec text"
     try:
         text = raw.decode("utf-8-sig")
@@ -302,7 +325,7 @@ def _read_spec_file(label: str, path: Path, load: str) -> SpecInput | str:
         return f"{label}: not UTF-8 text; save it as UTF-8"
     if not has_text(text):
         return f"{label}: empty file; add the spec text"
-    return SpecInput("file", label, load, text)
+    return SpecInput(KIND_FILE, label, load, text)
 
 
 def _issue_ref_from_url(url: str) -> fetch_issue.IssueRef | None:
@@ -310,27 +333,24 @@ def _issue_ref_from_url(url: str) -> fetch_issue.IssueRef | None:
 
     A trailing slash, query, and fragment are ignored.
     """
-    try:
-        path = urlsplit(url).path
-    except ValueError:
-        return None
-    segments = path.removesuffix("/").split("/")[1:]
+    segments = urlsplit(url).path.removesuffix("/").split("/")[1:]
     if len(segments) != _ISSUE_PATH_SEGMENTS or segments[_ISSUES_SEGMENT] != "issues":
         return None
     owner, repo, _, number = segments
     return fetch_issue.parse_issue_ref(f"{owner}/{repo}#{number}")
 
 
-def _host_of(url: str) -> str:
-    """The URL's host and port, lowercased; empty when the URL is malformed."""
+def _host_of(url: str) -> str | None:
+    """The URL's host and port, lowercased; None when the URL is malformed."""
     try:
         return urlsplit(url).netloc.lower()
     except ValueError:
-        return ""
+        return None
 
 
 def _url_refusal(url: str) -> str:
-    if _host_of(url) != _GITHUB_HOST:
+    host = _host_of(url)
+    if host is not None and host != _GITHUB_HOST:
         return f"{url}: only {_GITHUB_HOST} is supported; use {_ISSUE_URL_FORM}"
     return f"{url}: not a GitHub issue URL; use {_ISSUE_URL_FORM}"
 
@@ -343,7 +363,7 @@ def _closest_sibling(text: str, base_dir: Path) -> str | None:
     prefix, slash, name = text.rpartition("/")
     try:
         names = sorted(entry.name for entry in path.parent.iterdir())
-    except OSError:
+    except (OSError, ValueError):
         return None
     matches = difflib.get_close_matches(name, names[:SUGGESTION_SCAN_LIMIT], n=1)
     return f"{prefix}{slash}{matches[0]}" if matches else None
@@ -369,19 +389,19 @@ def _unresolved_reason(text: str, base_dir: Path) -> str:
 def _combined_reason(unresolved: list[Token], argument: str) -> str:
     names = ", ".join(token.text for token in unresolved)
     reason = f"{names}: no such file or directory, and the argument has unquoted words"
-    if '"' in argument:
+    if _DOUBLE_QUOTE in argument:
         return _refusal(
             reason, "if it is prose, rewrite it without the path-like words"
         )
     return _refusal(
         reason,
-        f"if it is prose, quote it: {_command_line(chr(34) + argument + chr(34))}",
+        f"if it is prose, quote it: {_command_line(_DOUBLE_QUOTE + argument + _DOUBLE_QUOTE)}",
         "if it names a file, check the path and drop the other words",
     )
 
 
 def _words_reason(words: list[Token], kept: list[Token]) -> str:
-    listed = " ".join(word.text for word in words)
+    listed = " ".join(word.raw for word in words)
     return _refusal(
         f"unquoted words mixed with paths or URLs: {listed}",
         f"drop the words: {_command_line(' '.join(token.raw for token in kept))}",
@@ -389,24 +409,33 @@ def _words_reason(words: list[Token], kept: list[Token]) -> str:
     )
 
 
-def _feature_files(root: Path) -> list[str]:
-    """POSIX paths, relative to `root` and sorted, of the regular feature files
-    under it; symlinks and hidden entries are skipped.
+def _feature_files(root: Path) -> tuple[list[str], list[str]]:
+    """The regular feature files under `root`, and the directories it could not read.
+
+    Both are POSIX paths relative to `root` (`.` is `root` itself); the files are
+    sorted. Symlinks and hidden entries are skipped: `os.walk` does not follow
+    symlinked directories, so only hidden directories need pruning.
     """
     found: list[str] = []
-    for current, directories, names in os.walk(root, followlinks=False):
-        here = Path(current)
-        directories[:] = [
-            name
-            for name in directories
-            if not name.startswith(".") and not (here / name).is_symlink()
-        ]
+    unreadable: list[str] = []
+
+    def note_unreadable(error: OSError) -> None:
+        try:
+            unreadable.append(Path(str(error.filename)).relative_to(root).as_posix())
+        except ValueError:
+            unreadable.append(".")
+
+    for current, directories, names in os.walk(
+        root, followlinks=False, onerror=note_unreadable
+    ):
+        directories[:] = [name for name in directories if not name.startswith(".")]
         for name in names:
-            path = here / name
+            path = Path(current) / name
             is_feature = path.suffix.lower() == FEATURE_EXTENSION
-            if is_feature and not name.startswith(".") and not path.is_symlink():
+            is_regular = path.is_file() and not path.is_symlink()
+            if is_feature and is_regular and not name.startswith("."):
                 found.append(path.relative_to(root).as_posix())
-    return sorted(found)
+    return sorted(found), sorted(unreadable)
 
 
 class _Intake:
@@ -430,12 +459,14 @@ class _Intake:
 
     def add_phrase(self, token: Token) -> None:
         if has_text(token.text):
-            self.inputs.append(SpecInput("inline", INLINE_LABEL, "none", token.text))
+            self.inputs.append(
+                SpecInput(KIND_INLINE, INLINE_LABEL, LOAD_NONE, token.text)
+            )
             self._note_hint(_first_words(token.text))
         else:
             self.refuse(f"{token.raw}: empty quoted phrase")
 
-    def add_path_token(self, token: Token) -> None:
+    def add_path_token(self, token: Token, *, expand_directories: bool = True) -> None:
         path = _resolve(token.text, self.base_dir)
         if not _exists(path):
             self.refuse(_unresolved_reason(token.text, self.base_dir))
@@ -443,8 +474,9 @@ class _Intake:
             self._add_file(token.text, path)
             self._note_hint(path.stem)
         elif path.is_dir():
-            self._add_directory(token.text, path)
-            self._note_hint(path.resolve().name)
+            if expand_directories:
+                self._add_directory(token.text, path)
+                self._note_hint(path.resolve().name)
         else:
             self.refuse(f"{token.text}: not a regular file")
 
@@ -458,14 +490,17 @@ class _Intake:
         key = (ref.owner.lower(), ref.repo.lower(), ref.number)
         if key not in self._seen_issues:
             self._seen_issues.add(key)
-            self.inputs.append(SpecInput("issue", ref.label, "issue", None))
+            self.inputs.append(SpecInput(KIND_ISSUE, ref.label, LOAD_ISSUE, None))
             self._note_hint(f"issue-{ref.number}")
 
     def _add_directory(self, label: str, root: Path) -> None:
-        relatives = _feature_files(root)
-        if not relatives:
-            self.refuse(f"{label}: no {FEATURE_EXTENSION} files found")
+        relatives, unreadable = _feature_files(root)
         prefix = label.rstrip("/")
+        for relative in unreadable:
+            where = label if relative == "." else f"{prefix}/{relative}"
+            self.refuse(f"{where}: unreadable directory; check its permissions")
+        if not relatives and not unreadable:
+            self.refuse(f"{label}: no {FEATURE_EXTENSION} files found")
         for relative in relatives:
             self._add_file(f"{prefix}/{relative}", root / relative)
 
@@ -490,7 +525,7 @@ def _inline_only(argument: str, tokens: list[Token], result: Classification) -> 
     if not has_text(text):
         result.refusals.append(_usage_reason())
         return
-    result.inputs.append(SpecInput("inline", INLINE_LABEL, "none", text))
+    result.inputs.append(SpecInput(KIND_INLINE, INLINE_LABEL, LOAD_NONE, text))
     result.slug_hint = _first_words(text)
 
 
@@ -515,7 +550,7 @@ def _classify_mixed(
         elif kind == _URL:
             intake.add_url_token(token)
         elif kind != _WORD:
-            intake.add_path_token(token)
+            intake.add_path_token(token, expand_directories=not words)
     if unresolved:
         intake.refuse(_combined_reason(unresolved, argument))
     elif words:
@@ -547,7 +582,7 @@ def classify(argument: str, base_dir: Path) -> Classification:
 
 # Load kind -> state of its text -> (cause, remedy).
 _LOAD_FAILURES = {
-    "pdf": {
+    LOAD_PDF: {
         "blank": (
             "no extractable text",
             "export it as text or Markdown, or run OCR on it",
@@ -557,7 +592,7 @@ _LOAD_FAILURES = {
             "check that the PDF opens, or export it as text",
         ),
     },
-    "issue": {
+    LOAD_ISSUE: {
         "blank": fetch_issue.CAUSES["empty"],
         "missing": ("could not be loaded", fetch_issue.CAUSES["not_found"][1]),
     },
@@ -584,14 +619,11 @@ def check_loaded(work_dir: Path) -> list[str]:
     """One message per source that needs loading and has no usable text."""
     messages = []
     for source in workdir.load_sources(work_dir)["sources"]:
-        if source["load"] == "none":
+        if source["load"] == LOAD_NONE:
             continue
         problem = _load_failure(work_dir, source)
         if problem is not None:
-            message = f"{source['label']}: {problem.cause}; {problem.remedy}"
-            if problem.detail:
-                message += f"\n  gh said: {problem.detail}"
-            messages.append(message)
+            messages.append(problem.describe(source["label"]))
     return messages
 
 
@@ -625,7 +657,7 @@ def _classify_main(args_file: Path, work_dir: Path) -> int:
         return EXIT_REFUSED
     workdir.write_sources(work_dir, result.manifest(), result.texts())
     labels = ", ".join(
-        f"S{number} {item.label}" for number, item in enumerate(result.inputs, 1)
+        f"{source_id} {item.label}" for source_id, item in result.numbered()
     )
     print(f"Sources: {labels}")
     return 0

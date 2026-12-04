@@ -8,6 +8,7 @@ slug hint and re-run command, and the post-load check.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -21,11 +22,10 @@ sys.path.insert(
 )
 
 import classify_spec_input
-import fetch_issue
 import workdir
 
 EXIT_REFUSED = 2
-CONVERT = "convert it to Markdown, text, or PDF"
+CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
 USAGE_EXAMPLES = (
     '/refine-spec "Users can export their orders to CSV"',
@@ -174,9 +174,12 @@ def test_unbalanced_double_quote_is_refused_with_a_corrected_invocation(cwd):
 def test_unbalanced_quote_inside_prose_is_refused_without_a_guessed_fix(cwd):
     result = _classify('Show the "Save button', cwd)
 
-    assert len(result.refusals) == 1
-    assert "unbalanced double quote" in result.refusals[0]
-    assert "/refine-spec" not in result.refusals[0]
+    assert result.refusals == [
+        (
+            'unbalanced double quote, no closing quote after: "Save button\n'
+            "  close the quote, or remove it from the prose"
+        )
+    ]
 
 
 def test_inline_argument_is_written_as_one_source(cwd, work_dir, tmp_path, capsys):
@@ -198,14 +201,17 @@ def test_inline_argument_is_written_as_one_source(cwd, work_dir, tmp_path, capsy
     assert workdir.source_text(work_dir, source) == text
 
 
-def test_refusal_prints_every_reason_to_stderr_and_writes_nothing(
+def test_a_refusal_exits_2_with_its_reason_on_stderr_and_writes_nothing(
     cwd, work_dir, tmp_path, capsys
 ):
     code, out, err = _run('"Buyers can cancel', work_dir, tmp_path, capsys)
 
     assert code == EXIT_REFUSED
     assert out == ""
-    assert "unbalanced double quote" in err
+    assert err == (
+        'unbalanced double quote, no closing quote after: "Buyers can cancel\n'
+        '  close it: /refine-spec "Buyers can cancel"\n'
+    )
     assert not work_dir.exists()
 
 
@@ -220,17 +226,26 @@ def test_unreadable_argument_file_is_refused(work_dir, tmp_path, capsys):
     assert not work_dir.exists()
 
 
-@pytest.mark.parametrize("ext", ["md", "txt", "pdf", "feature", "MD", "Pdf"])
-def test_supported_spec_file_is_an_input(cwd, ext):
-    _touch(cwd, f"specs/export.{ext}", "Orders ship within 2 days")
+@pytest.mark.parametrize(
+    ("extension", "text", "load"),
+    [
+        ("md", "Orders ship within 2 days", "none"),
+        ("txt", "Orders ship within 2 days", "none"),
+        ("feature", "Orders ship within 2 days", "none"),
+        ("MD", "Orders ship within 2 days", "none"),
+        ("pdf", None, "pdf"),
+        ("Pdf", None, "pdf"),
+    ],
+)
+def test_supported_spec_file_is_an_input(cwd, extension, text, load):
+    _touch(cwd, f"specs/export.{extension}", "Orders ship within 2 days")
 
-    result = _classify(f"specs/export.{ext}", cwd)
+    result = _classify(f"specs/export.{extension}", cwd)
 
     assert result.refusals == []
-    is_pdf = ext.lower() == "pdf"
-    expected_text = None if is_pdf else "Orders ship within 2 days"
-    assert _inputs(result) == [("file", f"specs/export.{ext}", expected_text)]
-    assert result.inputs[0].load == ("pdf" if is_pdf else "none")
+    assert [
+        (item.kind, item.label, item.load, item.text) for item in result.inputs
+    ] == [("file", f"specs/export.{extension}", load, text)]
 
 
 def test_file_text_keeps_its_non_ascii_characters_and_line_endings(cwd):
@@ -264,17 +279,17 @@ def test_byte_order_mark_inside_a_file_is_kept(cwd):
         (
             "specs/export.docx",
             b"x",
-            f"specs/export.docx: unsupported format (.docx); {CONVERT}",
+            f"specs/export.docx: unsupported format (.docx); {CONVERSION_REMEDY}",
         ),
         (
             "specs/export.md.bak",
             b"x",
-            f"specs/export.md.bak: unsupported format (.bak); {CONVERT}",
+            f"specs/export.md.bak: unsupported format (.bak); {CONVERSION_REMEDY}",
         ),
         (
             "Makefile",
             b"x",
-            f"Makefile: unsupported format (no extension); {CONVERT}",
+            f"Makefile: unsupported format (no extension); {CONVERSION_REMEDY}",
         ),
         ("specs/empty.md", b"", "specs/empty.md: empty file; add the spec text"),
         (
@@ -389,12 +404,13 @@ def test_prose_that_already_holds_double_quotes_is_refused_without_a_quoting_fix
 ):
     result = _classify('Show "Save"/"Cancel" to admins', cwd)
 
-    assert len(result.refusals) == 1
-    assert result.refusals[0].startswith(
-        '"Save"/"Cancel": no such file or directory, and the argument has unquoted '
-        "words\n"
-    )
-    assert "/refine-spec" not in result.refusals[0]
+    assert result.refusals == [
+        (
+            '"Save"/"Cancel": no such file or directory, and the argument has '
+            "unquoted words\n"
+            "  if it is prose, rewrite it without the path-like words"
+        )
+    ]
 
 
 def test_unresolved_path_is_refused_by_name_and_never_read_as_prose(
@@ -607,7 +623,6 @@ needs_symlinks = pytest.mark.skipif(
 )
 
 
-@needs_symlinks
 def test_directory_contributes_its_feature_files_in_path_order(cwd):
     for name in (
         "b.feature",
@@ -619,11 +634,6 @@ def test_directory_contributes_its_feature_files_in_path_order(cwd):
         ".dot.feature",
     ):
         _touch(cwd, f"features/{name}", name)
-    _touch(cwd, "elsewhere/e.feature", "elsewhere")
-    (cwd / "features" / "c.feature").symlink_to(cwd / "features" / "b.feature")
-    (cwd / "features" / "linked").symlink_to(
-        cwd / "elsewhere", target_is_directory=True
-    )
 
     result = _classify("features", cwd)
 
@@ -633,6 +643,50 @@ def test_directory_contributes_its_feature_files_in_path_order(cwd):
         ("file", "features/a-b/x.feature", "a-b/x.feature"),
         ("file", "features/a/z.feature", "a/z.feature"),
         ("file", "features/b.feature", "b.feature"),
+    ]
+
+
+@needs_symlinks
+def test_directory_skips_symlinked_feature_files_and_directories(cwd):
+    _touch(cwd, "features/b.feature", "b")
+    _touch(cwd, "elsewhere/e.feature", "elsewhere")
+    (cwd / "features" / "c.feature").symlink_to(cwd / "features" / "b.feature")
+    (cwd / "features" / "linked").symlink_to(
+        cwd / "elsewhere", target_is_directory=True
+    )
+
+    result = _classify("features", cwd)
+
+    assert _labels(result) == ["features/b.feature"]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+def test_directory_skips_a_feature_entry_that_is_not_a_regular_file(cwd):
+    _touch(cwd, "features/a.feature", "a")
+    os.mkfifo(cwd / "features" / "pipe.feature")
+
+    result = _classify("features", cwd)
+
+    assert _labels(result) == ["features/a.feature"]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs permission bits that bind the current user",
+)
+def test_a_directory_with_an_unreadable_subdirectory_is_refused(cwd):
+    _touch(cwd, "features/a.feature", "a")
+    _touch(cwd, "features/locked/b.feature", "b")
+    locked = cwd / "features" / "locked"
+    locked.chmod(0)
+    try:
+        result = _classify("features", cwd)
+    finally:
+        locked.chmod(0o755)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        "features/locked: unreadable directory; check its permissions"
     ]
 
 
@@ -925,12 +979,12 @@ def _source(number: int, kind: str, label: str, load: str) -> dict:
         "id": f"S{number}",
         "kind": kind,
         "label": label,
-        "text_path": f"sources/S{number}.txt",
+        "text_path": f"{workdir.SOURCES_DIR}/S{number}.txt",
         "load": load,
     }
 
 
-def _loaded_work_dir(work_dir: Path, sources: list[dict], texts: dict[str, str]):
+def _write_loaded_sources(work_dir: Path, sources: list[dict], texts: dict[str, str]):
     manifest = {"slug_hint": "x", "rerun": "/refine-spec x", "sources": sources}
     workdir.write_sources(work_dir, manifest, texts)
     (work_dir / workdir.SOURCES_DIR).mkdir(exist_ok=True)
@@ -977,7 +1031,7 @@ ISSUE_NOT_FOUND = (
 def test_a_loaded_source_with_no_text_stops_the_review_before_dispatch(
     work_dir, capsys, source, text, expected
 ):
-    _loaded_work_dir(work_dir, [source], {} if text is None else {"S1": text})
+    _write_loaded_sources(work_dir, [source], {} if text is None else {"S1": text})
 
     code, out, err = _check_loaded(work_dir, capsys)
 
@@ -987,8 +1041,8 @@ def test_a_loaded_source_with_no_text_stops_the_review_before_dispatch(
 def test_a_recorded_fetch_failure_is_reported_with_its_cause_and_remedy(
     work_dir, capsys
 ):
-    _loaded_work_dir(work_dir, [_source(1, "issue", "acme/shop#42", "issue")], {})
-    fetch_issue.error_path(work_dir / "sources" / "S1.txt").write_text(
+    _write_loaded_sources(work_dir, [_source(1, "issue", "acme/shop#42", "issue")], {})
+    (work_dir / workdir.SOURCES_DIR / "S1.txt.error").write_text(
         "not found or not accessible (private or deleted)\n"
         "check the URL and that gh can read this repo\n"
         "gh: Not Found (HTTP 404)\n",
@@ -1008,8 +1062,8 @@ def test_every_load_failure_is_reported_in_one_run(work_dir, capsys):
         _source(3, "issue", "acme/shop#42", "issue"),
         _source(4, "file", "specs/ok.pdf", "pdf"),
     ]
-    _loaded_work_dir(work_dir, sources, {"S1": "", "S2": "", "S4": "Fine text"})
-    fetch_issue.error_path(work_dir / "sources" / "S3.txt").write_text(
+    _write_loaded_sources(work_dir, sources, {"S1": "", "S2": "", "S4": "Fine text"})
+    (work_dir / workdir.SOURCES_DIR / "S3.txt.error").write_text(
         "authentication failed\nrun gh auth login\n", encoding="utf-8"
     )
 
@@ -1031,22 +1085,24 @@ def test_loaded_sources_with_text_pass(work_dir, capsys):
         _source(2, "file", "specs/a.pdf", "pdf"),
         _source(3, "issue", "acme/shop#42", "issue"),
     ]
-    _loaded_work_dir(work_dir, sources, {"S1": "Inline", "S2": "Café", "S3": "Body"})
+    _write_loaded_sources(
+        work_dir, sources, {"S1": "Inline", "S2": "Café", "S3": "Body"}
+    )
 
     assert _check_loaded(work_dir, capsys) == (0, "", "")
 
 
 def test_a_source_with_no_load_step_is_not_checked(work_dir, capsys):
-    _loaded_work_dir(work_dir, [_source(1, "file", "specs/a.md", "none")], {})
+    _write_loaded_sources(work_dir, [_source(1, "file", "specs/a.md", "none")], {})
 
     assert _check_loaded(work_dir, capsys) == (0, "", "")
 
 
 def test_a_stale_fetch_failure_does_not_fail_a_source_that_has_text(work_dir, capsys):
-    _loaded_work_dir(
+    _write_loaded_sources(
         work_dir, [_source(1, "issue", "acme/shop#42", "issue")], {"S1": "Body"}
     )
-    fetch_issue.error_path(work_dir / "sources" / "S1.txt").write_text(
+    (work_dir / workdir.SOURCES_DIR / "S1.txt.error").write_text(
         "authentication failed\nrun gh auth login\n", encoding="utf-8"
     )
 
@@ -1054,8 +1110,8 @@ def test_a_stale_fetch_failure_does_not_fail_a_source_that_has_text(work_dir, ca
 
 
 def test_a_source_text_that_is_not_utf_8_is_reported_as_not_loaded(work_dir, capsys):
-    _loaded_work_dir(work_dir, [_source(1, "file", "specs/a.pdf", "pdf")], {})
-    (work_dir / "sources" / "S1.txt").write_bytes("café".encode("latin-1"))
+    _write_loaded_sources(work_dir, [_source(1, "file", "specs/a.pdf", "pdf")], {})
+    (work_dir / workdir.SOURCES_DIR / "S1.txt").write_bytes("café".encode("latin-1"))
 
     code, _, err = _check_loaded(work_dir, capsys)
 
@@ -1087,3 +1143,121 @@ def test_classifying_needs_both_an_argument_file_and_a_work_directory(tmp_path, 
 
     assert raised.value.code == EXIT_REFUSED
     capsys.readouterr()
+
+
+def test_an_empty_quoted_phrase_alone_is_refused_as_a_missing_spec(cwd):
+    _touch(cwd, "features/a.feature")
+
+    result = _classify('""', cwd)
+
+    assert result.inputs == []
+    assert len(result.refusals) == 1
+    assert result.refusals[0].startswith("a spec is required")
+
+
+@pytest.mark.parametrize(
+    ("argument", "phrase"), [('"" a.md', '""'), ('"  " a.md', '"  "')]
+)
+def test_an_empty_quoted_phrase_next_to_a_file_is_refused(cwd, argument, phrase):
+    _touch(cwd, "a.md", "A")
+    _touch(cwd, "features/a.feature")
+
+    result = _classify(argument, cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [f"{phrase}: empty quoted phrase"]
+
+
+def test_a_quoted_single_word_is_classified_like_an_unquoted_word(cwd):
+    _touch(cwd, "a.md", "A")
+
+    result = _classify('"Lock" a.md', cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            'unquoted words mixed with paths or URLs: "Lock"\n'
+            "  drop the words: /refine-spec a.md\n"
+            "  or wrap the words in double quotes if they are part of the spec"
+        )
+    ]
+
+
+def test_a_quoted_single_word_alone_is_one_inline_input(cwd):
+    result = _classify('"Lock"', cwd)
+
+    assert _inputs(result) == [("inline", "inline", "Lock")]
+
+
+def test_directories_are_not_walked_when_unquoted_words_already_refuse(
+    cwd, monkeypatch
+):
+    (cwd / "features").mkdir()
+    walked = []
+    monkeypatch.setattr(os, "walk", lambda *args, **kwargs: walked.append(args) or [])
+
+    result = _classify("Review features", cwd)
+
+    assert walked == []
+    assert len(result.refusals) == 1
+    assert result.refusals[0].startswith("unquoted words mixed with paths or URLs")
+
+
+def test_a_path_with_a_null_byte_is_refused_not_a_crash(cwd):
+    result = _classify("a\x00b/c.md", cwd)
+
+    assert result.refusals == ["a\x00b/c.md: no such file or directory"]
+
+
+def test_a_url_with_an_unbalanced_bracket_is_refused_as_not_an_issue_url(cwd):
+    url = "https://[github.com/acme/shop/issues/42"
+
+    result = _classify(url, cwd)
+
+    assert result.refusals == [f"{url}: not a GitHub issue URL; use {ISSUE_FORM}"]
+
+
+def test_an_argument_file_with_a_byte_order_mark_gives_clean_text(
+    cwd, work_dir, tmp_path, capsys
+):
+    args_file = tmp_path / "args.txt"
+    args_file.write_bytes(b"\xef\xbb\xbfOrders ship within 2 days")
+
+    code = classify_spec_input.main(
+        ["--args-file", str(args_file), "--work-dir", str(work_dir)]
+    )
+
+    capsys.readouterr()
+    manifest = workdir.load_sources(work_dir)
+    assert code == 0
+    assert manifest["rerun"] == "/refine-spec Orders ship within 2 days"
+    (source,) = manifest["sources"]
+    assert workdir.source_text(work_dir, source) == "Orders ship within 2 days"
+
+
+def test_an_argument_file_that_is_not_utf_8_is_refused(work_dir, tmp_path, capsys):
+    args_file = tmp_path / "args.txt"
+    args_file.write_bytes("café".encode("latin-1"))
+
+    code = classify_spec_input.main(
+        ["--args-file", str(args_file), "--work-dir", str(work_dir)]
+    )
+
+    captured = capsys.readouterr()
+    assert code == EXIT_REFUSED
+    assert captured.err == "cannot read the argument file (UnicodeDecodeError)\n"
+    assert not work_dir.exists()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        ("bogus", "x", "none", "text"),
+        ("file", "x", "bogus", "text"),
+        ("file", "x", "none", None),
+        ("file", "x", "pdf", "text"),
+    ],
+)
+def test_a_spec_input_refuses_an_inconsistent_source(fields):
+    with pytest.raises(ValueError):
+        classify_spec_input.SpecInput(*fields)

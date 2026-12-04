@@ -93,6 +93,11 @@ class FetchFailure:
     remedy: str
     detail: str = ""
 
+    def describe(self, label: str) -> str:
+        """The message a user reads: the cause, the remedy, and gh's own line."""
+        message = f"{label}: {self.cause}; {self.remedy}"
+        return f"{message}\n  gh said: {self.detail}" if self.detail else message
+
 
 def parse_issue_ref(text: str) -> IssueRef | None:
     """Parse `owner/repo#n`; None when it is not a safe issue reference."""
@@ -179,7 +184,11 @@ def fetch(ref: IssueRef) -> str | FetchFailure:
     ]
     try:
         done = subprocess.run(
-            argv, capture_output=True, timeout=GH_TIMEOUT_SECONDS, check=False
+            argv,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=GH_TIMEOUT_SECONDS,
+            check=False,
         )
     except FileNotFoundError:
         return failure("no_gh")
@@ -208,10 +217,14 @@ def _record(out: Path, outcome: str | FetchFailure) -> FetchFailure | None:
     return outcome
 
 
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
 def fetch_to_file(issue: str, out: Path) -> FetchFailure | None:
     """Fetch issue `owner/repo#n` into `out`; return the failure, if any."""
     ref = parse_issue_ref(issue)
-    outcome = failure("bad_ref", ref=issue) if ref is None else fetch(ref)
+    outcome = failure("bad_ref", ref=_one_line(issue)) if ref is None else fetch(ref)
     return _record(out, outcome)
 
 
@@ -223,9 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     problem = fetch_to_file(options.issue, options.out)
     if problem is None:
         return 0
-    print(f"{options.issue}: {problem.cause}; {problem.remedy}", file=sys.stderr)
-    if problem.detail:
-        print(f"  gh said: {problem.detail}", file=sys.stderr)
+    print(problem.describe(_one_line(options.issue)), file=sys.stderr)
     return EXIT_FAILED
 
 
