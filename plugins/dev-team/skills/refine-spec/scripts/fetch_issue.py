@@ -193,7 +193,7 @@ def fetch(ref: IssueRef) -> str | FetchFailure:
     except FileNotFoundError:
         return failure("no_gh")
     except subprocess.TimeoutExpired:
-        return failure("network", "gh timed out")
+        return failure("network")
     except OSError:
         return failure("gh_unrunnable")
     if done.returncode != 0:

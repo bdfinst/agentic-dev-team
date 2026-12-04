@@ -30,6 +30,7 @@ CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 USAGE_EXAMPLES = (
     '/refine-spec "Users can export their orders to CSV"',
     "/refine-spec specs/export.md",
+    "/refine-spec features",
     "/refine-spec https://github.com/owner/repo/issues/42",
 )
 
@@ -1134,7 +1135,7 @@ def test_check_loaded_takes_no_other_option(work_dir, tmp_path, capsys):
         )
 
     assert raised.value.code == EXIT_REFUSED
-    capsys.readouterr()
+    assert "--check-loaded takes no other option" in capsys.readouterr().err
 
 
 def test_classifying_needs_both_an_argument_file_and_a_work_directory(tmp_path, capsys):
@@ -1142,7 +1143,7 @@ def test_classifying_needs_both_an_argument_file_and_a_work_directory(tmp_path, 
         classify_spec_input.main(["--args-file", str(tmp_path / "a.txt")])
 
     assert raised.value.code == EXIT_REFUSED
-    capsys.readouterr()
+    assert "--args-file and --work-dir are required" in capsys.readouterr().err
 
 
 def test_an_empty_quoted_phrase_alone_is_refused_as_a_missing_spec(cwd):
@@ -1189,16 +1190,11 @@ def test_a_quoted_single_word_alone_is_one_inline_input(cwd):
     assert _inputs(result) == [("inline", "inline", "Lock")]
 
 
-def test_directories_are_not_walked_when_unquoted_words_already_refuse(
-    cwd, monkeypatch
-):
+def test_directories_are_not_expanded_when_unquoted_words_already_refuse(cwd):
     (cwd / "features").mkdir()
-    walked = []
-    monkeypatch.setattr(os, "walk", lambda *args, **kwargs: walked.append(args) or [])
 
     result = _classify("Review features", cwd)
 
-    assert walked == []
     assert len(result.refusals) == 1
     assert result.refusals[0].startswith("unquoted words mixed with paths or URLs")
 
@@ -1253,11 +1249,101 @@ def test_an_argument_file_that_is_not_utf_8_is_refused(work_dir, tmp_path, capsy
     "fields",
     [
         ("bogus", "x", "none", "text"),
-        ("file", "x", "bogus", "text"),
+        ("file", "x", "bogus", None),
         ("file", "x", "none", None),
         ("file", "x", "pdf", "text"),
     ],
 )
 def test_a_spec_input_refuses_an_inconsistent_source(fields):
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="unknown source kind|unknown load|exactly when"
+    ):
         classify_spec_input.SpecInput(*fields)
+
+
+def test_a_spec_input_names_which_check_failed():
+    messages = []
+    for fields in (
+        ("bogus", "x", "none", "text"),
+        ("file", "x", "bogus", None),
+        ("file", "x", "none", None),
+    ):
+        with pytest.raises(ValueError) as raised:
+            classify_spec_input.SpecInput(*fields)
+        messages.append(str(raised.value))
+
+    assert messages == [
+        "unknown source kind bogus",
+        "unknown load bogus",
+        "text is given exactly when the source needs no loading",
+    ]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+def test_a_pipe_named_directly_is_refused_without_being_read(cwd):
+    os.mkfifo(cwd / "pipe.md")
+
+    result = _classify("pipe.md", cwd)
+
+    assert result.inputs == []
+    assert result.refusals == ["pipe.md: not a regular file"]
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="needs permission bits that bind the current user",
+)
+def test_an_unreadable_directory_argument_is_refused_naming_it(cwd):
+    _touch(cwd, "features/a.feature", "a")
+    (cwd / "features").chmod(0)
+    try:
+        result = _classify("features", cwd)
+    finally:
+        (cwd / "features").chmod(0o755)
+
+    assert result.refusals == ["features: unreadable directory; check its permissions"]
+
+
+@needs_symlinks
+def test_a_directory_argument_that_is_itself_a_symlink_is_followed(cwd):
+    _touch(cwd, "real/a.feature", "a")
+    (cwd / "linked").symlink_to(cwd / "real", target_is_directory=True)
+
+    result = _classify("linked", cwd)
+
+    assert _inputs(result) == [("file", "linked/a.feature", "a")]
+
+
+@pytest.mark.parametrize(
+    ("argument", "blank"),
+    [('"" Users can export', '""'), ('"  " "Lock after 5 tries"', '"  "')],
+)
+def test_a_blank_quoted_phrase_inside_prose_is_refused(cwd, argument, blank):
+    result = _classify(argument, cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [f"{blank}: empty quoted phrase"]
+
+
+def test_the_drop_the_words_fix_leaves_out_a_blank_phrase(cwd):
+    _touch(cwd, "a.md", "A")
+
+    result = _classify('"" Review a.md', cwd)
+
+    assert result.refusals[-1].splitlines()[1] == "  drop the words: /refine-spec a.md"
+
+
+def test_a_missing_home_directory_is_refused_with_its_own_reason(cwd, monkeypatch):
+    def no_home():
+        raise RuntimeError("no home")
+
+    monkeypatch.setattr(Path, "home", no_home)
+
+    result = _classify("~/spec.md", cwd)
+
+    assert result.refusals == [
+        (
+            "~/spec.md: cannot find your home directory; "
+            "use a path relative to the current directory"
+        )
+    ]

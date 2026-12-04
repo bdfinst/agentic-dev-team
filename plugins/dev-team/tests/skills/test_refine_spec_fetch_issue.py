@@ -190,8 +190,10 @@ def test_http_failure_is_refused_with_a_cause_and_a_remedy(
     "stderr",
     [
         "error connecting to api.github.com\ncheck your internet connection\n",
-        'Get "https://api.github.com": dial tcp: lookup api.github.com: no such host',
-        "dial tcp 140.82.112.5:443: connect: connection refused",
+        "Error Connecting To api.github.com",
+        "lookup api.github.com: no such host",
+        "connect: connection refused",
+        "dial tcp 140.82.112.5:443",
         "Get api.github.com: net/http: i/o timeout",
     ],
 )
@@ -215,7 +217,7 @@ def test_a_gh_that_hangs_is_a_network_failure(gh, out, monkeypatch):
     assert (problem.cause, problem.remedy, problem.detail) == (
         "network failure",
         "check your connection and retry",
-        "gh timed out",
+        "",
     )
 
 
@@ -237,7 +239,7 @@ def test_gh_error_detail_skips_leading_blank_lines_and_is_cut_to_a_limit(gh, out
 
     problem = fetch_issue.fetch_to_file(ISSUE, out)
 
-    assert problem.detail == "x" * fetch_issue._DETAIL_LIMIT
+    assert problem.detail == "x" * 200
 
 
 def test_a_gh_that_cannot_be_executed_is_refused(gh, out):
@@ -357,7 +359,10 @@ def test_no_recorded_failure_reads_as_none(out):
     assert fetch_issue.read_error(out) is None
 
 
-@pytest.mark.parametrize("content", ["", "only a cause\n", "cause\n\n", "\n\nx\n"])
+@pytest.mark.parametrize(
+    "content",
+    ["", "only a cause\n", "cause\n\n", "\n\nx\n", "\nremedy\n", "  \nremedy\n"],
+)
 def test_a_malformed_error_file_reads_as_none(out, content):
     out.parent.mkdir(parents=True)
     fetch_issue.error_path(out).write_text(content, encoding="utf-8")
@@ -412,3 +417,26 @@ def test_a_multi_line_issue_reference_is_recorded_on_one_line(gh, out, capsys):
         "acme/shop#1 second line: acme/shop#1 second line is not an issue reference; "
         "pass an owner/repo#number issue\n"
     )
+
+
+def test_gh_stderr_that_is_not_utf_8_still_gives_a_failure(gh, out):
+    (gh.directory / "gh").write_text(
+        FAKE_GH.replace(
+            'sys.stderr.buffer.write(config.get("stderr", "").encode("utf-8"))',
+            'sys.stderr.buffer.write(b"bad \\xff byte (HTTP 404)")',
+        ).format(python=sys.executable),
+        encoding="utf-8",
+    )
+    gh.reply(exit_code=1)
+
+    problem = fetch_issue.fetch_to_file(ISSUE, out)
+
+    assert problem.cause == "not found or not accessible (private or deleted)"
+    assert "\ufffd" in problem.detail
+
+
+def test_an_error_file_that_is_not_utf_8_reads_as_none(out):
+    out.parent.mkdir(parents=True)
+    fetch_issue.error_path(out).write_bytes("café\nremedy\n".encode("latin-1"))
+
+    assert fetch_issue.read_error(out) is None

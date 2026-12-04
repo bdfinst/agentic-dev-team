@@ -4,7 +4,9 @@
 each token is, and writes the sources manifest and source texts to `D`
 through `workdir.write_sources`. When any token is unusable, it prints every
 reason to stderr, writes nothing, and exits 2, so no review starts on a
-partial spec.
+partial spec. An argument whose unquoted words already refuse it does not
+expand its directories, so their contents are not checked until the words
+are fixed.
 
 `--check-loaded D` runs after the PDF and issue texts are loaded. It exits 2
 and reports every source whose text is missing or blank, each with a cause
@@ -197,13 +199,18 @@ def _is_path_like(text: str) -> bool:
     return bool(dot) and _EXTENSION_TAIL.fullmatch(tail) is not None
 
 
+def _is_windows_style(text: str) -> bool:
+    return "\\" in text or _DRIVE_PREFIX.match(text) is not None
+
+
 def _resolve(text: str, base_dir: Path) -> Path | None:
-    """The filesystem path a token names, or None for a Windows-style path.
+    """The filesystem path a token names, or None when it names none.
 
     Backslash and drive-qualified paths never resolve, so the same token is
-    refused on every platform.
+    refused on every platform. `~/` needs a home directory; without one the
+    token does not resolve either.
     """
-    if "\\" in text or _DRIVE_PREFIX.match(text):
+    if _is_windows_style(text):
         return None
     if text.startswith(_HOME_PREFIX):
         try:
@@ -256,7 +263,7 @@ def _token_kind(token: Token, base_dir: Path) -> str:
     in a supported extension, and a blank one is an empty phrase.
     """
     text = token.text
-    if token.quoted and not has_text(text):
+    if _is_blank_phrase(token):
         return _PHRASE
     if _exists(_resolve(text, base_dir)):
         return _EXISTING
@@ -370,7 +377,9 @@ def _closest_sibling(text: str, base_dir: Path) -> str | None:
 
 
 def _unresolved_reason(text: str, base_dir: Path) -> str:
-    if _resolve(text, base_dir) is None:
+    if _resolve(text, base_dir) is None and not _is_windows_style(text):
+        return f"{text}: cannot find your home directory; use a path relative to the current directory"
+    if _is_windows_style(text):
         return (
             f"{text}: Windows-style path; use forward slashes in a path "
             "relative to the current directory"
@@ -520,7 +529,15 @@ class _Intake:
             self.inputs.append(outcome)
 
 
+def _is_blank_phrase(token: Token) -> bool:
+    return token.quoted and not has_text(token.text)
+
+
 def _inline_only(argument: str, tokens: list[Token], result: Classification) -> None:
+    blanks = [token for token in tokens if _is_blank_phrase(token)]
+    if blanks and len(tokens) > 1:
+        result.refusals.extend(f"{token.raw}: empty quoted phrase" for token in blanks)
+        return
     text = _inline_text(argument, tokens)
     if not has_text(text):
         result.refusals.append(_usage_reason())
@@ -554,7 +571,11 @@ def _classify_mixed(
     if unresolved:
         intake.refuse(_combined_reason(unresolved, argument))
     elif words:
-        kept = [token for token, kind in pairs if kind in (_EXISTING, _URL, _PHRASE)]
+        kept = [
+            token
+            for token, kind in pairs
+            if kind in (_EXISTING, _URL) or (kind == _PHRASE and has_text(token.text))
+        ]
         intake.refuse(_words_reason(words, kept))
     result.refusals = intake.refusals
     result.inputs = [] if intake.refusals else intake.inputs
