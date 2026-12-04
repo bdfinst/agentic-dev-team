@@ -24,7 +24,8 @@
             "expires",
             "30 minute",
             "30-minute",
-            "validateToken"
+            "validateToken",
+            "expiration"
           ]
         },
         {
@@ -59,7 +60,11 @@
             "no coverage",
             "without a test",
             "lacks a test",
-            "missing test"
+            "missing test",
+            "not covered",
+            "no corresponding test",
+            "lacks test",
+            "test is missing"
           ]
         }
       ],

@@ -10,7 +10,8 @@ Spec fields (one agent block of an `evals/expected` entry)::
 
     requiredFields     output keys the agent's contract requires; a missing or null
                        key fails the trial, so an empty object cannot pass, and so
-                       does a key in `findingFields` that is not a list
+                       does a required key that is also in `findingFields` but is
+                       not a list
     statusField        output key holding the verdict (default "status")
     expectedStatus     required value of that key (omit when the agent has no verdict)
     findingFields      output keys holding finding lists; an entry is a key name or

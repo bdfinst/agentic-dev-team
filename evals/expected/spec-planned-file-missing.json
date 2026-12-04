@@ -37,7 +37,12 @@
             "not tested",
             "untested",
             "no coverage",
-            "without a test"
+            "without a test",
+            "not covered",
+            "no corresponding test",
+            "lacks test",
+            "lacks a test",
+            "test is missing"
           ]
         }
       ],
