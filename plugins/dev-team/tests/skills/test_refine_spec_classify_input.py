@@ -599,3 +599,130 @@ def test_unresolved_path_next_to_a_resolved_one_is_refused_separately(cwd):
             "  or wrap the words in double quotes if they are part of the spec"
         ),
     ]
+
+
+needs_symlinks = pytest.mark.skipif(
+    sys.platform == "win32", reason="symlinks need elevated rights on Windows"
+)
+
+
+@needs_symlinks
+def test_directory_contributes_its_feature_files_in_path_order(cwd):
+    for name in (
+        "b.feature",
+        "a/z.feature",
+        "a-b/x.feature",
+        "U.FEATURE",
+        "notes.md",
+        ".hidden/h.feature",
+        ".dot.feature",
+    ):
+        _touch(cwd, f"features/{name}", name)
+    _touch(cwd, "elsewhere/e.feature", "elsewhere")
+    (cwd / "features" / "c.feature").symlink_to(cwd / "features" / "b.feature")
+    (cwd / "features" / "linked").symlink_to(
+        cwd / "elsewhere", target_is_directory=True
+    )
+
+    result = _classify("features", cwd)
+
+    assert result.refusals == []
+    assert _inputs(result) == [
+        ("file", "features/U.FEATURE", "U.FEATURE"),
+        ("file", "features/a-b/x.feature", "a-b/x.feature"),
+        ("file", "features/a/z.feature", "a/z.feature"),
+        ("file", "features/b.feature", "b.feature"),
+    ]
+
+
+def test_directory_label_has_no_doubled_slash_for_a_trailing_slash(cwd):
+    _touch(cwd, "features/a.feature")
+
+    result = _classify("features/", cwd)
+
+    assert _labels(result) == ["features/a.feature"]
+
+
+def test_quoted_multi_word_token_naming_a_directory_is_expanded(cwd):
+    _touch(cwd, "my features/a.feature")
+
+    result = _classify('"my features"', cwd)
+
+    assert _labels(result) == ["my features/a.feature"]
+
+
+@pytest.mark.parametrize(
+    ("files", "named"),
+    [
+        ({"docs/readme.md": "x"}, "docs: no .feature files found"),
+        ({"docs/a.feature": ""}, "docs/a.feature: empty file; add the spec text"),
+        (
+            {"docs/a.feature": " \n"},
+            "docs/a.feature: empty file; add the spec text",
+        ),
+    ],
+)
+def test_directory_with_no_usable_feature_file_is_refused(cwd, files, named):
+    for name, content in files.items():
+        _touch(cwd, name, content)
+
+    result = _classify("docs", cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [named]
+
+
+def test_empty_directory_is_refused_naming_it(cwd):
+    (cwd / "docs").mkdir()
+
+    result = _classify("docs", cwd)
+
+    assert result.refusals == ["docs: no .feature files found"]
+
+
+def test_one_bad_feature_file_refuses_the_whole_directory_argument(cwd):
+    _touch(cwd, "features/a.feature", "Good")
+    _touch(cwd, "features/b.feature", "")
+
+    result = _classify("features", cwd)
+
+    assert result.inputs == []
+    assert result.refusals == ["features/b.feature: empty file; add the spec text"]
+
+
+@needs_symlinks
+def test_a_directory_holding_only_symlinked_feature_files_is_refused(cwd):
+    _touch(cwd, "other/a.feature")
+    (cwd / "docs").mkdir()
+    (cwd / "docs" / "a.feature").symlink_to(cwd / "other" / "a.feature")
+
+    result = _classify("docs", cwd)
+
+    assert result.refusals == ["docs: no .feature files found"]
+
+
+@pytest.mark.parametrize(
+    "argument",
+    ["features features/login.feature", "features/login.feature features"],
+)
+def test_a_file_named_directly_and_through_its_directory_is_one_input(cwd, argument):
+    _touch(cwd, "features/login.feature", "Login")
+
+    result = _classify(argument, cwd)
+
+    assert _inputs(result) == [("file", "features/login.feature", "Login")]
+
+
+def test_a_quoted_word_naming_an_existing_directory_is_a_path_not_prose(cwd):
+    _touch(cwd, "Save/a.feature", "Save flow")
+
+    result = _classify('Show the "Save" button only to admins', cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            "unquoted words mixed with paths or URLs: Show the button only to admins\n"
+            '  drop the words: /refine-spec "Save"\n'
+            "  or wrap the words in double quotes if they are part of the spec"
+        )
+    ]

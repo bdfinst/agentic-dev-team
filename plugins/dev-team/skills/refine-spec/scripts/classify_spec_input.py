@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -39,7 +40,13 @@ _EXTENSION_TAIL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,6}")
 _DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
 
 # Supported file extension -> the manifest `load` for it.
-_EXTENSION_LOADS = {".md": "none", ".txt": "none", ".pdf": "pdf", ".feature": "none"}
+FEATURE_EXTENSION = ".feature"
+_EXTENSION_LOADS = {
+    ".md": "none",
+    ".txt": "none",
+    ".pdf": "pdf",
+    FEATURE_EXTENSION: "none",
+}
 _BYTE_ORDER_MARK = chr(0xFEFF)
 _CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
@@ -347,6 +354,26 @@ def _words_reason(words: list[Token], kept: list[Token]) -> str:
     )
 
 
+def _feature_files(root: Path) -> list[str]:
+    """POSIX paths, relative to `root` and sorted, of the regular feature files
+    under it; symlinks and hidden entries are skipped.
+    """
+    found: list[str] = []
+    for current, directories, names in os.walk(root, followlinks=False):
+        here = Path(current)
+        directories[:] = [
+            name
+            for name in directories
+            if not name.startswith(".") and not (here / name).is_symlink()
+        ]
+        for name in names:
+            path = here / name
+            is_feature = path.suffix.lower() == FEATURE_EXTENSION
+            if is_feature and not name.startswith(".") and not path.is_symlink():
+                found.append(path.relative_to(root).as_posix())
+    return sorted(found)
+
+
 class _Intake:
     """Collects the inputs and refusals for the tokens of one argument."""
 
@@ -371,8 +398,18 @@ class _Intake:
             self.refuse(_unresolved_reason(token.text, self.base_dir))
         elif path.is_file():
             self._add_file(token.text, path)
+        elif path.is_dir():
+            self._add_directory(token.text, path)
         else:
             self.refuse(f"{token.text}: not a regular file")
+
+    def _add_directory(self, label: str, root: Path) -> None:
+        relatives = _feature_files(root)
+        if not relatives:
+            self.refuse(f"{label}: no {FEATURE_EXTENSION} files found")
+        prefix = label.rstrip("/")
+        for relative in relatives:
+            self._add_file(f"{prefix}/{relative}", root / relative)
 
     def _add_file(self, label: str, path: Path) -> None:
         key = path.resolve()
