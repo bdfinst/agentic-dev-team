@@ -41,7 +41,8 @@ documented in each agent's own "Output format" section:
 `issues[]` array. It splits findings into four purpose-specific arrays
 (`criteria_issues`, `scenario_issues`, `missing_scenarios`, `step_issues`)
 instead — see its own "Output format" section, the canonical source for
-that shape.
+that shape. When the dispatch carries the spec-mode marker, it returns the
+shape in `spec-review-rubric.md` instead.
 
 ## Verdict rules
 
