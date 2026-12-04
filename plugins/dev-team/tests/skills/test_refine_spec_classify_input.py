@@ -24,6 +24,7 @@ import classify_spec_input
 import workdir
 
 EXIT_REFUSED = 2
+CONVERT = "convert it to Markdown, text, or PDF"
 
 USAGE_EXAMPLES = (
     '/refine-spec "Users can export their orders to CSV"',
@@ -216,3 +217,150 @@ def test_unreadable_argument_file_is_refused(work_dir, tmp_path, capsys):
     assert code == EXIT_REFUSED
     assert captured.err == "cannot read the argument file (FileNotFoundError)\n"
     assert not work_dir.exists()
+
+
+@pytest.mark.parametrize("ext", ["md", "txt", "pdf", "feature", "MD", "Pdf"])
+def test_supported_spec_file_is_an_input(cwd, ext):
+    _touch(cwd, f"specs/export.{ext}", "Orders ship within 2 days")
+
+    result = _classify(f"specs/export.{ext}", cwd)
+
+    assert result.refusals == []
+    is_pdf = ext.lower() == "pdf"
+    expected_text = None if is_pdf else "Orders ship within 2 days"
+    assert _inputs(result) == [("file", f"specs/export.{ext}", expected_text)]
+    assert result.inputs[0].load == ("pdf" if is_pdf else "none")
+
+
+def test_file_text_keeps_its_non_ascii_characters_and_line_endings(cwd):
+    text = "Café — 2 días\r\nLine two\n"
+    (cwd / "spec.md").write_bytes(text.encode("utf-8"))
+
+    result = _classify("spec.md", cwd)
+
+    assert result.inputs[0].text == text
+
+
+def test_byte_order_mark_is_dropped_from_a_files_text(cwd):
+    (cwd / "bom.md").write_bytes(b"\xef\xbb\xbfOrders ship within 2 days")
+
+    result = _classify("bom.md", cwd)
+
+    assert result.inputs[0].text == "Orders ship within 2 days"
+
+
+def test_byte_order_mark_inside_a_file_is_kept(cwd):
+    (cwd / "mid.md").write_bytes(b"Orders\xef\xbb\xbf ship")
+
+    result = _classify("mid.md", cwd)
+
+    assert result.inputs[0].text == "Orders﻿ ship"
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "reason"),
+    [
+        (
+            "specs/export.docx",
+            b"x",
+            f"specs/export.docx: unsupported format (.docx); {CONVERT}",
+        ),
+        (
+            "specs/export.md.bak",
+            b"x",
+            f"specs/export.md.bak: unsupported format (.bak); {CONVERT}",
+        ),
+        (
+            "Makefile",
+            b"x",
+            f"Makefile: unsupported format (no extension); {CONVERT}",
+        ),
+        ("specs/empty.md", b"", "specs/empty.md: empty file; add the spec text"),
+        (
+            "specs/blank.md",
+            b" \n\t ",
+            "specs/blank.md: empty file; add the spec text",
+        ),
+        (
+            "specs/bom.md",
+            b"\xef\xbb\xbf",
+            "specs/bom.md: empty file; add the spec text",
+        ),
+        (
+            "specs/latin1.md",
+            "café".encode("latin-1"),
+            "specs/latin1.md: not UTF-8 text; save it as UTF-8",
+        ),
+        ("specs/empty.pdf", b"", "specs/empty.pdf: empty file; add the spec text"),
+    ],
+)
+def test_unusable_file_is_refused_with_its_reason(cwd, name, content, reason):
+    path = cwd / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+
+    result = _classify(name, cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [reason]
+
+
+@pytest.mark.parametrize("name", ["specs/locked.md", "specs/locked.pdf"])
+def test_unreadable_file_is_refused(cwd, monkeypatch, name):
+    _touch(cwd, name)
+
+    def deny(*_args, **_kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_bytes", deny)
+    monkeypatch.setattr(Path, "open", deny)
+
+    result = _classify(name, cwd)
+
+    assert result.refusals == [f"{name}: unreadable file; check its permissions"]
+
+
+def test_one_unsupported_file_refuses_the_whole_argument(
+    cwd, work_dir, tmp_path, capsys
+):
+    _touch(cwd, "a.md")
+    _touch(cwd, "b.docx")
+
+    code, out, err = _run("a.md b.docx", work_dir, tmp_path, capsys)
+
+    assert code == EXIT_REFUSED
+    assert out == ""
+    assert err == (
+        "b.docx: unsupported format (.docx); convert it to Markdown, text, or PDF\n"
+    )
+    assert not (work_dir / workdir.SOURCES_FILE).exists()
+
+
+def test_home_relative_path_is_a_file_labeled_as_typed(cwd, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    _touch(home, "spec.md", "From home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    result = _classify("~/spec.md", cwd)
+
+    assert result.refusals == []
+    assert _inputs(result) == [("file", "~/spec.md", "From home")]
+
+
+def test_file_inputs_are_written_with_their_text_and_pdf_load(
+    cwd, work_dir, tmp_path, capsys
+):
+    _touch(cwd, "a.md", "Café — 2 días")
+    _touch(cwd, "b.pdf", "%PDF-1.7")
+
+    code, out, err = _run("a.md b.pdf", work_dir, tmp_path, capsys)
+
+    assert (code, err) == (0, "")
+    assert out == "Sources: S1 a.md, S2 b.pdf\n"
+    manifest = workdir.load_sources(work_dir)
+    first, second = manifest["sources"]
+    assert (first["kind"], first["load"]) == ("file", "none")
+    assert workdir.source_text(work_dir, first) == "Café — 2 días"
+    assert (second["kind"], second["load"]) == ("file", "pdf")
+    assert workdir.source_text(work_dir, second) is None

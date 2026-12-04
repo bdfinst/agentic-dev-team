@@ -33,6 +33,11 @@ SHAPE_PROSE = "prose"
 
 _URL_PREFIXES = ("http://", "https://")
 _EXTENSION_TAIL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,6}")
+_DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
+
+# Supported file extension -> the manifest `load` for it.
+_EXTENSION_LOADS = {".md": "none", ".txt": "none", ".pdf": "pdf", ".feature": "none"}
+_CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
 _USAGE_EXAMPLES = (
     f'{COMMAND} "Users can export their orders to CSV"',
@@ -151,8 +156,44 @@ def _is_path_like(text: str) -> bool:
     return bool(dot) and _EXTENSION_TAIL.fullmatch(tail) is not None
 
 
+def has_text(text: str) -> bool:
+    """True when `text` holds more than whitespace and byte-order marks."""
+    return bool(text.replace("﻿", "").strip())
+
+
+def _resolve(text: str, base_dir: Path) -> Path | None:
+    """The filesystem path a token names, or None for a Windows-style path.
+
+    Backslash and drive-qualified paths never resolve, so the same token is
+    refused on every platform.
+    """
+    if "\\" in text or _DRIVE_PREFIX.match(text):
+        return None
+    if text.startswith("~/"):
+        try:
+            return Path.home() / text[2:]
+        except (RuntimeError, KeyError):
+            return None
+    return base_dir / text
+
+
+def _exists(path: Path | None) -> bool:
+    if path is None:
+        return False
+    try:
+        return path.exists()
+    except (OSError, ValueError):
+        return False
+
+
 def token_shape(text: str, base_dir: Path) -> str:
-    """Return `path-like`, `URL-like`, or `prose` for a token's text."""
+    """Return `path-like`, `URL-like`, or `prose` for a token's text.
+
+    A token that names an existing file or directory is path-like, whatever
+    its shape.
+    """
+    if _exists(_resolve(text, base_dir)):
+        return SHAPE_PATH
     if _is_url_like(text):
         return SHAPE_URL
     if _is_path_like(text):
@@ -182,6 +223,74 @@ def _inline_text(argument: str, tokens: list[Token]) -> str:
     return argument
 
 
+def _unsupported_reason(label: str, path: Path) -> str:
+    extension = path.suffix or "no extension"
+    return f"{label}: unsupported format ({extension}); {_CONVERSION_REMEDY}"
+
+
+def _read_spec_file(label: str, path: Path, load: str) -> SpecInput | str:
+    """Return the file's input, or the reason to refuse it.
+
+    A PDF is only checked for content here; its text is loaded later.
+    """
+    try:
+        if load == "pdf":
+            with path.open("rb") as handle:
+                raw = handle.read(1)
+        else:
+            raw = path.read_bytes()
+    except OSError:
+        return f"{label}: unreadable file; check its permissions"
+    if load == "pdf":
+        if raw:
+            return SpecInput("file", label, load, None)
+        return f"{label}: empty file; add the spec text"
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return f"{label}: not UTF-8 text; save it as UTF-8"
+    if not has_text(text):
+        return f"{label}: empty file; add the spec text"
+    return SpecInput("file", label, load, text)
+
+
+class _Intake:
+    """Collects the inputs and refusals for the path-like tokens of one argument."""
+
+    def __init__(self, base_dir: Path) -> None:
+        self.base_dir = base_dir
+        self.inputs: list[SpecInput] = []
+        self.refusals: list[str] = []
+        self._seen: set[Path] = set()
+
+    def refuse(self, reason: str) -> None:
+        self.refusals.append(reason)
+
+    def add_path_token(self, token: Token) -> None:
+        path = _resolve(token.text, self.base_dir)
+        if not _exists(path):
+            self.refuse(f"{token.text}: no such file or directory")
+        elif path.is_file():
+            self._add_file(token.text, path)
+        else:
+            self.refuse(f"{token.text}: not a regular file")
+
+    def _add_file(self, label: str, path: Path) -> None:
+        key = path.resolve()
+        if key in self._seen:
+            return
+        self._seen.add(key)
+        load = _EXTENSION_LOADS.get(path.suffix.lower())
+        if load is None:
+            self.refuse(_unsupported_reason(label, path))
+            return
+        outcome = _read_spec_file(label, path, load)
+        if isinstance(outcome, str):
+            self.refuse(outcome)
+        else:
+            self.inputs.append(outcome)
+
+
 def classify(argument: str, base_dir: Path) -> Classification:
     """Classify the argument text into inputs, or into every reason to refuse."""
     argument = argument.strip()
@@ -202,9 +311,12 @@ def classify(argument: str, base_dir: Path) -> Classification:
         result.inputs.append(SpecInput("inline", INLINE_LABEL, "none", text))
         result.slug_hint = _first_words(text)
         return result
+    intake = _Intake(base_dir)
     for token, shape in zip(tokens, shapes, strict=True):
         if shape != SHAPE_PROSE:
-            result.refusals.append(f"{token.text}: no such file or directory")
+            intake.add_path_token(token)
+    result.inputs = intake.inputs
+    result.refusals = intake.refusals
     return result
 
 
