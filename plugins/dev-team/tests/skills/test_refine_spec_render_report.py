@@ -253,6 +253,22 @@ def test_a_rerun_command_with_line_breaks_stays_on_one_line(tmp_path):
     assert "re-run: /refine-spec a.md ## Findings None.\n" in report
 
 
+def test_the_printed_rerun_command_keeps_its_angle_brackets(tmp_path):
+    rendered = _render(
+        tmp_path,
+        panel={
+            **_full_panel(),
+            "plan-review-design": {"status": "failed", "reason": "x"},
+        },
+        rerun='/refine-spec "limit <= 5"',
+    )
+
+    printed = rr.format_summary(rendered, tmp_path / "work")
+
+    assert 'Command: /refine-spec "limit <= 5"\n' in printed
+    assert 'Command: /refine-spec "limit &lt;= 5"\n' in rendered.text
+
+
 def test_a_required_panelist_that_skipped_itself_is_still_on_the_panel_line(tmp_path):
     panel = _full_panel()
     panel["plan-review-ux"] = {"status": "skipped", "reason": "no UI"}

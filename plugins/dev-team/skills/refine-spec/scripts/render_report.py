@@ -284,7 +284,7 @@ def build_report(work_dir: Path, date: str) -> Report:
     return Report(
         hint=manifest["slug_hint"],
         date=date,
-        rerun=_inline(manifest["rerun"]),
+        rerun=" ".join(manifest["rerun"].split()),
         labels={source["id"]: source["label"] for source in manifest["sources"]},
         accepted=sorted(final.accepted, key=_finding_number),
         rejected=final.rejected,
@@ -306,19 +306,20 @@ def _unfinished(report: Report) -> str:
     )
 
 
-def _next_step_text(report: Report) -> str:
+def _next_step_text(report: Report, rerun: str) -> str:
+    """Return the next-step line; `rerun` is the command as the reader sees it."""
     step = report.next_step
     detail = _unfinished(report)
     if step.kind == panel_roster.NEXT_RERUN:
-        return TEXT["next_rerun"].format(detail=detail, rerun=report.rerun)
+        return TEXT["next_rerun"].format(detail=detail, rerun=rerun)
     if step.kind == panel_roster.NEXT_INCOMPLETE:
-        return TEXT["next_incomplete"].format(detail=detail, rerun=report.rerun)
+        return TEXT["next_incomplete"].format(detail=detail, rerun=rerun)
     if step.kind == panel_roster.NEXT_ANSWER:
         count = len(report.questions)
         return TEXT["next_answer"].format(
             count=count,
             noun="question" if count == 1 else "questions",
-            rerun=report.rerun,
+            rerun=rerun,
         )
     return TEXT["next_specs"]
 
@@ -386,7 +387,9 @@ def _summary(report: Report) -> list[str]:
     lines.append(_review_line(report))
     if report.flags:
         lines.append(TEXT["flags"].format(flags=", ".join(report.flags)))
-    lines.append(TEXT["next_step"].format(text=_next_step_text(report)))
+    lines.append(
+        TEXT["next_step"].format(text=_next_step_text(report, _inline(report.rerun)))
+    )
     return lines
 
 
@@ -608,7 +611,7 @@ def format_summary(rendered: Rendered, work_dir: Path | str) -> str:
         lines.append(TEXT["print_failed"].format(names=", ".join(step.failed)))
     if step.not_run:
         lines.append(TEXT["print_not_run"].format(names=", ".join(step.not_run)))
-    lines.append(TEXT["print_next"].format(text=_next_step_text(report)))
+    lines.append(TEXT["print_next"].format(text=_next_step_text(report, report.rerun)))
     lines.append(TEXT["print_work_dir"].format(path=work_dir))
     return "\n".join(lines) + "\n"
 

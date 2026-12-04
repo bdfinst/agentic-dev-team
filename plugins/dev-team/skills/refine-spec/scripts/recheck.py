@@ -17,7 +17,7 @@ import finding_schema as fs
 import validate_findings as vf
 import workdir
 
-_FINDING_ID_RE = re.compile(r"F[1-9][0-9]*")
+_FINDING_ID_RE = re.compile(r"F[1-9][0-9]{0,8}")
 _MALFORMED_REJECTED = "malformed rejected entry"
 
 

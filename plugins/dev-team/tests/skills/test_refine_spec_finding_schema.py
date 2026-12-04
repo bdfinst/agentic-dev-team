@@ -605,6 +605,12 @@ def test_a_ruled_out_citation_with_non_text_parts_downgrades_not_crashes(citatio
     assert verdict.finding["alternative"]["ruled_out_by"] is None
 
 
+def test_a_long_emphasized_passage_is_still_stripped_of_its_markers():
+    passage = " ".join(["word"] * 150)
+
+    assert fs.normalize(f"**{passage}**") == passage.strip()
+
+
 def test_unclosed_emphasis_markers_normalize_in_linear_time():
     text = "*a " * 40000
 

@@ -81,9 +81,9 @@ _INLINE_CODE_RE = re.compile(r"`([^`]+)`")
 # Paired emphasis: the opener follows a non-word character, the closer precedes
 # one, and neither touches whitespace on its inner side. An unpaired marker, or
 # one set apart by spaces such as "2 * 3", stays in the text. A span is at
-# most 500 characters, so a run of unclosed markers costs linear time.
-_STRONG_RE = re.compile(r"(?<!\w)(\*\*|__)(?=\S)(.{1,500}?)(?<=\S)\1(?!\w)")
-_EMPHASIS_RE = re.compile(r"(?<!\w)(\*|_)(?=\S)(.{1,500}?)(?<=\S)\1(?!\w)")
+# most 1000 characters, so a run of unclosed markers costs linear time.
+_STRONG_RE = re.compile(r"(?<!\w)(\*\*|__)(?=\S)(.{1,1000}?)(?<=\S)\1(?!\w)")
+_EMPHASIS_RE = re.compile(r"(?<!\w)(\*|_)(?=\S)(.{1,1000}?)(?<=\S)\1(?!\w)")
 
 
 def _collapse(text: str) -> str:
@@ -95,7 +95,7 @@ def normalize(text: Any) -> str:
 
     Applies Unicode compatibility folding, maps curly quotes and dashes to
     ASCII, collapses whitespace and line breaks, and removes paired Markdown
-    emphasis and inline-code markers. A non-string normalizes to "".
+    emphasis (spans up to 1000 characters) and inline-code markers. A non-string normalizes to "".
     """
     if not isinstance(text, str):
         return ""

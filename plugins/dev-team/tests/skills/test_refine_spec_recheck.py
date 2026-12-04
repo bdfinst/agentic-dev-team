@@ -161,6 +161,7 @@ def test_earlier_rejections_are_kept_and_listed_before_new_ones():
         ({"id": ...}, "invalid id"),
         ({"id": "G1"}, "invalid id"),
         ({"id": "F0"}, "invalid id"),
+        ({"id": "F" + "1" * 10}, "invalid id"),
         ({"id": "F1\n"}, "invalid id"),
         ({"id": 1}, "invalid id"),
         ({"raised_by": ...}, "missing raised_by"),
