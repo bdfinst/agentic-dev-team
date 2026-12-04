@@ -39,7 +39,9 @@ def test_skills_md_is_current_with_the_skills_on_disk() -> None:
 
 def test_every_skill_on_disk_appears_in_the_generated_catalog() -> None:
     skills_dir = REPO_ROOT / "plugins" / "dev-team" / "skills"
-    disk = sorted(p.name for p in skills_dir.iterdir() if p.is_dir())
+    disk = sorted(
+        p.name for p in skills_dir.iterdir() if (p / "SKILL.md").is_file()
+    )
     catalog = (REPO_ROOT / "plugins" / "dev-team" / "docs" / "skills.md").read_text()
     indexed = sorted(
         {
