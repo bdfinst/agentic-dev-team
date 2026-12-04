@@ -7,6 +7,7 @@ listing the report directory's own entries, never its subdirectories.
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -54,7 +55,7 @@ def _report_name(slug: str, date: str, copy: int) -> str:
 
 def _first_free_copy(report_dir: Path, slug: str, date: str) -> int:
     copy = 1
-    while (report_dir / _report_name(slug, date, copy)).exists():
+    while os.path.lexists(report_dir / _report_name(slug, date, copy)):
         copy += 1
     return copy
 

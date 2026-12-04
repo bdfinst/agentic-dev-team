@@ -94,6 +94,14 @@ def test_a_directory_in_the_way_is_never_chosen(tmp_path):
     assert plan.path.name == f"{EXPORT}-{DATE}-2.md"
 
 
+def test_a_dangling_symlink_in_the_way_is_never_chosen(tmp_path):
+    (tmp_path / f"{EXPORT}-{DATE}.md").symlink_to(tmp_path / "nowhere.md")
+
+    plan = rp.plan_report(tmp_path, "Users can export", DATE)
+
+    assert plan.path.name == f"{EXPORT}-{DATE}-2.md"
+
+
 def test_planning_does_not_create_the_report_directory(tmp_path):
     report_dir = tmp_path / "missing" / ".dev-team-reports"
 
