@@ -554,3 +554,52 @@ def check_finding(
     if category in ALTERNATIVE_CATEGORIES:
         _apply_predictability(checked, finding["alternative"], sources, repo_reader)
     return Verdict(checked, None, tuple(spans))
+
+
+def _id_number(finding: dict[str, Any]) -> int:
+    return int(finding["id"][1:])
+
+
+def _same_problem_candidates(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Return whether two findings are in one category and have no raiser in common."""
+    return first["category"] == second["category"] and not (
+        set(first["raised_by"]) & set(second["raised_by"])
+    )
+
+
+def overlap_groups(
+    members: Sequence[tuple[dict[str, Any], Sequence[Span]]],
+) -> list[list[str]]:
+    """Group findings that may describe one problem.
+
+    Each member is a checked finding with its resolved citation spans. Two
+    findings are joined when they share a category, have no raiser in common,
+    and quote overlapping passages of one source; joins carry across findings,
+    so a chain of overlaps is one group. Returns only groups of two or more
+    ids, each sorted by finding number, ordered by their first id.
+    """
+    parent = list(range(len(members)))
+
+    def root(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for first_index, (first, first_spans) in enumerate(members):
+        for offset, (second, second_spans) in enumerate(
+            members[first_index + 1 :], start=first_index + 1
+        ):
+            if _same_problem_candidates(first, second) and any(
+                _overlap(a, b) for a in first_spans for b in second_spans
+            ):
+                parent[root(offset)] = root(first_index)
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for index, (finding, _) in enumerate(members):
+        grouped.setdefault(root(index), []).append(finding)
+    groups = [
+        sorted(map(_id_number, findings))
+        for findings in grouped.values()
+        if len(findings) > 1
+    ]
+    return [[f"F{number}" for number in group] for group in sorted(groups)]

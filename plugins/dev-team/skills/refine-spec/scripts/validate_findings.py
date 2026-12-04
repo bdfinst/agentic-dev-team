@@ -6,8 +6,11 @@ Usage: validate_findings.py --work-dir D
 Reads the sources manifest, the source texts, and the panel result files
 through `workdir.py`; derives each panelist's status; checks every finding one
 at a time with `finding_schema.check_finding`; and checks each `.trigger` quote
-against the sources. One bad finding never fails its panelist. Exit 2 with one
-line on a missing or malformed work-directory file.
+against the sources. A repo citation is read through the git repository that
+holds the current directory, resolved only when a finding has one. The file
+lists `overlap_groups`: the ids of accepted findings that may describe one
+problem. One bad finding never fails its panelist. Exit 2 with one line on a
+missing or malformed work-directory file.
 """
 
 from __future__ import annotations
@@ -83,6 +86,7 @@ def validate(
         "panel": {},
         "triggers": {},
     }
+    members: list[tuple[dict[str, Any], tuple[fs.Span, ...]]] = []
     for panelist, files in workdir.read_panel(work_dir).items():
         skip = None if panelist in REQUIRED_PANELISTS else files["skip"]
         status = panel_output.panel_status(files["output"], files["error"], skip)
@@ -104,6 +108,8 @@ def validate(
             verdict.finding["id"] = f"F{len(validated['accepted']) + 1}"
             verdict.finding["raised_by"] = [panelist]
             validated["accepted"].append(verdict.finding)
+            members.append((verdict.finding, verdict.spans))
+    validated["overlap_groups"] = fs.overlap_groups(members)
     workdir.write_json(work_dir, workdir.VALIDATED_FILE, validated)
     return validated
 

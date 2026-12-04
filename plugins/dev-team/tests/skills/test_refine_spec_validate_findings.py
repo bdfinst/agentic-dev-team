@@ -511,3 +511,74 @@ def test_the_default_reader_runs_git_only_for_a_repo_citation(tmp_path, monkeypa
     _put_findings(work_dir, "plan-review-acceptance", [_finding()])
 
     assert len(_validate(work_dir)["accepted"]) == 1
+
+
+# --- overlap groups ------------------------------------------------------------
+
+
+def _ambiguity(quote: str, **overrides) -> dict:
+    return _finding(
+        category="ambiguity",
+        citations=[{"source": "S1", "quote": quote}],
+        suggested_rewrite={
+            "source": "S1",
+            "target": quote,
+            "action": "replace",
+            "text": "clearer",
+        },
+        **overrides,
+    )
+
+
+def test_overlapping_findings_of_different_panelists_are_written_as_a_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(work_dir, "plan-review-strategic", [_ambiguity("ship within 2")])
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+def test_a_gherkin_critic_pair_overlapping_is_a_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "gherkin-quality-critic-1", [_finding()])
+    _put_findings(work_dir, "gherkin-quality-critic-2", [_finding()])
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        _ambiguity("of payment"),
+        _finding(),
+    ],
+)
+def test_findings_that_do_not_overlap_or_differ_in_category_are_no_group(
+    tmp_path, second
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(work_dir, "plan-review-strategic", [second])
+
+    assert _validate(work_dir)["overlap_groups"] == []
+
+
+def test_a_rejected_finding_is_in_no_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(
+        work_dir,
+        "plan-review-strategic",
+        [_ambiguity("ship within 2", consequence=...)],
+    )
+
+    validated = _validate(work_dir)
+
+    assert validated["overlap_groups"] == []
+    assert len(validated["rejected"]) == 1
+
+
+def test_an_empty_panel_writes_no_groups(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+
+    assert _validate(work_dir)["overlap_groups"] == []

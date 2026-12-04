@@ -890,3 +890,129 @@ def test_a_repo_ruled_out_quote_the_file_lacks_downgrades_the_class():
     assert verdict.finding["classification"]["class"] == "requires-stakeholder-input"
     assert verdict.finding["alternative"]["ruled_out_by"] is None
     assert verdict.finding["notes"] == ["ruled-out quote not found in src/ids.py"]
+
+
+# --- overlap groups ------------------------------------------------------------
+
+PAYMENT = "Orders ship within 2 days of payment"
+
+
+def _raised(
+    finding_id: str, category: str, panelist: str, quote: str, source: str = "S1"
+):
+    """A checked finding with its spans, as `overlap_groups` takes it."""
+    sources = _sources(S1=PAYMENT, S2="Orders ship within 2 days")
+    finding = _finding(
+        category,
+        id=finding_id,
+        raised_by=[panelist],
+        citations=[_cite(source, quote)],
+        suggested_rewrite=_rewrite(source=source, target=quote),
+    )
+    verdict = fs.check_finding(finding, sources)
+    assert verdict.reason is None
+    return verdict.finding, verdict.spans
+
+
+ACCEPTANCE = "plan-review-acceptance"
+STRATEGIC = "plan-review-strategic"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "groups"),
+    [
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "ship within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("gap", STRATEGIC, "ship within 2", "S1"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "of payment", "S1"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "within 2 days", "S2"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", ACCEPTANCE, "ship within 2", "S1"),
+            [],
+        ),
+        (
+            ("gap", "gherkin-quality-critic-1", "within 2 days", "S1"),
+            ("gap", "gherkin-quality-critic-2", "ship within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "ship within", "S1"),
+            ("ambiguity", STRATEGIC, "within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "ship within", "S1"),
+            ("ambiguity", STRATEGIC, "2 days", "S1"),
+            [],
+        ),
+    ],
+)
+def test_only_same_category_findings_from_different_panelists_overlapping_in_one_source_group(
+    first, second, groups
+):
+    members = [
+        _raised("F1", first[0], first[1], first[2], first[3]),
+        _raised("F2", second[0], second[1], second[2], second[3]),
+    ]
+
+    assert fs.overlap_groups(members) == groups
+
+
+def test_a_chain_of_overlaps_is_one_group_though_its_ends_do_not_overlap():
+    members = [
+        _raised("F10", "ambiguity", "plan-review-design", "of payment"),
+        _raised("F2", "ambiguity", ACCEPTANCE, "ship within 2 days of"),
+        _raised("F3", "ambiguity", STRATEGIC, "Orders ship within"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F2", "F3", "F10"]]
+
+
+def test_two_separate_overlaps_make_two_groups_ordered_by_their_first_id():
+    members = [
+        _raised("F1", "ambiguity", ACCEPTANCE, "within 2 days"),
+        _raised("F2", "gap", ACCEPTANCE, "of payment"),
+        _raised("F3", "ambiguity", STRATEGIC, "ship within 2"),
+        _raised("F4", "gap", STRATEGIC, "payment"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F1", "F3"], ["F2", "F4"]]
+
+
+def test_a_finding_overlapping_nothing_is_in_no_group():
+    members = [_raised("F1", "gap", ACCEPTANCE, "within 2 days")]
+
+    assert fs.overlap_groups(members) == []
+
+
+def test_a_finding_with_no_spans_joins_no_group():
+    finding, _ = _raised("F1", "gap", ACCEPTANCE, "within 2 days")
+    other, spans = _raised("F2", "gap", STRATEGIC, "within 2 days")
+
+    assert fs.overlap_groups([(finding, ()), (other, spans)]) == []
+
+
+def test_a_finding_that_overlaps_two_unrelated_findings_joins_them_all():
+    members = [
+        _raised("F1", "ambiguity", ACCEPTANCE, "Orders ship within"),
+        _raised("F2", "ambiguity", STRATEGIC, "of payment"),
+        _raised("F3", "ambiguity", "plan-review-design", "ship within 2 days of"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F1", "F2", "F3"]]
