@@ -686,7 +686,7 @@ def test_a_lower_tier_that_exceeds_a_cap_more_often_is_blocked_as_noise_not_as_r
 
 
 def test_the_verdict_accuracy_rule_blocks_a_downgrade_on_its_own_in_a_synthetic_tally():
-    # Synthetic: a graded wrong verdict also clears recall, so real tallies cannot split these two.
+    # Synthetic tally (verdict accuracy below recall can't occur): it isolates the verdict-accuracy rule.
     current = _arm(BASELINE_LABEL, "sonnet", recall_hits=TRIALS)
     lower = ArmTally(
         STEP_DOWN_LABEL,
