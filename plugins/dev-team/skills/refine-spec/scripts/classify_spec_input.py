@@ -14,6 +14,7 @@ are literal. The argument text reaches this script only through the file
 from __future__ import annotations
 
 import argparse
+import difflib
 import re
 import sys
 from dataclasses import dataclass, field
@@ -27,6 +28,8 @@ COMMAND = "/refine-spec"
 INLINE_LABEL = "inline"
 SLUG_HINT_WORDS = 8
 
+SUGGESTION_SCAN_LIMIT = 2000
+
 SHAPE_PATH = "path-like"
 SHAPE_URL = "URL-like"
 SHAPE_PROSE = "prose"
@@ -37,6 +40,7 @@ _DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
 
 # Supported file extension -> the manifest `load` for it.
 _EXTENSION_LOADS = {".md": "none", ".txt": "none", ".pdf": "pdf", ".feature": "none"}
+_BYTE_ORDER_MARK = chr(0xFEFF)
 _CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
 _USAGE_EXAMPLES = (
@@ -158,7 +162,7 @@ def _is_path_like(text: str) -> bool:
 
 def has_text(text: str) -> bool:
     """True when `text` holds more than whitespace and byte-order marks."""
-    return bool(text.replace("﻿", "").strip())
+    return bool(text.replace(_BYTE_ORDER_MARK, "").strip())
 
 
 def _resolve(text: str, base_dir: Path) -> Path | None:
@@ -186,19 +190,54 @@ def _exists(path: Path | None) -> bool:
         return False
 
 
-def token_shape(text: str, base_dir: Path) -> str:
-    """Return `path-like`, `URL-like`, or `prose` for a token's text.
+def _supported_extension(text: str) -> str | None:
+    """The supported extension `text` ends in, as typed, or None."""
+    for extension in _EXTENSION_LOADS:
+        if text.lower().endswith(extension):
+            return text[len(text) - len(extension) :]
+    return None
 
-    A token that names an existing file or directory is path-like, whatever
-    its shape.
+
+# What a token is, once its text is checked against the filesystem.
+_EXISTING = "existing"
+_URL = "url"
+_UNRESOLVED = "unresolved"
+_PHRASE = "phrase"
+_WORD = "word"
+_PROSE_KINDS = (_PHRASE, _WORD)
+
+_SHAPE_OF_KIND = {
+    _EXISTING: SHAPE_PATH,
+    _UNRESOLVED: SHAPE_PATH,
+    _URL: SHAPE_URL,
+    _PHRASE: SHAPE_PROSE,
+    _WORD: SHAPE_PROSE,
+}
+
+
+def _token_kind(token: Token, base_dir: Path) -> str:
+    """Classify a token.
+
+    A token that names an existing file or directory is a path whatever its
+    shape. A double-quoted multi-word token is a path only when it ends in a
+    supported extension.
     """
+    text = token.text
     if _exists(_resolve(text, base_dir)):
-        return SHAPE_PATH
+        return _EXISTING
     if _is_url_like(text):
-        return SHAPE_URL
+        return _URL
     if _is_path_like(text):
-        return SHAPE_PATH
-    return SHAPE_PROSE
+        return _UNRESOLVED
+    if _has_whitespace(text) and _supported_extension(text) is not None:
+        return _UNRESOLVED
+    return _PHRASE if token.quoted else _WORD
+
+
+def token_shape(text: str, base_dir: Path) -> str:
+    """Return `path-like`, `URL-like`, or `prose` for a token's text."""
+    kind = _token_kind(Token(text, text, False), base_dir)
+    return _SHAPE_OF_KIND[kind]
 
 
 def _first_words(text: str) -> str:
@@ -254,8 +293,62 @@ def _read_spec_file(label: str, path: Path, load: str) -> SpecInput | str:
     return SpecInput("file", label, load, text)
 
 
+def _closest_sibling(text: str, base_dir: Path) -> str | None:
+    """The existing entry next to the path `text` names whose name is closest."""
+    path = _resolve(text, base_dir)
+    if path is None:
+        return None
+    prefix, slash, name = text.rpartition("/")
+    try:
+        names = sorted(entry.name for entry in path.parent.iterdir())
+    except OSError:
+        return None
+    matches = difflib.get_close_matches(name, names[:SUGGESTION_SCAN_LIMIT], n=1)
+    return f"{prefix}{slash}{matches[0]}" if matches else None
+
+
+def _unresolved_reason(text: str, base_dir: Path) -> str:
+    if _resolve(text, base_dir) is None:
+        return (
+            f"{text}: Windows-style path; use forward slashes in a path "
+            "relative to the current directory"
+        )
+    missing = f"{text}: no such file or directory"
+    if _has_whitespace(text):
+        extension = _supported_extension(text)
+        return (
+            f'{missing}. If it is prose, add a word after "{extension}". '
+            "If it is a path, check the path."
+        )
+    suggestion = _closest_sibling(text, base_dir)
+    return f"{missing}; did you mean {suggestion}?" if suggestion else missing
+
+
+def _combined_reason(unresolved: list[Token], argument: str) -> str:
+    names = ", ".join(token.text for token in unresolved)
+    reason = f"{names}: no such file or directory, and the argument has unquoted words"
+    if '"' in argument:
+        return _refusal(
+            reason, "if it is prose, rewrite it without the path-like words"
+        )
+    return _refusal(
+        reason,
+        f"if it is prose, quote it: {_command_line(chr(34) + argument + chr(34))}",
+        "if it names a file, check the path and drop the other words",
+    )
+
+
+def _words_reason(words: list[Token], kept: list[Token]) -> str:
+    listed = " ".join(word.text for word in words)
+    return _refusal(
+        f"unquoted words mixed with paths or URLs: {listed}",
+        f"drop the words: {_command_line(' '.join(token.raw for token in kept))}",
+        "or wrap the words in double quotes if they are part of the spec",
+    )
+
+
 class _Intake:
-    """Collects the inputs and refusals for the path-like tokens of one argument."""
+    """Collects the inputs and refusals for the tokens of one argument."""
 
     def __init__(self, base_dir: Path) -> None:
         self.base_dir = base_dir
@@ -266,10 +359,16 @@ class _Intake:
     def refuse(self, reason: str) -> None:
         self.refusals.append(reason)
 
+    def add_phrase(self, token: Token) -> None:
+        if has_text(token.text):
+            self.inputs.append(SpecInput("inline", INLINE_LABEL, "none", token.text))
+        else:
+            self.refuse(f"{token.raw}: empty quoted phrase")
+
     def add_path_token(self, token: Token) -> None:
         path = _resolve(token.text, self.base_dir)
         if not _exists(path):
-            self.refuse(f"{token.text}: no such file or directory")
+            self.refuse(_unresolved_reason(token.text, self.base_dir))
         elif path.is_file():
             self._add_file(token.text, path)
         else:
@@ -291,6 +390,44 @@ class _Intake:
             self.inputs.append(outcome)
 
 
+def _inline_only(argument: str, tokens: list[Token], result: Classification) -> None:
+    text = _inline_text(argument, tokens)
+    if not has_text(text):
+        result.refusals.append(_usage_reason())
+        return
+    result.inputs.append(SpecInput("inline", INLINE_LABEL, "none", text))
+    result.slug_hint = _first_words(text)
+
+
+def _classify_mixed(
+    argument: str,
+    tokens: list[Token],
+    kinds: list[str],
+    base_dir: Path,
+    result: Classification,
+) -> None:
+    """Classify an argument that holds at least one path or URL."""
+    intake = _Intake(base_dir)
+    pairs = list(zip(tokens, kinds, strict=True))
+    words = [token for token, kind in pairs if kind == _WORD]
+    nothing_resolves = _EXISTING not in kinds and _URL not in kinds
+    unresolved: list[Token] = []
+    for token, kind in pairs:
+        if kind == _PHRASE:
+            intake.add_phrase(token)
+        elif kind == _UNRESOLVED and words and nothing_resolves:
+            unresolved.append(token)
+        elif kind != _WORD:
+            intake.add_path_token(token)
+    if unresolved:
+        intake.refuse(_combined_reason(unresolved, argument))
+    elif words:
+        kept = [token for token, kind in pairs if kind in (_EXISTING, _URL, _PHRASE)]
+        intake.refuse(_words_reason(words, kept))
+    result.refusals = intake.refusals
+    result.inputs = [] if intake.refusals else intake.inputs
+
+
 def classify(argument: str, base_dir: Path) -> Classification:
     """Classify the argument text into inputs, or into every reason to refuse."""
     argument = argument.strip()
@@ -302,21 +439,11 @@ def classify(argument: str, base_dir: Path) -> Classification:
     if open_quote is not None:
         result.refusals.append(_unbalanced_reason(argument, open_quote))
         return result
-    shapes = [token_shape(token.text, base_dir) for token in tokens]
-    if all(shape == SHAPE_PROSE for shape in shapes):
-        text = _inline_text(argument, tokens)
-        if not text:
-            result.refusals.append(_usage_reason())
-            return result
-        result.inputs.append(SpecInput("inline", INLINE_LABEL, "none", text))
-        result.slug_hint = _first_words(text)
-        return result
-    intake = _Intake(base_dir)
-    for token, shape in zip(tokens, shapes, strict=True):
-        if shape != SHAPE_PROSE:
-            intake.add_path_token(token)
-    result.inputs = intake.inputs
-    result.refusals = intake.refusals
+    kinds = [_token_kind(token, base_dir) for token in tokens]
+    if all(kind in _PROSE_KINDS for kind in kinds):
+        _inline_only(argument, tokens, result)
+    else:
+        _classify_mixed(argument, tokens, kinds, base_dir, result)
     return result
 
 

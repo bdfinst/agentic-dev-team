@@ -254,7 +254,7 @@ def test_byte_order_mark_inside_a_file_is_kept(cwd):
 
     result = _classify("mid.md", cwd)
 
-    assert result.inputs[0].text == "Orders﻿ ship"
+    assert result.inputs[0].text == "Orders" + chr(0xFEFF) + " ship"
 
 
 @pytest.mark.parametrize(
@@ -364,3 +364,238 @@ def test_file_inputs_are_written_with_their_text_and_pdf_load(
     assert workdir.source_text(work_dir, first) == "Café — 2 días"
     assert (second["kind"], second["load"]) == ("file", "pdf")
     assert workdir.source_text(work_dir, second) is None
+
+
+def test_prose_with_an_unquoted_path_like_word_is_refused_with_a_corrected_invocation(
+    cwd, work_dir, tmp_path, capsys
+):
+    code, out, err = _run(
+        "Buyers and/or sellers can cancel", work_dir, tmp_path, capsys
+    )
+
+    assert code == EXIT_REFUSED
+    assert out == ""
+    assert err == (
+        "and/or: no such file or directory, and the argument has unquoted words\n"
+        '  if it is prose, quote it: /refine-spec "Buyers and/or sellers can cancel"\n'
+        "  if it names a file, check the path and drop the other words\n"
+    )
+    assert not work_dir.exists()
+
+
+def test_prose_that_already_holds_double_quotes_is_refused_without_a_quoting_fix(
+    cwd,
+):
+    result = _classify('Show "Save"/"Cancel" to admins', cwd)
+
+    assert len(result.refusals) == 1
+    assert result.refusals[0].startswith(
+        '"Save"/"Cancel": no such file or directory, and the argument has unquoted '
+        "words\n"
+    )
+    assert "/refine-spec" not in result.refusals[0]
+
+
+def test_unresolved_path_is_refused_by_name_and_never_read_as_prose(
+    cwd, work_dir, tmp_path, capsys
+):
+    code, out, err = _run("docs/missing-spec.md", work_dir, tmp_path, capsys)
+
+    assert code == EXIT_REFUSED
+    assert out == ""
+    assert err == "docs/missing-spec.md: no such file or directory\n"
+    assert not (work_dir / workdir.SOURCES_FILE).exists()
+
+
+def test_mistyped_path_suggests_the_closest_file_in_its_directory(cwd):
+    _touch(cwd, "docs/spec.md")
+
+    result = _classify("docs/spce.md", cwd)
+
+    assert result.refusals == [
+        "docs/spce.md: no such file or directory; did you mean docs/spec.md?"
+    ]
+
+
+def test_path_with_no_close_file_gets_no_suggestion(cwd):
+    _touch(cwd, "docs/architecture.md")
+
+    result = _classify("docs/zzz.md", cwd)
+
+    assert result.refusals == ["docs/zzz.md: no such file or directory"]
+
+
+def test_quoted_one_word_path_that_does_not_exist_is_refused(cwd):
+    result = _classify('"specs/gone.md"', cwd)
+
+    assert result.inputs == []
+    assert result.refusals == ["specs/gone.md: no such file or directory"]
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["docs\\spec.md", "..\\docs\\spec.md", "C:\\specs\\a.md", "C:/specs/a.md"],
+)
+def test_windows_style_path_is_refused(cwd, token):
+    result = _classify(token, cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            f"{token}: Windows-style path; use forward slashes in a path "
+            "relative to the current directory"
+        )
+    ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a backslash in a file name")
+def test_backslash_path_is_refused_even_if_a_file_has_that_name(cwd):
+    _touch(cwd, "docs\\spec.md")
+
+    result = _classify("docs\\spec.md", cwd)
+
+    assert result.inputs == []
+    assert len(result.refusals) == 1
+    assert result.refusals[0].startswith("docs\\spec.md: Windows-style path;")
+
+
+def test_quoted_multi_word_token_naming_a_file_is_that_file(cwd):
+    _touch(cwd, "specs/my spec.md", "Spaced")
+
+    result = _classify('"specs/my spec.md"', cwd)
+
+    assert _inputs(result) == [("file", "specs/my spec.md", "Spaced")]
+
+
+def test_quoted_multi_word_token_with_a_supported_extension_is_refused(cwd):
+    result = _classify('"specs/my spec.md"', cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            "specs/my spec.md: no such file or directory. "
+            'If it is prose, add a word after ".md". '
+            "If it is a path, check the path."
+        )
+    ]
+
+
+def test_quoted_multi_word_token_with_no_extension_is_prose(cwd):
+    result = _classify('"Lock after 5 tries"', cwd)
+
+    assert _inputs(result) == [("inline", "inline", "Lock after 5 tries")]
+
+
+def test_every_refusal_in_one_argument_is_reported_together(
+    cwd, work_dir, tmp_path, capsys
+):
+    code, out, err = _run("a/missing.md b/missing.md", work_dir, tmp_path, capsys)
+
+    assert code == EXIT_REFUSED
+    assert out == ""
+    assert err == (
+        "a/missing.md: no such file or directory\n"
+        "b/missing.md: no such file or directory\n"
+    )
+    assert not (work_dir / workdir.SOURCES_FILE).exists()
+
+
+@pytest.mark.parametrize(
+    ("argument", "expected"),
+    [
+        (
+            '"Lock the account after 5 failures" a.md features/login.feature',
+            [
+                ("inline", "inline", "Lock the account after 5 failures"),
+                ("file", "a.md", "A"),
+                ("file", "features/login.feature", "Login"),
+            ],
+        ),
+        (
+            '"Lock after 5 tries" "Unlock after an hour" a.md',
+            [
+                ("inline", "inline", "Lock after 5 tries"),
+                ("inline", "inline", "Unlock after an hour"),
+                ("file", "a.md", "A"),
+            ],
+        ),
+        (
+            "features/login.feature a.md",
+            [
+                ("file", "features/login.feature", "Login"),
+                ("file", "a.md", "A"),
+            ],
+        ),
+    ],
+)
+def test_several_tokens_are_several_inputs_in_argument_order(cwd, argument, expected):
+    _touch(cwd, "a.md", "A")
+    _touch(cwd, "features/login.feature", "Login")
+
+    result = _classify(argument, cwd)
+
+    assert result.refusals == []
+    assert _inputs(result) == expected
+
+
+@pytest.mark.parametrize("argument", ["a.md a.md", "a.md ./a.md", "a.md sub/../a.md"])
+def test_the_same_file_named_twice_is_one_input(cwd, argument):
+    _touch(cwd, "a.md", "A")
+    (cwd / "sub").mkdir()
+
+    result = _classify(argument, cwd)
+
+    assert [item.label for item in result.inputs] == ["a.md"]
+
+
+def test_the_same_bad_file_named_twice_is_refused_once(cwd):
+    _touch(cwd, "b.docx")
+
+    result = _classify("b.docx ./b.docx", cwd)
+
+    assert len(result.refusals) == 1
+
+
+def test_unquoted_words_mixed_with_a_path_are_refused_with_two_fixes(cwd):
+    _touch(cwd, "features/login.feature", "Login")
+
+    result = _classify("Review features/login.feature", cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            "unquoted words mixed with paths or URLs: Review\n"
+            "  drop the words: /refine-spec features/login.feature\n"
+            "  or wrap the words in double quotes if they are part of the spec"
+        )
+    ]
+
+
+def test_quoted_phrase_and_path_are_inputs_but_loose_words_are_refused(cwd):
+    _touch(cwd, "a.md", "A")
+
+    result = _classify('"Keep this" please a.md', cwd)
+
+    assert result.refusals == [
+        (
+            "unquoted words mixed with paths or URLs: please\n"
+            '  drop the words: /refine-spec "Keep this" a.md\n'
+            "  or wrap the words in double quotes if they are part of the spec"
+        )
+    ]
+
+
+def test_unresolved_path_next_to_a_resolved_one_is_refused_separately(cwd):
+    _touch(cwd, "a.md", "A")
+
+    result = _classify("Review a.md and/or zzzzzz.md", cwd)
+
+    assert result.refusals == [
+        "and/or: no such file or directory",
+        "zzzzzz.md: no such file or directory",
+        (
+            "unquoted words mixed with paths or URLs: Review\n"
+            "  drop the words: /refine-spec a.md\n"
+            "  or wrap the words in double quotes if they are part of the spec"
+        ),
+    ]
