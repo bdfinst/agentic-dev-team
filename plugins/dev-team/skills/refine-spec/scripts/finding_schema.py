@@ -108,17 +108,19 @@ def _collapse(text: str) -> str:
     return " ".join(text.split())
 
 
-def normalize(text: Any) -> str:
+def normalize(text: Any, markdown: bool = True) -> str:
     """Return `text` in the form quotes are compared in.
 
     Applies Unicode compatibility folding, maps curly quotes and dashes to
-    ASCII, collapses whitespace and line breaks, and removes paired Markdown
-    emphasis (spans up to 1000 characters, nested up to 4 deep) and
-    inline-code markers. A non-string normalizes to "".
+    ASCII, collapses whitespace and line breaks, and, when `markdown` is true,
+    removes paired Markdown emphasis (spans up to 1000 characters, nested up to
+    4 deep) and inline-code markers. A non-string normalizes to "".
     """
     if not isinstance(text, str):
         return ""
     folded = _collapse(unicodedata.normalize("NFKC", text).translate(_TYPOGRAPHY))
+    if not markdown:
+        return folded
     folded = _INLINE_CODE_RE.sub(r"\1", folded)
     for _ in range(MAX_EMPHASIS_PASSES):
         stripped = _EMPHASIS_RE.sub(r"\2", _STRONG_RE.sub(r"\2", folded))
@@ -202,8 +204,13 @@ def is_repo_citation(citation: Any) -> bool:
 
 @functools.lru_cache(maxsize=16)
 def _normalized_repo_text(text: str) -> str:
-    """Normalize a repo file's text; a file cited again is not normalized twice."""
-    return normalize(text)
+    """Normalize a repo file's text; a file cited again is not normalized twice.
+
+    Repo text and its quotes keep their Markdown markers: a repo file can reach
+    1 MiB, and stripping paired emphasis from that much text takes minutes on
+    adversarial input. Code and prose in a repo are quoted as written.
+    """
+    return normalize(text, markdown=False)
 
 
 def _resolve_repo_citation(
@@ -217,7 +224,7 @@ def _resolve_repo_citation(
     read = repo_reader(path)
     if read.error is not None:
         return Resolution(None, read.error)
-    wanted = normalize(citation.get("quote"))
+    wanted = normalize(citation.get("quote"), markdown=False)
     if not wanted:
         return Resolution(None, f"empty {noun}")
     start = _normalized_repo_text(read.text).find(wanted)

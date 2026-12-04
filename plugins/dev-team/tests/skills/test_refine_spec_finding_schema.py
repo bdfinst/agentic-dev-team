@@ -768,7 +768,7 @@ def test_a_repo_quote_is_matched_after_normalization_and_may_be_non_ascii():
 
 def test_an_empty_repo_quote_is_refused():
     resolution = fs.resolve_citation(
-        _repo_cite("src/ids.py", " ` ` "), {}, _fake_repo(REPO)
+        _repo_cite("src/ids.py", " \u00a0 "), {}, _fake_repo(REPO)
     )
 
     assert resolution.error == "empty citation"
@@ -1016,3 +1016,33 @@ def test_a_finding_that_overlaps_two_unrelated_findings_joins_them_all():
     ]
 
     assert fs.overlap_groups(members) == [["F1", "F2", "F3"]]
+
+
+def test_normalizing_without_markdown_keeps_markers_and_still_folds_typography():
+    text = "ship **within\n 2 “days”** and `x` _y_"
+
+    assert fs.normalize(text, markdown=False) == 'ship **within 2 "days"** and `x` _y_'
+
+
+def test_a_repo_quote_is_matched_with_its_markdown_markers_as_written():
+    reader = _fake_repo({"README.md": "Use **bold** and `code`; call f(**kwargs)."})
+
+    for quote in ("**bold** and `code`", "f(**kwargs)", "bold", "code"):
+        resolution = fs.resolve_citation(
+            _repo_cite("README.md", quote), _sources(), reader
+        )
+        assert resolution.error is None, quote
+
+
+def test_a_repo_file_of_unclosed_markers_resolves_in_bounded_time():
+    adversarial = "**x " * (1 << 18)
+    reader = _fake_repo({"data/noise.txt": adversarial})
+
+    started = time.perf_counter()
+    resolution = fs.resolve_citation(
+        _repo_cite("data/noise.txt", "x **x"), _sources(), reader
+    )
+    elapsed = time.perf_counter() - started
+
+    assert resolution.error is None
+    assert elapsed < 5

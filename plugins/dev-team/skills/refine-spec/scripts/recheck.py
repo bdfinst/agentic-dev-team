@@ -215,7 +215,7 @@ def _citation_key(citation: dict[str, Any]) -> tuple[str, str, str]:
         where = ("repo", citation["path"])
     else:
         where = ("source", citation["source"])
-    return (*where, fs.normalize(citation["quote"]))
+    return (*where, fs.normalize(citation["quote"], markdown=where[0] != "repo"))
 
 
 def _unique_citations(citations: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
