@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 import fetch_issue
 import workdir
+from fetch_issue import has_text
 
 EXIT_REFUSED = 2
 
@@ -53,7 +54,6 @@ _EXTENSION_LOADS = {
     ".pdf": "pdf",
     FEATURE_EXTENSION: "none",
 }
-_BYTE_ORDER_MARK = chr(0xFEFF)
 _CONVERSION_REMEDY = "convert it to Markdown, text, or PDF"
 
 _USAGE_EXAMPLES = (
@@ -171,11 +171,6 @@ def _is_path_like(text: str) -> bool:
         return True
     _, dot, tail = text.rpartition(".")
     return bool(dot) and _EXTENSION_TAIL.fullmatch(tail) is not None
-
-
-def has_text(text: str) -> bool:
-    """True when `text` holds more than whitespace and byte-order marks."""
-    return bool(text.replace(_BYTE_ORDER_MARK, "").strip())
 
 
 def _resolve(text: str, base_dir: Path) -> Path | None:
