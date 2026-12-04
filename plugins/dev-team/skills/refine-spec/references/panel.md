@@ -42,6 +42,10 @@ Write each result to `D/panel/` with `Write`:
 | --- | --- |
 | The agent's reply, copied exactly | `D/panel/<panelist>.out` |
 | An error message, or the single word `timeout` after a timeout | `D/panel/<panelist>.err` |
+| The reason a panelist was not dispatched, when a skip rule applies | `D/panel/<panelist>.skip` |
+| The quote that triggered a conditional panelist | `D/panel/<panelist>.trigger` |
+
+The preview panel has no conditional panelist, so a preview run writes only `.out` or `.err`.
 
 Write the reply as the agent returned it. Do not trim, repair, or reformat it. A script judges whether it is usable.
 

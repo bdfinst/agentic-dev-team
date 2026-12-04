@@ -32,7 +32,7 @@ RUBRIC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "spec-review-rubric.
 
 _FENCE_RE = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
 _HEADING_RE = re.compile(r"^## (.+)$", re.MULTILINE)
-_ALTERNATIVES_SEPARATOR = " | "
+_CHOICE_SEPARATOR = " | "
 SOURCE_TEXT = "Orders ship within 2 days. Refunds are paid in cash."
 QUOTE = "Orders ship within 2 days."
 OTHER_QUOTE = "Refunds are paid in cash."
@@ -59,8 +59,7 @@ def _blocks(title: str) -> list[dict]:
 
 
 def _finding_block() -> dict:
-    (block,) = _blocks("Finding schema")[:1]
-    return block
+    return _blocks("Finding schema")[0]
 
 
 def _classification_forms() -> dict[str, dict]:
@@ -73,8 +72,8 @@ def _classification_forms() -> dict[str, dict]:
     return {form["class"]: form for form in forms}
 
 
-def _alternatives(value: str) -> tuple[str, ...]:
-    return tuple(value.split(_ALTERNATIVES_SEPARATOR))
+def _split_choices(value: str) -> tuple[str, ...]:
+    return tuple(value.split(_CHOICE_SEPARATOR))
 
 
 def _finding(category: str = "gap") -> dict:
@@ -82,7 +81,7 @@ def _finding(category: str = "gap") -> dict:
     finding = copy.deepcopy(_finding_block())
     finding["category"] = category
     finding["citations"] = [{"source": "S1", "quote": QUOTE}]
-    if category == "conflict":
+    if category == fs.CONFLICT:
         finding["citations"].append({"source": "S1", "quote": OTHER_QUOTE})
     finding["classification"] = {
         "class": "inferable",
@@ -119,7 +118,7 @@ def test_finding_block_holds_no_script_owned_field() -> None:
 
 
 def test_finding_block_lists_the_categories_in_order() -> None:
-    listed = _alternatives(_finding_block()["category"])
+    listed = _split_choices(_finding_block()["category"])
 
     assert listed == fs.CATEGORIES
 
@@ -162,7 +161,7 @@ def test_classification_blocks_name_the_fields_of_each_class() -> None:
 
 
 def test_finding_block_lists_the_classifications() -> None:
-    listed = _alternatives(_finding_block()["classification"]["class"])
+    listed = _split_choices(_finding_block()["classification"]["class"])
 
     assert listed == fs.CLASSIFICATIONS
 
@@ -171,7 +170,7 @@ def test_rewrite_block_names_the_rewrite_fields_and_actions() -> None:
     rewrite = _finding_block()["suggested_rewrite"]
 
     assert set(rewrite) == {*fs._REWRITE_FIELDS, "text"}
-    assert _alternatives(rewrite["action"]) == fs.REWRITE_ACTIONS
+    assert _split_choices(rewrite["action"]) == fs.REWRITE_ACTIONS
 
 
 def test_alternative_block_names_the_predictability_fields() -> None:
@@ -229,7 +228,7 @@ def test_trigger_names_the_sibling_file_for_a_path_only_dispatch() -> None:
     assert "`spec-mode.md`" in _section("Trigger")
 
 
-def test_what_you_receive_matches_the_prompt_the_composer_builds() -> None:
+def test_what_you_receive_names_the_prompt_lines_and_the_data_delimiters() -> None:
     section = _section("What you receive")
 
     assert "`Panelist:`" in section
@@ -242,7 +241,7 @@ def test_field_ownership_names_the_script_owned_fields() -> None:
     section = _section("Field ownership")
 
     for name in fs.INTERNAL_FIELDS:
-        assert f"`{name}`" in section or name in section
+        assert f"`{name}`" in section, name
 
 
 def test_rewrite_section_applies_the_recommended_answer() -> None:

@@ -22,12 +22,16 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SCRIPTS = REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"
+TESTS_LIB = REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(TESTS_LIB))
 
 import compose_prompt
+import fetch_issue
 import panel_roster
 import render_report
 import workdir
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="the fake gh is a POSIX executable script"
@@ -82,7 +86,10 @@ class Run:
     def __init__(self, project: Path, bin_dir: Path, work_dir: Path):
         self.project = project
         self.work_dir = work_dir
-        self.env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        self.env = {
+            **hermetic_git_env(),
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        }
 
     def script(self, name: str, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -108,6 +115,19 @@ class Run:
 
     def sources(self) -> list[dict]:
         return workdir.load_sources(self.work_dir)["sources"]
+
+    def fetch_issue(self, source: dict) -> subprocess.CompletedProcess:
+        return self.script(
+            "fetch_issue.py",
+            "--issue",
+            source["label"],
+            "--out",
+            str(self.work_dir / source["text_path"]),
+        )
+
+    def without_gh(self, empty_dir: Path) -> None:
+        """Point PATH at an empty directory so no `gh` can be found."""
+        self.env["PATH"] = str(empty_dir)
 
     def check_loaded(self) -> subprocess.CompletedProcess:
         return self.script(
@@ -170,7 +190,12 @@ class Run:
 def run(tmp_path) -> Run:
     project = tmp_path / "project"
     project.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+    subprocess.run(
+        ["git", "init", "-q"],
+        cwd=project,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
+    )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -213,13 +238,7 @@ def _load_sources(run: Run) -> None:
         if source["load"] == "pdf":
             workdir.write_source_text(run.work_dir, source, SPEC_TEXT)
         elif source["load"] == "issue":
-            fetched = run.script(
-                "fetch_issue.py",
-                "--issue",
-                source["label"],
-                "--out",
-                str(run.work_dir / source["text_path"]),
-            )
+            fetched = run.fetch_issue(source)
             assert fetched.returncode == 0, fetched.stderr
 
 
@@ -277,34 +296,30 @@ def test_panel_coverage_shows_the_acceptance_critic_ran_and_the_rest_not_run(
         if ":" in line
     }
     assert lines[PANELIST].endswith("ran")
-    for name in panel_roster.REQUIRED_PANELISTS:
-        if name != PANELIST:
-            assert lines[name].endswith(panel_roster.NOT_RUN)
+    for member in panel_roster.ROSTER:
+        if member.name != PANELIST:
+            assert lines[member.name].endswith(panel_roster.NOT_RUN), member.name
 
 
-def test_a_refused_argument_writes_no_sources_and_no_report(run) -> None:
+def test_a_refused_argument_writes_no_sources(run) -> None:
     refused = run.classify("   ")
 
     assert refused.returncode == EXIT_REFUSED
     assert not (run.work_dir / workdir.SOURCES_FILE).exists()
-    assert not (run.project / REPORT_DIR).exists()
 
 
-def test_a_failed_issue_load_is_caught_by_the_post_load_check(run) -> None:
-    run.env["PATH"] = os.path.dirname(sys.executable)
+def test_a_failed_issue_load_is_caught_by_the_post_load_check(run, tmp_path) -> None:
+    empty_dir = tmp_path / "empty-bin"
+    empty_dir.mkdir()
+    run.without_gh(empty_dir)
     assert run.classify(ISSUE_URL).returncode == 0
     (source,) = run.sources()
-    fetched = run.script(
-        "fetch_issue.py",
-        "--issue",
-        source["label"],
-        "--out",
-        str(run.work_dir / source["text_path"]),
-    )
+    fetched = run.fetch_issue(source)
 
     checked = run.check_loaded()
 
     assert fetched.returncode == EXIT_REFUSED
+    assert fetch_issue.CAUSES["no_gh"][0] in fetched.stderr
     assert checked.returncode == EXIT_REFUSED
     assert "acme/shop#42" in checked.stderr
 

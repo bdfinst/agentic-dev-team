@@ -1,10 +1,9 @@
 """Text guards for the /refine-spec skill and its references.
 
 These tests read authored prose. They show that a safeguard is documented and
-cannot show that the model follows it at run time. Two safeguards have
-deterministic backstops elsewhere: the roster lists a required critic with no
-result as `not run`, and the render step flags an overlap group with no
-decision.
+cannot show that the model follows it at run time. One safeguard has a
+deterministic backstop elsewhere: the roster lists a required critic with no
+result as `not run`.
 """
 
 from __future__ import annotations
@@ -13,11 +12,14 @@ import re
 
 import pytest
 from skill_doc_helpers import (
+    INVOCATION_RE,
     PLUGIN_ROOT,
     collapsed,
     fenced_blocks,
+    flag_listed_in_help,
     frontmatter,
     frontmatter_fields,
+    help_text,
 )
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "refine-spec"
@@ -30,6 +32,18 @@ COMMAND = "/refine-spec"
 DESCRIPTION_MIN_CHARS = 40
 DESCRIPTION_MAX_CHARS = 300
 SCRIPTS_DIR = "skills/refine-spec/scripts"
+# The part of a script call the `Bash` grant fixes: the interpreter and the
+# quoted skill scripts directory.
+SCRIPT_PREFIX = f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{SCRIPTS_DIR}/'
+# The scripts the steps and references run, in the order the grant lists them.
+GRANTED_SCRIPTS = (
+    "classify_spec_input",
+    "fetch_issue",
+    "compose_prompt",
+    "worktree_diff",
+    "validate_findings",
+    "render_report",
+)
 
 # Tools the command must never hold: an input stays unedited, nothing posts to
 # GitHub, and nothing deletes the work directory.
@@ -256,7 +270,9 @@ def test_allowed_tools_cover_the_orchestration() -> None:
         "Read",
         "Write",
         "Agent",
-        "Bash(python3 *)",
+        "Bash("
+        + ", ".join(f'{SCRIPT_PREFIX}{name}.py" *' for name in GRANTED_SCRIPTS)
+        + ")",
         "Bash(mktemp -d *)",
     }
 
@@ -271,7 +287,58 @@ def test_every_script_invocation_is_covered_by_a_bash_grant() -> None:
     ]
 
     assert commands
-    assert all(c.startswith(("python3 ", "mktemp -d ")) for c in commands)
+    granted = tuple(f'{SCRIPT_PREFIX}{name}.py" ' for name in GRANTED_SCRIPTS)
+    for command in commands:
+        assert command.startswith((*granted, "mktemp -d ")), (
+            f"no grant covers: {command}"
+        )
+
+
+def _script_invocations() -> list[tuple[str, str, tuple[str, ...]]]:
+    """`(script path under the plugin root, subcommand, long flags)` for each
+    quoted `python3` call in the skill's bash blocks."""
+    found = []
+    for block in fenced_blocks(SKILL.read_text(encoding="utf-8"), "bash"):
+        for line in block.splitlines():
+            for script, rest in INVOCATION_RE.findall(line.strip()):
+                words = rest.split()
+                first = words[0] if words else ""
+                subcommand = "" if first.startswith("-") else first
+                flags = tuple(re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest))
+                found.append((script, subcommand, flags))
+    return found
+
+
+SCRIPT_INVOCATIONS = _script_invocations()
+
+
+def _invocation_id(invocation: tuple[str, str, tuple[str, ...]]) -> str:
+    script, subcommand, _ = invocation
+    return f"{script.rsplit('/', 1)[-1]}-{subcommand or 'nosub'}"
+
+
+def test_every_python_call_in_the_skill_is_a_quoted_plugin_root_script() -> None:
+    text = SKILL.read_text(encoding="utf-8")
+    python_calls = [
+        line
+        for block in fenced_blocks(text, "bash")
+        for line in block.splitlines()
+        if line.strip().startswith("python3 ")
+    ]
+
+    assert python_calls
+    assert len(SCRIPT_INVOCATIONS) == len(python_calls)
+
+
+@pytest.mark.parametrize("invocation", SCRIPT_INVOCATIONS, ids=_invocation_id)
+def test_every_script_the_skill_names_exists_and_lists_its_flags(invocation) -> None:
+    script, subcommand, flags = invocation
+
+    assert (PLUGIN_ROOT / script).is_file(), script
+    assert flags, f"{script} {subcommand} names no flags"
+    listed = help_text(script, subcommand)
+    missing = [flag for flag in flags if not flag_listed_in_help(flag, listed)]
+    assert not missing, f"{script} {subcommand} --help does not list {missing}"
 
 
 def test_no_text_tells_the_model_to_run_the_command() -> None:

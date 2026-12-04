@@ -25,7 +25,7 @@ Attempt every PDF and every issue, even after one fails. A later check reports a
 
 ### PDF
 
-1. Read the file in chunks of at most 20 pages: pages `1-20`, then `21-40`, and so on, until a chunk returns no text.
+1. Read the file in chunks of at most 20 pages: pages `1-20`, then `21-40`, and so on, until the last page. A chunk with no text does not end the loop. Stop when `Read` reports that the range is past the end of the file.
 2. Transcribe the text of every page in order. Do not summarize, translate, or correct it.
 3. Write the transcription to `D/<text_path>` with `Write`. Write nothing when no page has text. The check after loading reports the missing text.
 
