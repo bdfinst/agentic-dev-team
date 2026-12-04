@@ -24,6 +24,40 @@ CLASSIFICATIONS = ("inferable", "requires-stakeholder-input")
 REWRITE_ACTIONS = ("replace", "insert-after", "delete")
 NO_ALTERNATIVE = "no plausible alternative"
 
+INFERABLE, STAKEHOLDER_INPUT = CLASSIFICATIONS
+CONFLICT = "conflict"
+DELETE = "delete"
+
+# Categories whose findings record the predictability check.
+ALTERNATIVE_CATEGORIES = ("gap", "ambiguity")
+
+# Fields a panelist supplies, per category: the one table the completeness check
+# reads. Nested fields (`alternative.text`, `classification.question`, ...) are
+# checked beside their parent, see `_missing_field`.
+PANELIST_FIELDS = {
+    category: (
+        "category",
+        "issue",
+        "citations",
+        "consequence",
+        *(("alternative",) if category in ALTERNATIVE_CATEGORIES else ()),
+        "classification",
+        "suggested_rewrite",
+    )
+    for category in CATEGORIES
+}
+
+# Fields only scripts set; a panelist never supplies them.
+INTERNAL_FIELDS = ("id", "raised_by", "notes")
+
+# Fields a classification holds, per class.
+_CLASSIFICATION_FIELDS = {
+    INFERABLE: ("resolution", "rationale"),
+    STAKEHOLDER_INPUT: ("question", "recommended_answer"),
+}
+_REWRITE_FIELDS = ("source", "target", "action")
+_OBJECT_FIELDS = ("alternative", "classification", "suggested_rewrite")
+
 _TYPOGRAPHY = str.maketrans(
     {
         "“": '"',
@@ -144,3 +178,173 @@ def resolve_citations(
             return [], resolution.error
         spans.append(resolution.span)
     return spans, None
+
+
+def _present(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(value.strip())
+    return isinstance(value, (list, dict)) and bool(value)
+
+
+def _object(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _missing_field(finding: dict[str, Any], category: str) -> str | None:
+    """Return the dotted name of the first required field that is absent."""
+    for name in PANELIST_FIELDS[category]:
+        value = finding.get(name)
+        if not _present(value) or (
+            name in _OBJECT_FIELDS and not isinstance(value, dict)
+        ):
+            return name
+        if name == "alternative" and not _present(value.get("text")):
+            return "alternative.text"
+        if name == "suggested_rewrite":
+            for sub in _REWRITE_FIELDS:
+                if not _present(value.get(sub)):
+                    return f"{name}.{sub}"
+        if name == "classification":
+            kind = value.get("class")
+            if not _present(kind):
+                return "classification.class"
+            if kind not in CLASSIFICATIONS:
+                return None
+            for sub in _CLASSIFICATION_FIELDS[kind]:
+                if not _present(value.get(sub)):
+                    return f"classification.{sub}"
+    return None
+
+
+def _unknown_classification(finding: dict[str, Any]) -> str | None:
+    kind = _object(finding.get("classification")).get("class")
+    if kind in CLASSIFICATIONS:
+        return None
+    return (
+        f"unknown classification {kind}; expected "
+        f"{CLASSIFICATIONS[0]} or {CLASSIFICATIONS[1]}"
+    )
+
+
+def _unknown_category(category: Any) -> str | None:
+    if category in CATEGORIES:
+        return None
+    return (
+        f"unknown category {category}; expected "
+        f"{', '.join(CATEGORIES[:-1])}, or {CATEGORIES[-1]}"
+    )
+
+
+def _overlap(first: Span, second: Span) -> bool:
+    return (
+        first.source == second.source
+        and first.start < second.end
+        and second.start < first.end
+    )
+
+
+def _has_distinct_pair(spans: list[Span]) -> bool:
+    return any(
+        not _overlap(first, second)
+        for index, first in enumerate(spans)
+        for second in spans[index + 1 :]
+    )
+
+
+def _checked_rewrite(
+    rewrite: dict[str, Any], sources: Mapping[str, str]
+) -> tuple[dict[str, str] | None, str | None]:
+    action = rewrite["action"]
+    if action not in REWRITE_ACTIONS:
+        return None, f"invalid rewrite action {action}"
+    text = rewrite.get("text")
+    if action != DELETE and not _present(text):
+        return None, "rewrite text required"
+    resolution = resolve_quote(
+        rewrite["source"], rewrite["target"], sources, "rewrite target"
+    )
+    if resolution.span is None:
+        return None, resolution.error
+    checked = {
+        "source": rewrite["source"],
+        "target": rewrite["target"],
+        "action": action,
+    }
+    if action != DELETE:
+        checked["text"] = text
+    return checked, None
+
+
+def _checked_classification(classification: dict[str, Any]) -> dict[str, str]:
+    kind = classification["class"]
+    fields = _CLASSIFICATION_FIELDS[kind]
+    return {"class": kind, **{name: classification[name] for name in fields}}
+
+
+def _checked_ruled_out_by(citation: Any) -> dict[str, Any] | None:
+    if not isinstance(citation, dict):
+        return None
+    return {"source": citation.get("source"), "quote": citation.get("quote")}
+
+
+class Verdict(NamedTuple):
+    """An accepted finding in its checked form, or the reason it was rejected."""
+
+    finding: dict[str, Any] | None
+    reason: str | None
+
+
+def _rejected(reason: str | None) -> Verdict:
+    return Verdict(None, reason)
+
+
+def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
+    """Check one finding against the normalized `sources`.
+
+    Verifies, in order: the category, the fields the category requires, every
+    citation, a conflict's two sides, and the suggested rewrite. The accepted
+    finding holds only schema fields, so nothing a panelist adds on top
+    reaches the report; `INTERNAL_FIELDS` already on it are carried through.
+    """
+    if not isinstance(finding, dict):
+        return _rejected("finding must be a JSON object")
+    category = finding.get("category")
+    if not _present(category):
+        return _rejected("missing category")
+    reason = _unknown_category(category)
+    if reason is None:
+        missing = _missing_field(finding, category)
+        reason = f"missing {missing}" if missing else _unknown_classification(finding)
+    if reason is not None:
+        return _rejected(reason)
+
+    spans, reason = resolve_citations(finding["citations"], sources)
+    if reason is not None:
+        return _rejected(reason)
+    if category == CONFLICT and not _has_distinct_pair(spans):
+        return _rejected("conflict needs two distinct citations")
+    rewrite, reason = _checked_rewrite(finding["suggested_rewrite"], sources)
+    if reason is not None:
+        return _rejected(reason)
+
+    checked: dict[str, Any] = {
+        "category": category,
+        "issue": finding["issue"],
+        "citations": [
+            {"source": cite["source"], "quote": cite["quote"]}
+            for cite in finding["citations"]
+        ],
+        "consequence": finding["consequence"],
+        "classification": _checked_classification(finding["classification"]),
+        "suggested_rewrite": rewrite,
+    }
+    if category in ALTERNATIVE_CATEGORIES:
+        alternative = finding["alternative"]
+        checked["alternative"] = {
+            "text": alternative["text"],
+            "ruled_out_by": _checked_ruled_out_by(alternative.get("ruled_out_by")),
+        }
+    for name in INTERNAL_FIELDS:
+        if name in finding:
+            checked[name] = finding[name]
+    return Verdict(checked, None)

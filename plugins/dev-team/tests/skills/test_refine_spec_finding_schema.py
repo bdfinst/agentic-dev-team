@@ -176,3 +176,250 @@ def test_normalization_is_idempotent():
 
     assert fs.normalize(once) == once
     assert once == 'ship within 2 "days" and x y'
+
+
+# --- rewrites, completeness, and conflict sides ----------------------------
+
+
+def _stakeholder() -> dict:
+    return {
+        "class": "requires-stakeholder-input",
+        "question": "Which days count?",
+        "recommended_answer": "Business days",
+    }
+
+
+def _inferable() -> dict:
+    return {"class": "inferable", "resolution": "Use UTC", "rationale": "Stated in S1"}
+
+
+def _rewrite(**overrides) -> dict:
+    rewrite = {
+        "source": "S1",
+        "target": "within 2 days",
+        "action": "replace",
+        "text": "within 2 business days",
+    }
+    rewrite.update(overrides)
+    return {key: value for key, value in rewrite.items() if value is not ...}
+
+
+def _finding(category: str = "gap", **overrides) -> dict:
+    finding = {
+        "category": category,
+        "issue": "The delivery window is not defined",
+        "citations": [_cite("S1", "within 2 days")],
+        "consequence": "Support answers disputes inconsistently",
+        "alternative": {"text": "calendar days", "ruled_out_by": None},
+        "classification": _stakeholder(),
+        "suggested_rewrite": _rewrite(),
+    }
+    if category in ("conflict", "scope-violation"):
+        del finding["alternative"]
+    finding.update(overrides)
+    return {key: value for key, value in finding.items() if value is not ...}
+
+
+ORDERS = "Orders ship within 2 days of payment"
+
+
+def _check(finding, **texts: str) -> fs.Verdict:
+    return fs.check_finding(finding, _sources(**(texts or {"S1": ORDERS})))
+
+
+def test_complete_finding_is_accepted_with_its_content_fields():
+    verdict = _check(_finding())
+
+    assert verdict.reason is None
+    assert verdict.finding == _finding()
+
+
+def test_unknown_fields_do_not_reach_the_accepted_finding():
+    verdict = _check(_finding(severity="high", extra={"a": 1}))
+
+    assert verdict.reason is None
+    assert verdict.finding == _finding()
+
+
+def test_internal_fields_are_carried_through():
+    verdict = _check(_finding(id="F7", raised_by=["plan-review-ux"]))
+
+    assert verdict.finding["id"] == "F7"
+    assert verdict.finding["raised_by"] == ["plan-review-ux"]
+
+
+@pytest.mark.parametrize("finding", [None, [], "text", 3])
+def test_finding_that_is_not_an_object_is_rejected(finding):
+    assert _check(finding).reason == "finding must be a JSON object"
+
+
+@pytest.mark.parametrize(
+    ("rewrite", "reason"),
+    [
+        (_rewrite(), None),
+        (_rewrite(action="delete", target="of payment", text=...), None),
+        (_rewrite(action="delete", target="of payment", text="x"), None),
+        (
+            _rewrite(action="insert-after", target="of payment", text="excluding X"),
+            None,
+        ),
+        (_rewrite(target="within 3 days"), "rewrite target not found in S1"),
+        (
+            _rewrite(action="insert-after", target="within 9 days", text="."),
+            "rewrite target not found in S1",
+        ),
+        (_rewrite(text=...), "rewrite text required"),
+        (_rewrite(text="   "), "rewrite text required"),
+        (_rewrite(action="insert-after", text=...), "rewrite text required"),
+        (_rewrite(action="rewrite", text="soon"), "invalid rewrite action rewrite"),
+        (_rewrite(source="S9", text="soon"), "unknown source S9"),
+        (_rewrite(target="WITHIN 2 DAYS"), "rewrite target not found in S1"),
+        (_rewrite(target="` `"), "empty rewrite target"),
+        (_rewrite(target="   "), "missing suggested_rewrite.target"),
+        (_rewrite(source=...), "missing suggested_rewrite.source"),
+        (_rewrite(target=...), "missing suggested_rewrite.target"),
+        (_rewrite(action=...), "missing suggested_rewrite.action"),
+    ],
+)
+def test_suggested_rewrite_must_name_a_real_target_and_a_valid_action(rewrite, reason):
+    verdict = _check(_finding(suggested_rewrite=rewrite))
+
+    assert verdict.reason == reason
+    assert (verdict.finding is not None) == (reason is None)
+
+
+def test_accepted_delete_rewrite_has_no_text():
+    verdict = _check(_finding(suggested_rewrite=_rewrite(action="delete", text="x")))
+
+    assert verdict.finding["suggested_rewrite"] == {
+        "source": "S1",
+        "target": "within 2 days",
+        "action": "delete",
+    }
+
+
+_STAKEHOLDER_CLASS = "requires-stakeholder-input"
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"category": ...}, "category"),
+        ({"category": ""}, "category"),
+        ({"issue": ...}, "issue"),
+        ({"issue": "   "}, "issue"),
+        ({"citations": ...}, "citations"),
+        ({"consequence": ...}, "consequence"),
+        ({"consequence": " \n"}, "consequence"),
+        ({"alternative": ...}, "alternative"),
+        ({"alternative": {"ruled_out_by": None}}, "alternative.text"),
+        ({"alternative": "calendar days"}, "alternative"),
+        ({"suggested_rewrite": ...}, "suggested_rewrite"),
+        ({"suggested_rewrite": "replace it"}, "suggested_rewrite"),
+        ({"classification": ...}, "classification"),
+        ({"classification": {"question": "q"}}, "classification.class"),
+        (
+            {"classification": {"class": _STAKEHOLDER_CLASS, "question": "q"}},
+            "classification.recommended_answer",
+        ),
+        (
+            {
+                "classification": {
+                    "class": _STAKEHOLDER_CLASS,
+                    "recommended_answer": "a",
+                }
+            },
+            "classification.question",
+        ),
+        (
+            {"classification": {**_inferable(), "rationale": " "}},
+            "classification.rationale",
+        ),
+        (
+            {"classification": {"class": "inferable", "rationale": "r"}},
+            "classification.resolution",
+        ),
+    ],
+)
+def test_finding_missing_a_field_its_panelist_owns_is_rejected(overrides, field):
+    verdict = _check(_finding(**overrides))
+
+    assert verdict.reason == f"missing {field}"
+    assert verdict.finding is None
+
+
+def test_conflict_and_scope_violation_need_no_alternative():
+    assert _check(_finding("scope-violation")).reason is None
+
+
+@pytest.mark.parametrize("category", ["risk", "Gap", "GAP", "scope_violation"])
+def test_category_outside_the_four_is_rejected_listing_the_four(category):
+    verdict = _check(_finding(category=category))
+
+    assert verdict.finding is None
+    assert verdict.reason == (
+        f"unknown category {category}; expected gap, ambiguity, conflict, "
+        "or scope-violation"
+    )
+
+
+def test_unknown_classification_is_rejected():
+    verdict = _check(_finding(classification={"class": "maybe"}))
+
+    assert verdict.reason == (
+        "unknown classification maybe; expected inferable or requires-stakeholder-input"
+    )
+
+
+def test_unverifiable_citation_rejects_the_finding_with_its_reason():
+    verdict = _check(_finding(citations=[_cite("S1", "within 48 hours")]))
+
+    assert verdict.reason == "citation not found in S1"
+
+
+CONFLICT_SOURCES = {
+    "S1": "Orders ship within 2 days. Orders ship within 5 days.",
+    "S2": "Orders ship within 5 days.",
+}
+
+
+def _conflict(*citations: dict) -> dict:
+    return _finding("conflict", citations=list(citations))
+
+
+@pytest.mark.parametrize(
+    "citations",
+    [
+        [_cite("S1", "within 2 days"), _cite("S1", "within 5 days")],
+        [_cite("S1", "within 2 days"), _cite("S2", "within 5 days")],
+        [_cite("S1", "within 5 days"), _cite("S2", "within 5 days")],
+        [
+            _cite("S1", "within 2 days"),
+            _cite("S1", "within 2 days"),
+            _cite("S2", "within 5 days"),
+        ],
+    ],
+)
+def test_conflict_with_two_distinct_citations_is_accepted(citations):
+    assert _check(_conflict(*citations), **CONFLICT_SOURCES).reason is None
+
+
+@pytest.mark.parametrize(
+    "citations",
+    [
+        [_cite("S1", "within 2 days")],
+        [_cite("S1", "within 2 days"), _cite("S1", "within  2 days")],
+        [_cite("S1", "within 2 days"), _cite("S1", "2 days")],
+        [_cite("S1", "within 2 days"), _cite("S1", "Orders ship within 2 days")],
+    ],
+)
+def test_conflict_without_two_distinct_citations_is_rejected(citations):
+    verdict = _check(_conflict(*citations), **CONFLICT_SOURCES)
+
+    assert verdict.reason == "conflict needs two distinct citations"
+
+
+def test_other_categories_may_cite_one_passage_twice():
+    citations = [_cite("S1", "within 2 days"), _cite("S1", "within 2 days")]
+
+    assert _check(_finding(citations=citations), **CONFLICT_SOURCES).reason is None
