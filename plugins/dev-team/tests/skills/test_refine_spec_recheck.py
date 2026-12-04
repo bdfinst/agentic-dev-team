@@ -286,3 +286,328 @@ def test_work_dir_with_a_malformed_validated_file_names_the_file(tmp_path):
     assert str(excinfo.value) == (
         f"validated.json in work directory {tmp_path}: not valid JSON"
     )
+
+
+# --- merges ------------------------------------------------------------------
+
+ACCEPTANCE = "plan-review-acceptance"
+STRATEGIC = "plan-review-strategic"
+DESIGN = "plan-review-design"
+
+
+def _ambiguity(finding_id: str, panelist: str, *quotes: str, inferable=False):
+    classification = (
+        {"class": "inferable", "resolution": "Use UTC", "rationale": "Stated"}
+        if inferable
+        else {
+            "class": "requires-stakeholder-input",
+            "question": f"Question {finding_id}?",
+            "recommended_answer": f"Answer {finding_id}",
+        }
+    )
+    return _finding(
+        finding_id,
+        category="ambiguity",
+        raised_by=[panelist],
+        issue=f"Issue {finding_id}",
+        citations=[{"source": "S1", "quote": quote} for quote in quotes],
+        alternative={"text": "no plausible alternative", "ruled_out_by": None},
+        classification=classification,
+        suggested_rewrite={
+            "source": "S1",
+            "target": quotes[0],
+            "action": "replace",
+            "text": f"Rewrite {finding_id}",
+        },
+    )
+
+
+def _merge(*ids: str) -> dict:
+    return {"merged_from": list(ids)}
+
+
+def _separate(*ids: str, reason: str = "different problems") -> dict:
+    return {"findings": list(ids), "reason": reason}
+
+
+def _merged(validated: dict, merges: dict | None, orders: str = ORDERS):
+    return recheck.recheck(validated, {"S1": orders}, merges)
+
+
+def _overlapping_pair() -> dict:
+    return _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days", inferable=True),
+        _ambiguity("F2", STRATEGIC, "ship within 2"),
+    )
+
+
+def test_a_merge_keeps_the_strictest_findings_content_and_every_citation_and_raiser():
+    result = _merged(_overlapping_pair(), {"merges": [_merge("F1", "F2")]})
+
+    (merged,) = result.accepted
+    assert merged["id"] == "F2"
+    assert merged["classification"]["question"] == "Question F2?"
+    assert merged["issue"] == "Issue F2"
+    assert merged["suggested_rewrite"]["text"] == "Rewrite F2"
+    assert [c["quote"] for c in merged["citations"]] == [
+        "within 2 days",
+        "ship within 2",
+    ]
+    assert merged["raised_by"] == [ACCEPTANCE, STRATEGIC]
+    assert result.rejected == []
+    assert set(result.spans) == {"F2"}
+    assert len(result.spans["F2"]) == 2
+
+
+def test_a_stakeholder_finding_outranks_an_inferable_one_whatever_their_ids():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "ship within 2", inferable=True),
+    )
+
+    (merged,) = _merged(validated, {"merges": [_merge("F1", "F2")]}).accepted
+
+    assert merged["id"] == "F1"
+    assert merged["classification"]["class"] == "requires-stakeholder-input"
+
+
+def test_equally_strict_findings_go_to_the_lowest_id_by_number():
+    validated = _validated(
+        _ambiguity("F10", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F9", STRATEGIC, "ship within 2"),
+    )
+
+    (merged,) = _merged(validated, {"merges": [_merge("F10", "F9")]}).accepted
+
+    assert merged["id"] == "F9"
+
+
+def test_an_inferable_primary_keeps_its_own_content_when_every_finding_is_inferable():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days", inferable=True),
+        _ambiguity("F2", STRATEGIC, "ship within 2", inferable=True),
+    )
+
+    (merged,) = _merged(validated, {"merges": [_merge("F2", "F1")]}).accepted
+
+    assert merged["id"] == "F1"
+    assert merged["classification"]["class"] == "inferable"
+
+
+def test_a_citation_repeated_in_the_same_source_is_kept_once():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "within  2 days", "ship within 2"),
+    )
+
+    (merged,) = _merged(validated, {"merges": [_merge("F1", "F2")]}).accepted
+
+    assert [c["quote"] for c in merged["citations"]] == [
+        "within 2 days",
+        "ship within 2",
+    ]
+
+
+def test_the_same_text_cited_from_two_sources_is_kept_twice():
+    first = _ambiguity("F1", ACCEPTANCE, "within 2 days")
+    first["citations"].append({"source": "S2", "quote": "within 2 days"})
+    validated = _validated(first, _ambiguity("F2", STRATEGIC, "ship within 2"))
+
+    result = recheck.recheck(
+        validated,
+        {"S1": ORDERS, "S2": "Orders ship within 2 days"},
+        {"merges": [_merge("F1", "F2")]},
+    )
+
+    (merged,) = result.accepted
+    assert [(c["source"], c["quote"]) for c in merged["citations"]] == [
+        ("S1", "within 2 days"),
+        ("S2", "within 2 days"),
+        ("S1", "ship within 2"),
+    ]
+
+
+def test_a_merge_of_three_findings_in_one_group_combines_all_three():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "Orders ship within"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+        _ambiguity("F3", DESIGN, "ship within 2 days of"),
+    )
+
+    result = _merged(validated, {"merges": [_merge("F1", "F2", "F3")]})
+
+    (merged,) = result.accepted
+    assert merged["raised_by"] == [ACCEPTANCE, STRATEGIC, DESIGN]
+    assert len(merged["citations"]) == 3
+
+
+def _lone_finding_validated() -> dict:
+    validated = _overlapping_pair()
+    validated["accepted"].append(
+        _finding(
+            "F3",
+            category="gap",
+            raised_by=[DESIGN],
+            citations=[{"source": "S1", "quote": "of payment"}],
+        )
+    )
+    return validated
+
+
+@pytest.mark.parametrize(
+    ("merged_from", "reason"),
+    [
+        (["F1", "F3"], "merge spans overlap groups"),
+        ([], "merge has fewer than two findings"),
+        (["F1"], "merge has fewer than two findings"),
+        (["F1", "F1"], "merge has fewer than two findings"),
+        (["F1", "F9"], "merge names unknown finding F9"),
+        (["F3", "F9"], "merge names unknown finding F9"),
+    ],
+)
+def test_a_merge_that_breaks_provenance_is_rejected_and_every_finding_stays(
+    merged_from, reason
+):
+    result = _merged(
+        _lone_finding_validated(), {"merges": [{"merged_from": merged_from}]}
+    )
+
+    assert [f["id"] for f in result.accepted] == ["F1", "F2", "F3"]
+    assert [r["reason"] for r in result.rejected] == [reason]
+
+
+def test_a_rejected_merge_entry_names_the_findings_it_tried_to_join():
+    result = _merged(_lone_finding_validated(), {"merges": [_merge("F1", "F3")]})
+
+    assert result.rejected == [
+        {
+            "raised_by": [],
+            "reason": "merge spans overlap groups",
+            "issue": "Merge of F1, F3",
+            "quotes": [],
+        }
+    ]
+
+
+def test_two_findings_in_no_group_cannot_be_merged():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+    )
+
+    result = _merged(validated, {"merges": [_merge("F1", "F2")]})
+
+    assert [r["reason"] for r in result.rejected] == ["merge spans overlap groups"]
+    assert len(result.accepted) == 2
+
+
+def test_the_overlap_groups_in_validated_json_are_not_trusted():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+    )
+    validated["overlap_groups"] = [["F1", "F2"]]
+
+    result = _merged(validated, {"merges": [_merge("F1", "F2")]})
+
+    assert [r["reason"] for r in result.rejected] == ["merge spans overlap groups"]
+
+
+def test_a_finding_merged_away_cannot_be_named_again():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "Orders ship within"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+        _ambiguity("F3", DESIGN, "ship within 2 days of"),
+    )
+
+    result = _merged(validated, {"merges": [_merge("F1", "F3"), _merge("F3", "F2")]})
+
+    assert [r["reason"] for r in result.rejected] == ["merge names unknown finding F3"]
+    assert [f["id"] for f in result.accepted] == ["F1", "F2"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        None,
+        "F1 and F2",
+        ["F1", "F2"],
+        {},
+        {"merged_from": "F1"},
+        {"merged_from": [1, 2]},
+    ],
+)
+def test_a_malformed_merge_entry_is_rejected_not_raised(entry):
+    result = _merged(_overlapping_pair(), {"merges": [entry]})
+
+    assert [r["reason"] for r in result.rejected] == ["malformed merge"]
+    assert len(result.accepted) == 2
+
+
+@pytest.mark.parametrize(
+    ("merges", "undecided"),
+    [
+        ({"merges": [_merge("F1", "F2")]}, 0),
+        ({"kept_separate": [_separate("F1", "F2")]}, 0),
+        ({"kept_separate": [_separate("F1", "F2", reason="")]}, 1),
+        ({"kept_separate": [_separate("F1", "F2", reason="  ")]}, 1),
+        ({"kept_separate": [{"findings": ["F1", "F2"]}]}, 1),
+        ({"kept_separate": [_separate("F1", "F9")]}, 1),
+        ({"kept_separate": [_separate("F1")]}, 1),
+        ({"kept_separate": ["F1 and F2", None]}, 1),
+        ({"merges": [_merge("F1", "F9")]}, 1),
+        ({}, 1),
+        (None, 1),
+    ],
+)
+def test_a_group_with_no_decision_is_counted(merges, undecided):
+    result = _merged(_overlapping_pair(), merges)
+
+    assert result.undecided_groups == undecided
+
+
+def test_each_group_needs_its_own_decision():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "ship within 2"),
+        _finding(
+            "F3",
+            raised_by=[ACCEPTANCE],
+            citations=[{"source": "S1", "quote": "Orders"}],
+        ),
+        _finding(
+            "F4", raised_by=[STRATEGIC], citations=[{"source": "S1", "quote": "Orders"}]
+        ),
+    )
+
+    result = _merged(validated, {"merges": [_merge("F1", "F2")]})
+
+    assert result.undecided_groups == 1
+
+
+def test_findings_that_overlap_nothing_need_no_decision():
+    validated = _validated(
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+    )
+
+    assert _merged(validated, None).undecided_groups == 0
+
+
+def test_a_merge_whose_result_fails_the_re_check_leaves_the_findings_in_place(
+    monkeypatch,
+):
+    real_check = recheck.fs.check_finding
+
+    def check(finding, sources, repo_reader=None):
+        if len(finding.get("citations", [])) > 1:
+            return recheck.fs.Verdict(None, "forced failure")
+        return real_check(finding, sources, repo_reader)
+
+    monkeypatch.setattr(recheck.fs, "check_finding", check)
+
+    result = _merged(_overlapping_pair(), {"merges": [_merge("F1", "F2")]})
+
+    assert [f["id"] for f in result.accepted] == ["F1", "F2"]
+    assert [r["reason"] for r in result.rejected] == ["forced failure"]
+    assert result.undecided_groups == 1

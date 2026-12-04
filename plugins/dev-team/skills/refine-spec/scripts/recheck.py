@@ -2,14 +2,28 @@
 
 `validated.json` can be edited between validation and rendering, so the final
 findings are never taken on trust: every accepted finding goes through
-`finding_schema.check_finding` again against the source texts. A finding that
-fails moves to the rejected list with its reason; the review is never
-discarded. Fields a script can recompute are recomputed.
+`finding_schema.check_finding` again against the source texts and the
+repository. A finding that fails moves to the rejected list with its reason;
+the review is never discarded. Fields a script can recompute are recomputed,
+including the overlap groups.
+
+Consolidation records its decisions in `merges.json`:
+
+- `merges`: `{"merged_from": ["F1", "F2"]}` joins findings of one overlap group.
+- `kept_separate`: `{"findings": ["F1", "F2"], "reason": "..."}` keeps a group's
+  findings apart; the reason must not be blank.
+
+A merge is a selection, never new text. The strictest finding (one requiring
+stakeholder input before an inferable one; ties go to the lowest id number)
+keeps its content and id. The citations and raisers of every merged finding are
+combined, in id order. A citation repeating the normalized text of an earlier one
+in the same source or file is dropped. The merged result is checked again.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -20,17 +34,26 @@ from repo_reader import GitRepoReader
 
 _FINDING_ID_RE = re.compile(r"F[1-9][0-9]{0,8}")
 _MALFORMED_REJECTED = "malformed rejected entry"
+_MALFORMED_MERGE = "malformed merge"
+_MERGE_TOO_SMALL = "merge has fewer than two findings"
+_MERGE_UNKNOWN = "merge names unknown finding {finding_id}"
+_MERGE_ACROSS_GROUPS = "merge spans overlap groups"
+
+Held = dict[str, tuple[dict[str, Any], tuple[fs.Span, ...]]]
 
 
 class Rechecked(NamedTuple):
     """Findings that still verify, and every rejected entry with its reason.
 
     `spans` maps each accepted finding's id to its resolved citations.
+    `undecided_groups` counts overlap groups with neither a valid merge nor a
+    kept-separate decision that gives a reason.
     """
 
     accepted: list[dict[str, Any]]
     rejected: list[dict[str, Any]]
     spans: dict[str, tuple[fs.Span, ...]]
+    undecided_groups: int
 
 
 def _text_list(value: Any) -> list[str]:
@@ -50,7 +73,7 @@ def _coerced_rejected(entry: Any) -> dict[str, Any]:
     }
 
 
-def _identity_defect(finding: Any, seen_ids: set[str]) -> str | None:
+def _identity_defect(finding: Any, seen_ids: Collection[str]) -> str | None:
     """Return why a finding's id or raisers are unusable, or None."""
     if not isinstance(finding, dict):
         return None
@@ -72,26 +95,22 @@ def _checked_list(validated: dict[str, Any], key: str) -> list[Any]:
     return value
 
 
-def recheck(
-    validated: dict[str, Any],
+def _decisions(merges: dict[str, Any] | None, key: str) -> list[Any]:
+    """Return the decision list `key` of `merges`; anything else reads as empty."""
+    value = (merges or {}).get(key, [])
+    return value if isinstance(value, list) else []
+
+
+def _verified(
+    accepted_in: list[Any],
     sources: dict[str, str],
-    repo_reader: fs.RepoReader | None = None,
-) -> Rechecked:
-    """Re-verify `validated`'s accepted findings against normalized `sources`.
-
-    Repo citations are read through `repo_reader`; without one they fail.
-
-    Raises `TypeError` when `accepted` or `rejected` is not a list.
-    """
-    accepted_in = _checked_list(validated, "accepted")
-    rejected = [
-        _coerced_rejected(entry) for entry in _checked_list(validated, "rejected")
-    ]
-    accepted: list[dict[str, Any]] = []
-    spans: dict[str, tuple[fs.Span, ...]] = {}
-    seen_ids: set[str] = set()
+    repo_reader: fs.RepoReader | None,
+    rejected: list[dict[str, Any]],
+) -> Held:
+    """Check each accepted finding again; failures go to `rejected`."""
+    held: Held = {}
     for raw in accepted_in:
-        defect = _identity_defect(raw, seen_ids)
+        defect = _identity_defect(raw, held.keys())
         verdict = (
             fs.Verdict(None, defect)
             if defect
@@ -101,10 +120,160 @@ def recheck(
             raisers = _text_list(raw.get("raised_by")) if isinstance(raw, dict) else []
             rejected.append(fs.rejected_entry(raw, verdict.reason, raisers))
             continue
-        seen_ids.add(verdict.finding["id"])
-        accepted.append(verdict.finding)
-        spans[verdict.finding["id"]] = verdict.spans
-    return Rechecked(accepted, rejected, spans)
+        held[verdict.finding["id"]] = (verdict.finding, verdict.spans)
+    return held
+
+
+def _id_number(finding: dict[str, Any]) -> int:
+    return int(finding["id"][1:])
+
+
+def _citation_key(citation: dict[str, Any]) -> tuple[str, str, str]:
+    """Identify a citation by where it points and its normalized quote."""
+    if fs.is_repo_citation(citation):
+        where = ("repo", citation["path"])
+    else:
+        where = ("source", citation["source"])
+    return (*where, fs.normalize(citation["quote"]))
+
+
+def _unique_citations(citations: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str, str]] = set()
+    unique = []
+    for citation in citations:
+        key = _citation_key(citation)
+        if key not in seen:
+            seen.add(key)
+            unique.append(citation)
+    return unique
+
+
+def _merged_finding(members: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return the strictest member with every member's citations and raisers."""
+    ordered = sorted(members, key=_id_number)
+    primary = min(
+        ordered,
+        key=lambda finding: (
+            finding["classification"]["class"] != fs.STAKEHOLDER_INPUT,
+            _id_number(finding),
+        ),
+    )
+    return {
+        **primary,
+        "citations": _unique_citations(
+            citation for finding in ordered for citation in finding["citations"]
+        ),
+        "raised_by": list(
+            dict.fromkeys(name for finding in ordered for name in finding["raised_by"])
+        ),
+    }
+
+
+def _merge_rejection(reason: str, ids: list[str]) -> dict[str, Any]:
+    issue = f"Merge of {', '.join(ids)}" if ids else ""
+    return {"raised_by": [], "reason": reason, "issue": issue, "quotes": []}
+
+
+def _merge_defect(ids: list[str], held: Held, group_of: dict[str, int]) -> str | None:
+    """Return why a merge of `ids` is not allowed, or None."""
+    if len(ids) < 2:
+        return _MERGE_TOO_SMALL
+    for finding_id in ids:
+        if finding_id not in held:
+            return _MERGE_UNKNOWN.format(finding_id=finding_id)
+    groups = {group_of.get(finding_id) for finding_id in ids}
+    if len(groups) != 1 or None in groups:
+        return _MERGE_ACROSS_GROUPS
+    return None
+
+
+def _apply_merge(
+    entry: Any,
+    held: Held,
+    group_of: dict[str, int],
+    sources: dict[str, str],
+    repo_reader: fs.RepoReader | None,
+) -> tuple[int | None, dict[str, Any] | None]:
+    """Apply one merge entry to `held`.
+
+    Returns the overlap group the merge decided and None, or None and the
+    rejected entry. A rejected merge leaves `held` as it was.
+    """
+    ids = entry.get("merged_from") if isinstance(entry, dict) else None
+    if not fs.is_text_list(ids):
+        return None, _merge_rejection(_MALFORMED_MERGE, [])
+    ids = list(dict.fromkeys(ids))
+    defect = _merge_defect(ids, held, group_of)
+    if defect is not None:
+        return None, _merge_rejection(defect, ids)
+    merged = _merged_finding([held[finding_id][0] for finding_id in ids])
+    verdict = fs.check_finding(merged, sources, repo_reader)
+    if verdict.finding is None:
+        return None, _merge_rejection(verdict.reason or _MALFORMED_MERGE, ids)
+    held[merged["id"]] = (verdict.finding, verdict.spans)
+    for finding_id in ids:
+        if finding_id != merged["id"]:
+            del held[finding_id]
+    return group_of[ids[0]], None
+
+
+def _kept_separate_group(entry: Any, group_of: dict[str, int]) -> int | None:
+    """Return the overlap group a kept-separate decision covers, or None.
+
+    A decision counts when it names at least two findings of one group and
+    gives a reason that is not blank.
+    """
+    if not isinstance(entry, dict):
+        return None
+    reason, ids = entry.get("reason"), entry.get("findings")
+    if not (isinstance(reason, str) and reason.strip() and fs.is_text_list(ids)):
+        return None
+    named = set(ids)
+    groups = {group_of.get(finding_id) for finding_id in named}
+    if len(named) < 2 or len(groups) != 1 or None in groups:
+        return None
+    return groups.pop()
+
+
+def recheck(
+    validated: dict[str, Any],
+    sources: dict[str, str],
+    merges: dict[str, Any] | None = None,
+    repo_reader: fs.RepoReader | None = None,
+) -> Rechecked:
+    """Re-verify `validated`'s accepted findings against normalized `sources`.
+
+    `merges` holds the consolidation decisions (`merges.json`). Repo citations
+    are read through `repo_reader`; without one they fail.
+
+    Raises `TypeError` when `accepted` or `rejected` is not a list.
+    """
+    accepted_in = _checked_list(validated, "accepted")
+    rejected = [
+        _coerced_rejected(entry) for entry in _checked_list(validated, "rejected")
+    ]
+    held = _verified(accepted_in, sources, repo_reader, rejected)
+    groups = fs.overlap_groups(list(held.values()))
+    group_of = {
+        finding_id: index for index, group in enumerate(groups) for finding_id in group
+    }
+    decided: set[int] = set()
+    for entry in _decisions(merges, "merges"):
+        group, rejection = _apply_merge(entry, held, group_of, sources, repo_reader)
+        if rejection is not None:
+            rejected.append(rejection)
+        if group is not None:
+            decided.add(group)
+    for entry in _decisions(merges, "kept_separate"):
+        group = _kept_separate_group(entry, group_of)
+        if group is not None:
+            decided.add(group)
+    return Rechecked(
+        [finding for finding, _ in held.values()],
+        rejected,
+        {finding_id: spans for finding_id, (_, spans) in held.items()},
+        len(groups) - len(decided),
+    )
 
 
 def recheck_work_dir(
@@ -112,14 +281,16 @@ def recheck_work_dir(
 ) -> Rechecked:
     """Re-check `validated.json` in `work_dir` against its source texts.
 
-    Repo citations are read through `repo_reader`, by default the git
-    repository that holds the current directory.
+    Consolidation decisions come from `merges.json`. Repo citations are read
+    through `repo_reader`, by default the git repository that holds the
+    current directory.
     """
     reader = GitRepoReader() if repo_reader is None else repo_reader
     work_dir = Path(work_dir)
     _, texts = vf.load_source_texts(work_dir)
     validated = workdir.load_json(work_dir, workdir.VALIDATED_FILE)
+    merges = workdir.load_json(work_dir, workdir.MERGES_FILE)
     try:
-        return recheck(validated, fs.normalize_sources(texts), reader)
+        return recheck(validated, fs.normalize_sources(texts), merges, reader)
     except TypeError as exc:
         raise vf.work_dir_error(work_dir, workdir.VALIDATED_FILE, str(exc)) from exc

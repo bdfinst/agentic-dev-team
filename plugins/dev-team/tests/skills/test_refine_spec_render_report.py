@@ -1125,3 +1125,135 @@ def test_a_repo_citation_the_reader_no_longer_vouches_for_moves_to_rejected(tmp_
         "repo file not found: src/ids.py"
     ]
     assert rendered.report.accepted == []
+
+
+# --- merges and undecided groups ---------------------------------------------
+
+ORDERS = "Orders ship within 2 days of payment"
+ACCEPTANCE = "plan-review-acceptance"
+STRATEGIC = "plan-review-strategic"
+DUPLICATES_FLAG = "duplicates not reviewed"
+
+
+def _ambiguity(finding_id: str, panelist: str, quote: str, *, inferable=False):
+    classification = (
+        {"class": "inferable", "resolution": "Use UTC", "rationale": "Stated"}
+        if inferable
+        else {
+            "class": STAKEHOLDER,
+            "question": f"Question {finding_id}?",
+            "recommended_answer": f"Answer {finding_id}",
+        }
+    )
+    return _finding(
+        finding_id,
+        "ambiguity",
+        raised_by=[panelist],
+        quote=quote,
+        classification=classification,
+        alternative={"text": "no plausible alternative", "ruled_out_by": None},
+    )
+
+
+def _render_orders(tmp_path, accepted, merges=None):
+    work_dir = _setup(
+        tmp_path, accepted=accepted, sources=(("file", "specs/orders.md", ORDERS),)
+    )
+    if merges is not None:
+        workdir.write_json(work_dir, "merges.json", merges)
+    return rr.render(work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({}))
+
+
+def _overlapping_pair():
+    return [
+        _ambiguity("F1", ACCEPTANCE, "within 2 days", inferable=True),
+        _ambiguity("F2", STRATEGIC, "ship within 2"),
+    ]
+
+
+def test_a_merged_finding_is_reported_once_with_every_quote_and_raiser(tmp_path):
+    rendered = _render_orders(
+        tmp_path, _overlapping_pair(), {"merges": [{"merged_from": ["F1", "F2"]}]}
+    )
+
+    findings = _section(rendered.text, "Findings")
+    assert _headings(findings, "####") == ["F2"]
+    assert "Question F2?" in findings
+    assert '"within 2 days"' in findings
+    assert '"ship within 2"' in findings
+    assert f"- **Raised by:** {ACCEPTANCE}, {STRATEGIC}" in findings
+    assert _section(rendered.text, "Rejected findings").strip() == "None."
+
+
+@pytest.mark.parametrize(
+    ("merged_from", "reason"),
+    [
+        (["F1", "F3"], "merge spans overlap groups"),
+        ([], "merge has fewer than two findings"),
+        (["F1"], "merge has fewer than two findings"),
+        (["F1", "F9"], "merge names unknown finding F9"),
+    ],
+)
+def test_a_merge_that_breaks_provenance_is_listed_as_rejected_and_findings_stay(
+    tmp_path, merged_from, reason
+):
+    accepted = [
+        *_overlapping_pair(),
+        _finding("F3", "gap", quote="of payment", raised_by=[ACCEPTANCE]),
+    ]
+
+    rendered = _render_orders(
+        tmp_path, accepted, {"merges": [{"merged_from": merged_from}]}
+    )
+
+    assert f"- Rejected: {reason}" in _section(rendered.text, "Rejected findings")
+    assert sorted(_headings(_section(rendered.text, "Findings"), "####")) == [
+        "F1",
+        "F2",
+        "F3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("merges", "flagged"),
+    [
+        ({"merges": [{"merged_from": ["F1", "F2"]}]}, False),
+        (
+            {"kept_separate": [{"findings": ["F1", "F2"], "reason": "different"}]},
+            False,
+        ),
+        ({"kept_separate": [{"findings": ["F1", "F2"], "reason": ""}]}, True),
+        ({}, True),
+        (None, True),
+    ],
+)
+def test_an_overlap_group_with_no_decision_adds_the_flag_to_report_and_summary(
+    tmp_path, merges, flagged
+):
+    rendered = _render_orders(tmp_path, _overlapping_pair(), merges)
+    summary = rr.format_summary(rendered, tmp_path / "work")
+
+    assert (DUPLICATES_FLAG in summary) is flagged
+    assert (DUPLICATES_FLAG in _section(rendered.text, "Summary")) is flagged
+
+
+def test_findings_that_overlap_nothing_are_never_flagged(tmp_path):
+    accepted = [
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+    ]
+
+    rendered = _render_orders(tmp_path, accepted)
+
+    assert DUPLICATES_FLAG not in rendered.text
+
+
+def test_a_malformed_decision_list_is_a_one_line_work_directory_error(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_finding("F1")])
+    (work_dir / "merges.json").write_text('{"merges": 3}', encoding="utf-8")
+
+    with pytest.raises(workdir.WorkDirError) as error:
+        rr.render(work_dir, tmp_path / "reports", DATE)
+
+    assert "\n" not in str(error.value)
+    assert str(error.value).startswith("merges.json in work directory ")

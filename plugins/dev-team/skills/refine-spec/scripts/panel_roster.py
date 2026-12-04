@@ -21,6 +21,7 @@ TRIGGER_NOT_FOUND = "trigger quote not found"
 FLAG_PARTIAL = "partial"
 FLAG_WORKING_TREE = "working tree changed"
 FLAG_AGENT_MEMORY = "agent memory updated"
+FLAG_DUPLICATES = "duplicates not reviewed"
 
 NEXT_RERUN = "rerun"
 NEXT_INCOMPLETE = "incomplete"
@@ -123,11 +124,14 @@ def is_partial(entries: Iterable[CoverageEntry]) -> bool:
     return any(entry.status in (FAILED, NOT_RUN) for entry in entries)
 
 
-def flags(partial: bool, worktree: Mapping[str, Any]) -> list[str]:
+def flags(
+    partial: bool, worktree: Mapping[str, Any], undecided_groups: int = 0
+) -> list[str]:
     """Return the report flags, in the order they print.
 
     `worktree` is `worktree.json`: paths changed outside agent memory, and
-    paths changed under `.claude/agent-memory/`.
+    paths changed under `.claude/agent-memory/`. `undecided_groups` counts
+    overlap groups that consolidation neither merged nor kept separate.
     """
     result = []
     if partial:
@@ -136,6 +140,8 @@ def flags(partial: bool, worktree: Mapping[str, Any]) -> list[str]:
         result.append(FLAG_WORKING_TREE)
     if worktree.get("agent_memory"):
         result.append(FLAG_AGENT_MEMORY)
+    if undecided_groups > 0:
+        result.append(FLAG_DUPLICATES)
     return result
 
 

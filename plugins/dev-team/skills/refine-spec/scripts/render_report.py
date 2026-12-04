@@ -286,7 +286,9 @@ def build_report(
     validated = workdir.load_json(work_dir, workdir.VALIDATED_FILE)
     sources = fs.normalize_sources(texts)
     try:
-        final = recheck.recheck(validated, sources, reader)
+        final = recheck.recheck(
+            validated, sources, workdir.load_json(work_dir, workdir.MERGES_FILE), reader
+        )
     except TypeError as exc:
         raise vf.work_dir_error(work_dir, workdir.VALIDATED_FILE, str(exc)) from exc
     entries = panel_roster.coverage(
@@ -307,7 +309,7 @@ def build_report(
         entries=entries,
         partial=partial,
         next_step=panel_roster.next_step(entries, len(questions)),
-        flags=panel_roster.flags(partial, worktree),
+        flags=panel_roster.flags(partial, worktree, final.undecided_groups),
         changed=worktree.get("changed", []),
     )
 
