@@ -5617,6 +5617,20 @@
       "anchor": "notes"
     }
   },
+  "plugins/dev-team/skills/refine-spec/SKILL.md": {
+    "Rules": {
+      "summary": "Never edit an input, never post to GitHub, and never invoke `/plan`.",
+      "anchor": "rules"
+    },
+    "Steps": {
+      "summary": "1.",
+      "anchor": "steps"
+    },
+    "References": {
+      "summary": "`references/intake.md`: classification, refusals, and source loading.",
+      "anchor": "references"
+    }
+  },
   "plugins/dev-team/skills/repo-review/SKILL.md": {
     "Orchestrator constraints": {
       "summary": "1.",
