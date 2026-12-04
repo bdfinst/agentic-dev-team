@@ -1481,6 +1481,13 @@ def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() ->
     for stem in ("spec-all-criteria-met", "spec-traced-export"):
         assert _grade_one(stem, SPEC_AGENT, _spec_answer(status="pass")) == (True, [])
         assert not _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))[0]
+        passed, fails = _grade_one(
+            stem,
+            SPEC_AGENT,
+            _spec_answer(_issue("Consider a clearer name", "plan-deviation", "suggestion"), status="pass"),
+        )
+        assert not passed
+        assert any(f.startswith("issueCount:") for f in fails), fails
 
 
 @pytest.mark.parametrize(
@@ -1606,9 +1613,10 @@ def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defe
 ) -> None:
     answer = _spec_answer(_issue(message, "plan-deviation", "warning"))
 
-    passed, _ = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer)
+    passed, fails = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer)
 
     assert not passed
+    assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
 
 
 @pytest.mark.parametrize(
