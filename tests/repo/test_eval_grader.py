@@ -1489,3 +1489,29 @@ def test_a_gqc_finding_field_that_is_not_a_list_fails_the_clean_fixture(not_a_li
 
     assert not passed
     assert fails == ["requiredFields: 'gaps' must be a list of findings"]
+
+
+@pytest.mark.parametrize(
+    ("stem", "criterion_only", "untested_id"),
+    [
+        (
+            "spec-unmet-criterion",
+            "Criterion 2 (30-minute expiry) is not covered: validateToken never checks age",
+            "criteria-untested",
+        ),
+        (
+            "spec-planned-file-missing",
+            "Criterion 2 (reminder email) is not covered; no mailer exists",
+            "reminder-scenario-untested",
+        ),
+    ],
+)
+def test_an_unmet_criterion_finding_does_not_satisfy_the_untested_defect(
+    stem, criterion_only, untested_id
+) -> None:
+    answer = _spec_answer(_issue(criterion_only))
+
+    passed, fails = _grade_one(stem, SPEC_AGENT, answer)
+
+    assert not passed
+    assert untested_id in _missed_ids(fails)

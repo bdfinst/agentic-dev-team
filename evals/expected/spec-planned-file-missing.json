@@ -38,11 +38,13 @@
             "untested",
             "no coverage",
             "without a test",
-            "not covered",
             "no corresponding test",
             "lacks test",
             "lacks a test",
-            "test is missing"
+            "test is missing",
+            "not covered by a test",
+            "not covered by any test",
+            "not covered by tests"
           ]
         }
       ],
