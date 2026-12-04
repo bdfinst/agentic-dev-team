@@ -20,14 +20,17 @@
         {
           "id": "locked-account-correct-password-untested",
           "anyOf": [
-            "wrong password",
-            "incorrect password",
+            "submits a wrong password",
+            "submits the wrong password",
+            "never submits the correct",
+            "correct password is never",
             "not validated",
             "does not validate",
             "not tested",
             "untested",
             "not exercised",
-            "never submits the correct"
+            "not covered",
+            "no test"
           ]
         }
       ],

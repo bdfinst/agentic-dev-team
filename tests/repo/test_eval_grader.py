@@ -1594,11 +1594,31 @@ def test_a_spec_review_over_the_finding_cap_fails_even_with_every_defect_named(
     assert over_cap[1] == [f"maxFindings: expected at most {cap}, got {cap + 1}"]
 
 
-def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defect() -> None:
-    answer = _spec_answer(
-        _issue("The login lockout scenario refuses login correctly and is covered", "plan-deviation", "warning")
-    )
+@pytest.mark.parametrize(
+    "message",
+    [
+        "The login lockout scenario refuses login correctly and is covered",
+        "Both scenarios are covered, including 'Fifth wrong password locks the account'",
+    ],
+)
+def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defect(
+    message,
+) -> None:
+    answer = _spec_answer(_issue(message, "plan-deviation", "warning"))
 
     passed, _ = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer)
 
     assert not passed
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Scenario 'Locked account refuses the correct password' is not covered: the test passes a wrong value",
+        "Locked-account scenario has no test that submits the correct password",
+    ],
+)
+def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(message) -> None:
+    answer = _spec_answer(_issue(message, "uncovered-scenario"))
+
+    assert _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer) == (True, [])
