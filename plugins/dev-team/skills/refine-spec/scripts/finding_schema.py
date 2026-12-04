@@ -287,6 +287,65 @@ def _checked_ruled_out_by(citation: Any) -> dict[str, Any] | None:
     return {"source": citation.get("source"), "quote": citation.get("quote")}
 
 
+def _is_proven(
+    alternative: dict[str, Any], sources: Mapping[str, str]
+) -> tuple[bool, str | None]:
+    """Return whether the predictability check passed, and a note when it failed.
+
+    It passes when the alternative is the sentinel or a verified quote of the
+    source rules the alternative out.
+    """
+    if _collapse(alternative["text"]) == NO_ALTERNATIVE:
+        return True, None
+    ruled_out_by = alternative.get("ruled_out_by")
+    if ruled_out_by is None:
+        return False, None
+    if not isinstance(ruled_out_by, dict):
+        return False, "ruled-out citation must be a JSON object"
+    resolution = resolve_quote(
+        ruled_out_by.get("source"),
+        ruled_out_by.get("quote"),
+        sources,
+        "ruled-out quote",
+    )
+    return resolution.span is not None, resolution.error
+
+
+def _downgraded(
+    classification: dict[str, str], alternative: dict[str, Any]
+) -> dict[str, str]:
+    """Turn an unproven inferable classification into a stakeholder question."""
+    return {
+        "class": STAKEHOLDER_INPUT,
+        "question": (
+            f'Does the spec rule out "{alternative["text"]}"? '
+            f"The panelist's rationale: {classification['rationale']}"
+        ),
+        "recommended_answer": classification["resolution"],
+    }
+
+
+def _apply_predictability(
+    checked: dict[str, Any],
+    raw_alternative: dict[str, Any],
+    sources: Mapping[str, str],
+) -> None:
+    """Downgrade `checked` in place when its inferable class is unproven."""
+    if checked["classification"]["class"] != INFERABLE:
+        return
+    proven, note = _is_proven(raw_alternative, sources)
+    if proven:
+        return
+    checked["classification"] = _downgraded(
+        checked["classification"], checked["alternative"]
+    )
+    notes = list(checked.get("notes") or [])
+    if note and note not in notes:
+        notes.append(note)
+    if notes:
+        checked["notes"] = notes
+
+
 class Verdict(NamedTuple):
     """An accepted finding in its checked form, or the reason it was rejected."""
 
@@ -302,7 +361,9 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     """Check one finding against the normalized `sources`.
 
     Verifies, in order: the category, the fields the category requires, every
-    citation, a conflict's two sides, and the suggested rewrite. The accepted
+    citation, a conflict's two sides, and the suggested rewrite. A gap or
+    ambiguity classified `inferable` without proof that the spec rules out its
+    alternative is downgraded to `requires-stakeholder-input`. The accepted
     finding holds only schema fields, so nothing a panelist adds on top
     reaches the report; `INTERNAL_FIELDS` already on it are carried through.
     """
@@ -347,4 +408,6 @@ def check_finding(finding: Any, sources: Mapping[str, str]) -> Verdict:
     for name in INTERNAL_FIELDS:
         if name in finding:
             checked[name] = finding[name]
+    if category in ALTERNATIVE_CATEGORIES:
+        _apply_predictability(checked, finding["alternative"], sources)
     return Verdict(checked, None)

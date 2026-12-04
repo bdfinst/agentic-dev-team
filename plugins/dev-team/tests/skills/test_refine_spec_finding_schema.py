@@ -423,3 +423,127 @@ def test_other_categories_may_cite_one_passage_twice():
     citations = [_cite("S1", "within 2 days"), _cite("S1", "within 2 days")]
 
     assert _check(_finding(citations=citations), **CONFLICT_SOURCES).reason is None
+
+
+# --- the predictability check ----------------------------------------------
+
+REFUNDS = "Refunds are rounded to the nearest cent"
+
+
+def _predictable(classification: dict, alternative: dict, category="ambiguity"):
+    return _finding(
+        category,
+        citations=[_cite("S1", "Refunds are rounded")],
+        suggested_rewrite=_rewrite(target="rounded", text="rounded half up"),
+        classification=classification,
+        alternative=alternative,
+    )
+
+
+def _ruled_out(quote, source="S1") -> dict:
+    return {"text": "round down", "ruled_out_by": _cite(source, quote)}
+
+
+@pytest.mark.parametrize(
+    ("alternative", "final", "notes"),
+    [
+        (_ruled_out("rounded to the nearest cent"), "inferable", None),
+        (
+            {"text": fs.NO_ALTERNATIVE, "ruled_out_by": None},
+            "inferable",
+            None,
+        ),
+        (
+            {"text": "round down", "ruled_out_by": None},
+            "requires-stakeholder-input",
+            None,
+        ),
+        (
+            _ruled_out("rounded to the nearest dollar"),
+            "requires-stakeholder-input",
+            ["ruled-out quote not found in S1"],
+        ),
+        (
+            _ruled_out("rounded to the nearest cent", source="S9"),
+            "requires-stakeholder-input",
+            ["unknown source S9"],
+        ),
+        (
+            _ruled_out("   "),
+            "requires-stakeholder-input",
+            ["empty ruled-out quote"],
+        ),
+        (
+            {"text": "round down", "ruled_out_by": "the spec says so"},
+            "requires-stakeholder-input",
+            ["ruled-out citation must be a JSON object"],
+        ),
+    ],
+)
+def test_predictability_check_decides_an_inferable_findings_final_class(
+    alternative, final, notes
+):
+    verdict = _check(_predictable(_inferable(), alternative), S1=REFUNDS)
+
+    assert verdict.reason is None
+    assert verdict.finding["classification"]["class"] == final
+    assert verdict.finding.get("notes") == notes
+
+
+def test_sentinel_text_wins_over_an_unverifiable_ruled_out_quote():
+    alternative = {"text": fs.NO_ALTERNATIVE, "ruled_out_by": _cite("S1", "nope")}
+
+    verdict = _check(_predictable(_inferable(), alternative), S1=REFUNDS)
+
+    assert verdict.finding["classification"]["class"] == "inferable"
+    assert "notes" not in verdict.finding
+
+
+def test_a_stakeholder_finding_stays_as_it_is_whatever_its_ruled_out_quote():
+    stakeholder = _predictable(_stakeholder(), _ruled_out("nope"))
+
+    verdict = _check(stakeholder, S1=REFUNDS)
+
+    assert verdict.finding["classification"] == _stakeholder()
+    assert "notes" not in verdict.finding
+
+
+def test_downgraded_finding_asks_about_the_open_alternative():
+    classification = {
+        "class": "inferable",
+        "resolution": "round half up",
+        "rationale": "Banks round half up",
+    }
+    alternative = {"text": "round down", "ruled_out_by": None}
+
+    verdict = _check(_predictable(classification, alternative), S1=REFUNDS)
+
+    downgraded = verdict.finding["classification"]
+    assert set(downgraded) == {"class", "question", "recommended_answer"}
+    assert downgraded["recommended_answer"] == "round half up"
+    assert '"round down"' in downgraded["question"]
+    assert "Banks round half up" in downgraded["question"]
+
+
+def test_downgrading_twice_changes_nothing_more():
+    alternative = _ruled_out("rounded to the nearest dollar")
+    first = _check(_predictable(_inferable(), alternative), S1=REFUNDS).finding
+
+    second = _check(first, S1=REFUNDS).finding
+
+    assert second == first
+
+
+def test_conflict_with_an_inferable_class_needs_no_alternative_proof():
+    finding = _finding(
+        "conflict",
+        citations=[_cite("S1", "Refunds are rounded"), _cite("S1", "nearest cent")],
+        suggested_rewrite=_rewrite(target="rounded", text="rounded half up"),
+        classification=_inferable(),
+        alternative={"text": "round down", "ruled_out_by": None},
+    )
+
+    verdict = _check(finding, S1=REFUNDS)
+
+    assert verdict.finding["classification"]["class"] == "inferable"
+    assert "alternative" not in verdict.finding
