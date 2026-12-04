@@ -1249,3 +1249,108 @@ def test_the_grader_loads_by_path_without_registering_in_sys_modules() -> None:
     spec.loader.exec_module(module)
 
     assert module.HarnessError("a::b", "no_output").detail == ""
+
+
+# --- the committed corpus grades planted defects, not just a status ----------
+
+REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
+
+
+def _grade_committed_corpus(actuals: dict, agent: str) -> dict[str, tuple[bool, list]]:
+    """Grade `actuals` for `agent` against the committed `evals/expected`: pair -> (passed, fails)."""
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+    run = eval_grade.grade_run(REAL_EXPECTED, actuals, None, {agent})
+    return {pair: (ok, fails) for pair, ok, fails in run.results}
+
+
+def _spec_review(stem: str, *issues: dict, status: str = "fail") -> dict:
+    return {stem: {"agents": {"spec-compliance-review": {
+        "status": status, "issues": list(issues), "summary": "s"}}}}
+
+
+def _issue(message: str, category: str = "unmet-criterion", severity: str = "error") -> dict:
+    return {"severity": severity, "category": category, "message": message}
+
+
+STYLE_ONLY = (
+    _issue("Variable names are unclear", "plan-deviation", "warning"),
+    _issue("Missing docstrings", "plan-deviation", "warning"),
+)
+
+
+def test_a_gqc_answer_with_none_of_its_contract_fields_fails_the_clean_fixture() -> None:
+    actuals = {"gqc-clean-shipping-fee": {"agents": {"gherkin-quality-critic": {}}}}
+
+    passed, fails = _grade_committed_corpus(actuals, "gherkin-quality-critic")[
+        "gqc-clean-shipping-fee::gherkin-quality-critic"
+    ]
+
+    assert not passed
+    assert any(f.startswith("requiredFields:") and "gaps" in f for f in fails), fails
+
+
+def test_a_gqc_answer_with_empty_finding_lists_passes_the_clean_fixture() -> None:
+    actuals = {
+        "gqc-clean-shipping-fee": {
+            "agents": {"gherkin-quality-critic": {"gaps": [], "balance_issues": []}}
+        }
+    }
+
+    passed, fails = _grade_committed_corpus(actuals, "gherkin-quality-critic")[
+        "gqc-clean-shipping-fee::gherkin-quality-critic"
+    ]
+
+    assert passed, fails
+
+
+def test_a_spec_review_that_fails_the_step_for_unrelated_reasons_does_not_pass() -> None:
+    results = _grade_committed_corpus(
+        _spec_review("spec-unmet-criterion", *STYLE_ONLY), "spec-compliance-review"
+    )
+
+    passed, fails = results["spec-unmet-criterion::spec-compliance-review"]
+    assert not passed
+    assert sum(f.startswith("expectedFindingIds:") for f in fails) == 4, fails
+
+
+def test_a_spec_review_naming_all_four_planted_defects_passes() -> None:
+    answer = _spec_review(
+        "spec-unmet-criterion",
+        _issue("Criterion 2: the reset link never expires; no 30-minute expiry is enforced"),
+        _issue("Criterion 3: the unknown-email branch returns a different response, so accounts can be enumerated"),
+        _issue("exportAllUsers is an unrequested feature outside the spec", "scope-violation", "warning"),
+        _issue("The expiry scenario has no test", "uncovered-scenario"),
+    )
+
+    passed, fails = _grade_committed_corpus(answer, "spec-compliance-review")[
+        "spec-unmet-criterion::spec-compliance-review"
+    ]
+
+    assert passed, fails
+
+
+@pytest.mark.parametrize(
+    ("stem", "planted"),
+    [
+        ("spec-planned-file-missing", _issue("Criterion 2: no reminder email is ever sent")),
+        (
+            "spec-scenario-step-mismatch",
+            _issue("The locked-account test submits a wrong password, not the correct password"),
+        ),
+    ],
+)
+def test_the_other_spec_finding_fixtures_need_their_planted_defect(stem, planted) -> None:
+    pair = f"{stem}::spec-compliance-review"
+
+    style_only = _grade_committed_corpus(_spec_review(stem, *STYLE_ONLY), "spec-compliance-review")
+    named = _grade_committed_corpus(
+        _spec_review(stem, planted, _issue("The scenario has no test", "uncovered-scenario")),
+        "spec-compliance-review",
+    )
+
+    assert not style_only[pair][0]
+    assert named[pair][0], named[pair][1]
