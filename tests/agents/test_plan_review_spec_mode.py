@@ -1,0 +1,111 @@
+"""Structural guards for the `## Spec mode` section of the plan critics.
+
+A plan critic documents one additive section that a marker line in the
+dispatch prompt turns on. These tests read the authored agent text; they
+cannot show that the model honors the marker at run time. The plan-mode eval
+fixtures and the existing agent guards cover behavior without the marker.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+
+import pytest
+from _agent_text_helpers import has_sentence_with_all, required_section
+
+from _repo_root import REPO_ROOT
+
+PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"))
+
+from compose_prompt import MODE_MARKER  # type: ignore[import-not-found]
+
+# The plan critics that document a spec mode.
+SPEC_MODE_AGENTS = ("plan-review-acceptance",)
+
+SECTION_HEADING = "## Spec mode"
+RUBRIC_REF = "${CLAUDE_PLUGIN_ROOT}/knowledge/spec-review-rubric.md"
+WHOLE_FILE_TOKEN = "Whole-file load:"
+PLAN_ONLY_SCRIPT = "plan_falsifiers.py"
+WRITE_VERBS = ("Write", "Save", "Persist", "Record")
+
+_SECTION_PATTERN = rf"^{re.escape(SECTION_HEADING)}$"
+
+
+def _text(agent: str) -> str:
+    return (PLUGIN_ROOT / "agents" / f"{agent}.md").read_text(encoding="utf-8")
+
+
+def _section(agent: str) -> str:
+    return required_section(
+        _text(agent),
+        _SECTION_PATTERN,
+        boundary_pattern=r"^#{1,2} ",
+        name=SECTION_HEADING,
+    )
+
+
+def _outside_section(agent: str) -> str:
+    text = _text(agent)
+    return text.replace(f"{SECTION_HEADING}\n{_section(agent)}", "")
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_agent_has_exactly_one_spec_mode_section(agent: str) -> None:
+    headings = re.findall(_SECTION_PATTERN, _text(agent), re.MULTILINE)
+
+    assert headings == [SECTION_HEADING]
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_marker_appears_in_the_section_and_nowhere_else(agent: str) -> None:
+    assert MODE_MARKER in _section(agent)
+    assert len(_outside_section(agent)) < len(_text(agent))
+    assert MODE_MARKER not in _outside_section(agent)
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_marker_counts_only_outside_the_untrusted_data_block(agent: str) -> None:
+    assert has_sentence_with_all(
+        _section(agent), "marker", "only outside", "untrusted-data block"
+    )
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_section_overrides_the_plan_mode_output_rules(agent: str) -> None:
+    assert has_sentence_with_all(
+        _section(agent),
+        "overrides",
+        "output format",
+        "severity rules",
+        "verdict rules",
+        "plan-only Gherkin scope",
+    )
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_section_raises_no_falsifier_blocker(agent: str) -> None:
+    assert has_sentence_with_all(_section(agent), "No Falsifier blocker", "spec mode")
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_section_cites_the_rubric_with_a_whole_file_load(agent: str) -> None:
+    paragraph = next(
+        block for block in re.split(r"\n\s*\n", _section(agent)) if RUBRIC_REF in block
+    )
+
+    assert WHOLE_FILE_TOKEN in paragraph
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_section_does_not_name_the_plan_only_script(agent: str) -> None:
+    assert PLAN_ONLY_SCRIPT not in _section(agent)
+
+
+@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+def test_no_bullet_starts_with_a_write_verb(agent: str) -> None:
+    bullets = [line for line in _section(agent).splitlines() if line.startswith("- ")]
+
+    assert bullets
+    assert not [b for b in bullets if b[2:].startswith(WRITE_VERBS)]
