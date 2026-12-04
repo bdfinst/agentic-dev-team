@@ -20,7 +20,9 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import fetch_issue
 import workdir
 
 EXIT_REFUSED = 2
@@ -36,6 +38,10 @@ SHAPE_URL = "URL-like"
 SHAPE_PROSE = "prose"
 
 _URL_PREFIXES = ("http://", "https://")
+_GITHUB_HOST = "github.com"
+_ISSUE_URL_FORM = f"https://{_GITHUB_HOST}/<owner>/<repo>/issues/<number>"
+_ISSUE_PATH_SEGMENTS = 4
+_ISSUES_SEGMENT = 2
 _EXTENSION_TAIL = re.compile(r"[A-Za-z][A-Za-z0-9]{0,6}")
 _DRIVE_PREFIX = re.compile(r"[A-Za-z]:[\\/]")
 
@@ -155,7 +161,7 @@ def _has_whitespace(text: str) -> bool:
 
 
 def _is_url_like(text: str) -> bool:
-    return text.startswith(_URL_PREFIXES) and not _has_whitespace(text)
+    return text.lower().startswith(_URL_PREFIXES) and not _has_whitespace(text)
 
 
 def _is_path_like(text: str) -> bool:
@@ -300,6 +306,36 @@ def _read_spec_file(label: str, path: Path, load: str) -> SpecInput | str:
     return SpecInput("file", label, load, text)
 
 
+def _issue_ref_from_url(url: str) -> fetch_issue.IssueRef | None:
+    """The issue a github.com issue URL names, or None for any other path.
+
+    A trailing slash, query, and fragment are ignored.
+    """
+    try:
+        path = urlsplit(url).path
+    except ValueError:
+        return None
+    segments = path.removesuffix("/").split("/")[1:]
+    if len(segments) != _ISSUE_PATH_SEGMENTS or segments[_ISSUES_SEGMENT] != "issues":
+        return None
+    owner, repo, _, number = segments
+    return fetch_issue.parse_issue_ref(f"{owner}/{repo}#{number}")
+
+
+def _host_of(url: str) -> str:
+    """The URL's host and port, lowercased; empty when the URL is malformed."""
+    try:
+        return urlsplit(url).netloc.lower()
+    except ValueError:
+        return ""
+
+
+def _url_refusal(url: str) -> str:
+    if _host_of(url) != _GITHUB_HOST:
+        return f"{url}: only {_GITHUB_HOST} is supported; use {_ISSUE_URL_FORM}"
+    return f"{url}: not a GitHub issue URL; use {_ISSUE_URL_FORM}"
+
+
 def _closest_sibling(text: str, base_dir: Path) -> str | None:
     """The existing entry next to the path `text` names whose name is closest."""
     path = _resolve(text, base_dir)
@@ -382,6 +418,7 @@ class _Intake:
         self.inputs: list[SpecInput] = []
         self.refusals: list[str] = []
         self._seen: set[Path] = set()
+        self._seen_issues: set[tuple[str, str, str]] = set()
 
     def refuse(self, reason: str) -> None:
         self.refusals.append(reason)
@@ -402,6 +439,18 @@ class _Intake:
             self._add_directory(token.text, path)
         else:
             self.refuse(f"{token.text}: not a regular file")
+
+    def add_url_token(self, token: Token) -> None:
+        ref = None
+        if _host_of(token.text) == _GITHUB_HOST:
+            ref = _issue_ref_from_url(token.text)
+        if ref is None:
+            self.refuse(_url_refusal(token.text))
+            return
+        key = (ref.owner.lower(), ref.repo.lower(), ref.number)
+        if key not in self._seen_issues:
+            self._seen_issues.add(key)
+            self.inputs.append(SpecInput("issue", ref.label, "issue", None))
 
     def _add_directory(self, label: str, root: Path) -> None:
         relatives = _feature_files(root)
@@ -454,6 +503,8 @@ def _classify_mixed(
             intake.add_phrase(token)
         elif kind == _UNRESOLVED and words and nothing_resolves:
             unresolved.append(token)
+        elif kind == _URL:
+            intake.add_url_token(token)
         elif kind != _WORD:
             intake.add_path_token(token)
     if unresolved:

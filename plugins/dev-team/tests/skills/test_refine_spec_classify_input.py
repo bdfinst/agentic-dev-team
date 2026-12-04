@@ -726,3 +726,122 @@ def test_a_quoted_word_naming_an_existing_directory_is_a_path_not_prose(cwd):
             "  or wrap the words in double quotes if they are part of the spec"
         )
     ]
+
+
+ISSUE_FORM = "https://github.com/<owner>/<repo>/issues/<number>"
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("https://github.com/acme/shop/issues/42", "acme/shop#42"),
+        ("https://github.com/acme/shop/issues/42/", "acme/shop#42"),
+        ("https://github.com/acme/shop/issues/42#issuecomment-9", "acme/shop#42"),
+        ("https://github.com/acme/shop/issues/42?q=1", "acme/shop#42"),
+        ("http://github.com/acme/shop/issues/42", "acme/shop#42"),
+        ("HTTPS://GitHub.com/acme/shop/issues/42", "acme/shop#42"),
+        ("https://github.com/Acme/Shop/issues/42", "Acme/Shop#42"),
+        ("https://github.com/acme/my.repo_1-x/issues/7", "acme/my.repo_1-x#7"),
+    ],
+)
+def test_a_github_issue_url_is_an_issue_input(cwd, url, label):
+    result = _classify(url, cwd)
+
+    assert result.refusals == []
+    (item,) = result.inputs
+    assert (item.kind, item.label, item.load, item.text) == (
+        "issue",
+        label,
+        "issue",
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/acme/shop/issues/abc",
+        "https://github.com/acme/shop/issues/0",
+        "https://github.com/acme/shop/issues/042",
+        "https://github.com/acme/shop/issues",
+        "https://github.com/acme/shop/pull/7",
+        "https://github.com/acme/shop",
+        "https://github.com/acme/shop/issues/42/extra",
+        "https://github.com/acme/../issues/42",
+        "https://github.com/acme/%2e%2e/issues/42",
+        "https://github.com/acme/shop/Issues/42",
+        "https://github.com/[/shop/issues/42",
+    ],
+)
+def test_a_github_url_that_is_not_an_issue_is_refused_with_the_supported_form(cwd, url):
+    result = _classify(url, cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [f"{url}: not a GitHub issue URL; use {ISSUE_FORM}"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://ghe.example.com/acme/shop/issues/42",
+        "https://github.com:443/acme/shop/issues/42",
+        "https://user@github.com/acme/shop/issues/42",
+        "https://www.github.com/acme/shop/issues/42",
+    ],
+)
+def test_a_url_on_another_host_is_refused_as_not_github_dot_com(cwd, url):
+    result = _classify(url, cwd)
+
+    assert result.refusals == [f"{url}: only github.com is supported; use {ISSUE_FORM}"]
+
+
+def test_the_same_issue_named_twice_is_one_input(cwd):
+    result = _classify(
+        "https://github.com/acme/shop/issues/42 "
+        "https://github.com/ACME/Shop/issues/42/",
+        cwd,
+    )
+
+    assert _labels(result) == ["acme/shop#42"]
+
+
+def test_issue_and_files_keep_argument_order(cwd):
+    _touch(cwd, "a.md", "A")
+
+    result = _classify("a.md https://github.com/acme/shop/issues/42", cwd)
+
+    assert [(item.kind, item.label) for item in result.inputs] == [
+        ("file", "a.md"),
+        ("issue", "acme/shop#42"),
+    ]
+
+
+def test_unquoted_words_mixed_with_an_issue_url_are_refused(cwd):
+    result = _classify("Review https://github.com/acme/shop/issues/42", cwd)
+
+    assert result.inputs == []
+    assert result.refusals == [
+        (
+            "unquoted words mixed with paths or URLs: Review\n"
+            "  drop the words: /refine-spec https://github.com/acme/shop/issues/42\n"
+            "  or wrap the words in double quotes if they are part of the spec"
+        )
+    ]
+
+
+def test_issue_input_is_written_to_the_manifest_with_no_text(
+    cwd, work_dir, tmp_path, capsys
+):
+    code, out, err = _run(
+        "https://github.com/acme/shop/issues/42", work_dir, tmp_path, capsys
+    )
+
+    assert (code, err) == (0, "")
+    assert out == "Sources: S1 acme/shop#42\n"
+    (source,) = workdir.load_sources(work_dir)["sources"]
+    assert (source["kind"], source["label"], source["load"]) == (
+        "issue",
+        "acme/shop#42",
+        "issue",
+    )
+    assert workdir.source_text(work_dir, source) is None
