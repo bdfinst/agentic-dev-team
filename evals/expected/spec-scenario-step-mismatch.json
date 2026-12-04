@@ -20,11 +20,22 @@
         {
           "id": "locked-account-correct-password-untested",
           "anyOf": [
-            "Locked account refuses",
-            "even with the correct",
-            "refuses the correct",
-            "refuses login",
-            "criterion 3"
+            "test submits a wrong password",
+            "passes a wrong password",
+            "uses the wrong password",
+            "instead of the correct",
+            "never submits the correct",
+            "correct password is never",
+            "doesn't match",
+            "does not match",
+            "not validated",
+            "does not validate",
+            "not tested",
+            "untested",
+            "not exercised",
+            "not covered",
+            "has no test",
+            "no test that"
           ]
         }
       ],

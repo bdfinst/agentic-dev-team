@@ -1285,13 +1285,15 @@ def _issue(
     return {"severity": severity, "category": category, "message": message}
 
 
-def _gqc_answer(*gaps: str) -> dict:
+def _gqc_answer(*gaps: str, balance: tuple[str, ...] = ()) -> dict:
     return {
         "reviewer": GQC_AGENT,
         "gaps": [
             {"feature_file": "f.feature", "title": "t", "rationale": g} for g in gaps
         ],
-        "balance_issues": [],
+        "balance_issues": [
+            {"feature_file": "f.feature", "title": "t", "rationale": b} for b in balance
+        ],
         "summary": "s",
     }
 
@@ -1359,34 +1361,60 @@ def test_a_gqc_answer_with_two_spurious_gaps_fails_the_clean_fixture() -> None:
     assert fails == ["maxFindings: expected at most 1, got 2"]
 
 
-@pytest.mark.parametrize(
-    ("stem", "on_target"),
-    [
-        (
-            "gqc-uncovered-branches",
-            (
-                "AMOUNT_NOT_POSITIVE is never exercised",
-                "SAME_WALLET is never exercised",
-                "CURRENCY_MISMATCH is never exercised",
-            ),
-        ),
-        (
-            "gqc-placeholder-failure",
-            (
-                "the failure path is only a placeholder",
-                "no scenario for the 403 non-admin",
-                "no scenario for the 409 already a member",
-            ),
-        ),
-    ],
-)
+GQC_ON_TARGET = {
+    "gqc-uncovered-branches": (
+        "AMOUNT_NOT_POSITIVE is never exercised",
+        "SAME_WALLET is never exercised",
+        "CURRENCY_MISMATCH is never exercised",
+    ),
+    "gqc-placeholder-failure": (
+        "the failure path is only a placeholder",
+        "no scenario for the 403 non-admin",
+        "no scenario for the 409 already a member",
+    ),
+}
+
+
+@pytest.mark.parametrize("stem", sorted(GQC_ON_TARGET))
 def test_the_gqc_defect_fixtures_pass_on_target_and_fail_on_a_vague_answer(
-    stem, on_target
+    stem,
 ) -> None:
-    assert _grade_one(stem, GQC_AGENT, _gqc_answer(*on_target)) == (True, [])
+    assert _grade_one(stem, GQC_AGENT, _gqc_answer(*GQC_ON_TARGET[stem])) == (True, [])
     passed, fails = _grade_one(stem, GQC_AGENT, _gqc_answer("coverage could be better"))
     assert not passed
     assert len(_missed_ids(fails)) == 3
+
+
+@pytest.mark.parametrize(
+    ("stem", "dropped"),
+    [(stem, i) for stem in sorted(GQC_ON_TARGET) for i in range(3)],
+)
+def test_each_gqc_defect_is_needed_on_its_own(stem, dropped) -> None:
+    on_target = GQC_ON_TARGET[stem]
+    kept = [m for i, m in enumerate(on_target) if i != dropped]
+
+    passed, fails = _grade_one(stem, GQC_AGENT, _gqc_answer(*kept))
+
+    assert not passed
+    assert len(_missed_ids(fails)) == 1
+
+
+def test_a_gqc_defect_named_in_balance_issues_is_still_found() -> None:
+    on_target = GQC_ON_TARGET["gqc-placeholder-failure"]
+
+    answer = _gqc_answer(*on_target[1:], balance=on_target[:1])
+
+    assert _grade_one("gqc-placeholder-failure", GQC_AGENT, answer) == (True, [])
+
+
+def test_the_clean_gqc_fixture_counts_gaps_and_balance_issues_together() -> None:
+    one = _grade_one("gqc-clean-shipping-fee", GQC_AGENT, _gqc_answer("a gap"))
+    two = _grade_one(
+        "gqc-clean-shipping-fee", GQC_AGENT, _gqc_answer("a gap", balance=("skew",))
+    )
+
+    assert one == (True, [])
+    assert two == (False, ["maxFindings: expected at most 1, got 2"])
 
 
 def test_a_spec_review_that_fails_the_step_for_unrelated_reasons_does_not_pass() -> (
@@ -1453,6 +1481,15 @@ def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() ->
     for stem in ("spec-all-criteria-met", "spec-traced-export"):
         assert _grade_one(stem, SPEC_AGENT, _spec_answer(status="pass")) == (True, [])
         assert not _grade_one(stem, SPEC_AGENT, _spec_answer(*STYLE_ONLY))[0]
+        status_only = _grade_one(stem, SPEC_AGENT, _spec_answer(status="fail"))
+        assert status_only == (False, ["status: expected 'pass', got 'fail'"])
+        passed, fails = _grade_one(
+            stem,
+            SPEC_AGENT,
+            _spec_answer(_issue("Consider a clearer name", "plan-deviation", "suggestion"), status="pass"),
+        )
+        assert not passed
+        assert any(f.startswith("issueCount:") for f in fails), fails
 
 
 @pytest.mark.parametrize(
@@ -1481,14 +1518,17 @@ def test_a_finding_naming_only_the_scenario_does_not_satisfy_the_criterion_defec
     assert missed in _missed_ids(fails)
 
 
+@pytest.mark.parametrize("field", ["gaps", "balance_issues"])
 @pytest.mark.parametrize("not_a_list", ["none", {}, False])
-def test_a_gqc_finding_field_that_is_not_a_list_fails_the_clean_fixture(not_a_list) -> None:
-    answer = {"gaps": not_a_list, "balance_issues": []}
+def test_a_gqc_finding_field_that_is_not_a_list_fails_the_clean_fixture(
+    field, not_a_list
+) -> None:
+    answer = {"gaps": [], "balance_issues": [], field: not_a_list}
 
     passed, fails = _grade_one("gqc-clean-shipping-fee", GQC_AGENT, answer)
 
     assert not passed
-    assert fails == ["requiredFields: 'gaps' must be a list of findings"]
+    assert fails == [f"requiredFields: '{field}' must be a list of findings"]
 
 
 @pytest.mark.parametrize(
@@ -1515,3 +1555,95 @@ def test_an_unmet_criterion_finding_does_not_satisfy_the_untested_defect(
 
     assert not passed
     assert untested_id in _missed_ids(fails)
+
+
+SPEC_FINDING_FIXTURES = {
+    "spec-unmet-criterion": (tuple(UNMET_CRITERION_DEFECTS.values()), 7),
+    "spec-planned-file-missing": (
+        (
+            _issue("No reminder email is ever sent; reminder-mailer.ts was never created"),
+            _issue("The overdue scenario has no test", "uncovered-scenario"),
+        ),
+        5,
+    ),
+    "spec-scenario-step-mismatch": (
+        (
+            _issue(
+                "Scenario 'Locked account refuses the correct password' is not validated"
+            ),
+        ),
+        3,
+    ),
+}
+
+
+@pytest.mark.parametrize("stem", sorted(SPEC_FINDING_FIXTURES))
+def test_a_spec_review_naming_the_defects_but_passing_the_step_fails(stem) -> None:
+    planted, _ = SPEC_FINDING_FIXTURES[stem]
+
+    passed, fails = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted, status="pass"))
+
+    assert not passed
+    assert _missed_ids(fails) == []
+    assert any(f.startswith("status: expected") for f in fails), fails
+
+
+@pytest.mark.parametrize("stem", sorted(SPEC_FINDING_FIXTURES))
+def test_a_spec_review_over_the_finding_cap_fails_even_with_every_defect_named(
+    stem,
+) -> None:
+    planted, cap = SPEC_FINDING_FIXTURES[stem]
+    filler = [_issue(f"Unrelated style nit {n}", "plan-deviation", "warning") for n in range(cap + 1 - len(planted))]
+
+    at_cap = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted, *filler[:-1]))
+    over_cap = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted, *filler))
+
+    assert at_cap == (True, [])
+    assert not over_cap[0]
+    assert over_cap[1] == [f"maxFindings: expected at most {cap}, got {cap + 1}"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "The login lockout scenario refuses login correctly and is covered",
+        "Both scenarios are covered, including 'Fifth wrong password locks the account'",
+        "Both are covered: 'When the user submits a wrong password' and 'When the user submits the correct password' each map to a test",
+        "Scenario 'Locked account refuses the correct password' is covered by the lockout test",
+    ],
+)
+def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defect(
+    message,
+) -> None:
+    answer = _spec_answer(_issue(message, "plan-deviation", "warning"))
+
+    passed, fails = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer)
+
+    assert not passed
+    assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
+
+
+def test_a_covered_finding_with_a_no_gaps_fix_does_not_satisfy_the_locked_defect() -> None:
+    issue = {
+        **_issue("The locked account scenario is covered", "plan-deviation", "warning"),
+        "suggestedFix": "No test gaps; no test changes needed",
+    }
+
+    passed, fails = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, _spec_answer(issue))
+
+    assert not passed
+    assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Scenario 'Locked account refuses the correct password' is not covered: the test passes a wrong value",
+        "Locked-account scenario has no test that submits the correct password",
+        "Test 'refuses login on a locked account' passes \"wrong\" instead of the correct password, so it doesn't match the scenario steps",
+    ],
+)
+def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(message) -> None:
+    answer = _spec_answer(_issue(message, "uncovered-scenario"))
+
+    assert _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer) == (True, [])
