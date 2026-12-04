@@ -63,8 +63,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 # Make the grader registry importable whether this module is run as a script
 # (sys.path[0] is scripts/) or imported by a sibling (eval_variance/eval_ablation
@@ -88,10 +88,11 @@ UNKNOWN_ERROR_CLASS = "unknown"
 EXIT_NOTHING_GRADED = 3
 # Printed so a caller can read the count without parsing the report layout.
 HARNESS_ERROR_COUNT_PREFIX = "harness_errors="
+# NamedTuple, not dataclass: the model-effort harness loads this file by path without
+# registering it in `sys.modules`, and a dataclass looks its own module up there.
 
 
-@dataclass(frozen=True)
-class HarnessError:
+class HarnessError(NamedTuple):
     """A pair that could not be graded because the harness produced no usable output."""
 
     pair: str
@@ -99,8 +100,7 @@ class HarnessError:
     detail: str = ""
 
 
-@dataclass(frozen=True)
-class GradeRun:
+class GradeRun(NamedTuple):
     """What grading `actuals` produced: graded pairs and, apart from them, harness errors."""
 
     results: list  # (pair, passed, fails) per graded pair

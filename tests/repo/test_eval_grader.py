@@ -1238,3 +1238,14 @@ def test_a_newline_in_the_error_detail_cannot_forge_the_count_line(case: Path) -
 
     counts = [ln for ln in res.stdout.splitlines() if ln.startswith("harness_errors=")]
     assert counts == ["harness_errors=1"], res.stdout
+
+
+def test_the_grader_loads_by_path_without_registering_in_sys_modules() -> None:
+    """The model-effort harness loads eval_grade this way; a dataclass here fails on newer Pythons."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_loaded_by_path_only", GRADER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert module.HarnessError("a::b", "no_output").detail == ""
