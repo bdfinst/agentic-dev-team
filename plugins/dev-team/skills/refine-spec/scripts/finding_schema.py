@@ -153,6 +153,19 @@ def resolve_quote(
     return Resolution(Span(source_id, start, start + len(wanted)), None)
 
 
+def locate_quote(quote: Any, sources: Mapping[str, str]) -> Span | None:
+    """Find `quote` in every source in order; return the first source's span.
+
+    Matches like a citation. Returns None when no source holds it or the
+    quote is empty after normalization.
+    """
+    for source_id in sources:
+        span = resolve_quote(source_id, quote, sources).span
+        if span is not None:
+            return span
+    return None
+
+
 def resolve_citation(
     citation: Any, sources: Mapping[str, str], noun: str = "citation"
 ) -> Resolution:

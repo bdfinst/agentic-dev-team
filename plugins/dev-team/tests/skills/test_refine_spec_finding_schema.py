@@ -169,6 +169,17 @@ def test_resolved_citations_keep_the_order_given():
     assert [(span.start, span.end) for span in spans] == [(11, 16), (0, 5)]
 
 
+def test_a_quote_is_located_in_the_first_source_that_holds_it():
+    sources = _sources(S1="alpha", S2="beta gamma", S3="gamma")
+
+    assert fs.locate_quote("gamma", sources) == fs.Span("S2", 5, 10)
+
+
+@pytest.mark.parametrize("quote", ["delta", "GAMMA", "", "   ", None])
+def test_a_quote_no_source_holds_is_not_located(quote):
+    assert fs.locate_quote(quote, _sources(S1="alpha gamma")) is None
+
+
 def test_normalization_is_idempotent():
     messy = "  ship **within\n  2 “days”** and `x` _y_  "
 
