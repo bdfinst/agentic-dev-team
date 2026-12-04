@@ -218,9 +218,11 @@ jobs:
       - name: Plan cache replay (skip unchanged pairs)
         id: cacheplan
         if: steps.cred.outputs.run_live == 'true'
+        env:
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           python3 scripts/eval_cache.py --plan \
-            --only "${{ steps.scope.outputs.only }}" \
+            --only "$ONLY" \
             --plan-out plan.json --replay-out replay.json
           hits=$(jq -r '.hits | join(", ")' plan.json 2>/dev/null || echo "")
           nhits=$(jq -r '.hits | length' plan.json 2>/dev/null || echo 0)
@@ -331,6 +333,9 @@ jobs:
 
       - name: Grade against baseline (or skip if dispatch produced nothing)
         if: steps.cred.outputs.run_live == 'true'
+        env:
+          # Via env, not inlined in the script: the value is built from PR file names.
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           # If the bare-CLI dispatch produced no parseable actuals.json (it
           # exited non-zero, wrote nothing, or every pair replayed from an empty
@@ -350,23 +355,50 @@ jobs:
           # harvest (eval_variance) inform but must NOT block the gate. The grader
           # treats a missing quarantine.json as an empty set, so this is safe
           # before the first harvest commits one.
+          # Exit 3 means no pair was graded: every selected pair was a harness
+          # error (no output, dispatch error, timeout, parse failure). That is a
+          # dispatch problem, not a model result, so it keeps the opt-in skip —
+          # but it names the error count instead of passing silently. A run that
+          # graded some pairs and hit harness errors on others also warns, so a
+          # partial dispatch failure stays visible.
+          set +e
           python3 scripts/eval_grade.py \
+            --blocks agents,skills \
             --actuals actuals.json \
             --baseline evals/baseline.json \
             --quarantine evals/quarantine.json \
-            --only "${{ steps.scope.outputs.only }}"
+            --only "$ONLY" | tee grade-output.txt
+          grade_status=${PIPESTATUS[0]}
+          set -e
+          errors=$(sed -n 's/^harness_errors=//p' grade-output.txt | head -n 1)
+          errors=${errors:-0}
+          if [ "$grade_status" -eq 0 ] && [ "$errors" -gt 0 ]; then
+            echo "::warning title=live eval had harness errors::${errors} pair(s)" \
+              "produced no usable output and were not graded; see the harness" \
+              "errors listed above."
+          fi
+          if [ "$grade_status" -eq 3 ]; then
+            echo "::warning title=live eval graded no pair::${errors} harness" \
+              "error(s) and no graded pair — the dispatch produced no usable" \
+              "output. Skipping the grade rather than failing the opt-in gate;" \
+              "see the harness errors listed above."
+            exit 0
+          fi
+          exit "$grade_status"
 
       # Write freshly-PASSed pairs back to the replay cache (#311). Runs even if
       # grading found a regression (if: always) so green pairs from this run are
       # still memoized; the gate's pass/fail is decided by the grade step above.
       - name: Store passing pairs to replay cache
         if: steps.cred.outputs.run_live == 'true' && always()
+        env:
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
           [ -s actuals.json ] && jq -e 'keys|length>0' actuals.json >/dev/null 2>&1 || exit 0
           python3 scripts/eval_cache.py --store \
             --actuals actuals.json \
             --baseline evals/baseline.json \
-            --only "${{ steps.scope.outputs.only }}" || true
+            --only "$ONLY" || true
 
       # Upload the updated cache as a workflow artifact for inspection. The
       # functional restore/save across runs is handled by actions/cache above;
@@ -451,6 +483,7 @@ jobs:
         if: steps.gate.outputs.run_integration == 'true'
         run: |
           python3 scripts/eval_grade.py \
+            --blocks integration \
             --actuals integration-actuals.json \
             --baseline evals/baseline.json \
             --quarantine evals/quarantine.json

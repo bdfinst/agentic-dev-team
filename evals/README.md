@@ -89,6 +89,20 @@ To record/update the baseline from a **real** run:
 python3 scripts/eval_grade.py --actuals actuals.json --write-baseline evals/baseline.json
 ```
 
+### Harness errors
+
+A pair the dispatcher got no output for is not graded. Record it in
+`actuals.json` as `{"harness_error": {"class": "dispatch_error" | "timeout" |
+"parse_failure", "detail": "..."}}` in place of the agent's output. A pair with
+neither output nor a record is reported as `no_output`. `eval_grade.py` lists
+harness errors under their own heading and never counts one as a pass or a
+regression, even when the baseline lists the pair. When no pair was graded it
+exits 3, not 0, and the live gate in `agent-eval.yml` and `eval-changed.sh` turn
+that into a skip. The live gate also warns when some pairs graded and others
+were harness errors. `--blocks` limits grading to the named blocks, so the
+integration step does not report the other blocks' pairs as `no_output`. Only
+`no_output` occurs in CI today: nothing yet writes the other three records.
+
 ### Provenance (issue #133)
 
 `baseline.json` carries a `provenance` field:

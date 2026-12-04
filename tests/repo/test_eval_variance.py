@@ -183,3 +183,41 @@ def test_variance_append_writes_a_metrics_only_trend_record(case: Path) -> None:
     assert record["flaky_count"] == 1
     # metrics only — no fixture/agent names in the trend record
     assert "flap::b" not in trend.read_text()
+
+
+def test_a_pair_that_errored_in_a_trial_is_not_added_to_the_baseline(case: Path) -> None:
+    """A trial lost to a harness error is not graded; passing the others is not 'every trial'."""
+    (case / "trials" / "t2.json").write_text(
+        '{"clean":{"agents":{"a":{"status":"pass","issues":[]}}},'
+        '"flap":{"agents":{"b":{"harness_error":{"class":"timeout"}}}}}\n'
+    )
+    baseline = case / "baseline.json"
+    res = subprocess.run(
+        [sys.executable, str(VARIANCE), "--trials-dir", str(case / "trials"),
+         "--expected-dir", str(case / "expected"), "--write-baseline", str(baseline)],
+        capture_output=True, text=True, check=False,
+    )
+
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(baseline.read_text())["passing"] == ["clean::a"]
+
+
+def test_a_trial_that_lost_every_pair_still_blocks_a_baseline_add(case: Path) -> None:
+    """The harvest ran K trials; a trial with no graded pair must not lower the bar to K-1."""
+    (case / "trials" / "t1.json").write_text(
+        '{"clean":{"agents":{"a":{"status":"pass","issues":[]}}},'
+        '"flap":{"agents":{"b":{"harness_error":{"class":"timeout"}}}}}\n'
+    )
+    (case / "trials" / "t2.json").write_text(
+        '{"clean":{"agents":{"a":{"harness_error":{"class":"timeout"}}}},'
+        '"flap":{"agents":{"b":{"harness_error":{"class":"timeout"}}}}}\n'
+    )
+    baseline = case / "baseline.json"
+    res = subprocess.run(
+        [sys.executable, str(VARIANCE), "--trials-dir", str(case / "trials"),
+         "--expected-dir", str(case / "expected"), "--write-baseline", str(baseline)],
+        capture_output=True, text=True, check=False,
+    )
+
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert json.loads(baseline.read_text())["passing"] == []
