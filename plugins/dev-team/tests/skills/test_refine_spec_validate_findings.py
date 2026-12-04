@@ -9,6 +9,8 @@ directory.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 
 import pytest
@@ -763,3 +765,35 @@ def test_one_critic_listing_overlapping_titles_forms_no_group(tmp_path):
     _put(work_dir, CRITIC_1, "out", _native(["within 2 days"], ["ship within 2"]))
 
     assert _validate(work_dir)["overlap_groups"] == []
+
+
+def test_the_default_reader_reads_the_git_repository_of_the_current_directory(
+    tmp_path, monkeypatch
+):
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "ids.py").write_text("return uuid4().hex\n", encoding="utf-8")
+    (repo / "src" / "draft.py").write_text("x = 1\n", encoding="utf-8")
+    for command in (["init", "-q"], ["add", "--", "src/ids.py"]):
+        subprocess.run(["git", "-C", str(repo), *command], check=True)
+    monkeypatch.chdir(repo)
+    work_dir = _work_dir(tmp_path / "work", ORDERS)
+    _put_findings(
+        work_dir,
+        "plan-review-acceptance",
+        [
+            _finding(citations=[_repo_cite("src/ids.py", "return uuid4().hex")]),
+            _finding(citations=[_repo_cite("src/draft.py", "x = 1")]),
+        ],
+    )
+
+    validated = _validate(work_dir)
+
+    assert [f["citations"][0]["path"] for f in validated["accepted"]] == ["src/ids.py"]
+    assert [r["reason"] for r in validated["rejected"]] == [
+        "repo file not tracked: src/draft.py"
+    ]
