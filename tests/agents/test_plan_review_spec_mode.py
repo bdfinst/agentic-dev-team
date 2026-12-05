@@ -26,6 +26,7 @@ SPEC_MODE_AGENTS = (
     "plan-review-acceptance",
     "plan-review-strategic",
     "plan-review-design",
+    "plan-review-ux",
 )
 ACCEPTANCE = "plan-review-acceptance"
 
@@ -126,6 +127,35 @@ def test_design_section_compares_the_spec_with_code_adrs_and_patterns() -> None:
     assert has_sentence_with_all(
         _section("plan-review-design"), "Compare the spec", "code", "ADRs", "patterns"
     )
+
+
+def test_ux_section_returns_the_skip_envelope_for_a_spec_with_no_surface() -> None:
+    section = _section("plan-review-ux")
+
+    assert has_sentence_with_all(
+        section,
+        "skip envelope",
+        "`skipped` set to `true`",
+        "`reason` set to `no user-facing surface`",
+    )
+
+
+def test_ux_section_gives_examples_of_a_user_facing_surface() -> None:
+    assert has_sentence_with_all(
+        _section("plan-review-ux"),
+        "user-facing surface",
+        "screen",
+        "command's output",
+        "API response",
+        "error message",
+    )
+
+
+def test_ux_section_applies_journey_error_experience_and_accessibility() -> None:
+    section = _section("plan-review-ux")
+
+    for check in ("User Journey Completeness", "Error Experience", "Accessibility"):
+        assert has_sentence_with_all(section, check), check
 
 
 @pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)

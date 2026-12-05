@@ -15,7 +15,7 @@ This file contains the complete registry tables. CLAUDE.md references this file 
 | Plan Review Design Critic | `agents/plan-review-design.md` | ~1,571 | Adversarial plan review — coupling, abstraction, structural risk, and pattern-adherence quality. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
 | Plan Review Parallelization Critic | `agents/plan-review-parallelization.md` | ~1,182 | Adversarial plan review — same-wave file-collision and behavioral-coupling verification. Dispatched by `/plan` step 5b, never directly. |
 | Plan Review Strategic Critic | `agents/plan-review-strategic.md` | ~1,684 | Adversarial plan review — problem-solution fit, scope, risk, opportunity cost. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
-| Plan Review UX Critic | `agents/plan-review-ux.md` | ~1,470 | Adversarial plan review — usability, accessibility, error experience; self-skips for non-UI plans. Dispatched by `/plan` step 5b, never directly. |
+| Plan Review UX Critic | `agents/plan-review-ux.md` | ~1,778 | Adversarial plan review — usability, accessibility, error experience; self-skips for non-UI plans. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
 | Platform Engineer | `agents/platform-engineer.md` | 1,252 | Pipeline, deployment, reliability |
 | Product Manager | `agents/product-manager.md` | 1,221 | Requirements, prioritization |
 | QA/SQA Engineer | `agents/qa-engineer.md` | 4,324 | Testing, quality assurance |
