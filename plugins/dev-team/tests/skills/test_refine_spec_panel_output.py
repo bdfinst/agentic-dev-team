@@ -19,6 +19,8 @@ sys.path.insert(
 )
 
 import panel_output as po
+import validate_findings
+import workdir
 
 FINDINGS = [{"category": "gap", "issue": "café — no refunds"}]
 ENVELOPE = json.dumps({"findings": FINDINGS}, ensure_ascii=False)
@@ -149,3 +151,86 @@ def test_bare_json_that_holds_a_code_fence_in_a_string_still_parses():
 def test_parse_output_raises_on_text_that_is_not_json():
     with pytest.raises(ValueError, match="unparseable output"):
         po.parse_output("nothing here")
+
+
+SECURITY_SPEC = (
+    "Users sign in with an email and a password. "
+    "The service stores each customer's API key in its config file."
+)
+SECURITY_ENGINEER = "security-engineer"
+STORED_KEY_QUOTE = "stores each customer's API key in its config file"
+
+
+def _security_finding(quote: str, issue: str) -> dict:
+    return {
+        "category": "gap",
+        "issue": issue,
+        "citations": [{"source": "S1", "quote": quote}],
+        "consequence": "A leaked config file exposes every customer's key.",
+        "alternative": {"text": "no plausible alternative", "ruled_out_by": None},
+        "classification": {
+            "class": "inferable",
+            "resolution": "Store the keys in a secrets manager.",
+            "rationale": "A key in a config file is readable by anyone with the file.",
+        },
+        "suggested_rewrite": {
+            "source": "S1",
+            "target": quote,
+            "action": "replace",
+            "text": "reads each customer's API key from a secrets manager",
+        },
+    }
+
+
+def _recorded_security_envelope() -> str:
+    """A security-engineer reply as it arrives: the rubric envelope plus keys of its own."""
+    envelope = {
+        "reviewer": SECURITY_ENGINEER,
+        "summary": "Two design-time concerns.",
+        "threat_model": {"assets": ["API keys"], "actors": ["insider"]},
+        "findings": [
+            _security_finding(STORED_KEY_QUOTE, "API keys sit in a plain config file"),
+            _security_finding(
+                "a quote the spec does not hold", "Password rules are not stated"
+            ),
+        ],
+    }
+    return f"Here is my review.\n{FENCE}json\n{json.dumps(envelope)}\n{FENCE}\n"
+
+
+def test_a_realistic_security_envelope_with_extra_keys_is_ran_with_its_findings():
+    status = _status(output=_recorded_security_envelope())
+
+    assert status is not None
+    assert status.status == "ran"
+    assert len(status.findings) == 2
+
+
+def test_each_security_finding_is_listed_as_accepted_or_rejected(tmp_path):
+    source = {
+        "id": "S1",
+        "kind": "file",
+        "label": "specs/signin.md",
+        "text_path": "sources/S1.txt",
+        "load": "none",
+    }
+    workdir.write_sources(
+        tmp_path,
+        {"slug_hint": "signin", "rerun": "/refine-spec x.md", "sources": [source]},
+        {"S1": SECURITY_SPEC},
+    )
+    panel_dir = tmp_path / "panel"
+    panel_dir.mkdir()
+    (panel_dir / f"{SECURITY_ENGINEER}.out").write_text(
+        _recorded_security_envelope(), encoding="utf-8"
+    )
+
+    validate_findings.validate(tmp_path)
+    validated = workdir.load_json(tmp_path, "validated.json")
+
+    assert validated["panel"][SECURITY_ENGINEER] == {"status": "ran", "reason": None}
+    (accepted,) = validated["accepted"]
+    (rejected,) = validated["rejected"]
+    assert accepted["raised_by"] == [SECURITY_ENGINEER]
+    assert accepted["issue"] == "API keys sit in a plain config file"
+    assert rejected["raised_by"] == [SECURITY_ENGINEER]

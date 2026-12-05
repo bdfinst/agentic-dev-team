@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import sys
 
+import pytest
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, h2_section
 
 SCRIPTS = PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"
@@ -91,3 +92,49 @@ def test_dispatch_passes_no_panelist_output_to_another_panelist() -> None:
 
 def test_prompt_composition_command_takes_the_panelist_as_an_argument() -> None:
     assert 'compose_prompt.py" --panelist <panelist> --work-dir D' in _section("Prompt")
+
+
+SECURITY_SURFACES = (
+    "authentication",
+    "authorization",
+    "personal data",
+    "secrets",
+    "cryptography",
+    "an external integration",
+    "a new API surface",
+)
+
+
+def _security() -> str:
+    return _section("Conditional panelists")
+
+
+@pytest.mark.parametrize("surface", SECURITY_SURFACES)
+def test_security_engineer_runs_on_each_listed_security_surface(surface: str) -> None:
+    assert f"- {surface}" in h2_section(_panel(), "Conditional panelists")
+
+
+def test_security_engineer_is_skipped_with_the_no_security_surface_reason() -> None:
+    assert re.search(
+        r"Write the reason `no security surface` to "
+        r"`D/panel/security-engineer\.skip`",
+        _security(),
+    )
+
+
+def test_a_blue_export_button_is_the_spec_with_no_security_surface() -> None:
+    assert re.search(
+        r'"The export button is blue" is a spec with no security surface', _security()
+    )
+
+
+def test_security_engineer_trigger_quote_goes_to_its_trigger_file() -> None:
+    assert re.search(
+        r"copy the passage that triggered it.* to "
+        r"`D/panel/security-engineer\.trigger`",
+        _security(),
+    )
+
+
+def test_security_engineer_prompt_comes_from_compose_prompt() -> None:
+    assert re.search(r"Compose its prompt with `compose_prompt\.py`", _security())
