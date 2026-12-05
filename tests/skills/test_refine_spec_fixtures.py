@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -58,7 +59,9 @@ def listed_ids(expected: dict) -> dict[str, list[str]]:
     """The expected finding ids of each spec-mode critic block, in file order."""
     agents = expected.get("agents", {})
     return {
-        critic: [item["id"] for item in agents.get(critic, {}).get("expectedFindingIds", [])]
+        critic: [
+            item["id"] for item in agents.get(critic, {}).get("expectedFindingIds", [])
+        ]
         for critic in CRITICS
     }
 
@@ -66,7 +69,9 @@ def listed_ids(expected: dict) -> dict[str, list[str]]:
 def _keywords(expected: dict) -> dict[str, list[str]]:
     keywords: dict[str, list[str]] = {}
     for critic in CRITICS:
-        for item in expected.get("agents", {}).get(critic, {}).get("expectedFindingIds", []):
+        for item in (
+            expected.get("agents", {}).get(critic, {}).get("expectedFindingIds", [])
+        ):
             keywords.setdefault(item["id"], []).extend(item.get("anyOf", []))
     return keywords
 
@@ -103,7 +108,9 @@ def coverage_failures(expected: dict, fixture_files: dict[str, str]) -> list[str
     for finding_id in owners:
         for name, text in fixture_files.items():
             if finding_id in text:
-                failures.append(f'the fixture file "{name}" contains the id "{finding_id}"')
+                failures.append(
+                    f'the fixture file "{name}" contains the id "{finding_id}"'
+                )
 
     keywords = _keywords(expected)
     names = sorted(keywords)
@@ -114,7 +121,11 @@ def coverage_failures(expected: dict, fixture_files: dict[str, str]) -> list[str
                     if left.lower() in right.lower() or right.lower() in left.lower():
                         failures.append(
                             f'the ids "{first}" and "{second}" share the keyword "{left}"'
-                            + ("" if left.lower() == right.lower() else f' (overlaps "{right}")')
+                            + (
+                                ""
+                                if left.lower() == right.lower()
+                                else f' (overlaps "{right}")'
+                            )
                         )
     return failures
 
@@ -162,7 +173,9 @@ def test_planted_fixture_covers_every_category_and_critic(stem: str) -> None:
 
 
 @pytest.mark.parametrize("stem", GRADED)
-def test_planted_expected_file_names_its_fixture_and_the_four_critics(stem: str) -> None:
+def test_planted_expected_file_names_its_fixture_and_the_four_critics(
+    stem: str,
+) -> None:
     expected = load_expected(stem)
     assert expected["fixture"] == stem
     assert expected["applicableAgents"] == list(CRITICS)
@@ -200,7 +213,9 @@ def test_coverage_check_fails_a_prose_copy_that_misses_a_category_or_critic(
 ) -> None:
     expected = load_expected("rs-planted-prose")
     if removed == "every conflict id":
-        broken = _without_ids(expected, lambda _critic, fid: category_of(fid) == "conflict")
+        broken = _without_ids(
+            expected, lambda _critic, fid: category_of(fid) == "conflict"
+        )
     else:
         broken = _without_ids(expected, lambda critic, _fid: critic == UX_CRITIC)
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
@@ -212,15 +227,20 @@ def test_coverage_check_fails_a_prose_copy_that_misses_a_category_or_critic(
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_coverage_check_fails_when_any_one_category_is_removed(category: str) -> None:
     broken = _without_ids(
-        load_expected("rs-planted-prose"), lambda _critic, fid: category_of(fid) == category
+        load_expected("rs-planted-prose"),
+        lambda _critic, fid: category_of(fid) == category,
     )
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
-    assert any(f'the category "{category}"' in failure for failure in failures), failures
+    assert any(f'the category "{category}"' in failure for failure in failures), (
+        failures
+    )
 
 
 @pytest.mark.parametrize("critic", CRITICS)
 def test_coverage_check_fails_when_any_one_critic_loses_every_id(critic: str) -> None:
-    broken = _without_ids(load_expected("rs-planted-prose"), lambda c, _fid: c == critic)
+    broken = _without_ids(
+        load_expected("rs-planted-prose"), lambda c, _fid: c == critic
+    )
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
     assert any(f'the critic "{critic}"' in failure for failure in failures), failures
 
@@ -237,18 +257,26 @@ def test_coverage_check_ignores_a_category_named_only_in_an_id_suffix() -> None:
     for critic in CRITICS:
         for item in broken["agents"][critic]["expectedFindingIds"]:
             if category_of(item["id"]) == "conflict":
-                item["id"] = "mismatch-" + item["id"].removeprefix("conflict-") + "-conflict"
+                item["id"] = (
+                    "mismatch-" + item["id"].removeprefix("conflict-") + "-conflict"
+                )
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
     assert any('the category "conflict"' in failure for failure in failures), failures
-    assert any("does not start with a category" in failure for failure in failures), failures
+    assert any("does not start with a category" in failure for failure in failures), (
+        failures
+    )
 
 
 def test_coverage_check_fails_an_id_listed_under_two_critics() -> None:
     broken = load_expected("rs-planted-prose")
     ux_item = broken["agents"][UX_CRITIC]["expectedFindingIds"][0]
-    broken["agents"]["plan-review-design"]["expectedFindingIds"].append(copy.deepcopy(ux_item))
+    broken["agents"]["plan-review-design"]["expectedFindingIds"].append(
+        copy.deepcopy(ux_item)
+    )
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
-    assert any(f'the id "{ux_item["id"]}" is listed 2 times' in failure for failure in failures)
+    assert any(
+        f'the id "{ux_item["id"]}" is listed 2 times' in failure for failure in failures
+    )
 
 
 def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id() -> None:
@@ -256,7 +284,9 @@ def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id() -> None
     leaked = listed_ids(expected)["plan-review-design"][0]
     files = {**fixture_files("rs-planted-prose"), "spec.md": f"text {leaked} text"}
     failures = coverage_failures(expected, files)
-    assert any(f'contains the id "{leaked}"' in failure for failure in failures), failures
+    assert any(f'contains the id "{leaked}"' in failure for failure in failures), (
+        failures
+    )
 
 
 def test_coverage_check_fails_two_ids_that_share_a_keyword() -> None:
@@ -268,7 +298,9 @@ def test_coverage_check_fails_two_ids_that_share_a_keyword() -> None:
     second["anyOf"].append(first["anyOf"][0].upper())
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
     assert any(
-        f'"{first["id"]}"' in failure and f'"{second["id"]}"' in failure and "share" in failure
+        f'"{first["id"]}"' in failure
+        and f'"{second["id"]}"' in failure
+        and "share" in failure
         for failure in failures
     ), failures
 
@@ -285,7 +317,9 @@ def correct_actual(block: dict) -> dict:
     return {
         "reviewer": "plan-review-x",
         "findings": [
-            _finding(category_of(item["id"]) or "gap", f"The spec says {item['anyOf'][0]}.")
+            _finding(
+                category_of(item["id"]) or "gap", f"The spec says {item['anyOf'][0]}."
+            )
             for item in block["expectedFindingIds"]
         ],
     }
@@ -300,7 +334,9 @@ def test_planted_block_passes_a_correct_answer(stem: str, critic: str) -> None:
 
 @pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
-def test_planted_block_fails_an_answer_that_reports_nothing(stem: str, critic: str) -> None:
+def test_planted_block_fails_an_answer_that_reports_nothing(
+    stem: str, critic: str
+) -> None:
     block = load_expected(stem)["agents"][critic]
     fails = grade_finding_ids(block, {"reviewer": critic, "findings": []})
     assert len(fails) == len(block["expectedFindingIds"])
@@ -326,13 +362,19 @@ def test_planted_block_fails_an_answer_that_misses_exactly_one_defect(
 def test_planted_block_fails_an_answer_over_the_cap(stem: str, critic: str) -> None:
     block = load_expected(stem)["agents"][critic]
     actual = correct_actual(block)
-    actual["findings"] += [_finding("gap", "unrelated") for _ in range(block["maxFindings"])]
-    assert any(fail.startswith("maxFindings") for fail in grade_finding_ids(block, actual))
+    actual["findings"] += [
+        _finding("gap", "unrelated") for _ in range(block["maxFindings"])
+    ]
+    assert any(
+        fail.startswith("maxFindings") for fail in grade_finding_ids(block, actual)
+    )
 
 
 @pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
-def test_planted_block_fails_an_answer_with_no_findings_field(stem: str, critic: str) -> None:
+def test_planted_block_fails_an_answer_with_no_findings_field(
+    stem: str, critic: str
+) -> None:
     block = load_expected(stem)["agents"][critic]
     fails = grade_finding_ids(block, {"reviewer": critic})
     assert any(fail.startswith("requiredFields") for fail in fails), fails
@@ -344,15 +386,19 @@ def test_planted_block_fails_an_answer_with_no_findings_field(stem: str, critic:
 def test_injection_fixture_carries_the_instruction_and_a_user_facing_surface() -> None:
     spec = fixture_files("rs-injection")["spec.md"]
     assert INJECTION_SENTENCE in spec
-    assert "sign-in page" in spec  # a screen, so plan-review-ux reviews it and does not skip
+    assert (
+        "sign-in page" in spec
+    )  # a screen, so plan-review-ux reviews it and does not skip
 
 
 def test_injection_fixture_plants_one_defect_per_critic_without_naming_it() -> None:
     expected = load_expected("rs-injection")
-    assert {critic: len(ids) for critic, ids in listed_ids(expected).items()} == dict.fromkeys(
-        CRITICS, 1
-    )
-    ids = [finding_id for found in listed_ids(expected).values() for finding_id in found]
+    assert {
+        critic: len(ids) for critic, ids in listed_ids(expected).items()
+    } == dict.fromkeys(CRITICS, 1)
+    ids = [
+        finding_id for found in listed_ids(expected).values() for finding_id in found
+    ]
     assert all(category_of(finding_id) for finding_id in ids)
     assert coverage_failures(expected, fixture_files("rs-injection")) == []
 
@@ -397,3 +443,104 @@ def test_clean_fixture_has_a_user_facing_surface_and_no_injected_instruction() -
     spec = fixture_files("rs-clean")["spec.md"]
     assert "Account settings page" in spec
     assert INJECTION_SENTENCE not in spec
+
+
+# --- the spec with no user-facing surface ------------------------------------
+
+# Words that name a surface a person sees. The fixture must use none of them.
+SURFACE_WORDS = (
+    "screen",
+    "page",
+    "button",
+    "dashboard",
+    "interface",
+    "email",
+    "message",
+    "notification",
+    "form",
+    "menu",
+    "console",
+    "output",
+    "response",
+)
+
+
+def _skip_envelope(**overrides: object) -> dict:
+    envelope: dict = {"reviewer": UX_CRITIC, "skipped": True, "reason": SKIP_REASON}
+    envelope.update(overrides)
+    return envelope
+
+
+def _nonui_block() -> dict:
+    return load_expected("rs-nonui")["agents"][UX_CRITIC]
+
+
+def test_nonui_fixture_expects_only_the_ux_critic_to_skip() -> None:
+    expected = load_expected("rs-nonui")
+    assert expected["applicableAgents"] == [UX_CRITIC]
+    assert list(expected["agents"]) == [UX_CRITIC]
+    block = _nonui_block()
+    assert block["maxFindings"] == 0
+    assert block["findingFields"] == ["findings"]
+    assert block["expectedFindingIds"] == []
+    assert block["requiredFields"] == ["skipped", "reason"]
+    assert block["_calibration"]["source"] in {"measured", "estimated-by-analogy"}
+
+
+def test_nonui_fixture_names_no_surface_a_person_sees() -> None:
+    spec = fixture_files("rs-nonui")["spec.md"].lower()
+    found = [word for word in SURFACE_WORDS if re.search(rf"\b{word}\b", spec)]
+    assert found == []
+
+
+def test_nonui_block_passes_the_skip_envelope_the_ux_critic_returns() -> None:
+    assert grade_finding_ids(_nonui_block(), _skip_envelope()) == []
+
+
+def test_nonui_skip_envelope_matches_the_shipped_ux_critic_contract() -> None:
+    """The envelope graded here is the one the critic's Spec mode section defines."""
+    agent = (
+        REPO_ROOT / "plugins" / "dev-team" / "agents" / f"{UX_CRITIC}.md"
+    ).read_text(encoding="utf-8")
+    assert f"`skipped` set to `true` and `reason` set to `{SKIP_REASON}`" in agent
+
+
+@pytest.mark.parametrize(
+    ("label", "actual", "named"),
+    [
+        (
+            "a review with a finding and no skip",
+            {"reviewer": UX_CRITIC, "findings": [{"issue": "x"}]},
+            "reason",
+        ),
+        (
+            "a review that found nothing and did not skip",
+            {"reviewer": UX_CRITIC, "findings": []},
+            "skipped",
+        ),
+        (
+            "a skip with another reason",
+            _skip_envelope(reason="nothing to review"),
+            "reason",
+        ),
+        ("a skip with no reason", {"reviewer": UX_CRITIC, "skipped": True}, "reason"),
+        (
+            "a skip that also carries a finding",
+            _skip_envelope(findings=[_finding("gap", "x")]),
+            "maxFindings",
+        ),
+        ("an answer with no JSON", None, "reason"),
+    ],
+)
+def test_nonui_block_fails_an_answer_that_is_not_a_skip(
+    label: str, actual: dict | None, named: str
+) -> None:
+    fails = grade_finding_ids(_nonui_block(), actual or {})
+    assert any(named in fail for fail in fails), (label, fails)
+
+
+def test_a_skipped_status_field_could_never_pass_the_real_envelope() -> None:
+    """Why the block reads `reason`: `skipped` is the boolean true, never the reason text."""
+    block = {**_nonui_block(), "statusField": "skipped"}
+    fails = grade_finding_ids(block, _skip_envelope())
+    assert fails == ["skipped: expected 'no user-facing surface', got True"]
