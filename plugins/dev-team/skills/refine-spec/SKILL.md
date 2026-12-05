@@ -13,8 +13,6 @@ Role: orchestrator. This command reviews a spec as the team wrote it. It dispatc
 
 Arguments: $ARGUMENTS
 
-Preview: only the acceptance critic runs. The report lists the other required critics as `not run`.
-
 ## Rules
 
 - Never edit an input, never post to GitHub, and never invoke `/plan`.

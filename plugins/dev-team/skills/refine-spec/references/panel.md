@@ -62,10 +62,10 @@ When it prints nothing, do not dispatch either instance. Write the reason `no Gh
 Print one line before dispatch. It names the panel, its skips, the dispatch count, and that the run can take several minutes. For example:
 
 ```text
-Panel: plan-review-acceptance, plan-review-strategic, plan-review-design, plan-review-ux. Skips: none. Dispatching 4 critics. This run can take several minutes.
+Panel: plan-review-acceptance, plan-review-strategic, plan-review-design, plan-review-ux. Skips: security-engineer (no security surface), gherkin-quality-critic-1 (no Gherkin), gherkin-quality-critic-2 (no Gherkin). Dispatching 4 critics. This run can take several minutes.
 ```
 
-Name each skipped conditional panelist and its reason under `Skips`, such as `Skips: security-engineer (no security surface)`. The count covers the panelists you dispatch.
+Name each skipped conditional panelist and its reason under `Skips`, as the example does. Write `Skips: none` only when every conditional panelist is dispatched. The count covers the panelists you dispatch.
 
 ## Prompt
 

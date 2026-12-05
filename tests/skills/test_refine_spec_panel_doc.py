@@ -76,6 +76,9 @@ def test_panel_line_example_names_every_required_critic_and_the_dispatch_count()
     assert f"Dispatching {len(panel_roster.REQUIRED_PANELISTS)} critics" in match.group(
         0
     )
+    conditionals = (panel_roster.SECURITY_PANELIST, *panel_roster.GHERKIN_PANELISTS)
+    for conditional in conditionals:
+        assert f"{conditional} (no " in match.group(0), conditional
 
 
 def test_dispatch_runs_the_panel_in_parallel_in_one_message() -> None:
