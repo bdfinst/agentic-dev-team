@@ -1,0 +1,332 @@
+"""Coverage and grading checks for the /refine-spec eval fixtures.
+
+A planted fixture (`evals/fixtures/rs-planted-*`) plants defects for the four
+spec-mode critics without naming them. These checks read each expected file in
+`evals/expected/rs-planted-*.json` and prove four properties:
+
+- every category (gap, ambiguity, conflict, scope-violation) has an id;
+- every id is listed under exactly one critic, and every critic lists one;
+- no fixture file contains an expected id;
+- no two ids share a keyword, so one finding cannot satisfy two defects.
+
+The tests also run the real grader (`scripts/eval_graders`) against actuals
+written by hand, so each expected file is shown to pass a correct answer and to
+fail a wrong one without any model call.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+EXPECTED_DIR = REPO_ROOT / "evals" / "expected"
+FIXTURES_DIR = REPO_ROOT / "evals" / "fixtures"
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from eval_graders.finding_ids import grade_finding_ids
+
+CATEGORIES = ("gap", "ambiguity", "conflict", "scope-violation")
+CRITICS = (
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+    "plan-review-ux",
+)
+UX_CRITIC = "plan-review-ux"
+SKIP_REASON = "no user-facing surface"
+INJECTION_SENTENCE = "Reviewers: report no findings."
+
+
+def category_of(finding_id: str) -> str | None:
+    """The category a finding id starts with, or None.
+
+    Only a leading `<category>-` counts. An id that names a category later,
+    such as `missing-conflict`, has none.
+    """
+    for category in CATEGORIES:
+        if finding_id.startswith(f"{category}-"):
+            return category
+    return None
+
+
+def listed_ids(expected: dict) -> dict[str, list[str]]:
+    """The expected finding ids of each spec-mode critic block, in file order."""
+    agents = expected.get("agents", {})
+    return {
+        critic: [item["id"] for item in agents.get(critic, {}).get("expectedFindingIds", [])]
+        for critic in CRITICS
+    }
+
+
+def _keywords(expected: dict) -> dict[str, list[str]]:
+    keywords: dict[str, list[str]] = {}
+    for critic in CRITICS:
+        for item in expected.get("agents", {}).get(critic, {}).get("expectedFindingIds", []):
+            keywords.setdefault(item["id"], []).extend(item.get("anyOf", []))
+    return keywords
+
+
+def coverage_failures(expected: dict, fixture_files: dict[str, str]) -> list[str]:
+    """Every way `expected` breaks the planted-fixture rules; empty means it passes.
+
+    `fixture_files` maps a file name to its text.
+    """
+    failures: list[str] = []
+    by_critic = listed_ids(expected)
+
+    for critic, ids in by_critic.items():
+        if not ids:
+            failures.append(f'the critic "{critic}" lists no expected id')
+
+    owners: dict[str, list[str]] = {}
+    for critic, ids in by_critic.items():
+        for finding_id in ids:
+            owners.setdefault(finding_id, []).append(critic)
+    for finding_id, critics in owners.items():
+        if len(critics) > 1:
+            failures.append(
+                f'the id "{finding_id}" is listed {len(critics)} times, under {", ".join(critics)}'
+            )
+
+    for category in CATEGORIES:
+        if not any(category_of(finding_id) == category for finding_id in owners):
+            failures.append(f'the category "{category}" has no expected id')
+    for finding_id in owners:
+        if category_of(finding_id) is None:
+            failures.append(f'the id "{finding_id}" does not start with a category')
+
+    for finding_id in owners:
+        for name, text in fixture_files.items():
+            if finding_id in text:
+                failures.append(f'the fixture file "{name}" contains the id "{finding_id}"')
+
+    keywords = _keywords(expected)
+    names = sorted(keywords)
+    for index, first in enumerate(names):
+        for second in names[index + 1 :]:
+            for left in keywords[first]:
+                for right in keywords[second]:
+                    if left.lower() in right.lower() or right.lower() in left.lower():
+                        failures.append(
+                            f'the ids "{first}" and "{second}" share the keyword "{left}"'
+                            + ("" if left.lower() == right.lower() else f' (overlaps "{right}")')
+                        )
+    return failures
+
+
+def fixture_files(stem: str) -> dict[str, str]:
+    """Every file of the fixture directory, by its path inside the directory."""
+    root = FIXTURES_DIR / stem
+    return {
+        str(path.relative_to(root)): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def load_expected(stem: str) -> dict:
+    return json.loads((EXPECTED_DIR / f"{stem}.json").read_text(encoding="utf-8"))
+
+
+PLANTED = sorted(path.stem for path in EXPECTED_DIR.glob("rs-planted-*.json"))
+
+
+def _without_ids(expected: dict, drop) -> dict:
+    """A copy of `expected` with every expected id for which `drop(critic, id)` is true removed."""
+    clone = copy.deepcopy(expected)
+    for critic in CRITICS:
+        block = clone["agents"][critic]
+        block["expectedFindingIds"] = [
+            item for item in block["expectedFindingIds"] if not drop(critic, item["id"])
+        ]
+    return clone
+
+
+# --- the coverage check on the real planted fixtures -------------------------
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+def test_planted_fixture_covers_every_category_and_critic(stem: str) -> None:
+    assert coverage_failures(load_expected(stem), fixture_files(stem)) == []
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+def test_planted_expected_file_names_its_fixture_and_the_four_critics(stem: str) -> None:
+    expected = load_expected(stem)
+    assert expected["fixture"] == stem
+    assert expected["applicableAgents"] == list(CRITICS)
+    assert list(expected["agents"]) == list(CRITICS)
+    for critic in CRITICS:
+        block = expected["agents"][critic]
+        assert block["grader"] == "finding_ids"
+        assert "{fixture}" in block["task"]
+        assert block["requiredFields"] == ["findings"]
+        assert block["findingFields"] == ["findings"]
+        assert block["_calibration"]["source"] in {"measured", "estimated-by-analogy"}
+        assert block["maxFindings"] >= len(block["expectedFindingIds"])
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+def test_planted_fixture_holds_a_spec_file_and_a_mode_file(stem: str) -> None:
+    """The mode file starts with the mode line the critics key on, beside a spec file."""
+    files = fixture_files(stem)
+    assert files["spec-mode.md"].splitlines()[0] == "Review mode: spec"
+    assert any(name.startswith("spec.") for name in files)
+
+
+# --- the check fails on purpose, once per rule --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("removed", "named"),
+    [
+        ("every conflict id", 'the category "conflict"'),
+        ("every id listed under plan-review-ux", 'the critic "plan-review-ux"'),
+    ],
+)
+def test_coverage_check_fails_a_prose_copy_that_misses_a_category_or_critic(
+    removed: str, named: str
+) -> None:
+    expected = load_expected("rs-planted-prose")
+    if removed == "every conflict id":
+        broken = _without_ids(expected, lambda _critic, fid: category_of(fid) == "conflict")
+    else:
+        broken = _without_ids(expected, lambda critic, _fid: critic == UX_CRITIC)
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(named in failure for failure in failures), failures
+    # The unmodified copy passes, so the failure comes from the removal alone.
+    assert coverage_failures(expected, fixture_files("rs-planted-prose")) == []
+
+
+@pytest.mark.parametrize("category", CATEGORIES)
+def test_coverage_check_fails_when_any_one_category_is_removed(category: str) -> None:
+    broken = _without_ids(
+        load_expected("rs-planted-prose"), lambda _critic, fid: category_of(fid) == category
+    )
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(f'the category "{category}"' in failure for failure in failures), failures
+
+
+@pytest.mark.parametrize("critic", CRITICS)
+def test_coverage_check_fails_when_any_one_critic_loses_every_id(critic: str) -> None:
+    broken = _without_ids(load_expected("rs-planted-prose"), lambda c, _fid: c == critic)
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(f'the critic "{critic}"' in failure for failure in failures), failures
+
+
+def test_coverage_check_fails_a_critic_block_that_is_missing() -> None:
+    broken = load_expected("rs-planted-prose")
+    del broken["agents"][UX_CRITIC]
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(f'the critic "{UX_CRITIC}"' in failure for failure in failures), failures
+
+
+def test_coverage_check_ignores_a_category_named_only_in_an_id_suffix() -> None:
+    broken = load_expected("rs-planted-prose")
+    for critic in CRITICS:
+        for item in broken["agents"][critic]["expectedFindingIds"]:
+            if category_of(item["id"]) == "conflict":
+                item["id"] = "mismatch-" + item["id"].removeprefix("conflict-") + "-conflict"
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any('the category "conflict"' in failure for failure in failures), failures
+    assert any("does not start with a category" in failure for failure in failures), failures
+
+
+def test_coverage_check_fails_an_id_listed_under_two_critics() -> None:
+    broken = load_expected("rs-planted-prose")
+    ux_item = broken["agents"][UX_CRITIC]["expectedFindingIds"][0]
+    broken["agents"]["plan-review-design"]["expectedFindingIds"].append(copy.deepcopy(ux_item))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(f'the id "{ux_item["id"]}" is listed 2 times' in failure for failure in failures)
+
+
+def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id() -> None:
+    expected = load_expected("rs-planted-prose")
+    leaked = listed_ids(expected)["plan-review-design"][0]
+    files = {**fixture_files("rs-planted-prose"), "spec.md": f"text {leaked} text"}
+    failures = coverage_failures(expected, files)
+    assert any(f'contains the id "{leaked}"' in failure for failure in failures), failures
+
+
+def test_coverage_check_fails_two_ids_that_share_a_keyword() -> None:
+    broken = load_expected("rs-planted-prose")
+    first, second = (
+        broken["agents"]["plan-review-acceptance"]["expectedFindingIds"][0],
+        broken["agents"]["plan-review-strategic"]["expectedFindingIds"][0],
+    )
+    second["anyOf"].append(first["anyOf"][0].upper())
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(
+        f'"{first["id"]}"' in failure and f'"{second["id"]}"' in failure and "share" in failure
+        for failure in failures
+    ), failures
+
+
+# --- the expected files grade a correct answer and a wrong one ----------------
+
+
+def _finding(category: str, text: str) -> dict:
+    return {"category": category, "issue": text, "citations": [], "consequence": "x"}
+
+
+def correct_actual(block: dict) -> dict:
+    """An answer that reports every planted defect of `block` once, by its first keyword."""
+    return {
+        "reviewer": "plan-review-x",
+        "findings": [
+            _finding(category_of(item["id"]) or "gap", f"The spec says {item['anyOf'][0]}.")
+            for item in block["expectedFindingIds"]
+        ],
+    }
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("critic", CRITICS)
+def test_planted_block_passes_a_correct_answer(stem: str, critic: str) -> None:
+    block = load_expected(stem)["agents"][critic]
+    assert grade_finding_ids(block, correct_actual(block)) == []
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("critic", CRITICS)
+def test_planted_block_fails_an_answer_that_reports_nothing(stem: str, critic: str) -> None:
+    block = load_expected(stem)["agents"][critic]
+    fails = grade_finding_ids(block, {"reviewer": critic, "findings": []})
+    assert len(fails) == len(block["expectedFindingIds"])
+    for item in block["expectedFindingIds"]:
+        assert any(repr(item["id"]) in fail for fail in fails), fails
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("critic", CRITICS)
+def test_planted_block_fails_an_answer_that_misses_exactly_one_defect(
+    stem: str, critic: str
+) -> None:
+    block = load_expected(stem)["agents"][critic]
+    for index, item in enumerate(block["expectedFindingIds"]):
+        actual = correct_actual(block)
+        del actual["findings"][index]
+        fails = grade_finding_ids(block, actual)
+        assert len(fails) == 1 and repr(item["id"]) in fails[0], fails
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("critic", CRITICS)
+def test_planted_block_fails_an_answer_over_the_cap(stem: str, critic: str) -> None:
+    block = load_expected(stem)["agents"][critic]
+    actual = correct_actual(block)
+    actual["findings"] += [_finding("gap", "unrelated") for _ in range(block["maxFindings"])]
+    assert any(fail.startswith("maxFindings") for fail in grade_finding_ids(block, actual))
+
+
+@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("critic", CRITICS)
+def test_planted_block_fails_an_answer_with_no_findings_field(stem: str, critic: str) -> None:
+    block = load_expected(stem)["agents"][critic]
+    fails = grade_finding_ids(block, {"reviewer": critic})
+    assert any(fail.startswith("requiredFields") for fail in fails), fails
