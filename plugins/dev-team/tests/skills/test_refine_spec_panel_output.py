@@ -183,7 +183,7 @@ def _security_finding(quote: str, issue: str) -> dict:
 
 
 def _recorded_security_envelope() -> str:
-    """A security-engineer reply as it arrives: the rubric envelope plus keys of its own."""
+    """A hand-written security-engineer reply: the rubric envelope plus keys of its own."""
     envelope = {
         "reviewer": SECURITY_ENGINEER,
         "summary": "Two design-time concerns.",
@@ -234,3 +234,4 @@ def test_each_security_finding_is_listed_as_accepted_or_rejected(tmp_path):
     assert accepted["raised_by"] == [SECURITY_ENGINEER]
     assert accepted["issue"] == "API keys sit in a plain config file"
     assert rejected["raised_by"] == [SECURITY_ENGINEER]
+    assert "not found" in rejected["reason"]

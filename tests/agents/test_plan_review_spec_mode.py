@@ -19,6 +19,7 @@ from _repo_root import REPO_ROOT
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
 sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"))
 
+import panel_roster  # type: ignore[import-not-found]
 from compose_prompt import MODE_MARKER  # type: ignore[import-not-found]
 
 # The plan critics that document a spec mode.
@@ -128,9 +129,21 @@ def test_design_section_cites_conflicts_with_an_input_and_a_repo_citation() -> N
     section = _section("plan-review-design")
 
     assert has_sentence_with_all(
-        section, "conflict", "input source", "repo citation", "path", "line", "quote"
+        section,
+        "conflict",
+        "input source",
+        "repo citation",
+        "(`path`, `line`, `quote`)",
     )
-    assert "Repo citations" in section
+    assert 'See "Repo citations" in the rubric' in section
+
+
+def test_rubric_has_the_repo_citations_heading_the_design_section_names() -> None:
+    rubric = (PLUGIN_ROOT / "knowledge" / "spec-review-rubric.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert re.search(r"^### Repo citations$", rubric, re.MULTILINE)
 
 
 def test_design_section_compares_the_spec_with_code_adrs_and_patterns() -> None:
@@ -140,14 +153,22 @@ def test_design_section_compares_the_spec_with_code_adrs_and_patterns() -> None:
 
 
 def test_ux_section_returns_the_skip_envelope_for_a_spec_with_no_surface() -> None:
-    section = _section("plan-review-ux")
-
     assert has_sentence_with_all(
-        section,
-        "skip envelope",
+        _section("plan-review-ux"),
+        "When the spec has no user-facing surface, return the rubric's skip envelope",
         "`skipped` set to `true`",
         "`reason` set to `no user-facing surface`",
     )
+
+
+def test_ux_section_overrides_the_plan_mode_scope_skip_reply() -> None:
+    assert has_sentence_with_all(
+        _section("plan-review-ux"), "overrides", '"Scope" skip reply'
+    )
+
+
+def test_spec_mode_agents_are_the_required_panel() -> None:
+    assert set(SPEC_MODE_AGENTS) == set(panel_roster.REQUIRED_PANELISTS)
 
 
 def test_ux_section_gives_examples_of_a_user_facing_surface() -> None:

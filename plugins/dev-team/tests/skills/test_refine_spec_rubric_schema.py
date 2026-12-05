@@ -205,6 +205,41 @@ def test_a_conflict_citing_only_repo_files_fails_the_script_checks() -> None:
     assert verdict.reason == "conflict needs an input citation"
 
 
+def test_a_repo_citation_can_rule_out_the_alternative() -> None:
+    finding = _finding("gap")
+    ruled_out = _repo_citation_block()
+    ruled_out["quote"] = OTHER_QUOTE
+    finding["alternative"] = {"text": "paid in kind", "ruled_out_by": ruled_out}
+
+    verdict = fs.check_finding(
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+    assert verdict.reason is None
+    assert verdict.finding["classification"]["class"] == fs.INFERABLE
+
+
+def test_a_repo_file_cannot_be_the_source_a_rewrite_changes() -> None:
+    finding = _finding("gap")
+    finding["suggested_rewrite"]["source"] = "repo:docs/adr/0001.md"
+
+    verdict = fs.check_finding(
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+    assert verdict.finding is None
+
+
+def test_repo_text_keeps_its_markdown_markers() -> None:
+    citation = _repo_citation_block()
+    citation["quote"] = "adapters import ports"
+
+    def reader(_path: str) -> RepoRead:
+        return RepoRead("Rule: adapters **import** ports.", None)
+
+    assert fs.resolve_citation(citation, _sources(), reader).span is None
+
+
 def test_classification_blocks_name_the_fields_of_each_class() -> None:
     forms = _classification_forms()
 

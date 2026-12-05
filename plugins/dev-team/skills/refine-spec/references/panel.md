@@ -53,7 +53,7 @@ When it prints at least one id, dispatch exactly two instances of the `gherkin-q
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" --panelist gherkin-quality-critic-1 --work-dir D --native
 ```
 
-Compose the second prompt with `--panelist gherkin-quality-critic-2`. The agent keeps its own output contract, so a native prompt carries no spec-mode marker and no rubric path. Write each reply to its own `.out` file. The consolidation step completes the adapted findings.
+Compose the second prompt with `--panelist gherkin-quality-critic-2` and `--native`. The agent keeps its own output contract, so a native prompt carries no spec-mode marker and no rubric path. Write each reply to its own `.out` file. The consolidation step completes the adapted findings.
 
 When it prints nothing, do not dispatch either instance. Write the reason `no Gherkin` to `D/panel/gherkin-quality-critic-1.skip` and to `D/panel/gherkin-quality-critic-2.skip`.
 
