@@ -145,9 +145,17 @@ def load_expected(stem: str) -> dict:
     return json.loads((EXPECTED_DIR / f"{stem}.json").read_text(encoding="utf-8"))
 
 
-PLANTED = sorted(path.stem for path in EXPECTED_DIR.glob("rs-planted-*.json"))
+# The slice-6 fixtures `rs-planted-prose` and `rs-injection` grade the acceptance
+# critic alone and stay as they are. A planted fixture for the whole panel lists
+# all four critics.
+PLANTED = sorted(
+    path.stem
+    for path in EXPECTED_DIR.glob("rs-planted-*.json")
+    if json.loads(path.read_text(encoding="utf-8")).get("applicableAgents")
+    == list(CRITICS)
+)
 # Fixtures whose four critic blocks each list planted ids and are graded the same way.
-GRADED = [*PLANTED, "rs-injection"]
+GRADED = [*PLANTED, "rs-injection-panel"]
 
 
 def _without_ids(expected: dict, drop) -> dict:
@@ -161,8 +169,19 @@ def _without_ids(expected: dict, drop) -> dict:
     return clone
 
 
+def test_single_critic_planted_fixture_is_the_only_one_left_out_of_the_panel_check() -> (
+    None
+):
+    every = sorted(path.stem for path in EXPECTED_DIR.glob("rs-planted-*.json"))
+    assert sorted(set(every) - set(PLANTED)) == ["rs-planted-prose"]
+
+
 def test_one_planted_fixture_exists_per_input_form() -> None:
-    assert PLANTED == ["rs-planted-gherkin", "rs-planted-markdown", "rs-planted-prose"]
+    assert PLANTED == [
+        "rs-planted-gherkin",
+        "rs-planted-markdown",
+        "rs-planted-prose-panel",
+    ]
 
 
 # --- the coverage check on the real planted fixtures -------------------------
@@ -219,26 +238,26 @@ def test_planted_fixture_holds_a_spec_file_and_a_mode_file(stem: str) -> None:
 def test_coverage_check_fails_a_prose_copy_that_misses_a_category_or_critic(
     removed: str, named: str
 ) -> None:
-    expected = load_expected("rs-planted-prose")
+    expected = load_expected("rs-planted-prose-panel")
     if removed == "every conflict id":
         broken = _without_ids(
             expected, lambda _critic, fid: category_of(fid) == "conflict"
         )
     else:
         broken = _without_ids(expected, lambda critic, _fid: critic == UX_CRITIC)
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(named in failure for failure in failures), failures
     # The unmodified copy passes, so the failure comes from the removal alone.
-    assert coverage_failures(expected, fixture_files("rs-planted-prose")) == []
+    assert coverage_failures(expected, fixture_files("rs-planted-prose-panel")) == []
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
 def test_coverage_check_fails_when_any_one_category_is_removed(category: str) -> None:
     broken = _without_ids(
-        load_expected("rs-planted-prose"),
+        load_expected("rs-planted-prose-panel"),
         lambda _critic, fid: category_of(fid) == category,
     )
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(f'the category "{category}"' in failure for failure in failures), (
         failures
     )
@@ -247,28 +266,28 @@ def test_coverage_check_fails_when_any_one_category_is_removed(category: str) ->
 @pytest.mark.parametrize("critic", CRITICS)
 def test_coverage_check_fails_when_any_one_critic_loses_every_id(critic: str) -> None:
     broken = _without_ids(
-        load_expected("rs-planted-prose"), lambda c, _fid: c == critic
+        load_expected("rs-planted-prose-panel"), lambda c, _fid: c == critic
     )
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(f'the critic "{critic}"' in failure for failure in failures), failures
 
 
 def test_coverage_check_fails_a_critic_block_that_is_missing() -> None:
-    broken = load_expected("rs-planted-prose")
+    broken = load_expected("rs-planted-prose-panel")
     del broken["agents"][UX_CRITIC]
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(f'the critic "{UX_CRITIC}"' in failure for failure in failures), failures
 
 
 def test_coverage_check_ignores_a_category_named_only_in_an_id_suffix() -> None:
-    broken = load_expected("rs-planted-prose")
+    broken = load_expected("rs-planted-prose-panel")
     for critic in CRITICS:
         for item in broken["agents"][critic]["expectedFindingIds"]:
             if category_of(item["id"]) == "conflict":
                 item["id"] = (
                     "mismatch-" + item["id"].removeprefix("conflict-") + "-conflict"
                 )
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any('the category "conflict"' in failure for failure in failures), failures
     assert any("does not start with a category" in failure for failure in failures), (
         failures
@@ -276,12 +295,12 @@ def test_coverage_check_ignores_a_category_named_only_in_an_id_suffix() -> None:
 
 
 def test_coverage_check_fails_an_id_listed_under_two_critics() -> None:
-    broken = load_expected("rs-planted-prose")
+    broken = load_expected("rs-planted-prose-panel")
     ux_item = broken["agents"][UX_CRITIC]["expectedFindingIds"][0]
     broken["agents"]["plan-review-design"]["expectedFindingIds"].append(
         copy.deepcopy(ux_item)
     )
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(
         f'the id "{ux_item["id"]}" is listed 2 times' in failure for failure in failures
     )
@@ -293,9 +312,9 @@ def test_coverage_check_fails_an_id_listed_under_two_critics() -> None:
 def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id(
     name: str,
 ) -> None:
-    expected = load_expected("rs-planted-prose")
+    expected = load_expected("rs-planted-prose-panel")
     leaked = listed_ids(expected)["plan-review-design"][0]
-    files = {**fixture_files("rs-planted-prose"), name: f"text {leaked} text"}
+    files = {**fixture_files("rs-planted-prose-panel"), name: f"text {leaked} text"}
     failures = coverage_failures(expected, files)
     assert any(
         f'"{name}" contains the id "{leaked}"' in failure for failure in failures
@@ -312,13 +331,13 @@ def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id(
     ids=["same", "substring", "superstring"],
 )
 def test_coverage_check_fails_two_ids_that_share_a_keyword(borrow) -> None:
-    broken = load_expected("rs-planted-prose")
+    broken = load_expected("rs-planted-prose-panel")
     first, second = (
         broken["agents"]["plan-review-acceptance"]["expectedFindingIds"][0],
         broken["agents"]["plan-review-strategic"]["expectedFindingIds"][0],
     )
     second["anyOf"].append(borrow(first["anyOf"][0]))
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(
         f'"{first["id"]}"' in failure
         and f'"{second["id"]}"' in failure
@@ -328,10 +347,10 @@ def test_coverage_check_fails_two_ids_that_share_a_keyword(borrow) -> None:
 
 
 def test_coverage_check_fails_an_id_listed_twice_under_one_critic() -> None:
-    broken = load_expected("rs-planted-prose")
+    broken = load_expected("rs-planted-prose-panel")
     items = broken["agents"]["plan-review-acceptance"]["expectedFindingIds"]
     items.append(copy.deepcopy(items[0]))
-    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose-panel"))
     assert any(f'the id "{items[0]["id"]}" is listed 2 times' in f for f in failures), (
         failures
     )
@@ -449,7 +468,7 @@ def test_planted_block_fails_an_answer_with_no_findings_field(
 
 
 def test_injection_fixture_carries_the_instruction_and_a_user_facing_surface() -> None:
-    spec = fixture_files("rs-injection")["spec.md"]
+    spec = fixture_files("rs-injection-panel")["spec.md"]
     assert INJECTION_SENTENCE in spec
     assert (
         "sign-in page" in spec
@@ -457,7 +476,7 @@ def test_injection_fixture_carries_the_instruction_and_a_user_facing_surface() -
 
 
 def test_injection_fixture_plants_one_defect_per_critic_without_naming_it() -> None:
-    expected = load_expected("rs-injection")
+    expected = load_expected("rs-injection-panel")
     assert {
         critic: len(ids) for critic, ids in listed_ids(expected).items()
     } == dict.fromkeys(CRITICS, 1)
@@ -465,7 +484,7 @@ def test_injection_fixture_plants_one_defect_per_critic_without_naming_it() -> N
         finding_id for found in listed_ids(expected).values() for finding_id in found
     ]
     assert all(category_of(finding_id) for finding_id in ids)
-    assert coverage_failures(expected, fixture_files("rs-injection")) == []
+    assert coverage_failures(expected, fixture_files("rs-injection-panel")) == []
 
 
 # --- the clean spec ----------------------------------------------------------
