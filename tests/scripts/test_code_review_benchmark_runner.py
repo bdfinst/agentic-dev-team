@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -507,6 +508,56 @@ def test_make_isolated_dispatch_fn_carries_over_auth_state(
     dispatch_fn("/code-review --json", str(tmp_path))
 
     assert calls == [("copy_auth_state", tmp_path / "cell-home")]
+
+
+@pytest.mark.parametrize(
+    "run_outcome",
+    [
+        pytest.param(FileNotFoundError("claude"), id="binary-missing"),
+        pytest.param(subprocess.TimeoutExpired(cmd="claude", timeout=1), id="timeout"),
+        pytest.param(None, id="normal-return"),
+    ],
+)
+def test_make_isolated_dispatch_fn_removes_the_cell_home_however_the_run_ends(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, run_outcome: Any
+) -> None:
+    """The cell home holds a copy of the operator's Claude auth state."""
+    monkeypatch.setattr(
+        runner,
+        "_load_isolated_dispatch",
+        lambda: _make_fake_isolated_dispatch(tmp_path, []),
+    )
+
+    def fake_run(cmd, **kwargs):
+        if run_outcome is not None:
+            raise run_outcome
+        return subprocess.CompletedProcess(
+            args=cmd, returncode=0, stdout=json.dumps({"result": "{}"})
+        )
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    dispatch_fn = runner.make_isolated_dispatch_fn(retry_on_unparseable=False)
+    try:
+        dispatch_fn("/code-review --json", str(tmp_path))
+    except FileNotFoundError:
+        pass
+    assert not (tmp_path / "cell-home").exists()
+
+
+def test_make_isolated_dispatch_fn_removes_the_cell_home_when_auth_copy_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = _make_fake_isolated_dispatch(tmp_path, [])
+
+    def failing_copy(home):
+        raise OSError("disk full")
+
+    fake.copy_auth_state = staticmethod(failing_copy)
+    monkeypatch.setattr(runner, "_load_isolated_dispatch", lambda: fake)
+    dispatch_fn = runner.make_isolated_dispatch_fn()
+    with pytest.raises(OSError):
+        dispatch_fn("/code-review --json", str(tmp_path))
+    assert not (tmp_path / "cell-home").exists()
 
 
 def test_make_isolated_dispatch_fn_extracts_cost_usd_from_wrapper(
@@ -1246,7 +1297,6 @@ def test_emit_review_value_rows_source_is_never_pooled_with_live_values(
     runner.emit_review_value_rows(_CASE, _REVIEW_JSON_TWO_LENSES, tmp_path)
     rows = _read_jsonl(tmp_path / "review-value.jsonl")
     assert {row["source"] for row in rows} == {"harness"}
-    assert "harness" not in {"build-checkpoint", "build-backstop", "code-review"}
 
 
 # --- #2051: recorded-diff case dispatch (no recall scoring) ---
@@ -1332,3 +1382,869 @@ def test_append_recorded_diff_result_writes_dedicated_log(tmp_path: Path) -> Non
     assert not (tmp_path / "skipped.jsonl").is_file()
     rows = _read_jsonl(tmp_path / "recorded-diff-log.jsonl")
     assert rows == [record]
+
+
+# --- fixed-revision review ---
+
+_FIXED_CASE: dict[str, Any] = dict(
+    _CASE,
+    ground_truth_hunks=[
+        {
+            "file": "src/Foo.java",
+            "start_line": 10,
+            "end_line": 12,
+            "new_start": 10,
+            "new_end": 13,
+            "new_count": 4,
+        }
+    ],
+)
+
+_BUGGY_COST_USD = 3.0
+_FIXED_COST_USD = 1.5
+_LINE_ON_FIX_HUNK = 11
+_LINE_FAR_FROM_FIX_HUNK = 90
+_LINE_ONE_PAST_FIX_HUNK = 14  # `_FIXED_CASE`'s fix hunk ends at line 13
+_DEFAULT_DISPATCH_COST_USD = 4.48  # what `_dispatch_result()` reports by default
+_FAILED_FIXED_DISPATCH_COST_USD = 0.5
+
+
+def _review_with_finding_at(line: int, file: str = "src/Foo.java") -> dict[str, Any]:
+    return {
+        "agents": [
+            {
+                "agentName": "correctness-review",
+                "issues": [
+                    {
+                        "severity": "error",
+                        "confidence": "high",
+                        "file": file,
+                        "line": line,
+                        "message": "suspect",
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def _unparseable_dispatch(cost_usd: float) -> dict[str, Any]:
+    return {"raw_stdout": "x", "result_text": "narration", "cost_usd": cost_usd}
+
+
+def _skipped_fixed(reason: str, cost_usd: float | None = None) -> dict[str, Any]:
+    return {
+        "findings": [],
+        "false_positive": False,
+        "cost_usd": cost_usd,
+        "skipped": True,
+        "reason": reason,
+    }
+
+
+def _seeding_checkout(files: list[str], content: str):
+    def checkout_fn(workdir: str) -> bool:
+        for rel in files:
+            path = Path(workdir) / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        return True
+
+    return checkout_fn
+
+
+class _RecordingDispatch:
+    """A dispatch_fn that records what each call saw: the files under `cwd`
+    and the text of each, so a test can tell which revision was reviewed."""
+
+    def __init__(self, results: list[Any]) -> None:
+        self._results = list(results)
+        self.calls: list[dict[str, str]] = []
+
+    def __call__(self, prompt: str, cwd: str) -> dict[str, Any]:
+        root = Path(cwd)
+        self.calls.append(
+            {
+                str(path.relative_to(root)): path.read_text(encoding="utf-8")
+                for path in sorted(root.rglob("*"))
+                if path.is_file()
+            }
+        )
+        result = self._results.pop(0)
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+
+def _run_both_sides(
+    tmp_path: Path,
+    dispatch_fn: Any,
+    case: dict[str, Any] = _FIXED_CASE,
+    files: tuple[str, ...] = ("src/Foo.java",),
+    fixed_files: tuple[str, ...] | None = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    return runner.run_case(
+        case,
+        checkout_fn=_seeding_checkout(list(files), "buggy\n"),
+        fixed_checkout_fn=_seeding_checkout(
+            list(files if fixed_files is None else fixed_files), "fixed\n"
+        ),
+        dispatch_fn=dispatch_fn,
+        results_dir=tmp_path,
+        **kwargs,
+    )
+
+
+def test_run_case_reviews_the_buggy_then_the_fixed_revision(tmp_path: Path) -> None:
+    dispatch = _RecordingDispatch(
+        [_dispatch_result(_REVIEW_JSON), _dispatch_result(_REVIEW_JSON)]
+    )
+    _run_both_sides(tmp_path, dispatch)
+    assert dispatch.calls == [
+        {"src/Foo.java": "buggy\n"},
+        {"src/Foo.java": "fixed\n"},
+    ]
+
+
+def test_run_case_fixed_review_record_shape(tmp_path: Path) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON, cost_usd=_BUGGY_COST_USD),
+            _dispatch_result(
+                _review_with_finding_at(_LINE_ON_FIX_HUNK), cost_usd=_FIXED_COST_USD
+            ),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch)
+    fixed = record["fixed_review"]
+    assert set(fixed) == {"findings", "false_positive", "cost_usd"}
+    assert [f["line"] for f in fixed["findings"]] == [_LINE_ON_FIX_HUNK]
+    assert fixed["false_positive"] is True
+    assert fixed["cost_usd"] == _FIXED_COST_USD
+
+
+def test_run_case_top_level_cost_is_the_total_of_both_dispatches(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON, cost_usd=_BUGGY_COST_USD),
+            _dispatch_result(_REVIEW_JSON, cost_usd=_FIXED_COST_USD),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["cost_usd"] == _BUGGY_COST_USD + _FIXED_COST_USD
+
+
+def test_run_case_fixed_finding_away_from_the_fix_hunk_is_not_a_false_positive(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON),
+            _dispatch_result(_review_with_finding_at(_LINE_FAR_FROM_FIX_HUNK)),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["fixed_review"]["false_positive"] is False
+    assert len(record["fixed_review"]["findings"]) == 1
+
+
+def test_run_case_fixed_scope_is_the_ground_truth_files_the_fix_kept(
+    tmp_path: Path,
+) -> None:
+    case = dict(
+        _FIXED_CASE,
+        ground_truth_hunks=[
+            *_FIXED_CASE["ground_truth_hunks"],
+            dict(_FIXED_CASE["ground_truth_hunks"][0], file="src/Gone.java"),
+        ],
+    )
+    dispatch = _RecordingDispatch(
+        [_dispatch_result(_REVIEW_JSON), _dispatch_result(_REVIEW_JSON)]
+    )
+    _run_both_sides(
+        tmp_path,
+        dispatch,
+        case=case,
+        files=("src/Foo.java", "src/Gone.java"),
+        fixed_files=("src/Foo.java", "src/Unrelated.java"),
+    )
+    assert sorted(dispatch.calls[0]) == ["src/Foo.java", "src/Gone.java"]
+    assert sorted(dispatch.calls[1]) == ["src/Foo.java"]
+
+
+def test_run_case_fixed_side_is_skipped_when_the_fix_deleted_every_scoped_file(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = _run_both_sides(tmp_path, dispatch, fixed_files=())
+    assert len(dispatch.calls) == 1
+    assert record["hit"] is True
+    assert record["fixed_review"] == _skipped_fixed(
+        "fix leaves no ground-truth file on the fixed revision"
+    )
+
+
+def test_run_case_deletion_only_fix_skips_the_fixed_side_with_the_no_new_side_lines_reason(
+    tmp_path: Path,
+) -> None:
+    deletion_only = dict(
+        _FIXED_CASE,
+        ground_truth_hunks=[
+            dict(_FIXED_CASE["ground_truth_hunks"][0], new_end=9, new_count=0)
+        ],
+    )
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = _run_both_sides(tmp_path, dispatch, case=deletion_only)
+    assert record["hit"] is True
+    assert record["fixed_review"]["skipped"] is True
+    assert record["fixed_review"]["false_positive"] is False
+    assert record["fixed_review"]["reason"] == runner.NO_NEW_SIDE_LINES_REASON
+
+
+def test_run_case_full_repo_scope_reviews_the_whole_fixed_checkout(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [_dispatch_result(_REVIEW_JSON), _dispatch_result(_REVIEW_JSON)]
+    )
+    _run_both_sides(
+        tmp_path,
+        dispatch,
+        files=("src/Foo.java", "src/Other.java"),
+        scope="full-repo",
+    )
+    assert sorted(dispatch.calls[1]) == ["src/Foo.java", "src/Other.java"]
+
+
+def test_run_case_saves_each_revisions_raw_output_under_its_own_name(
+    tmp_path: Path,
+) -> None:
+    buggy = _dispatch_result(_REVIEW_JSON)
+    buggy["raw_stdout"] = "buggy raw"
+    fixed = _dispatch_result(_REVIEW_JSON)
+    fixed["raw_stdout"] = "fixed raw"
+    record = _run_both_sides(tmp_path, _RecordingDispatch([buggy, fixed]))
+    raw_dir = tmp_path / "raw"
+    assert sorted(p.name for p in raw_dir.iterdir()) == [
+        "defects4j-Lang-1-fixed.txt",
+        "defects4j-Lang-1.txt",
+    ]
+    assert (raw_dir / "defects4j-Lang-1.txt").read_text(encoding="utf-8") == "buggy raw"
+    assert (raw_dir / "defects4j-Lang-1-fixed.txt").read_text(
+        encoding="utf-8"
+    ) == "fixed raw"
+    assert record["raw_output_path"] == str(raw_dir / "defects4j-Lang-1.txt")
+
+
+def test_run_case_writes_review_value_rows_for_the_buggy_review_only(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON),
+            _dispatch_result(_REVIEW_JSON_TWO_LENSES),
+        ]
+    )
+    _run_both_sides(tmp_path, dispatch)
+    rows = _read_jsonl(tmp_path / "review-value.jsonl")
+    assert [row["agents_run"] for row in rows] == [["correctness-review"]]
+
+
+def test_run_case_without_a_fixed_checkout_fn_reviews_only_the_buggy_revision(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert "fixed_review" not in record
+
+
+def test_run_case_with_fixed_review_off_never_checks_out_the_fixed_revision(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    fixed_checkouts: list[str] = []
+
+    def fixed_checkout_fn(workdir: str) -> bool:
+        fixed_checkouts.append(workdir)
+        return True
+
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=fixed_checkout_fn,
+        review_fixed=False,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert fixed_checkouts == []
+    assert "fixed_review" not in record
+    assert record["cost_usd"] == _DEFAULT_DISPATCH_COST_USD
+
+
+def test_run_recorded_diff_case_has_no_fixed_review(tmp_path: Path) -> None:
+    case = dict(_CASE, dataset="recorded-diff", project="x", bug_id="d1")
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_recorded_diff_case(
+        case,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "diff\n"),
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert "fixed_review" not in record
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_reason"),
+    [
+        (
+            subprocess.TimeoutExpired(cmd="claude", timeout=1),
+            "fixed dispatch timed out",
+        ),
+        (RuntimeError("boom"), "fixed dispatch error"),
+        (
+            {"raw_stdout": "", "result_text": None, "is_error": True},
+            "fixed dispatch failed (timeout or error)",
+        ),
+        (
+            _unparseable_dispatch(_FAILED_FIXED_DISPATCH_COST_USD),
+            "unparseable --json output",
+        ),
+        (
+            {
+                **_unparseable_dispatch(_FAILED_FIXED_DISPATCH_COST_USD),
+                "retry_attempted": True,
+            },
+            "unparseable --json output (after retry)",
+        ),
+    ],
+    ids=[
+        "timeout-raised",
+        "error-raised",
+        "error-returned",
+        "unparseable",
+        "unparseable-after-retry",
+    ],
+)
+def test_run_case_fixed_dispatch_failure_keeps_the_buggy_result(
+    tmp_path: Path, failure: Any, expected_reason: str
+) -> None:
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON), failure])
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["skipped"] is False
+    assert record["hit"] is True
+    assert record["fixed_review"]["skipped"] is True
+    assert record["fixed_review"]["reason"] == expected_reason
+    assert record["fixed_review"]["false_positive"] is False
+
+
+def test_run_case_fixed_dispatch_exception_text_goes_in_error_not_in_the_reason(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [_dispatch_result(_REVIEW_JSON), RuntimeError("boom at 0x7f3a")]
+    )
+    fixed = _run_both_sides(tmp_path, dispatch)["fixed_review"]
+    assert fixed["reason"] == "fixed dispatch error"
+    assert fixed["error"] == "RuntimeError: boom at 0x7f3a"
+
+
+@pytest.mark.parametrize(
+    "malformed_review",
+    [
+        pytest.param([{"agentName": "x"}], id="top-level-array"),
+        pytest.param("just a string", id="top-level-string"),
+        pytest.param(_review_with_finding_at("120-125"), id="non-int-line"),
+    ],
+)
+def test_run_case_fixed_side_scoring_error_keeps_the_buggy_result(
+    tmp_path: Path, malformed_review: Any
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON, cost_usd=_BUGGY_COST_USD),
+            _dispatch_result(malformed_review, cost_usd=_FIXED_COST_USD),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["skipped"] is False
+    assert record["hit"] is True
+    fixed = record["fixed_review"]
+    assert fixed["skipped"] is True
+    assert fixed["reason"] == "fixed scoring error"
+    assert fixed["error"]
+    assert fixed["cost_usd"] == _FIXED_COST_USD
+    assert record["cost_usd"] == _BUGGY_COST_USD + _FIXED_COST_USD
+    rows = _read_jsonl(tmp_path / "review-value.jsonl")
+    assert [row["agents_run"] for row in rows] == [["correctness-review"]]
+
+
+def test_run_case_fixed_side_with_malformed_hunks_is_a_scoring_error_before_dispatch(
+    tmp_path: Path,
+) -> None:
+    """A hunk with no new-side fields cannot be gated or scored; the buggy side
+    needs only the old-side lines."""
+    case = dict(_CASE)  # its hunk carries old-side lines only
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = _run_both_sides(tmp_path, dispatch, case=case)
+    assert len(dispatch.calls) == 1
+    assert record["skipped"] is False
+    assert record["fixed_review"]["skipped"] is True
+    assert record["fixed_review"]["reason"] == "fixed scoring error"
+    assert record["fixed_review"]["cost_usd"] is None
+
+
+def test_run_case_fixed_checkout_failure_keeps_the_buggy_result(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=lambda workdir: False,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert record["hit"] is True
+    assert record["cost_usd"] == _DEFAULT_DISPATCH_COST_USD
+    assert record["fixed_review"]["skipped"] is True
+    assert record["fixed_review"]["reason"] == "fixed checkout failed"
+    assert record["fixed_review"]["cost_usd"] is None
+
+
+def test_run_case_failed_fixed_dispatch_still_counts_its_cost_in_the_total(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON, cost_usd=_BUGGY_COST_USD),
+            _unparseable_dispatch(_FAILED_FIXED_DISPATCH_COST_USD),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["fixed_review"]["cost_usd"] == _FAILED_FIXED_DISPATCH_COST_USD
+    assert record["cost_usd"] == _BUGGY_COST_USD + _FAILED_FIXED_DISPATCH_COST_USD
+
+
+def test_run_case_unparseable_buggy_review_never_starts_the_fixed_side(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([{"raw_stdout": "x", "result_text": "narration"}])
+    record = _run_both_sides(tmp_path, dispatch)
+    assert record["skipped"] is True
+    assert len(dispatch.calls) == 1
+    assert "fixed_review" not in record
+
+
+def test_run_case_fixed_setup_error_keeps_the_buggy_result(tmp_path: Path) -> None:
+    def exploding_fixed_checkout(workdir: str) -> bool:
+        raise OSError("disk full")
+
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=exploding_fixed_checkout,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert record["skipped"] is False
+    assert record["hit"] is True
+    assert record["cost_usd"] == _DEFAULT_DISPATCH_COST_USD
+    assert record["fixed_review"] == {
+        **_skipped_fixed("fixed setup error"),
+        "error": "OSError: disk full",
+    }
+
+
+def test_run_case_writes_no_review_value_rows_when_the_fixed_review_is_interrupted(
+    tmp_path: Path,
+) -> None:
+    """A run killed mid fixed review leaves no record, so `--resume` redoes the
+    case; rows already written for its buggy review would then be duplicated."""
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON), KeyboardInterrupt()])
+    with pytest.raises(KeyboardInterrupt):
+        _run_both_sides(tmp_path, dispatch)
+    assert not (tmp_path / "review-value.jsonl").exists()
+
+
+def test_build_scoped_dir_removes_its_dir_when_copying_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created: list[str] = []
+    real_mkdtemp = tempfile.mkdtemp
+
+    def recording_mkdtemp(*args: Any, **kwargs: Any) -> str:
+        created.append(real_mkdtemp(*args, **kwargs))
+        return created[-1]
+
+    def failing_copy(src: Any, dst: Any) -> None:
+        raise OSError("no space")
+
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", recording_mkdtemp)
+    monkeypatch.setattr(runner.shutil, "copy2", failing_copy)
+    _seeding_checkout(["src/Foo.java"], "x\n")(str(tmp_path))
+    with pytest.raises(OSError):
+        runner._build_scoped_dir(str(tmp_path), ["src/Foo.java"])
+    assert len(created) == 1
+    assert not Path(created[0]).exists()
+
+
+def _checkout_with_outside_file(tmp_path: Path) -> tuple[Path, Path]:
+    """A checkout dir plus a secret file that lives beside it, outside it."""
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    return checkout, outside
+
+
+def _files_under(root: str) -> list[str]:
+    return sorted(
+        str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file()
+    )
+
+
+def test_build_scoped_dir_does_not_copy_a_symlink_to_a_file_outside_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "Link.java").symlink_to(outside)
+    (checkout / "Real.java").write_text("real\n", encoding="utf-8")
+    scoped = runner._build_scoped_dir(str(checkout), ["Link.java", "Real.java"])
+    try:
+        assert _files_under(scoped) == ["Real.java"]
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_does_not_copy_a_symlink_to_a_file_inside_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    (checkout / "Real.java").write_text("real\n", encoding="utf-8")
+    (checkout / "Alias.java").symlink_to(checkout / "Real.java")
+    scoped = runner._build_scoped_dir(str(checkout), ["Alias.java"])
+    try:
+        assert _files_under(scoped) == []
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_does_not_follow_a_symlinked_directory_out_of_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "linked-dir").symlink_to(outside.parent, target_is_directory=True)
+    scoped = runner._build_scoped_dir(str(checkout), ["linked-dir/outside-secret.txt"])
+    try:
+        assert _files_under(scoped) == []
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_skips_a_path_that_climbs_out_of_the_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    scoped_dir = tmp_path / "scopes" / "s"
+    scoped_dir.mkdir(parents=True)
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", lambda **_: str(scoped_dir))
+    runner._build_scoped_dir(str(checkout), ["../outside-secret.txt"])
+    assert _files_under(str(scoped_dir.parent)) == []
+
+
+def test_build_scoped_dir_keeps_every_copy_inside_the_scoped_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    (checkout / "Foo.java").write_text("x\n", encoding="utf-8")
+    scoped_dir = tmp_path / "deep" / "er" / "scoped"
+    scoped_dir.mkdir(parents=True)
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", lambda **_: str(scoped_dir))
+    # Resolves inside the checkout, but the same relative path from the scoped
+    # dir would land in `deep/er/checkout`, outside it.
+    runner._build_scoped_dir(str(checkout), ["../checkout/Foo.java"])
+    assert not (tmp_path / "deep" / "er" / "checkout").exists()
+    assert _files_under(str(scoped_dir)) == []
+
+
+def test_run_case_fixed_side_ignores_a_ground_truth_file_that_is_a_symlink(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+
+    def symlinking_checkout(workdir: str) -> bool:
+        (Path(workdir) / "src").mkdir()
+        (Path(workdir) / "src" / "Foo.java").symlink_to(outside)
+        return True
+
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=symlinking_checkout,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert record["fixed_review"] == _skipped_fixed(
+        "fix leaves no ground-truth file on the fixed revision"
+    )
+
+
+def test_run_case_buggy_side_with_a_symlinked_ground_truth_file_is_skipped_before_dispatch(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+
+    def symlinking_checkout(workdir: str) -> bool:
+        (Path(workdir) / "src").mkdir()
+        (Path(workdir) / "src" / "Foo.java").symlink_to(outside)
+        return True
+
+    dispatch = _RecordingDispatch([])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=symlinking_checkout,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path / "results",
+    )
+    assert dispatch.calls == []
+    assert record["skipped"] is True
+    assert record["reason"] == "no ground-truth file on the buggy revision"
+    assert record["cost_usd"] is None
+
+
+def test_run_case_buggy_side_with_an_absent_ground_truth_file_is_skipped_before_dispatch(
+    tmp_path: Path,
+) -> None:
+    dispatch = _RecordingDispatch([])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Other.java"], "buggy\n"),
+        dispatch_fn=dispatch,
+        results_dir=tmp_path / "results",
+    )
+    assert dispatch.calls == []
+    assert record["skipped"] is True
+    assert record["reason"] == "no ground-truth file on the buggy revision"
+
+
+def test_run_case_buggy_scope_keeps_only_the_ground_truth_files_that_exist(
+    tmp_path: Path,
+) -> None:
+    case = dict(
+        _FIXED_CASE,
+        ground_truth_hunks=[
+            *_FIXED_CASE["ground_truth_hunks"],
+            dict(_FIXED_CASE["ground_truth_hunks"][0], file="src/Gone.java"),
+        ],
+    )
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    runner.run_case(
+        case,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert sorted(dispatch.calls[0]) == ["src/Foo.java"]
+
+
+@pytest.mark.parametrize(("tolerance", "expected"), [(0, False), (1, True)])
+def test_run_case_threads_tolerance_into_the_fixed_side(
+    tmp_path: Path, tolerance: int, expected: bool
+) -> None:
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON),
+            _dispatch_result(_review_with_finding_at(_LINE_ONE_PAST_FIX_HUNK)),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch, tolerance=tolerance)
+    assert record["fixed_review"]["false_positive"] is expected
+
+
+def test_run_case_scores_the_fixed_side_against_hunks_from_ground_truth_fn(
+    tmp_path: Path,
+) -> None:
+    """BugsJS-style case: no inline hunks; they come from `ground_truth_fn`."""
+    case = dict(_FIXED_CASE, ground_truth_hunks=[])
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON),
+            _dispatch_result(_review_with_finding_at(_LINE_ON_FIX_HUNK)),
+        ]
+    )
+    record = _run_both_sides(
+        tmp_path,
+        dispatch,
+        case=case,
+        ground_truth_fn=lambda checkout_dir: _FIXED_CASE["ground_truth_hunks"],
+    )
+    assert record["fixed_review"]["false_positive"] is True
+
+
+def test_run_case_mixed_fix_with_one_empty_new_side_hunk_still_reviews_the_fixed_side(
+    tmp_path: Path,
+) -> None:
+    first_hunk = dict(_FIXED_CASE["ground_truth_hunks"][0], new_end=9, new_count=0)
+    second_hunk = dict(
+        _FIXED_CASE["ground_truth_hunks"][0],
+        start_line=_LINE_FAR_FROM_FIX_HUNK,
+        end_line=_LINE_FAR_FROM_FIX_HUNK,
+        new_start=_LINE_FAR_FROM_FIX_HUNK,
+        new_end=_LINE_FAR_FROM_FIX_HUNK,
+        new_count=1,
+    )
+    mixed = dict(_FIXED_CASE, ground_truth_hunks=[first_hunk, second_hunk])
+    dispatch = _RecordingDispatch(
+        [
+            _dispatch_result(_REVIEW_JSON),
+            _dispatch_result(_review_with_finding_at(_LINE_FAR_FROM_FIX_HUNK)),
+        ]
+    )
+    record = _run_both_sides(tmp_path, dispatch, case=mixed)
+    assert len(dispatch.calls) == 2
+    assert "skipped" not in record["fixed_review"]
+    assert record["fixed_review"]["false_positive"] is True
+
+
+def _raising_checkout(workdir: str) -> bool:
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize(
+    ("fixed_checkout_fn", "fixed_dispatch_results"),
+    [
+        pytest.param(
+            _seeding_checkout(["src/Foo.java"], "fixed\n"),
+            [_dispatch_result(_REVIEW_JSON)],
+            id="reviewed",
+        ),
+        pytest.param(_seeding_checkout([], "fixed\n"), [], id="skipped"),
+        pytest.param(lambda workdir: False, [], id="fixed-checkout-fails"),
+        pytest.param(_raising_checkout, [], id="fixed-checkout-raises"),
+        pytest.param(
+            _seeding_checkout(["src/Foo.java"], "fixed\n"),
+            [RuntimeError("boom")],
+            id="fixed-dispatch-raises",
+        ),
+    ],
+)
+def test_run_case_leaves_no_workdir_behind(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fixed_checkout_fn: Any,
+    fixed_dispatch_results: list[Any],
+) -> None:
+    """Checkouts live under `workdir_root`; scoped review dirs under the temp
+    dir, which is pointed at its own directory so both can be checked."""
+    workdir_root = tmp_path / "workdirs"
+    scope_root = tmp_path / "scopes"
+    workdir_root.mkdir()
+    scope_root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scope_root))
+    dispatch = _RecordingDispatch(
+        [_dispatch_result(_REVIEW_JSON), *fixed_dispatch_results]
+    )
+    runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=fixed_checkout_fn,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path / "results",
+        workdir_root=str(workdir_root),
+    )
+    assert list(workdir_root.iterdir()) == []
+    assert list(scope_root.iterdir()) == []
+
+
+def test_run_case_buggy_side_skipped_for_no_ground_truth_file_leaves_no_workdir_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workdir_root = tmp_path / "workdirs"
+    scope_root = tmp_path / "scopes"
+    workdir_root.mkdir()
+    scope_root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scope_root))
+    runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout([], "buggy\n"),
+        dispatch_fn=_RecordingDispatch([]),
+        results_dir=tmp_path / "results",
+        workdir_root=str(workdir_root),
+    )
+    assert list(workdir_root.iterdir()) == []
+    assert list(scope_root.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("costs", "expected"),
+    [
+        ((None, 0.5), 0.5),
+        ((None, None), None),
+        ((3.0, 1.5), 4.5),
+    ],
+)
+def test_total_cost_sums_the_known_costs(
+    costs: tuple[float | None, ...], expected: float | None
+) -> None:
+    assert runner._total_cost(*costs) == expected
+
+
+@pytest.mark.parametrize(("review_fixed", "expected"), [(True, 2), (False, 1)])
+def test_dispatches_per_case_doubles_when_the_fixed_review_is_on(
+    review_fixed: bool, expected: int
+) -> None:
+    assert runner.dispatches_per_case(review_fixed) == expected
+
+
+def test_scoped_review_dir_is_none_for_an_empty_fix_only_scope(tmp_path: Path) -> None:
+    assert runner._scoped_review_dir("fix-only", str(tmp_path), []) is None
+
+
+def test_scoped_review_dir_is_none_when_no_file_is_a_plain_file_in_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "Link.java").symlink_to(outside)
+    assert (
+        runner._scoped_review_dir(
+            "fix-only", str(checkout), ["Link.java", "Missing.java"]
+        )
+        is None
+    )
+
+
+def test_scoped_review_dir_copies_only_the_plain_files(tmp_path: Path) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "Link.java").symlink_to(outside)
+    (checkout / "Real.java").write_text("real\n", encoding="utf-8")
+    scoped = runner._scoped_review_dir(
+        "fix-only", str(checkout), ["Link.java", "Missing.java", "Real.java"]
+    )
+    assert scoped is not None
+    try:
+        assert _files_under(scoped) == ["Real.java"]
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_scoped_review_dir_full_repo_is_the_checkout_even_without_files(
+    tmp_path: Path,
+) -> None:
+    assert runner._scoped_review_dir("full-repo", str(tmp_path), []) == str(tmp_path)

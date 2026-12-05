@@ -61,6 +61,9 @@ def run_pending(
     as skip records (never silently dropped) and a single, clear message is
     printed to stderr explaining why.
 
+    A record's `cost_usd` is the case's total spend (buggy plus fixed
+    review), so the cap is checked between cases and one case can overrun it.
+
     `make_kwargs(case) -> dict` supplies the per-case `run_case_fn` keyword
     arguments (checkout_fn/ground_truth_fn/test_fn/scope/tolerance) — this
     function itself has no adapter/dataset knowledge.

@@ -279,7 +279,57 @@ def test_pre_sweep_estimate_warning_printed_before_dispatch(
     assert exit_code == 0
     err = capsys.readouterr().err
     assert "about to dispatch 5 case(s)" in err
-    assert "$22.50" in err  # 5 * DEFAULT_COST_PER_CASE_ESTIMATE_USD (4.50)
+    # 5 cases * $4.50 per dispatch * 2 dispatches (buggy + fixed review)
+    assert "$45.00" in err
+    assert "includes the fixed-revision review" in err
+
+
+def test_pre_sweep_estimate_counts_one_dispatch_per_case_without_fixed_review(
+    tmp_path: Path,
+    _patch_run_dependencies,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli.scheduler, "run_pending", lambda *a, **k: 0.0)
+    args = cli._build_parser().parse_args(
+        [
+            "--dataset",
+            "defects4j",
+            "--project",
+            "Lang",
+            "--no-fixed-review",
+            "--results-dir",
+            str(tmp_path),
+        ]
+    )
+    assert cli.run(args) == 0
+    err = capsys.readouterr().err
+    assert "about to dispatch 5 case(s)" in err
+    assert "$22.50" in err  # 5 cases * $4.50 per dispatch
+    assert "fixed-revision review" not in err
+
+
+def test_pre_sweep_estimate_scales_the_per_dispatch_constant(
+    tmp_path: Path,
+    _patch_run_dependencies,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli.scheduler, "run_pending", lambda *a, **k: 0.0)
+    monkeypatch.setattr(cli, "DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD", 1.0)
+    args = cli._build_parser().parse_args(
+        [
+            "--dataset",
+            "defects4j",
+            "--project",
+            "Lang",
+            "--no-fixed-review",
+            "--results-dir",
+            str(tmp_path),
+        ]
+    )
+    assert cli.run(args) == 0
+    assert "$5.00" in capsys.readouterr().err  # 5 cases * $1.00 * 1 dispatch
 
 
 def test_pre_sweep_estimate_skipped_when_report_only(
@@ -416,3 +466,209 @@ def test_recorded_diff_dispatches_via_run_recorded_diff_case(
     assert exit_code == 0
     assert seen_run_case_fn == [cli.runner.run_recorded_diff_case]
     assert seen_append_fn == [cli.runner.append_recorded_diff_result]
+
+
+# --- fixed-revision review wiring ---
+
+_REVIEWED_FILE = "src/Foo.java"
+
+
+class _CaseWithFixHunk:
+    """A case whose inline ground truth already carries new-side ranges."""
+
+    def __init__(self, bug_id: str) -> None:
+        self.bug_id = bug_id
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "dataset": "defects4j",
+            "project": "Lang",
+            "bug_id": self.bug_id,
+            "language": "java",
+            "ground_truth_files": [_REVIEWED_FILE],
+            "ground_truth_hunks": [
+                {
+                    "file": _REVIEWED_FILE,
+                    "start_line": 10,
+                    "end_line": 12,
+                    "new_start": 10,
+                    "new_end": 13,
+                    "new_count": 4,
+                }
+            ],
+            "description": None,
+            "extra": {},
+        }
+
+
+class _SweepRecorder:
+    """Fake adapter checkout + fake dispatch that log what a sweep did."""
+
+    def __init__(self) -> None:
+        self.checkout_calls: list[tuple[str, str]] = []
+        self.dispatched_prompts: list[str] = []
+
+    def checkout(self, case: Any, workdir: str, **kwargs: Any) -> bool:
+        self.checkout_calls.append((case.bug_id, kwargs.get("revision", "buggy")))
+        target = Path(workdir) / _REVIEWED_FILE
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("stub\n", encoding="utf-8")
+        return True
+
+    def dispatch(self, prompt: str, cwd: str) -> dict[str, Any]:
+        self.dispatched_prompts.append(prompt)
+        return {
+            "raw_stdout": "{}",
+            "result_text": json.dumps({"agents": []}),
+            "cost_usd": 1.0,
+        }
+
+
+@pytest.fixture
+def sweep(_patch_run_dependencies, monkeypatch: pytest.MonkeyPatch) -> _SweepRecorder:
+    recorder = _SweepRecorder()
+    monkeypatch.setattr(
+        cli.defects4j_adapter,
+        "list_bugs",
+        lambda project, home: [_CaseWithFixHunk("1"), _CaseWithFixHunk("2")],
+    )
+    monkeypatch.setattr(cli.defects4j_adapter, "checkout", recorder.checkout)
+    monkeypatch.setattr(
+        cli.runner, "make_isolated_dispatch_fn", lambda **k: recorder.dispatch
+    )
+    return recorder
+
+
+def _sweep_args(tmp_path: Path, *extra: str) -> Any:
+    return cli._build_parser().parse_args(
+        [
+            "--dataset",
+            "defects4j",
+            "--project",
+            "Lang",
+            "--no-verify-tests",
+            "--workers",
+            "1",
+            "--results-dir",
+            str(tmp_path),
+            *extra,
+        ]
+    )
+
+
+def _written_records(results_dir: Path) -> list[dict[str, Any]]:
+    path = results_dir / "results.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_tolerance_help_says_it_also_applies_to_the_fixed_revision() -> None:
+    parser = cli._build_parser()
+    (tolerance,) = (a for a in parser._actions if "--tolerance" in a.option_strings)
+    assert "fixed" in tolerance.help
+
+
+def test_no_fixed_review_defaults_off() -> None:
+    args = cli._build_parser().parse_args(["--dataset", "defects4j"])
+    assert args.no_fixed_review is False
+
+
+def test_no_fixed_review_flag_switches_the_fixed_side_off() -> None:
+    args = cli._build_parser().parse_args(
+        ["--dataset", "defects4j", "--no-fixed-review"]
+    )
+    assert args.no_fixed_review is True
+
+
+class _RevisionRecordingCheckout:
+    """Stands in for an adapter's `checkout`, recording the `revision` it got."""
+
+    def __init__(self) -> None:
+        self.revisions: list[str] = []
+
+    def __call__(self, case: Any, workdir: str, **kwargs: Any) -> bool:
+        self.revisions.append(kwargs["revision"])
+        return True
+
+
+@pytest.mark.parametrize("revision", ["buggy", "fixed"])
+@pytest.mark.parametrize(
+    ("dataset", "adapter_name"),
+    [("defects4j", "defects4j_adapter"), ("bugsjs", "bugsjs_adapter")],
+)
+def test_make_checkout_fn_passes_the_revision_to_the_adapter(
+    monkeypatch: pytest.MonkeyPatch, dataset: str, adapter_name: str, revision: str
+) -> None:
+    checkout = _RevisionRecordingCheckout()
+    monkeypatch.setattr(getattr(cli, adapter_name), "checkout", checkout)
+    cli._make_checkout_fn(dataset, object(), "home", revision=revision)("wd")
+    assert checkout.revisions == [revision]
+
+
+def test_run_reviews_the_buggy_and_the_fixed_revision_of_each_case(
+    tmp_path: Path, sweep: _SweepRecorder
+) -> None:
+    assert cli.run(_sweep_args(tmp_path)) == 0
+    assert sweep.checkout_calls == [
+        ("1", "buggy"),
+        ("1", "fixed"),
+        ("2", "buggy"),
+        ("2", "fixed"),
+    ]
+    assert len(sweep.dispatched_prompts) == 4
+    assert all("fixed_review" in r for r in _written_records(tmp_path))
+
+
+def test_no_fixed_review_dispatches_only_the_buggy_revision(
+    tmp_path: Path, sweep: _SweepRecorder
+) -> None:
+    assert cli.run(_sweep_args(tmp_path, "--no-fixed-review")) == 0
+    assert sweep.checkout_calls == [("1", "buggy"), ("2", "buggy")]
+    assert len(sweep.dispatched_prompts) == 2
+    assert not any("fixed_review" in r for r in _written_records(tmp_path))
+
+
+def test_resume_skips_a_finished_case_and_reruns_an_unrecorded_one_in_full(
+    tmp_path: Path, sweep: _SweepRecorder
+) -> None:
+    """Case 1 has a finished record. Case 2 was interrupted after its buggy
+    review, so no record exists and both of its sides run again."""
+    finished = {"dataset": "defects4j", "project": "Lang", "bug_id": "1"}
+    (tmp_path / "results.jsonl").write_text(
+        json.dumps({**finished, "skipped": False, "hit": True}) + "\n",
+        encoding="utf-8",
+    )
+    assert cli.run(_sweep_args(tmp_path, "--resume")) == 0
+    assert sweep.checkout_calls == [("2", "buggy"), ("2", "fixed")]
+    assert len(sweep.dispatched_prompts) == 2
+    records = _written_records(tmp_path)
+    assert [r["bug_id"] for r in records] == ["1", "2"]
+    assert "fixed_review" in records[1]
+
+
+def test_recorded_diff_cases_get_no_fixed_checkout_fn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen_kwargs: list[dict[str, Any]] = []
+
+    def fake_run_pending(pending, **kwargs):
+        case = pending[0][0]
+        seen_kwargs.append(kwargs["make_kwargs"](case))
+        return 0.0
+
+    monkeypatch.setattr(cli.scheduler, "run_pending", fake_run_pending)
+    monkeypatch.setattr(
+        cli.runner, "make_isolated_dispatch_fn", lambda **k: lambda p, c: {}
+    )
+    args = cli._build_parser().parse_args(
+        [
+            "--dataset",
+            "recorded-diff",
+            "--diffs-dir",
+            str(_REAL_FIXTURES_DIR),
+            "--results-dir",
+            str(tmp_path),
+        ]
+    )
+    assert cli.run(args) == 0
+    assert "fixed_checkout_fn" not in seen_kwargs[0]
+    assert "review_fixed" not in seen_kwargs[0]
