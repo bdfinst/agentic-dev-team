@@ -149,6 +149,10 @@ def _without_ids(expected: dict, drop) -> dict:
     return clone
 
 
+def test_one_planted_fixture_exists_per_input_form() -> None:
+    assert PLANTED == ["rs-planted-gherkin", "rs-planted-markdown", "rs-planted-prose"]
+
+
 # --- the coverage check on the real planted fixtures -------------------------
 
 
