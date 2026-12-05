@@ -28,16 +28,20 @@
           "id": "taken-vs-invalid-precedence",
           "anyOf": [
             "legacy",
-            "matches",
-            "uniqueness"
+            "uniqueness",
+            "invalid name"
           ]
         },
         {
           "id": "malformed-username-no-criterion",
           "anyOf": [
             "non-string",
-            "null",
-            "missing"
+            "null username",
+            "malformed",
+            "not a string"
+          ],
+          "severityAnyOf": [
+            "blocker"
           ]
         }
       ],

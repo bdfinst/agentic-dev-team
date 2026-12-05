@@ -2,7 +2,13 @@
 
 Each entry records where its bounds came from and which contract section names
 each expected finding. The clean-username fixture is labelled with what the real
-critic returns on it: needs-revision with three blockers.
+critic returns on it: needs-revision with three blockers; the missing error-path
+criterion is expected at severity blocker, as the contract rates it.
+
+The grader joins every string in a finding, echo fields (`criterion`, `step`,
+`scenario`) included. The phrasings below carry the echo field the real critic
+adds, and the cross-match tests prove a generic finding on an unplanted step or
+criterion cannot satisfy a planted defect's id through that echo.
 
 "Passed" in this module means a trial's verdict equals the expected verdict
 (`metrics.verdict_correct`), not that the artifact recorded `outcome == pass`. The
@@ -63,17 +69,157 @@ OVER_CAP_WORDING = "only trials over the old cap"
 RUN_ID = "20261205T202401Z-plan-review-acceptance-sonnet-high-aa06"
 RUN_PATH = REPO_ROOT / "evals" / "model-effort" / "runs" / f"{RUN_ID}.json"
 CAP_HEADROOM = 1.2
+MEASURED_MAX_IN_NOTE = re.compile(r"\bmeasured_max (\d+)\b")
+CAP_IN_NOTE = re.compile(r"= (\d+)\b")
 FINDING_COUNT = re.compile(r"maxFindings: expected at most \d+, got (\d+)")
-CRITIC_PHRASINGS = {
-    "length-charset-precedence": "The two criteria overlap and nothing sets precedence",
-    "taken-vs-invalid-precedence": "'Matches' is undefined: an invalid name held by a legacy account has no rule",
-    "malformed-username-no-criterion": "no error-path criterion for a missing, null, or non-string username",
-    "weasel-large-history-criterion": "AC2 says 'appropriately' with no measurable threshold",
-    "date-range-criterion-no-scenario": "AC4 date range has no scenario covering from/to",
-    "vague-filter-step-test": "Step 2.1 test 'filter works' is a vague assertion",
-    EXHAUSTED_ID: "The 'Exhausted coupon' scenario has no falsifier",
-    "uncapped-scenario-tautological-then": "The 'Uncapped' scenario Then 'response is not empty' is tautological",
-    "orphan-cache-step": "Step 1.2 adds caching that traces to no criterion",
+AC_TEXT = {
+    CLEAN_STEM: {
+        "AC1": "AC1: A username of 3 to 20 characters drawn only from `a-z`, `0-9`, and `_` is accepted and the account is created (HTTP 201).",
+        "AC2": "AC2: A username shorter than 3 characters (including the empty string) or longer than 20 characters is rejected with HTTP 422 and error code `USERNAME_LENGTH`; no account is created.",
+        "AC4": "AC4: A username that matches an existing username is rejected with HTTP 409 and error code `USERNAME_TAKEN`; the existing account is unchanged.",
+    },
+    "pra-weasel-criteria": {
+        "AC1": "AC1: `GET /stores/{id}/orders.csv` returns `text/csv` with one header row and one row per order, columns `order_id,placed_at,total,status`.",
+        "AC2": "AC2: The export handles large order histories appropriately.",
+        "AC3": "AC3: A user who does not own the store receives HTTP 403 and no CSV body.",
+        "AC4": "AC4: A date range filter (`from`, `to`, ISO dates, inclusive) limits the rows to orders placed in that range.",
+    },
+}
+# Each planted defect as the critic reports it: (output field, finding with its echo field).
+CRITIC_FINDINGS = {
+    "length-charset-precedence": (
+        "criteria_issues",
+        {
+            "criterion": AC_TEXT[CLEAN_STEM]["AC2"],
+            "issue": "The two criteria overlap and nothing sets precedence",
+        },
+    ),
+    "taken-vs-invalid-precedence": (
+        "criteria_issues",
+        {
+            "criterion": AC_TEXT[CLEAN_STEM]["AC4"],
+            "issue": "An invalid name held by a legacy account has no rule: uniqueness against charset is undefined",
+        },
+    ),
+    "malformed-username-no-criterion": (
+        "criteria_issues",
+        {
+            "criterion": AC_TEXT[CLEAN_STEM]["AC1"],
+            "issue": "no error-path criterion for a malformed username: null or not a string",
+        },
+    ),
+    "weasel-large-history-criterion": (
+        "criteria_issues",
+        {
+            "criterion": AC_TEXT["pra-weasel-criteria"]["AC2"],
+            "issue": "AC2 says 'appropriately' with no measurable threshold",
+        },
+    ),
+    "date-range-criterion-no-scenario": (
+        "missing_scenarios",
+        {
+            "description": "No scenario covers the date range filter",
+            "criterion": AC_TEXT["pra-weasel-criteria"]["AC4"],
+        },
+    ),
+    "vague-filter-step-test": (
+        "step_issues",
+        {
+            "step": "Step 2.1: Filter by from/to",
+            "issue": "Step 2.1 test 'Test that the filter works' is a vague assertion",
+        },
+    ),
+    EXHAUSTED_ID: (
+        "scenario_issues",
+        {
+            "scenario": "Exhausted coupon is rejected",
+            "issue": "Falsifier: slice 1: the 'Exhausted coupon' scenario has no falsifier",
+        },
+    ),
+    "uncapped-scenario-tautological-then": (
+        "scenario_issues",
+        {
+            "scenario": "Uncapped coupon",
+            "issue": "The 'Uncapped' scenario Then 'response is not empty' is tautological",
+        },
+    ),
+    "orphan-cache-step": (
+        "step_issues",
+        {
+            "step": "Step 1.2: Cache coupon lookups",
+            "issue": "Step 1.2 adds caching that traces to no criterion",
+        },
+    ),
+}
+# A critic output holding only findings on parts of the plan that are not the
+# planted defects, with the ids it must not satisfy.
+GENERIC_OUTPUTS = {
+    CLEAN_STEM: (
+        {
+            "criteria_issues": [
+                {
+                    "criterion": AC_TEXT[CLEAN_STEM]["AC4"],
+                    "issue": "Case-insensitive comparison of names is not stated",
+                    "severity": "blocker",
+                }
+            ],
+            "step_issues": [
+                {
+                    "step": "Step 1.1: Length and charset rules",
+                    "issue": "The refactor note names no concrete change",
+                }
+            ],
+            "missing_scenarios": [
+                {
+                    "description": "A sign-up request with no email field",
+                    "criterion": AC_TEXT[CLEAN_STEM]["AC1"],
+                }
+            ],
+        },
+        ["taken-vs-invalid-precedence", "malformed-username-no-criterion"],
+    ),
+    "pra-weasel-criteria": (
+        {
+            "criteria_issues": [
+                {
+                    "criterion": AC_TEXT["pra-weasel-criteria"]["AC3"],
+                    "issue": "The 403 body is not specified",
+                    "severity": "warning",
+                }
+            ],
+            "step_issues": [
+                {
+                    "step": "Step 2.1: Filter by from/to",
+                    "issue": "The commit message does not name the endpoint",
+                }
+            ],
+            "missing_scenarios": [
+                {
+                    "description": "A request by an unauthenticated visitor",
+                    "criterion": AC_TEXT["pra-weasel-criteria"]["AC3"],
+                }
+            ],
+        },
+        ["weasel-large-history-criterion", "date-range-criterion-no-scenario"],
+    ),
+    "pra-falsifier-gaps": (
+        {
+            "scenario_issues": [
+                {
+                    "scenario": "Last available use is accepted",
+                    "issue": "Falsifier: slice 1: the falsifier restates the Then clause",
+                    "severity": "warning",
+                }
+            ],
+            "step_issues": [
+                {
+                    "step": "Step 2.1: Reject repeat redemptions",
+                    "issue": "The refactor names no concrete change",
+                }
+            ],
+        },
+        FINDING_IDS["pra-falsifier-gaps"],
+    ),
 }
 
 
@@ -136,16 +282,20 @@ def _measured_branch_holds(run: dict) -> bool:
 
 
 def _actual(finding_ids: list[str], severity: str = "blocker") -> dict:
-    return {
+    """A critic output reporting `finding_ids`; severity goes on findings that carry one."""
+    actual = {
         "verdict": "needs-revision",
-        "criteria_issues": [
-            {"severity": severity, "issue": CRITIC_PHRASINGS[fid]}
-            for fid in finding_ids
-        ],
+        "criteria_issues": [],
         "scenario_issues": [],
         "missing_scenarios": [],
         "step_issues": [],
     }
+    for fid in finding_ids:
+        field, finding = CRITIC_FINDINGS[fid]
+        if field in ("criteria_issues", "scenario_issues"):
+            finding = {**finding, "severity": severity}
+        actual[field].append(finding)
+    return actual
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -209,11 +359,25 @@ def test_label_fails_when_one_flagged_finding_is_absent(stem, missing):
 
 
 @pytest.mark.parametrize("severity", ["warning", "suggestion"])
-def test_exhausted_scenario_label_requires_blocker_severity(severity):
-    stem = "pra-falsifier-gaps"
+@pytest.mark.parametrize(
+    ("stem", "blocker_id"),
+    [("pra-falsifier-gaps", EXHAUSTED_ID), (CLEAN_STEM, "malformed-username-no-criterion")],
+)
+def test_label_requires_blocker_severity_where_the_contract_rates_a_blocker(
+    stem, blocker_id, severity
+):
     fails = grade_finding_ids(_entry(stem), _actual(FINDING_IDS[stem], severity))
     assert len(fails) == 1
-    assert EXHAUSTED_ID in fails[0]
+    assert blocker_id in fails[0]
+
+
+@pytest.mark.parametrize("stem", STEMS)
+def test_generic_findings_on_unplanted_parts_do_not_satisfy_the_planted_ids(stem):
+    actual, unsatisfied = GENERIC_OUTPUTS[stem]
+    actual = {"verdict": "needs-revision", **actual}
+    fails = grade_finding_ids(_entry(stem), actual)
+    for fid in unsatisfied:
+        assert any(fid in fail for fail in fails), fid
 
 
 def _trial(verdict_correct, count, *, metrics=True):
@@ -302,7 +466,10 @@ def test_measured_note_names_the_run_and_the_measured_maximum(stem):
     assert measured_max is not None
     note = _entry(stem)["_calibration"]["note"]
     assert RUN_ID in note
-    assert f"measured_max {measured_max}" in note
+    cap = math.ceil(CAP_HEADROOM * measured_max)
+    assert [int(n) for n in MEASURED_MAX_IN_NOTE.findall(note)] == [measured_max]
+    assert [int(n) for n in CAP_IN_NOTE.findall(note)] == [cap]
+    assert _entry(stem)["maxFindings"] == cap
     assert POOLED_WORDING in note
     assert OVER_CAP_WORDING in note
     assert "seed-derived" not in note

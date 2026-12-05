@@ -30,8 +30,7 @@
           "anyOf": [
             "AC4",
             "date range",
-            "date-range",
-            "from/to"
+            "date-range"
           ]
         },
         {
