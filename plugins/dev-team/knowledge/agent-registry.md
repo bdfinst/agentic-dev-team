@@ -19,7 +19,7 @@ This file contains the complete registry tables. CLAUDE.md references this file 
 | Platform Engineer | `agents/platform-engineer.md` | 1,252 | Pipeline, deployment, reliability |
 | Product Manager | `agents/product-manager.md` | 1,221 | Requirements, prioritization |
 | QA/SQA Engineer | `agents/qa-engineer.md` | 4,324 | Testing, quality assurance |
-| Security Engineer | `agents/security-engineer.md` | 1,115 | Security analysis, threat modeling. Dispatched by `/refine-spec` when a spec has a security surface. |
+| Security Engineer | `agents/security-engineer.md` | 1,464 | Security analysis, threat modeling. Dispatched by `/refine-spec` when a spec has a security surface. |
 | Software Engineer | `agents/software-engineer.md` | 2,458 | Code generation, implementation |
 | Technical Writer | `agents/tech-writer.md` | 939 | Documentation, style consistency |
 | UI/UX Designer | `agents/ui-ux-designer.md` | 583 | Interface design, UX |

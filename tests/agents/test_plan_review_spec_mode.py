@@ -29,6 +29,9 @@ STRATEGIC_CRITIC = "plan-review-strategic"
 DESIGN_CRITIC = "plan-review-design"
 UX_CRITIC = "plan-review-ux"
 SPEC_MODE_AGENTS = (ACCEPTANCE_CRITIC, STRATEGIC_CRITIC, DESIGN_CRITIC, UX_CRITIC)
+# The conditional panelist that documents the same section.
+SECURITY_ENGINEER = panel_roster.SECURITY_PANELIST
+SECTION_AGENTS = (*SPEC_MODE_AGENTS, SECURITY_ENGINEER)
 
 SECTION_HEADING = "## Spec mode"
 RUBRIC_REF = "${CLAUDE_PLUGIN_ROOT}/knowledge/spec-review-rubric.md"
@@ -57,21 +60,21 @@ def _outside_section(agent: str) -> str:
     return text.replace(f"{SECTION_HEADING}\n{_section(agent)}", "")
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_agent_has_exactly_one_spec_mode_section(agent: str) -> None:
     headings = re.findall(_SECTION_PATTERN, _text(agent), re.MULTILINE)
 
     assert headings == [SECTION_HEADING]
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_marker_appears_in_the_section_and_nowhere_else(agent: str) -> None:
     assert MODE_MARKER in _section(agent)
     assert len(_outside_section(agent)) < len(_text(agent))
     assert MODE_MARKER not in _outside_section(agent)
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_marker_counts_only_outside_the_untrusted_data_block(agent: str) -> None:
     assert has_sentence_with_all(
         _section(agent), "marker", "only outside", "untrusted-data block"
@@ -156,7 +159,9 @@ def test_design_section_skips_each_plan_only_check_the_agent_defines(
     assert check in _agent_checks(DESIGN_CRITIC), check
 
 
-@pytest.mark.parametrize("agent", [STRATEGIC_CRITIC, DESIGN_CRITIC, UX_CRITIC])
+@pytest.mark.parametrize(
+    "agent", [STRATEGIC_CRITIC, DESIGN_CRITIC, UX_CRITIC, SECURITY_ENGINEER]
+)
 def test_categories_a_section_names_are_rubric_categories(agent: str) -> None:
     named = re.findall(r"\bas an? `([a-z-]+)`", _section(agent))
 
@@ -204,6 +209,34 @@ def test_ux_section_overrides_the_plan_mode_scope_skip_reply() -> None:
     assert has_sentence_with_all(_section(UX_CRITIC), "overrides", '"Scope" skip reply')
 
 
+def test_security_section_overrides_the_output_discipline_for_files_and_summary() -> None:
+    assert has_sentence_with_all(
+        _section(SECURITY_ENGINEER),
+        "overrides",
+        "output discipline",
+        "write threat models to files",
+        "summary sentence",
+    )
+
+
+def test_security_section_returns_one_json_object_and_creates_no_file() -> None:
+    section = _section(SECURITY_ENGINEER)
+
+    assert has_sentence_with_all(section, "one JSON object", "nothing else")
+    assert has_sentence_with_all(section, "Create no report", "threat-model")
+
+
+def test_security_section_applies_the_security_checks_to_the_spec() -> None:
+    assert has_sentence_with_all(
+        _section(SECURITY_ENGINEER),
+        "authentication",
+        "authorization",
+        "data handling",
+        "secrets",
+        "external integrations",
+    )
+
+
 def test_spec_mode_agents_are_the_required_panel() -> None:
     assert set(SPEC_MODE_AGENTS) == set(panel_roster.REQUIRED_PANELISTS)
 
@@ -227,7 +260,7 @@ def test_ux_section_applies_each_check_the_agent_defines(check: str) -> None:
     assert check in _agent_checks(UX_CRITIC), check
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_section_cites_the_rubric_with_a_whole_file_load(agent: str) -> None:
     paragraph = next(
         block for block in re.split(r"\n\s*\n", _section(agent)) if RUBRIC_REF in block
@@ -236,12 +269,12 @@ def test_section_cites_the_rubric_with_a_whole_file_load(agent: str) -> None:
     assert WHOLE_FILE_TOKEN in paragraph
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_section_does_not_name_the_plan_only_script(agent: str) -> None:
     assert PLAN_ONLY_SCRIPT not in _section(agent)
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
+@pytest.mark.parametrize("agent", SECTION_AGENTS)
 def test_no_bullet_starts_with_a_write_verb(agent: str) -> None:
     bullets = [line for line in _section(agent).splitlines() if line.startswith("- ")]
 
