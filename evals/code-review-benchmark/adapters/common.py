@@ -6,7 +6,8 @@ Defects4J patch and BugsJS's git-diff output, both plain `diff --git` /
 `--- a/...` / `+++ b/...` / `@@ -a,b +c,d @@` format) into per-file line
 ranges. Ground truth uses the OLD-file ("-") side of each hunk, because
 /code-review runs against the buggy (pre-fix) checkout, whose line numbers
-match the old-file side of the fix's diff.
+match the old-file side of the fix's diff. The new-file ("+") side is kept
+alongside for reviewing the fixed revision.
 """
 
 from __future__ import annotations
@@ -17,15 +18,30 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Literal
 
-_FILE_HEADER_RE = re.compile(r"^\+\+\+ b/(?P<path>.+?)(?:\t.*)?$", re.MULTILINE)
+# `path` is unset for the `+++ /dev/null` header of a deleted file.
+_FILE_HEADER_RE = re.compile(
+    r"^\+\+\+ (?:b/(?P<path>.+?)|/dev/null)(?:\t.*)?$", re.MULTILINE
+)
 _HUNK_HEADER_RE = re.compile(
     r"^@@ -(?P<old_start>\d+)(?:,(?P<old_count>\d+))? "
     r"\+(?P<new_start>\d+)(?:,(?P<new_count>\d+))? @@",
     re.MULTILINE,
 )
 _DIFF_GIT_RE = re.compile(r"^diff --git a/.+? b/(?P<path>.+)$")
+
+
+Revision = Literal["buggy", "fixed"]
+
+
+def pick_revision(revision: str, *, buggy: str, fixed: str) -> str:
+    """Return `buggy` or `fixed` per `revision`; any other value is a caller bug."""
+    if revision == "buggy":
+        return buggy
+    if revision == "fixed":
+        return fixed
+    raise ValueError(f"revision must be 'buggy' or 'fixed', got {revision!r}")
 
 
 @dataclass
@@ -35,12 +51,18 @@ class Hunk:
     old_end: int
     new_start: int
     new_end: int
+    new_count: int
 
     def to_dict(self) -> dict[str, Any]:
+        """Old-side range under `start_line`/`end_line` (buggy-side scoring reads
+        these); new-side range under `new_*` (fixed-side scoring reads these)."""
         return {
             "file": self.file,
             "start_line": self.old_start,
             "end_line": self.old_end,
+            "new_start": self.new_start,
+            "new_end": self.new_end,
+            "new_count": self.new_count,
         }
 
 
@@ -63,14 +85,21 @@ class BenchmarkCase:
         return asdict(self)
 
 
-def unified_diff_hunks(diff_text: str) -> list[Hunk]:
-    """Parse a unified diff into (file, old_start, old_end, new_start, new_end) hunks.
+def _range_end(start: int, count: int) -> int:
+    """Last line of a hunk side; `start - 1` (an empty range) when `count` is 0."""
+    return start + count - 1
 
+
+def unified_diff_hunks(diff_text: str) -> list[Hunk]:
+    """Parse a unified diff into per-hunk old-side and new-side line ranges.
+
+    A side with a zero count is empty: `end == start - 1` (a deletion-only
+    hunk has an empty new side, an addition-only hunk an empty old side).
     Skips binary diffs (no `+++ b/` header pair for a `diff --git` block) and
-    `/dev/null` file-header sides (pure adds/deletes have no meaningful line
-    range to score against). Multiple files and multiple hunks per file are
-    both supported — each hunk keeps its own file, taken from the nearest
-    preceding `+++ b/<path>` header.
+    deleted files (`+++ /dev/null` clears the current file, so their hunks
+    are dropped and cannot be attributed to the previous file). Multiple
+    files and multiple hunks per file are both supported — each hunk keeps
+    its own file, taken from the nearest preceding `+++ b/<path>` header.
     """
     hunks: list[Hunk] = []
     current_file: str | None = None
@@ -78,8 +107,7 @@ def unified_diff_hunks(diff_text: str) -> list[Hunk]:
     for line in lines:
         file_match = _FILE_HEADER_RE.match(line)
         if file_match:
-            path = file_match.group("path")
-            current_file = None if path == "dev/null" else path
+            current_file = file_match.group("path")
             continue
         hunk_match = _HUNK_HEADER_RE.match(line)
         if hunk_match and current_file is not None:
@@ -87,8 +115,8 @@ def unified_diff_hunks(diff_text: str) -> list[Hunk]:
             old_count = int(hunk_match.group("old_count") or "1")
             new_start = int(hunk_match.group("new_start"))
             new_count = int(hunk_match.group("new_count") or "1")
-            old_end = old_start + max(old_count - 1, 0)
-            new_end = new_start + max(new_count - 1, 0)
+            old_end = _range_end(old_start, old_count)
+            new_end = _range_end(new_start, new_count)
             hunks.append(
                 Hunk(
                     file=current_file,
@@ -96,6 +124,7 @@ def unified_diff_hunks(diff_text: str) -> list[Hunk]:
                     old_end=old_end,
                     new_start=new_start,
                     new_end=new_end,
+                    new_count=new_count,
                 )
             )
     return hunks

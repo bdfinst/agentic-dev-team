@@ -21,6 +21,7 @@ if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
 
 from adapters import bugsjs_adapter, defects4j_adapter
+from adapters.common import unified_diff_hunks
 
 _FIXTURES = _HARNESS_DIR / "fixtures"
 
@@ -138,6 +139,29 @@ def test_defects4j_checkout_builds_expected_argv(d4j_home: Path) -> None:
         "-w",
         "/tmp/workdir",
     ]
+
+
+@pytest.mark.parametrize(
+    ("revision", "expected_version"),
+    [("buggy", "1b"), ("fixed", "1f")],
+)
+def test_defects4j_checkout_version_suffix_follows_revision(
+    d4j_home: Path, revision: str, expected_version: str
+) -> None:
+    cases = defects4j_adapter.list_bugs("Lang", str(d4j_home))
+    fake = _FakeRun(returncode=0)
+    defects4j_adapter.checkout(cases[0], "/tmp/workdir", revision=revision, run_fn=fake)
+    assert (
+        fake.calls[0]["argv"][fake.calls[0]["argv"].index("-v") + 1] == expected_version
+    )
+
+
+def test_defects4j_checkout_rejects_unknown_revision(d4j_home: Path) -> None:
+    cases = defects4j_adapter.list_bugs("Lang", str(d4j_home))
+    with pytest.raises(ValueError, match="revision"):
+        defects4j_adapter.checkout(
+            cases[0], "/tmp/workdir", revision="head", run_fn=_FakeRun()
+        )
 
 
 def test_defects4j_checkout_uses_explicit_bin(d4j_home: Path) -> None:
@@ -305,6 +329,27 @@ def test_bugsjs_checkout_clones_then_checks_out_parent_tag(bugsjs_home: Path) ->
     assert fake.calls[1]["argv"] == ["git", "checkout", "tags/Bug-1^"]
 
 
+@pytest.mark.parametrize(
+    ("revision", "expected_ref"),
+    [("buggy", "tags/Bug-1^"), ("fixed", "tags/Bug-1")],
+)
+def test_bugsjs_checkout_ref_follows_revision(
+    bugsjs_home: Path, revision: str, expected_ref: str
+) -> None:
+    cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
+    fake = _FakeRun(returncode=0)
+    bugsjs_adapter.checkout(cases[0], "/tmp/bower-work", revision=revision, run_fn=fake)
+    assert fake.calls[1]["argv"] == ["git", "checkout", expected_ref]
+
+
+def test_bugsjs_checkout_rejects_unknown_revision(bugsjs_home: Path) -> None:
+    cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
+    with pytest.raises(ValueError, match="revision"):
+        bugsjs_adapter.checkout(
+            cases[0], "/tmp/bower-work", revision="head", run_fn=_FakeRun()
+        )
+
+
 def test_bugsjs_checkout_false_when_clone_fails(bugsjs_home: Path) -> None:
     cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
     fake = _FakeRun(returncode=1)
@@ -331,6 +376,30 @@ diff --git a/test/core/resolvers/Resolver.js b/test/core/resolvers/Resolver.js
     hunks = bugsjs_adapter.ground_truth(cases[0], "/tmp/bower-work", run_fn=fake)
     assert len(hunks) == 1
     assert hunks[0].file == "lib/core/resolvers/Resolver.js"
+
+
+def test_bugsjs_ground_truth_diffs_buggy_parent_against_fixed_tag(
+    bugsjs_home: Path,
+) -> None:
+    cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
+    fake = _FakeRun(returncode=0, stdout="")
+    bugsjs_adapter.ground_truth(cases[0], "/tmp/bower-work", run_fn=fake)
+    assert fake.calls[0]["argv"] == ["git", "diff", "tags/Bug-1^", "tags/Bug-1"]
+
+
+def test_bugsjs_ground_truth_keeps_new_side_ranges(bugsjs_home: Path) -> None:
+    cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
+    diff_text = """diff --git a/lib/a.js b/lib/a.js
+--- a/lib/a.js
++++ b/lib/a.js
+@@ -10,2 +10,5 @@
+-old
++new
+"""
+    fake = _FakeRun(returncode=0, stdout=diff_text)
+    hunk = bugsjs_adapter.ground_truth(cases[0], "/tmp/bower-work", run_fn=fake)[0]
+    assert (hunk.new_start, hunk.new_end, hunk.new_count) == (10, 14, 5)
+    assert (hunk.old_start, hunk.old_end) == (10, 11)
 
 
 def test_bugsjs_ground_truth_empty_on_git_failure(bugsjs_home: Path) -> None:
@@ -397,3 +466,81 @@ def test_bugsjs_run_tests_install_failure_short_circuits(
     result = bugsjs_adapter.run_tests(cases[0], str(tmp_path), run_fn=fake)
     assert result == {"configured": False, "ran": False, "reproduced": False}
     assert len(fake.calls) == 1  # `npm test` never runs after a failed install
+
+
+# ---------------------------------------------------------------------------
+# unified_diff_hunks: old-side and new-side ranges
+# ---------------------------------------------------------------------------
+
+_SOLE_FILE = "A.java"
+
+
+def _single_hunk_diff(header: str, path: str = _SOLE_FILE) -> str:
+    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{header}\n"
+
+
+def test_unified_diff_hunks_round_trips_old_and_new_ranges_on_lang_1_patch() -> None:
+    diff_text = (_FIXTURES / "lang-1.src.patch").read_text(encoding="utf-8")
+    (hunk,) = unified_diff_hunks(diff_text)
+    # @@ -464,20 +464,11 @@
+    assert (hunk.old_start, hunk.old_end) == (464, 483)
+    assert (hunk.new_start, hunk.new_end, hunk.new_count) == (464, 474, 11)
+
+
+def test_unified_diff_hunks_deletion_only_hunk_has_empty_new_range() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -10,3 +9,0 @@"))
+    assert hunk.new_count == 0
+    assert hunk.new_end == hunk.new_start - 1
+    assert (hunk.old_start, hunk.old_end) == (10, 12)
+
+
+def test_unified_diff_hunks_addition_only_hunk_has_empty_old_range() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -5,0 +6,2 @@"))
+    assert hunk.old_end == hunk.old_start - 1
+    assert (hunk.new_start, hunk.new_end, hunk.new_count) == (6, 7, 2)
+
+
+def test_unified_diff_hunks_omitted_count_means_one_line_on_both_sides() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -7 +9 @@"))
+    assert (hunk.old_start, hunk.old_end) == (7, 7)
+    assert (hunk.new_start, hunk.new_end, hunk.new_count) == (9, 9, 1)
+
+
+def test_unified_diff_hunks_deleted_file_lends_no_path_to_next_file() -> None:
+    deleted_b = (
+        "diff --git a/B.java b/B.java\n"
+        "deleted file mode 100644\n"
+        "--- a/B.java\n"
+        "+++ /dev/null\n"
+        "@@ -1,2 +0,0 @@\n"
+        "-gone\n"
+        "-gone2\n"
+    )
+    diff_text = "".join(
+        [
+            _single_hunk_diff("@@ -1 +1 @@", "A.java"),
+            deleted_b,
+            _single_hunk_diff("@@ -20,2 +20,3 @@", "C.java"),
+        ]
+    )
+    hunks = unified_diff_hunks(diff_text)
+    assert [(h.file, h.old_start) for h in hunks] == [("A.java", 1), ("C.java", 20)]
+
+
+def test_hunk_to_dict_keeps_old_side_range_under_start_and_end_line() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -464,20 +464,11 @@"))
+    assert hunk.to_dict() == {
+        "file": _SOLE_FILE,
+        "start_line": 464,
+        "end_line": 483,
+        "new_start": 464,
+        "new_end": 474,
+        "new_count": 11,
+    }
+
+
+def test_hunk_to_dict_deletion_only_hunk_reports_empty_new_range() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -10,3 +9,0 @@"))
+    exported = hunk.to_dict()
+    assert exported["new_count"] == 0
+    assert exported["new_end"] == exported["new_start"] - 1

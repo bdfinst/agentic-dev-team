@@ -21,7 +21,14 @@ import csv
 from pathlib import Path
 from typing import Any
 
-from .common import BenchmarkCase, Hunk, run_with_timeout, unified_diff_hunks
+from .common import (
+    BenchmarkCase,
+    Hunk,
+    Revision,
+    pick_revision,
+    run_with_timeout,
+    unified_diff_hunks,
+)
 
 DEFAULT_RUN_FN = run_with_timeout
 
@@ -97,17 +104,26 @@ def list_bugs(project: str, bugsjs_home: str) -> list[BenchmarkCase]:
     return cases
 
 
+def _bug_ref(case: BenchmarkCase, revision: Revision) -> str:
+    fixed_tag = f"tags/Bug-{case.bug_id}"
+    return pick_revision(revision, buggy=f"{fixed_tag}^", fixed=fixed_tag)
+
+
 def checkout(
     case: BenchmarkCase,
     workdir: str,
     bugsjs_home: str | None = None,
     run_fn=DEFAULT_RUN_FN,
     timeout: int = 600,
+    revision: Revision = "buggy",
 ) -> bool:
-    """Clone the project's repo and check out `tags/Bug-<id>^` (the buggy revision).
+    """Clone the project's repo and check out the buggy or fixed revision.
 
-    Returns True only if both the clone and checkout succeed.
+    Buggy is `tags/Bug-<id>^`; fixed is `tags/Bug-<id>`. Returns True only
+    if both the clone and checkout succeed. An unknown `revision` is a
+    caller bug and raises `ValueError`.
     """
+    ref = _bug_ref(case, revision)
     repo_url = (case.extra or {}).get("repo_url")
     if not repo_url:
         return False
@@ -122,7 +138,7 @@ def checkout(
             return False
         checkout_proc = run_fn(
             timeout,
-            ["git", "checkout", f"tags/Bug-{case.bug_id}^"],
+            ["git", "checkout", ref],
             cwd=workdir,
             capture_output=True,
             text=True,
@@ -221,7 +237,7 @@ def ground_truth(
     try:
         proc = run_fn(
             timeout,
-            ["git", "diff", f"tags/Bug-{case.bug_id}^", f"tags/Bug-{case.bug_id}"],
+            ["git", "diff", _bug_ref(case, "buggy"), _bug_ref(case, "fixed")],
             cwd=cloned_repo_dir,
             capture_output=True,
             text=True,

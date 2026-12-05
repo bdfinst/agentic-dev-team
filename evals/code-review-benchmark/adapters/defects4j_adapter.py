@@ -20,7 +20,13 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .common import BenchmarkCase, run_with_timeout, unified_diff_hunks
+from .common import (
+    BenchmarkCase,
+    Revision,
+    pick_revision,
+    run_with_timeout,
+    unified_diff_hunks,
+)
 
 DEFAULT_RUN_FN = run_with_timeout
 
@@ -124,23 +130,28 @@ def checkout(
     env: dict[str, str] | None = None,
     run_fn=DEFAULT_RUN_FN,
     timeout: int = 600,
+    revision: Revision = "buggy",
 ) -> bool:
-    """`defects4j checkout -p <project> -v <bug_id>b -w <workdir>`.
+    """`defects4j checkout -p <project> -v <bug_id>b|f -w <workdir>`.
 
-    Returns True on a zero exit code, False on any failure — never raises.
+    `revision` picks the buggy (`b`) or fixed (`f`) version suffix.
+    Returns True on a zero exit code, False on any failure — never raises
+    for a subprocess/OS error; an unknown `revision` is a caller bug and
+    raises `ValueError`.
     `defects4j_bin` defaults to the bare command name (PATH lookup); pass
     an explicit path for an auto-provisioned cache clone. `env`, when
     given, overrides the subprocess environment (#951 — an auto-resolved
     Java 11 + Perl CPAN env from `bootstrap.build_defects4j_env()`);
     `None` inherits this process's environment unchanged.
     """
+    version_suffix = pick_revision(revision, buggy="b", fixed="f")
     argv = [
         defects4j_bin,
         "checkout",
         "-p",
         case.project,
         "-v",
-        f"{case.bug_id}b",
+        f"{case.bug_id}{version_suffix}",
         "-w",
         workdir,
     ]
