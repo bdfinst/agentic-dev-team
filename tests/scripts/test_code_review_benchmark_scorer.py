@@ -189,6 +189,19 @@ def test_fixed_unmatched_findings_elsewhere_are_not_false_positives() -> None:
     assert len(result["unmatched"]) == 1
 
 
+@pytest.mark.parametrize(
+    ("hunks", "expected"),
+    [
+        ([], False),
+        ([_deletion_only_hunk("A.java", 10), _deletion_only_hunk("B.java", 20)], False),
+        ([_deletion_only_hunk("B.java", 20), _fix_hunk("A.java", 10, 12)], True),
+    ],
+    ids=["no-hunks", "deletion-only", "mixed"],
+)
+def test_has_new_side_lines(hunks: list[dict], expected: bool) -> None:
+    assert scorer.has_new_side_lines(hunks) is expected
+
+
 def test_default_tolerance_is_three() -> None:
     assert scorer.DEFAULT_TOLERANCE == 3
 

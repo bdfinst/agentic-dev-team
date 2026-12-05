@@ -3,8 +3,10 @@
 Per case: checkout the buggy revision -> scope the review to just the
 ground-truth files (cost control, default) or the full repo (--full-repo)
 -> dispatch `/code-review --path <dir> --json` headlessly -> save raw output
-verbatim -> parse findings -> score against ground truth -> append one
-record to results.jsonl (or skipped.jsonl on any failure).
+verbatim -> parse findings -> score against ground truth -> review the fixed
+revision the same way and score its findings against the fix's new-side
+hunks -> append one record to results.jsonl (or skipped.jsonl on any
+failure of the buggy side).
 
 `dispatch_fn` and `checkout_fn` are always injected by the caller (cli.py
 binds them to a specific adapter + config) — this module never imports an
@@ -194,14 +196,37 @@ def emit_review_value_rows(
 def _build_scoped_dir(checkout_dir: str, files: list[str]) -> str:
     """Copy only `files` (relative paths) out of `checkout_dir`, preserving structure."""
     scoped = tempfile.mkdtemp(prefix="crb-scope-")
-    for rel_path in files:
-        src = Path(checkout_dir) / rel_path
-        if not src.is_file():
-            continue
-        dst = Path(scoped) / rel_path
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+    try:
+        for rel_path in files:
+            src = Path(checkout_dir) / rel_path
+            if not src.is_file():
+                continue
+            dst = Path(scoped) / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+    except BaseException:
+        shutil.rmtree(scoped, ignore_errors=True)
+        raise
     return scoped
+
+
+def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str | None:
+    """The directory a review runs over: the whole checkout for `full-repo`,
+    else a copy of just `files`. `None` when the scope is empty (a fix-only
+    review with no `files`): there is nothing to review."""
+    if scope == "full-repo":
+        return checkout_dir
+    if not files:
+        return None
+    return _build_scoped_dir(checkout_dir, files)
+
+
+def _remove_dirs(*dirs: str | None) -> None:
+    """Delete each directory that was created. A scoped review dir may be the
+    checkout itself; removing it twice is harmless."""
+    for directory in dirs:
+        if directory is not None:
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def skip_record(
@@ -227,12 +252,122 @@ def skip_record(
     }
 
 
+def _review_revision(
+    dispatch_fn: Callable[[str, str], dict[str, Any]],
+    review_dir: str,
+    raw_path: Path,
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Dispatch `/code-review --json` over `review_dir`, save the raw output
+    verbatim to `raw_path`, and return `(dispatch_result, parsed review JSON
+    or None)`. Shared by the buggy and fixed sides so both review identically."""
+    prompt = f"/code-review --path {review_dir} --json"
+    dispatch_result = dispatch_fn(prompt, review_dir) or {}
+    raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
+    return dispatch_result, _extract_review_json(dispatch_result.get("result_text"))
+
+
+def _unparseable_reason(dispatch_result: dict[str, Any]) -> str:
+    reason = "unparseable --json output"
+    if dispatch_result.get("retry_attempted"):
+        reason += " (after retry)"
+    return reason
+
+
+def _skipped_fixed_review(reason: str, cost_usd: float | None = None) -> dict[str, Any]:
+    return {
+        "findings": [],
+        "false_positive": False,
+        "cost_usd": cost_usd,
+        "skipped": True,
+        "reason": reason,
+    }
+
+
+def _review_fixed_revision(
+    ground_truth_hunks: list[dict[str, Any]],
+    ground_truth_files: list[str],
+    *,
+    fixed_checkout_fn: Callable[[str], bool],
+    dispatch_fn: Callable[[str, str], dict[str, Any]],
+    raw_path: Path,
+    scope: str,
+    tolerance: int,
+    workdir_root: str | None,
+) -> dict[str, Any]:
+    """Review the fixed revision with the same scope as the buggy review and
+    return the record's `fixed_review` entry."""
+    if not scorer.has_new_side_lines(ground_truth_hunks):
+        return _skipped_fixed_review(scorer.NO_NEW_SIDE_LINES_REASON)
+
+    fixed_dir: str | None = None
+    review_dir: str | None = None
+    try:
+        try:
+            fixed_dir = tempfile.mkdtemp(prefix="crb-fixed-", dir=workdir_root)
+            if not fixed_checkout_fn(fixed_dir):
+                return _skipped_fixed_review("fixed checkout failed")
+
+            files_on_fixed_revision = [
+                f for f in ground_truth_files if (Path(fixed_dir) / f).is_file()
+            ]
+            review_dir = _scoped_review_dir(scope, fixed_dir, files_on_fixed_revision)
+            if review_dir is None:
+                return _skipped_fixed_review(
+                    "fix leaves no ground-truth file on the fixed revision"
+                )
+        except Exception as exc:  # noqa: BLE001 - a fixed-side crash must not lose the buggy result
+            return _skipped_fixed_review(f"fixed setup error: {exc}")
+
+        try:
+            dispatch_result, review_json = _review_revision(
+                dispatch_fn, review_dir, raw_path
+            )
+        except subprocess.TimeoutExpired:
+            return _skipped_fixed_review("fixed dispatch timed out")
+        except Exception as exc:  # noqa: BLE001 - a fixed-side crash must not lose the buggy result
+            return _skipped_fixed_review(f"fixed dispatch error: {exc}")
+        cost_usd = dispatch_result.get("cost_usd")
+
+        if dispatch_result.get("is_error"):
+            return _skipped_fixed_review(
+                "fixed dispatch failed (timeout or error)", cost_usd
+            )
+        if review_json is None:
+            return _skipped_fixed_review(_unparseable_reason(dispatch_result), cost_usd)
+        findings = _flatten_findings(review_json)
+        scored = scorer.score_fixed(ground_truth_hunks, findings, tolerance=tolerance)
+        return {
+            "findings": findings,
+            "false_positive": scored["false_positive"],
+            "cost_usd": cost_usd,
+        }
+    finally:
+        _remove_dirs(fixed_dir, review_dir)
+
+
+# The fixed-revision review dispatches the same /code-review a second time.
+_FIXED_REVIEW_DISPATCH_MULTIPLIER = 2
+
+
+def dispatches_per_case(fixed_review: bool) -> int:
+    """How many `/code-review` dispatches one case costs."""
+    return _FIXED_REVIEW_DISPATCH_MULTIPLIER if fixed_review else 1
+
+
+def _total_cost(*costs: float | None) -> float | None:
+    """Sum of the dispatch costs that are known; `None` when none is."""
+    known = [cost for cost in costs if cost is not None]
+    return sum(known) if known else None
+
+
 def run_case(
     case: dict[str, Any],
     *,
     checkout_fn: Callable[[str], bool],
     dispatch_fn: Callable[[str, str], dict[str, Any]],
     results_dir: Any,
+    fixed_checkout_fn: Callable[[str], bool] | None = None,
+    fixed_review: bool = True,
     ground_truth_fn: Callable[[str], list[Any]] | None = None,
     test_fn: Callable[[str], dict[str, Any]] | None = None,
     scope: str = "fix-only",
@@ -251,6 +386,13 @@ def run_case(
     `fix-only` scoping copies files out) as a diagnostic sanity check that
     the buggy revision reproduces a failing test; it never gates or skips
     the case, and its result lands in the record as `test_verification`.
+
+    `fixed_checkout_fn(workdir) -> bool`, when supplied and `fixed_review`
+    is true, adds a second review of the fixed revision with the same scope
+    and the same `dispatch_fn`, recorded as `fixed_review`. A fixed-side
+    failure (checkout, dispatch timeout or error, unparseable output) never
+    discards the buggy-side result: the fixed side is recorded as skipped
+    with its reason. Top-level `cost_usd` is the total of both dispatches.
 
     `diff_shape` (#2051) is passed straight through to
     `emit_review_value_rows()` -- Defects4J/BugsJS cases are real production
@@ -290,31 +432,26 @@ def run_case(
                     "error": str(exc),
                 }
 
-        if scope == "full-repo":
-            review_dir = checkout_dir
-        else:
-            review_dir = _build_scoped_dir(checkout_dir, ground_truth_files)
+        review_dir = _scoped_review_dir(scope, checkout_dir, ground_truth_files)
 
-        prompt = f"/code-review --path {review_dir} --json"
-        dispatch_result = dispatch_fn(prompt, review_dir) or {}
+        raw_name = f"{case['dataset']}-{case['project']}-{case['bug_id']}"
+        raw_path = raw_dir / f"{raw_name}.txt"
+        dispatch_result, review_json = _review_revision(
+            dispatch_fn, review_dir, raw_path
+        )
         cost_usd = dispatch_result.get("cost_usd")
-
-        raw_path = raw_dir / f"{case['dataset']}-{case['project']}-{case['bug_id']}.txt"
-        raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
-
-        review_json = _extract_review_json(dispatch_result.get("result_text"))
         if review_json is None:
-            reason = "unparseable --json output"
-            if dispatch_result.get("retry_attempted"):
-                reason += " (after retry)"
-            return skip_record(case, reason, str(raw_path), cost_usd=cost_usd)
-
-        emit_review_value_rows(case, review_json, results_dir, diff_shape=diff_shape)
+            return skip_record(
+                case,
+                _unparseable_reason(dispatch_result),
+                str(raw_path),
+                cost_usd=cost_usd,
+            )
 
         findings = _flatten_findings(review_json)
         scored = scorer.score(ground_truth_hunks, findings, tolerance=tolerance)
 
-        return {
+        record = {
             "dataset": case["dataset"],
             "project": case["project"],
             "bug_id": case["bug_id"],
@@ -327,10 +464,27 @@ def run_case(
             "test_verification": test_verification,
             "cost_usd": cost_usd,
         }
+        if fixed_review and fixed_checkout_fn is not None:
+            record["fixed_review"] = _review_fixed_revision(
+                ground_truth_hunks,
+                ground_truth_files,
+                fixed_checkout_fn=fixed_checkout_fn,
+                dispatch_fn=dispatch_fn,
+                raw_path=raw_dir / f"{raw_name}-fixed.txt",
+                scope=scope,
+                tolerance=tolerance,
+                workdir_root=workdir_root,
+            )
+            record["cost_usd"] = _total_cost(
+                cost_usd, record["fixed_review"]["cost_usd"]
+            )
+        # Written only alongside a completed record: a run killed during the
+        # fixed review leaves no record, `--resume` redoes the case, and rows
+        # written earlier would be duplicated.
+        emit_review_value_rows(case, review_json, results_dir, diff_shape=diff_shape)
+        return record
     finally:
-        shutil.rmtree(checkout_dir, ignore_errors=True)
-        if review_dir is not None and review_dir != checkout_dir:
-            shutil.rmtree(review_dir, ignore_errors=True)
+        _remove_dirs(checkout_dir, review_dir)
 
 
 def run_recorded_diff_case(
@@ -374,24 +528,18 @@ def run_recorded_diff_case(
                 "cost_usd": None,
             }
 
-        prompt = f"/code-review --path {checkout_dir} --json"
-        dispatch_result = dispatch_fn(prompt, checkout_dir) or {}
-        cost_usd = dispatch_result.get("cost_usd")
-
         raw_path = raw_dir / f"{case['dataset']}-{case['project']}-{case['bug_id']}.txt"
-        raw_path.write_text(dispatch_result.get("raw_stdout") or "", encoding="utf-8")
-
-        review_json = _extract_review_json(dispatch_result.get("result_text"))
+        dispatch_result, review_json = _review_revision(
+            dispatch_fn, checkout_dir, raw_path
+        )
+        cost_usd = dispatch_result.get("cost_usd")
         if review_json is None:
-            reason = "unparseable --json output"
-            if dispatch_result.get("retry_attempted"):
-                reason += " (after retry)"
             return {
                 "dataset": case["dataset"],
                 "project": case["project"],
                 "bug_id": case["bug_id"],
                 "dispatched": True,
-                "reason": reason,
+                "reason": _unparseable_reason(dispatch_result),
                 "raw_output_path": str(raw_path),
                 "cost_usd": cost_usd,
             }

@@ -40,6 +40,10 @@ DEFAULT_RESULTS_DIR = Path(__file__).resolve().parent / "results"
 # why extrapolation was deferred).
 DEFAULT_COST_PER_CASE_ESTIMATE_USD = 4.50
 
+# Revisions the adapters' `checkout(revision=...)` accepts.
+_BUGGY_REVISION = "buggy"
+_FIXED_REVISION = "fixed"
+
 
 def _positive_float(raw: str) -> float:
     """`argparse` `type=` validator for `--max-cost-usd`: rejects `<= 0`
@@ -114,6 +118,7 @@ def _make_checkout_fn(
     home: str,
     defects4j_bin: str = "defects4j",
     defects4j_env: dict[str, str] | None = None,
+    revision: str = _BUGGY_REVISION,
 ):
     if dataset == "defects4j":
         return lambda workdir: defects4j_adapter.checkout(
@@ -122,8 +127,11 @@ def _make_checkout_fn(
             defects4j_home=home,
             defects4j_bin=defects4j_bin,
             env=defects4j_env,
+            revision=revision,
         )
-    return lambda workdir: bugsjs_adapter.checkout(case, workdir, bugsjs_home=home)
+    return lambda workdir: bugsjs_adapter.checkout(
+        case, workdir, bugsjs_home=home, revision=revision
+    )
 
 
 def _make_ground_truth_fn(dataset: str, case: Any):
@@ -352,11 +360,19 @@ def run(args: argparse.Namespace) -> int:
         pending.append((case, case_dict))
 
     if pending:
-        estimate = len(pending) * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+        estimate = (
+            len(pending)
+            * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+            * runner.dispatches_per_case(not args.no_fixed_review)
+        )
+        fixed_review_note = (
+            "" if args.no_fixed_review else " (includes the fixed-revision review)"
+        )
         print(
             f"code-review-benchmark: about to dispatch {len(pending)} case(s); "
-            "prior measured per-case cost $1.29-$4.48 (#974) — conservative "
-            f"estimate ${estimate:.2f} total. Use --max-cost-usd to cap spend.",
+            "prior measured per-dispatch cost $1.29-$4.48 (#974) — conservative "
+            f"estimate ${estimate:.2f} total{fixed_review_note}. "
+            "Use --max-cost-usd to cap spend.",
             file=sys.stderr,
         )
 
@@ -365,6 +381,15 @@ def run(args: argparse.Namespace) -> int:
             "checkout_fn": _make_checkout_fn(
                 args.dataset, case, home, defects4j_bin, defects4j_env
             ),
+            "fixed_checkout_fn": _make_checkout_fn(
+                args.dataset,
+                case,
+                home,
+                defects4j_bin,
+                defects4j_env,
+                revision=_FIXED_REVISION,
+            ),
+            "fixed_review": not args.no_fixed_review,
             "ground_truth_fn": _make_ground_truth_fn(args.dataset, case),
             "test_fn": _make_test_fn(
                 args.dataset,
@@ -488,6 +513,16 @@ def _build_parser() -> argparse.ArgumentParser:
             "Skip building/installing deps and running the project's own "
             "test suite per case (on by default; diagnostic only, never "
             "gates scoring)."
+        ),
+    )
+    parser.add_argument(
+        "--no-fixed-review",
+        action="store_true",
+        help=(
+            "Review only the buggy revision of each case. By default each "
+            "case's fixed revision is reviewed as well, to measure "
+            "fixed-revision false positives; that roughly doubles the "
+            "per-case cost."
         ),
     )
     parser.add_argument(

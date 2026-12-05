@@ -20,6 +20,8 @@ from typing import Any
 
 DEFAULT_TOLERANCE = 3
 
+NO_NEW_SIDE_LINES_REASON = "fix has no new-side lines (deletion-only or no hunks)"
+
 # Maps a hunk to its inclusive (start, end) line range, or None when empty.
 _RangeOf = Callable[[dict[str, Any]], "tuple[int, int] | None"]
 
@@ -36,6 +38,11 @@ def _new_side_range(hunk: dict[str, Any]) -> tuple[int, int] | None:
     if int(hunk["new_count"]) == 0:
         return None
     return int(hunk["new_start"]), int(hunk["new_end"])
+
+
+def has_new_side_lines(hunks: list[dict[str, Any]]) -> bool:
+    """True when any hunk wrote lines on the fixed side (`new_count > 0`)."""
+    return any(_new_side_range(hunk) is not None for hunk in hunks)
 
 
 def _matches(
@@ -94,10 +101,10 @@ def score_fixed(
     with a reason and `false_positive` False; an empty hunk in a mixed fix
     adds no lines but does not skip the case.
     """
-    if all(_new_side_range(hunk) is None for hunk in hunks):
+    if not has_new_side_lines(hunks):
         return {
             "skipped": True,
-            "reason": "fix has no new-side lines (deletion-only or no hunks)",
+            "reason": NO_NEW_SIDE_LINES_REASON,
             "false_positive": False,
             "matched": [],
             "unmatched": list(findings),

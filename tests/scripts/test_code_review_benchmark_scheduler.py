@@ -321,3 +321,67 @@ def test_run_pending_prints_done_for_recorded_diff_record_shape(
     assert "HIT" not in out
     assert "MISS" not in out
     assert "SKIP" not in out
+
+
+_DISPATCH_COST_USD = 3.0
+_COST_CAP_USD = 5.0
+_FIXED_REVIEW_CASE_HUNK = {
+    "file": "src/Foo.java",
+    "start_line": 10,
+    "end_line": 12,
+    "new_start": 10,
+    "new_end": 13,
+    "new_count": 4,
+}
+
+
+def test_cost_cap_counts_the_buggy_and_fixed_dispatches_of_a_case(
+    tmp_path: Path,
+) -> None:
+    """Real `runner.run_case` over fake checkouts and a fake dispatch: each case
+    makes two dispatches ($3 each), so case 1 costs $6 and exceeds the $5 cap.
+    The buggy dispatch alone ($3) would not have stopped case 2."""
+    dispatched_cwds: list[str] = []
+
+    def seed_checkout(workdir: str) -> bool:
+        target = Path(workdir) / "src" / "Foo.java"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("class Foo {}\n", encoding="utf-8")
+        return True
+
+    def dispatch_fn(prompt: str, cwd: str) -> dict[str, Any]:
+        dispatched_cwds.append(cwd)
+        return {
+            "raw_stdout": "{}",
+            "result_text": json.dumps({"agents": []}),
+            "cost_usd": _DISPATCH_COST_USD,
+        }
+
+    pending = [
+        (
+            bug_id,
+            {
+                "dataset": "defects4j",
+                "project": "Lang",
+                "bug_id": bug_id,
+                "language": "java",
+                "ground_truth_hunks": [_FIXED_REVIEW_CASE_HUNK],
+            },
+        )
+        for bug_id in ("1", "2")
+    ]
+    total = scheduler.run_pending(
+        pending,
+        make_kwargs=lambda case: {
+            "checkout_fn": seed_checkout,
+            "fixed_checkout_fn": seed_checkout,
+        },
+        dispatch_fn=dispatch_fn,
+        results_dir=tmp_path,
+        workers=1,
+        max_cost_usd=_COST_CAP_USD,
+    )
+    assert len(dispatched_cwds) == 2
+    assert total == 2 * _DISPATCH_COST_USD
+    skipped = (tmp_path / "skipped.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["bug_id"] for line in skipped] == ["2"]
