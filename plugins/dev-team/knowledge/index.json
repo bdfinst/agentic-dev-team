@@ -1560,6 +1560,10 @@
       "summary": "A citation is `{\"source\", \"quote\"}`.",
       "anchor": "citations"
     },
+    "Repo citations": {
+      "summary": "A critic that compares the spec with existing code, ADRs, or patterns cites a",
+      "anchor": "repo-citations"
+    },
     "Categories and the issue-type map": {
       "summary": "Each finding has exactly one category.",
       "anchor": "categories-and-the-issue-type-map"

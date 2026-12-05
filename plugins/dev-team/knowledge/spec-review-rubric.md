@@ -154,6 +154,25 @@ A citation is `{"source", "quote"}`.
 - A `gap` quotes the passage whose behavior is underspecified.
 - A `conflict` cites two distinct passages: different text, or the same text
   in different sources. Overlapping passages in one source are not distinct.
+  At least one of the two comes from an input source.
+
+### Repo citations
+
+A critic that compares the spec with existing code, ADRs, or patterns cites a
+repository file with a repo citation. A repo citation replaces `source` with a
+`path` and adds a `line`:
+
+```json
+{ "path": "<repo-relative path>", "line": 12, "quote": "<text copied from that file>" }
+```
+
+- `path` names a tracked, regular, UTF-8 file of at most 1 MiB inside the
+  repository. A script rejects any other path.
+- `line` is informational. A script does not check it.
+- `quote` is text copied from the file, matched case-sensitively as written.
+  Markdown emphasis and inline-code markers are not stripped from repo text.
+- A repo citation can stand in a `citations` list or as `ruled_out_by`. It
+  never serves as `suggested_rewrite.source`: a rewrite changes an input.
 
 ## Categories and the issue-type map
 

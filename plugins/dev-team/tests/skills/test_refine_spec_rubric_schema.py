@@ -27,6 +27,7 @@ sys.path.insert(
 import compose_prompt
 import finding_schema as fs
 import panel_output
+from repo_reader import RepoRead
 
 RUBRIC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "spec-review-rubric.md"
 
@@ -150,6 +151,58 @@ def test_citation_fields_are_the_ones_the_scripts_read() -> None:
         fs.resolve_citation({"source": "S1", "quote": QUOTE}, _sources()).span
         is not None
     )
+
+
+def _repo_citation_block() -> dict:
+    (block,) = _blocks("Citations")
+    return block
+
+
+def test_repo_citation_block_names_the_fields_the_scripts_read() -> None:
+    assert set(_repo_citation_block()) == {"path", "line", "quote"}
+
+
+def test_repo_citation_block_resolves_through_a_repo_reader() -> None:
+    citation = _repo_citation_block()
+    citation["quote"] = "adapters import ports"
+
+    def reader(path: str) -> RepoRead:
+        assert path == citation["path"]
+        return RepoRead("Core rule: adapters import ports, never the reverse.", None)
+
+    assert fs.is_repo_citation(citation)
+    resolution = fs.resolve_citation(citation, _sources(), reader)
+
+    assert resolution.error is None
+    assert resolution.span is not None
+    assert resolution.span.is_repo
+
+
+def test_a_conflict_citing_an_input_and_a_repo_file_passes_the_script_checks() -> None:
+    finding = _finding(fs.CONFLICT)
+    repo_citation = _repo_citation_block()
+    repo_citation["quote"] = OTHER_QUOTE
+    finding["citations"] = [{"source": "S1", "quote": QUOTE}, repo_citation]
+
+    verdict = fs.check_finding(
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+    assert verdict.reason is None
+
+
+def test_a_conflict_citing_only_repo_files_fails_the_script_checks() -> None:
+    finding = _finding(fs.CONFLICT)
+    first, second = _repo_citation_block(), _repo_citation_block()
+    first["quote"], second["quote"] = QUOTE, OTHER_QUOTE
+    finding["citations"] = [first, second]
+
+    verdict = fs.check_finding(
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+    assert verdict.finding is None
+    assert verdict.reason == "conflict needs an input citation"
 
 
 def test_classification_blocks_name_the_fields_of_each_class() -> None:

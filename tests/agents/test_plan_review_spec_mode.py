@@ -22,7 +22,11 @@ sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"))
 from compose_prompt import MODE_MARKER  # type: ignore[import-not-found]
 
 # The plan critics that document a spec mode.
-SPEC_MODE_AGENTS = ("plan-review-acceptance", "plan-review-strategic")
+SPEC_MODE_AGENTS = (
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+)
 ACCEPTANCE = "plan-review-acceptance"
 
 SECTION_HEADING = "## Spec mode"
@@ -107,6 +111,21 @@ def test_strategic_section_reports_problem_fit_scope_and_risk() -> None:
     for check in ("Problem-Solution Fit", "Scope Assessment", "Risk Assessment"):
         assert has_sentence_with_all(section, f'Apply "{check}"')
     assert has_sentence_with_all(section, "scope-violation")
+
+
+def test_design_section_cites_conflicts_with_an_input_and_a_repo_citation() -> None:
+    section = _section("plan-review-design")
+
+    assert has_sentence_with_all(
+        section, "conflict", "input source", "repo citation", "path", "line", "quote"
+    )
+    assert "Repo citations" in section
+
+
+def test_design_section_compares_the_spec_with_code_adrs_and_patterns() -> None:
+    assert has_sentence_with_all(
+        _section("plan-review-design"), "Compare the spec", "code", "ADRs", "patterns"
+    )
 
 
 @pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
