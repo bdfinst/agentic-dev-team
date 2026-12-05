@@ -32,6 +32,9 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
     return records
 
 
+# Metric helpers, grouped by denominator.
+#
+# Attempted runs: every record in results.jsonl.
 def _recall(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     records = list(records)
     attempted = len(records)
@@ -43,6 +46,112 @@ def _recall(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _fmt_recall(stats: dict[str, Any]) -> str:
+    if stats["recall"] is None:
+        return "n/a (0 attempted)"
+    return f"{stats['hits']}/{stats['attempted']} ({stats['recall']:.0%})"
+
+
+# Runs with a scored review of one side: findings per case.
+def _findings_per_case(finding_counts: Iterable[int]) -> dict[str, Any]:
+    """Findings on one side over the runs whose review of that side was scored."""
+    counts = list(finding_counts)
+    cases = len(counts)
+    findings = sum(counts)
+    return {
+        "cases": cases,
+        "findings": findings,
+        "mean": (findings / cases) if cases else None,
+    }
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _fmt_findings_per_case(label: str, stats: dict[str, Any], unit: str) -> str:
+    if stats["mean"] is None:
+        return f"{label}: n/a (0 {unit})"
+    return (
+        f"{label}: {stats['mean']:.1f} "
+        f"({_plural(stats['findings'], 'finding')} over "
+        f"{_plural(stats['cases'], 'case')})"
+    )
+
+
+# Completed fixed reviews: the fixed-revision rate. Skipped and absent fixed
+# reviews are counted but never enter a denominator.
+def _fixed_review_tally(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Split records by the state of their fixed review.
+
+    Only `completed` is a denominator. A skipped review has no scored result
+    and a record with no `fixed_review` key (`--no-fixed-review`, a legacy
+    record) never had one, so both are counted but kept out of every rate.
+    """
+    completed: list[dict[str, Any]] = []
+    skipped = 0
+    absent = 0
+    for r in records:
+        fixed = r.get("fixed_review")
+        if fixed is None:
+            absent += 1
+        elif fixed.get("skipped"):
+            skipped += 1
+        else:
+            completed.append(fixed)
+    return {
+        "completed": completed,
+        "skipped": skipped,
+        "absent": absent,
+        "false_positives": sum(1 for f in completed if f.get("false_positive")),
+    }
+
+
+def _fmt_fixed_false_positive_rate(tally: dict[str, Any]) -> str:
+    completed = len(tally["completed"])
+    if not completed:
+        return "n/a (0 completed)"
+    false_positives = tally["false_positives"]
+    return f"{false_positives}/{completed} ({false_positives / completed:.0%})"
+
+
+def _findings_section(results: list[dict[str, Any]]) -> list[str]:
+    """Findings per case per side, plus the fixed-revision false-positive rate.
+
+    The fixed-revision metrics are omitted when no record has a fixed review.
+    """
+    tally = _fixed_review_tally(results)
+    lines = ["## Findings and fixed-revision false positives", ""]
+    lines.append(
+        _fmt_findings_per_case(
+            "Buggy-revision findings per case",
+            _findings_per_case(len(r.get("findings") or []) for r in results),
+            "cases",
+        )
+    )
+    if not tally["completed"] and not tally["skipped"]:
+        lines.append("No fixed review was run.")
+        lines.append("")
+        return lines
+
+    fixed_stats = _findings_per_case(
+        len(f.get("findings") or []) for f in tally["completed"]
+    )
+    lines.append(
+        _fmt_findings_per_case(
+            "Fixed-revision findings per case", fixed_stats, "completed"
+        )
+    )
+    lines.append(
+        "Fixed-revision false-positive rate (fix-hunk proxy): "
+        f"{_fmt_fixed_false_positive_rate(tally)}"
+    )
+    lines.append(f"Fixed review skipped: {tally['skipped']}")
+    lines.append(f"No fixed review recorded: {tally['absent']}")
+    lines.append("")
+    return lines
+
+
 def _group_by(
     records: list[dict[str, Any]], key: str
 ) -> dict[str, list[dict[str, Any]]]:
@@ -50,12 +159,6 @@ def _group_by(
     for r in records:
         grouped[r.get(key, "unknown")].append(r)
     return grouped
-
-
-def _fmt_recall(stats: dict[str, Any]) -> str:
-    if stats["recall"] is None:
-        return "n/a (0 attempted)"
-    return f"{stats['hits']}/{stats['attempted']} ({stats['recall']:.0%})"
 
 
 def build_report(results_dir: Any) -> str:
@@ -78,6 +181,8 @@ def build_report(results_dir: Any) -> str:
     total_cost = sum((r.get("cost_usd") or 0.0) for r in list(results) + list(skipped))
     lines.append(f"Total cost: ${total_cost:.2f}")
     lines.append("")
+
+    lines.extend(_findings_section(results))
 
     lines.append("## Recall by dataset")
     lines.append("")

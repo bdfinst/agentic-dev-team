@@ -226,3 +226,183 @@ def test_write_report_creates_results_dir(tmp_path: Path) -> None:
     path = report.write_report(target)
     assert path.is_file()
     assert path.parent == target
+
+
+def _case(
+    bug_id: str,
+    *,
+    buggy_findings: int = 0,
+    hit: bool = False,
+    fixed_review: dict | None = None,
+) -> dict:
+    record = {
+        "dataset": "defects4j",
+        "project": "Lang",
+        "bug_id": bug_id,
+        "hit": hit,
+        "ground_truth_hunks": [],
+        "findings": [{"file": "A.java", "line": n} for n in range(buggy_findings)],
+        "unmatched_findings": [],
+        "raw_output_path": f"r{bug_id}.txt",
+    }
+    if fixed_review is not None:
+        record["fixed_review"] = fixed_review
+    return record
+
+
+def _completed_fixed(findings: int, *, false_positive: bool = False) -> dict:
+    return {
+        "findings": [{"file": "A.java", "line": n} for n in range(findings)],
+        "false_positive": false_positive,
+        "cost_usd": 1.0,
+    }
+
+
+def _skipped_fixed(reason: str = "fixed checkout failed") -> dict:
+    return {
+        "findings": [],
+        "false_positive": False,
+        "cost_usd": None,
+        "skipped": True,
+        "reason": reason,
+    }
+
+
+def _report_for(tmp_path: Path, records: list[dict]) -> str:
+    _write_jsonl(tmp_path / "results.jsonl", records)
+    return report.build_report(tmp_path)
+
+
+def test_report_flag_everything_review_has_full_recall_and_full_false_positive_rate(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [
+            _case(
+                "1",
+                buggy_findings=4,
+                hit=True,
+                fixed_review=_completed_fixed(3, false_positive=True),
+            )
+        ],
+    )
+
+    assert "Overall recall: 1/1 (100%)" in text
+    assert "Fixed-revision false-positive rate (fix-hunk proxy): 1/1 (100%)" in text
+    assert "Buggy-revision findings per case: 4.0 (4 findings over 1 case)" in text
+    assert "Fixed-revision findings per case: 3.0 (3 findings over 1 case)" in text
+
+
+def test_report_fixed_findings_per_case_averages_over_completed_reviews(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [
+            _case("1", fixed_review=_completed_fixed(2)),
+            _case("2", fixed_review=_completed_fixed(0)),
+            _case("3", fixed_review=_completed_fixed(4)),
+        ],
+    )
+
+    assert "Fixed-revision findings per case: 2.0 (6 findings over 3 cases)" in text
+
+
+def test_report_buggy_findings_per_case_averages_over_all_runs(tmp_path: Path) -> None:
+    text = _report_for(
+        tmp_path,
+        [_case("1", buggy_findings=1), _case("2", buggy_findings=4)],
+    )
+
+    assert "Buggy-revision findings per case: 2.5 (5 findings over 2 cases)" in text
+
+
+def test_report_fixed_findings_per_case_excludes_skipped_and_absent(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [
+            _case("1", fixed_review=_completed_fixed(5)),
+            _case("2", fixed_review=_skipped_fixed()),
+            _case("3"),
+        ],
+    )
+
+    assert "Fixed-revision findings per case: 5.0 (5 findings over 1 case)" in text
+
+
+def test_report_empty_review_has_zero_recall_and_zero_false_positives(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(tmp_path, [_case("1", fixed_review=_completed_fixed(0))])
+
+    assert "Overall recall: 0/1 (0%)" in text
+    assert "Fixed-revision false-positive rate (fix-hunk proxy): 0/1 (0%)" in text
+    assert "Buggy-revision findings per case: 0.0 (0 findings over 1 case)" in text
+    assert "Fixed review skipped: 0" in text
+
+
+def test_report_false_positive_rate_excludes_skipped_and_absent_from_denominator(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [
+            _case("1", fixed_review=_completed_fixed(1, false_positive=True)),
+            _case("2", fixed_review=_completed_fixed(0)),
+            _case("3", fixed_review=_completed_fixed(2, false_positive=True)),
+            _case("4", fixed_review=_skipped_fixed()),
+            _case("5"),
+        ],
+    )
+
+    assert "Fixed-revision false-positive rate (fix-hunk proxy): 2/3 (67%)" in text
+    assert "Fixed review skipped: 1" in text
+    assert "No fixed review recorded: 1" in text
+
+
+def test_report_false_positive_rate_is_not_available_when_no_review_completed(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [_case("1", fixed_review=_skipped_fixed()), _case("2")],
+    )
+
+    assert (
+        "Fixed-revision false-positive rate (fix-hunk proxy): n/a (0 completed)" in text
+    )
+    assert "Fixed-revision findings per case: n/a (0 completed)" in text
+    assert "Fixed review skipped: 1" in text
+    assert "No fixed review recorded: 1" in text
+
+
+def test_report_omits_fixed_metrics_when_no_record_has_a_fixed_review(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(tmp_path, [_case("1", buggy_findings=2), _case("2")])
+
+    assert "No fixed review was run." in text
+    assert "Fixed-revision false-positive rate" not in text
+    assert "Fixed-revision findings per case" not in text
+    assert "Buggy-revision findings per case: 1.0 (2 findings over 2 cases)" in text
+
+
+def test_report_with_no_results_states_no_fixed_review_was_run(tmp_path: Path) -> None:
+    text = report.build_report(tmp_path)
+
+    assert "No fixed review was run." in text
+    assert "Buggy-revision findings per case: n/a (0 cases)" in text
+
+
+def test_report_noise_line_wording_is_unchanged_with_fixed_reviews(
+    tmp_path: Path,
+) -> None:
+    hit = _case("1", hit=True, fixed_review=_completed_fixed(1))
+    hit["unmatched_findings"] = [{"file": "x", "line": 1}, {"file": "y", "line": 2}]
+
+    text = _report_for(tmp_path, [hit])
+
+    assert "Average unmatched findings per hit run: 2.0" in text

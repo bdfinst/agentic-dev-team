@@ -257,6 +257,7 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 | `--timeout` | Per-case dispatch timeout in seconds (default 1800 — raised from 900 after #974: a "single file" review still fans out to the full ~14-agent roster, not a lightweight pass; see `runner.make_isolated_dispatch_fn`'s docstring for the measured evidence) |
 | `--workers` | Number of bug cases run concurrently, thread pool (default 2 — lowered from 4 after #974 to bound how many ~14-20-way agent fan-outs run concurrently on one host) |
 | `--max-cost-usd N` | Fail-safe spend cutoff in USD (#1000, default: no cap) — see Cost tracking below |
+| `--no-fixed-review` | Review only the buggy revision. By default each case also reviews the fixed revision, which doubles the dispatches per case |
 | `--no-verify-tests` | Skip building/installing deps and running the project's own test suite per case (on by default; diagnostic only — see below) |
 | `--no-json-retry` | Disable the #999/#1002 retry-once backstop for narration-instead-of-JSON dispatches (on by default — see "Narration instead of JSON" below) |
 | `--json-retry-timeout N` | Subprocess timeout, seconds, for the retry-once follow-up specifically (default: unset, falls back to `min(--timeout, 300)` — deliberately smaller than `--timeout`, since the retry is meant to be a cheap same-session re-emission, not a fresh review) |
@@ -278,7 +279,9 @@ boundable instead of a surprise at the end of a long sweep:
 - **A pre-sweep estimate**, printed to stderr before any dispatch begins:
   `case_count * $4.50` (a conservative hardcoded constant, not
   extrapolated from live cases — see the plan's Decisions & Assumptions
-  for why). Skipped when there's nothing to dispatch (`--report-only`, or
+  for why). The estimate doubles when the fixed review is on, because each
+  case dispatches twice; `--no-fixed-review` returns it to one dispatch per
+  case. Skipped when there's nothing to dispatch (`--report-only`, or
   a `--resume` run that already covers every case).
 - **`--max-cost-usd <N>`**, a fail-safe cutoff, not an exact ceiling: it's
   checked only *after* a case completes — never before the initial
@@ -350,7 +353,13 @@ too, so this status can't silently go stale.
 
 - `results.jsonl` — one record per attempted bug: `{dataset, project, bug_id,
   hit, ground_truth_hunks, findings, unmatched_findings, raw_output_path,
-  test_verification, cost_usd}`.
+  test_verification, cost_usd, fixed_review}`. `fixed_review` is `{findings,
+  false_positive, cost_usd, skipped, reason}`. `skipped` and `reason` appear
+  only when the fixed review did not complete (for example `fixed checkout
+  failed` or `fixed dispatch timed out`). A skipped fixed review never
+  discards the buggy-side result. The key is absent under
+  `--no-fixed-review`, and for recorded-diff cases, which have no fixed
+  revision.
 - `skipped.jsonl` — one record per bug that couldn't be checked out or
   scored: `{dataset, project, bug_id, reason, cost_usd}`. `reason` is one
   of: `checkout failed`, `no ground-truth hunks`, `unparseable --json
@@ -362,23 +371,53 @@ too, so this status can't silently go stale.
   found; scored as a skip, not a recall miss), or a message naming
   `--max-cost-usd` (#1000 — the sweep's budget was reached before this
   case could be dispatched).
-- `cost_usd` (#1000, both files above) — the dispatch's `total_cost_usd`
-  from the underlying `claude -p --output-format json` wrapper (summed
-  across both attempts when the #999/#1002 retry-once backstop fired), or
-  `None` when no dispatch happened (checkout failure, no ground truth,
-  budget cut off before this case started) or the wrapper never reported
-  one (e.g. a timeout).
+- `cost_usd` (#1000, both files above) — the case total: the `total_cost_usd`
+  from the underlying `claude -p --output-format json` wrapper for the
+  buggy review plus the fixed review, each including its retry when the
+  #999/#1002 retry-once backstop fired. `fixed_review.cost_usd` is the fixed
+  review's share. The value is `None` when no dispatch happened (checkout
+  failure, no ground truth, budget cut off before this case started) or the
+  wrapper never reported one (e.g. a timeout).
 - `raw/<dataset>-<project>-<bug_id>.txt` — the dispatch's raw stdout,
   verbatim, saved before any parsing (so a parser bug never loses data). If
   the #999/#1002 retry-once backstop fired, this file has BOTH attempts:
   the primary dispatch's raw stdout, then a `--- #999/#1002 JSON-retry
   follow-up (--resume) ---` delimiter, then the retry's raw stdout (or a
   placeholder noting the retry subprocess itself failed/timed out).
-- `report.md` — overall/per-dataset/per-project recall, a **Missed Defects**
-  section (the actionable part), a noise summary (average unmatched
-  findings per hit run — "unmatched," not "false positive": the review may
-  have found a real, different issue), and a total-cost line (#1000)
-  summed across `results.jsonl` + `skipped.jsonl`.
+- `raw/<dataset>-<project>-<bug_id>-fixed.txt` — the same raw stdout for the
+  fixed-revision review. It exists only when the fixed review dispatched.
+- `report.md` — overall/per-dataset/per-project recall, a findings-per-case
+  and fixed-revision false-positive section (see below), a **Missed
+  Defects** section (the actionable part), a noise summary (average
+  unmatched findings per hit run — "unmatched," not "false positive": the
+  review may have found a real, different issue), and a total-cost line
+  (#1000) summed across `results.jsonl` + `skipped.jsonl`.
+
+### Findings per case and the fixed-revision false-positive rate
+
+Recall is unchanged: hits over attempted runs on the buggy revision.
+
+- **Findings per case, per side.** The total findings on one side, divided
+  by the runs with a scored review of that side. The buggy side counts every
+  record in `results.jsonl`. The fixed side counts only records whose fixed
+  review completed.
+- **Fixed-revision false-positive rate, labelled "fix-hunk proxy".** A fixed
+  review counts as a false positive when at least one finding falls on a
+  line of the fix's new-side hunks, within `--tolerance` lines. The rate is
+  those cases over cases with a completed fixed review. It shows `n/a` when
+  none completed.
+
+The report counts records with a skipped fixed review, and records with no
+`fixed_review` key, as two separate lines. Neither enters the denominator.
+When no record has a fixed review (for example under `--no-fixed-review`, or
+a recorded-diff-only result set), the report omits the fixed-revision metrics
+and states `No fixed review was run.`
+
+**Proxy caveat.** The rate is a proxy, not a measured false-positive rate.
+The fixed revision is the maintainers' correction, so a finding on a line the
+fix just wrote is likely wrong. A finding elsewhere is not counted, even when
+it is wrong, and a finding on a fix hunk can still be a real issue. Read the
+rate as a relative signal between runs, not as precision.
 
 ### Narration instead of JSON (#967, #975, #999, #1002)
 
