@@ -193,17 +193,34 @@ def emit_review_value_rows(
             fh.write(json.dumps(row) + "\n")
 
 
+def _is_inside(path: Path, root: Path) -> bool:
+    return path.resolve().is_relative_to(root.resolve())
+
+
+def _is_plain_file_in(checkout_dir: str, rel_path: str) -> bool:
+    """True when `rel_path` is a regular file that is not a symlink and lies
+    inside `checkout_dir`. A checked-out repo is untrusted: a symlink or a
+    `..` path must not pull in files from elsewhere on disk."""
+    src = Path(checkout_dir) / rel_path
+    return (
+        src.is_file() and not src.is_symlink() and _is_inside(src, Path(checkout_dir))
+    )
+
+
 def _build_scoped_dir(checkout_dir: str, files: list[str]) -> str:
-    """Copy only `files` (relative paths) out of `checkout_dir`, preserving structure."""
+    """Copy only `files` (relative paths) out of `checkout_dir`, preserving
+    structure. Symlinks and paths that resolve outside `checkout_dir` are
+    skipped, and every copy stays inside the scoped dir."""
     scoped = tempfile.mkdtemp(prefix="crb-scope-")
     try:
         for rel_path in files:
-            src = Path(checkout_dir) / rel_path
-            if not src.is_file():
+            if not _is_plain_file_in(checkout_dir, rel_path):
                 continue
             dst = Path(scoped) / rel_path
+            if not _is_inside(dst, Path(scoped)):
+                continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            shutil.copy2(Path(checkout_dir) / rel_path, dst)
     except BaseException:
         shutil.rmtree(scoped, ignore_errors=True)
         raise
@@ -308,7 +325,7 @@ def _review_fixed_revision(
                 return _skipped_fixed_review("fixed checkout failed")
 
             files_on_fixed_revision = [
-                f for f in ground_truth_files if (Path(fixed_dir) / f).is_file()
+                f for f in ground_truth_files if _is_plain_file_in(fixed_dir, f)
             ]
             review_dir = _scoped_review_dir(scope, fixed_dir, files_on_fixed_revision)
             if review_dir is None:
@@ -557,7 +574,7 @@ def run_recorded_diff_case(
             "cost_usd": cost_usd,
         }
     finally:
-        shutil.rmtree(checkout_dir, ignore_errors=True)
+        _remove_dirs(checkout_dir)
 
 
 def append_recorded_diff_result(record: dict[str, Any], results_dir: Any) -> None:

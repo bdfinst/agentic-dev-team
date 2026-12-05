@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1777,6 +1778,110 @@ def test_build_scoped_dir_removes_its_dir_when_copying_fails(
         runner._build_scoped_dir(str(tmp_path), ["src/Foo.java"])
     assert len(created) == 1
     assert not Path(created[0]).exists()
+
+
+def _checkout_with_outside_file(tmp_path: Path) -> tuple[Path, Path]:
+    """A checkout dir plus a secret file that lives beside it, outside it."""
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    return checkout, outside
+
+
+def _files_under(root: str) -> list[str]:
+    return sorted(
+        str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file()
+    )
+
+
+def test_build_scoped_dir_does_not_copy_a_symlink_to_a_file_outside_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "Link.java").symlink_to(outside)
+    (checkout / "Real.java").write_text("real\n", encoding="utf-8")
+    scoped = runner._build_scoped_dir(str(checkout), ["Link.java", "Real.java"])
+    try:
+        assert _files_under(scoped) == ["Real.java"]
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_does_not_copy_a_symlink_to_a_file_inside_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    (checkout / "Real.java").write_text("real\n", encoding="utf-8")
+    (checkout / "Alias.java").symlink_to(checkout / "Real.java")
+    scoped = runner._build_scoped_dir(str(checkout), ["Alias.java"])
+    try:
+        assert _files_under(scoped) == []
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_does_not_follow_a_symlinked_directory_out_of_the_checkout(
+    tmp_path: Path,
+) -> None:
+    checkout, outside = _checkout_with_outside_file(tmp_path)
+    (checkout / "linked-dir").symlink_to(outside.parent, target_is_directory=True)
+    scoped = runner._build_scoped_dir(str(checkout), ["linked-dir/outside-secret.txt"])
+    try:
+        assert _files_under(scoped) == []
+    finally:
+        shutil.rmtree(scoped)
+
+
+def test_build_scoped_dir_skips_a_path_that_climbs_out_of_the_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    scoped_dir = tmp_path / "scopes" / "s"
+    scoped_dir.mkdir(parents=True)
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", lambda **_: str(scoped_dir))
+    runner._build_scoped_dir(str(checkout), ["../outside-secret.txt"])
+    assert _files_under(str(scoped_dir.parent)) == []
+
+
+def test_build_scoped_dir_keeps_every_copy_inside_the_scoped_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout, _ = _checkout_with_outside_file(tmp_path)
+    (checkout / "Foo.java").write_text("x\n", encoding="utf-8")
+    scoped_dir = tmp_path / "deep" / "er" / "scoped"
+    scoped_dir.mkdir(parents=True)
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", lambda **_: str(scoped_dir))
+    # Resolves inside the checkout, but the same relative path from the scoped
+    # dir would land in `deep/er/checkout`, outside it.
+    runner._build_scoped_dir(str(checkout), ["../checkout/Foo.java"])
+    assert not (tmp_path / "deep" / "er" / "checkout").exists()
+    assert _files_under(str(scoped_dir)) == []
+
+
+def test_run_case_fixed_side_ignores_a_ground_truth_file_that_is_a_symlink(
+    tmp_path: Path,
+) -> None:
+    outside = tmp_path / "outside-secret.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+
+    def symlinking_checkout(workdir: str) -> bool:
+        (Path(workdir) / "src").mkdir()
+        (Path(workdir) / "src" / "Foo.java").symlink_to(outside)
+        return True
+
+    dispatch = _RecordingDispatch([_dispatch_result(_REVIEW_JSON)])
+    record = runner.run_case(
+        _FIXED_CASE,
+        checkout_fn=_seeding_checkout(["src/Foo.java"], "buggy\n"),
+        fixed_checkout_fn=symlinking_checkout,
+        dispatch_fn=dispatch,
+        results_dir=tmp_path,
+    )
+    assert len(dispatch.calls) == 1
+    assert record["fixed_review"] == _skipped_fixed(
+        "fix leaves no ground-truth file on the fixed revision"
+    )
 
 
 @pytest.mark.parametrize(("tolerance", "expected"), [(0, False), (1, True)])

@@ -233,7 +233,7 @@ def test_write_report_creates_results_dir(tmp_path: Path) -> None:
 def _case(
     bug_id: str,
     *,
-    buggy_findings: int = 0,
+    buggy_finding_count: int = 0,
     hit: bool = False,
     fixed_review: dict | None = None,
 ) -> dict:
@@ -243,7 +243,7 @@ def _case(
         "bug_id": bug_id,
         "hit": hit,
         "ground_truth_hunks": [],
-        "findings": [{"file": "A.java", "line": n} for n in range(buggy_findings)],
+        "findings": [{"file": "A.java", "line": n} for n in range(buggy_finding_count)],
         "unmatched_findings": [],
         "raw_output_path": f"r{bug_id}.txt",
     }
@@ -252,11 +252,13 @@ def _case(
     return record
 
 
-def _completed_fixed(findings: int, *, false_positive: bool = False) -> dict:
+def _completed_fixed(
+    finding_count: int, *, false_positive: bool = False, cost_usd: float = 1.0
+) -> dict:
     return {
-        "findings": [{"file": "A.java", "line": n} for n in range(findings)],
+        "findings": [{"file": "A.java", "line": n} for n in range(finding_count)],
         "false_positive": false_positive,
-        "cost_usd": 1.0,
+        "cost_usd": cost_usd,
     }
 
 
@@ -283,7 +285,7 @@ def test_report_preset_flags_report_full_recall_and_full_false_positive_rate(
         [
             _case(
                 "1",
-                buggy_findings=4,
+                buggy_finding_count=4,
                 hit=True,
                 fixed_review=_completed_fixed(3, false_positive=True),
             )
@@ -314,7 +316,7 @@ def test_report_fixed_findings_per_case_averages_over_completed_reviews(
 def test_report_buggy_findings_per_case_averages_over_all_runs(tmp_path: Path) -> None:
     text = _report_for(
         tmp_path,
-        [_case("1", buggy_findings=1), _case("2", buggy_findings=4)],
+        [_case("1", buggy_finding_count=1), _case("2", buggy_finding_count=4)],
     )
 
     assert "Buggy-revision findings per case: 2.5 (5 findings over 2 cases)" in text
@@ -365,6 +367,48 @@ def test_report_false_positive_rate_excludes_skipped_and_absent_from_denominator
     assert "No fixed review recorded: 1" in text
 
 
+def test_report_breaks_skipped_fixed_reviews_down_by_reason_most_frequent_first(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(
+        tmp_path,
+        [
+            _case("1", fixed_review=_skipped_fixed("fixed checkout failed")),
+            _case("2", fixed_review=_skipped_fixed("unparseable --json output")),
+            _case("3", fixed_review=_skipped_fixed("unparseable --json output")),
+            _case("4", fixed_review=_skipped_fixed("unparseable --json output")),
+            _case("5", fixed_review=_skipped_fixed("fixed checkout failed")),
+            _case("6", fixed_review=_skipped_fixed("fixed dispatch timed out")),
+        ],
+    )
+
+    assert (
+        "Fixed review skipped: 6\n"
+        "  - unparseable --json output: 3\n"
+        "  - fixed checkout failed: 2\n"
+        "  - fixed dispatch timed out: 1\n"
+    ) in text
+
+
+def test_report_shows_a_skipped_fixed_review_without_a_reason_as_no_reason_recorded(
+    tmp_path: Path,
+) -> None:
+    no_reason = _skipped_fixed()
+    del no_reason["reason"]
+    text = _report_for(tmp_path, [_case("1", fixed_review=no_reason)])
+
+    assert "Fixed review skipped: 1\n  - no reason recorded: 1\n" in text
+
+
+def test_report_has_no_skip_breakdown_when_no_fixed_review_was_skipped(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(tmp_path, [_case("1", fixed_review=_completed_fixed(0))])
+
+    assert "Fixed review skipped: 0\n" in text
+    assert "  - " not in text
+
+
 def test_report_false_positive_rate_is_not_available_when_no_review_completed(
     tmp_path: Path,
 ) -> None:
@@ -381,14 +425,20 @@ def test_report_false_positive_rate_is_not_available_when_no_review_completed(
     assert "No fixed review recorded: 1" in text
 
 
-@pytest.mark.parametrize("fixed_review_key", ["absent", "explicit_null"])
+@pytest.mark.parametrize(
+    "fixed_review_form",
+    [
+        pytest.param(None, id="absent"),
+        pytest.param({"fixed_review": None}, id="explicit-null"),
+    ],
+)
 def test_report_omits_fixed_metrics_when_no_record_has_a_fixed_review(
-    tmp_path: Path, fixed_review_key: str
+    tmp_path: Path, fixed_review_form: dict | None
 ) -> None:
-    records = [_case("1", buggy_findings=2), _case("2")]
-    if fixed_review_key == "explicit_null":
-        for record in records:
-            record["fixed_review"] = None
+    records = [
+        {**_case("1", buggy_finding_count=2), **(fixed_review_form or {})},
+        {**_case("2"), **(fixed_review_form or {})},
+    ]
 
     text = _report_for(tmp_path, records)
 
@@ -418,7 +468,7 @@ def test_report_buggy_findings_per_case_ignores_skipped_jsonl_rows(
     )
     text = _report_for(
         tmp_path,
-        [_case("1", buggy_findings=1), _case("2", buggy_findings=4)],
+        [_case("1", buggy_finding_count=1), _case("2", buggy_finding_count=4)],
     )
 
     assert "Buggy-revision findings per case: 2.5 (5 findings over 2 cases)" in text
@@ -427,7 +477,7 @@ def test_report_buggy_findings_per_case_ignores_skipped_jsonl_rows(
 def test_report_singular_finding_wording_for_one_finding_over_one_case(
     tmp_path: Path,
 ) -> None:
-    text = _report_for(tmp_path, [_case("1", buggy_findings=1)])
+    text = _report_for(tmp_path, [_case("1", buggy_finding_count=1)])
 
     assert "Buggy-revision findings per case: 1.0 (1 finding over 1 case)" in text
 
@@ -435,8 +485,8 @@ def test_report_singular_finding_wording_for_one_finding_over_one_case(
 def test_report_total_cost_counts_top_level_cost_not_nested_fixed_review_cost(
     tmp_path: Path,
 ) -> None:
-    record = _case("1", fixed_review=_completed_fixed(0))  # fixed cost 1.0
-    record["cost_usd"] = 3.0  # already includes the fixed review's 1.0
+    record = _case("1", fixed_review=_completed_fixed(0, cost_usd=1.25))
+    record["cost_usd"] = 3.0  # already includes the fixed review's 1.25
 
     text = _report_for(tmp_path, [record])
 

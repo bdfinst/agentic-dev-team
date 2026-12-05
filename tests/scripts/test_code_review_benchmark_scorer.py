@@ -72,6 +72,17 @@ def test_path_normalization_ignores_leading_dot_slash() -> None:
     assert result["hit"] is True
 
 
+def test_path_normalization_keeps_a_leading_dot_of_a_dot_directory() -> None:
+    hunk = {"file": ".github/x.yml", "start_line": 1, "end_line": 1}
+    assert scorer.score([hunk], [{"file": "github/x.yml", "line": 1}])["hit"] is False
+    assert scorer.score([hunk], [{"file": ".github/x.yml", "line": 1}])["hit"] is True
+
+
+def test_path_normalization_matches_dot_slash_prefixed_to_plain_path() -> None:
+    hunk = {"file": "a/b", "start_line": 1, "end_line": 1}
+    assert scorer.score([hunk], [{"file": "./a/b", "line": 1}])["hit"] is True
+
+
 # --- score_fixed: fixed-revision false-positive proxy (new-side ranges) ---
 
 _OLD_SIDE_START = 100  # far from every new-side range: a read of it would show
@@ -87,6 +98,17 @@ def _fix_hunk(file: str, new_start: int, new_end: int) -> dict:
         "new_start": new_start,
         "new_end": new_end,
         "new_count": max(new_end - new_start + 1, 0),
+    }
+
+
+def _skipped_fix_result(findings: list[dict]) -> dict:
+    """What `score_fixed` returns when the fix wrote no new-side lines."""
+    return {
+        "skipped": True,
+        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
+        "false_positive": False,
+        "on_fix_lines": [],
+        "elsewhere": findings,
     }
 
 
@@ -118,8 +140,8 @@ def test_fixed_flag_at_range_boundary(file: str, line: int, expected: bool) -> N
 def test_fixed_tolerance_zero_matches_only_inside_the_range() -> None:
     findings = [{"file": "A.java", "line": 12}, {"file": "A.java", "line": 13}]
     result = scorer.score_fixed(_A_JAVA_FIX, findings, tolerance=0)
-    assert result["matched"] == [findings[0]]
-    assert result["unmatched"] == [findings[1]]
+    assert result["on_fix_lines"] == [findings[0]]
+    assert result["elsewhere"] == [findings[1]]
     assert result["false_positive"] is True
 
 
@@ -127,7 +149,7 @@ def test_fixed_finding_without_a_line_never_matches() -> None:
     findings = [{"file": "A.java", "line": 13}, {"file": "A.java"}]
     result = scorer.score_fixed(_A_JAVA_FIX, findings, tolerance=0)
     assert result["false_positive"] is False
-    assert result["unmatched"] == findings
+    assert result["elsewhere"] == findings
 
 
 def test_fixed_any_hunk_in_any_file_counts() -> None:
@@ -156,25 +178,13 @@ def test_fixed_deletion_only_fix_is_skipped_with_a_reason() -> None:
     hunks = [_deletion_only_hunk("A.java", 10), _deletion_only_hunk("B.java", 20)]
     findings = [{"file": "A.java", "line": 10}]
     result = scorer.score_fixed(hunks, findings)
-    assert result == {
-        "skipped": True,
-        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
-        "false_positive": False,
-        "matched": [],
-        "unmatched": findings,
-    }
+    assert result == _skipped_fix_result(findings)
 
 
 def test_fixed_fix_without_hunks_is_skipped() -> None:
     findings = [{"file": "A.java", "line": 10}]
     result = scorer.score_fixed([], findings)
-    assert result == {
-        "skipped": True,
-        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
-        "false_positive": False,
-        "matched": [],
-        "unmatched": findings,
-    }
+    assert result == _skipped_fix_result(findings)
 
 
 def test_fixed_mixed_fix_is_not_skipped() -> None:
@@ -197,7 +207,7 @@ def test_fixed_empty_hunk_in_a_mixed_fix_adds_no_lines() -> None:
 def test_fixed_unmatched_findings_elsewhere_are_not_false_positives() -> None:
     result = scorer.score_fixed(_A_JAVA_FIX, [{"file": "C.java", "line": 11}])
     assert result["false_positive"] is False
-    assert len(result["unmatched"]) == 1
+    assert len(result["elsewhere"]) == 1
 
 
 @pytest.mark.parametrize(

@@ -116,10 +116,14 @@ def test_defects4j_list_bugs_fix_added_line_lands_on_new_side(
     assert (hunk["new_start"], hunk["new_end"], hunk["new_count"]) == (6, 7, 2)
 
 
-def test_defects4j_list_bugs_skips_bug_with_no_patch(d4j_home: Path) -> None:
-    # active-bugs.csv (from the fixture) lists bug 1 only — no patch for a
-    # nonexistent bug id should ever surface, by construction. Sanity-check
-    # a genuinely absent project returns [].
+def test_defects4j_list_bugs_skips_bug_whose_patch_file_is_missing(
+    d4j_home: Path,
+) -> None:
+    (d4j_home / "framework/projects/Lang/patches/1.src.patch").unlink()
+    assert defects4j_adapter.list_bugs("Lang", str(d4j_home)) == []
+
+
+def test_defects4j_list_bugs_unknown_project_is_empty(d4j_home: Path) -> None:
     assert defects4j_adapter.list_bugs("NoSuchProject", str(d4j_home)) == []
 
 
@@ -568,6 +572,26 @@ def test_unified_diff_hunks_deleted_file_lends_no_path_to_next_file() -> None:
     hunks = unified_diff_hunks(diff_text)
     assert [(h.file, h.old_start) for h in hunks] == [("A.java", 5), ("C.java", 20)]
     assert hunks[0].old_end == hunks[0].old_start - 1
+
+
+@pytest.mark.parametrize(
+    "header_path",
+    ["../outside.java", "a/../../outside.java", "/etc/passwd", "a/b/.."],
+    ids=["leading-dotdot", "inner-dotdot", "absolute", "trailing-dotdot"],
+)
+def test_unified_diff_hunks_drops_hunks_of_unsafe_header_paths(
+    header_path: str,
+) -> None:
+    diff_text = f"--- a/x\n+++ b/{header_path}\n@@ -1,1 +1,1 @@\n"
+    assert unified_diff_hunks(diff_text) == []
+
+
+def test_unified_diff_hunks_unsafe_path_lends_no_path_to_next_hunk() -> None:
+    diff_text = (
+        _single_hunk_diff("@@ -1,1 +1,1 @@", "A.java")
+        + "--- a/x\n+++ b/../evil.java\n@@ -9,1 +9,1 @@\n"
+    )
+    assert [h.file for h in unified_diff_hunks(diff_text)] == ["A.java"]
 
 
 def test_hunk_to_dict_keeps_old_side_range_under_start_and_end_line() -> None:

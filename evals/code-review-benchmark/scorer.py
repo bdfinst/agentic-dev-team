@@ -27,7 +27,10 @@ _RangeOf = Callable[[dict[str, Any]], "tuple[int, int] | None"]
 
 
 def _normalize_path(path: str) -> str:
-    return path.lstrip("./")
+    """Drop leading `./` segments only; a dot-directory like `.github` stays intact."""
+    while path.startswith("./"):
+        path = path.removeprefix("./")
+    return path
 
 
 def _old_side_range(hunk: dict[str, Any]) -> tuple[int, int]:
@@ -58,10 +61,10 @@ def _matches(
     line = finding.get("line")
     if line is None:
         return False
-    lines = range_of(hunk)
-    if lines is None:
+    line_range = range_of(hunk)
+    if line_range is None:
         return False
-    start, end = lines
+    start, end = line_range
     return start - tolerance <= int(line) <= end + tolerance
 
 
@@ -95,8 +98,11 @@ def score_fixed(
     """Flag fixed-revision findings that land on the lines the fix wrote.
 
     `hunks` are the fix's hunk dicts; only `new_start`/`new_end`/`new_count`
-    are read. Returns `{"skipped", "reason", "false_positive", "matched",
-    "unmatched"}`. When every new-side range is empty (a deletion-only fix, or
+    are read. Returns `{"skipped", "reason", "false_positive", "on_fix_lines",
+    "elsewhere"}`. `on_fix_lines` holds the findings on the fix's new-side lines
+    (the proxy false positives); `elsewhere` holds every other finding. These
+    are not `score()`'s `matched`/`unmatched`: there a match is a good thing,
+    here it is the suspect one. When every new-side range is empty (a deletion-only fix, or
     no hunks) there are no fixed-side lines to flag, so the result is skipped
     with a reason and `false_positive` False; an empty hunk in a mixed fix
     adds no lines but does not skip the case.
@@ -106,20 +112,20 @@ def score_fixed(
             "skipped": True,
             "reason": NO_NEW_SIDE_LINES_REASON,
             "false_positive": False,
-            "matched": [],
-            "unmatched": list(findings),
+            "on_fix_lines": [],
+            "elsewhere": list(findings),
         }
-    matched: list[dict[str, Any]] = []
-    unmatched: list[dict[str, Any]] = []
+    on_fix_lines: list[dict[str, Any]] = []
+    elsewhere: list[dict[str, Any]] = []
     for finding in findings:
         if any(_matches(finding, hunk, tolerance, _new_side_range) for hunk in hunks):
-            matched.append(finding)
+            on_fix_lines.append(finding)
         else:
-            unmatched.append(finding)
+            elsewhere.append(finding)
     return {
         "skipped": False,
         "reason": None,
-        "false_positive": len(matched) > 0,
-        "matched": matched,
-        "unmatched": unmatched,
+        "false_positive": len(on_fix_lines) > 0,
+        "on_fix_lines": on_fix_lines,
+        "elsewhere": elsewhere,
     }

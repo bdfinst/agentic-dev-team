@@ -412,6 +412,8 @@ Recall is unchanged: hits over attempted runs on the buggy revision.
 
 The report counts records with a skipped fixed review, and records with no
 `fixed_review` key, as two separate lines. Neither enters the denominator.
+Failures and by-design skips both leave the rate's denominator. The
+per-reason breakdown under `Fixed review skipped` shows which is which.
 When no record has a fixed review (for example under `--no-fixed-review`, or
 a recorded-diff-only result set), the report omits the fixed-revision metrics
 and states `No fixed review was run.`
@@ -480,16 +482,26 @@ to ~60-80 concurrent nested `claude -p` dispatches, not 4.
 
 ```
 adapters/
-  common.py              # BenchmarkCase, unified_diff_hunks(), run_with_timeout
+  common.py              # BenchmarkCase, unified_diff_hunks(), Hunk (+ Hunk.swapped()), Revision + pick_revision(), run_with_timeout
   bootstrap.py            # auto-clone/init both dataset homes into .cache/ (#949); resolves Java 11 + Perl CPAN env for defects4j subprocess calls (#951)
   defects4j_adapter.py    # active-bugs.csv + .src.patch -> BenchmarkCase; run_tests() = compile+test
   bugsjs_adapter.py       # Projects.csv + <Project>_bugs.csv + git tags -> BenchmarkCase; run_tests() = npm install+test
   recorded_diff_adapter.py # #2051: <diffs-dir>/<case-id>/files/ -> BenchmarkCase; diff_shape via change_shape.py
-runner.py                 # checkout -> scope -> dispatch -> parse -> score -> JSONL; emit_review_value_rows() (#2051)
-scorer.py                 # hit/miss/tolerance/unmatched-findings
+runner.py                 # checkout -> scope -> dispatch -> parse -> score -> JSONL; reviews the fixed revision with the same scope; emit_review_value_rows() (#2051)
+scorer.py                 # hit/miss/tolerance/unmatched-findings; score_fixed() flags findings on the fix's new-side lines; has_new_side_lines()
 report.py                 # results.jsonl + skipped.jsonl -> report.md
 scheduler.py              # #1000: budget-aware, submit-as-you-go case scheduling (--max-cost-usd)
 cli.py                    # argparse entry point
 fixtures/                 # real (trimmed) sample data used by the unit tests
   recorded-diffs/          # #2051: synthetic seed case for the recorded-diff adapter (see meta.json)
 ```
+
+## Known limitations
+
+- The diff parser drops the hunks of a file that the diff deletes outright.
+  That file gives no ground truth on one side. The two datasets lose opposite
+  cases. The BugsJS diff runs buggy to fixed, so it loses files the fix
+  deletes. The Defects4J patch runs fixed to buggy, so it loses files the fix
+  adds.
+- The fixed-side false-positive flag is a fix-hunk proxy. It marks a finding
+  on a line the fix wrote. It does not measure true false positives.

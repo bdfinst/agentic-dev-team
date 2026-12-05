@@ -18,8 +18,8 @@ Reads `results.jsonl` (+ `skipped.jsonl`) and writes `report.md`, in order:
 from __future__ import annotations
 
 import json
-from collections import defaultdict
-from collections.abc import Iterable
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -77,9 +77,11 @@ def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
-def _fmt_findings_per_case(label: str, stats: dict[str, Any], unit: str) -> str:
+def _fmt_findings_per_case(
+    label: str, stats: dict[str, Any], denominator_label: str
+) -> str:
     if stats["mean"] is None:
-        return f"{label}: n/a (0 {unit})"
+        return f"{label}: n/a (0 {denominator_label})"
     return (
         f"{label}: {stats['mean']:.1f} "
         f"({_plural(stats['findings'], 'finding')} over "
@@ -87,16 +89,21 @@ def _fmt_findings_per_case(label: str, stats: dict[str, Any], unit: str) -> str:
     )
 
 
+NO_REASON_RECORDED = "no reason recorded"
+
+
 # Completed fixed reviews: the fixed-revision rate. Skipped and absent fixed
 # reviews are counted but never enter a denominator.
 def _fixed_review_tally(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """Split records by the state of their fixed review.
 
-    Only `completed` is a denominator. A skipped review has no scored result
-    and a record with no `fixed_review` key (`--no-fixed-review`, a legacy
-    record) never had one, so both are counted but kept out of every rate.
+    Only `completed_reviews` is a denominator. A skipped review has no scored
+    result and a record with no `fixed_review` key (`--no-fixed-review`, a
+    legacy record) never had one, so both are counted but kept out of every
+    rate. `skip_reasons` tallies the skipped reviews by their recorded reason.
     """
     completed: list[dict[str, Any]] = []
+    skip_reasons: Counter[str] = Counter()
     skipped = 0
     absent = 0
     for r in records:
@@ -105,18 +112,20 @@ def _fixed_review_tally(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
             absent += 1
         elif fixed.get("skipped"):
             skipped += 1
+            skip_reasons[fixed.get("reason") or NO_REASON_RECORDED] += 1
         else:
             completed.append(fixed)
     return {
-        "completed": completed,
+        "completed_reviews": completed,
         "skipped": skipped,
+        "skip_reasons": skip_reasons,
         "absent": absent,
         "false_positives": sum(1 for f in completed if f.get("false_positive")),
     }
 
 
 def _fmt_fixed_false_positive_rate(tally: dict[str, Any]) -> str:
-    completed = len(tally["completed"])
+    completed = len(tally["completed_reviews"])
     if not completed:
         return "n/a (0 completed)"
     false_positives = tally["false_positives"]
@@ -137,13 +146,13 @@ def _findings_section(results: list[dict[str, Any]]) -> list[str]:
             "cases",
         )
     )
-    if not tally["completed"] and not tally["skipped"]:
+    if not tally["completed_reviews"] and not tally["skipped"]:
         lines.append("No fixed review was run.")
         lines.append("")
         return lines
 
     fixed_stats = _findings_per_case(
-        len(f.get("findings") or []) for f in tally["completed"]
+        len(f.get("findings") or []) for f in tally["completed_reviews"]
     )
     lines.append(
         _fmt_findings_per_case(
@@ -155,17 +164,21 @@ def _findings_section(results: list[dict[str, Any]]) -> list[str]:
         f"{_fmt_fixed_false_positive_rate(tally)}"
     )
     lines.append(f"Fixed review skipped: {tally['skipped']}")
+    lines.extend(
+        f"  - {reason}: {count}"
+        for reason, count in tally["skip_reasons"].most_common()
+    )
     lines.append(f"No fixed review recorded: {tally['absent']}")
     lines.append("")
     return lines
 
 
 def _group_by(
-    records: list[dict[str, Any]], key: str
-) -> dict[str, list[dict[str, Any]]]:
-    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    records: list[dict[str, Any]], key: Callable[[dict[str, Any]], Any]
+) -> dict[Any, list[dict[str, Any]]]:
+    grouped: dict[Any, list[dict[str, Any]]] = defaultdict(list)
     for r in records:
-        grouped[r.get(key, "unknown")].append(r)
+        grouped[key(r)].append(r)
     return grouped
 
 
@@ -196,7 +209,8 @@ def build_report(results_dir: Any) -> str:
     lines.append("")
     lines.append("| Dataset | Hits | Attempted | Recall |")
     lines.append("| --- | --- | --- | --- |")
-    for dataset, recs in sorted(_group_by(results, "dataset").items()):
+    by_dataset = _group_by(results, lambda r: r.get("dataset", "unknown"))
+    for dataset, recs in sorted(by_dataset.items()):
         stats = _recall(recs)
         lines.append(
             f"| {dataset} | {stats['hits']} | {stats['attempted']} | "
@@ -210,9 +224,7 @@ def build_report(results_dir: Any) -> str:
     lines.append("")
     lines.append("| Dataset | Project | Hits | Attempted | Recall |")
     lines.append("| --- | --- | --- | --- | --- |")
-    by_project: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
-    for r in results:
-        by_project[(r.get("dataset"), r.get("project"))].append(r)
+    by_project = _group_by(results, lambda r: (r.get("dataset"), r.get("project")))
     for (dataset, project), recs in sorted(by_project.items()):
         stats = _recall(recs)
         recall_str = f"{stats['recall']:.0%}" if stats["recall"] is not None else "n/a"

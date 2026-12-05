@@ -22,6 +22,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
+from pathlib import PurePosixPath
 from typing import Any, Literal
 
 # `path` is unset for the `+++ /dev/null` header of a deleted file.
@@ -104,6 +105,13 @@ class BenchmarkCase:
         return asdict(self)
 
 
+def _is_unsafe_path(path: str | None) -> bool:
+    """True for a header path that is absolute or climbs out with a `..` part."""
+    if path is None:
+        return False
+    return path.startswith("/") or ".." in PurePosixPath(path).parts
+
+
 def _range_end(start: int, count: int) -> int:
     """Last line of a hunk side; `start - 1` (an empty range) when `count` is 0."""
     return start + count - 1
@@ -116,7 +124,9 @@ def unified_diff_hunks(diff_text: str) -> list[Hunk]:
     hunk has an empty new side, an addition-only hunk an empty old side).
     Skips binary diffs (no `+++ b/` header pair for a `diff --git` block) and
     deleted files (`+++ /dev/null` clears the current file, so their hunks
-    are dropped and cannot be attributed to the previous file). Multiple
+    are dropped and cannot be attributed to the previous file). A header path
+    that is absolute or has a `..` component is treated the same way, so a
+    crafted diff cannot point ground truth outside the checkout. Multiple
     files and multiple hunks per file are both supported — each hunk keeps
     its own file, taken from the nearest preceding `+++ b/<path>` header.
     """
@@ -126,7 +136,8 @@ def unified_diff_hunks(diff_text: str) -> list[Hunk]:
     for line in lines:
         file_match = _FILE_HEADER_RE.match(line)
         if file_match:
-            current_file = file_match.group("path")
+            path = file_match.group("path")
+            current_file = None if _is_unsafe_path(path) else path
             continue
         hunk_match = _HUNK_HEADER_RE.match(line)
         if hunk_match and current_file is not None:
