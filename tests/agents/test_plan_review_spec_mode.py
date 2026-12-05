@@ -91,6 +91,16 @@ def test_acceptance_section_also_overrides_the_plan_only_gherkin_scope() -> None
     )
 
 
+def test_acceptance_section_applies_bdd_scenario_quality_to_gherkin_in_any_input() -> (
+    None
+):
+    assert has_sentence_with_all(
+        _section(ACCEPTANCE),
+        "BDD Scenario Quality checks apply to Gherkin in any input",
+        ".feature",
+    )
+
+
 def test_acceptance_section_raises_no_falsifier_blocker() -> None:
     assert has_sentence_with_all(
         _section(ACCEPTANCE), "No Falsifier blocker", "spec mode"

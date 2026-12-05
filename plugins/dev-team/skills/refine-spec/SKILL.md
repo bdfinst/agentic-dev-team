@@ -4,7 +4,7 @@ description: "Review a spec (prose, file, issue URL, or .feature directory) with
 argument-hint: '"prose" | file | directory | issue-URL'
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Read, Write, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/classify_spec_input.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/fetch_issue.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/worktree_diff.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/validate_findings.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/render_report.py" *), Bash(mktemp -d *)
+allowed-tools: Read, Write, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/classify_spec_input.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/fetch_issue.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/detect_gherkin.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/worktree_diff.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/validate_findings.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/render_report.py" *), Bash(mktemp -d *)
 ---
 
 # Refine Spec

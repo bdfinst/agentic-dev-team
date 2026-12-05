@@ -40,6 +40,7 @@ GRANTED_SCRIPTS = (
     "classify_spec_input",
     "fetch_issue",
     "compose_prompt",
+    "detect_gherkin",
     "worktree_diff",
     "validate_findings",
     "render_report",

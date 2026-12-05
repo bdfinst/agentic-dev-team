@@ -6,6 +6,13 @@ instead of being re-derived near-verbatim in two `SKILL.md` files (issue
 #1452). Each calling step states only what's specific to it (when it fires,
 what input it passes); everything below is common to both.
 
+`/refine-spec` also cites the Dispatch section, through its panel reference
+(`skills/refine-spec/references/panel.md`). It dispatches the same two
+instances and follows the Dispatch rules below. It does not use the
+Aggregation, Zero-findings state, or Report section format below: it adapts
+each instance's output with `skills/refine-spec/scripts/gherkin_adapter.py`
+and reports through its own consolidation step.
+
 ## Dispatch
 
 Spawn **two** independent instances of the `gherkin-quality-critic` agent as

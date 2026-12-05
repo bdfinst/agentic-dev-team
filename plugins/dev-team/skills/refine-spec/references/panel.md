@@ -37,6 +37,26 @@ When it is dispatched, copy the passage that triggered it, exactly as the source
 
 When no input touches a security surface, do not dispatch it. Write the reason `no security surface` to `D/panel/security-engineer.skip`. "The export button is blue" is a spec with no security surface.
 
+### gherkin-quality-critic
+
+Run `detect_gherkin.py` once, before dispatch:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/detect_gherkin.py" --work-dir D
+```
+
+It prints the id of each source that holds Gherkin, one per line. On exit 2, print the one-line cause and the path of `D`. Stop.
+
+When it prints at least one id, dispatch exactly two instances of the `gherkin-quality-critic` agent, named `gherkin-quality-critic-1` and `gherkin-quality-critic-2`. Dispatch them in the same message as the other panelists, as `${CLAUDE_PLUGIN_ROOT}/knowledge/gherkin-quality-review-dispatch.md` says. Compose each prompt with `--native`:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" --panelist gherkin-quality-critic-1 --work-dir D --native
+```
+
+Compose the second prompt with `--panelist gherkin-quality-critic-2`. The agent keeps its own output contract, so a native prompt carries no spec-mode marker and no rubric path. Write each reply to its own `.out` file. The consolidation step completes the adapted findings.
+
+When it prints nothing, do not dispatch either instance. Write the reason `no Gherkin` to `D/panel/gherkin-quality-critic-1.skip` and to `D/panel/gherkin-quality-critic-2.skip`.
+
 ## Panel line
 
 Print one line before dispatch. It names the panel, its skips, the dispatch count, and that the run can take several minutes. For example:
