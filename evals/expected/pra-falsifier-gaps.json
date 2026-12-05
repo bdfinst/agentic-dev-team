@@ -44,10 +44,10 @@
           ]
         }
       ],
-      "maxFindings": 10,
+      "maxFindings": 36,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § BDD Scenario Quality (falsifier); Step Traceability (criterion linkage). Flagged: exhausted-scenario-missing-falsifier; uncapped-scenario-tautological-then; orphan-cache-step. Caps seed-derived pending a measured run."
+        "source": "measured",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § BDD Scenario Quality (falsifier); Step Traceability (criterion linkage). Flagged: exhausted-scenario-missing-falsifier; uncapped-scenario-tautological-then; orphan-cache-step. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 30, cap = ceil(1.2 x measured_max) = 36. maxBySeverity omitted: the run records no per-severity counts."
       }
     }
   }
