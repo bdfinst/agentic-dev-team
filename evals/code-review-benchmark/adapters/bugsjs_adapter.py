@@ -105,8 +105,8 @@ def list_bugs(project: str, bugsjs_home: str) -> list[BenchmarkCase]:
 
 
 def _bug_ref(case: BenchmarkCase, revision: Revision) -> str:
-    fixed_tag = f"tags/Bug-{case.bug_id}"
-    return pick_revision(revision, buggy=f"{fixed_tag}^", fixed=fixed_tag)
+    bug_tag = f"tags/Bug-{case.bug_id}"
+    return pick_revision(revision, buggy=f"{bug_tag}^", fixed=bug_tag)
 
 
 def checkout(
@@ -230,6 +230,10 @@ def ground_truth(
 ) -> list[Hunk]:
     """`git diff tags/Bug-<id>^ tags/Bug-<id>` inside the clone, source files only.
 
+    The diff format is pinned (no color, no external diff driver, `a/` `b/`
+    prefixes, unquoted paths) so the parse does not depend on the operator's
+    git config.
+
     Returns `[]` (not `None`) on any git failure — an empty ground truth is
     the runner's signal to skip the case, same as a missing patch for
     Defects4J.
@@ -237,7 +241,18 @@ def ground_truth(
     try:
         proc = run_fn(
             timeout,
-            ["git", "diff", _bug_ref(case, "buggy"), _bug_ref(case, "fixed")],
+            [
+                "git",
+                "-c",
+                "core.quotepath=off",
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                _bug_ref(case, "buggy"),
+                _bug_ref(case, "fixed"),
+            ],
             cwd=cloned_repo_dir,
             capture_output=True,
             text=True,

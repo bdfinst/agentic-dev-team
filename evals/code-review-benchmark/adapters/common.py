@@ -62,7 +62,8 @@ class Hunk:
         """The same hunk with old and new sides exchanged (the diff reversed).
 
         An empty side keeps the `end == start - 1` rule, so `new_count` is the
-        old range's length (0 when that range is empty).
+        old range's length (0 when that range is empty). A renamed file is
+        unsupported: the hunk carries one path for both sides.
         """
         return Hunk(
             file=self.file,

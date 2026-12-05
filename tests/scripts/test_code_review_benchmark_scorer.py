@@ -101,17 +101,6 @@ def _fix_hunk(file: str, new_start: int, new_end: int) -> dict:
     }
 
 
-def _skipped_fix_result(findings: list[dict]) -> dict:
-    """What `score_fixed` returns when the fix wrote no new-side lines."""
-    return {
-        "skipped": True,
-        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
-        "false_positive": False,
-        "on_fix_lines": [],
-        "elsewhere": findings,
-    }
-
-
 def _deletion_only_hunk(file: str, at: int) -> dict:
     return _fix_hunk(file, at, at - 1)
 
@@ -171,28 +160,19 @@ def test_fixed_ignores_the_old_side_range() -> None:
         _A_JAVA_FIX, [{"file": "A.java", "line": old_side_line}], tolerance=0
     )
     assert result["false_positive"] is False
-    assert result["skipped"] is False
 
 
-def test_fixed_deletion_only_fix_is_skipped_with_a_reason() -> None:
-    hunks = [_deletion_only_hunk("A.java", 10), _deletion_only_hunk("B.java", 20)]
-    findings = [{"file": "A.java", "line": 10}]
-    result = scorer.score_fixed(hunks, findings)
-    assert result == _skipped_fix_result(findings)
-
-
-def test_fixed_fix_without_hunks_is_skipped() -> None:
-    findings = [{"file": "A.java", "line": 10}]
-    result = scorer.score_fixed([], findings)
-    assert result == _skipped_fix_result(findings)
-
-
-def test_fixed_mixed_fix_is_not_skipped() -> None:
-    hunks = [_deletion_only_hunk("B.java", 20), _fix_hunk("A.java", 10, 12)]
-    result = scorer.score_fixed(hunks, [{"file": "A.java", "line": 11}], tolerance=0)
-    assert result["skipped"] is False
-    assert result["reason"] is None
-    assert result["false_positive"] is True
+def test_fixed_result_has_exactly_the_flag_and_the_two_finding_groups() -> None:
+    """Whether to score at all is the runner's call; the scorer never reports a skip."""
+    findings = [{"file": "A.java", "line": 11}, {"file": "A.java", "line": 99}]
+    result = scorer.score_fixed(
+        ground_truth_hunks=_A_JAVA_FIX, findings=findings, tolerance=0
+    )
+    assert result == {
+        "false_positive": True,
+        "on_fix_lines": [findings[0]],
+        "elsewhere": [findings[1]],
+    }
 
 
 def test_fixed_empty_hunk_in_a_mixed_fix_adds_no_lines() -> None:
@@ -200,7 +180,6 @@ def test_fixed_empty_hunk_in_a_mixed_fix_adds_no_lines() -> None:
     result = scorer.score_fixed(
         hunks, [{"file": "B.java", "line": 20}], tolerance=_BOUNDARY_TOLERANCE
     )
-    assert result["skipped"] is False
     assert result["false_positive"] is False
 
 

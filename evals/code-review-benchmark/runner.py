@@ -52,6 +52,25 @@ _SOURCE_EXTENSIONS: dict[str, tuple] = {
 }
 
 
+# Skip reasons, kept together so a reason is one stable category the report
+# can tally. Variable detail (an exception's text) never goes in a reason; it
+# goes in the fixed review's separate `error` field.
+CHECKOUT_FAILED_REASON = "checkout failed"
+NO_BUGGY_GROUND_TRUTH_FILE_REASON = "no ground-truth file on the buggy revision"
+UNPARSEABLE_OUTPUT_REASON = "unparseable --json output"
+UNPARSEABLE_AFTER_RETRY_SUFFIX = " (after retry)"
+NO_NEW_SIDE_LINES_REASON = "fix has no new-side lines (deletion-only or no hunks)"
+FIXED_CHECKOUT_FAILED_REASON = "fixed checkout failed"
+NO_FIXED_GROUND_TRUTH_FILE_REASON = (
+    "fix leaves no ground-truth file on the fixed revision"
+)
+FIXED_SETUP_ERROR_REASON = "fixed setup error"
+FIXED_DISPATCH_TIMED_OUT_REASON = "fixed dispatch timed out"
+FIXED_DISPATCH_ERROR_REASON = "fixed dispatch error"
+FIXED_DISPATCH_FAILED_REASON = "fixed dispatch failed (timeout or error)"
+FIXED_SCORING_ERROR_REASON = "fixed scoring error"
+
+
 def _touches_recognized_source(files: list[str], language: str) -> bool:
     """True unless `language` has a recognized-extension mapping and none of
     `files` match it.
@@ -229,13 +248,18 @@ def _build_scoped_dir(checkout_dir: str, files: list[str]) -> str:
 
 def _scoped_review_dir(scope: str, checkout_dir: str, files: list[str]) -> str | None:
     """The directory a review runs over: the whole checkout for `full-repo`,
-    else a copy of just `files`. `None` when the scope is empty (a fix-only
-    review with no `files`): there is nothing to review."""
+    else a copy of just those `files` that are plain files in the checkout.
+
+    Returns `None` when there is nothing to review (a fix-only scope where no
+    file is a plain file in the checkout). The caller must then skip the
+    review rather than dispatch over an empty directory.
+    """
     if scope == "full-repo":
         return checkout_dir
-    if not files:
+    plain_files = [f for f in files if _is_plain_file_in(checkout_dir, f)]
+    if not plain_files:
         return None
-    return _build_scoped_dir(checkout_dir, files)
+    return _build_scoped_dir(checkout_dir, plain_files)
 
 
 def _remove_dirs(*dirs: str | None) -> None:
@@ -284,20 +308,31 @@ def _review_revision(
 
 
 def _unparseable_reason(dispatch_result: dict[str, Any]) -> str:
-    reason = "unparseable --json output"
+    reason = UNPARSEABLE_OUTPUT_REASON
     if dispatch_result.get("retry_attempted"):
-        reason += " (after retry)"
+        reason += UNPARSEABLE_AFTER_RETRY_SUFFIX
     return reason
 
 
-def _skipped_fixed_review(reason: str, cost_usd: float | None = None) -> dict[str, Any]:
-    return {
+def _describe_error(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"
+
+
+def _skipped_fixed_review(
+    reason: str, cost_usd: float | None = None, error: Exception | None = None
+) -> dict[str, Any]:
+    """A fixed review that produced no scored result. `reason` is a stable
+    category; the text of the exception that caused it, if any, is `error`."""
+    skipped: dict[str, Any] = {
         "findings": [],
         "false_positive": False,
         "cost_usd": cost_usd,
         "skipped": True,
         "reason": reason,
     }
+    if error is not None:
+        skipped["error"] = _describe_error(error)
+    return skipped
 
 
 def _review_fixed_revision(
@@ -312,9 +347,19 @@ def _review_fixed_revision(
     workdir_root: str | None,
 ) -> dict[str, Any]:
     """Review the fixed revision with the same scope as the buggy review and
-    return the record's `fixed_review` entry."""
-    if not scorer.has_new_side_lines(ground_truth_hunks):
-        return _skipped_fixed_review(scorer.NO_NEW_SIDE_LINES_REASON)
+    return the record's `fixed_review` entry.
+
+    This function owns the rule for skipping: a fix that wrote no lines
+    (`scorer.has_new_side_lines` false) is never dispatched, so
+    `scorer.score_fixed`'s precondition always holds when it is called. No
+    failure on the fixed side loses the buggy result.
+    """
+    try:
+        has_new_side_lines = scorer.has_new_side_lines(ground_truth_hunks)
+    except Exception as exc:  # noqa: BLE001 - a fixed-side crash must not lose the buggy result
+        return _skipped_fixed_review(FIXED_SCORING_ERROR_REASON, error=exc)
+    if not has_new_side_lines:
+        return _skipped_fixed_review(NO_NEW_SIDE_LINES_REASON)
 
     fixed_dir: str | None = None
     review_dir: str | None = None
@@ -322,37 +367,37 @@ def _review_fixed_revision(
         try:
             fixed_dir = tempfile.mkdtemp(prefix="crb-fixed-", dir=workdir_root)
             if not fixed_checkout_fn(fixed_dir):
-                return _skipped_fixed_review("fixed checkout failed")
+                return _skipped_fixed_review(FIXED_CHECKOUT_FAILED_REASON)
 
-            files_on_fixed_revision = [
-                f for f in ground_truth_files if _is_plain_file_in(fixed_dir, f)
-            ]
-            review_dir = _scoped_review_dir(scope, fixed_dir, files_on_fixed_revision)
+            review_dir = _scoped_review_dir(scope, fixed_dir, ground_truth_files)
             if review_dir is None:
-                return _skipped_fixed_review(
-                    "fix leaves no ground-truth file on the fixed revision"
-                )
+                return _skipped_fixed_review(NO_FIXED_GROUND_TRUTH_FILE_REASON)
         except Exception as exc:  # noqa: BLE001 - a fixed-side crash must not lose the buggy result
-            return _skipped_fixed_review(f"fixed setup error: {exc}")
+            return _skipped_fixed_review(FIXED_SETUP_ERROR_REASON, error=exc)
 
         try:
             dispatch_result, review_json = _review_revision(
                 dispatch_fn, review_dir, raw_path
             )
         except subprocess.TimeoutExpired:
-            return _skipped_fixed_review("fixed dispatch timed out")
+            return _skipped_fixed_review(FIXED_DISPATCH_TIMED_OUT_REASON)
         except Exception as exc:  # noqa: BLE001 - a fixed-side crash must not lose the buggy result
-            return _skipped_fixed_review(f"fixed dispatch error: {exc}")
+            return _skipped_fixed_review(FIXED_DISPATCH_ERROR_REASON, error=exc)
         cost_usd = dispatch_result.get("cost_usd")
 
         if dispatch_result.get("is_error"):
-            return _skipped_fixed_review(
-                "fixed dispatch failed (timeout or error)", cost_usd
-            )
+            return _skipped_fixed_review(FIXED_DISPATCH_FAILED_REASON, cost_usd)
         if review_json is None:
             return _skipped_fixed_review(_unparseable_reason(dispatch_result), cost_usd)
-        findings = _flatten_findings(review_json)
-        scored = scorer.score_fixed(ground_truth_hunks, findings, tolerance=tolerance)
+        try:
+            findings = _flatten_findings(review_json)
+            scored = scorer.score_fixed(
+                ground_truth_hunks, findings, tolerance=tolerance
+            )
+        except Exception as exc:  # noqa: BLE001 - malformed model output must not lose the buggy result
+            return _skipped_fixed_review(
+                FIXED_SCORING_ERROR_REASON, cost_usd, error=exc
+            )
         return {
             "findings": findings,
             "false_positive": scored["false_positive"],
@@ -366,9 +411,9 @@ def _review_fixed_revision(
 _FIXED_REVIEW_DISPATCH_MULTIPLIER = 2
 
 
-def dispatches_per_case(fixed_review: bool) -> int:
+def dispatches_per_case(review_fixed: bool) -> int:
     """How many `/code-review` dispatches one case costs."""
-    return _FIXED_REVIEW_DISPATCH_MULTIPLIER if fixed_review else 1
+    return _FIXED_REVIEW_DISPATCH_MULTIPLIER if review_fixed else 1
 
 
 def _total_cost(*costs: float | None) -> float | None:
@@ -384,7 +429,7 @@ def run_case(
     dispatch_fn: Callable[[str, str], dict[str, Any]],
     results_dir: Any,
     fixed_checkout_fn: Callable[[str], bool] | None = None,
-    fixed_review: bool = True,
+    review_fixed: bool = True,
     ground_truth_fn: Callable[[str], list[Any]] | None = None,
     test_fn: Callable[[str], dict[str, Any]] | None = None,
     scope: str = "fix-only",
@@ -404,7 +449,7 @@ def run_case(
     the buggy revision reproduces a failing test; it never gates or skips
     the case, and its result lands in the record as `test_verification`.
 
-    `fixed_checkout_fn(workdir) -> bool`, when supplied and `fixed_review`
+    `fixed_checkout_fn(workdir) -> bool`, when supplied and `review_fixed`
     is true, adds a second review of the fixed revision with the same scope
     and the same `dispatch_fn`, recorded as `fixed_review`. A fixed-side
     failure (checkout, dispatch timeout or error, unparseable output) never
@@ -424,7 +469,7 @@ def run_case(
     review_dir: str | None = None
     try:
         if not checkout_fn(checkout_dir):
-            return skip_record(case, "checkout failed")
+            return skip_record(case, CHECKOUT_FAILED_REASON)
 
         ground_truth_hunks = _resolve_ground_truth_hunks(
             case, checkout_dir, ground_truth_fn
@@ -450,6 +495,8 @@ def run_case(
                 }
 
         review_dir = _scoped_review_dir(scope, checkout_dir, ground_truth_files)
+        if review_dir is None:
+            return skip_record(case, NO_BUGGY_GROUND_TRUTH_FILE_REASON)
 
         raw_name = f"{case['dataset']}-{case['project']}-{case['bug_id']}"
         raw_path = raw_dir / f"{raw_name}.txt"
@@ -481,7 +528,7 @@ def run_case(
             "test_verification": test_verification,
             "cost_usd": cost_usd,
         }
-        if fixed_review and fixed_checkout_fn is not None:
+        if review_fixed and fixed_checkout_fn is not None:
             record["fixed_review"] = _review_fixed_revision(
                 ground_truth_hunks,
                 ground_truth_files,
@@ -541,7 +588,7 @@ def run_recorded_diff_case(
                 "project": case["project"],
                 "bug_id": case["bug_id"],
                 "dispatched": False,
-                "reason": "checkout failed",
+                "reason": CHECKOUT_FAILED_REASON,
                 "cost_usd": None,
             }
 
@@ -806,89 +853,91 @@ def make_isolated_dispatch_fn(
 
     def dispatch(prompt: str, cwd: str) -> dict[str, Any]:
         home = isolated_dispatch.make_cell_home()
-        isolated_dispatch.copy_auth_state(home)
-        if plugin_path:
-            _override_dev_team_plugin_path(home, plugin_path)
-        session_id = isolated_dispatch.new_session_id()
-        env = isolated_dispatch.build_env(home)
-        cmd = isolated_dispatch.build_cmd(prompt, session_id, model, cwd=cwd)
         try:
-            proc = subprocess.run(
-                cmd,
-                cwd=cwd,
-                env=env,
-                check=False,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-        except subprocess.TimeoutExpired:
-            shutil.rmtree(str(home), ignore_errors=True)
-            return {
-                "raw_stdout": "",
-                "result_text": None,
-                "is_error": True,
-                "retry_attempted": False,
-            }
-
-        raw_stdout = proc.stdout or ""
-        parsed = _parse_dispatch_wrapper(raw_stdout)
-        result_text = parsed["result_text"]
-        cost_usd = parsed["cost_usd"]
-        retry_attempted = False
-
-        if (
-            retry_on_unparseable
-            and not parsed["is_error"]
-            and _extract_review_json(result_text) is None
-        ):
-            retry_attempted = True
-            retry_cmd = isolated_dispatch.build_cmd(
-                _JSON_RETRY_PROMPT, session_id, model, cwd=cwd, resume=True
-            )
+            isolated_dispatch.copy_auth_state(home)
+            if plugin_path:
+                _override_dev_team_plugin_path(home, plugin_path)
+            session_id = isolated_dispatch.new_session_id()
+            env = isolated_dispatch.build_env(home)
+            cmd = isolated_dispatch.build_cmd(prompt, session_id, model, cwd=cwd)
             try:
-                retry_proc = subprocess.run(
-                    retry_cmd,
+                proc = subprocess.run(
+                    cmd,
                     cwd=cwd,
                     env=env,
                     check=False,
                     capture_output=True,
                     text=True,
-                    timeout=effective_retry_timeout,
+                    timeout=timeout,
                 )
             except subprocess.TimeoutExpired:
-                retry_proc = None
-            except Exception:  # noqa: BLE001 - a broken retry must not crash the case
-                retry_proc = None
+                return {
+                    "raw_stdout": "",
+                    "result_text": None,
+                    "is_error": True,
+                    "retry_attempted": False,
+                }
 
-            if retry_proc is not None:
-                retry_raw_stdout = retry_proc.stdout or ""
-                retry_parsed = _parse_dispatch_wrapper(retry_raw_stdout)
-                if (
-                    not retry_parsed["is_error"]
-                    and _extract_review_json(retry_parsed["result_text"]) is not None
-                ):
-                    result_text = retry_parsed["result_text"]
-                    # #1000's cost tracking must reflect the real total
-                    # spend for this case, including the retry's own cost —
-                    # not just the primary dispatch's.
-                    if retry_parsed["cost_usd"] is not None:
-                        cost_usd = (cost_usd or 0) + retry_parsed["cost_usd"]
-            else:
-                retry_raw_stdout = "<retry subprocess failed: timeout or exception, no stdout captured>"
-            # #999/#1002 doc-review finding: the retry's own raw stdout must
-            # not be silently discarded — raw_dir/*.txt's whole purpose (see
-            # `run_case`) is "never lose data even on a parser bug," and a
-            # retried case is exactly the scenario this feature targets.
-            raw_stdout = raw_stdout + _RETRY_RAW_DELIMITER + retry_raw_stdout
+            raw_stdout = proc.stdout or ""
+            parsed = _parse_dispatch_wrapper(raw_stdout)
+            result_text = parsed["result_text"]
+            cost_usd = parsed["cost_usd"]
+            retry_attempted = False
 
-        shutil.rmtree(str(home), ignore_errors=True)
-        return {
-            "raw_stdout": raw_stdout,
-            "result_text": result_text,
-            "retry_attempted": retry_attempted,
-            "cost_usd": cost_usd,
-        }
+            if (
+                retry_on_unparseable
+                and not parsed["is_error"]
+                and _extract_review_json(result_text) is None
+            ):
+                retry_attempted = True
+                retry_cmd = isolated_dispatch.build_cmd(
+                    _JSON_RETRY_PROMPT, session_id, model, cwd=cwd, resume=True
+                )
+                try:
+                    retry_proc = subprocess.run(
+                        retry_cmd,
+                        cwd=cwd,
+                        env=env,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=effective_retry_timeout,
+                    )
+                except subprocess.TimeoutExpired:
+                    retry_proc = None
+                except Exception:  # noqa: BLE001 - a broken retry must not crash the case
+                    retry_proc = None
+
+                if retry_proc is not None:
+                    retry_raw_stdout = retry_proc.stdout or ""
+                    retry_parsed = _parse_dispatch_wrapper(retry_raw_stdout)
+                    if (
+                        not retry_parsed["is_error"]
+                        and _extract_review_json(retry_parsed["result_text"])
+                        is not None
+                    ):
+                        result_text = retry_parsed["result_text"]
+                        # #1000's cost tracking must reflect the real total
+                        # spend for this case, including the retry's own cost —
+                        # not just the primary dispatch's.
+                        if retry_parsed["cost_usd"] is not None:
+                            cost_usd = (cost_usd or 0) + retry_parsed["cost_usd"]
+                else:
+                    retry_raw_stdout = "<retry subprocess failed: timeout or exception, no stdout captured>"
+                # #999/#1002 doc-review finding: the retry's own raw stdout must
+                # not be silently discarded — raw_dir/*.txt's whole purpose (see
+                # `run_case`) is "never lose data even on a parser bug," and a
+                # retried case is exactly the scenario this feature targets.
+                raw_stdout = raw_stdout + _RETRY_RAW_DELIMITER + retry_raw_stdout
+
+            return {
+                "raw_stdout": raw_stdout,
+                "result_text": result_text,
+                "retry_attempted": retry_attempted,
+                "cost_usd": cost_usd,
+            }
+        finally:
+            shutil.rmtree(str(home), ignore_errors=True)
 
     return dispatch
 

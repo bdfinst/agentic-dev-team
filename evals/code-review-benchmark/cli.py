@@ -30,15 +30,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import report
 import runner
 import scheduler
+import scorer
 from adapters import bootstrap, bugsjs_adapter, defects4j_adapter, recorded_diff_adapter
 
 DEFAULT_RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
-# #1000: conservative, hardcoded per-case cost estimate for the pre-sweep
+# #1000: conservative, hardcoded per-dispatch cost estimate for the pre-sweep
 # warning — rounded up from the $4.48 real-case high measured in #974, not
 # extrapolated from live cases (see the plan's Decisions & Assumptions for
 # why extrapolation was deferred).
-DEFAULT_COST_PER_CASE_ESTIMATE_USD = 4.50
+DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD = 4.50
 
 # Revisions the adapters' `checkout(revision=...)` accepts.
 _BUGGY_REVISION = "buggy"
@@ -220,7 +221,7 @@ def _run_recorded_diff(args: argparse.Namespace, results_dir: Path) -> int:
     )
 
     pending = [(case, case.to_dict()) for case in cases]
-    estimate = len(pending) * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+    estimate = len(pending) * DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD
     print(
         f"code-review-benchmark: about to dispatch {len(pending)} "
         f"recorded-diff case(s); conservative estimate ${estimate:.2f} "
@@ -362,7 +363,7 @@ def run(args: argparse.Namespace) -> int:
     if pending:
         estimate = (
             len(pending)
-            * DEFAULT_COST_PER_CASE_ESTIMATE_USD
+            * DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD
             * runner.dispatches_per_case(not args.no_fixed_review)
         )
         fixed_review_note = (
@@ -389,7 +390,7 @@ def run(args: argparse.Namespace) -> int:
                 defects4j_env,
                 revision=_FIXED_REVISION,
             ),
-            "fixed_review": not args.no_fixed_review,
+            "review_fixed": not args.no_fixed_review,
             "ground_truth_fn": _make_ground_truth_fn(args.dataset, case),
             "test_fn": _make_test_fn(
                 args.dataset,
@@ -455,8 +456,11 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--tolerance",
         type=int,
-        default=runner.scorer.DEFAULT_TOLERANCE,
-        help="Line-range tolerance for hit scoring.",
+        default=scorer.DEFAULT_TOLERANCE,
+        help=(
+            "Line-range tolerance for hit scoring. Also applies to flagging "
+            "fixed-revision findings on the fix's new lines."
+        ),
     )
     parser.add_argument(
         "--model",

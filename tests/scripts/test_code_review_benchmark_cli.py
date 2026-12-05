@@ -309,6 +309,29 @@ def test_pre_sweep_estimate_counts_one_dispatch_per_case_without_fixed_review(
     assert "fixed-revision review" not in err
 
 
+def test_pre_sweep_estimate_scales_the_per_dispatch_constant(
+    tmp_path: Path,
+    _patch_run_dependencies,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(cli.scheduler, "run_pending", lambda *a, **k: 0.0)
+    monkeypatch.setattr(cli, "DEFAULT_COST_PER_DISPATCH_ESTIMATE_USD", 1.0)
+    args = cli._build_parser().parse_args(
+        [
+            "--dataset",
+            "defects4j",
+            "--project",
+            "Lang",
+            "--no-fixed-review",
+            "--results-dir",
+            str(tmp_path),
+        ]
+    )
+    assert cli.run(args) == 0
+    assert "$5.00" in capsys.readouterr().err  # 5 cases * $1.00 * 1 dispatch
+
+
 def test_pre_sweep_estimate_skipped_when_report_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -445,7 +468,7 @@ def test_recorded_diff_dispatches_via_run_recorded_diff_case(
     assert seen_append_fn == [cli.runner.append_recorded_diff_result]
 
 
-# --- fixed-revision review wiring (#2473) ---
+# --- fixed-revision review wiring ---
 
 _REVIEWED_FILE = "src/Foo.java"
 
@@ -536,6 +559,12 @@ def _sweep_args(tmp_path: Path, *extra: str) -> Any:
 def _written_records(results_dir: Path) -> list[dict[str, Any]]:
     path = results_dir / "results.jsonl"
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_tolerance_help_says_it_also_applies_to_the_fixed_revision() -> None:
+    parser = cli._build_parser()
+    (tolerance,) = (a for a in parser._actions if "--tolerance" in a.option_strings)
+    assert "fixed" in tolerance.help
 
 
 def test_no_fixed_review_defaults_off() -> None:
@@ -642,4 +671,4 @@ def test_recorded_diff_cases_get_no_fixed_checkout_fn(
     )
     assert cli.run(args) == 0
     assert "fixed_checkout_fn" not in seen_kwargs[0]
-    assert "fixed_review" not in seen_kwargs[0]
+    assert "review_fixed" not in seen_kwargs[0]

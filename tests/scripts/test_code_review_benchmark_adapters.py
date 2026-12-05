@@ -421,7 +421,18 @@ def test_bugsjs_ground_truth_diffs_buggy_parent_against_fixed_tag(
     cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
     fake = _FakeRun(returncode=0, stdout="")
     bugsjs_adapter.ground_truth(cases[0], "/tmp/bower-work", run_fn=fake)
-    assert fake.calls[0]["argv"] == ["git", "diff", "tags/Bug-1^", "tags/Bug-1"]
+    assert fake.calls[0]["argv"] == [
+        "git",
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "tags/Bug-1^",
+        "tags/Bug-1",
+    ]
 
 
 def test_bugsjs_ground_truth_keeps_new_side_ranges(bugsjs_home: Path) -> None:

@@ -20,6 +20,32 @@ def _write_jsonl(path: Path, records) -> None:
         fh.writelines(json.dumps(r) + "\n" for r in records)
 
 
+def test_report_missed_defect_shows_an_addition_only_hunk_as_an_insertion_point(
+    tmp_path: Path,
+) -> None:
+    """An addition-only hunk has an empty old range (`end_line < start_line`)."""
+    _write_jsonl(
+        tmp_path / "results.jsonl",
+        [
+            {
+                "dataset": "bugsjs",
+                "project": "Bower",
+                "bug_id": "3",
+                "hit": False,
+                "ground_truth_hunks": [
+                    {"file": "lib/c.js", "start_line": 10, "end_line": 9},
+                    {"file": "lib/d.js", "start_line": 5, "end_line": 6},
+                ],
+                "findings": [],
+                "unmatched_findings": [],
+                "raw_output_path": "r3.txt",
+            }
+        ],
+    )
+    text = report.build_report(tmp_path)
+    assert "- Ground truth: lib/c.js:9/10 (insertion); lib/d.js:5-6" in text
+
+
 def test_report_recall_math_and_missed_defects(tmp_path: Path) -> None:
     _write_jsonl(
         tmp_path / "results.jsonl",
@@ -405,8 +431,7 @@ def test_report_has_no_skip_breakdown_when_no_fixed_review_was_skipped(
 ) -> None:
     text = _report_for(tmp_path, [_case("1", fixed_review=_completed_fixed(0))])
 
-    assert "Fixed review skipped: 0\n" in text
-    assert "  - " not in text
+    assert "Fixed review skipped: 0\nNo fixed review recorded: 0\n" in text
 
 
 def test_report_false_positive_rate_is_not_available_when_no_review_completed(

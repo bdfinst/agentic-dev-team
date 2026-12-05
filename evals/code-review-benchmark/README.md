@@ -252,7 +252,7 @@ python3 cli.py --dataset recorded-diff --diffs-dir fixtures/recorded-diffs
 | `--resume` | Skip cases already recorded in `results.jsonl`/`skipped.jsonl` |
 | `--full-repo` | Review the whole checkout instead of just the fix's files (cost control is on by default: only ground-truth files are copied into scope) |
 | `--limit-projects N` | Cap the number of projects processed |
-| `--tolerance N` | Line-range tolerance for hit scoring (default 3) |
+| `--tolerance N` | Line-range tolerance for hit scoring (default 3). Also applies to flagging fixed-revision findings on the fix's new lines |
 | `--model` | Model tier passed to the `/code-review` dispatch (default `sonnet`) |
 | `--timeout` | Per-case dispatch timeout in seconds (default 1800 — raised from 900 after #974: a "single file" review still fans out to the full ~14-agent roster, not a lightweight pass; see `runner.make_isolated_dispatch_fn`'s docstring for the measured evidence) |
 | `--workers` | Number of bug cases run concurrently, thread pool (default 2 — lowered from 4 after #974 to bound how many ~14-20-way agent fan-outs run concurrently on one host) |
@@ -277,9 +277,9 @@ boundable instead of a surprise at the end of a long sweep:
   HIT ($6.12 total)` — sourced from `total_cost_usd` in the underlying
   `claude -p --output-format json` wrapper.
 - **A pre-sweep estimate**, printed to stderr before any dispatch begins:
-  `case_count * $4.50` (a conservative hardcoded constant, not
-  extrapolated from live cases — see the plan's Decisions & Assumptions
-  for why). The estimate doubles when the fixed review is on, because each
+  `case_count * dispatches_per_case * $4.50` (a conservative hardcoded
+  per-dispatch constant, not extrapolated from live cases — see the plan's
+  Decisions & Assumptions for why). The estimate doubles when the fixed review is on, because each
   case dispatches twice; `--no-fixed-review` returns it to one dispatch per
   case. Skipped when there's nothing to dispatch (`--report-only`, or
   a `--resume` run that already covers every case).
@@ -354,15 +354,25 @@ too, so this status can't silently go stale.
 - `results.jsonl` — one record per attempted bug: `{dataset, project, bug_id,
   hit, ground_truth_hunks, findings, unmatched_findings, raw_output_path,
   test_verification, cost_usd, fixed_review}`. `fixed_review` is `{findings,
-  false_positive, cost_usd, skipped, reason}`. `skipped` and `reason` appear
-  only when the fixed review did not complete (for example `fixed checkout
-  failed` or `fixed dispatch timed out`). A skipped fixed review never
-  discards the buggy-side result. The key is absent under
+  false_positive, cost_usd, skipped, reason, error}`. `skipped` and `reason`
+  appear only when the fixed review did not complete. `reason` is a stable
+  category, so the report tallies equal causes together: `fixed checkout
+  failed`, `fix leaves no ground-truth file on the fixed revision`, `fix has
+  no new-side lines (deletion-only or no hunks)`, `fixed setup error`,
+  `fixed dispatch timed out`, `fixed dispatch error`, `fixed dispatch failed
+  (timeout or error)`, `unparseable --json output` (with the `(after retry)`
+  form), or `fixed scoring error`. `error` appears only for the three error
+  categories (`fixed setup error`, `fixed dispatch error`, `fixed scoring
+  error`) and holds the exception type and message. A skipped fixed review
+  never discards the buggy-side result. The key is absent under
   `--no-fixed-review`, and for recorded-diff cases, which have no fixed
   revision.
 - `skipped.jsonl` — one record per bug that couldn't be checked out or
   scored: `{dataset, project, bug_id, reason, cost_usd}`. `reason` is one
-  of: `checkout failed`, `no ground-truth hunks`, `unparseable --json
+  of: `checkout failed`, `no ground-truth hunks`, `no ground-truth file on
+  the buggy revision` (every ground-truth file is missing, a symlink, or
+  outside the checkout, so there is nothing to review; no dispatch is made),
+  `unparseable --json
   output` (or `unparseable --json output (after retry)` — see "Narration
   instead of JSON" below), `ground truth touches no recognized source
   files` (the fix's own commit bundled with its tests touched nothing but
@@ -388,7 +398,9 @@ too, so this status can't silently go stale.
   fixed-revision review. It exists only when the fixed review dispatched.
 - `report.md` — overall/per-dataset/per-project recall, a findings-per-case
   and fixed-revision false-positive section (see below), a **Missed
-  Defects** section (the actionable part), a **Test verification** section
+  Defects** section (the actionable part; an addition-only hunk shows as an
+  insertion point, for example `lib/c.js:9/10 (insertion)`), a **Test
+  verification** section
   (when any case ran verification), a noise summary (average unmatched
   findings per hit run — "unmatched," not "false positive": the review may
   have found a real, different issue), a **Skipped** section (when

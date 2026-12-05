@@ -20,8 +20,6 @@ from typing import Any
 
 DEFAULT_TOLERANCE = 3
 
-NO_NEW_SIDE_LINES_REASON = "fix has no new-side lines (deletion-only or no hunks)"
-
 # Maps a hunk to its inclusive (start, end) line range, or None when empty.
 _RangeOf = Callable[[dict[str, Any]], "tuple[int, int] | None"]
 
@@ -68,6 +66,24 @@ def _matches(
     return start - tolerance <= int(line) <= end + tolerance
 
 
+def _partition(
+    findings: list[dict[str, Any]],
+    hunks: list[dict[str, Any]],
+    tolerance: int,
+    range_of: _RangeOf,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split `findings` into those that match any of `hunks` (by `range_of`)
+    and those that match none, each in input order."""
+    inside: list[dict[str, Any]] = []
+    outside: list[dict[str, Any]] = []
+    for finding in findings:
+        if any(_matches(finding, hunk, tolerance, range_of) for hunk in hunks):
+            inside.append(finding)
+        else:
+            outside.append(finding)
+    return inside, outside
+
+
 def score(
     ground_truth_hunks: list[dict[str, Any]],
     findings: list[dict[str, Any]],
@@ -80,51 +96,35 @@ def score(
     finding possibly matching more than one hunk collapsed to one entry);
     `unmatched` holds every other finding, verbatim.
     """
-    matched: list[dict[str, Any]] = []
-    unmatched: list[dict[str, Any]] = []
-    for finding in findings:
-        if any(_matches(finding, hunk, tolerance) for hunk in ground_truth_hunks):
-            matched.append(finding)
-        else:
-            unmatched.append(finding)
+    matched, unmatched = _partition(
+        findings, ground_truth_hunks, tolerance, _old_side_range
+    )
     return {"hit": len(matched) > 0, "matched": matched, "unmatched": unmatched}
 
 
 def score_fixed(
-    hunks: list[dict[str, Any]],
+    ground_truth_hunks: list[dict[str, Any]],
     findings: list[dict[str, Any]],
     tolerance: int = DEFAULT_TOLERANCE,
 ) -> dict[str, Any]:
     """Flag fixed-revision findings that land on the lines the fix wrote.
 
-    `hunks` are the fix's hunk dicts; only `new_start`/`new_end`/`new_count`
-    are read. Returns `{"skipped", "reason", "false_positive", "on_fix_lines",
-    "elsewhere"}`. `on_fix_lines` holds the findings on the fix's new-side lines
-    (the proxy false positives); `elsewhere` holds every other finding. These
-    are not `score()`'s `matched`/`unmatched`: there a match is a good thing,
-    here it is the suspect one. When every new-side range is empty (a deletion-only fix, or
-    no hunks) there are no fixed-side lines to flag, so the result is skipped
-    with a reason and `false_positive` False; an empty hunk in a mixed fix
-    adds no lines but does not skip the case.
+    Precondition: `has_new_side_lines(ground_truth_hunks)` is true. A fix that
+    wrote no lines has nothing to flag, and deciding to skip such a case
+    belongs to the caller, so this function never reports a skip.
+
+    `ground_truth_hunks` are the fix's hunk dicts; only
+    `new_start`/`new_end`/`new_count` are read. Returns `{"false_positive",
+    "on_fix_lines", "elsewhere"}`. `on_fix_lines` holds the findings on the
+    fix's new-side lines (the proxy false positives); `elsewhere` holds every
+    other finding. These are not `score()`'s `matched`/`unmatched`: there a
+    match is a good thing, here it is the suspect one. An empty hunk in a
+    mixed fix adds no lines.
     """
-    if not has_new_side_lines(hunks):
-        return {
-            "skipped": True,
-            "reason": NO_NEW_SIDE_LINES_REASON,
-            "false_positive": False,
-            "on_fix_lines": [],
-            "elsewhere": list(findings),
-        }
-    on_fix_lines: list[dict[str, Any]] = []
-    elsewhere: list[dict[str, Any]] = []
-    for finding in findings:
-        if any(_matches(finding, hunk, tolerance, _new_side_range) for hunk in hunks):
-            on_fix_lines.append(finding)
-        else:
-            elsewhere.append(finding)
+    on_fix_lines, elsewhere = _partition(
+        findings, ground_truth_hunks, tolerance, _new_side_range
+    )
     return {
-        "skipped": False,
-        "reason": None,
         "false_positive": len(on_fix_lines) > 0,
         "on_fix_lines": on_fix_lines,
         "elsewhere": elsewhere,

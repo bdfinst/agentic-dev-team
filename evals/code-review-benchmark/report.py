@@ -104,23 +104,23 @@ def _fixed_review_tally(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """
     completed: list[dict[str, Any]] = []
     skip_reasons: Counter[str] = Counter()
-    skipped = 0
-    absent = 0
+    skipped_count = 0
+    absent_count = 0
     for r in records:
         fixed = r.get("fixed_review")
         if fixed is None:
-            absent += 1
+            absent_count += 1
         elif fixed.get("skipped"):
-            skipped += 1
+            skipped_count += 1
             skip_reasons[fixed.get("reason") or NO_REASON_RECORDED] += 1
         else:
             completed.append(fixed)
     return {
         "completed_reviews": completed,
-        "skipped": skipped,
+        "skipped_count": skipped_count,
         "skip_reasons": skip_reasons,
-        "absent": absent,
-        "false_positives": sum(1 for f in completed if f.get("false_positive")),
+        "absent_count": absent_count,
+        "false_positive_count": sum(1 for f in completed if f.get("false_positive")),
     }
 
 
@@ -128,7 +128,7 @@ def _fmt_fixed_false_positive_rate(tally: dict[str, Any]) -> str:
     completed = len(tally["completed_reviews"])
     if not completed:
         return "n/a (0 completed)"
-    false_positives = tally["false_positives"]
+    false_positives = tally["false_positive_count"]
     return f"{false_positives}/{completed} ({false_positives / completed:.0%})"
 
 
@@ -146,7 +146,7 @@ def _findings_section(results: list[dict[str, Any]]) -> list[str]:
             "cases",
         )
     )
-    if not tally["completed_reviews"] and not tally["skipped"]:
+    if not tally["completed_reviews"] and not tally["skipped_count"]:
         lines.append("No fixed review was run.")
         lines.append("")
         return lines
@@ -163,14 +163,23 @@ def _findings_section(results: list[dict[str, Any]]) -> list[str]:
         "Fixed-revision false-positive rate (fix-hunk proxy): "
         f"{_fmt_fixed_false_positive_rate(tally)}"
     )
-    lines.append(f"Fixed review skipped: {tally['skipped']}")
+    lines.append(f"Fixed review skipped: {tally['skipped_count']}")
     lines.extend(
         f"  - {reason}: {count}"
         for reason, count in tally["skip_reasons"].most_common()
     )
-    lines.append(f"No fixed review recorded: {tally['absent']}")
+    lines.append(f"No fixed review recorded: {tally['absent_count']}")
     lines.append("")
     return lines
+
+
+def _fmt_hunk_location(hunk: dict[str, Any]) -> str:
+    """`file:start-end`, or `file:before/after (insertion)` for an addition-only
+    hunk, whose old range is empty (`end_line < start_line`)."""
+    file, start, end = hunk.get("file"), hunk.get("start_line"), hunk.get("end_line")
+    if isinstance(start, int) and isinstance(end, int) and end < start:
+        return f"{file}:{end}/{start} (insertion)"
+    return f"{file}:{start}-{end}"
 
 
 def _group_by(
@@ -241,10 +250,7 @@ def build_report(results_dir: Any) -> str:
     else:
         for r in misses:
             hunks = r.get("ground_truth_hunks") or []
-            location = "; ".join(
-                f"{h.get('file')}:{h.get('start_line')}-{h.get('end_line')}"
-                for h in hunks
-            )
+            location = "; ".join(_fmt_hunk_location(h) for h in hunks)
             lines.append(
                 f"### {r.get('dataset')} / {r.get('project')} / bug {r.get('bug_id')}"
             )
