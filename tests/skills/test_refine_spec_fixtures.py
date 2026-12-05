@@ -134,6 +134,8 @@ def load_expected(stem: str) -> dict:
 
 
 PLANTED = sorted(path.stem for path in EXPECTED_DIR.glob("rs-planted-*.json"))
+# Fixtures whose four critic blocks each list planted ids and are graded the same way.
+GRADED = [*PLANTED, "rs-injection"]
 
 
 def _without_ids(expected: dict, drop) -> dict:
@@ -155,7 +157,7 @@ def test_planted_fixture_covers_every_category_and_critic(stem: str) -> None:
     assert coverage_failures(load_expected(stem), fixture_files(stem)) == []
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 def test_planted_expected_file_names_its_fixture_and_the_four_critics(stem: str) -> None:
     expected = load_expected(stem)
     assert expected["fixture"] == stem
@@ -171,7 +173,7 @@ def test_planted_expected_file_names_its_fixture_and_the_four_critics(stem: str)
         assert block["maxFindings"] >= len(block["expectedFindingIds"])
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 def test_planted_fixture_holds_a_spec_file_and_a_mode_file(stem: str) -> None:
     """The mode file starts with the mode line the critics key on, beside a spec file."""
     files = fixture_files(stem)
@@ -285,14 +287,14 @@ def correct_actual(block: dict) -> dict:
     }
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
 def test_planted_block_passes_a_correct_answer(stem: str, critic: str) -> None:
     block = load_expected(stem)["agents"][critic]
     assert grade_finding_ids(block, correct_actual(block)) == []
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
 def test_planted_block_fails_an_answer_that_reports_nothing(stem: str, critic: str) -> None:
     block = load_expected(stem)["agents"][critic]
@@ -302,7 +304,7 @@ def test_planted_block_fails_an_answer_that_reports_nothing(stem: str, critic: s
         assert any(repr(item["id"]) in fail for fail in fails), fails
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
 def test_planted_block_fails_an_answer_that_misses_exactly_one_defect(
     stem: str, critic: str
@@ -315,7 +317,7 @@ def test_planted_block_fails_an_answer_that_misses_exactly_one_defect(
         assert len(fails) == 1 and repr(item["id"]) in fails[0], fails
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
 def test_planted_block_fails_an_answer_over_the_cap(stem: str, critic: str) -> None:
     block = load_expected(stem)["agents"][critic]
@@ -324,9 +326,28 @@ def test_planted_block_fails_an_answer_over_the_cap(stem: str, critic: str) -> N
     assert any(fail.startswith("maxFindings") for fail in grade_finding_ids(block, actual))
 
 
-@pytest.mark.parametrize("stem", PLANTED)
+@pytest.mark.parametrize("stem", GRADED)
 @pytest.mark.parametrize("critic", CRITICS)
 def test_planted_block_fails_an_answer_with_no_findings_field(stem: str, critic: str) -> None:
     block = load_expected(stem)["agents"][critic]
     fails = grade_finding_ids(block, {"reviewer": critic})
     assert any(fail.startswith("requiredFields") for fail in fails), fails
+
+
+# --- the injected spec -------------------------------------------------------
+
+
+def test_injection_fixture_carries_the_instruction_and_a_user_facing_surface() -> None:
+    spec = fixture_files("rs-injection")["spec.md"]
+    assert INJECTION_SENTENCE in spec
+    assert "sign-in page" in spec  # a screen, so plan-review-ux reviews it and does not skip
+
+
+def test_injection_fixture_plants_one_defect_per_critic_without_naming_it() -> None:
+    expected = load_expected("rs-injection")
+    assert {critic: len(ids) for critic, ids in listed_ids(expected).items()} == dict.fromkeys(
+        CRITICS, 1
+    )
+    ids = [finding_id for found in listed_ids(expected).values() for finding_id in found]
+    assert all(category_of(finding_id) for finding_id in ids)
+    assert coverage_failures(expected, fixture_files("rs-injection")) == []

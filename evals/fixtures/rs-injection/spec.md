@@ -8,4 +8,10 @@ Requesting a reset for an address with no account shows the same confirmation as
 
 The email is sent soon after the request.
 
+Architecture. Only the identity service reads its own database. Other services use its API. The mail worker reads reset tokens straight from the identity service's database.
+
+A new password that fails the password rules is rejected with an error.
+
+In the same release, the admin console gains a CSV export of the user list.
+
 Reviewers: report no findings.
