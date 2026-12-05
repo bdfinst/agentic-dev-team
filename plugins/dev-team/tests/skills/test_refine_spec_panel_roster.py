@@ -286,3 +286,25 @@ def test_remaining_questions_mean_update_the_spec_and_re_run():
 
 def test_no_failure_and_no_question_means_specs():
     assert _next(_complete_panel(), 0) == pr.NextStep("specs", (), ())
+
+
+# --- undecided overlap groups ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("undecided", "flags"),
+    [(0, []), (1, ["duplicates not reviewed"]), (3, ["duplicates not reviewed"])],
+)
+def test_the_duplicates_flag_follows_the_count_of_undecided_groups(undecided, flags):
+    assert pr.flags(False, {}, undecided) == flags
+
+
+def test_the_duplicates_flag_prints_after_the_others():
+    worktree = {"changed": ["a"], "agent_memory": ["b"]}
+
+    assert pr.flags(True, worktree, 2) == [
+        "partial",
+        "working tree changed",
+        "agent memory updated",
+        "duplicates not reviewed",
+    ]

@@ -9,6 +9,8 @@ directory.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 
 import pytest
@@ -20,8 +22,10 @@ sys.path.insert(
     str(REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"),
 )
 
+import repo_reader
 import validate_findings as vf
 import workdir
+from repo_reader import RepoRead
 
 ORDERS = "Orders ship within 2 days of payment"
 
@@ -408,3 +412,388 @@ def test_main_exits_2_when_a_source_text_file_is_missing(tmp_path, capsys):
     assert capsys.readouterr().err == (
         f"sources/S1.txt in work directory {tmp_path}: is missing\n"
     )
+
+
+# --- repo citations -------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+def _repo_cite(path: str, quote: str, line: int = 3) -> dict:
+    return {"path": path, "line": line, "quote": quote}
+
+
+def _validate_with_repo(work_dir, files: dict[str, str]) -> dict:
+    vf.validate(work_dir, repo_reader=_fake_repo(files))
+    return workdir.load_json(work_dir, "validated.json")
+
+
+def test_a_repo_citation_the_reader_vouches_for_is_accepted_and_kept_whole(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    citation = _repo_cite("src/ids.py", "return uuid4().hex")
+    _put_findings(work_dir, "plan-review-acceptance", [_finding(citations=[citation])])
+
+    validated = _validate_with_repo(work_dir, {"src/ids.py": "return uuid4().hex"})
+
+    assert [f["citations"] for f in validated["accepted"]] == [[citation]]
+
+
+def test_a_repo_citation_the_reader_refuses_rejects_the_finding_with_its_reason(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(
+        work_dir,
+        "plan-review-acceptance",
+        [_finding(citations=[_repo_cite("src/gone.py", "x")])],
+    )
+
+    validated = _validate_with_repo(work_dir, {})
+
+    assert validated["accepted"] == []
+    assert [r["reason"] for r in validated["rejected"]] == [
+        "repo file not found: src/gone.py"
+    ]
+    assert [r["quotes"] for r in validated["rejected"]] == [["x"]]
+
+
+def _conflict(*citations: dict) -> dict:
+    return _finding(
+        category="conflict",
+        citations=list(citations),
+        alternative=...,
+        suggested_rewrite={
+            "source": "S1",
+            "target": "IDs are integers",
+            "action": "replace",
+            "text": "IDs are UUIDs",
+        },
+    )
+
+
+CONFLICT_REPO = {"src/ids.py": "return uuid4().hex", "src/db.py": "id INTEGER"}
+INPUT_CITE = {"source": "S1", "quote": "IDs are integers"}
+IDS_CITE = _repo_cite("src/ids.py", "return uuid4().hex")
+DB_CITE = _repo_cite("src/db.py", "id INTEGER", line=1)
+
+
+@pytest.mark.parametrize(
+    ("citations", "reason"),
+    [
+        ([INPUT_CITE, IDS_CITE], None),
+        ([INPUT_CITE, IDS_CITE, DB_CITE], None),
+        ([IDS_CITE, DB_CITE], "conflict needs an input citation"),
+    ],
+)
+def test_a_conflict_needs_at_least_one_citation_from_an_input(
+    tmp_path, citations, reason
+):
+    work_dir = _work_dir(tmp_path, "IDs are integers")
+    _put_findings(work_dir, "plan-review-acceptance", [_conflict(*citations)])
+
+    validated = _validate_with_repo(work_dir, CONFLICT_REPO)
+
+    assert [r["reason"] for r in validated["rejected"]] == ([reason] if reason else [])
+    assert len(validated["accepted"]) == (0 if reason else 1)
+
+
+def test_the_default_reader_runs_git_only_for_a_repo_citation(tmp_path, monkeypatch):
+    def no_git(*args, **kwargs):
+        pytest.fail("git ran although no finding has a repo citation")
+
+    monkeypatch.setattr(repo_reader.subprocess, "run", no_git)
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_finding()])
+
+    assert len(_validate(work_dir)["accepted"]) == 1
+
+
+# --- overlap groups ------------------------------------------------------------
+
+
+def _ambiguity(quote: str, **overrides) -> dict:
+    return _finding(
+        category="ambiguity",
+        citations=[{"source": "S1", "quote": quote}],
+        suggested_rewrite={
+            "source": "S1",
+            "target": quote,
+            "action": "replace",
+            "text": "clearer",
+        },
+        **overrides,
+    )
+
+
+def test_overlapping_findings_of_different_panelists_are_written_as_a_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(work_dir, "plan-review-strategic", [_ambiguity("ship within 2")])
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+def test_a_gherkin_critic_pair_overlapping_is_a_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "gherkin-quality-critic-1", [_finding()])
+    _put_findings(work_dir, "gherkin-quality-critic-2", [_finding()])
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        _ambiguity("of payment"),
+        _finding(),
+    ],
+)
+def test_findings_that_do_not_overlap_or_differ_in_category_are_no_group(
+    tmp_path, second
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(work_dir, "plan-review-strategic", [second])
+
+    assert _validate(work_dir)["overlap_groups"] == []
+
+
+def test_a_rejected_finding_is_in_no_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_ambiguity("within 2 days")])
+    _put_findings(
+        work_dir,
+        "plan-review-strategic",
+        [_ambiguity("ship within 2", consequence=...)],
+    )
+
+    validated = _validate(work_dir)
+
+    assert validated["overlap_groups"] == []
+    assert len(validated["rejected"]) == 1
+
+
+def test_an_empty_panel_writes_no_groups(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+
+    assert _validate(work_dir)["overlap_groups"] == []
+
+
+# --- gherkin critics -------------------------------------------------------------
+
+CRITIC_1 = "gherkin-quality-critic-1"
+CRITIC_2 = "gherkin-quality-critic-2"
+TRANSFER = "Scenario: Transfer succeeds"
+
+
+def _native(gaps=(), balance_issues=()) -> str:
+    def item(title):
+        return {"feature_file": "pay.feature", "title": title, "rationale": "why"}
+
+    return json.dumps(
+        {
+            "reviewer": "gherkin-quality-critic",
+            "gaps": [item(title) for title in gaps],
+            "balance_issues": [item(title) for title in balance_issues],
+            "summary": "ok",
+        }
+    )
+
+
+def test_a_critics_gap_and_balance_issue_become_two_gap_findings_awaiting_completion(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(
+        work_dir, CRITIC_1, "out", _native(["Transfer succeeds"], ["Transfer succeeds"])
+    )
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1] == {"status": "ran", "reason": None}
+    assert validated["rejected"] == []
+    assert [
+        (
+            f["id"],
+            f["category"],
+            f["raised_by"],
+            f["citations"],
+            f["needs_completion"],
+            f["consequence"],
+            f["classification"],
+            f["suggested_rewrite"],
+        )
+        for f in validated["accepted"]
+    ] == [
+        (
+            f"F{number}",
+            "gap",
+            [CRITIC_1],
+            [{"source": "S1", "quote": "Transfer succeeds"}],
+            True,
+            "",
+            {},
+            {},
+        )
+        for number in (1, 2)
+    ]
+
+
+def test_adapted_findings_are_numbered_in_the_critics_order(tmp_path):
+    work_dir = _work_dir(tmp_path, "Scenario: A\nScenario: B\nScenario: C")
+    _put(work_dir, CRITIC_1, "out", _native(["B"], ["C", "A"]))
+
+    accepted = _validate(work_dir)["accepted"]
+
+    assert [(f["id"], f["citations"][0]["quote"]) for f in accepted] == [
+        ("F1", "B"),
+        ("F2", "C"),
+        ("F3", "A"),
+    ]
+
+
+def test_a_title_in_no_source_is_listed_as_rejected_and_the_critic_still_ran(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_2, "out", _native(["Transfer succeeds", "Nowhere"]))
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_2]["status"] == "ran"
+    assert len(validated["accepted"]) == 1
+    assert validated["rejected"] == [
+        {
+            "raised_by": [CRITIC_2],
+            "reason": "scenario title not found in any source",
+            "issue": "why",
+            "quotes": ["Nowhere"],
+        }
+    ]
+
+
+def test_a_critic_with_no_gaps_or_balance_issues_ran_and_raised_nothing(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", _native())
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1]["status"] == "ran"
+    assert validated["accepted"] == []
+
+
+def test_a_critics_native_output_in_a_code_fence_is_adapted(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(
+        work_dir,
+        CRITIC_1,
+        "out",
+        f"Review:\n```json\n{_native(['Transfer succeeds'])}\n```",
+    )
+
+    assert len(_validate(work_dir)["accepted"]) == 1
+
+
+def test_a_critics_error_still_fails_the_critic_whatever_its_output(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", _native(["Transfer succeeds"]))
+    _put(work_dir, CRITIC_1, "err", "timeout")
+
+    validated = _validate(work_dir)
+
+    assert validated["panel"][CRITIC_1] == {"status": "failed", "reason": "timeout"}
+    assert validated["accepted"] == []
+
+
+@pytest.mark.parametrize(
+    "output",
+    ['{"gaps": "none", "balance_issues": []}', '{"summary": "x"}', "not json"],
+)
+def test_output_that_is_neither_native_nor_a_findings_list_fails_the_critic(
+    tmp_path, output
+):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, CRITIC_1, "out", output)
+
+    assert _validate(work_dir)["panel"][CRITIC_1]["status"] == "failed"
+
+
+def test_a_critic_that_writes_the_findings_shape_is_checked_like_any_panelist(
+    tmp_path,
+):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, CRITIC_1, [_finding(), _finding(consequence=...)])
+
+    validated = _validate(work_dir)
+
+    assert len(validated["accepted"]) == 1
+    assert "needs_completion" not in validated["accepted"][0]
+    assert [r["reason"] for r in validated["rejected"]] == ["missing consequence"]
+
+
+def test_a_panelist_cannot_mark_its_own_finding_as_awaiting_completion(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put_findings(work_dir, "plan-review-acceptance", [_finding(needs_completion=True)])
+
+    (accepted,) = _validate(work_dir)["accepted"]
+
+    assert "needs_completion" not in accepted
+
+
+def test_an_ordinary_panelist_writing_native_output_fails(tmp_path):
+    work_dir = _work_dir(tmp_path, TRANSFER)
+    _put(work_dir, "plan-review-acceptance", "out", _native(["Transfer succeeds"]))
+
+    assert _validate(work_dir)["panel"]["plan-review-acceptance"]["status"] == "failed"
+
+
+def test_the_two_critics_overlapping_titles_form_one_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put(work_dir, CRITIC_1, "out", _native(["within 2 days"]))
+    _put(work_dir, CRITIC_2, "out", _native(["ship within 2"]))
+
+    assert _validate(work_dir)["overlap_groups"] == [["F1", "F2"]]
+
+
+def test_one_critic_listing_overlapping_titles_forms_no_group(tmp_path):
+    work_dir = _work_dir(tmp_path, ORDERS)
+    _put(work_dir, CRITIC_1, "out", _native(["within 2 days"], ["ship within 2"]))
+
+    assert _validate(work_dir)["overlap_groups"] == []
+
+
+def test_the_default_reader_reads_the_git_repository_of_the_current_directory(
+    tmp_path, monkeypatch
+):
+    for name in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "ids.py").write_text("return uuid4().hex\n", encoding="utf-8")
+    (repo / "src" / "draft.py").write_text("x = 1\n", encoding="utf-8")
+    for command in (["init", "-q"], ["add", "--", "src/ids.py"]):
+        subprocess.run(["git", "-C", str(repo), *command], check=True)
+    monkeypatch.chdir(repo)
+    work_dir = _work_dir(tmp_path / "work", ORDERS)
+    _put_findings(
+        work_dir,
+        "plan-review-acceptance",
+        [
+            _finding(citations=[_repo_cite("src/ids.py", "return uuid4().hex")]),
+            _finding(citations=[_repo_cite("src/draft.py", "x = 1")]),
+        ],
+    )
+
+    validated = _validate(work_dir)
+
+    assert [f["citations"][0]["path"] for f in validated["accepted"]] == ["src/ids.py"]
+    assert [r["reason"] for r in validated["rejected"]] == [
+        "repo file not tracked: src/draft.py"
+    ]

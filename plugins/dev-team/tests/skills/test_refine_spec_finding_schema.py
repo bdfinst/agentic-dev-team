@@ -20,6 +20,7 @@ sys.path.insert(
 )
 
 import finding_schema as fs
+from repo_reader import RepoRead
 
 
 def _sources(**texts: str) -> dict[str, str]:
@@ -50,6 +51,16 @@ def test_quote_differing_only_in_whitespace_or_typography_is_found(source, quote
 
     assert resolution.error is None
     assert resolution.span is not None
+
+
+def test_the_content_fields_a_gap_leaves_for_completion_are_the_panelist_fields():
+    assert fs.CONTENT_FIELDS == (
+        "issue",
+        "consequence",
+        "alternative",
+        "classification",
+        "suggested_rewrite",
+    )
 
 
 def test_quote_spanning_a_source_line_break_is_found():
@@ -682,3 +693,366 @@ def test_conflict_with_an_inferable_class_needs_no_alternative_proof():
 
     assert verdict.finding["classification"]["class"] == "inferable"
     assert "alternative" not in verdict.finding
+
+
+# --- repo citations ------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    """A repo reader over path -> text; any other path is not found."""
+
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+IDS_PY = "def new_id():\n    return uuid4().hex\n"
+REPO = {"src/ids.py": IDS_PY, "src/db.py": "id INTEGER"}
+
+
+def _repo_cite(path: str, quote: str, line: int | None = 3) -> dict:
+    cite = {"path": path, "quote": quote}
+    if line is not None:
+        cite["line"] = line
+    return cite
+
+
+def test_a_repo_quote_resolves_to_a_span_named_for_its_file():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", "return uuid4().hex"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error is None
+    assert resolution.span == fs.Span("repo:src/ids.py", 14, 32)
+    assert resolution.span.is_repo
+
+
+def test_a_source_span_is_not_a_repo_span():
+    resolution = fs.resolve_citation(_cite("S1", "within"), _sources(S1=ORDERS))
+
+    assert not resolution.span.is_repo
+
+
+def test_a_repo_quote_that_the_file_lacks_names_the_cited_path():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", "return 42"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error == "citation not found in src/ids.py"
+
+
+def test_a_repo_citation_passes_the_readers_reason_through():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/missing.py", "x"), _sources(), _fake_repo(REPO)
+    )
+
+    assert resolution.error == "repo file not found: src/missing.py"
+
+
+def test_a_repo_citation_without_a_reader_is_refused():
+    resolution = fs.resolve_citation(_repo_cite("src/ids.py", "x"), _sources())
+
+    assert resolution.error == "repo citations are not available"
+
+
+def test_a_citation_naming_both_a_source_and_a_path_is_refused():
+    both = {"source": "S1", "path": "src/ids.py", "quote": "x"}
+
+    resolution = fs.resolve_citation(both, _sources(S1="x"), _fake_repo(REPO))
+
+    assert resolution.error == "citation names both a source and a repo path"
+
+
+def test_a_repo_quote_is_matched_after_normalization_and_may_be_non_ascii():
+    reader = _fake_repo({"docs/naïve.md": "Le café   “ouvert”\nà 9h"})
+
+    resolution = fs.resolve_citation(
+        _repo_cite("docs/naïve.md", 'café "ouvert" à 9h'), _sources(), reader
+    )
+
+    assert resolution.error is None
+
+
+def test_an_empty_repo_quote_is_refused():
+    resolution = fs.resolve_citation(
+        _repo_cite("src/ids.py", " \u00a0 "), {}, _fake_repo(REPO)
+    )
+
+    assert resolution.error == "empty citation"
+
+
+def test_a_finding_keeps_repo_citations_with_only_their_schema_fields():
+    finding = _finding(
+        "conflict",
+        citations=[
+            _cite("S1", "within 2 days"),
+            {**_repo_cite("src/ids.py", "return uuid4().hex"), "extra": "x"},
+        ],
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.reason is None
+    assert verdict.finding["citations"] == [
+        _cite("S1", "within 2 days"),
+        _repo_cite("src/ids.py", "return uuid4().hex"),
+    ]
+    assert [span.source for span in verdict.spans] == ["S1", "repo:src/ids.py"]
+
+
+@pytest.mark.parametrize("line", ["3", True, None])
+def test_a_line_that_is_not_a_number_is_dropped_from_the_accepted_citation(line):
+    cite = {"path": "src/ids.py", "quote": "return uuid4().hex", "line": line}
+
+    verdict = fs.check_finding(
+        _finding(citations=[cite]), _sources(S1=ORDERS), _fake_repo(REPO)
+    )
+
+    assert verdict.finding["citations"] == [
+        {"path": "src/ids.py", "quote": "return uuid4().hex"}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("citations", "reason"),
+    [
+        (
+            [_cite("S1", "IDs are integers"), _repo_cite("src/ids.py", "uuid4")],
+            None,
+        ),
+        (
+            [
+                _cite("S1", "IDs are integers"),
+                _repo_cite("src/ids.py", "uuid4"),
+                _repo_cite("src/db.py", "INTEGER"),
+            ],
+            None,
+        ),
+        (
+            [_repo_cite("src/ids.py", "uuid4"), _repo_cite("src/db.py", "INTEGER")],
+            "conflict needs an input citation",
+        ),
+        (
+            [_repo_cite("src/ids.py", "uuid4"), _repo_cite("src/ids.py", "uuid4")],
+            "conflict needs two distinct citations",
+        ),
+        (
+            [_cite("S1", "IDs are integers"), _cite("S1", "IDs are integers")],
+            "conflict needs two distinct citations",
+        ),
+    ],
+)
+def test_a_conflict_needs_two_distinct_citations_and_at_least_one_from_an_input(
+    citations, reason
+):
+    verdict = fs.check_finding(
+        _finding(
+            "conflict",
+            citations=citations,
+            suggested_rewrite=_rewrite(target="IDs are integers"),
+        ),
+        _sources(S1="IDs are integers"),
+        _fake_repo(REPO),
+    )
+
+    assert verdict.reason == reason
+
+
+def test_a_non_conflict_may_cite_only_repo_files():
+    verdict = fs.check_finding(
+        _finding("gap", citations=[_repo_cite("src/ids.py", "uuid4")]),
+        _sources(S1=ORDERS),
+        _fake_repo(REPO),
+    )
+
+    assert verdict.reason is None
+
+
+def test_a_repo_citation_can_rule_out_an_alternative():
+    ruled_out_by = _repo_cite("src/ids.py", "uuid4().hex")
+    finding = _finding(
+        "ambiguity",
+        alternative={"text": "integer ids", "ruled_out_by": ruled_out_by},
+        classification=_inferable(),
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.finding["classification"]["class"] == "inferable"
+    assert verdict.finding["alternative"]["ruled_out_by"] == ruled_out_by
+
+
+def test_a_repo_ruled_out_quote_the_file_lacks_downgrades_the_class():
+    finding = _finding(
+        "ambiguity",
+        alternative={
+            "text": "integer ids",
+            "ruled_out_by": _repo_cite("src/ids.py", "return 42"),
+        },
+        classification=_inferable(),
+    )
+
+    verdict = fs.check_finding(finding, _sources(S1=ORDERS), _fake_repo(REPO))
+
+    assert verdict.finding["classification"]["class"] == "requires-stakeholder-input"
+    assert verdict.finding["alternative"]["ruled_out_by"] is None
+    assert verdict.finding["notes"] == ["ruled-out quote not found in src/ids.py"]
+
+
+# --- overlap groups ------------------------------------------------------------
+
+PAYMENT = "Orders ship within 2 days of payment"
+
+
+def _raised(
+    finding_id: str, category: str, panelist: str, quote: str, source: str = "S1"
+):
+    """A checked finding with its spans, as `overlap_groups` takes it."""
+    sources = _sources(S1=PAYMENT, S2="Orders ship within 2 days")
+    finding = _finding(
+        category,
+        id=finding_id,
+        raised_by=[panelist],
+        citations=[_cite(source, quote)],
+        suggested_rewrite=_rewrite(source=source, target=quote),
+    )
+    verdict = fs.check_finding(finding, sources)
+    assert verdict.reason is None
+    return verdict.finding, verdict.spans
+
+
+ACCEPTANCE = "plan-review-acceptance"
+STRATEGIC = "plan-review-strategic"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "groups"),
+    [
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "ship within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("gap", STRATEGIC, "ship within 2", "S1"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "of payment", "S1"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", STRATEGIC, "within 2 days", "S2"),
+            [],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "within 2 days", "S1"),
+            ("ambiguity", ACCEPTANCE, "ship within 2", "S1"),
+            [],
+        ),
+        (
+            ("gap", "gherkin-quality-critic-1", "within 2 days", "S1"),
+            ("gap", "gherkin-quality-critic-2", "ship within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "ship within", "S1"),
+            ("ambiguity", STRATEGIC, "within 2", "S1"),
+            [["F1", "F2"]],
+        ),
+        (
+            ("ambiguity", ACCEPTANCE, "ship within", "S1"),
+            ("ambiguity", STRATEGIC, "2 days", "S1"),
+            [],
+        ),
+    ],
+)
+def test_only_same_category_findings_from_different_panelists_overlapping_in_one_source_group(
+    first, second, groups
+):
+    members = [
+        _raised("F1", first[0], first[1], first[2], first[3]),
+        _raised("F2", second[0], second[1], second[2], second[3]),
+    ]
+
+    assert fs.overlap_groups(members) == groups
+
+
+def test_a_chain_of_overlaps_is_one_group_though_its_ends_do_not_overlap():
+    members = [
+        _raised("F10", "ambiguity", "plan-review-design", "of payment"),
+        _raised("F2", "ambiguity", ACCEPTANCE, "ship within 2 days of"),
+        _raised("F3", "ambiguity", STRATEGIC, "Orders ship within"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F2", "F3", "F10"]]
+
+
+def test_two_separate_overlaps_make_two_groups_ordered_by_their_first_id():
+    members = [
+        _raised("F1", "ambiguity", ACCEPTANCE, "within 2 days"),
+        _raised("F2", "gap", ACCEPTANCE, "of payment"),
+        _raised("F3", "ambiguity", STRATEGIC, "ship within 2"),
+        _raised("F4", "gap", STRATEGIC, "payment"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F1", "F3"], ["F2", "F4"]]
+
+
+def test_a_finding_overlapping_nothing_is_in_no_group():
+    members = [_raised("F1", "gap", ACCEPTANCE, "within 2 days")]
+
+    assert fs.overlap_groups(members) == []
+
+
+def test_a_finding_with_no_spans_joins_no_group():
+    finding, _ = _raised("F1", "gap", ACCEPTANCE, "within 2 days")
+    other, spans = _raised("F2", "gap", STRATEGIC, "within 2 days")
+
+    assert fs.overlap_groups([(finding, ()), (other, spans)]) == []
+
+
+def test_a_finding_that_overlaps_two_unrelated_findings_joins_them_all():
+    members = [
+        _raised("F1", "ambiguity", ACCEPTANCE, "Orders ship within"),
+        _raised("F2", "ambiguity", STRATEGIC, "of payment"),
+        _raised("F3", "ambiguity", "plan-review-design", "ship within 2 days of"),
+    ]
+
+    assert fs.overlap_groups(members) == [["F1", "F2", "F3"]]
+
+
+def test_normalizing_without_markdown_keeps_markers_and_still_folds_typography():
+    text = "ship **within\n 2 “days”** and `x` _y_"
+
+    assert fs.normalize(text, markdown=False) == 'ship **within 2 "days"** and `x` _y_'
+
+
+def test_a_repo_quote_is_matched_with_its_markdown_markers_as_written():
+    reader = _fake_repo({"README.md": "Use **bold** and `code`; call f(**kwargs)."})
+
+    for quote in ("**bold** and `code`", "f(**kwargs)", "bold", "code"):
+        resolution = fs.resolve_citation(
+            _repo_cite("README.md", quote), _sources(), reader
+        )
+        assert resolution.error is None, quote
+
+
+def test_a_repo_file_of_unclosed_markers_resolves_in_bounded_time():
+    adversarial = "**x " * (1 << 18)
+    reader = _fake_repo({"data/noise.txt": adversarial})
+
+    started = time.perf_counter()
+    resolution = fs.resolve_citation(
+        _repo_cite("data/noise.txt", "x **x"), _sources(), reader
+    )
+    elapsed = time.perf_counter() - started
+
+    assert resolution.error is None
+    assert elapsed < 5

@@ -24,6 +24,7 @@ sys.path.insert(
 import finding_schema
 import render_report as rr
 import workdir
+from repo_reader import RepoRead
 
 DATE = "2026-12-04"
 S1_TEXT = "Refunds take 5 days. Exports use CSV."
@@ -1062,3 +1063,277 @@ def test_a_worktree_path_list_of_the_wrong_shape_prints_one_line(
         f"worktree.json in work directory {work_dir}: "
         f"{key} must be a JSON list of paths\n"
     )
+
+
+# --- repo citations ------------------------------------------------------------
+
+
+def _fake_repo(files: dict[str, str]):
+    def read(path):
+        if path in files:
+            return RepoRead(files[path], None)
+        return RepoRead(None, f"repo file not found: {path}")
+
+    return read
+
+
+IDS_FILE = {"src/ids.py": "return uuid4().hex"}
+
+
+def _repo_gap(finding_id: str) -> dict:
+    return _finding(
+        finding_id,
+        citations=[
+            {"path": "src/ids.py", "line": 3, "quote": "return uuid4().hex"},
+        ],
+    )
+
+
+def test_a_repo_citation_shows_its_path_and_line(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_repo_gap("F1")])
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo(IDS_FILE)
+    )
+
+    assert '- **Quotes:** src/ids.py:3: "return uuid4().hex"' in rendered.text
+
+
+def test_a_repo_only_question_is_placed_after_every_question_citing_an_input(
+    tmp_path,
+):
+    work_dir = _setup(
+        tmp_path,
+        accepted=[_repo_gap("F1"), _finding("F2", quote="Exports use CSV")],
+    )
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo(IDS_FILE)
+    )
+
+    assert _question_ids(rendered.text) == ["F2", "F1"]
+
+
+def test_a_repo_citation_the_reader_no_longer_vouches_for_moves_to_rejected(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_repo_gap("F1")])
+
+    rendered = rr.render(
+        work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({})
+    )
+
+    assert [r["reason"] for r in rendered.report.rejected] == [
+        "repo file not found: src/ids.py"
+    ]
+    assert rendered.report.accepted == []
+
+
+# --- merges and undecided groups ---------------------------------------------
+
+ORDERS = "Orders ship within 2 days of payment"
+ACCEPTANCE = "plan-review-acceptance"
+STRATEGIC = "plan-review-strategic"
+DUPLICATES_FLAG = "duplicates not reviewed"
+
+
+def _ambiguity(finding_id: str, panelist: str, quote: str, *, inferable=False):
+    classification = (
+        {"class": "inferable", "resolution": "Use UTC", "rationale": "Stated"}
+        if inferable
+        else {
+            "class": STAKEHOLDER,
+            "question": f"Question {finding_id}?",
+            "recommended_answer": f"Answer {finding_id}",
+        }
+    )
+    return _finding(
+        finding_id,
+        "ambiguity",
+        raised_by=[panelist],
+        quote=quote,
+        classification=classification,
+        alternative={"text": "no plausible alternative", "ruled_out_by": None},
+    )
+
+
+def _render_orders(tmp_path, accepted, merges=None):
+    work_dir = _setup(
+        tmp_path, accepted=accepted, sources=(("file", "specs/orders.md", ORDERS),)
+    )
+    if merges is not None:
+        workdir.write_json(work_dir, "merges.json", merges)
+    return rr.render(work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({}))
+
+
+def _overlapping_pair():
+    return [
+        _ambiguity("F1", ACCEPTANCE, "within 2 days", inferable=True),
+        _ambiguity("F2", STRATEGIC, "ship within 2"),
+    ]
+
+
+def test_a_merged_finding_is_reported_once_with_every_quote_and_raiser(tmp_path):
+    rendered = _render_orders(
+        tmp_path, _overlapping_pair(), {"merges": [{"merged_from": ["F1", "F2"]}]}
+    )
+
+    findings = _section(rendered.text, "Findings")
+    assert _headings(findings, "####") == ["F2"]
+    assert "Question F2?" in findings
+    assert '"within 2 days"' in findings
+    assert '"ship within 2"' in findings
+    assert f"- **Raised by:** {ACCEPTANCE}, {STRATEGIC}" in findings
+    assert _section(rendered.text, "Rejected findings").strip() == "None."
+
+
+@pytest.mark.parametrize(
+    ("merged_from", "reason"),
+    [
+        (["F1", "F3"], "merge spans overlap groups"),
+        ([], "merge has fewer than two findings"),
+        (["F1"], "merge has fewer than two findings"),
+        (["F1", "F9"], "merge names unknown finding F9"),
+    ],
+)
+def test_a_merge_that_breaks_provenance_is_listed_as_rejected_and_findings_stay(
+    tmp_path, merged_from, reason
+):
+    accepted = [
+        *_overlapping_pair(),
+        _finding("F3", "gap", quote="of payment", raised_by=[ACCEPTANCE]),
+    ]
+
+    rendered = _render_orders(
+        tmp_path, accepted, {"merges": [{"merged_from": merged_from}]}
+    )
+
+    assert f"- Rejected: {reason}" in _section(rendered.text, "Rejected findings")
+    assert sorted(_headings(_section(rendered.text, "Findings"), "####")) == [
+        "F1",
+        "F2",
+        "F3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("merges", "flagged"),
+    [
+        ({"merges": [{"merged_from": ["F1", "F2"]}]}, False),
+        (
+            {"kept_separate": [{"findings": ["F1", "F2"], "reason": "different"}]},
+            False,
+        ),
+        ({"kept_separate": [{"findings": ["F1", "F2"], "reason": ""}]}, True),
+        ({}, True),
+        (None, True),
+    ],
+)
+def test_an_overlap_group_with_no_decision_adds_the_flag_to_report_and_summary(
+    tmp_path, merges, flagged
+):
+    rendered = _render_orders(tmp_path, _overlapping_pair(), merges)
+    summary = rr.format_summary(rendered, tmp_path / "work")
+
+    assert (DUPLICATES_FLAG in summary) is flagged
+    assert (DUPLICATES_FLAG in _section(rendered.text, "Summary")) is flagged
+
+
+def test_findings_that_overlap_nothing_are_never_flagged(tmp_path):
+    accepted = [
+        _ambiguity("F1", ACCEPTANCE, "within 2 days"),
+        _ambiguity("F2", STRATEGIC, "of payment"),
+    ]
+
+    rendered = _render_orders(tmp_path, accepted)
+
+    assert DUPLICATES_FLAG not in rendered.text
+
+
+def test_a_malformed_decision_list_is_a_one_line_work_directory_error(tmp_path):
+    work_dir = _setup(tmp_path, accepted=[_finding("F1")])
+    (work_dir / "merges.json").write_text('{"merges": 3}', encoding="utf-8")
+
+    with pytest.raises(workdir.WorkDirError) as error:
+        rr.render(work_dir, tmp_path / "reports", DATE)
+
+    assert "\n" not in str(error.value)
+    assert str(error.value).startswith("merges.json in work directory ")
+
+
+# --- completions of gherkin findings -------------------------------------------
+
+CRITIC_1 = "gherkin-quality-critic-1"
+FEATURE_TEXT = "Scenario: Transfer succeeds"
+
+
+def _awaiting_gap() -> dict:
+    return {
+        "id": "F1",
+        "raised_by": [CRITIC_1],
+        "category": "gap",
+        "citations": [{"source": "S1", "quote": "Transfer succeeds"}],
+        "needs_completion": True,
+        **finding_schema.empty_content(),
+    }
+
+
+def _gap_completion(**overrides) -> dict:
+    completion = {
+        "id": "F1",
+        "issue": "No scenario covers a failed transfer",
+        "consequence": "Overdrafts ship untested",
+        "alternative": {"text": "reject silently", "ruled_out_by": None},
+        "classification": {
+            "class": STAKEHOLDER,
+            "question": "What happens on insufficient funds?",
+            "recommended_answer": "Reject with an error",
+        },
+        "suggested_rewrite": {
+            "source": "S1",
+            "target": "Transfer succeeds",
+            "action": "insert-after",
+            "text": " and Transfer fails",
+        },
+    }
+    completion.update(overrides)
+    return {key: value for key, value in completion.items() if value is not ...}
+
+
+def _render_feature(tmp_path, completions):
+    work_dir = _setup(
+        tmp_path,
+        accepted=[_awaiting_gap()],
+        sources=(("file", "specs/pay.feature", FEATURE_TEXT),),
+    )
+    workdir.write_json(work_dir, "merges.json", {"completions": completions})
+    return rr.render(work_dir, tmp_path / "reports", DATE, repo_reader=_fake_repo({}))
+
+
+def test_a_gherkin_finding_completed_by_consolidation_is_reported_with_its_raiser(
+    tmp_path,
+):
+    rendered = _render_feature(tmp_path, [_gap_completion()])
+
+    findings = _section(rendered.text, "Findings")
+    assert _headings(findings, "####") == ["F1"]
+    assert f"- **Raised by:** {CRITIC_1}" in findings
+    assert "No scenario covers a failed transfer" in findings
+    assert _section(rendered.text, "Rejected findings").strip() == "None."
+
+
+@pytest.mark.parametrize(
+    ("completions", "reason"),
+    [
+        ([_gap_completion(consequence=...)], "missing consequence"),
+        ([], "not completed"),
+    ],
+)
+def test_a_gherkin_finding_consolidation_did_not_complete_is_a_rejected_lead(
+    tmp_path, completions, reason
+):
+    rendered = _render_feature(tmp_path, completions)
+
+    assert _section(rendered.text, "Findings").strip() == "None."
+    rejected = _section(rendered.text, "Rejected findings")
+    assert f"- Rejected: {reason}" in rejected
+    assert f"  - Raised by: {CRITIC_1}" in rejected
+    assert '  - Quotes: "Transfer succeeds"' in rejected

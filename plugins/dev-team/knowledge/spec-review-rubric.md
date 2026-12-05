@@ -134,8 +134,8 @@ A `requires-stakeholder-input` classification:
 ## Field ownership
 
 You supply every content field in the schema above. Scripts set the rest: the
-finding `id`, the `raised_by` list, and `notes`. Do not write those three
-fields. A script discards them if you do.
+finding `id`, the `raised_by` list, `notes`, and `needs_completion`. Do not
+write those four fields. A script discards them if you do.
 
 Scripts also check your fields. A finding that fails a check moves to Rejected
 findings in the report. The report keeps it as a lead for the reader.
