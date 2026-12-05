@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import inspect
 import sys
 from pathlib import Path
+
+import pytest
 
 _HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
 if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
 
+import cli
 import scorer
 
 _HUNK = {"file": "src/a.js", "start_line": 10, "end_line": 12}
@@ -66,3 +70,132 @@ def test_finding_missing_line_never_matches() -> None:
 def test_path_normalization_ignores_leading_dot_slash() -> None:
     result = scorer.score([_HUNK], [{"file": "./src/a.js", "line": 11}])
     assert result["hit"] is True
+
+
+# --- score_fixed: fixed-revision false-positive proxy (new-side ranges) ---
+
+_OLD_SIDE_START = 100  # far from every new-side range: a read of it would show
+_OLD_SIDE_END = 102
+
+
+def _fix_hunk(file: str, new_start: int, new_end: int) -> dict:
+    """A fix hunk as `Hunk.to_dict()` emits it; `new_end < new_start` is empty."""
+    return {
+        "file": file,
+        "start_line": _OLD_SIDE_START,
+        "end_line": _OLD_SIDE_END,
+        "new_start": new_start,
+        "new_end": new_end,
+        "new_count": max(new_end - new_start + 1, 0),
+    }
+
+
+def _deletion_only_hunk(file: str, at: int) -> dict:
+    return _fix_hunk(file, at, at - 1)
+
+
+_A_JAVA_FIX = [_fix_hunk("A.java", 10, 12)]
+_BOUNDARY_TOLERANCE = 2
+
+
+@pytest.mark.parametrize(
+    ("file", "line", "expected"),
+    [
+        ("A.java", 14, True),
+        ("A.java", 15, False),
+        ("A.java", 8, True),
+        ("A.java", 7, False),
+        ("B.java", 11, False),
+    ],
+)
+def test_fixed_flag_at_range_boundary(file: str, line: int, expected: bool) -> None:
+    result = scorer.score_fixed(
+        _A_JAVA_FIX, [{"file": file, "line": line}], tolerance=_BOUNDARY_TOLERANCE
+    )
+    assert result["false_positive"] is expected
+
+
+def test_fixed_tolerance_zero_matches_only_inside_the_range() -> None:
+    findings = [{"file": "A.java", "line": 12}, {"file": "A.java", "line": 13}]
+    result = scorer.score_fixed(_A_JAVA_FIX, findings, tolerance=0)
+    assert result["matched"] == [findings[0]]
+    assert result["unmatched"] == [findings[1]]
+    assert result["false_positive"] is True
+
+
+def test_fixed_finding_without_a_line_never_matches() -> None:
+    findings = [{"file": "A.java", "line": 13}, {"file": "A.java"}]
+    result = scorer.score_fixed(_A_JAVA_FIX, findings, tolerance=0)
+    assert result["false_positive"] is False
+    assert result["unmatched"] == findings
+
+
+def test_fixed_any_hunk_in_any_file_counts() -> None:
+    hunks = [_fix_hunk("A.java", 10, 12), _fix_hunk("B.java", 40, 41)]
+    result = scorer.score_fixed(hunks, [{"file": "B.java", "line": 41}], tolerance=0)
+    assert result["false_positive"] is True
+
+
+def test_fixed_path_normalization_ignores_leading_dot_slash() -> None:
+    result = scorer.score_fixed(
+        _A_JAVA_FIX, [{"file": "./A.java", "line": 11}], tolerance=0
+    )
+    assert result["false_positive"] is True
+
+
+def test_fixed_ignores_the_old_side_range() -> None:
+    old_side_line = (_OLD_SIDE_START + _OLD_SIDE_END) // 2
+    result = scorer.score_fixed(
+        _A_JAVA_FIX, [{"file": "A.java", "line": old_side_line}], tolerance=0
+    )
+    assert result["false_positive"] is False
+    assert result["skipped"] is False
+
+
+def test_fixed_deletion_only_fix_is_skipped_with_a_reason() -> None:
+    hunks = [_deletion_only_hunk("A.java", 10), _deletion_only_hunk("B.java", 20)]
+    result = scorer.score_fixed(hunks, [{"file": "A.java", "line": 10}])
+    assert result["skipped"] is True
+    assert result["reason"]
+    assert result["false_positive"] is False
+
+
+def test_fixed_fix_without_hunks_is_skipped() -> None:
+    result = scorer.score_fixed([], [{"file": "A.java", "line": 10}])
+    assert result["skipped"] is True
+    assert result["false_positive"] is False
+
+
+def test_fixed_mixed_fix_is_not_skipped() -> None:
+    hunks = [_deletion_only_hunk("B.java", 20), _fix_hunk("A.java", 10, 12)]
+    result = scorer.score_fixed(hunks, [{"file": "A.java", "line": 11}], tolerance=0)
+    assert result["skipped"] is False
+    assert result["reason"] is None
+    assert result["false_positive"] is True
+
+
+def test_fixed_empty_hunk_in_a_mixed_fix_adds_no_lines() -> None:
+    hunks = [_deletion_only_hunk("B.java", 20), _fix_hunk("A.java", 10, 12)]
+    result = scorer.score_fixed(
+        hunks, [{"file": "B.java", "line": 20}], tolerance=_BOUNDARY_TOLERANCE
+    )
+    assert result["skipped"] is False
+    assert result["false_positive"] is False
+
+
+def test_fixed_unmatched_findings_elsewhere_are_not_false_positives() -> None:
+    result = scorer.score_fixed(_A_JAVA_FIX, [{"file": "C.java", "line": 11}])
+    assert result["false_positive"] is False
+    assert len(result["unmatched"]) == 1
+
+
+def test_default_tolerance_is_three() -> None:
+    assert scorer.DEFAULT_TOLERANCE == 3
+
+
+def test_score_fixed_default_tolerance_matches_the_cli_default() -> None:
+    cli_default = cli._build_parser().parse_args(["--dataset", "defects4j"]).tolerance
+    score_fixed_default = (
+        inspect.signature(scorer.score_fixed).parameters["tolerance"].default
+    )
+    assert score_fixed_default == cli_default == scorer.DEFAULT_TOLERANCE

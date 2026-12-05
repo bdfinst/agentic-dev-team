@@ -6,20 +6,44 @@ issue's own spec: "allow a configurable +/- N line tolerance, default 3,
 since reviewers rarely flag the exact line of a fix." Every non-matching
 finding is "unmatched," never "false positive" — it may be a real, different
 issue the review correctly found.
+
+`score_fixed` applies the same tolerance to the fix's new-side ranges on the
+fixed revision. Its false-positive flag is a fix-hunk proxy: a finding on
+lines the fix just wrote is suspect, but unmatched findings elsewhere are
+still never called false positives.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 DEFAULT_TOLERANCE = 3
+
+# Maps a hunk to its inclusive (start, end) line range, or None when empty.
+_RangeOf = Callable[[dict[str, Any]], "tuple[int, int] | None"]
 
 
 def _normalize_path(path: str) -> str:
     return path.lstrip("./")
 
 
-def _matches(finding: dict[str, Any], hunk: dict[str, Any], tolerance: int) -> bool:
+def _old_side_range(hunk: dict[str, Any]) -> tuple[int, int]:
+    return int(hunk["start_line"]), int(hunk["end_line"])
+
+
+def _new_side_range(hunk: dict[str, Any]) -> tuple[int, int] | None:
+    if int(hunk["new_count"]) == 0:
+        return None
+    return int(hunk["new_start"]), int(hunk["new_end"])
+
+
+def _matches(
+    finding: dict[str, Any],
+    hunk: dict[str, Any],
+    tolerance: int,
+    range_of: _RangeOf = _old_side_range,
+) -> bool:
     if _normalize_path(str(finding.get("file", ""))) != _normalize_path(
         str(hunk.get("file", ""))
     ):
@@ -27,9 +51,11 @@ def _matches(finding: dict[str, Any], hunk: dict[str, Any], tolerance: int) -> b
     line = finding.get("line")
     if line is None:
         return False
-    start = int(hunk["start_line"]) - tolerance
-    end = int(hunk["end_line"]) + tolerance
-    return start <= int(line) <= end
+    lines = range_of(hunk)
+    if lines is None:
+        return False
+    start, end = lines
+    return start - tolerance <= int(line) <= end + tolerance
 
 
 def score(
@@ -52,3 +78,41 @@ def score(
         else:
             unmatched.append(finding)
     return {"hit": len(matched) > 0, "matched": matched, "unmatched": unmatched}
+
+
+def score_fixed(
+    hunks: list[dict[str, Any]],
+    findings: list[dict[str, Any]],
+    tolerance: int = DEFAULT_TOLERANCE,
+) -> dict[str, Any]:
+    """Flag fixed-revision findings that land on the lines the fix wrote.
+
+    `hunks` are the fix's hunk dicts; only `new_start`/`new_end`/`new_count`
+    are read. Returns `{"skipped", "reason", "false_positive", "matched",
+    "unmatched"}`. When every new-side range is empty (a deletion-only fix, or
+    no hunks) there are no fixed-side lines to flag, so the result is skipped
+    with a reason and `false_positive` False; an empty hunk in a mixed fix
+    adds no lines but does not skip the case.
+    """
+    if all(_new_side_range(hunk) is None for hunk in hunks):
+        return {
+            "skipped": True,
+            "reason": "fix has no new-side lines (deletion-only or no hunks)",
+            "false_positive": False,
+            "matched": [],
+            "unmatched": list(findings),
+        }
+    matched: list[dict[str, Any]] = []
+    unmatched: list[dict[str, Any]] = []
+    for finding in findings:
+        if any(_matches(finding, hunk, tolerance, _new_side_range) for hunk in hunks):
+            matched.append(finding)
+        else:
+            unmatched.append(finding)
+    return {
+        "skipped": False,
+        "reason": None,
+        "false_positive": len(matched) > 0,
+        "matched": matched,
+        "unmatched": unmatched,
+    }
