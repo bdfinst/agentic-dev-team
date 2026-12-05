@@ -44,7 +44,11 @@
           ]
         }
       ],
-      "maxFindings": 10
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § BDD Scenario Quality (falsifier); Step Traceability (criterion linkage). Flagged: exhausted-scenario-missing-falsifier; uncapped-scenario-tautological-then; orphan-cache-step. Caps seed-derived pending a measured run."
+      }
     }
   }
 }

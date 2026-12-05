@@ -43,7 +43,11 @@
           ]
         }
       ],
-      "maxFindings": 10
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality (binary verifiability); Step Traceability (test specificity, incremental coverage). Flagged: weasel-large-history-criterion; date-range-criterion-no-scenario; vague-filter-step-test. Caps seed-derived pending a measured run."
+      }
     }
   }
 }
