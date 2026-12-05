@@ -41,8 +41,8 @@
       ],
       "maxFindings": 12,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 12: modeled on rs-planted-prose, where the same critic is capped at 12 for a spec of similar size. Gherkin adds BDD-quality findings (for example a scenario with no negative path), so the cap is not tighter. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 12: modeled on rs-planted-prose, where the same critic is capped at 10 for a spec of similar size. Gherkin adds BDD-quality findings (for example a scenario with no negative path), so the cap is not tighter. Three live trials returned 9, 8, 8 findings."
       }
     },
     "plan-review-strategic": {
@@ -74,8 +74,8 @@
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on rs-planted-prose. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. Three live trials returned 6, 7, 7 findings."
       }
     },
     "plan-review-design": {
@@ -100,8 +100,8 @@
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on rs-planted-prose. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. Three live trials returned 6, 7, 5 findings."
       }
     },
     "plan-review-ux": {
@@ -127,8 +127,8 @@
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on rs-planted-prose. The feature names a checkout screen and a code field, so the critic reviews it and does not skip. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on rs-planted-prose. The feature names a checkout screen and a code field, so the critic reviews it and does not skip. Three live trials returned 8, 7, 9 findings."
       }
     }
   }

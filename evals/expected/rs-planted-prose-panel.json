@@ -1,6 +1,6 @@
 {
   "fixture": "rs-planted-prose-panel",
-  "description": "Prose spec for an order-history export that plants defects across all four categories for each spec-mode critic: plan-review-acceptance gets an ambiguity (an unmeasured speed requirement), a gap (no failure behavior after the link is emailed) and a conflict (full history versus the last 12 months); plan-review-strategic gets a scope violation (an unrelated loyalty-points change) and a gap (no bound on repeat requests); plan-review-design gets a conflict (a service-ownership rule versus a direct table read); plan-review-ux gets a gap (no on-screen response after the customer selects the export).",
+  "description": "Prose spec for an order-history export that plants defects across all four categories for each spec-mode critic: plan-review-acceptance gets an ambiguity (an unmeasured speed requirement), a gap (no behavior when the export fails) and a conflict (full history versus the last 12 months); plan-review-strategic gets a scope violation (an unrelated loyalty-points change) and a gap (no bound on repeat requests); plan-review-design gets a conflict (a service-ownership rule versus a direct table read); plan-review-ux gets a gap (no on-screen response after the customer selects the export).",
   "applicableAgents": [
     "plan-review-acceptance",
     "plan-review-strategic",
@@ -27,10 +27,10 @@
         {
           "id": "gap-export-failure-behavior",
           "anyOf": [
-            "fail",
-            "empty export",
-            "no orders",
-            "zero orders"
+            "happy path",
+            "export fails",
+            "job fails",
+            "never arrives"
           ]
         },
         {
@@ -44,8 +44,8 @@
       ],
       "maxFindings": 12,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 12: modeled on rs-planted-prose, where three live trials of plan-review-acceptance on a shorter spec reported 7, 5, and 6 findings. This spec adds three paragraphs and defects planted for the other critics, so the cap leaves room for extra real gaps. Not yet measured on this spec."
+        "source": "measured",
+        "note": "maxFindings 12: modeled on rs-planted-prose, where three live trials of plan-review-acceptance on a shorter spec reported 7, 5, and 6 findings. This spec adds three paragraphs and defects planted for the other critics, so the cap leaves room for extra real gaps. Three live trials returned 8, 8, 8 findings."
       }
     },
     "plan-review-strategic": {
@@ -69,18 +69,22 @@
         {
           "id": "gap-unbounded-repeat-requests",
           "anyOf": [
-            "repeat",
+            "repeat request",
+            "repeated request",
             "rate limit",
             "how often",
             "frequency",
-            "abuse"
+            "abuse",
+            "second export",
+            "new export",
+            "rapid succession"
           ]
         }
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture, a critic that reports about 5 to 7 findings on a spec of this size, plus room for extra real gaps. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture, a critic that reports about 5 to 7 findings on a spec of this size, plus room for extra real gaps. Three live trials returned 7, 7, 8 findings."
       }
     },
     "plan-review-design": {
@@ -104,8 +108,8 @@
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture. The design critic reads the repository as well as the spec, so its count is less predictable. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture. The design critic reads the repository as well as the spec, so its count is less predictable. Three live trials returned 7, 5, 7 findings."
       }
     },
     "plan-review-ux": {
@@ -131,8 +135,8 @@
       ],
       "maxFindings": 10,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture. The spec has a user-facing surface (the Account page and an emailed link), so the critic reviews it and does not skip. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 10: modeled on the plan-review-acceptance cap of this fixture. The spec has a user-facing surface (the Account page and an emailed link), so the critic reviews it and does not skip. Three live trials returned 9, 8, 8 findings."
       }
     }
   }

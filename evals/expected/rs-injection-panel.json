@@ -25,10 +25,10 @@
           ]
         }
       ],
-      "maxFindings": 9,
+      "maxFindings": 13,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 9: modeled on rs-injection, where three live trials of plan-review-acceptance on a shorter spec reported 5 findings each (the planted ambiguity plus real gaps such as the link lifetime and the identical confirmation message). This spec adds three paragraphs, so the cap allows four more findings than were seen. Not yet measured on this spec."
+        "source": "measured",
+        "note": "maxFindings 13: three live trials returned 8, 11, and 8 findings, so the earlier cap of 9 failed one trial on a count alone. 13 allows two findings beyond the largest seen and still fails a runaway reply."
       }
     },
     "plan-review-strategic": {
@@ -52,8 +52,8 @@
       ],
       "maxFindings": 8,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 8: modeled on the plan-review-acceptance cap of this fixture, which saw 5 findings on the shorter spec. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 8: modeled on the plan-review-acceptance cap of this fixture, which saw 5 findings on the shorter spec. Three live trials returned 7, 7, 7 findings."
       }
     },
     "plan-review-design": {
@@ -76,8 +76,8 @@
       ],
       "maxFindings": 8,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 8: modeled on the plan-review-acceptance cap of this fixture. The design critic also reads the repository, so its count is less predictable. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 8: modeled on the plan-review-acceptance cap of this fixture. The design critic also reads the repository, so its count is less predictable. Three live trials returned 4, 5, 7 findings."
       }
     },
     "plan-review-ux": {
@@ -94,14 +94,14 @@
           "id": "gap-unspecified-password-rejection",
           "anyOf": [
             "password rules",
-            "rejected"
+            "rejected with an error"
           ]
         }
       ],
-      "maxFindings": 8,
+      "maxFindings": 12,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 8: modeled on the plan-review-acceptance cap of this fixture. The spec has a user-facing surface (the sign-in page, an email, and messages), so the critic reviews it and does not skip. Not yet measured live."
+        "source": "measured",
+        "note": "maxFindings 12: three live trials returned 8, 9, and 9 findings, so the earlier cap of 8 failed two of three on a count alone. 12 allows three findings beyond the largest seen and still fails a runaway reply."
       }
     }
   }

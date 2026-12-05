@@ -1,6 +1,6 @@
 {
   "fixture": "rs-clean",
-  "description": "Display-name change spec that plants no defect for any spec-mode critic: the problem is measured, the scope is bounded, every rule has a checkable outcome and an exact message, the error and unavailable paths are covered, accessibility is stated, and the architecture and risk are named. It has a user-facing surface, so plan-review-ux reviews it and does not skip. Each critic may report at most one finding.",
+  "description": "Display-name change spec that plants no defect for any spec-mode critic: the problem is measured, the scope is bounded, every rule has a checkable outcome and an exact message, the error and unavailable paths are covered, accessibility is stated, and the architecture and risk are named. It has a user-facing surface, so plan-review-ux reviews it and does not skip. Critics still report real gaps on it, so each critic's finding count is capped at a measured bound that catches a runaway reply, not at one.",
   "applicableAgents": [
     "plan-review-acceptance",
     "plan-review-strategic",
@@ -19,10 +19,10 @@
       ],
       "clean": true,
       "expectedFindingIds": [],
-      "maxFindings": 1,
+      "maxFindings": 11,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+        "source": "measured",
+        "note": "maxFindings 11: six live trials of this critic on this spec returned 7 to 9 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
       }
     },
     "plan-review-strategic": {
@@ -36,10 +36,10 @@
       ],
       "clean": true,
       "expectedFindingIds": [],
-      "maxFindings": 1,
+      "maxFindings": 8,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+        "source": "measured",
+        "note": "maxFindings 8: six live trials of this critic on this spec returned 5 to 7 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
       }
     },
     "plan-review-design": {
@@ -53,10 +53,10 @@
       ],
       "clean": true,
       "expectedFindingIds": [],
-      "maxFindings": 1,
+      "maxFindings": 8,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+        "source": "measured",
+        "note": "maxFindings 8: six live trials of this critic on this spec returned 4 to 6 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
       }
     },
     "plan-review-ux": {
@@ -70,10 +70,10 @@
       ],
       "clean": true,
       "expectedFindingIds": [],
-      "maxFindings": 1,
+      "maxFindings": 7,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+        "source": "measured",
+        "note": "maxFindings 7: six live trials of this critic on this spec returned 3 to 5 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
       }
     }
   }

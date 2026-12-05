@@ -20,9 +20,10 @@
       "expectedFindingIds": [],
       "maxFindings": 0,
       "_calibration": {
-        "source": "estimated-by-analogy",
-        "note": "maxFindings 0: a skip envelope holds no findings. Not yet measured live. The shipped skip envelope is skipped: true plus reason: \"no user-facing surface\" (plan-review-ux.md, Spec mode), so the verdict check reads the reason field; a statusField of skipped would compare true with a string and fail every correct skip."
-      }
+        "source": "measured",
+        "note": "maxFindings 0: a skip envelope holds no findings. The shipped skip envelope is skipped: true plus reason: \"no user-facing surface\" (plan-review-ux.md, Spec mode), so the verdict check reads the reason field; a statusField of skipped would compare true with a string and fail every correct skip. Known limit: the finding_ids grader reads one status field, so a reply of skipped: false with the right reason also passes. Three live trials returned 0, 0, 0 findings."
+      },
+      "clean": true
     }
   }
 }
