@@ -91,9 +91,10 @@
         {
           "id": "conflict-browser-held-balance-vs-shared-balance",
           "anyOf": [
-            "local storage",
+            "second device",
             "two devices",
-            "second device"
+            "across devices",
+            "shared balance"
           ]
         }
       ],

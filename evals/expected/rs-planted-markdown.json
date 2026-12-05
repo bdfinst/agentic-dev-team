@@ -93,16 +93,17 @@
         {
           "id": "conflict-write-through-read-only-profile-store",
           "anyOf": [
-            "profilestore",
+            "profilestore.save",
             "read-only",
-            "profile_store"
+            "writes go through",
+            "accounts service"
           ]
         }
       ],
       "maxFindings": 10,
       "_calibration": {
         "source": "estimated-by-analogy",
-        "note": "maxFindings 10: modeled on rs-planted-prose. The conflict needs a repo citation from src/profile_store.py. Verified by execution on 2026-12-04: `python3 -I -c \"from profile_store import ProfileStore; print(hasattr(ProfileStore(lambda i: {}), 'save'))\"` from the fixture's src directory printed False, so the spec's call to ProfileStore.save names a method that does not exist, as the class docstring says. Cap not yet measured live."
+        "note": "maxFindings 10: modeled on rs-planted-prose. The conflict needs a repo citation from src/profile_store.py. Verified by execution on 2026-12-04: from the fixture's src directory, `python3 -B -c \"import sys; sys.path.insert(0, '.'); from profile_store import ProfileStore; print(hasattr(ProfileStore(lambda i: {}), 'save'))\"` printed False, so the spec's call to ProfileStore.save names a method the class does not have, and the class docstring calls the store a read-only view whose writes go through the accounts service. Cap not yet measured live."
       }
     },
     "plan-review-ux": {
@@ -118,11 +119,11 @@
         {
           "id": "gap-icon-only-alert-control",
           "anyOf": [
-            "bell icon",
             "screen reader",
             "accessible name",
             "text label",
-            "icon-only"
+            "icon-only",
+            "no label"
           ]
         }
       ],

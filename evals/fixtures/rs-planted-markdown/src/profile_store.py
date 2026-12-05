@@ -8,6 +8,7 @@ class Profile:
     shopper_id: str
     email: str
     saved_searches: tuple
+    alerts: tuple
 
 
 class ProfileStore:
@@ -22,4 +23,5 @@ class ProfileStore:
             shopper_id=record["shopper_id"],
             email=record["email"],
             saved_searches=tuple(record["saved_searches"]),
+            alerts=tuple(record["alerts"]),
         )

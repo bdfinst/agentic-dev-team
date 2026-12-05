@@ -1,6 +1,6 @@
 Nightly order export to the data warehouse
 
-Problem. The analytics team loads order data into the data warehouse by hand each week. Reports run on data that is up to seven days old.
+Problem. The analytics team loads order data into the data warehouse by hand each week. Queries run on data that is up to seven days old.
 
 Scope. A scheduled job copies the previous day's orders to the data warehouse. It does not change how orders are stored, and it does not read customer payment data.
 

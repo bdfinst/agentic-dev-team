@@ -27,14 +27,18 @@
         {
           "id": "gap-export-failure-behavior",
           "anyOf": [
-            "download link",
-            "when the file is ready"
+            "fail",
+            "empty export",
+            "no orders",
+            "zero orders"
           ]
         },
         {
           "id": "conflict-full-history-vs-twelve-months",
           "anyOf": [
-            "12 months"
+            "full order history",
+            "full history",
+            "always contains"
           ]
         }
       ],
@@ -65,7 +69,6 @@
         {
           "id": "gap-unbounded-repeat-requests",
           "anyOf": [
-            "at any time",
             "repeat",
             "rate limit",
             "how often",

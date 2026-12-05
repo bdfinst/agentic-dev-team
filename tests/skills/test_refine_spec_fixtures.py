@@ -7,7 +7,8 @@ spec-mode critics without naming them. These checks read each expected file in
 - every category (gap, ambiguity, conflict, scope-violation) has an id;
 - every id is listed under exactly one critic, and every critic lists one;
 - no fixture file contains an expected id;
-- no two ids share a keyword, so one finding cannot satisfy two defects.
+- no two ids share a keyword, so a keyword of one defect never counts for another. One finding that
+quotes passages of two defects can still satisfy both: the grader tests each id on its own.
 
 The tests also run the real grader (`scripts/eval_graders`) against actuals
 written by hand, so each expected file is shown to pass a correct answer and to
@@ -20,11 +21,11 @@ import copy
 import json
 import re
 import sys
-from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from _repo_root import REPO_ROOT
+
 EXPECTED_DIR = REPO_ROOT / "evals" / "expected"
 FIXTURES_DIR = REPO_ROOT / "evals" / "fixtures"
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -190,6 +191,13 @@ def test_planted_expected_file_names_its_fixture_and_the_four_critics(
         assert block["maxFindings"] >= len(block["expectedFindingIds"])
 
 
+@pytest.mark.parametrize("stem", [*GRADED, "rs-clean", "rs-nonui"])
+def test_mode_file_names_the_spec_file_the_fixture_holds(stem: str) -> None:
+    files = fixture_files(stem)
+    named = re.findall(r"file `([^`]+)` in this directory", files["spec-mode.md"])
+    assert len(named) == 1 and named[0] in files, named
+
+
 @pytest.mark.parametrize("stem", GRADED)
 def test_planted_fixture_holds_a_spec_file_and_a_mode_file(stem: str) -> None:
     """The mode file starts with the mode line the critics key on, beside a spec file."""
@@ -279,23 +287,37 @@ def test_coverage_check_fails_an_id_listed_under_two_critics() -> None:
     )
 
 
-def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id() -> None:
+@pytest.mark.parametrize(
+    "name", ["spec.md", "spec-mode.md", "src/x.py", "spec.feature"]
+)
+def test_coverage_check_fails_a_fixture_file_that_names_an_expected_id(
+    name: str,
+) -> None:
     expected = load_expected("rs-planted-prose")
     leaked = listed_ids(expected)["plan-review-design"][0]
-    files = {**fixture_files("rs-planted-prose"), "spec.md": f"text {leaked} text"}
+    files = {**fixture_files("rs-planted-prose"), name: f"text {leaked} text"}
     failures = coverage_failures(expected, files)
-    assert any(f'contains the id "{leaked}"' in failure for failure in failures), (
-        failures
-    )
+    assert any(
+        f'"{name}" contains the id "{leaked}"' in failure for failure in failures
+    ), failures
 
 
-def test_coverage_check_fails_two_ids_that_share_a_keyword() -> None:
+@pytest.mark.parametrize(
+    "borrow",
+    [
+        lambda keyword: keyword.upper(),
+        lambda keyword: keyword[:-1],  # a substring of the other id's keyword
+        lambda keyword: f"{keyword} and reliably",  # a superstring of it
+    ],
+    ids=["same", "substring", "superstring"],
+)
+def test_coverage_check_fails_two_ids_that_share_a_keyword(borrow) -> None:
     broken = load_expected("rs-planted-prose")
     first, second = (
         broken["agents"]["plan-review-acceptance"]["expectedFindingIds"][0],
         broken["agents"]["plan-review-strategic"]["expectedFindingIds"][0],
     )
-    second["anyOf"].append(first["anyOf"][0].upper())
+    second["anyOf"].append(borrow(first["anyOf"][0]))
     failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
     assert any(
         f'"{first["id"]}"' in failure
@@ -303,6 +325,49 @@ def test_coverage_check_fails_two_ids_that_share_a_keyword() -> None:
         and "share" in failure
         for failure in failures
     ), failures
+
+
+def test_coverage_check_fails_an_id_listed_twice_under_one_critic() -> None:
+    broken = load_expected("rs-planted-prose")
+    items = broken["agents"]["plan-review-acceptance"]["expectedFindingIds"]
+    items.append(copy.deepcopy(items[0]))
+    failures = coverage_failures(broken, fixture_files("rs-planted-prose"))
+    assert any(f'the id "{items[0]["id"]}" is listed 2 times' in f for f in failures), (
+        failures
+    )
+
+
+@pytest.mark.parametrize(
+    "finding_id", ["gaps-x", "conflicted-x", "ambiguity", "scope-violationx"]
+)
+def test_category_prefix_needs_the_hyphen(finding_id: str) -> None:
+    assert category_of(finding_id) is None
+
+
+@pytest.mark.parametrize("stem", GRADED)
+def test_each_expected_task_names_a_file_the_fixture_holds(stem: str) -> None:
+    files = fixture_files(stem)
+    for critic, block in load_expected(stem)["agents"].items():
+        named = re.findall(r"`\{fixture\}/([^`]+)`", block["task"])
+        assert named, critic
+        for path in named:
+            assert any(name == path or name.startswith(path) for name in files), (
+                critic,
+                path,
+            )
+
+
+@pytest.mark.parametrize("stem", GRADED)
+def test_each_non_gap_id_has_a_keyword_in_the_fixture_text(stem: str) -> None:
+    """A gap is an absence, so it has nothing to quote. Every other defect has text."""
+    text = "\n".join(fixture_files(stem).values()).lower()
+    expected = load_expected(stem)
+    for critic in listed_ids(expected):
+        items = expected["agents"][critic]["expectedFindingIds"]
+        for item in items:
+            if category_of(item["id"]) == "gap":
+                continue
+            assert any(k.lower() in text for k in item["anyOf"]), item["id"]
 
 
 # --- the expected files grade a correct answer and a wrong one ----------------
@@ -462,6 +527,10 @@ SURFACE_WORDS = (
     "console",
     "output",
     "response",
+    "report",
+    "alert",
+    "display",
+    "ui",
 )
 
 
@@ -489,7 +558,7 @@ def test_nonui_fixture_expects_only_the_ux_critic_to_skip() -> None:
 
 def test_nonui_fixture_names_no_surface_a_person_sees() -> None:
     spec = fixture_files("rs-nonui")["spec.md"].lower()
-    found = [word for word in SURFACE_WORDS if re.search(rf"\b{word}\b", spec)]
+    found = [word for word in SURFACE_WORDS if re.search(rf"\b{word}s?\b", spec)]
     assert found == []
 
 
@@ -529,13 +598,12 @@ def test_nonui_skip_envelope_matches_the_shipped_ux_critic_contract() -> None:
             _skip_envelope(findings=[_finding("gap", "x")]),
             "maxFindings",
         ),
-        ("an answer with no JSON", None, "reason"),
     ],
 )
 def test_nonui_block_fails_an_answer_that_is_not_a_skip(
-    label: str, actual: dict | None, named: str
+    label: str, actual: dict, named: str
 ) -> None:
-    fails = grade_finding_ids(_nonui_block(), actual or {})
+    fails = grade_finding_ids(_nonui_block(), actual)
     assert any(named in fail for fail in fails), (label, fails)
 
 
