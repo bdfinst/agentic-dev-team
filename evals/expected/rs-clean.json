@@ -1,0 +1,80 @@
+{
+  "fixture": "rs-clean",
+  "description": "Display-name change spec that plants no defect for any spec-mode critic: the problem is measured, the scope is bounded, every rule has a checkable outcome and an exact message, the error and unavailable paths are covered, accessibility is stated, and the architecture and risk are named. It has a user-facing surface, so plan-review-ux reviews it and does not skip. Critics still report real gaps on it, so each critic's finding count is capped at a measured bound that catches a runaway reply, not at one.",
+  "applicableAgents": [
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 11,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 11: six live trials of this critic on this spec returned 7 to 9 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
+      }
+    },
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 8,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 8: six live trials of this critic on this spec returned 5 to 7 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
+      }
+    },
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 8,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 8: six live trials of this critic on this spec returned 4 to 6 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
+      }
+    },
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 7,
+      "_calibration": {
+        "source": "measured",
+        "note": "maxFindings 7: six live trials of this critic on this spec returned 3 to 5 findings. A critic in spec mode reports real gaps even on a spec with no planted defect, so a bound of 1 failed every trial. The cap here only fails a runaway reply."
+      }
+    }
+  }
+}
