@@ -35,6 +35,7 @@ def test_report_missed_defect_shows_an_addition_only_hunk_as_an_insertion_point(
                 "ground_truth_hunks": [
                     {"file": "lib/c.js", "start_line": 10, "end_line": 9},
                     {"file": "lib/d.js", "start_line": 5, "end_line": 6},
+                    {"file": "lib/new.js", "start_line": 0, "end_line": -1},
                 ],
                 "findings": [],
                 "unmatched_findings": [],
@@ -43,7 +44,10 @@ def test_report_missed_defect_shows_an_addition_only_hunk_as_an_insertion_point(
         ],
     )
     text = report.build_report(tmp_path)
-    assert "- Ground truth: lib/c.js:9/10 (insertion); lib/d.js:5-6" in text
+    assert (
+        "- Ground truth: lib/c.js:10/11 (insertion); lib/d.js:5-6; "
+        "lib/new.js:0/1 (insertion)" in text
+    )
 
 
 def test_report_recall_math_and_missed_defects(tmp_path: Path) -> None:

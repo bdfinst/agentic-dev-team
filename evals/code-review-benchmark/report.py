@@ -178,7 +178,7 @@ def _fmt_hunk_location(hunk: dict[str, Any]) -> str:
     hunk, whose old range is empty (`end_line < start_line`)."""
     file, start, end = hunk.get("file"), hunk.get("start_line"), hunk.get("end_line")
     if isinstance(start, int) and isinstance(end, int) and end < start:
-        return f"{file}:{end}/{start} (insertion)"
+        return f"{file}:{start}/{start + 1} (insertion)"
     return f"{file}:{start}-{end}"
 
 

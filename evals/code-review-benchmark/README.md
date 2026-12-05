@@ -399,7 +399,7 @@ too, so this status can't silently go stale.
 - `report.md` — overall/per-dataset/per-project recall, a findings-per-case
   and fixed-revision false-positive section (see below), a **Missed
   Defects** section (the actionable part; an addition-only hunk shows as an
-  insertion point, for example `lib/c.js:9/10 (insertion)`), a **Test
+  insertion point, for example `lib/c.js:10/11 (insertion)`), a **Test
   verification** section
   (when any case ran verification), a noise summary (average unmatched
   findings per hit run — "unmatched," not "false positive": the review may
