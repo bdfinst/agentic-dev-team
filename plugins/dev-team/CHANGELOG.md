@@ -1,5 +1,29 @@
 # Changelog
 
+## [15.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.0.0...dev-team-v15.1.0) (2026-12-05)
+
+
+### Features
+
+* **refine-spec:** add the work-directory contract ([#2501](https://github.com/bdfinst/agentic-dev-team/issues/2501)) ([69f1b2f](https://github.com/bdfinst/agentic-dev-team/commit/69f1b2f2ad84b17a4652791058cc199b582e9d2e))
+* **refine-spec:** classify and load spec inputs ([#2514](https://github.com/bdfinst/agentic-dev-team/issues/2514)) ([2779012](https://github.com/bdfinst/agentic-dev-team/commit/277901261917a0b1646e41abd82bd0422f9ed5ad))
+* **refine-spec:** compose panelist prompts and compare worktree snapshots ([#2513](https://github.com/bdfinst/agentic-dev-team/issues/2513)) ([59676a6](https://github.com/bdfinst/agentic-dev-team/commit/59676a649415ae920183e6ae02f42a4e0f4c984b))
+* **refine-spec:** review a spec with the acceptance critic ([#2516](https://github.com/bdfinst/agentic-dev-team/issues/2516)) ([2aaa12b](https://github.com/bdfinst/agentic-dev-team/commit/2aaa12be716ebd6dc3013d0c58058bf7c198ef99))
+* **refine-spec:** run the full adversarial panel ([#2518](https://github.com/bdfinst/agentic-dev-team/issues/2518)) ([080a57c](https://github.com/bdfinst/agentic-dev-team/commit/080a57c13a55bbcd238c95d52314695715864556))
+* **refine-spec:** verify findings and render the report ([#2515](https://github.com/bdfinst/agentic-dev-team/issues/2515)) ([b2007c7](https://github.com/bdfinst/agentic-dev-team/commit/b2007c77cd0c2552e14df9940e8f1fcefb92a164))
+* **refine-spec:** verify repo citations, merges, and gherkin-critic findings ([#2517](https://github.com/bdfinst/agentic-dev-team/issues/2517)) ([486e50c](https://github.com/bdfinst/agentic-dev-team/commit/486e50cfce6b70e0dd28990041c87b6e8029c58e))
+
+
+### Bug Fixes
+
+* **evals:** report missing agent output as a harness error ([#2479](https://github.com/bdfinst/agentic-dev-team/issues/2479)) ([becbbef](https://github.com/bdfinst/agentic-dev-team/commit/becbbef820d6fb49273e71f6052483933b75aa19))
+* **evals:** stage fixtures under opaque names so the name cannot reveal the verdict ([#2478](https://github.com/bdfinst/agentic-dev-team/issues/2478)) ([e00b729](https://github.com/bdfinst/agentic-dev-team/commit/e00b72942b531fa6063189412db89c2189185e55))
+
+
+### Documentation
+
+* correct hook payload contract and dedupe fleet counts ([#2475](https://github.com/bdfinst/agentic-dev-team/issues/2475)) ([6c44f7a](https://github.com/bdfinst/agentic-dev-team/commit/6c44f7a8b8192c81c6ddb9262d078f2dd4e22e40))
+
 ## [15.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v14.6.0...dev-team-v15.0.0) (2026-12-03)
 
 
