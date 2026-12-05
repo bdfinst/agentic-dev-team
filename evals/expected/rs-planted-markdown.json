@@ -1,0 +1,136 @@
+{
+  "fixture": "rs-planted-markdown",
+  "description": "Markdown spec for saved-search alerts, with an Architecture section and repo code under src/, that plants defects across all four categories for each spec-mode critic: plan-review-acceptance gets an ambiguity (an unmeasured notification time), a gap (no behavior at the sixth alert) and a conflict (one email per listing versus a daily digest); plan-review-strategic gets a scope violation (an unrelated photo-gallery redesign) and a gap (no email opt-out); plan-review-design gets a conflict (the spec saves to a profile store whose code is read-only); plan-review-ux gets a gap (an icon-only control with no text label).",
+  "applicableAgents": [
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The files under `{fixture}/src/` are existing repository code, not part of the spec; cite them with repo citations. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ambiguity-unmeasured-notification-time",
+          "anyOf": [
+            "timely manner"
+          ]
+        },
+        {
+          "id": "gap-sixth-alert-behavior",
+          "anyOf": [
+            "at most 5",
+            "sixth",
+            "over the limit"
+          ]
+        },
+        {
+          "id": "conflict-immediate-vs-daily-digest",
+          "anyOf": [
+            "daily digest",
+            "the moment",
+            "one email per"
+          ]
+        }
+      ],
+      "maxFindings": 12,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 12: modeled on rs-planted-prose, where the same critic is capped at 12 for a spec of similar size. Not yet measured live."
+      }
+    },
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The files under `{fixture}/src/` are existing repository code, not part of the spec; cite them with repo citations. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "scope-violation-photo-gallery",
+          "anyOf": [
+            "photo gallery",
+            "gallery"
+          ]
+        },
+        {
+          "id": "gap-no-opt-out-for-emails",
+          "anyOf": [
+            "unsubscribe",
+            "opt out",
+            "opt-out",
+            "consent"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 10: modeled on rs-planted-prose. Not yet measured live."
+      }
+    },
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The files under `{fixture}/src/` are existing repository code, not part of the spec; cite them with repo citations. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "conflict-write-through-read-only-profile-store",
+          "anyOf": [
+            "profilestore",
+            "read-only",
+            "profile_store"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 10: modeled on rs-planted-prose. The conflict needs a repo citation from src/profile_store.py. Verified by execution on 2026-12-04: `python3 -I -c \"from profile_store import ProfileStore; print(hasattr(ProfileStore(lambda i: {}), 'save'))\"` from the fixture's src directory printed False, so the spec's call to ProfileStore.save names a method that does not exist, as the class docstring says. Cap not yet measured live."
+      }
+    },
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The files under `{fixture}/src/` are existing repository code, not part of the spec; cite them with repo citations. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "gap-icon-only-alert-control",
+          "anyOf": [
+            "bell icon",
+            "screen reader",
+            "accessible name",
+            "text label",
+            "icon-only"
+          ]
+        }
+      ],
+      "maxFindings": 10,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 10: modeled on rs-planted-prose. The spec names a screen (the saved-search list), so the critic reviews it and does not skip. Not yet measured live."
+      }
+    }
+  }
+}
