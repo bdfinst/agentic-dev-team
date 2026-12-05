@@ -154,16 +154,27 @@ def test_fixed_ignores_the_old_side_range() -> None:
 
 def test_fixed_deletion_only_fix_is_skipped_with_a_reason() -> None:
     hunks = [_deletion_only_hunk("A.java", 10), _deletion_only_hunk("B.java", 20)]
-    result = scorer.score_fixed(hunks, [{"file": "A.java", "line": 10}])
-    assert result["skipped"] is True
-    assert result["reason"]
-    assert result["false_positive"] is False
+    findings = [{"file": "A.java", "line": 10}]
+    result = scorer.score_fixed(hunks, findings)
+    assert result == {
+        "skipped": True,
+        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
+        "false_positive": False,
+        "matched": [],
+        "unmatched": findings,
+    }
 
 
 def test_fixed_fix_without_hunks_is_skipped() -> None:
-    result = scorer.score_fixed([], [{"file": "A.java", "line": 10}])
-    assert result["skipped"] is True
-    assert result["false_positive"] is False
+    findings = [{"file": "A.java", "line": 10}]
+    result = scorer.score_fixed([], findings)
+    assert result == {
+        "skipped": True,
+        "reason": scorer.NO_NEW_SIDE_LINES_REASON,
+        "false_positive": False,
+        "matched": [],
+        "unmatched": findings,
+    }
 
 
 def test_fixed_mixed_fix_is_not_skipped() -> None:

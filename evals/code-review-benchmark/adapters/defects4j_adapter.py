@@ -1,12 +1,17 @@
 """Defects4J adapter for the /code-review benchmark harness (#821).
 
 Ground truth comes from the real developer patch shipped with the framework
-(`framework/projects/<project>/patches/<bug_id>.src.patch`) — verified this
-session against a real fetch of `Lang/patches/1.src.patch`, a standard
-`diff --git` / `--- a/` / `+++ b/` / `@@ -a,b +c,d @@` unified diff. Bug
-metadata (buggy/fixed revisions) comes from `active-bugs.csv`, columns
-`bug.id,revision.id.buggy,revision.id.fixed,report.id,report.url` (also
-verified against a real fetch).
+(`framework/projects/<project>/patches/<bug_id>.src.patch`), a standard
+`diff --git` / `--- a/` / `+++ b/` / `@@ -a,b +c,d @@` unified diff. The
+patch runs fixed -> buggy: its `-` lines hold the fix and its `+` lines hold
+the buggy code (see `fixtures/lang-1.src.patch`). `list_bugs()` swaps each
+hunk, so `Hunk.old_*` is the buggy revision and `Hunk.new_*` the fixed
+revision, as for BugsJS. A file the fix adds shows in the patch as a deleted
+file (`+++ /dev/null`), which the parser drops, so it adds no ground truth.
+A file the fix deletes shows as an added file and keeps a hunk with an empty
+fixed side. Bug metadata (buggy/fixed revisions) comes from
+`active-bugs.csv`, columns
+`bug.id,revision.id.buggy,revision.id.fixed,report.id,report.url`.
 
 Never raises on a missing `defects4j` install or an unparsable bug — callers
 (the runner) treat a `None` return as "skip and log," per the harness's
@@ -99,7 +104,8 @@ def list_bugs(project: str, defects4j_home: str) -> list[BenchmarkCase]:
                 diff_text = patch_path.read_text(encoding="utf-8")
             except OSError:
                 continue
-            hunks = unified_diff_hunks(diff_text)
+            # The patch runs fixed -> buggy; swap to old = buggy, new = fixed.
+            hunks = [h.swapped() for h in unified_diff_hunks(diff_text)]
             if not hunks:
                 continue
             files = sorted({h.file for h in hunks})

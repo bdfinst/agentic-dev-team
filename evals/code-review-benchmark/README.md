@@ -388,10 +388,12 @@ too, so this status can't silently go stale.
   fixed-revision review. It exists only when the fixed review dispatched.
 - `report.md` — overall/per-dataset/per-project recall, a findings-per-case
   and fixed-revision false-positive section (see below), a **Missed
-  Defects** section (the actionable part), a noise summary (average
-  unmatched findings per hit run — "unmatched," not "false positive": the
-  review may have found a real, different issue), and a total-cost line
-  (#1000) summed across `results.jsonl` + `skipped.jsonl`.
+  Defects** section (the actionable part), a **Test verification** section
+  (when any case ran verification), a noise summary (average unmatched
+  findings per hit run — "unmatched," not "false positive": the review may
+  have found a real, different issue), a **Skipped** section (when
+  `skipped.jsonl` has rows), and a total-cost line (#1000) summed across
+  `results.jsonl` + `skipped.jsonl`.
 
 ### Findings per case and the fixed-revision false-positive rate
 
@@ -402,8 +404,9 @@ Recall is unchanged: hits over attempted runs on the buggy revision.
   record in `results.jsonl`. The fixed side counts only records whose fixed
   review completed.
 - **Fixed-revision false-positive rate, labelled "fix-hunk proxy".** A fixed
-  review counts as a false positive when at least one finding falls on a
-  line of the fix's new-side hunks, within `--tolerance` lines. The rate is
+  review counts as a false positive when at least one finding is in a file
+  the fix edits, on a line of that file's new-side hunks, within
+  `--tolerance` lines. The rate is
   those cases over cases with a completed fixed review. It shows `n/a` when
   none completed.
 

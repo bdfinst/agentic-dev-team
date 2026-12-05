@@ -87,6 +87,35 @@ def test_defects4j_list_bugs_real_format(d4j_home: Path) -> None:
     assert case.description == "https://issues.apache.org/jira/browse/LANG-747"
 
 
+def test_defects4j_list_bugs_old_side_is_buggy_and_new_side_is_fixed(
+    d4j_home: Path,
+) -> None:
+    # The .src.patch runs FIXED -> BUGGY; the adapter swaps it so the old
+    # side is the buggy revision (what /code-review reviews) like BugsJS.
+    (case,) = defects4j_adapter.list_bugs("Lang", str(d4j_home))
+    (hunk,) = case.ground_truth_hunks
+    # patch header: @@ -464,20 +464,11 @@ (20 fixed lines, 11 buggy lines)
+    assert (hunk["start_line"], hunk["end_line"]) == (464, 474)
+    assert (hunk["new_start"], hunk["new_end"], hunk["new_count"]) == (464, 483, 20)
+
+
+def test_defects4j_list_bugs_fix_added_line_lands_on_new_side(
+    d4j_home: Path,
+) -> None:
+    # `-` lines of the reversed patch are lines the fix adds. A pure
+    # fix-added hunk (`-` only in the patch) has an empty buggy side.
+    patch = d4j_home / "framework/projects/Lang/patches/1.src.patch"
+    patch.write_text(
+        "diff --git a/A.java b/A.java\n--- a/A.java\n+++ b/A.java\n"
+        "@@ -6,2 +5,0 @@\n-fix line one\n-fix line two\n",
+        encoding="utf-8",
+    )
+    (case,) = defects4j_adapter.list_bugs("Lang", str(d4j_home))
+    (hunk,) = case.ground_truth_hunks
+    assert hunk["end_line"] == hunk["start_line"] - 1  # empty buggy side
+    assert (hunk["new_start"], hunk["new_end"], hunk["new_count"]) == (6, 7, 2)
+
+
 def test_defects4j_list_bugs_skips_bug_with_no_patch(d4j_home: Path) -> None:
     # active-bugs.csv (from the fixture) lists bug 1 only — no patch for a
     # nonexistent bug id should ever surface, by construction. Sanity-check
@@ -158,10 +187,12 @@ def test_defects4j_checkout_version_suffix_follows_revision(
 
 def test_defects4j_checkout_rejects_unknown_revision(d4j_home: Path) -> None:
     cases = defects4j_adapter.list_bugs("Lang", str(d4j_home))
+    fake = _FakeRun()
     with pytest.raises(ValueError, match="revision"):
         defects4j_adapter.checkout(
-            cases[0], "/tmp/workdir", revision="head", run_fn=_FakeRun()
+            cases[0], "/tmp/workdir", revision="head", run_fn=fake
         )
+    assert fake.calls == []
 
 
 def test_defects4j_checkout_uses_explicit_bin(d4j_home: Path) -> None:
@@ -344,10 +375,12 @@ def test_bugsjs_checkout_ref_follows_revision(
 
 def test_bugsjs_checkout_rejects_unknown_revision(bugsjs_home: Path) -> None:
     cases = bugsjs_adapter.list_bugs("Bower", str(bugsjs_home))
+    fake = _FakeRun()
     with pytest.raises(ValueError, match="revision"):
         bugsjs_adapter.checkout(
-            cases[0], "/tmp/bower-work", revision="head", run_fn=_FakeRun()
+            cases[0], "/tmp/bower-work", revision="head", run_fn=fake
         )
+    assert fake.calls == []
 
 
 def test_bugsjs_checkout_false_when_clone_fails(bugsjs_home: Path) -> None:
@@ -500,6 +533,15 @@ def test_unified_diff_hunks_addition_only_hunk_has_empty_old_range() -> None:
     assert (hunk.new_start, hunk.new_end, hunk.new_count) == (6, 7, 2)
 
 
+def test_hunk_swapped_exchanges_sides_and_keeps_empty_range_rule() -> None:
+    (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -10,0 +9,3 @@"))
+    swapped = hunk.swapped()
+    assert (swapped.old_start, swapped.old_end) == (9, 11)
+    assert swapped.new_count == 0
+    assert swapped.new_end == swapped.new_start - 1 == 9
+    assert swapped.swapped() == hunk
+
+
 def test_unified_diff_hunks_omitted_count_means_one_line_on_both_sides() -> None:
     (hunk,) = unified_diff_hunks(_single_hunk_diff("@@ -7 +9 @@"))
     assert (hunk.old_start, hunk.old_end) == (7, 7)
@@ -518,13 +560,14 @@ def test_unified_diff_hunks_deleted_file_lends_no_path_to_next_file() -> None:
     )
     diff_text = "".join(
         [
-            _single_hunk_diff("@@ -1 +1 @@", "A.java"),
+            _single_hunk_diff("@@ -5,0 +6,2 @@", "A.java"),
             deleted_b,
             _single_hunk_diff("@@ -20,2 +20,3 @@", "C.java"),
         ]
     )
     hunks = unified_diff_hunks(diff_text)
-    assert [(h.file, h.old_start) for h in hunks] == [("A.java", 1), ("C.java", 20)]
+    assert [(h.file, h.old_start) for h in hunks] == [("A.java", 5), ("C.java", 20)]
+    assert hunks[0].old_end == hunks[0].old_start - 1
 
 
 def test_hunk_to_dict_keeps_old_side_range_under_start_and_end_line() -> None:

@@ -1,10 +1,18 @@
 """Report generator for the /code-review benchmark harness (#821).
 
-Reads `results.jsonl` (+ `skipped.jsonl`) and writes `report.md`: overall and
-per-dataset/per-project recall, a dedicated Missed Defects section (the
-issue's explicit "actionable part I actually want to read"), and a noise
-summary so the operator can eyeball whether the flow is
-quiet-and-precise or noisy-and-broad.
+Reads `results.jsonl` (+ `skipped.jsonl`) and writes `report.md`, in order:
+
+- A summary: overall recall, the skipped count, and the total cost (summed
+  across both files).
+- Findings per case on each side, and the fixed-revision false-positive rate
+  (or a note that no fixed review ran).
+- Recall by dataset and by project.
+- Missed Defects, the issue's explicit "actionable part I actually want to
+  read".
+- Test verification, only when a record has a verification result.
+- A noise summary, so the operator can eyeball whether the flow is
+  quiet-and-precise or noisy-and-broad.
+- Skipped, only when `skipped.jsonl` has rows.
 """
 
 from __future__ import annotations

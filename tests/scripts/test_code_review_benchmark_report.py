@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 _HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
 if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
@@ -273,7 +275,7 @@ def _report_for(tmp_path: Path, records: list[dict]) -> str:
     return report.build_report(tmp_path)
 
 
-def test_report_flag_everything_review_has_full_recall_and_full_false_positive_rate(
+def test_report_preset_flags_report_full_recall_and_full_false_positive_rate(
     tmp_path: Path,
 ) -> None:
     text = _report_for(
@@ -379,15 +381,66 @@ def test_report_false_positive_rate_is_not_available_when_no_review_completed(
     assert "No fixed review recorded: 1" in text
 
 
+@pytest.mark.parametrize("fixed_review_key", ["absent", "explicit_null"])
 def test_report_omits_fixed_metrics_when_no_record_has_a_fixed_review(
-    tmp_path: Path,
+    tmp_path: Path, fixed_review_key: str
 ) -> None:
-    text = _report_for(tmp_path, [_case("1", buggy_findings=2), _case("2")])
+    records = [_case("1", buggy_findings=2), _case("2")]
+    if fixed_review_key == "explicit_null":
+        for record in records:
+            record["fixed_review"] = None
+
+    text = _report_for(tmp_path, records)
 
     assert "No fixed review was run." in text
     assert "Fixed-revision false-positive rate" not in text
     assert "Fixed-revision findings per case" not in text
+    assert "Fixed review skipped" not in text
+    assert "No fixed review recorded" not in text
     assert "Buggy-revision findings per case: 1.0 (2 findings over 2 cases)" in text
+
+
+def test_report_buggy_findings_per_case_ignores_skipped_jsonl_rows(
+    tmp_path: Path,
+) -> None:
+    _write_jsonl(
+        tmp_path / "skipped.jsonl",
+        [
+            {
+                "dataset": "defects4j",
+                "project": "Lang",
+                "bug_id": "9",
+                "skipped": True,
+                "reason": "unparseable --json output",
+                "findings": [{"file": "A.java", "line": n} for n in range(10)],
+            }
+        ],
+    )
+    text = _report_for(
+        tmp_path,
+        [_case("1", buggy_findings=1), _case("2", buggy_findings=4)],
+    )
+
+    assert "Buggy-revision findings per case: 2.5 (5 findings over 2 cases)" in text
+
+
+def test_report_singular_finding_wording_for_one_finding_over_one_case(
+    tmp_path: Path,
+) -> None:
+    text = _report_for(tmp_path, [_case("1", buggy_findings=1)])
+
+    assert "Buggy-revision findings per case: 1.0 (1 finding over 1 case)" in text
+
+
+def test_report_total_cost_counts_top_level_cost_not_nested_fixed_review_cost(
+    tmp_path: Path,
+) -> None:
+    record = _case("1", fixed_review=_completed_fixed(0))  # fixed cost 1.0
+    record["cost_usd"] = 3.0  # already includes the fixed review's 1.0
+
+    text = _report_for(tmp_path, [record])
+
+    assert "Total cost: $3.00" in text
 
 
 def test_report_with_no_results_states_no_fixed_review_was_run(tmp_path: Path) -> None:

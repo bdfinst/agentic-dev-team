@@ -1,13 +1,17 @@
 """Shared primitives for the Defects4J / BugsJS /code-review benchmark harness (#821).
 
 BenchmarkCase is the common record both dataset adapters normalize to.
-unified_diff_hunks() parses a standard unified diff (verified against a real
-Defects4J patch and BugsJS's git-diff output, both plain `diff --git` /
-`--- a/...` / `+++ b/...` / `@@ -a,b +c,d @@` format) into per-file line
-ranges. Ground truth uses the OLD-file ("-") side of each hunk, because
-/code-review runs against the buggy (pre-fix) checkout, whose line numbers
-match the old-file side of the fix's diff. The new-file ("+") side is kept
-alongside for reviewing the fixed revision.
+unified_diff_hunks() parses a standard unified diff (a real Defects4J patch
+and BugsJS's git-diff output, both plain `diff --git` / `--- a/...` /
+`+++ b/...` / `@@ -a,b +c,d @@` format) into per-hunk line ranges. Ground
+truth uses the OLD-file ("-") side of each hunk, because /code-review runs
+against the buggy (pre-fix) checkout, whose line numbers match the old-file
+side of a buggy -> fixed diff. The new-file ("+") side is kept alongside for
+reviewing the fixed revision.
+
+The parser does not know the diff direction. BugsJS diffs buggy -> fixed. A
+Defects4J `.src.patch` runs the other way, fixed -> buggy, so that adapter
+calls `Hunk.swapped()` to restore old = buggy and new = fixed.
 """
 
 from __future__ import annotations
@@ -52,6 +56,21 @@ class Hunk:
     new_start: int
     new_end: int
     new_count: int
+
+    def swapped(self) -> Hunk:
+        """The same hunk with old and new sides exchanged (the diff reversed).
+
+        An empty side keeps the `end == start - 1` rule, so `new_count` is the
+        old range's length (0 when that range is empty).
+        """
+        return Hunk(
+            file=self.file,
+            old_start=self.new_start,
+            old_end=self.new_end,
+            new_start=self.old_start,
+            new_end=self.old_end,
+            new_count=self.old_end - self.old_start + 1,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Old-side range under `start_line`/`end_line` (buggy-side scoring reads
