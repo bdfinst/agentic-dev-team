@@ -22,7 +22,8 @@ sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"))
 from compose_prompt import MODE_MARKER  # type: ignore[import-not-found]
 
 # The plan critics that document a spec mode.
-SPEC_MODE_AGENTS = ("plan-review-acceptance",)
+SPEC_MODE_AGENTS = ("plan-review-acceptance", "plan-review-strategic")
+ACCEPTANCE = "plan-review-acceptance"
 
 SECTION_HEADING = "## Spec mode"
 RUBRIC_REF = "${CLAUDE_PLUGIN_ROOT}/knowledge/spec-review-rubric.md"
@@ -75,18 +76,37 @@ def test_marker_counts_only_outside_the_untrusted_data_block(agent: str) -> None
 @pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
 def test_section_overrides_the_plan_mode_output_rules(agent: str) -> None:
     assert has_sentence_with_all(
-        _section(agent),
-        "overrides",
-        "output format",
-        "severity rules",
-        "verdict rules",
-        "plan-only Gherkin scope",
+        _section(agent), "overrides", "output format", "severity rules", "verdict rules"
     )
 
 
-@pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
-def test_section_raises_no_falsifier_blocker(agent: str) -> None:
-    assert has_sentence_with_all(_section(agent), "No Falsifier blocker", "spec mode")
+def test_acceptance_section_also_overrides_the_plan_only_gherkin_scope() -> None:
+    assert has_sentence_with_all(
+        _section(ACCEPTANCE), "overrides", "plan-only Gherkin scope"
+    )
+
+
+def test_acceptance_section_raises_no_falsifier_blocker() -> None:
+    assert has_sentence_with_all(
+        _section(ACCEPTANCE), "No Falsifier blocker", "spec mode"
+    )
+
+
+def test_strategic_section_skips_the_slice_boundary_and_step_count_checks() -> None:
+    assert has_sentence_with_all(
+        _section("plan-review-strategic"),
+        "Skip",
+        "slice-boundary",
+        "step-count",
+    )
+
+
+def test_strategic_section_reports_problem_fit_scope_and_risk() -> None:
+    section = _section("plan-review-strategic")
+
+    for check in ("Problem-Solution Fit", "Scope Assessment", "Risk Assessment"):
+        assert has_sentence_with_all(section, f'Apply "{check}"')
+    assert has_sentence_with_all(section, "scope-violation")
 
 
 @pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)

@@ -119,6 +119,8 @@ The Acceptance Test Critic always runs. The Parallelization Critic runs only whe
 | Strategic Critic | `agents/plan-review-strategic.md` | Problem-solution fit, scope assessment, risk analysis, opportunity cost |
 | UX Critic | `agents/plan-review-ux.md` | User journey, error experience, cognitive load, accessibility (self-skips for non-UI plans) |
 
+The four critics that `/refine-spec` dispatches (acceptance, strategic, design, UX) also run in spec mode. Each documents that mode as one `## Spec mode` section that a marker line in the dispatch prompt turns on. Without the marker, a critic behaves as described here.
+
 Each persona is a registered agent, dispatched by `subagent_type` like any other agent. `/plan` step 5b no longer needs a dispatch-time `model:` override. The harness reads each persona's own `model:`/`effort:` frontmatter natively.
 
 Each reviewer returns a structured `approve` or `needs-revision` verdict. If any reviewer flags blockers, the Orchestrator revises the plan before the human sees it (max 2 iterations). The Orchestrator aggregates warnings from the dispatched reviewers into a Plan Review Summary appended to the plan file. The summary also records the chosen tier and reviewer set, so the scaling decision is auditable.
