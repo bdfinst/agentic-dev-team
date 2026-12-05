@@ -3,8 +3,8 @@
 Shared contract for the panelists of `/refine-spec`. A panelist reads a
 specification as the team wrote it and tries to break it from its own
 perspective. This file defines what a panelist receives, what it returns,
-and how a script checks the result. A plan critic that supports spec mode
-cites it from its `## Spec mode` section. Pattern: `plan-review-rubric.md`.
+and how a script checks the result. A panelist that supports spec mode (the four
+plan critics and `security-engineer`) cites it from its `## Spec mode` section. Pattern: `plan-review-rubric.md`.
 
 The triage vocabulary is the one `/specs` uses: its four critique categories
 and its two Ambiguity Resolution classes. See `skills/specs/SKILL.md`. This
@@ -154,6 +154,25 @@ A citation is `{"source", "quote"}`.
 - A `gap` quotes the passage whose behavior is underspecified.
 - A `conflict` cites two distinct passages: different text, or the same text
   in different sources. Overlapping passages in one source are not distinct.
+  At least one of the two comes from an input source.
+
+### Repo citations
+
+A critic that compares the spec with existing code, ADRs, or patterns cites a
+repository file with a repo citation. A repo citation replaces `source` with a
+`path` and adds a `line`:
+
+```json
+{ "path": "<repo-relative path>", "line": 12, "quote": "<text copied from that file>" }
+```
+
+- `path` names a tracked, regular, UTF-8 file of at most 1 MiB inside the
+  repository. A script rejects any other path.
+- `line` is informational. A script does not check it.
+- `quote` is text copied from the file, matched case-sensitively as written.
+  Markdown emphasis and inline-code markers are not stripped from repo text.
+- A repo citation can stand in a `citations` list or as `ruled_out_by`. It
+  never serves as `suggested_rewrite.source`: a rewrite changes an input.
 
 ## Categories and the issue-type map
 

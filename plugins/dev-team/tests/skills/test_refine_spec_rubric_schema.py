@@ -27,6 +27,7 @@ sys.path.insert(
 import compose_prompt
 import finding_schema as fs
 import panel_output
+from repo_reader import RepoRead
 
 RUBRIC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "spec-review-rubric.md"
 
@@ -150,6 +151,138 @@ def test_citation_fields_are_the_ones_the_scripts_read() -> None:
         fs.resolve_citation({"source": "S1", "quote": QUOTE}, _sources()).span
         is not None
     )
+
+
+def _repo_citation_block() -> dict:
+    (block,) = _blocks("Citations")
+    return block
+
+
+def test_repo_citation_block_names_the_fields_the_scripts_read() -> None:
+    assert set(_repo_citation_block()) == {"path", "line", "quote"}
+
+
+def _check_with_repo(finding: dict) -> fs.Verdict:
+    """Run the script checks with a repository whose every file holds the source text."""
+    return fs.check_finding(
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+
+def _resolve_in_repo(quote: str, repo_text: str) -> fs.Resolution:
+    """Resolve a repo citation of `quote` in a repository file holding `repo_text`."""
+    return fs.resolve_citation(
+        _repo_citation(quote),
+        _sources(),
+        lambda _path: RepoRead(repo_text, None),
+    )
+
+
+def _repo_citation(quote: str) -> dict:
+    citation = _repo_citation_block()
+    citation["quote"] = quote
+    return citation
+
+
+def test_repo_citation_block_resolves_through_a_repo_reader() -> None:
+    quote = "adapters import ports"
+    resolution = _resolve_in_repo(quote, f"Core rule: {quote}, never the reverse.")
+
+    assert fs.is_repo_citation(_repo_citation(quote))
+    assert resolution.error is None
+    assert resolution.span is not None
+    assert resolution.span.is_repo
+
+
+def test_repo_citation_block_hands_its_path_to_the_repo_reader() -> None:
+    seen = []
+
+    def reader(path: str) -> RepoRead:
+        seen.append(path)
+        return RepoRead(SOURCE_TEXT, None)
+
+    fs.resolve_citation(_repo_citation(QUOTE), _sources(), reader)
+
+    assert seen == [_repo_citation_block()["path"]]
+
+
+def test_a_conflict_citing_an_input_and_a_repo_file_passes_the_script_checks() -> None:
+    finding = _finding(fs.CONFLICT)
+    finding["citations"] = [
+        {"source": "S1", "quote": QUOTE},
+        _repo_citation(OTHER_QUOTE),
+    ]
+
+    verdict = _check_with_repo(finding)
+
+    assert verdict.reason is None
+    assert verdict.finding["citations"] == finding["citations"]
+
+
+def test_a_conflict_citing_only_repo_files_fails_the_script_checks() -> None:
+    finding = _finding(fs.CONFLICT)
+    finding["citations"] = [_repo_citation(QUOTE), _repo_citation(OTHER_QUOTE)]
+
+    verdict = _check_with_repo(finding)
+
+    assert verdict.finding is None
+    assert verdict.reason == "conflict needs an input citation"
+
+
+def test_a_repo_citation_can_rule_out_the_alternative() -> None:
+    finding = _finding("gap")
+    finding["alternative"] = {
+        "text": "paid in kind",
+        "ruled_out_by": _repo_citation(OTHER_QUOTE),
+    }
+
+    verdict = _check_with_repo(finding)
+
+    assert verdict.reason is None
+    assert verdict.finding["classification"]["class"] == fs.INFERABLE
+
+
+def test_a_rewrite_in_repo_citation_shape_is_rejected_for_lacking_a_source() -> None:
+    finding = _finding("gap")
+    finding["suggested_rewrite"] = {
+        "path": "docs/adr/0001.md",
+        "line": 1,
+        "target": QUOTE,
+        "action": "replace",
+        "text": "Orders ship in 2 days.",
+    }
+
+    verdict = _check_with_repo(finding)
+
+    assert verdict.finding is None
+    assert verdict.reason == "missing suggested_rewrite.source"
+
+
+def test_a_rewrite_whose_source_names_a_repo_file_is_rejected_as_unknown() -> None:
+    finding = _finding("gap")
+    finding["suggested_rewrite"]["source"] = "repo:docs/adr/0001.md"
+
+    verdict = _check_with_repo(finding)
+
+    assert verdict.finding is None
+    assert verdict.reason == "unknown source repo:docs/adr/0001.md"
+
+
+MARKDOWN_REPO_TEXT = "Rule: adapters **import** ports."
+
+
+def test_repo_quote_without_the_markdown_markers_is_not_found() -> None:
+    resolution = _resolve_in_repo("adapters import ports", MARKDOWN_REPO_TEXT)
+
+    assert resolution.span is None
+    assert resolution.error.startswith("citation not found in ")
+
+
+def test_repo_quote_with_the_markdown_markers_is_found() -> None:
+    resolution = _resolve_in_repo("adapters **import** ports", MARKDOWN_REPO_TEXT)
+
+    assert resolution.error is None
+    assert resolution.span is not None
 
 
 def test_classification_blocks_name_the_fields_of_each_class() -> None:

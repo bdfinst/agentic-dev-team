@@ -1,10 +1,10 @@
 ---
 name: refine-spec
-description: "Review a spec (prose, file, issue URL, or .feature directory) with the acceptance critic. Writes a report of gaps, ambiguities, conflicts, and scope violations. Preview: only plan-review-acceptance runs."
+description: "Review a spec (prose, file, issue URL, or .feature directory) with four required critics (acceptance, strategic, design, UX), plus security-engineer and two Gherkin critics when the spec needs them. Writes one report of gaps, ambiguities, conflicts, and scope violations."
 argument-hint: '"prose" | file | directory | issue-URL'
 user-invocable: true
 disable-model-invocation: true
-allowed-tools: Read, Write, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/classify_spec_input.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/fetch_issue.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/worktree_diff.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/validate_findings.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/render_report.py" *), Bash(mktemp -d *)
+allowed-tools: Read, Write, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/classify_spec_input.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/fetch_issue.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/compose_prompt.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/detect_gherkin.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/worktree_diff.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/validate_findings.py" *, python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/render_report.py" *), Bash(mktemp -d *)
 ---
 
 # Refine Spec
@@ -12,8 +12,6 @@ allowed-tools: Read, Write, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/re
 Role: orchestrator. This command reviews a spec as the team wrote it. It dispatches a panel of critics, then writes one report. It is advisory: it does not decide anything, and it does not change the spec.
 
 Arguments: $ARGUMENTS
-
-Preview: only the acceptance critic runs. The report lists the other required critics as `not run`.
 
 ## Rules
 
@@ -56,7 +54,9 @@ Preview: only the acceptance critic runs. The report lists the other required cr
 
    On exit 2, relay the stderr text and stop. Dispatch nothing and write no report.
 
-6. Print one line. It names the panel, its skips, the dispatch count, and that the run can take several minutes. See `references/panel.md`.
+6. First decide `security-engineer` and run `detect_gherkin.py`, as `references/panel.md` says: the line names each skipped panelist and its reason, so both come before it. On exit 2 of `detect_gherkin.py`, print its one-line cause and the path of `D`, and stop. Dispatch nothing and write no report.
+
+   Print one line. It names the panel, its skips, the dispatch count, and that the run can take several minutes.
 
 7. Take the first worktree snapshot:
 

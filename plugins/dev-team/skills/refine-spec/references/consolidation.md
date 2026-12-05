@@ -4,15 +4,13 @@ Loaded by `SKILL.md` step 11. `validate_findings.py` has written `D/validated.js
 
 Consolidation decides. It does not write findings.
 
-The preview panel has one panelist, so a preview run has no overlap groups and no finding awaits completion. The rules below apply once more panelists run and the scripts list groups in `validated.json`. The shape of a `merges.json` entry can still change before then.
-
 ## When there is nothing to decide
 
 When `validated.json` lists no overlap groups and no finding awaits completion, write no `merges.json`. A missing `merges.json` reads as no decisions. Go to the render step.
 
 ## Overlap groups
 
-An overlap group is a set of findings from different panelists that share a category and cite overlapping text in one source. The scripts compute the groups. Do not compute them yourself.
+An overlap group is a set of findings from different panelists that share a category and cite overlapping text in one source or one repository file. The scripts compute the groups. Do not compute them yourself.
 
 Every overlap group gets one decision:
 

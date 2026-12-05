@@ -148,6 +148,7 @@ In spec mode you review a specification, not a plan. This section overrides the 
 
 - Apply "Acceptance Criteria Quality" to the spec's requirements.
 - Apply "BDD Scenario Quality" to any Gherkin in the spec, except the Falsifier item.
+- The BDD Scenario Quality checks apply to Gherkin in any input: a `.feature` file, or scenarios quoted in prose.
 - Skip "Step Traceability". A spec has no steps.
 - Skip the Falsifier check. No Falsifier blocker is raised in spec mode.
 - Return the rubric's finding schema as one JSON object. Add no verdict, severity, or plan-mode array.

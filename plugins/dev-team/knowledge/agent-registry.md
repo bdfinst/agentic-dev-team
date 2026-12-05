@@ -9,17 +9,17 @@ This file contains the complete registry tables. CLAUDE.md references this file 
 | ADR Author | `agents/adr-author.md` | 1,143 | Creates and manages Architecture Decision Records |
 | Architect | `agents/architect.md` | 1,482 | System design, architecture |
 | Codebase Recon | `agents/codebase-recon.md` | ~2,858 | Repo reconnaissance — surfaces entry points, dependencies, security surface, git history. Produces RECON artifact per security-primitives-contract. Dispatched on demand by architect and domain-analysis, and at the start of Phase 1: Research when no fresh artifact exists (see `${CLAUDE_PLUGIN_ROOT}/knowledge/three-phase-workflow.md#codebase-recon-dispatch`). |
-| Gherkin Quality Critic | `agents/gherkin-quality-critic.md` | ~1,176 | Adversarial review of freshly-derived/authored Gherkin — coverage gaps and positive/negative balance. Dispatched by `/gherkin-derive` and `/gherkin-public`, never directly. |
+| Gherkin Quality Critic | `agents/gherkin-quality-critic.md` | ~1,176 | Adversarial review of freshly-derived/authored Gherkin — coverage gaps and positive/negative balance. Dispatched by `/gherkin-derive`, `/gherkin-public`, and `/refine-spec`, never directly. |
 | Orchestrator | `agents/orchestrator.md` | 5,510 | Task routing, model selection, review coordination |
-| Plan Review Acceptance Critic | `agents/plan-review-acceptance.md` | ~2,207 | Adversarial plan review — acceptance criteria, Gherkin scenario and falsifier (`# Still passes if:`), and step traceability quality. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
-| Plan Review Design Critic | `agents/plan-review-design.md` | ~1,227 | Adversarial plan review — coupling, abstraction, structural risk, and pattern-adherence quality. Dispatched by `/plan` step 5b, never directly. |
+| Plan Review Acceptance Critic | `agents/plan-review-acceptance.md` | ~2,245 | Adversarial plan review — acceptance criteria, Gherkin scenario and falsifier (`# Still passes if:`), and step traceability quality. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
+| Plan Review Design Critic | `agents/plan-review-design.md` | ~1,571 | Adversarial plan review — coupling, abstraction, structural risk, and pattern-adherence quality. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
 | Plan Review Parallelization Critic | `agents/plan-review-parallelization.md` | ~1,182 | Adversarial plan review — same-wave file-collision and behavioral-coupling verification. Dispatched by `/plan` step 5b, never directly. |
-| Plan Review Strategic Critic | `agents/plan-review-strategic.md` | ~1,379 | Adversarial plan review — problem-solution fit, scope, risk, opportunity cost. Dispatched by `/plan` step 5b, never directly. |
-| Plan Review UX Critic | `agents/plan-review-ux.md` | ~1,470 | Adversarial plan review — usability, accessibility, error experience; self-skips for non-UI plans. Dispatched by `/plan` step 5b, never directly. |
+| Plan Review Strategic Critic | `agents/plan-review-strategic.md` | ~1,684 | Adversarial plan review — problem-solution fit, scope, risk, opportunity cost. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
+| Plan Review UX Critic | `agents/plan-review-ux.md` | ~1,778 | Adversarial plan review — usability, accessibility, error experience; self-skips for non-UI plans. Dispatched by `/plan` step 5b, and by `/refine-spec` (spec mode), never directly. |
 | Platform Engineer | `agents/platform-engineer.md` | 1,252 | Pipeline, deployment, reliability |
 | Product Manager | `agents/product-manager.md` | 1,221 | Requirements, prioritization |
 | QA/SQA Engineer | `agents/qa-engineer.md` | 4,324 | Testing, quality assurance |
-| Security Engineer | `agents/security-engineer.md` | 1,115 | Security analysis, threat modeling |
+| Security Engineer | `agents/security-engineer.md` | 1,464 | Security analysis, threat modeling. Dispatched by `/refine-spec` when a spec has a security surface. |
 | Software Engineer | `agents/software-engineer.md` | 2,458 | Code generation, implementation |
 | Technical Writer | `agents/tech-writer.md` | 939 | Documentation, style consistency |
 | UI/UX Designer | `agents/ui-ux-designer.md` | 583 | Interface design, UX |
