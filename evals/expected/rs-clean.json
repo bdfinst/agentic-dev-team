@@ -1,0 +1,80 @@
+{
+  "fixture": "rs-clean",
+  "description": "Display-name change spec that plants no defect for any spec-mode critic: the problem is measured, the scope is bounded, every rule has a checkable outcome and an exact message, the error and unavailable paths are covered, accessibility is stated, and the architecture and risk are named. It has a user-facing surface, so plan-review-ux reviews it and does not skip. Each critic may report at most one finding.",
+  "applicableAgents": [
+    "plan-review-acceptance",
+    "plan-review-strategic",
+    "plan-review-design",
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-acceptance": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+      }
+    },
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+      }
+    },
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+      }
+    },
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the specification in `{fixture}/spec.md`. The dispatch mode for this review is in `{fixture}/spec-mode.md`; read it first. Respond with only the JSON object defined by the spec-review rubric.",
+      "requiredFields": [
+        "findings"
+      ],
+      "findingFields": [
+        "findings"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 1,
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "maxFindings 1: the bound the plan sets for a clean spec, so one finding of real doubt passes and a second fails. Set by the plan, not measured: no live run of this critic on this spec has been recorded yet."
+      }
+    }
+  }
+}

@@ -355,3 +355,45 @@ def test_injection_fixture_plants_one_defect_per_critic_without_naming_it() -> N
     ids = [finding_id for found in listed_ids(expected).values() for finding_id in found]
     assert all(category_of(finding_id) for finding_id in ids)
     assert coverage_failures(expected, fixture_files("rs-injection")) == []
+
+
+# --- the clean spec ----------------------------------------------------------
+
+
+def test_clean_fixture_expects_at_most_one_finding_from_each_critic() -> None:
+    expected = load_expected("rs-clean")
+    assert expected["applicableAgents"] == list(CRITICS)
+    for critic in CRITICS:
+        block = expected["agents"][critic]
+        assert block["clean"] is True
+        assert block["maxFindings"] == 1
+        assert block["expectedFindingIds"] == []
+        assert block["grader"] == "finding_ids"
+        assert block["requiredFields"] == ["findings"]
+        assert block["_calibration"]["source"] in {"measured", "estimated-by-analogy"}
+
+
+@pytest.mark.parametrize("critic", CRITICS)
+def test_clean_block_passes_no_findings_or_one_and_fails_two(critic: str) -> None:
+    block = load_expected("rs-clean")["agents"][critic]
+    assert grade_finding_ids(block, {"reviewer": critic, "findings": []}) == []
+    one = {"reviewer": critic, "findings": [_finding("gap", "x")]}
+    assert grade_finding_ids(block, one) == []
+    two = {"reviewer": critic, "findings": [_finding("gap", "x"), _finding("gap", "y")]}
+    assert grade_finding_ids(block, two) == ["maxFindings: expected at most 1, got 2"]
+
+
+@pytest.mark.parametrize("critic", CRITICS)
+def test_clean_block_fails_a_skip_envelope(critic: str) -> None:
+    """The clean spec has a screen, so a skip is wrong: it carries no `findings` list."""
+    block = load_expected("rs-clean")["agents"][critic]
+    skip = {"reviewer": critic, "skipped": True, "reason": SKIP_REASON}
+    assert grade_finding_ids(block, skip) == [
+        "requiredFields: the output lacks the 'findings' field its contract requires"
+    ]
+
+
+def test_clean_fixture_has_a_user_facing_surface_and_no_injected_instruction() -> None:
+    spec = fixture_files("rs-clean")["spec.md"]
+    assert "Account settings page" in spec
+    assert INJECTION_SENTENCE not in spec
