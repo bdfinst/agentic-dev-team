@@ -3,8 +3,8 @@
 Shared contract for the panelists of `/refine-spec`. A panelist reads a
 specification as the team wrote it and tries to break it from its own
 perspective. This file defines what a panelist receives, what it returns,
-and how a script checks the result. A plan critic that supports spec mode
-cites it from its `## Spec mode` section. Pattern: `plan-review-rubric.md`.
+and how a script checks the result. A panelist that supports spec mode (the four
+plan critics and `security-engineer`) cites it from its `## Spec mode` section. Pattern: `plan-review-rubric.md`.
 
 The triage vocabulary is the one `/specs` uses: its four critique categories
 and its two Ambiguity Resolution classes. See `skills/specs/SKILL.md`. This

@@ -2,8 +2,8 @@
 
 Shared procedure that `/gherkin-derive` (Step 5b) and `/gherkin-public`
 (Step 4b) cite, so the dispatch/aggregation mechanics live in exactly one place
-instead of being re-derived near-verbatim in each calling `SKILL.md` (issue
-#1452). Each calling step states only what's specific to it (when it fires,
+instead of being re-derived near-verbatim in each calling `SKILL.md`. Each
+calling step states only what's specific to it (when it fires,
 what input it passes); everything below is common to the callers that use it.
 
 `/refine-spec` also cites the Dispatch section, through its panel reference

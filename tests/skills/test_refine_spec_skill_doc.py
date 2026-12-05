@@ -9,6 +9,7 @@ result as `not run`.
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
 from skill_doc_helpers import (
@@ -27,6 +28,10 @@ SKILL = SKILL_DIR / "SKILL.md"
 REFERENCES = SKILL_DIR / "references"
 REGISTRY = PLUGIN_ROOT / "knowledge" / "skills-registry.md"
 CATALOG = PLUGIN_ROOT / "docs" / "skills.md"
+
+sys.path.insert(0, str(SKILL_DIR / "scripts"))
+
+import panel_roster  # type: ignore[import-not-found]
 
 COMMAND = "/refine-spec"
 DESCRIPTION_MIN_CHARS = 40
@@ -361,32 +366,58 @@ def _description() -> str:
     return frontmatter_fields(SKILL.read_text(encoding="utf-8"))["description"]
 
 
-def _catalog_row() -> str:
+def _command_row(path) -> str:
     return next(
         line
-        for line in CATALOG.read_text(encoding="utf-8").splitlines()
+        for line in path.read_text(encoding="utf-8").splitlines()
         if line.startswith(f"| `{COMMAND}`")
     )
 
 
-@pytest.mark.parametrize("stale", ["Preview:", "only plan-review-acceptance"])
-def test_description_and_catalog_row_drop_the_one_critic_preview(stale: str) -> None:
-    assert stale not in _description()
-    assert stale not in _catalog_row()
+def _catalog_row() -> str:
+    return _command_row(CATALOG)
 
 
-def test_description_names_the_required_and_the_conditional_panelists() -> None:
-    description = _description()
+def _registry_row() -> str:
+    return _command_row(REGISTRY)
 
-    for phrase in (
-        "acceptance",
-        "strategic",
-        "design",
-        "UX",
-        "security-engineer",
+
+# Each place that describes the command, by the name a failure shows.
+DESCRIBING_TEXT = {
+    "skill description": _description,
+    "catalog row": _catalog_row,
+    "registry row": _registry_row,
+}
+STALE_PHRASES = (
+    "Preview:",
+    "only plan-review-acceptance",
+    "only the acceptance critic",
+)
+
+
+@pytest.mark.parametrize("stale", STALE_PHRASES)
+@pytest.mark.parametrize("document", DESCRIBING_TEXT)
+def test_command_description_drops_the_one_critic_preview(
+    document: str, stale: str
+) -> None:
+    assert stale not in DESCRIBING_TEXT[document]()
+
+
+def _panelist_phrase(panelist: str) -> str:
+    return panelist.removeprefix("plan-review-")
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        *(_panelist_phrase(name) for name in panel_roster.REQUIRED_PANELISTS),
+        panel_roster.SECURITY_PANELIST,
         "Gherkin",
-    ):
-        assert phrase in description, phrase
+    ],
+)
+@pytest.mark.parametrize("document", DESCRIBING_TEXT)
+def test_command_description_names_every_panelist(document: str, phrase: str) -> None:
+    assert phrase.lower() in DESCRIBING_TEXT[document]().lower(), phrase
 
 
 def test_catalog_row_repeats_the_skill_description() -> None:
@@ -394,13 +425,14 @@ def test_catalog_row_repeats_the_skill_description() -> None:
 
 
 def test_conditional_decisions_and_gherkin_detection_precede_the_panel_line() -> None:
-    step = re.search(r"^6\. (.+)$", SKILL.read_text(encoding="utf-8"), re.MULTILINE)
+    skill = _skill()
+    decide = "First decide `security-engineer` and run `detect_gherkin.py`"
+    print_line = "Print one line. It names the panel"
 
-    assert step
+    assert decide in skill
+    assert skill.index(decide) < skill.index(print_line)
     assert re.search(
-        r"First decide `security-engineer` and run `detect_gherkin\.py`, as "
-        r"`references/panel\.md` says: the line names each skipped panelist and "
-        r"its reason, so both come before it\.",
-        step.group(1),
+        r"the line names each skipped panelist and its reason, so both come "
+        r"before it\. On exit 2 of `detect_gherkin\.py`.*and stop",
+        skill,
     )
-    assert re.search(r"On exit 2 of `detect_gherkin\.py`.*and stop", step.group(1))

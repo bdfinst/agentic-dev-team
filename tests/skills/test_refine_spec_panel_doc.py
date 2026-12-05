@@ -31,8 +31,10 @@ SKILL = PLUGIN_ROOT / "skills" / "refine-spec" / "SKILL.md"
 PANEL = PLUGIN_ROOT / "skills" / "refine-spec" / "references" / "panel.md"
 EVERY_RUN = "Every run that passes intake"
 GHERKIN_AGENT = "gherkin-quality-critic"
-FIRST, SECOND = (re.escape(n) for n in panel_roster.GHERKIN_PANELISTS)
-SECURITY = re.escape(panel_roster.SECURITY_PANELIST)
+GHERKIN_PANELIST_1_PATTERN, GHERKIN_PANELIST_2_PATTERN = (
+    re.escape(n) for n in panel_roster.GHERKIN_PANELISTS
+)
+SECURITY_PANELIST_PATTERN = re.escape(panel_roster.SECURITY_PANELIST)
 _ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \| (.+?) \|$", re.MULTILINE)
 
 
@@ -148,7 +150,9 @@ def _gherkin() -> str:
 
 
 def _security_surface_bullets() -> list[str]:
-    block = h2_section(_panel_text(), "Conditional panelists").split("### gherkin")[0]
+    block = h2_section(_panel_text(), "Conditional panelists").split(
+        f"### {GHERKIN_AGENT}"
+    )[0]
     return re.findall(r"^- (.+)$", block, flags=re.MULTILINE)
 
 
@@ -158,7 +162,7 @@ def test_security_engineer_runs_on_exactly_the_listed_security_surfaces() -> Non
 
 def test_security_engineer_is_added_when_any_input_touches_a_surface() -> None:
     assert re.search(
-        rf"Add `{SECURITY}` to the panel when any input touches one of "
+        rf"Add `{SECURITY_PANELIST_PATTERN}` to the panel when any input touches one of "
         r"these security surfaces",
         _security(),
     )
@@ -171,7 +175,7 @@ def test_security_engineer_is_not_dispatched_and_skipped_without_a_surface() -> 
     assert re.search(
         r"When no input touches a security surface, do not dispatch it\. "
         r"Write the reason `no security surface` to "
-        rf"`D/panel/{SECURITY}\.skip`",
+        rf"`D/panel/{SECURITY_PANELIST_PATTERN}\.skip`",
         _security(),
     )
 
@@ -185,7 +189,7 @@ def test_a_blue_export_button_is_the_spec_with_no_security_surface() -> None:
 def test_security_engineer_trigger_quote_goes_to_its_trigger_file() -> None:
     assert re.search(
         r"When it is dispatched, copy the passage that triggered it.* to "
-        rf"`D/panel/{SECURITY}\.trigger`",
+        rf"`D/panel/{SECURITY_PANELIST_PATTERN}\.trigger`",
         _security(),
     )
 
@@ -202,7 +206,7 @@ def test_gherkin_is_detected_once_before_dispatch() -> None:
 def test_two_gherkin_instances_are_dispatched_when_gherkin_is_detected() -> None:
     assert re.search(
         r"When it prints at least one id, dispatch exactly two instances of the "
-        rf"`{GHERKIN_AGENT}` agent, named `{FIRST}` and `{SECOND}`",
+        rf"`{GHERKIN_AGENT}` agent, named `{GHERKIN_PANELIST_1_PATTERN}` and `{GHERKIN_PANELIST_2_PATTERN}`",
         _gherkin(),
     )
 
@@ -212,9 +216,12 @@ def test_gherkin_prompts_are_native_per_the_dispatch_knowledge_file() -> None:
 
     assert "gherkin-quality-review-dispatch.md" in gherkin
     assert re.search(r"Compose each prompt with `--native`", gherkin)
-    assert re.search(rf"compose_prompt\.py\" --panelist {FIRST} .*--native", gherkin)
     assert re.search(
-        rf"Compose the second prompt with `--panelist {SECOND}` and `--native`",
+        rf"compose_prompt\.py\" --panelist {GHERKIN_PANELIST_1_PATTERN} .*--native",
+        gherkin,
+    )
+    assert re.search(
+        rf"Compose the second prompt with `--panelist {GHERKIN_PANELIST_2_PATTERN}` and `--native`",
         gherkin,
     )
 
@@ -223,7 +230,7 @@ def test_gherkin_critics_are_not_dispatched_and_skipped_without_gherkin() -> Non
     assert re.search(
         r"When it prints nothing, do not dispatch either instance\. "
         r"Write the reason `no Gherkin` to "
-        rf"`D/panel/{FIRST}\.skip` and to `D/panel/{SECOND}\.skip`",
+        rf"`D/panel/{GHERKIN_PANELIST_1_PATTERN}\.skip` and to `D/panel/{GHERKIN_PANELIST_2_PATTERN}\.skip`",
         _gherkin(),
     )
 
@@ -267,8 +274,9 @@ def test_registry_row_lists_refine_spec_as_a_dispatcher(agent: str) -> None:
     )
     row = next(line for line in registry.splitlines() if f"`agents/{agent}.md`" in line)
 
-    assert re.search(r"Dispatched by [^|]*`/refine-spec`", row), row
-    assert not re.search(r"(?i)(?:never|not) dispatched by [^|]*`/refine-spec`", row)
+    # A sentence that starts "Dispatched by" lists `/refine-spec` as a dispatcher;
+    # "never dispatched by" does not match.
+    assert re.search(r"(?:^|\. )Dispatched by [^|]*`/refine-spec`", row), row
 
 
 def _panel_script_calls() -> list[tuple[str, str]]:

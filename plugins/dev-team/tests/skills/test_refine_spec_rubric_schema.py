@@ -162,10 +162,19 @@ def test_repo_citation_block_names_the_fields_the_scripts_read() -> None:
     assert set(_repo_citation_block()) == {"path", "line", "quote"}
 
 
-def _check_with_repo(finding: dict, repo_text: str = SOURCE_TEXT) -> fs.Verdict:
-    """Run the script checks with a repository that holds `repo_text` at any path."""
+def _check_with_repo(finding: dict) -> fs.Verdict:
+    """Run the script checks with a repository whose every file holds the source text."""
     return fs.check_finding(
-        finding, _sources(), lambda _path: RepoRead(repo_text, None)
+        finding, _sources(), lambda _path: RepoRead(SOURCE_TEXT, None)
+    )
+
+
+def _resolve_in_repo(quote: str, repo_text: str) -> fs.Resolution:
+    """Resolve a repo citation of `quote` in a repository file holding `repo_text`."""
+    return fs.resolve_citation(
+        _repo_citation(quote),
+        _sources(),
+        lambda _path: RepoRead(repo_text, None),
     )
 
 
@@ -176,18 +185,25 @@ def _repo_citation(quote: str) -> dict:
 
 
 def test_repo_citation_block_resolves_through_a_repo_reader() -> None:
-    citation = _repo_citation("adapters import ports")
+    quote = "adapters import ports"
+    resolution = _resolve_in_repo(quote, f"Core rule: {quote}, never the reverse.")
 
-    def reader(path: str) -> RepoRead:
-        assert path == citation["path"]
-        return RepoRead("Core rule: adapters import ports, never the reverse.", None)
-
-    assert fs.is_repo_citation(citation)
-    resolution = fs.resolve_citation(citation, _sources(), reader)
-
+    assert fs.is_repo_citation(_repo_citation(quote))
     assert resolution.error is None
     assert resolution.span is not None
     assert resolution.span.is_repo
+
+
+def test_repo_citation_block_hands_its_path_to_the_repo_reader() -> None:
+    seen = []
+
+    def reader(path: str) -> RepoRead:
+        seen.append(path)
+        return RepoRead(SOURCE_TEXT, None)
+
+    fs.resolve_citation(_repo_citation(QUOTE), _sources(), reader)
+
+    assert seen == [_repo_citation_block()["path"]]
 
 
 def test_a_conflict_citing_an_input_and_a_repo_file_passes_the_script_checks() -> None:
@@ -252,23 +268,18 @@ def test_a_rewrite_whose_source_names_a_repo_file_is_rejected_as_unknown() -> No
     assert verdict.reason == "unknown source repo:docs/adr/0001.md"
 
 
+MARKDOWN_REPO_TEXT = "Rule: adapters **import** ports."
+
+
 def test_repo_quote_without_the_markdown_markers_is_not_found() -> None:
-    resolution = fs.resolve_citation(
-        _repo_citation("adapters import ports"),
-        _sources(),
-        lambda _path: RepoRead("Rule: adapters **import** ports.", None),
-    )
+    resolution = _resolve_in_repo("adapters import ports", MARKDOWN_REPO_TEXT)
 
     assert resolution.span is None
     assert resolution.error.startswith("citation not found in ")
 
 
 def test_repo_quote_with_the_markdown_markers_is_found() -> None:
-    resolution = fs.resolve_citation(
-        _repo_citation("adapters **import** ports"),
-        _sources(),
-        lambda _path: RepoRead("Rule: adapters **import** ports.", None),
-    )
+    resolution = _resolve_in_repo("adapters **import** ports", MARKDOWN_REPO_TEXT)
 
     assert resolution.error is None
     assert resolution.span is not None

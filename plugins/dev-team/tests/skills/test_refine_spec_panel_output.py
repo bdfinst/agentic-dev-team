@@ -160,6 +160,18 @@ SECURITY_SPEC = (
     "The service stores each customer's API key in its config file."
 )
 STORED_KEY_QUOTE = "stores each customer's API key in its config file"
+ENVELOPE_SUMMARY = "Two design-time concerns."
+# Keys the envelope carries beyond the rubric's `reviewer` and `findings`.
+ENVELOPE_ONLY_KEYS = ("summary", "threat_model")
+# A key a panelist adds to a finding; the schema has no such field.
+EXTRA_FINDING_KEY = "severity"
+SECURITY_SOURCE = {
+    "id": "S1",
+    "kind": "file",
+    "label": "specs/signin.md",
+    "text_path": "sources/S1.txt",
+    "load": "none",
+}
 
 
 def _security_finding(quote: str, issue: str) -> dict:
@@ -180,14 +192,15 @@ def _security_finding(quote: str, issue: str) -> dict:
             "action": "replace",
             "text": "reads each customer's API key from a secrets manager",
         },
+        EXTRA_FINDING_KEY: "high",
     }
 
 
-def _recorded_security_envelope() -> str:
-    """A hand-written security-engineer reply: the rubric envelope plus keys of its own."""
+def _hand_written_security_envelope() -> str:
+    """A hand-written security-engineer reply: the rubric envelope plus extra keys."""
     envelope = {
         "reviewer": panel_roster.SECURITY_PANELIST,
-        "summary": "Two design-time concerns.",
+        "summary": ENVELOPE_SUMMARY,
         "threat_model": {"assets": ["API keys"], "actors": ["insider"]},
         "findings": [
             _security_finding(STORED_KEY_QUOTE, "API keys sit in a plain config file"),
@@ -199,49 +212,63 @@ def _recorded_security_envelope() -> str:
     return f"Here is my review.\n{FENCE}json\n{json.dumps(envelope)}\n{FENCE}\n"
 
 
-def test_a_realistic_security_envelope_with_extra_keys_is_ran_with_its_findings():
-    status = _status(output=_recorded_security_envelope())
+def _validated_security_review(work_dir) -> dict:
+    """Validate the hand-written envelope as the security panelist's output."""
+    workdir.write_sources(
+        work_dir,
+        {
+            "slug_hint": "signin",
+            "rerun": "/refine-spec x.md",
+            "sources": [SECURITY_SOURCE],
+        },
+        {"S1": SECURITY_SPEC},
+    )
+    panel_dir = work_dir / "panel"
+    panel_dir.mkdir()
+    (panel_dir / f"{panel_roster.SECURITY_PANELIST}.out").write_text(
+        _hand_written_security_envelope(), encoding="utf-8"
+    )
+    validate_findings.validate(work_dir)
+    return workdir.load_json(work_dir, "validated.json")
+
+
+def test_a_security_envelope_with_extra_keys_is_ran_with_its_findings():
+    status = _status(output=_hand_written_security_envelope())
 
     assert status is not None
     assert status.status == "ran"
     assert len(status.findings) == 2
 
 
-def test_each_security_finding_is_listed_as_accepted_or_rejected(tmp_path):
-    source = {
-        "id": "S1",
-        "kind": "file",
-        "label": "specs/signin.md",
-        "text_path": "sources/S1.txt",
-        "load": "none",
-    }
-    workdir.write_sources(
-        tmp_path,
-        {"slug_hint": "signin", "rerun": "/refine-spec x.md", "sources": [source]},
-        {"S1": SECURITY_SPEC},
-    )
-    panel_dir = tmp_path / "panel"
-    panel_dir.mkdir()
-    (panel_dir / f"{panel_roster.SECURITY_PANELIST}.out").write_text(
-        _recorded_security_envelope(), encoding="utf-8"
-    )
-
-    validate_findings.validate(tmp_path)
-    validated = workdir.load_json(tmp_path, "validated.json")
+def test_the_security_panelist_is_listed_as_ran(tmp_path):
+    validated = _validated_security_review(tmp_path)
 
     assert validated["panel"][panel_roster.SECURITY_PANELIST] == {
         "status": "ran",
         "reason": None,
     }
+
+
+def test_each_security_finding_is_listed_as_accepted_or_rejected(tmp_path):
+    validated = _validated_security_review(tmp_path)
+
     (accepted,) = validated["accepted"]
     (rejected,) = validated["rejected"]
+    assert accepted["issue"] == "API keys sit in a plain config file"
     assert accepted["raised_by"] == [panel_roster.SECURITY_PANELIST]
     assert accepted["classification"]["class"] == fs.INFERABLE
     assert accepted["alternative"]["text"] == fs.NO_ALTERNATIVE
-    assert not {"reviewer", "summary", "threat_model"} & set(accepted)
-    stored = (tmp_path / "validated.json").read_text(encoding="utf-8")
-    assert "threat_model" not in stored
-    assert "Two design-time concerns" not in stored
-    assert accepted["issue"] == "API keys sit in a plain config file"
     assert rejected["raised_by"] == [panel_roster.SECURITY_PANELIST]
     assert "not found" in rejected["reason"]
+
+
+def test_keys_a_panelist_adds_to_an_envelope_or_a_finding_are_not_persisted(tmp_path):
+    validated = _validated_security_review(tmp_path)
+    stored = (tmp_path / "validated.json").read_text(encoding="utf-8")
+
+    (accepted,) = validated["accepted"]
+    assert EXTRA_FINDING_KEY not in accepted
+    for key in ENVELOPE_ONLY_KEYS:
+        assert key not in validated
+        assert f'"{key}"' not in stored
+    assert ENVELOPE_SUMMARY not in stored
