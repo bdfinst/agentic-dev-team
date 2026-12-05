@@ -18,7 +18,9 @@ sys.path.insert(
     str(REPO_ROOT / "plugins" / "dev-team" / "skills" / "refine-spec" / "scripts"),
 )
 
+import finding_schema as fs
 import panel_output as po
+import panel_roster
 import validate_findings
 import workdir
 
@@ -157,7 +159,6 @@ SECURITY_SPEC = (
     "Users sign in with an email and a password. "
     "The service stores each customer's API key in its config file."
 )
-SECURITY_ENGINEER = "security-engineer"
 STORED_KEY_QUOTE = "stores each customer's API key in its config file"
 
 
@@ -167,7 +168,7 @@ def _security_finding(quote: str, issue: str) -> dict:
         "issue": issue,
         "citations": [{"source": "S1", "quote": quote}],
         "consequence": "A leaked config file exposes every customer's key.",
-        "alternative": {"text": "no plausible alternative", "ruled_out_by": None},
+        "alternative": {"text": fs.NO_ALTERNATIVE, "ruled_out_by": None},
         "classification": {
             "class": "inferable",
             "resolution": "Store the keys in a secrets manager.",
@@ -185,7 +186,7 @@ def _security_finding(quote: str, issue: str) -> dict:
 def _recorded_security_envelope() -> str:
     """A hand-written security-engineer reply: the rubric envelope plus keys of its own."""
     envelope = {
-        "reviewer": SECURITY_ENGINEER,
+        "reviewer": panel_roster.SECURITY_PANELIST,
         "summary": "Two design-time concerns.",
         "threat_model": {"assets": ["API keys"], "actors": ["insider"]},
         "findings": [
@@ -221,17 +222,26 @@ def test_each_security_finding_is_listed_as_accepted_or_rejected(tmp_path):
     )
     panel_dir = tmp_path / "panel"
     panel_dir.mkdir()
-    (panel_dir / f"{SECURITY_ENGINEER}.out").write_text(
+    (panel_dir / f"{panel_roster.SECURITY_PANELIST}.out").write_text(
         _recorded_security_envelope(), encoding="utf-8"
     )
 
     validate_findings.validate(tmp_path)
     validated = workdir.load_json(tmp_path, "validated.json")
 
-    assert validated["panel"][SECURITY_ENGINEER] == {"status": "ran", "reason": None}
+    assert validated["panel"][panel_roster.SECURITY_PANELIST] == {
+        "status": "ran",
+        "reason": None,
+    }
     (accepted,) = validated["accepted"]
     (rejected,) = validated["rejected"]
-    assert accepted["raised_by"] == [SECURITY_ENGINEER]
+    assert accepted["raised_by"] == [panel_roster.SECURITY_PANELIST]
+    assert accepted["classification"]["class"] == fs.INFERABLE
+    assert accepted["alternative"]["text"] == fs.NO_ALTERNATIVE
+    assert not {"reviewer", "summary", "threat_model"} & set(accepted)
+    stored = (tmp_path / "validated.json").read_text(encoding="utf-8")
+    assert "threat_model" not in stored
+    assert "Two design-time concerns" not in stored
     assert accepted["issue"] == "API keys sit in a plain config file"
-    assert rejected["raised_by"] == [SECURITY_ENGINEER]
+    assert rejected["raised_by"] == [panel_roster.SECURITY_PANELIST]
     assert "not found" in rejected["reason"]

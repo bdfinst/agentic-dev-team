@@ -1,6 +1,6 @@
 ---
 name: refine-spec
-description: "Review a spec (prose, file, issue URL, or .feature directory) with the acceptance critic. Writes a report of gaps, ambiguities, conflicts, and scope violations. Preview: only plan-review-acceptance runs."
+description: "Review a spec (prose, file, issue URL, or .feature directory) with four required critics (acceptance, strategic, design, UX), plus security-engineer and two Gherkin critics when the spec needs them. Writes one report of gaps, ambiguities, conflicts, and scope violations."
 argument-hint: '"prose" | file | directory | issue-URL'
 user-invocable: true
 disable-model-invocation: true
@@ -54,7 +54,9 @@ Arguments: $ARGUMENTS
 
    On exit 2, relay the stderr text and stop. Dispatch nothing and write no report.
 
-6. Print one line. It names the panel, its skips, the dispatch count, and that the run can take several minutes. See `references/panel.md`.
+6. First decide `security-engineer` and run `detect_gherkin.py`, as `references/panel.md` says: the line names each skipped panelist and its reason, so both come before it. On exit 2 of `detect_gherkin.py`, print its one-line cause and the path of `D`, and stop. Dispatch nothing and write no report.
+
+   Print one line. It names the panel, its skips, the dispatch count, and that the run can take several minutes.
 
 7. Take the first worktree snapshot:
 

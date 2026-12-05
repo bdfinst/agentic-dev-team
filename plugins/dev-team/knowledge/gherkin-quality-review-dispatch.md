@@ -1,17 +1,18 @@
 # Adversarial Gherkin Quality Review — Dispatch & Aggregation
 
-Shared procedure `/gherkin-derive` (Step 5b) and `/gherkin-public` (Step 4b)
-both cite, so the dispatch/aggregation mechanics live in exactly one place
-instead of being re-derived near-verbatim in two `SKILL.md` files (issue
+Shared procedure that `/gherkin-derive` (Step 5b) and `/gherkin-public`
+(Step 4b) cite, so the dispatch/aggregation mechanics live in exactly one place
+instead of being re-derived near-verbatim in each calling `SKILL.md` (issue
 #1452). Each calling step states only what's specific to it (when it fires,
-what input it passes); everything below is common to both.
+what input it passes); everything below is common to the callers that use it.
 
 `/refine-spec` also cites the Dispatch section, through its panel reference
 (`skills/refine-spec/references/panel.md`). It dispatches the same two
 instances and follows the Dispatch rules below. It does not use the
-Aggregation, Zero-findings state, or Report section format below: it adapts
-each instance's output with `skills/refine-spec/scripts/gherkin_adapter.py`
-and reports through its own consolidation step.
+Aggregation, Failure handling, Zero-findings state, or Report section format
+below: it adapts each instance's output with
+`skills/refine-spec/scripts/gherkin_adapter.py`, marks a failed instance
+through its own panel status, and reports through its own consolidation step.
 
 ## Dispatch
 
@@ -134,7 +135,7 @@ ANTHROPIC_API_KEY=sk-... python3 "${CLAUDE_PLUGIN_ROOT}/scripts/verify_gherkin_q
 ## Scope of this doc
 
 This doc owns the dispatch/aggregation/failure/zero-findings mechanics and
-the report section format above. It does not own: when a calling skill
+the report section format above, for the callers that use them. It does not own: when a calling skill
 decides to dispatch at all, or what a calling skill's report step must
 distinguish these sections from (each `SKILL.md`'s own Step 5b/4b states its
 skip conditions; each report step names the other callouts these sections

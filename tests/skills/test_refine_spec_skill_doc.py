@@ -355,3 +355,52 @@ def test_every_reference_is_linked_from_the_skill() -> None:
 
     for path in sorted(REFERENCES.glob("*.md")):
         assert f"references/{path.name}" in skill, path.name
+
+
+def _description() -> str:
+    return frontmatter_fields(SKILL.read_text(encoding="utf-8"))["description"]
+
+
+def _catalog_row() -> str:
+    return next(
+        line
+        for line in CATALOG.read_text(encoding="utf-8").splitlines()
+        if line.startswith(f"| `{COMMAND}`")
+    )
+
+
+@pytest.mark.parametrize("stale", ["Preview:", "only plan-review-acceptance"])
+def test_description_and_catalog_row_drop_the_one_critic_preview(stale: str) -> None:
+    assert stale not in _description()
+    assert stale not in _catalog_row()
+
+
+def test_description_names_the_required_and_the_conditional_panelists() -> None:
+    description = _description()
+
+    for phrase in (
+        "acceptance",
+        "strategic",
+        "design",
+        "UX",
+        "security-engineer",
+        "Gherkin",
+    ):
+        assert phrase in description, phrase
+
+
+def test_catalog_row_repeats_the_skill_description() -> None:
+    assert _description() in _catalog_row()
+
+
+def test_conditional_decisions_and_gherkin_detection_precede_the_panel_line() -> None:
+    step = re.search(r"^6\. (.+)$", SKILL.read_text(encoding="utf-8"), re.MULTILINE)
+
+    assert step
+    assert re.search(
+        r"First decide `security-engineer` and run `detect_gherkin\.py`, as "
+        r"`references/panel\.md` says: the line names each skipped panelist and "
+        r"its reason, so both come before it\.",
+        step.group(1),
+    )
+    assert re.search(r"On exit 2 of `detect_gherkin\.py`.*and stop", step.group(1))

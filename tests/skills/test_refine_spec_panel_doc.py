@@ -30,22 +30,25 @@ import panel_roster  # type: ignore[import-not-found]
 SKILL = PLUGIN_ROOT / "skills" / "refine-spec" / "SKILL.md"
 PANEL = PLUGIN_ROOT / "skills" / "refine-spec" / "references" / "panel.md"
 EVERY_RUN = "Every run that passes intake"
+GHERKIN_AGENT = "gherkin-quality-critic"
+FIRST, SECOND = (re.escape(n) for n in panel_roster.GHERKIN_PANELISTS)
+SECURITY = re.escape(panel_roster.SECURITY_PANELIST)
 _ROW_RE = re.compile(r"^\| `([a-z0-9-]+)` \| (.+?) \|$", re.MULTILINE)
 
 
-def _panel() -> str:
+def _panel_text() -> str:
     return PANEL.read_text(encoding="utf-8")
 
 
 def _section(name: str) -> str:
-    return collapsed(h2_section(_panel(), name))
+    return collapsed(h2_section(_panel_text(), name))
 
 
 def _roster_rows() -> dict[str, str]:
-    return dict(_ROW_RE.findall(h2_section(_panel(), "Roster")))
+    return dict(_ROW_RE.findall(h2_section(_panel_text(), "Roster")))
 
 
-def test_roster_table_names_no_required_critic_the_script_lacks() -> None:
+def test_roster_every_run_critics_match_the_required_panelists() -> None:
     rows = _roster_rows()
     every_run = {name for name, runs in rows.items() if runs == EVERY_RUN}
 
@@ -76,7 +79,9 @@ def test_roster_says_the_ux_skip_comes_from_the_critic_not_the_dispatch() -> Non
 def test_panel_line_example_names_every_required_critic_and_the_dispatch_count() -> (
     None
 ):
-    match = re.search(r"^Panel: .*$", h2_section(_panel(), "Panel line"), re.MULTILINE)
+    match = re.search(
+        r"^Panel: .*$", h2_section(_panel_text(), "Panel line"), re.MULTILINE
+    )
 
     assert match
     for critic in panel_roster.REQUIRED_PANELISTS:
@@ -126,24 +131,24 @@ SECURITY_SURFACES = (
 )
 
 
-def _subsection(title: str) -> str:
-    """The `### <title>` part of the Conditional panelists section."""
-    text = h2_section(_panel(), "Conditional panelists")
+def _subsection(name: str) -> str:
+    """The `### <name>` part of the Conditional panelists section."""
+    text = h2_section(_panel_text(), "Conditional panelists")
     parts = re.split(r"^### ", text, flags=re.MULTILINE)
-    (part,) = [p for p in parts if p.startswith(f"{title}\n")]
+    (part,) = [p for p in parts if p.startswith(f"{name}\n")]
     return collapsed(part)
 
 
 def _security() -> str:
-    return _subsection("security-engineer")
+    return _subsection(panel_roster.SECURITY_PANELIST)
 
 
 def _gherkin() -> str:
-    return _subsection("gherkin-quality-critic")
+    return _subsection(GHERKIN_AGENT)
 
 
 def _security_surface_bullets() -> list[str]:
-    block = h2_section(_panel(), "Conditional panelists").split("### gherkin")[0]
+    block = h2_section(_panel_text(), "Conditional panelists").split("### gherkin")[0]
     return re.findall(r"^- (.+)$", block, flags=re.MULTILINE)
 
 
@@ -153,7 +158,7 @@ def test_security_engineer_runs_on_exactly_the_listed_security_surfaces() -> Non
 
 def test_security_engineer_is_added_when_any_input_touches_a_surface() -> None:
     assert re.search(
-        r"Add `security-engineer` to the panel when any input touches one of "
+        rf"Add `{SECURITY}` to the panel when any input touches one of "
         r"these security surfaces",
         _security(),
     )
@@ -166,7 +171,7 @@ def test_security_engineer_is_not_dispatched_and_skipped_without_a_surface() -> 
     assert re.search(
         r"When no input touches a security surface, do not dispatch it\. "
         r"Write the reason `no security surface` to "
-        r"`D/panel/security-engineer\.skip`",
+        rf"`D/panel/{SECURITY}\.skip`",
         _security(),
     )
 
@@ -180,7 +185,7 @@ def test_a_blue_export_button_is_the_spec_with_no_security_surface() -> None:
 def test_security_engineer_trigger_quote_goes_to_its_trigger_file() -> None:
     assert re.search(
         r"When it is dispatched, copy the passage that triggered it.* to "
-        r"`D/panel/security-engineer\.trigger`",
+        rf"`D/panel/{SECURITY}\.trigger`",
         _security(),
     )
 
@@ -197,8 +202,7 @@ def test_gherkin_is_detected_once_before_dispatch() -> None:
 def test_two_gherkin_instances_are_dispatched_when_gherkin_is_detected() -> None:
     assert re.search(
         r"When it prints at least one id, dispatch exactly two instances of the "
-        r"`gherkin-quality-critic` agent, named `gherkin-quality-critic-1` and "
-        r"`gherkin-quality-critic-2`",
+        rf"`{GHERKIN_AGENT}` agent, named `{FIRST}` and `{SECOND}`",
         _gherkin(),
     )
 
@@ -208,12 +212,9 @@ def test_gherkin_prompts_are_native_per_the_dispatch_knowledge_file() -> None:
 
     assert "gherkin-quality-review-dispatch.md" in gherkin
     assert re.search(r"Compose each prompt with `--native`", gherkin)
+    assert re.search(rf"compose_prompt\.py\" --panelist {FIRST} .*--native", gherkin)
     assert re.search(
-        r"compose_prompt\.py\" --panelist gherkin-quality-critic-1 .*--native", gherkin
-    )
-    assert re.search(
-        r"Compose the second prompt with `--panelist gherkin-quality-critic-2` "
-        r"and `--native`",
+        rf"Compose the second prompt with `--panelist {SECOND}` and `--native`",
         gherkin,
     )
 
@@ -222,8 +223,7 @@ def test_gherkin_critics_are_not_dispatched_and_skipped_without_gherkin() -> Non
     assert re.search(
         r"When it prints nothing, do not dispatch either instance\. "
         r"Write the reason `no Gherkin` to "
-        r"`D/panel/gherkin-quality-critic-1\.skip` and to "
-        r"`D/panel/gherkin-quality-critic-2\.skip`",
+        rf"`D/panel/{FIRST}\.skip` and to `D/panel/{SECOND}\.skip`",
         _gherkin(),
     )
 
@@ -234,7 +234,7 @@ def test_every_script_the_panel_reference_runs_is_in_the_skill_bash_grant() -> N
     )
     commands = [
         line.strip()
-        for block in fenced_blocks(_panel(), "bash")
+        for block in fenced_blocks(_panel_text(), "bash")
         for line in block.splitlines()
         if line.strip().startswith("python3 ")
     ]
@@ -253,23 +253,29 @@ def test_dispatch_knowledge_file_names_refine_spec_as_a_caller() -> None:
     assert "`/refine-spec` also cites the Dispatch section" in text
 
 
-@pytest.mark.parametrize(
-    "agent_file", ["agents/gherkin-quality-critic.md", "agents/security-engineer.md"]
+REGISTRY_AGENTS = (
+    *panel_roster.REQUIRED_PANELISTS,
+    panel_roster.SECURITY_PANELIST,
+    GHERKIN_AGENT,
 )
-def test_registry_row_names_refine_spec_as_a_dispatcher(agent_file: str) -> None:
+
+
+@pytest.mark.parametrize("agent", REGISTRY_AGENTS)
+def test_registry_row_lists_refine_spec_as_a_dispatcher(agent: str) -> None:
     registry = (PLUGIN_ROOT / "knowledge" / "agent-registry.md").read_text(
         encoding="utf-8"
     )
-    row = next(line for line in registry.splitlines() if f"`{agent_file}`" in line)
+    row = next(line for line in registry.splitlines() if f"`agents/{agent}.md`" in line)
 
-    assert "`/refine-spec`" in row
+    assert re.search(r"Dispatched by [^|]*`/refine-spec`", row), row
+    assert not re.search(r"(?i)(?:never|not) dispatched by [^|]*`/refine-spec`", row)
 
 
 def _panel_script_calls() -> list[tuple[str, str]]:
     """`(script path under the plugin root, flags text)` per quoted python3 call."""
     return [
         (script, rest)
-        for block in fenced_blocks(_panel(), "bash")
+        for block in fenced_blocks(_panel_text(), "bash")
         for line in block.splitlines()
         for script, rest in INVOCATION_RE.findall(line.strip())
     ]
@@ -284,3 +290,18 @@ def test_every_flag_a_panel_command_names_is_listed_by_the_script(
 
     assert flags
     assert not [f for f in flags if not flag_listed_in_help(f, listed)]
+
+
+def test_conditional_decisions_and_detection_come_before_the_panel_line() -> None:
+    conditional = _section("Conditional panelists")
+
+    assert re.search(
+        r"Make both decisions below, and run `detect_gherkin\.py`, before you "
+        r"print the panel line",
+        conditional,
+    )
+    assert re.search(
+        r"On exit 2, print the one-line cause and the path of `D`\. "
+        r"Stop before the panel line\. Dispatch nothing and write no report",
+        conditional,
+    )

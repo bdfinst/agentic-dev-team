@@ -19,6 +19,8 @@ The report lists each required critic that has no result as `not run`.
 
 ## Conditional panelists
 
+Make both decisions below, and run `detect_gherkin.py`, before you print the panel line. The line names each skipped panelist and its reason.
+
 ### security-engineer
 
 Add `security-engineer` to the panel when any input touches one of these security surfaces:
@@ -45,7 +47,7 @@ Run `detect_gherkin.py` once, before dispatch:
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/refine-spec/scripts/detect_gherkin.py" --work-dir D
 ```
 
-It prints the id of each source that holds Gherkin, one per line. On exit 2, print the one-line cause and the path of `D`. Stop.
+It prints the id of each source that holds Gherkin, one per line. On exit 2, print the one-line cause and the path of `D`. Stop before the panel line. Dispatch nothing and write no report.
 
 When it prints at least one id, dispatch exactly two instances of the `gherkin-quality-critic` agent, named `gherkin-quality-critic-1` and `gherkin-quality-critic-2`. Dispatch them in the same message as the other panelists, as `${CLAUDE_PLUGIN_ROOT}/knowledge/gherkin-quality-review-dispatch.md` says. Compose each prompt with `--native`:
 
@@ -59,7 +61,7 @@ When it prints nothing, do not dispatch either instance. Write the reason `no Gh
 
 ## Panel line
 
-Print one line before dispatch. It names the panel, its skips, the dispatch count, and that the run can take several minutes. For example:
+After the conditional-panelist decisions, print one line before dispatch. It names the panel, its skips, the dispatch count, and that the run can take several minutes. For example:
 
 ```text
 Panel: plan-review-acceptance, plan-review-strategic, plan-review-design, plan-review-ux. Skips: security-engineer (no security surface), gherkin-quality-critic-1 (no Gherkin), gherkin-quality-critic-2 (no Gherkin). Dispatching 4 critics. This run can take several minutes.

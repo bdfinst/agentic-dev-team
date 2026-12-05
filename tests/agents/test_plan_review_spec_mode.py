@@ -12,24 +12,23 @@ import re
 import sys
 
 import pytest
-from _agent_text_helpers import has_sentence_with_all, required_section
+from _agent_text_helpers import has_sentence_with_all, required_section, sentences
 
 from _repo_root import REPO_ROOT
 
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
 sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"))
 
+import finding_schema  # type: ignore[import-not-found]
 import panel_roster  # type: ignore[import-not-found]
 from compose_prompt import MODE_MARKER  # type: ignore[import-not-found]
 
 # The plan critics that document a spec mode.
-SPEC_MODE_AGENTS = (
-    "plan-review-acceptance",
-    "plan-review-strategic",
-    "plan-review-design",
-    "plan-review-ux",
-)
-ACCEPTANCE = "plan-review-acceptance"
+ACCEPTANCE_CRITIC = "plan-review-acceptance"
+STRATEGIC_CRITIC = "plan-review-strategic"
+DESIGN_CRITIC = "plan-review-design"
+UX_CRITIC = "plan-review-ux"
+SPEC_MODE_AGENTS = (ACCEPTANCE_CRITIC, STRATEGIC_CRITIC, DESIGN_CRITIC, UX_CRITIC)
 
 SECTION_HEADING = "## Spec mode"
 RUBRIC_REF = "${CLAUDE_PLUGIN_ROOT}/knowledge/spec-review-rubric.md"
@@ -88,7 +87,7 @@ def test_section_overrides_the_plan_mode_output_rules(agent: str) -> None:
 
 def test_acceptance_section_also_overrides_the_plan_only_gherkin_scope() -> None:
     assert has_sentence_with_all(
-        _section(ACCEPTANCE), "overrides", "plan-only Gherkin scope"
+        _section(ACCEPTANCE_CRITIC), "overrides", "plan-only Gherkin scope"
     )
 
 
@@ -96,7 +95,7 @@ def test_acceptance_section_applies_bdd_scenario_quality_to_gherkin_in_any_input
     None
 ):
     assert has_sentence_with_all(
-        _section(ACCEPTANCE),
+        _section(ACCEPTANCE_CRITIC),
         "BDD Scenario Quality checks apply to Gherkin in any input",
         ".feature",
     )
@@ -104,29 +103,69 @@ def test_acceptance_section_applies_bdd_scenario_quality_to_gherkin_in_any_input
 
 def test_acceptance_section_raises_no_falsifier_blocker() -> None:
     assert has_sentence_with_all(
-        _section(ACCEPTANCE), "No Falsifier blocker", "spec mode"
+        _section(ACCEPTANCE_CRITIC), "No Falsifier blocker", "spec mode"
+    )
+
+
+def _agent_checks(agent: str) -> set[str]:
+    """The `### <name>` check headings of the agent's plan-mode review."""
+    return set(re.findall(r"^### (.+)$", _outside_section(agent), re.MULTILINE))
+
+
+def _applies(agent: str, check: str) -> bool:
+    """Whether an 'apply ...' sentence of the section names `check`."""
+    return any(
+        "apply" in sentence.lower() and f'"{check}"' in sentence
+        for sentence in sentences(_section(agent))
     )
 
 
 def test_strategic_section_skips_the_slice_boundary_and_step_count_checks() -> None:
     assert has_sentence_with_all(
-        _section("plan-review-strategic"),
-        "Skip",
-        "slice-boundary",
-        "step-count",
+        _section(STRATEGIC_CRITIC), "Skip", "slice-boundary", "step-count"
     )
 
 
-def test_strategic_section_reports_problem_fit_scope_and_risk() -> None:
-    section = _section("plan-review-strategic")
+@pytest.mark.parametrize(
+    "check", ["Problem-Solution Fit", "Scope Assessment", "Risk Assessment"]
+)
+def test_strategic_section_applies_each_check_the_agent_defines(check: str) -> None:
+    assert _applies(STRATEGIC_CRITIC, check), check
+    assert check in _agent_checks(STRATEGIC_CRITIC), check
 
-    for check in ("Problem-Solution Fit", "Scope Assessment", "Risk Assessment"):
-        assert has_sentence_with_all(section, f'Apply "{check}"')
-    assert has_sentence_with_all(section, "scope-violation")
+
+def test_strategic_section_reports_unrelated_features_as_scope_violations() -> None:
+    assert has_sentence_with_all(
+        _section(STRATEGIC_CRITIC), "unrelated features", "`scope-violation`"
+    )
+
+
+@pytest.mark.parametrize("check", ["Architectural Consistency", "Dependency Direction"])
+def test_design_section_applies_each_check_the_agent_defines(check: str) -> None:
+    assert _applies(DESIGN_CRITIC, check), check
+    assert check in _agent_checks(DESIGN_CRITIC), check
+
+
+@pytest.mark.parametrize(
+    "check", ["Abstraction Quality", "Structural Risks", "Testability"]
+)
+def test_design_section_skips_each_plan_only_check_the_agent_defines(
+    check: str,
+) -> None:
+    assert has_sentence_with_all(_section(DESIGN_CRITIC), "Skip", f'"{check}"'), check
+    assert check in _agent_checks(DESIGN_CRITIC), check
+
+
+@pytest.mark.parametrize("agent", [STRATEGIC_CRITIC, DESIGN_CRITIC, UX_CRITIC])
+def test_categories_a_section_names_are_rubric_categories(agent: str) -> None:
+    named = re.findall(r"\bas an? `([a-z-]+)`", _section(agent))
+
+    assert named
+    assert set(named) <= set(finding_schema.CATEGORIES)
 
 
 def test_design_section_cites_conflicts_with_an_input_and_a_repo_citation() -> None:
-    section = _section("plan-review-design")
+    section = _section(DESIGN_CRITIC)
 
     assert has_sentence_with_all(
         section,
@@ -148,13 +187,13 @@ def test_rubric_has_the_repo_citations_heading_the_design_section_names() -> Non
 
 def test_design_section_compares_the_spec_with_code_adrs_and_patterns() -> None:
     assert has_sentence_with_all(
-        _section("plan-review-design"), "Compare the spec", "code", "ADRs", "patterns"
+        _section(DESIGN_CRITIC), "Compare the spec", "code", "ADRs", "patterns"
     )
 
 
 def test_ux_section_returns_the_skip_envelope_for_a_spec_with_no_surface() -> None:
     assert has_sentence_with_all(
-        _section("plan-review-ux"),
+        _section(UX_CRITIC),
         "When the spec has no user-facing surface, return the rubric's skip envelope",
         "`skipped` set to `true`",
         "`reason` set to `no user-facing surface`",
@@ -162,9 +201,7 @@ def test_ux_section_returns_the_skip_envelope_for_a_spec_with_no_surface() -> No
 
 
 def test_ux_section_overrides_the_plan_mode_scope_skip_reply() -> None:
-    assert has_sentence_with_all(
-        _section("plan-review-ux"), "overrides", '"Scope" skip reply'
-    )
+    assert has_sentence_with_all(_section(UX_CRITIC), "overrides", '"Scope" skip reply')
 
 
 def test_spec_mode_agents_are_the_required_panel() -> None:
@@ -173,7 +210,7 @@ def test_spec_mode_agents_are_the_required_panel() -> None:
 
 def test_ux_section_gives_examples_of_a_user_facing_surface() -> None:
     assert has_sentence_with_all(
-        _section("plan-review-ux"),
+        _section(UX_CRITIC),
         "user-facing surface",
         "screen",
         "command's output",
@@ -182,11 +219,12 @@ def test_ux_section_gives_examples_of_a_user_facing_surface() -> None:
     )
 
 
-def test_ux_section_applies_journey_error_experience_and_accessibility() -> None:
-    section = _section("plan-review-ux")
-
-    for check in ("User Journey Completeness", "Error Experience", "Accessibility"):
-        assert has_sentence_with_all(section, check), check
+@pytest.mark.parametrize(
+    "check", ["User Journey Completeness", "Error Experience", "Accessibility"]
+)
+def test_ux_section_applies_each_check_the_agent_defines(check: str) -> None:
+    assert _applies(UX_CRITIC, check), check
+    assert check in _agent_checks(UX_CRITIC), check
 
 
 @pytest.mark.parametrize("agent", SPEC_MODE_AGENTS)
