@@ -48,12 +48,15 @@ Repowise, and the `.mcp.json` checks that go with them, are outside its scope.
    also defines a path that does not use it. The fallback uses only tools the
    plugin ships (stdlib Python scripts) or tools the user's project already has
    (its test runner, Playwright). For DevTools, the fallback is Playwright
-   tracing and Chrome DevTools Protocol (CDP) sessions.
+   tracing and Chrome DevTools Protocol (CDP) sessions. If the project does
+   not have the fallback's tool either, the skill skips that step, reports
+   `Path: skipped (<tool> not found)`, and does not install the tool.
 3. **The MCP path is never the gate.** Exit codes, pass/fail verdicts, and
    budgets come from the fallback path or from scripts. The MCP path may add
    evidence to a report. It does not change a verdict.
 4. **The skill reports which path ran.** Each report carries one line,
-   `Path: mcp:<server>` or `Path: fallback:<method>`. When the skill uses the
+   `Path: mcp:<server>`, `Path: fallback:<method>`, or `Path: skipped` (see
+   item 2). When the skill uses the
    fallback, the line ends with the reason in parentheses, `not detected` or
    `failed: <reason>`. For example: `Path: fallback:playwright (not detected)`.
    A skill never reports a fallback result as an MCP result, or the reverse.
