@@ -18,6 +18,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "codebase_recon.py"
+HARNESS_TIMEOUT_SECONDS = 30
 
 
 def _hermetic_git_env(home: Path) -> dict:
@@ -99,25 +100,32 @@ def test_5_1b_harness_runs_with_skip_llm_on_a_minimal_git_repo(repo: Path) -> No
     assert result.returncode in (0, 1)
 
 
-def test_5_1c_harness_does_not_hang_and_produces_output_with_skip_llm(
+def test_5_1c_harness_does_not_hang_with_skip_llm(
     repo: Path,
 ) -> None:
-    result = subprocess.run(
-        [
-            "timeout",
-            "30",
-            sys.executable,
-            str(SCRIPT),
-            str(repo),
-            "--skip-llm",
-            "--output-dir",
-            str(repo / "out"),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode != 124  # 124 = timeout killed
+    # Python's own timeout, not the GNU `timeout` binary: macOS ships no
+    # `timeout`, so the binary made this test fail on every Mac.
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                str(repo),
+                "--skip-llm",
+                "--output-dir",
+                str(repo / "out"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=HARNESS_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(
+            f"harness hung: no exit within {HARNESS_TIMEOUT_SECONDS}s with --skip-llm"
+        )
+    # Exit 0 = pass, 1 = errors found; anything else is a crash.
+    assert result.returncode in (0, 1), result.stderr
 
 
 def test_5_1d_missing_jsonschema_degrades_to_a_warning_not_a_crash(repo: Path) -> None:
