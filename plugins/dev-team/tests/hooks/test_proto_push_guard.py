@@ -168,6 +168,9 @@ _OTHER_BLOCKED_ROWS = [
     ("feature/x", "git push --force-with-lease=proto/login origin proto/login"),
     ("feature/x", "git --no-pager push fork proto/login"),
     ("feature/x", "/usr/bin/git push fork proto/login"),
+    ("feature/x", "git push fork heads/proto/login"),
+    ("feature/x", "git -c push.default=matching push"),
+    ("feature/x", "git -c remote.fork.push=refs/heads/*:refs/heads/* push fork"),
 ]
 
 
@@ -178,6 +181,27 @@ def test_other_ways_to_name_a_prototype_ref_are_blocked(
     repo = _repo(tmp_path, current)
 
     assert guard.decide(command, str(repo)) is not None, command
+
+
+def test_a_command_that_is_not_fully_visible_says_so_when_it_blocks(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    message = guard.decide("FOO=1 git push fork feature/x", str(repo))
+
+    assert message is not None
+    assert "proto/login is a local-only prototype branch" in message
+    assert "not fully visible" in message
+    assert _GRADUATE in message
+
+
+def test_an_unreadable_command_passes_when_no_prototype_branch_exists(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    assert guard.decide("FOO=1 git push fork feature/x", str(repo)) is None
 
 
 def test_a_reflog_name_for_the_prototype_branch_is_blocked(tmp_path: Path) -> None:
@@ -215,6 +239,7 @@ def test_a_prototype_source_sent_elsewhere_and_a_tag_push_pass(
         (["git", "push", "-o", "ci.skip", "fork", "a"], guard.Push(refspecs=("a",))),
         (["git", "push", "--all", "fork"], guard.Push(bulk=True)),
         (["git", "push", "--tags"], guard.Push(tags=True)),
+        (["git", "-c", "push.default=matching", "push"], guard.Push(bulk=True)),
         (["git", "push", "fork", "--", "-x"], guard.Push(refspecs=("-x",))),
         (["git", "-C", "d", "push"], guard.Push(dirs=("d",))),
         (["git", "--git-dir=d", "push"], guard.Push(redirected=True)),

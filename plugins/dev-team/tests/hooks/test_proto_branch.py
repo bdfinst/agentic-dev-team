@@ -28,6 +28,7 @@ def test_prefix_ends_with_a_slash():
         "+proto/login",
         "refs/heads/proto/login",
         "+refs/heads/proto/login",
+        "heads/proto/login",
         "HEAD:proto/login",
         "feature/x:proto/login",
         "+HEAD:refs/heads/proto/login",

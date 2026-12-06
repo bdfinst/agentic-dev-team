@@ -15,17 +15,21 @@ from __future__ import annotations
 import sys
 
 PROTO_PREFIX = "proto/"
-_HEADS = "refs/heads/"
+_HEAD_PREFIXES = ("refs/heads/", "heads/")
 
 
 def is_proto_ref(ref: str) -> bool:
     """True when `ref`, read as a git push refspec, targets a prototype branch.
 
     Strips a leading `+` (force), keeps the destination of `src:dst` (the
-    source side is local and never leaves), and drops `refs/heads/`.
+    source side is local and never leaves), and drops `refs/heads/` or `heads/`.
     """
     destination = ref.removeprefix("+").rpartition(":")[2]
-    return destination.removeprefix(_HEADS).startswith(PROTO_PREFIX)
+    for head in _HEAD_PREFIXES:
+        if destination.startswith(head):
+            destination = destination.removeprefix(head)
+            break
+    return destination.startswith(PROTO_PREFIX)
 
 
 def main(argv: list[str]) -> int:

@@ -12,10 +12,11 @@ Contract (docs/python-hook-contract.md):
             recorded as fail-open.
 
 Best effort. Not covered: a push that runs inside a script or tool the command
-only names (`make deploy`), a git alias set in a config file, a push the
-user's git config redirects (`push.default=matching`, `remote.<n>.push`), and
-a `cd` the scan cannot see. The branch guard cannot stop a person who runs
-git in their own terminal.
+only names (`make deploy`), a script piped into a shell, a git alias set in
+a config file, a push the repository config redirects (`push.default=matching`,
+`remote.<n>.push`; the same options passed with `-c` are covered), `git
+send-pack`, and a `cd` the scan cannot see. It cannot stop a person who runs git
+in their own terminal.
 
 The prefix literal lives in `lib/proto_branch.py`.
 """
@@ -89,7 +90,7 @@ def push_targets(argv: list[str]) -> Push | None:
     """The push `argv` asks for, or None when it is not `git ... push`."""
     dirs: list[str] = []
     aliases: dict[str, str] = {}
-    redirected = False
+    redirected = bulk = False
     i = 1
     while i < len(argv):
         word = argv[i]
@@ -100,6 +101,8 @@ def push_targets(argv: list[str]) -> Push | None:
             key, _, value = argv[i + 1].partition("=")
             if key.lower().startswith("alias."):
                 aliases[key[len("alias.") :].lower()] = value
+            elif _config_pushes_many_branches(key, value):
+                bulk = True
             i += 2
         elif word in _GIT_REDIRECTING_OPTIONS:
             redirected = True
@@ -128,14 +131,23 @@ def push_targets(argv: list[str]) -> Push | None:
         rest = [*words[1:], *rest]
     elif subcommand != "push":
         return None
-    return _parse_push_arguments(rest, tuple(dirs), redirected)
+    return _parse_push_arguments(rest, tuple(dirs), redirected, bulk)
+
+
+def _config_pushes_many_branches(key: str, value: str) -> bool:
+    """`-c push.default=matching` and `-c remote.<n>.push=...` make a bare push
+    send more than the current branch."""
+    key = key.lower()
+    return (key == "push.default" and value == "matching") or (
+        key.startswith("remote.") and key.endswith(".push")
+    )
 
 
 def _parse_push_arguments(
-    args: list[str], dirs: tuple[str, ...], redirected: bool
+    args: list[str], dirs: tuple[str, ...], redirected: bool, bulk: bool
 ) -> Push:
     positionals: list[str] = []
-    bulk = tags = repo_option = False
+    tags = repo_option = False
     i = 0
     while i < len(args):
         word = args[i]
@@ -195,11 +207,16 @@ def _proto_branches(probe: Probe, directory: str | None) -> list[str] | None:
 # --- messages ---------------------------------------------------------------
 
 
-def _proto_message(branch: str) -> str:
+def _proto_message(branch: str, unseen: str = "") -> str:
+    reach = (
+        f", and this command is not fully visible ({unseen}) so it may push it"
+        if unseen
+        else ""
+    )
     return (
         f"[BLOCK] proto_push_guard: {branch} is a local-only prototype branch and "
-        "must not be pushed. Run /web-prototype graduate to publish a handoff "
-        "branch for review instead.\n"
+        f"must not be pushed{reach}. Run /web-prototype graduate to publish a "
+        "handoff branch for review instead.\n"
     )
 
 
@@ -245,13 +262,15 @@ def _branch_block(probe: Probe, directories: list[str | None]) -> str | None:
     return None
 
 
-def _existing_proto_block(probe: Probe, directories: list[str | None]) -> str | None:
+def _existing_proto_block(
+    probe: Probe, directories: list[str | None], unseen: str = ""
+) -> str | None:
     for directory in directories:
         branches = _proto_branches(probe, directory)
         if branches is None:
             return _unknown_message("the local prototype branches could not be listed")
         if branches:
-            return _proto_message(branches[0])
+            return _proto_message(branches[0], unseen)
     return None
 
 
@@ -326,7 +345,7 @@ def _segment_block(
     uncertain = segment.opaque_reason or segment.untrusted_reason
     if uncertain and ("push" in segment.argv or _runs_unseen_script(segment)):
         # A push the scan cannot read can only send a prototype branch that exists.
-        return _existing_proto_block(probe, bases)
+        return _existing_proto_block(probe, bases, uncertain)
     return None
 
 
