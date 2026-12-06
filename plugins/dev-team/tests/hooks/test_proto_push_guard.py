@@ -1,9 +1,8 @@
-"""Unit tests for hooks/proto_push_guard.py, scaffolded by /hook-add.
+"""Unit tests for hooks/proto_push_guard.py.
 
-The hook is blocking: it exits 2 with the reason on stderr and nothing on
-stdout, and exits 0 with no output for a call it allows. An uncaught crash
-re-raises (exit 1) and is recorded as fail-open. Replace these tests with ones
-for the real condition.
+The guard is blocking: it exits 2 with the reason on stderr and nothing on
+stdout, and exits 0 with no output for a call it allows. Decision tests run
+`decide` against real git repositories in a temp directory.
 """
 
 from __future__ import annotations
@@ -18,35 +17,224 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "proto_push_guard.py"
-# Literal on purpose: the hook's own constants are not the oracle.
-_STDERR = (
-    "[BLOCK] proto_push_guard: placeholder block. Replace it with the real reason.\n"
-)
-_MARKER = "proto_push_guard_placeholder"
+_HOOKS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "hooks"
+sys.path.insert(0, str(_HOOKS_DIR))
+sys.path.insert(0, str(_HOOKS_DIR / "lib"))
+
+import proto_push_guard as guard
+
+_HOOK = _HOOKS_DIR / "proto_push_guard.py"
 _TIMEOUT_SECONDS = 120
+_BRANCH = "proto/login"
+# Literal on purpose: the hook's own constants are not the oracle.
+_GRADUATE = "/web-prototype graduate"
+_IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@t"]
 
 
-def _run(stdin: str, project: Path) -> subprocess.CompletedProcess[str]:
+@pytest.fixture(autouse=True)
+def _isolated_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep ambient git config and any enclosing repository out of the probes."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def _git(cwd: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", *_IDENTITY, *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=_TIMEOUT_SECONDS,
+    )
+
+
+def _repo(tmp_path: Path, current: str, *, with_proto: bool = True) -> Path:
+    """`tmp_path/repo` on branch `current`, plus a worktree `../wt`. With
+    `with_proto`, a local `proto/login` exists; when it is not the current
+    branch, `../repo-proto-login` is its worktree."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "initial")
+    if with_proto:
+        _git(repo, "branch", _BRANCH)
+    _git(repo, "worktree", "add", "-q", "../wt", "-b", "wt-branch")
+    if current == _BRANCH:
+        _git(repo, "checkout", "-q", _BRANCH)
+    else:
+        _git(repo, "checkout", "-q", "-b", current)
+        if with_proto:
+            _git(repo, "worktree", "add", "-q", "../repo-proto-login", _BRANCH)
+    return repo
+
+
+def _assert_blocks_proto_push(command: str, cwd: Path) -> None:
+    """Shared by the real rows and the meta-test that proves they can fail."""
+    message = guard.decide(command, str(cwd))
+    assert message is not None, f"not blocked: {command}"
+    assert _BRANCH in message
+    assert "local-only" in message
+    assert _GRADUATE in message
+
+
+# (current branch, command): every one must be blocked.
+_BLOCKED_ROWS = [
+    ("feature/x", "git push fork proto/login"),
+    ("proto/login", "git push"),
+    ("feature/x", "git push origin HEAD:proto/login"),
+    ("feature/x", "git push origin +refs/heads/proto/login"),
+    ("feature/x", "git push --all fork"),
+    ("feature/x", "git push --mirror fork"),
+    ("proto/login", "cd ../wt && git push"),
+    ("feature/x", 'bash -c "git push fork proto/login"'),
+    ("proto/login", "env GIT_TRACE=1 git push"),
+    ("feature/x", "git -C ../repo-proto-login push"),
+    ("proto/login", "git push origin"),
+    ("proto/login", "git push -u origin HEAD"),
+    ("feature/x", "git push origin :proto/login"),
+    ("feature/x", 'eval "git push fork proto/login"'),
+    ("feature/x", "$(echo git) push fork proto/login"),
+]
+
+
+@pytest.mark.parametrize(("current", "command"), _BLOCKED_ROWS)
+def test_a_push_that_could_send_a_prototype_ref_is_blocked(
+    current: str, command: str, tmp_path: Path
+) -> None:
+    _assert_blocks_proto_push(command, _repo(tmp_path, current))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push -u fork issue-12",
+        "git push fork protocol-fix",
+        "git push fork handoff/login",
+        'echo "git push fork proto/login"',
+        "git status",
+        "ls $(pwd)",
+        "echo $(date)",
+    ],
+)
+def test_other_commands_pass(command: str, tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "issue-12")
+
+    assert guard.decide(command, str(repo)) is None
+
+
+def test_a_bulk_push_passes_when_no_prototype_branch_exists(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "issue-12", with_proto=False)
+
+    assert guard.decide("git push --all fork", str(repo)) is None
+    assert guard.decide("git push --mirror fork", str(repo)) is None
+
+
+def test_a_bare_push_fails_closed_when_the_branch_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    message = guard.decide("git push", str(plain))
+
+    assert message is not None
+    assert "could not be checked" in message
+    assert "current branch could not be read" in message
+
+
+_OTHER_BLOCKED_ROWS = [
+    ("proto/login", "git push origin HEAD"),
+    ("proto/login", "(cd /tmp); git push"),
+    ("feature/x", "git push --delete fork proto/login"),
+    ("feature/x", "git -c alias.p=push p fork proto/login"),
+    ("feature/x", "git -c alias.p='!true' p"),
+    ("feature/x", "git push origin 'refs/heads/*:refs/heads/*'"),
+    ("feature/x", "echo proto/login | xargs git push fork"),
+    ("feature/x", "git push --force-with-lease=proto/login origin proto/login"),
+    ("feature/x", "git --no-pager push fork proto/login"),
+    ("feature/x", "/usr/bin/git push fork proto/login"),
+]
+
+
+@pytest.mark.parametrize(("current", "command"), _OTHER_BLOCKED_ROWS)
+def test_other_ways_to_name_a_prototype_ref_are_blocked(
+    current: str, command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, current)
+
+    assert guard.decide(command, str(repo)) is not None, command
+
+
+def test_a_reflog_name_for_the_prototype_branch_is_blocked(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, _BRANCH)
+    _git(repo, "checkout", "-q", "-b", "feature/x")
+
+    assert guard.decide("git push origin @{-1}", str(repo)) is not None
+
+
+@pytest.mark.parametrize(
+    ("current", "command"),
+    [
+        ("feature/x", "git push fork proto/login:handoff/login"),
+        ("proto/login", "git push origin HEAD:refs/heads/handoff/login"),
+        ("proto/login", "git push --tags"),
+        ("proto/login", "git push origin --tags"),
+    ],
+)
+def test_a_prototype_source_sent_elsewhere_and_a_tag_push_pass(
+    current: str, command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, current)
+
+    assert guard.decide(command, str(repo)) is None
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["git", "status"], None),
+        (["git", "push"], guard.Push()),
+        (["git", "push", "fork", "a", "b"], guard.Push(refspecs=("a", "b"))),
+        (["git", "push", "-u", "fork", "a"], guard.Push(refspecs=("a",))),
+        (["git", "push", "--repo=r", "a"], guard.Push(refspecs=("a",))),
+        (["git", "push", "-o", "ci.skip", "fork", "a"], guard.Push(refspecs=("a",))),
+        (["git", "push", "--all", "fork"], guard.Push(bulk=True)),
+        (["git", "push", "--tags"], guard.Push(tags=True)),
+        (["git", "push", "fork", "--", "-x"], guard.Push(refspecs=("-x",))),
+        (["git", "-C", "d", "push"], guard.Push(dirs=("d",))),
+        (["git", "--git-dir=d", "push"], guard.Push(redirected=True)),
+    ],
+)
+def test_push_targets_reads_the_push_a_command_line_asks_for(
+    argv: list[str], expected: guard.Push | None
+) -> None:
+    assert guard.push_targets(argv) == expected
+
+
+def _run_hook(stdin: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(_HOOK)],
         input=stdin,
         capture_output=True,
         text=True,
-        cwd=project,
-        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+        cwd=cwd,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(cwd)},
         check=False,
         timeout=_TIMEOUT_SECONDS,
     )
 
 
-def _payload(tool_input: dict, project: Path) -> str:
+def _payload(command: str, cwd: Path) -> str:
     return json.dumps(
         {
             "session_id": "s",
-            "cwd": str(project),
-            "tool_name": "X",
-            "tool_input": tool_input,
+            "cwd": str(cwd),
+            "tool_name": "Bash",
+            "tool_input": {"command": command},
         }
     )
 
@@ -55,20 +243,43 @@ def _payload(tool_input: dict, project: Path) -> str:
 def test_it_allows_the_call_silently_without_a_usable_payload(
     stdin: str, tmp_path: Path
 ) -> None:
-    done = _run(stdin, tmp_path)
+    done = _run_hook(stdin, tmp_path)
 
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
-def test_it_allows_a_call_that_does_not_trigger_it(tmp_path: Path) -> None:
-    done = _run(_payload({"command": "ls"}, tmp_path), tmp_path)
+def test_it_allows_a_call_without_a_command(tmp_path: Path) -> None:
+    stdin = json.dumps({"cwd": str(tmp_path), "tool_input": {"file_path": "x"}})
+
+    done = _run_hook(stdin, tmp_path)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_it_allows_an_unrelated_command_silently(tmp_path: Path) -> None:
+    done = _run_hook(_payload("ls", tmp_path), tmp_path)
 
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
 
 
 def test_it_blocks_with_the_reason_on_stderr_only(tmp_path: Path) -> None:
-    done = _run(_payload({"command": _MARKER}, tmp_path), tmp_path)
+    repo = _repo(tmp_path, "feature/x")
+
+    done = _run_hook(_payload("git push fork proto/login", repo), repo)
 
     assert done.returncode == 2
     assert done.stdout == ""
-    assert done.stderr == _STDERR
+    assert done.stderr == (
+        "[BLOCK] proto_push_guard: proto/login is a local-only prototype branch "
+        "and must not be pushed. Run /web-prototype graduate to publish a "
+        "handoff branch for review instead.\n"
+    )
+
+
+def test_it_blocks_a_command_it_cannot_parse_when_it_names_a_push(
+    tmp_path: Path,
+) -> None:
+    done = _run_hook(_payload("git push 'fork", tmp_path), tmp_path)
+
+    assert done.returncode == 2
+    assert "could not be parsed" in done.stderr

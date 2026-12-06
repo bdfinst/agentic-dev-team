@@ -1,23 +1,34 @@
 #!/usr/bin/env python3
 """proto_push_guard — Claude Code PreToolUse hook, blocking.
 
-Scaffolded by /hook-add. It signals a block with exit 2 and gives the model the
-reason on stderr, through `block`. (On PostToolUse the call has already run.) Replace the placeholder condition in
-`_blocks` and the placeholder reason. When the reason changes, change the
-`message` of its block case in `hook_cases.REGISTRY` and the constant in the
-hook's unit test.
+Keeps prototype branches on the machine. It blocks a Bash command when a
+parsed `git push` segment could send a prototype ref, and it fails
+closed when it cannot tell.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin
     Output: on a block, the reason on stderr only (exit 2); nothing otherwise
     Exit  : 2 to block, 0 to allow; an uncaught crash re-raises (exit 1) and is
             recorded as fail-open.
+
+Best effort. Not covered: a push that runs inside a script or tool the command
+only names (`make deploy`), a git alias set in a config file, a push the
+user's git config redirects (`push.default=matching`, `remote.<n>.push`), and
+a `cd` the scan cannot see. The branch guard cannot stop a person who runs
+git in their own terminal.
+
+The prefix literal lives in `lib/proto_branch.py`.
 """
 
 from __future__ import annotations
 
-import json
+import fnmatch
+import os
+import re
+import subprocess
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 _LIB_DIR = Path(__file__).resolve().parent / "lib"
@@ -37,28 +48,318 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             return on_error
 
 
+import bash_segments  # type: ignore[import-not-found]
 from hook_output import block  # type: ignore[import-not-found]
+from proto_branch import PROTO_PREFIX, is_proto_ref  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 
-REASON = (
-    "[BLOCK] proto_push_guard: placeholder block. Replace it with the real reason.\n"
-)
 # True when the reason names a way to lift the guard: the block then tells the
-# model to ask the user.
+# model to ask the user. The only way out is graduate, so no.
 USER_REMEDY = False
-_MARKER = "proto_push_guard_placeholder"
+
+_HEADS = "refs/heads/"
+_PROBE_TIMEOUT_SECONDS = 10
+_GLOB_CHARS = "*?["
+
+# Runs `git -C <directory> <args>`; stdout, or None when git fails or the
+# directory is unknown (None).
+Probe = Callable[[str | None, list[str]], str | None]
+
+# git options that take the next word as their value.
+_GIT_VALUE_OPTIONS = {"--namespace", "--super-prefix", "--config-env", "--exec-path"}
+_GIT_REDIRECTING_OPTIONS = {"--git-dir", "--work-tree"}
+# `git push` options that take the next word as their value.
+_PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
+_BULK_OPTIONS = {"--all", "--branches", "--mirror"}
 
 
-def _blocks(payload: dict) -> bool:
-    """Placeholder condition: the call mentions the marker. Replace it."""
-    return _MARKER in json.dumps(payload.get("tool_input") or {})
+@dataclass(frozen=True)
+class Push:
+    """What a `git push` command line asks for, as far as words can say."""
+
+    dirs: tuple[str, ...] = ()  # `-C` values, in order
+    redirected: bool = False  # --git-dir/--work-tree: the repository is unknown
+    refspecs: tuple[str, ...] = ()
+    bulk: bool = False  # --all, --branches, --mirror
+    tags: bool = False
+    unseen: bool = False  # an alias the scan cannot expand
+
+
+def push_targets(argv: list[str]) -> Push | None:
+    """The push `argv` asks for, or None when it is not `git ... push`."""
+    dirs: list[str] = []
+    aliases: dict[str, str] = {}
+    redirected = False
+    i = 1
+    while i < len(argv):
+        word = argv[i]
+        if word == "-C" and i + 1 < len(argv):
+            dirs.append(argv[i + 1])
+            i += 2
+        elif word == "-c" and i + 1 < len(argv):
+            key, _, value = argv[i + 1].partition("=")
+            if key.lower().startswith("alias."):
+                aliases[key[len("alias.") :].lower()] = value
+            i += 2
+        elif word in _GIT_REDIRECTING_OPTIONS:
+            redirected = True
+            i += 2
+        elif word in _GIT_VALUE_OPTIONS:
+            i += 2
+        elif (
+            word.startswith("--") and word.split("=", 1)[0] in _GIT_REDIRECTING_OPTIONS
+        ):
+            redirected = True
+            i += 1
+        elif word.startswith("-"):
+            i += 1
+        else:
+            break
+    if i >= len(argv):
+        return None
+    subcommand, rest = argv[i], argv[i + 1 :]
+    if subcommand in aliases:
+        expansion = aliases[subcommand]
+        if expansion.startswith("!"):
+            return Push(tuple(dirs), redirected, unseen=True)
+        words = expansion.split()
+        if not words or words[0] != "push":
+            return None
+        rest = [*words[1:], *rest]
+    elif subcommand != "push":
+        return None
+    return _parse_push_arguments(rest, tuple(dirs), redirected)
+
+
+def _parse_push_arguments(
+    args: list[str], dirs: tuple[str, ...], redirected: bool
+) -> Push:
+    positionals: list[str] = []
+    bulk = tags = repo_option = False
+    i = 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word == "--":
+            positionals.extend(args[i:])
+            break
+        if word in _BULK_OPTIONS:
+            bulk = True
+        elif word == "--tags":
+            tags = True
+        elif word in _PUSH_VALUE_OPTIONS:
+            repo_option = repo_option or word == "--repo"
+            i += 1
+        elif word.startswith("--repo="):
+            repo_option = True
+        elif not word.startswith("-"):
+            positionals.append(word)
+    # The first positional is the repository unless `--repo` named it.
+    refspecs = positionals if repo_option else positionals[1:]
+    return Push(dirs, redirected, tuple(refspecs), bulk, tags)
+
+
+# --- git probes -------------------------------------------------------------
+
+
+def git_probe(directory: str | None, args: list[str]) -> str | None:
+    if directory is None:
+        return None
+    try:
+        done = subprocess.run(
+            ["git", "-C", directory, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=_PROBE_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _current_branch(probe: Probe, directory: str | None) -> str | None:
+    ref = probe(directory, ["symbolic-ref", "-q", "HEAD"])
+    return ref.removeprefix(_HEADS) if ref else None
+
+
+def _proto_branches(probe: Probe, directory: str | None) -> list[str] | None:
+    refs = probe(
+        directory, ["for-each-ref", "--format=%(refname)", f"{_HEADS}{PROTO_PREFIX}"]
+    )
+    if refs is None:
+        return None
+    return [ref.removeprefix(_HEADS) for ref in refs.splitlines() if ref]
+
+
+# --- messages ---------------------------------------------------------------
+
+
+def _proto_message(branch: str) -> str:
+    return (
+        f"[BLOCK] proto_push_guard: {branch} is a local-only prototype branch and "
+        "must not be pushed. Run /web-prototype graduate to publish a handoff "
+        "branch for review instead.\n"
+    )
+
+
+def _unknown_message(why: str) -> str:
+    return (
+        f"[BLOCK] proto_push_guard: the branch could not be checked ({why}), so "
+        "this push is blocked in case it sends a local-only prototype branch. "
+        "Name the branch to push, or run it where the current branch can be "
+        "read.\n"
+    )
+
+
+# --- decision ---------------------------------------------------------------
+
+
+def _resolve_dir(base: str | None, target: str) -> str | None:
+    if "$" in target or "`" in target or target == "-":
+        return None
+    expanded = os.path.expanduser(target)
+    if os.path.isabs(expanded):
+        return os.path.normpath(expanded)
+    return None if base is None else os.path.normpath(os.path.join(base, expanded))
+
+
+def _effective_dirs(bases: list[str | None], push: Push) -> list[str | None]:
+    dirs: list[str | None] = []
+    for base in bases:
+        directory = None if push.redirected else base
+        for target in push.dirs:
+            directory = _resolve_dir(directory, target)
+        dirs.append(directory)
+    return list(dict.fromkeys(dirs))
+
+
+def _branch_block(probe: Probe, directories: list[str | None]) -> str | None:
+    """Block when HEAD in any of `directories` is a prototype branch or unreadable."""
+    for directory in directories:
+        branch = _current_branch(probe, directory)
+        if branch is None:
+            return _unknown_message("the current branch could not be read")
+        if is_proto_ref(branch):
+            return _proto_message(branch)
+    return None
+
+
+def _existing_proto_block(probe: Probe, directories: list[str | None]) -> str | None:
+    for directory in directories:
+        branches = _proto_branches(probe, directory)
+        if branches is None:
+            return _unknown_message("the local prototype branches could not be listed")
+        if branches:
+            return _proto_message(branches[0])
+    return None
+
+
+def _glob_block(source: str, probe: Probe, directories: list[str | None]) -> str | None:
+    for directory in directories:
+        branches = _proto_branches(probe, directory)
+        if branches is None:
+            return _unknown_message("the local prototype branches could not be listed")
+        for branch in branches:
+            if fnmatch.fnmatchcase(f"{_HEADS}{branch}", source) or fnmatch.fnmatchcase(
+                branch, source
+            ):
+                return _proto_message(branch)
+    return None
+
+
+def _refspec_block(
+    spec: str, probe: Probe, directories: list[str | None]
+) -> str | None:
+    spec = spec.removeprefix("+")
+    source, colon, destination = spec.partition(":")
+    if any(char in spec for char in _GLOB_CHARS):
+        return _glob_block(source or destination, probe, directories)
+    target = destination if colon and destination else source
+    if not colon and (target in ("HEAD", "@") or "@{" in target):
+        # A bare name with no `:dst` pushes to the branch the name resolves to.
+        if target in ("HEAD", "@"):
+            return _branch_block(probe, directories)
+        for directory in directories:
+            resolved = probe(directory, ["rev-parse", "--symbolic-full-name", target])
+            if resolved is None:
+                return _unknown_message(f"{target} could not be resolved")
+            if is_proto_ref(resolved):
+                return _proto_message(resolved.removeprefix(_HEADS))
+        return None
+    if is_proto_ref(target):
+        return _proto_message(target.removeprefix(_HEADS))
+    return None
+
+
+def _push_block(push: Push, bases: list[str | None], probe: Probe) -> str | None:
+    if push.unseen:
+        return _unknown_message("a git alias runs a command the scan cannot see")
+    directories = _effective_dirs(bases, push)
+    for spec in push.refspecs:
+        if (message := _refspec_block(spec, probe, directories)) is not None:
+            return message
+    if push.bulk:
+        return _existing_proto_block(probe, directories)
+    if not push.refspecs and not push.tags:
+        return _branch_block(probe, directories)
+    return None
+
+
+def _cd_target(argv: list[str]) -> str:
+    operands = [word for word in argv[1:] if word == "-" or not word.startswith("-")]
+    return operands[0] if operands else "~"
+
+
+def _runs_unseen_script(segment: bash_segments.Segment) -> bool:
+    return segment.cmd == "eval" or segment.opaque_reason.startswith(
+        ("the command word", "the script is built")
+    )
+
+
+def _segment_block(
+    segment: bash_segments.Segment, bases: list[str | None], probe: Probe
+) -> str | None:
+    push = push_targets(segment.argv) if segment.cmd == "git" else None
+    if push is not None and (message := _push_block(push, bases, probe)) is not None:
+        return message
+    uncertain = segment.opaque_reason or segment.untrusted_reason
+    if uncertain and ("push" in segment.argv or _runs_unseen_script(segment)):
+        # A push the scan cannot read can only send a prototype branch that exists.
+        return _existing_proto_block(probe, bases)
+    return None
+
+
+def decide(command: str, cwd: str, probe: Probe = git_probe) -> str | None:
+    """The block message for `command` run in `cwd`, or None to allow it."""
+    try:
+        segments = bash_segments.parse(command)
+    except bash_segments.Unparseable as error:
+        if re.search(r"\bpush\b", command):
+            return _unknown_message(f"the command could not be parsed: {error}")
+        return None
+    # A `cd` may sit in a subshell that ends before a later push, so a bare
+    # push is checked in the starting directory and in every directory so far.
+    bases: list[str | None] = [cwd]
+    for segment in segments:
+        if segment.cmd in ("cd", "pushd") and not segment.opaque_reason:
+            bases.append(_resolve_dir(bases[-1], _cd_target(segment.argv)))
+        elif (message := _segment_block(segment, bases, probe)) is not None:
+            return message
+    return None
 
 
 def main() -> int:
     payload = read_stdin_json(gate=True)
-    if payload is None or not _blocks(payload):
+    if payload is None:
         return 0
-    return block(REASON, stdout=False, user_remedy=USER_REMEDY)
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str):
+        return 0
+    reason = decide(command, payload.get("cwd") or os.getcwd())
+    if reason is None:
+        return 0
+    return block(reason, stdout=False, user_remedy=USER_REMEDY)
 
 
 if __name__ == "__main__":
