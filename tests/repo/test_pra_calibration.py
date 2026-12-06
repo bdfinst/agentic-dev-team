@@ -526,7 +526,8 @@ def test_the_calibration_branch_rule_accepts_exactly_one_branch(
     assert _calibration_matches_run(run, calibration) is holds
 
 
-def _measured_max_or_fail(stem):
+def _measured_max_or_skip(stem):
+    """The pooled measured max for `stem`; skips when no arm reached the verdict, fails on a drifted run."""
     run = _load_run_artifact()
     if not _run_has_verdict_correct_arm(run):
         pytest.skip("no arm reached the expected verdict: the caps stay seed-derived")
@@ -539,7 +540,7 @@ def _measured_max_or_fail(stem):
 
 @pytest.mark.parametrize("stem", STEMS)
 def test_max_findings_cap_is_between_the_measured_maximum_and_its_headroom(stem):
-    measured_max = _measured_max_or_fail(stem)
+    measured_max = _measured_max_or_skip(stem)
     cap = _load_expected_entry(stem)["maxFindings"]
     upper = math.ceil(CAP_HEADROOM * measured_max)
     assert cap >= measured_max, (
@@ -552,7 +553,7 @@ def test_max_findings_cap_is_between_the_measured_maximum_and_its_headroom(stem)
 
 @pytest.mark.parametrize("stem", STEMS)
 def test_note_states_the_measured_maximum_and_the_cap_it_set(stem):
-    measured_max = _measured_max_or_fail(stem)
+    measured_max = _measured_max_or_skip(stem)
     entry = _load_expected_entry(stem)
     note = entry["_calibration"]["note"]
     assert [int(n) for n in MEASURED_MAX_PATTERN.findall(note)] == [measured_max], note
@@ -631,7 +632,7 @@ def test_cap_bound_checks_skip_when_every_arm_stays_at_zero(monkeypatch):
         sys.modules[__name__], "_load_run_artifact", lambda: _RUN_WITHOUT_VERDICT_CORRECT_ARM
     )
     with pytest.raises(pytest.skip.Exception):
-        _measured_max_or_fail(STEMS[0])
+        _measured_max_or_skip(STEMS[0])
 
 
 def _entry_of(stem: str, finding_id: str) -> dict:
@@ -683,13 +684,23 @@ def test_each_field_scoped_id_ignores_a_finding_under_another_output_key(stem, f
     assert _misses(_grade_single_finding(stem, finding_id, other, finding), finding_id)
 
 
-def test_a_date_range_criterion_finding_about_another_defect_does_not_satisfy_the_scenario_id():
+def test_a_missing_scenario_for_another_criterion_does_not_satisfy_the_date_range_id():
     finding = {
-        "criterion": "AC4 date range filter",
-        "issue": "AC4 date range is missing a time zone",
-        "severity": "blocker",
+        "description": "No scenario covers the order status column",
+        "criterion": AC_TEXT[WEASEL_STEM]["AC1"],
     }
     fails = _grade_single_finding(
-        WEASEL_STEM, "date-range-criterion-no-scenario", "criteria_issues", finding
+        WEASEL_STEM, "date-range-criterion-no-scenario", "missing_scenarios", finding
     )
     assert _misses(fails, "date-range-criterion-no-scenario")
+
+
+def test_a_contract_shaped_missing_scenario_without_a_gap_word_satisfies_the_date_range_id():
+    finding = {
+        "description": "Date range filter limits rows to orders placed between inclusive from/to dates",
+        "criterion": "other",
+    }
+    fails = _grade_single_finding(
+        WEASEL_STEM, "date-range-criterion-no-scenario", "missing_scenarios", finding
+    )
+    assert not _misses(fails, "date-range-criterion-no-scenario")

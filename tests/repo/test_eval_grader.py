@@ -1776,6 +1776,8 @@ def _entry_problems(entry: dict, finding_fields: list | None = None) -> list[str
         ({"id": "t", "allOf": [[]]}, "allOf must be a non-empty list"),
         ({"id": "t", "anyOf": ["x"], "fields": ["nope"]}, "'nope', not in findingFields"),
         ({"anyOf": ["x"]}, "needs a string id"),
+        ({"id": 3, "anyOf": ["x"]}, "needs a string id"),
+        ("just-a-string", "needs a string id"),
     ],
 )
 def test_corpus_validator_rejects_a_malformed_expected_finding_entry(
@@ -1853,4 +1855,5 @@ def test_validator_rejects_an_unreadable_finding_fields_value_with_one_problem(f
 
 def test_validator_checks_finding_fields_even_without_expected_finding_ids() -> None:
     finding_id_problems = _import_from_scripts("eval_grade", "finding_id_problems")
-    assert finding_id_problems("t", {"findingFields": [{"where": {}}]})
+    problems = finding_id_problems("t", {"findingFields": [{"where": {}}]})
+    assert len(problems) == 1 and "findingFields" in problems[0]
