@@ -18,10 +18,10 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
 * treats `$'...'` (ANSI-C quoting) as a live expansion: `\\'` does not
   end it, and its escapes are not decoded; `$$` is the PID, not `$'`;
 * reads `${...}` as one word, so a blank, `#`, or `<<` inside it is text;
-* makes a segment opaque when it evaluates a variable as arithmetic
+* sets `evaluated_reason` when a segment evaluates a variable as arithmetic
   (`$((x))`, `${a[x]}`, `${s:x}`, `let`, `-v`, `declare -i`, a subscript
   given to `read` or `unset`), in a word, redirect, or heredoc: bash
-  evaluates the value too;
+  evaluates the value too, so a rule must not auto-allow it;
 * fails closed: a segment whose real command or arguments cannot be known
   statically carries `opaque_reason` (command word unknown) or
   `untrusted_reason` (arguments or environment can change what runs), and a
@@ -43,20 +43,31 @@ _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 # Brace expansion: a list `{a,b}` or a range, numeric or letter, stepped or not.
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{[^{}\s]*\.\.[^{}\s]*\}")
-# bash evaluates arithmetic recursively: a variable named in `$((x))`, `$[x]`,
-# an indexed subscript `${a[x]}`, or a substring offset `${s:x}` is
-# evaluated in turn, and a value such as `a[$(cmd)]` runs `cmd`.
+# bash evaluates arithmetic recursively: a variable or parameter named in
+# `$((x))`, `$[x]`, an indexed subscript `${a[x]}`, or a substring offset
+# `${s:x}` is evaluated in turn, and a value such as `a[$(cmd)]` runs `cmd`.
+# Only constant text (digits, operators, `@`, `*`) is safe; anything else,
+# quoted or not, counts. `${!x}` names its variable at run time.
 _ARITHMETIC_VARIABLE_RE = re.compile(
-    r"\$\(\([^\n]*?[A-Za-z_]|\$\[[^\]]*[A-Za-z_]|\$\{[^}]*\[[^\]]*[A-Za-z_$]"
-    r"|\$\{[A-Za-z_]\w*:(?![-=+?])[^}]*[A-Za-z_$]"
+    r"\$\(\((?:(?!\)\))[\s\S])*?[^\d\s+\-*/%()<>=!&|^~?:,]"
+    r"|\$\[[^\]]*[^\d\s+\-*/%()<>=!&|^~?:,\]]"
+    r"|\$\{[^}]*\[(?![\d@*]*\])"
+    r"|\$\{(?:\w+|[@*])(?:\[[^\]]*\])?:(?![-=+?])(?![\s\d:-]*\})"
+    r"|\$\{!"
 )
-# Builtins that take a variable name: a subscript in it is arithmetic.
-_NAME_BUILTINS = {"unset", "read", "mapfile", "readarray", "getopts", "wait", "printf"}
-_NAME_BUILTINS |= {"declare", "typeset", "local", "export", "readonly"}
-_NAME_BUILTINS |= {"test", "[", "[["}
-_SUBSCRIPT_ARG_RE = re.compile(r"^-?\w*\[[^\]]*[A-Za-z_$]")
 _DECLARE_BUILTINS = {"declare", "typeset", "local", "export", "readonly"}
-_ARITHMETIC_REASON = "a variable is evaluated as arithmetic, which can run a command"
+# Builtins whose arguments are variable names: a subscript in one is arithmetic.
+_VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
+    "unset",
+    "read",
+    "mapfile",
+    "readarray",
+    "getopts",
+    "wait",
+}
+# A name argument with a subscript, or one named at run time by a live `$`.
+_SUBSCRIPT_ARG_RE = re.compile(r"\[|\$")
+_EVALUATED_REASON = "a variable is evaluated as arithmetic, which can run a command"
 _ARITHMETIC_TEST_OPERATORS = {"-eq", "-ne", "-lt", "-le", "-gt", "-ge"}
 _SHELL_CLUSTER_RE = re.compile(r"[-+][A-Za-z]+")
 _MAX_DEPTH = 8
@@ -233,6 +244,9 @@ class Segment:
     redirects: list[str] = field(default_factory=list)
     opaque_reason: str = ""  # the command word cannot be known statically
     untrusted_reason: str = ""  # arguments or environment can change what runs
+    # The command word is known, but bash evaluates a word as arithmetic, and
+    # a variable's value can then run a command. Deny rules still apply.
+    evaluated_reason: str = ""
 
     @property
     def cmd(self) -> str:
@@ -246,10 +260,10 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
     if _depth == 0 and any(private in command for private in _LITERALS.values()):
         raise Unparseable("the command holds a reserved private-use character")
     segments: list[Segment] = []
-    for words, redirects, nested in _scan(command):
+    for words, redirects, nested, evaluated in _scan(command):
         for sub in nested:
             segments.extend(parse(sub, _depth + 1))
-        segment = _unwrap(words, redirects)
+        segment = _unwrap(words, redirects, evaluated)
         if segment is None:
             continue
         script, opaque = _inner_script(segment)
@@ -270,6 +284,7 @@ def _inherit_wrapper_context(inner: Segment, wrapper: Segment) -> Segment:
     """`bash -c 'ls' > out` writes the file: the wrapper's redirects and its
     untrusted environment apply to what it runs."""
     inner.redirects.extend(wrapper.redirects)
+    inner.evaluated_reason = inner.evaluated_reason or wrapper.evaluated_reason
     inner.untrusted_reason = (
         inner.untrusted_reason
         or wrapper.untrusted_reason
@@ -402,12 +417,15 @@ def _heredoc_delimiter(command: str, i: int) -> tuple[str, bool, bool, int]:
     return delimiter, strip_tabs, quoted, end
 
 
-def _parameter_end(command: str, i: int, nested: list[str]) -> int:
+def _parameter_end(
+    command: str, i: int, nested: list[str], in_double_quotes: bool = False
+) -> int:
     """Index after the `}` closing the `${` at `i`.
 
     The whole expansion is one word: a blank, `#`, or `<<` inside it is
     text, quotes inside it nest, and its substitutions are lifted into
-    `nested`.
+    `nested`. Inside double quotes, bash reads a `'` there as a quote but
+    zsh and POSIX sh read it as text, so the command is unparseable.
     """
     depth, j, n = 1, i + 2, len(command)
     while j < n:
@@ -415,6 +433,8 @@ def _parameter_end(command: str, i: int, nested: list[str]) -> int:
         if ch == "\\":
             j += 2
         elif ch == "'":
+            if in_double_quotes:
+                raise Unparseable("a single quote inside a double-quoted ${...}")
             end = command.find("'", j + 1)
             if end < 0:
                 raise Unparseable("unbalanced single quote")
@@ -435,6 +455,14 @@ def _parameter_end(command: str, i: int, nested: list[str]) -> int:
         else:
             j += 1
     raise Unparseable("unbalanced ${")
+
+
+def _read_parameter(
+    command: str, i: int, nested: list[str], in_double_quotes: bool = False
+) -> tuple[int, str]:
+    """(end, word text) for the `${...}` at `i`, kept live as written."""
+    end = _parameter_end(command, i, nested, in_double_quotes)
+    return end, command[i:end]
 
 
 def _arithmetic_end(command: str, i: int) -> int | None:
@@ -498,9 +526,8 @@ def _read_word(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             i, text = quoted
             out.append(text)
         elif command.startswith("${", i):
-            end = _parameter_end(command, i, nested)
-            out.append(command[i:end])
-            i = end
+            i, text = _read_parameter(command, i, nested)
+            out.append(text)
         else:
             lifted = _lift_substitution(command, i, nested)
             if lifted is not None:
@@ -555,7 +582,8 @@ def _scan(command: str):
     def end_segment():
         nonlocal words, redirects, nested
         end_word()
-        out = (words, redirects, nested) if (words or redirects or nested) else None
+        has_any = words or redirects or nested
+        out = (words, redirects, nested, False) if has_any else None
         words, redirects, nested = [], [], []
         return out
 
@@ -571,10 +599,9 @@ def _scan(command: str):
             lifted_from_bodies: list[str] = []
             for body in bodies:
                 _lift_embedded(body, lifted_from_bodies)
-            # The body as a word: arithmetic in it makes the segment opaque.
-            arithmetic = [b for b in bodies if _ARITHMETIC_VARIABLE_RE.search(b)]
-            if lifted_from_bodies or arithmetic:
-                yield (arithmetic[:1], [], lifted_from_bodies)
+            evaluated = any(_ARITHMETIC_VARIABLE_RE.search(b) for b in bodies)
+            if lifted_from_bodies or evaluated:
+                yield ([], [], lifted_from_bodies, evaluated)
             continue
         if ch in " \t":
             end_word()
@@ -617,10 +644,9 @@ def _scan(command: str):
             has_word = True
             continue
         if command.startswith("${", i):
-            end = _parameter_end(command, i, nested)
-            word.append(command[i:end])
+            i, text = _read_parameter(command, i, nested)
+            word.append(text)
             has_word = True
-            i = end
             continue
         if command.startswith("$((", i) and (end := _arithmetic_end(command, i)):
             _lift_embedded(command[i + 3 : end], nested)
@@ -687,9 +713,8 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             i += 2
             continue
         if command.startswith("${", i):  # quotes inside it nest
-            end = _parameter_end(command, i, nested)
-            out.append(command[i:end])
-            i = end
+            i, text = _read_parameter(command, i, nested, in_double_quotes=True)
+            out.append(text)
             continue
         lifted = _lift_substitution(command, i, nested)
         if lifted is not None:
@@ -885,27 +910,41 @@ def _live_brackets(word: str) -> str:
     return word.replace(_LITERAL_BRACE, "{").replace(_LITERALS["["], "[")
 
 
-def _evaluates_arithmetic(words: list[str], redirects: list[str] = ()) -> bool:
-    """True when bash evaluates a word as arithmetic or a subscript, naming
-    a variable: the variable's value is evaluated too, and can run a command."""
-    texts = [_live_brackets(w) for w in [*words, *redirects]]
-    if any(_ARITHMETIC_VARIABLE_RE.search(text) for text in texts):
-        return True
-    cmd, args = (
-        (os.path.basename(words[0]), texts[1 : len(words)]) if words else ("", [])
-    )
+def _text_evaluates_arithmetic(texts: list[str]) -> bool:
+    """True when a word or redirect holds arithmetic or a subscript that
+    names a variable: bash evaluates the variable's value too."""
+    return any(_ARITHMETIC_VARIABLE_RE.search(_live_brackets(t)) for t in texts)
+
+
+def _builtin_evaluates_arithmetic(argv: list[str]) -> bool:
+    """True when a builtin evaluates an argument as arithmetic or a subscript."""
+    if not argv:
+        return False
+    cmd = os.path.basename(argv[0])
+    args = [_live_brackets(a) for a in argv[1:]]
     options = [a for a in args if a.startswith("-") and a[1:].isalpha()]
+    # `[[ a && x -eq 1 ]]` splits at `&&`, so its tail starts with `x`: an
+    # arithmetic operator anywhere but `test`/`[` (which want integers) counts.
+    in_conditional = cmd == "[[" or "]]" in args
     return (
         cmd == "let"
-        or (cmd == "[[" and bool(_ARITHMETIC_TEST_OPERATORS.intersection(args)))
-        or (cmd in ("test", "[", "[[") and "-v" in args)
-        or (cmd == "printf" and any(w.startswith("-v") for w in args))
-        or (cmd in _DECLARE_BUILTINS and any("i" in o for o in options))
-        or (cmd in _NAME_BUILTINS and any(_SUBSCRIPT_ARG_RE.match(a) for a in args))
+        or (
+            cmd not in ("test", "[")
+            and bool(_ARITHMETIC_TEST_OPERATORS.intersection([cmd, *args]))
+        )
+        or ((in_conditional or cmd in ("test", "[")) and "-v" in [cmd, *args])
+        or (cmd == "printf" and any(a.startswith("-v") for a in args))
+        or (cmd in _DECLARE_BUILTINS and any(c in o for o in options for c in "in"))
+        or (
+            cmd in _VARIABLE_NAME_BUILTINS
+            and any(_SUBSCRIPT_ARG_RE.search(a) for a in args)
+        )
     )
 
 
-def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
+def _unwrap(
+    words: list[str], redirects: list[str], evaluated: bool = False
+) -> Segment | None:
     argv = list(words)
     untrusted = ""
     dangerous_assignment = False
@@ -944,11 +983,25 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             return _finish(
                 Segment(list(words), redirects, opaque_reason=stripped.opaque_reason)
             )
-    if _evaluates_arithmetic(words, redirects) or _evaluates_arithmetic(argv):
-        return _finish(
-            Segment(list(words), redirects, opaque_reason=_ARITHMETIC_REASON)
-        )
+    evaluated_reason = (
+        _EVALUATED_REASON
+        if evaluated
+        or _text_evaluates_arithmetic([*words, *redirects])
+        or _builtin_evaluates_arithmetic(words)
+        or _builtin_evaluates_arithmetic(argv)
+        else ""
+    )
     if not argv:
+        if evaluated_reason:
+            # `y=$((x))` runs nothing else, but still evaluates `x`.
+            return _finish(
+                Segment(
+                    [],
+                    redirects,
+                    untrusted_reason=untrusted,
+                    evaluated_reason=evaluated_reason,
+                )
+            )
         if consumed_wrapper:
             return _finish(
                 Segment(list(words), redirects, opaque_reason="wrapper with no command")
@@ -957,7 +1010,9 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             # A bare PATH=/LD_PRELOAD=/... changes every later command: never neutral.
             return _finish(Segment([], redirects, untrusted_reason=untrusted))
         return _finish(Segment([], redirects)) if redirects else None
-    segment = Segment(argv, redirects, untrusted_reason=untrusted)
+    segment = Segment(
+        argv, redirects, untrusted_reason=untrusted, evaluated_reason=evaluated_reason
+    )
     if _DYNAMIC_WORD_RE.search(argv[0]) or _LIVE_GLOB_RE.search(argv[0]):
         segment.opaque_reason = "the command word is an expansion or glob"
     elif _builds_script_dynamically(argv):

@@ -9,10 +9,11 @@ is real bash again, under the same stub, so nested scripts are logged too.
 
 A logged argv fails the test unless the parser reports it: as a segment
 whose argv ends the logged one, as an untrusted segment with the same
-command name, or as any opaque segment. A command the parser rejects as
+command name, or as any opaque or evaluated segment. A command the parser rejects as
 unparseable passes, because the regulator then fails closed. An opaque
-segment excuses every command in its input: the regulator then asks, so
-nothing auto-allows, but a deny rule on a hidden command can weaken to ask.
+or evaluated segment excuses every command in its input: the regulator then
+asks, so nothing auto-allows, but a deny rule on a hidden command can weaken
+to ask.
 
 The seed corpus is every top-level command the parser and regulator tests
 feed `parse`, recorded at run time (`_parse_recorder.py`), plus a seeded
@@ -39,10 +40,13 @@ Not covered:
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import json
 import os
 import random
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -64,22 +68,42 @@ _SEED_MODULES = ("test_bash_segments.py", "test_bash_regulator.py")
 # forgets is still run, and its script still logged, by the stub.
 _SHELL_NAMES = "bash | sh | zsh | dash | ksh | mksh | ash | csh | tcsh | rbash | posh | yash | fish | oksh | loksh | pdksh"
 _WRAPPER_NAMES = "env | nice | nohup | timeout | xargs | sudo | doas | setsid | stdbuf | ionice | busybox | chrt | taskset | chroot | flock | caffeinate | unbuffer | watch | strace | ltrace | firejail"
+# Commands that may run another one after their own words: the stub's
+# wrappers, and `command`, which the stub's shell turns off as a builtin.
+_PREFIX_COMMANDS = {*_WRAPPER_NAMES.split(" | "), "command"}
 _RECORD_END = "\x1e"
+_MIN_BASH_MAJOR_VERSION = 4  # `command_not_found_handle` arrived in bash 4.0
+_SEED_RUN_TIMEOUT_SECONDS = 600
+_COMMAND_TIMEOUT_SECONDS = 10
+_CORPUS_RNG_SEED = 2553
+# The parser and regulator tests parsed 454 commands when this was written.
+_MIN_SEEDS = 400
+# Shares of each corpus part that must reach bash: 95% of seeds and 75% of
+# generated commands did when this was written. The rest are unparseable or
+# unsafe to run. A parser that rejected everything would otherwise pass.
+_MIN_SEED_COMPARED_SHARE = 0.9
+_MIN_GENERATED_COMPARED_SHARE = 0.65
 
 # The stub. A wrapper followed by a shell or `eval` runs the rest as real
-# bash, so `sudo bash -c 'x'` logs `x`, not the wrapper.
+# bash, so `sudo bash -c 'x'` logs `x`, not the wrapper. The real bash path
+# is written in as `@BASH@`, never exported, so a command cannot reach it.
+# PATH is read-only, and `command`, `hash`, and `enable` are off, so a
+# command cannot point lookup at real programs.
 _PRELUDE = f"""
 PATH="$DIFF_PATH"  # a login shell's profile may have reset it
+readonly PATH
+enable -n command hash
+enable -n enable
 command_not_found_handle() {{
   local name="${{1##*/}}" i word
   case "$name" in
-    {_SHELL_NAMES}) "$DIFF_BASH" --noprofile --norc "${{@:2}}"; return $? ;;
+    {_SHELL_NAMES}) @BASH@ --noprofile --norc "${{@:2}}"; return $? ;;
     {_WRAPPER_NAMES})
       for ((i = 2; i <= $#; i++)); do
         word="${{!i}}"
         case "${{word##*/}}" in
-          {_SHELL_NAMES}) "$DIFF_BASH" --noprofile --norc "${{@:i+1}}"; return $? ;;
-          eval) "$DIFF_BASH" -c 'eval "$@"' eval "${{@:i+1}}"; return $? ;;
+          {_SHELL_NAMES}) @BASH@ --noprofile --norc "${{@:i+1}}"; return $? ;;
+          eval) @BASH@ -c 'eval "$@"' eval "${{@:i+1}}"; return $? ;;
         esac
       done ;;
   esac
@@ -119,32 +143,31 @@ def _find_bash() -> str | None:
             text=True,
             check=False,
         )
-        if out.stdout.strip().isdigit() and int(out.stdout) >= 4:
+        version = out.stdout.strip()
+        if version.isdigit() and int(version) >= _MIN_BASH_MAJOR_VERSION:
             return candidate
     return None
 
 
-_BASH = _find_bash()
-if _BASH is None and not os.environ.get("CI"):
-    pytest.skip("needs bash 4 or later", allow_module_level=True)
+_BASH_PATH = _find_bash()
+if _BASH_PATH is None and not os.environ.get("CI"):
+    pytest.skip(
+        f"needs bash {_MIN_BASH_MAJOR_VERSION} or later", allow_module_level=True
+    )
 
 
-_SEEDS: list[str] = []
-
-
-def _seed_commands() -> list[str]:
+@functools.cache
+def _seed_commands() -> tuple[str, ...]:
     """Every top-level command the parser and regulator tests parse.
 
     Runs those tests in a child pytest with `_parse_recorder` loaded, so a
     bypass input added to them joins this corpus however it is built.
     """
-    if _SEEDS:
-        return _SEEDS
-    handle, name = tempfile.mkstemp(prefix="parse-record-", suffix=".jsonl")
-    os.close(handle)
+    fd, name = tempfile.mkstemp(prefix="parse-record-", suffix=".jsonl")
+    os.close(fd)
     record = Path(name)
     try:
-        subprocess.run(
+        child = subprocess.run(
             [
                 sys.executable,
                 "-m",
@@ -165,14 +188,19 @@ def _seed_commands() -> list[str]:
                 ),
             },
             capture_output=True,
-            timeout=600,
+            text=True,
+            timeout=_SEED_RUN_TIMEOUT_SECONDS,
             check=False,
         )
         lines = record.read_text(encoding="utf-8").splitlines()
     finally:
         record.unlink(missing_ok=True)
-    _SEEDS.extend(dict.fromkeys(json.loads(line) for line in lines))
-    return _SEEDS
+    # 0: the tests passed; 1: some failed, which their own run reports. Any
+    # other code means collection or the run broke, and the record is partial.
+    assert child.returncode in (0, 1), child.stdout[-2000:]
+    seeds = tuple(dict.fromkeys(json.loads(line) for line in lines))
+    assert len(seeds) >= _MIN_SEEDS, f"only {len(seeds)} seeds were recorded"
+    return seeds
 
 
 # Fragments for the generated corpus: quoting, expansion, comment, heredoc,
@@ -226,47 +254,55 @@ _PAYLOADS = ["rm -rf q", "git push", "'rm' q"]
 _GENERATED = 400
 
 
-def _generated_commands() -> list[str]:
-    rng = random.Random(2553)
+@functools.cache
+def _generated_commands() -> tuple[str, ...]:
+    rng = random.Random(_CORPUS_RNG_SEED)
     commands = []
     for _ in range(_GENERATED):
         parts = rng.choices(_FRAGMENTS, k=rng.randint(1, 4))
         payload = rng.choice(_PAYLOADS)
         joint = rng.choice([" ", "; ", " && ", "\n", " | "])
         commands.append(" ".join(parts) + joint + payload)
-    return commands
+    return tuple(dict.fromkeys(commands))
 
 
 def _corpus() -> list[str]:
     return list(dict.fromkeys([*_seed_commands(), *_generated_commands()]))
 
 
+# A logged argv that marks a run killed at the time limit: it can never match
+# a segment, so a hanging command fails the gate instead of passing unseen.
+_TIMED_OUT = ["<timed out>"]
+
+
 def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
     """Argvs of the external commands bash tries to run for `command`."""
+    # Everything a command can write lives under `home`, rebuilt per command,
+    # so one command's files cannot steer the next.
     home = sandbox / "home"
     work = home / "work"
-    empty = sandbox / "empty-path"
-    # A fresh home per command: one command's redirects cannot steer the next.
+    empty_path_dir = home / "empty-path"
     shutil.rmtree(home, ignore_errors=True)
-    for directory in (work, empty, sandbox / "root"):
-        directory.mkdir(parents=True, exist_ok=True)
-    prelude = sandbox / "prelude.sh"
-    prelude.write_text(_PRELUDE, encoding="utf-8")
+    for directory in (work, empty_path_dir, home / "root"):
+        directory.mkdir(parents=True)
+    prelude_file = sandbox / "prelude.sh"
+    prelude_file.write_text(
+        _PRELUDE.replace("@BASH@", shlex.quote(_BASH_PATH)), encoding="utf-8"
+    )
     log = sandbox / "argv.log"
     log.write_bytes(b"")
     env = {
-        "PATH": str(empty),
-        "DIFF_PATH": str(empty),
+        "PATH": str(empty_path_dir),
+        "DIFF_PATH": str(empty_path_dir),
         "HOME": str(home),
-        "BASH_ENV": str(prelude),
-        "DIFF_BASH": _BASH,
+        "BASH_ENV": str(prelude_file),
         "DIFF_LOG": str(log),
         "DIFF_CMD": command,
         "LC_ALL": "C",
     }
     # `wait` collects background jobs and coprocesses before the log is read.
     child = subprocess.Popen(
-        [_BASH, "-c", 'eval "$DIFF_CMD"\nwait'],
+        [_BASH_PATH, "-c", 'eval "$DIFF_CMD"\nwait'],
         cwd=work,
         env=env,
         stdin=subprocess.DEVNULL,
@@ -274,24 +310,44 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+    timed_out = False
     try:
-        child.wait(timeout=10)
+        child.wait(timeout=_COMMAND_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        os.killpg(child.pid, signal.SIGKILL)  # the shell and everything it started
+        timed_out = True
+    finally:
+        # The shell and anything it left running, such as a `disown`ed job.
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(child.pid, signal.SIGKILL)
         child.wait()
     records = log.read_bytes().decode("utf-8", "replace").split(_RECORD_END)
-    return [record.split("\0")[:-1] for record in records if record]
+    ran = [record.split("\0")[:-1] for record in records if record]
+    return [*ran, _TIMED_OUT] if timed_out else ran
 
 
-# bash reserved words. Out of command position (`2>&1 if x`) bash runs one
-# as a program name; no such program exists, so the parser may drop it.
-_RESERVED = {"!", "{", "}", "if", "then", "elif", "else", "fi", "while", "until"}
-_RESERVED |= {"do", "done", "case", "esac", "for", "select", "function", "coproc"}
+# Every bash reserved word, apart from the parser's own smaller table. Out of
+# command position (`2>&1 if x`) bash runs one as a program name; no such
+# program exists, so the parser may drop it.
+_BASH_RESERVED_WORDS = {"!", "{", "}", "if", "then", "elif", "else", "fi", "do"} | {
+    "while",
+    "until",
+    "done",
+    "case",
+    "esac",
+    "for",
+    "select",
+    "function",
+    "coproc",
+}
 
 
-def _reports(segments: list[bs.Segment], argv: list[str], home: str) -> bool:
+def _parser_accounts_for(
+    segments: list[bs.Segment], argv: list[str], home: str
+) -> bool:
     """True when the parser's segments account for a logged argv."""
-    if argv[0] in _RESERVED or any(s.opaque_reason for s in segments):
+    if argv[0] in _BASH_RESERVED_WORDS or any(
+        s.opaque_reason or s.evaluated_reason for s in segments
+    ):
         return True
     names = {os.path.basename(word) for word in argv}
     for segment in segments:
@@ -301,7 +357,10 @@ def _reports(segments: list[bs.Segment], argv: list[str], home: str) -> bool:
             return True
         # bash expands a leading `~`; the parser keeps it as written.
         expanded = [re.sub(r"^~(?=/|$)", home, word) for word in segment.argv]
-        if argv[-len(expanded) :] == expanded:
+        # The argv itself, or a wrapper's argv that ends with it.
+        prefix = argv[: -len(expanded)]
+        wrapped = not prefix or os.path.basename(prefix[0]) in _PREFIX_COMMANDS
+        if argv[-len(expanded) :] == expanded and wrapped:
             return True
     return False
 
@@ -311,20 +370,20 @@ def _missed(command: str, sandbox: Path) -> list[list[str]] | None:
     the command is unsafe to run, or the parser rejects it."""
     if _UNSAFE_RE.search(command):
         return None
-    command = _confine(command, sandbox / "root")
+    command = _confine(command, sandbox / "home" / "root")
     try:
         segments = bs.parse(command)
     except bs.Unparseable:
         return None
     home = str(sandbox / "home")
-    ran = _run_in_bash(command, sandbox)
-    return [argv for argv in ran if not _reports(segments, argv, home)]
+    ran_argvs = _run_in_bash(command, sandbox)
+    return [a for a in ran_argvs if not _parser_accounts_for(segments, a, home)]
 
 
-def _corpus_misses(sandbox: Path) -> tuple[dict[str, list[list[str]]], int]:
-    """(misses by command, how many commands were compared)."""
+def _misses(commands, sandbox: Path) -> tuple[dict[str, list[list[str]]], int]:
+    """(misses by command, how many of `commands` were compared)."""
     misses, compared = {}, 0
-    for command in _corpus():
+    for command in commands:
         missed = _missed(command, sandbox)
         compared += missed is not None
         if missed:
@@ -334,8 +393,8 @@ def _corpus_misses(sandbox: Path) -> tuple[dict[str, list[list[str]]], int]:
 
 @pytest.fixture(scope="module")
 def sandbox(tmp_path_factory) -> Path:
-    if _BASH is None:
-        pytest.fail("CI needs bash 4 or later for the differential test")
+    if _BASH_PATH is None:
+        pytest.fail(f"CI needs bash {_MIN_BASH_MAJOR_VERSION} or later for this test")
     return tmp_path_factory.mktemp("bash-differential")
 
 
@@ -349,10 +408,13 @@ _BUILT_SEEDS = [
 ]
 
 
+_ANSI_C_BYPASS = "echo $'\\'' ; git push #'"
+_PARAMETER_BYPASS = "x=${y:- #}; rm -rf q"
+
+
 def test_corpus_holds_seeds_however_the_tests_build_them():
-    corpus = set(_corpus())
-    assert set(_BUILT_SEEDS) <= corpus
-    assert "x=${y:- #}; rm -rf q" in corpus and "echo $'\\'' ; git push #'" in corpus
+    missing = {*_BUILT_SEEDS, _ANSI_C_BYPASS, _PARAMETER_BYPASS} - set(_corpus())
+    assert not missing, missing
 
 
 def test_stub_logs_what_bash_runs(sandbox):
@@ -369,17 +431,22 @@ def test_a_reintroduced_bypass_fails_the_corpus(sandbox, monkeypatch):
     """The gate can fail. Before the fix, `$'...'` read as `$` and a plain
     single-quoted string, so `\\'` ended it and hid the `git push`."""
     monkeypatch.setattr(bs, "_dollar_quote", lambda command, i: None)
-    misses, _ = _corpus_misses(sandbox)
-    assert misses.get("echo $'\\'' ; git push #'") == [["git", "push"]]
+    misses, _ = _misses(_seed_commands(), sandbox)
+    assert misses.get(_ANSI_C_BYPASS) == [["git", "push"]]
 
 
 def test_parser_reports_every_command_bash_runs(sandbox):
-    misses, compared = _corpus_misses(sandbox)
+    seed_misses, seeds_compared = _misses(_seed_commands(), sandbox)
+    generated_misses, generated_compared = _misses(
+        [c for c in _generated_commands() if c not in set(_seed_commands())], sandbox
+    )
+    misses = {**seed_misses, **generated_misses}
     bash = subprocess.run(
-        [_BASH, "--version"], capture_output=True, text=True, check=False
+        [_BASH_PATH, "--version"], capture_output=True, text=True, check=False
     )
     detail = "\n".join(f"{c!r}: {m}" for c, m in misses.items())
     assert not misses, f"{bash.stdout.splitlines()[0]}\n{detail}"
-    # Most of the corpus must reach bash: a parser that rejected everything,
-    # or a filter that dropped everything, would otherwise pass.
-    assert compared > 0.7 * len(_corpus()), compared
+    seed_share = seeds_compared / len(_seed_commands())
+    generated_share = generated_compared / len(_generated_commands())
+    assert seed_share >= _MIN_SEED_COMPARED_SHARE, seed_share
+    assert generated_share >= _MIN_GENERATED_COMPARED_SHARE, generated_share

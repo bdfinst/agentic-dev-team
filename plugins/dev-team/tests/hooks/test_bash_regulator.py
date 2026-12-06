@@ -897,3 +897,19 @@ def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
 )
 def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
     assert _decide(command, "software-engineer")["decision"] in ("ask", "deny")
+
+
+@pytest.mark.parametrize(
+    ("command", "agent", "careful", "decision"),
+    [
+        ("git push $((x))", "software-engineer", False, "deny"),
+        ("git push --force origin main $((x))", "", True, "deny"),
+        ("echo $((x))", "", False, "ask"),
+        ("y=$((x))", "", False, "ask"),
+        ("cat <<E\n$((x))\nE", "", False, "ask"),
+    ],
+)
+def test_arithmetic_evaluation_asks_but_never_weakens_a_deny(
+    command, agent, careful, decision
+):
+    assert _decide(command, agent, careful)["decision"] == decision

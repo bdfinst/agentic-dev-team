@@ -425,18 +425,56 @@ def test_substitution_inside_parameter_expansion_is_lifted():
         "read a[x] <<<1",
         "declare a[x]=1",
         "declare -i n=x",
+        "echo $(($1))",
+        "echo $[$1]",
+        "echo ${@:x}",
+        "echo ${a[@]:x}",
+        "echo $((\nx))",
+        "echo $(( (1)+x ))",
+        "echo ${!r}",
+        "read 'a[$(/???/??)]' <<<1",
+        'unset "$x"',
+        "declare -n r=a",
+        "[[ -n a && x -eq 1 ]]",
+        "[[ ( x -eq 1 ) ]]",
+        "[[ -n a && -v a[x] ]]",
     ],
 )
-def test_arithmetic_on_a_variable_is_opaque(command):
-    assert any(s.opaque_reason for s in bs.parse(command)), command
+def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
+    assert any(s.evaluated_reason for s in bs.parse(command)), command
 
 
 @pytest.mark.parametrize(
     "command",
-    ["echo $((1+2))", "echo ${a[0]}", "[[ -f x ]]", "echo ${y:-x}", "echo '${a[x]}'"],
+    [
+        "echo $((1+2))",
+        "echo $(( (1) + (2) ))",
+        "echo ${a[0]}",
+        "echo ${#a[@]}",
+        "[[ -f x ]]",
+        "echo ${y:-x}",
+        "echo ${s:1:2}",
+        "echo '${a[x]}'",
+        "[ $x -eq 1 ]",
+        "grep -v x f",
+        "read -r line",
+    ],
 )
-def test_arithmetic_on_constants_is_not_opaque(command):
-    assert not any(s.opaque_reason for s in bs.parse(command)), command
+def test_arithmetic_on_constants_is_not_flagged(command):
+    segments = bs.parse(command)
+    assert not any(s.opaque_reason or s.evaluated_reason for s in segments), command
+
+
+@pytest.mark.parametrize(
+    "command", ["printf 'a[b]\\n'", "[ a[b] = x ]", "test a[b] = x"]
+)
+def test_bracket_text_outside_a_variable_name_is_not_flagged(command):
+    assert not any(s.evaluated_reason for s in bs.parse(command)), command
+
+
+def test_evaluated_segment_keeps_its_command_word():
+    [segment] = bs.parse("git push $((x))")
+    assert segment.argv[:2] == ["git", "push"] and not segment.opaque_reason
 
 
 @pytest.mark.parametrize(
@@ -448,3 +486,9 @@ def test_letter_and_stepped_brace_ranges_are_expansions(command):
 
 def test_double_quoted_parameter_expansion_nests_its_quotes():
     assert ["git", "push"] in _argvs('x="${y:-"\'"}"; git push #\'')
+
+
+def test_single_quote_in_a_double_quoted_parameter_is_unparseable():
+    """bash reads the `'` as a quote; zsh and POSIX sh read it as text."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse("x=\"${y:-'}\"; git push #'")
