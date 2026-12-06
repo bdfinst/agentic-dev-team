@@ -18,6 +18,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "codebase_recon.py"
+HARNESS_TIMEOUT_SECONDS = 30
 
 
 def _hermetic_git_env(home: Path) -> dict:
@@ -99,10 +100,7 @@ def test_5_1b_harness_runs_with_skip_llm_on_a_minimal_git_repo(repo: Path) -> No
     assert result.returncode in (0, 1)
 
 
-HARNESS_TIMEOUT_SECONDS = 30
-
-
-def test_5_1c_harness_does_not_hang_and_produces_output_with_skip_llm(
+def test_5_1c_harness_does_not_hang_with_skip_llm(
     repo: Path,
 ) -> None:
     # Python's own timeout, not the GNU `timeout` binary: macOS ships no
