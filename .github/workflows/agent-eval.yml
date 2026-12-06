@@ -374,7 +374,7 @@ jobs:
               --tools "Read,Glob,Grep,Write,Skill" \
               --permission-mode default \
               --allowedTools "Read(./**)" "Glob(./**)" "Grep(./**)" "Read(~/.claude/plugins/cache/**)" "Write(skills-actuals.json)" "Skill(test-design-advisor *)" \
-              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Grep(//proc/**)" "Glob(//proc/**)" "Read(//dev/fd/**)" "Grep(//dev/fd/**)" "Read(~/.claude/plugins/marketplaces/**)" "Write(/${GITHUB_WORKSPACE}/**)" "Write(/${RUNNER_TEMP}/_runner_file_commands/**)" "Write(~/.claude/**)" "Write(~/.ssh/**)" "Write(~/.config/**)" "Write(~/.bashrc)" "Write(~/.profile)" "Bash" "Agent" "WebFetch" "WebSearch" \
+              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Grep(//proc/**)" "Glob(//proc/**)" "Read(//dev/fd/**)" "Grep(//dev/fd/**)" "Glob(//dev/fd/**)" "Read(~/.claude/plugins/marketplaces/**)" "Grep(~/.claude/plugins/marketplaces/**)" "Glob(~/.claude/plugins/marketplaces/**)" "Write(/${GITHUB_WORKSPACE}/**)" "Write(/${RUNNER_TEMP}/_runner_file_commands/**)" "Write(~/.claude/**)" "Write(~/.ssh/**)" "Write(~/.config/**)" "Write(~/.bashrc)" "Write(~/.profile)" "Bash" "Agent" "WebFetch" "WebSearch" \
             || echo "::warning title=skills session exited non-zero::The claude CLI returned an error; the skills pairs without output are reported as harness errors."
 
       # Runs even when the session fails or times out, so the grader can read the
