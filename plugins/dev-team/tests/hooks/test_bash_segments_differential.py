@@ -138,9 +138,16 @@ _ABSOLUTE_PATH_RE = re.compile(r"(?<![\w.~/\\])/(?!dev/null\b)")
 # reach any of them.
 _UNSAFE_RE = re.compile(
     r"\bcommand\s+-\w*p|\bhash\b|\benable\b|\bunset\b[^;&|\n]*PATH|\bkill\b"
-    r"|\$\{?(?:BASH|0|_)\b|\$\{!"
+    r"|\$\{?(?:BASH|BASH_ARGV0|0|_)\b|\$\{!|\$\{[@*]:0"
     r"|\.\.(?![^{}\s]*\})|~\w|\\/|\\[0-7]{1,3}|\\[xuUc]|/dev/(tcp|udp)"
 )
+
+
+def _unsafe(command: str) -> bool:
+    """True when the sandbox cannot confine `command`. Quotes, backslashes,
+    and empty expansions can split a word the filter looks for: `ki''ll`."""
+    unquoted = re.sub(r"\$\(\)|['\"\\$]", "", command)
+    return bool(_UNSAFE_RE.search(command) or _UNSAFE_RE.search(unquoted))
 
 
 def _confine(command: str, root: Path) -> str:
@@ -411,9 +418,7 @@ class _Comparison:
 def _compare(command: str, sandbox: Path) -> _Comparison | None:
     """Run one command and compare, or None when nothing was compared: the
     command is unsafe to run, or the parser rejects it."""
-    # Quotes and backslashes can split a word the filter looks for: `ki''ll`.
-    unquoted = re.sub(r"['\"\\]", "", command)
-    if _UNSAFE_RE.search(command) or _UNSAFE_RE.search(unquoted):
+    if _unsafe(command):
         return None
     command = _confine(command, sandbox / "home" / "root")
     try:
@@ -515,15 +520,19 @@ def test_a_timeout_fails_even_beside_an_opaque_segment(sandbox, monkeypatch):
         "$0 -c id",
         "$_ -c id",
         "v=BASH; ${!v} -c id",
+        "${@:0:1} -c id",
+        "$BASH_ARGV0 -c id",
+        "ki$''ll -9 -1",
+        "ki$()ll -9 -1",
     ],
 )
 def test_commands_the_sandbox_cannot_confine_are_not_run(command):
-    assert _UNSAFE_RE.search(command)
+    assert _unsafe(command)
 
 
 @pytest.mark.parametrize("command", ["git branch --list", "echo {a..c}", "ls -l"])
 def test_ordinary_commands_are_run(command):
-    assert not _UNSAFE_RE.search(command)
+    assert not _unsafe(command)
 
 
 def test_absolute_paths_are_moved_into_the_sandbox(sandbox):

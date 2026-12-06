@@ -58,12 +58,13 @@ _ARITHMETIC_VARIABLE_RE = re.compile(
     r"|\$\{(?:\w+|[@*#?$!-])(?:\[[^\]]*\])?:(?![-=+?])(?![\s\d:-]*\})"
     r"|\$\{!"
     # A prompt expansion runs substitutions in the value: bash `${x@P}`,
-    # zsh `${(e)x}`.
+    # zsh `${(e)x}`; zsh `${(P)x}` names its variable at run time.
     r"|\$\{[^}]*@P"
-    r"|\$\{\([^)]*e"
+    r"|\$\{\([^}]*[eP]"
 )
-# `RANDOM` has the integer attribute, so a value assigned to it is arithmetic.
-_INTEGER_ASSIGNMENT_RE = re.compile(r"^RANDOM\+?=(.*)", re.DOTALL)
+# `RANDOM` and `SRANDOM` have the integer attribute, so a value assigned to
+# them, or to an element of them, is arithmetic.
+_INTEGER_ASSIGNMENT_RE = re.compile(r"^S?RANDOM(?:\[[^\]]*\])?\+?=(.*)", re.DOTALL)
 _DECLARE_BUILTINS = {"declare", "typeset", "local", "export", "readonly"}
 # Builtins whose arguments are variable names: a subscript in one is arithmetic.
 _VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
@@ -763,6 +764,9 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
     while i < n:
         ch = command[i]
         if ch == "\\":
+            if arith and command.startswith("\n", i + 1):
+                # bash joins the lines first, so `$\<newline>(cmd)` runs cmd.
+                raise Unparseable("a line continuation inside $((...))")
             i += 2
             continue
         if quoted := _dollar_quote(command, i):
