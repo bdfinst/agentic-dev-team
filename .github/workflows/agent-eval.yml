@@ -10,12 +10,13 @@ name: Agent eval
 # Two tiers, by design:
 #   1. STRUCTURAL gate (always, model-free): corpus integrity + the
 #      deterministic grader's own unit tests. Cheap, hermetic, never flakes.
-#   2. LIVE gate (only when ANTHROPIC_API_KEY is configured): actually
-#      dispatches the agents against the fixtures, grades the recorded
+#   2. LIVE gate (only when the PR has the 'run-eval' label or the run is a
+#      workflow_dispatch with force_live, AND ANTHROPIC_API_KEY is configured):
+#      actually dispatches the agents against the fixtures, grades the recorded
 #      outputs against evals/expected/*.json, and fails on any regression
-#      vs evals/baseline.json. Costs model tokens, so it is opt-in via the
-#      presence of the secret and degrades gracefully (skipped, not failed)
-#      when the model API is unavailable.
+#      vs evals/baseline.json. Costs model tokens, so it is opt-in and
+#      degrades gracefully (skipped, not failed) when the label/dispatch or the
+#      secret is missing or the model API is unavailable.
 
 on:
   pull_request:
@@ -125,6 +126,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # need PR base to diff which agents/skills changed
+          persist-credentials: false # nothing later pushes; keep the token out of .git/config
 
       - name: Decide whether to run the live gate
         id: cred
@@ -153,24 +155,14 @@ jobs:
 
       # --- Live path (opt-in via RUN_LIVE_AGENT_EVAL) ----------------------
       # Budget: a 1-trial smoke run over the fixtures touched by the PR. The
-      # runner records each agent's JSON output into actuals.json (keyed by
-      # fixture stem), then the deterministic grader compares against
+      # dispatch steps record each agent's JSON output (keyed by fixture stem)
+      # into actuals.json, then the deterministic grader compares against
       # evals/baseline.json and fails the job on any regression with a
       # readable diff. Multi-trial quorum and per-agent thresholds are layered
       # in by issue #103's variance data.
       - name: Install tooling
         if: steps.cred.outputs.run_live == 'true'
         run: sudo apt-get update && sudo apt-get install -y jq
-
-      # The agent-eval skill reads fixtures from .claude/evals/{fixtures,
-      # expected}/, but this repo stores them at evals/. Symlink them into
-      # place so the skill finds the corpus in CI.
-      - name: Stage fixtures where the skill expects them
-        if: steps.cred.outputs.run_live == 'true'
-        run: |
-          mkdir -p .claude/evals
-          ln -sfn "$PWD/evals/fixtures" .claude/evals/fixtures
-          ln -sfn "$PWD/evals/expected" .claude/evals/expected
 
       # Per-pair fingerprint replay cache (#311). Restore the branch's cache
       # BEFORE dispatch so unchanged pairs replay at zero token cost. Keyed per
@@ -186,7 +178,7 @@ jobs:
             eval-cache-${{ github.head_ref || github.ref_name }}-
 
       # Diff-scope: run only the agents/skills the PR changed. A broad change
-      # (knowledge, the corpus, the grader, or this workflow) or a dispatch
+      # (knowledge, the corpus, the grader, the dispatcher, or this workflow) or a dispatch
       # with no PR base falls back to a full run, since one knowledge file can
       # feed many agents.
       - name: Detect changed eval targets
@@ -196,10 +188,10 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          full() { echo "only=" >> "$GITHUB_OUTPUT"; echo "instruction=" >> "$GITHUB_OUTPUT"; echo "scope=full" >> "$GITHUB_OUTPUT"; }
+          full() { echo "only=" >> "$GITHUB_OUTPUT"; echo "scope=full" >> "$GITHUB_OUTPUT"; }
           if [ -z "$BASE" ] || [ -z "$HEAD" ]; then full; exit 0; fi
           changed=$(git diff --name-only "$BASE" "$HEAD")
-          if echo "$changed" | grep -qE '^(plugins/dev-team/knowledge/|evals/|scripts/eval_grade\.py|scripts/eval_graders/|scripts/eval_cache\.py|\.github/workflows/agent-eval\.yml)'; then
+          if echo "$changed" | grep -qE '^(plugins/dev-team/knowledge/|evals/|scripts/eval_grade\.py|scripts/eval_graders/|scripts/eval_cache\.py|scripts/eval_live_gate\.py|scripts/lib/model_effort/|plugins/dev-team/hooks/lib/minimal_yaml\.py|plugins/dev-team/skills/headless-run/scripts/isolated_dispatch\.py|plugins/marketplace-dev/scripts/validate_agent_contract\.py|\.github/workflows/agent-eval\.yml)'; then
             full; exit 0
           fi
           agents=$(echo "$changed" | sed -n 's#^plugins/dev-team/agents/\([^/]*\)\.md$#\1#p')
@@ -208,15 +200,13 @@ jobs:
           if [ -z "$only" ]; then full; exit 0; fi
           echo "only=$only" >> "$GITHUB_OUTPUT"
           echo "scope=scoped" >> "$GITHUB_OUTPUT"
-          echo "instruction=IMPORTANT: restrict this run to ONLY these agents/skills and skip all others: $only" >> "$GITHUB_OUTPUT"
           echo "::notice title=diff-scoped agent-eval::Running only: $only"
 
       # Classify pairs against the restored cache (#311): cache hits replay from
-      # evals/.eval-cache.json (written to replay.json) and are skipped during
-      # dispatch; only misses pay token cost. Resilient — a missing/corrupt cache
+      # evals/.eval-cache.json (written to replay.json) and are left out of
+      # dispatch (the live gate and the skills manifest read plan.json's misses); only misses pay token cost. Resilient — a missing/corrupt cache
       # yields all-misses (full dispatch), never an error.
       - name: Plan cache replay (skip unchanged pairs)
-        id: cacheplan
         if: steps.cred.outputs.run_live == 'true'
         env:
           ONLY: ${{ steps.scope.outputs.only }}
@@ -224,13 +214,8 @@ jobs:
           python3 scripts/eval_cache.py --plan \
             --only "$ONLY" \
             --plan-out plan.json --replay-out replay.json
-          hits=$(jq -r '.hits | join(", ")' plan.json 2>/dev/null || echo "")
           nhits=$(jq -r '.hits | length' plan.json 2>/dev/null || echo 0)
           nmiss=$(jq -r '.misses | length' plan.json 2>/dev/null || echo 0)
-          if [ -n "$hits" ]; then
-            printf 'cache_skip=NOTE: these fixture::target pairs are unchanged since the last green run and are replayed from cache — DO NOT dispatch them, skip them entirely: %s\n' \
-              "$hits" >> "$GITHUB_OUTPUT"
-          fi
           echo "::notice title=eval replay cache::${nhits} hit(s) replayed, ${nmiss} miss(es) dispatched"
 
       # Dispatch the review agents headlessly via the bare `claude` CLI — NOT via
@@ -245,10 +230,12 @@ jobs:
       # already dispatches the orchestrator through the bare CLI for the same
       # reason; this mirrors that pattern.
       #
-      # The CLI authenticates from ANTHROPIC_API_KEY and the model writes its RAW
-      # agent outputs to actuals.json in the grader's input shape (see
+      # The CLI authenticates from ANTHROPIC_API_KEY. The agent pairs run in the
+      # "Run agent pairs in isolation" step below (scripts/eval_live_gate.py writes
+      # agent-actuals.json); the skills session writes skills-actuals.json; the merge
+      # step builds actuals.json in the grader's input shape (see the
       # scripts/eval_grade.py header). Grading stays in the deterministic grader
-      # below — this step only records. Secret exposure is bounded by the
+      # below — the dispatch steps only record. Secret exposure is bounded by the
       # maintainer-applied 'run-eval' label gate above (same model as the
       # integration tier); unlike the action there is no self-skip on
       # workflow-modifying PRs, so the gate can be exercised on its own PR.
@@ -263,35 +250,110 @@ jobs:
           claude plugin marketplace add "$PWD"
           claude plugin install dev-team@bfinster
 
-      - name: Run agent-eval (records actuals.json)
+      # Agent pairs: scripts/eval_live_gate.py runs each one in its own process,
+      # in a private directory that holds only that pair's fixture under an opaque
+      # name, so the agent cannot read the answer key or learn the fixture stem.
+      # It records each agent's JSON as printed, or a classed harness error, into
+      # agent-actuals.json; grading stays in the deterministic grader below. A
+      # failed pair never stops the rest. The file is rewritten after each finished
+      # pair, so a step that hits its timeout keeps the pairs it completed; the
+      # pairs it did not reach have no record and grade as no_output harness
+      # errors, and the step still fails the job. --max-pairs bounds the count, not the time: it refuses an
+      # oversized run (exit 2) before any token is spent, while timeout-minutes
+      # bounds the time. A refusal fails the job as well: an empty actuals.json
+      # must not read as "nothing to grade".
+      - name: Run agent pairs in isolation (records agent-actuals.json)
         if: steps.cred.outputs.run_live == 'true'
+        timeout-minutes: 60
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Dynamic directives flow in as env so GitHub expression substitution
-          # stays out of the shell body (no quoting hazards in the prompt).
-          SCOPE_INSTRUCTION: ${{ steps.scope.outputs.instruction }}
-          CACHE_SKIP: ${{ steps.cacheplan.outputs.cache_skip }}
+          ONLY: ${{ steps.scope.outputs.only }}
         run: |
-          # Assemble the prompt: static body via a quoted heredoc (no expansion),
-          # then the dynamic scope/cache directives appended from env.
-          cat > eval-prompt.txt <<'PROMPT'
-          Run the review agents against every fixture in
-          .claude/evals/fixtures/ whose paired .claude/evals/expected/<stem>.json
-          declares an applicableAgents (or applicableSkills) target, using the
-          /review-agent skill for agent fixtures and the test-design-advisor
-          skill for skill fixtures.
+          python3 scripts/eval_live_gate.py \
+            --plan plan.json \
+            --only "$ONLY" \
+            --out agent-actuals.json \
+            --jobs 4 \
+            --max-pairs 400
 
-          Do NOT grade. Record each agent's/skill's raw output and write it to
-          a file named actuals.json at the repository root, in EXACTLY this
-          shape (keyed by fixture stem — the expected filename without .json):
+      # Skills pairs share one session (per-pair isolation is a follow-up). It
+      # starts in a private directory outside the checkout that holds only the
+      # skills fixtures and a manifest of stem -> skill names, built from the
+      # plan's misses; the answer key is not in that tree.
+      - name: Stage the skills session (private directory)
+        id: skills_stage
+        if: steps.cred.outputs.run_live == 'true'
+        env:
+          ONLY: ${{ steps.scope.outputs.only }}
+        run: |
+          SKILLS_DIR=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/skills-session-XXXXXX")
+          python3 scripts/eval_live_gate.py \
+            --emit-skills-manifest "$SKILLS_DIR/manifest.json" \
+            --plan plan.json \
+            --only "$ONLY"
+          mkdir "$SKILLS_DIR/fixtures"
+          # A stem is a file name in the corpus. Refuse any that could name a path
+          # outside evals/fixtures (`..`, a `/`): copying it would stage the answer key.
+          while IFS= read -r stem; do
+            if ! [[ "$stem" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error title=bad fixture stem::refusing the stem '$stem' in the skills manifest"
+              exit 1
+            fi
+            for fixture in evals/fixtures/"$stem" evals/fixtures/"$stem".*; do
+              if [ -e "$fixture" ]; then cp -R "$fixture" "$SKILLS_DIR/fixtures/"; fi
+            done
+          done < <(jq -r 'keys[]' "$SKILLS_DIR/manifest.json")
+          echo "dir=$SKILLS_DIR" >> "$GITHUB_OUTPUT"
+          echo "count=$(jq 'length' "$SKILLS_DIR/manifest.json")" >> "$GITHUB_OUTPUT"
+
+      # The skills session is a model with file tools, so it is confined by rules
+      # the CLI enforces, not by trust.
+      # Enforced:
+      #  - it starts in the private directory, outside the checkout;
+      #  - the expected corpus (the answer key) is unreadable for the whole
+      #    session (the seal and restore steps), and deny rules, which win over
+      #    allow rules, refuse the checkout to Read, Glob and Grep;
+      #  - --tools caps it to Read, Glob, Grep, Write and Skill: no shell, no Edit;
+      #  - Write is allowed only for skills-actuals.json, and denied in the
+      #    checkout, the runner's file-command directory and the home dirs that
+      #    persist config (not all of ~: RUNNER_TEMP, which holds the session
+      #    directory, is under the runner's home);
+      #  - /proc and /dev/fd (a way to reach another process's files) and the
+      #    marketplace copy of the repo are denied to the file-reading tools;
+      #  - `env -i` leaves one credential, and checkout keeps none in .git/config.
+      # NOT enforced: reads elsewhere are not default-deny. The file tools can
+      # still read other paths outside the checkout (the installed skill lives
+      # there; see tests/scripts/fixtures/model_effort_ab/README.md). The rules
+      # have not been checked against a live run, so treat the confinement as
+      # unverified until a labeled run shows a read of the key refused.
+      # In a rule, `/` plus an absolute path is an absolute path; GITHUB_WORKSPACE
+      # already starts with `/`, so `/${GITHUB_WORKSPACE}` gives `//home/...`.
+      - name: Seal the expected corpus for the skills session
+        if: steps.cred.outputs.run_live == 'true' && steps.skills_stage.outputs.count != '0'
+        run: |
+          find evals/expected -type f -exec chmod a-r {} +
+          chmod a-rx evals/expected
+
+      - name: Run the skills session (records skills-actuals.json)
+        if: steps.cred.outputs.run_live == 'true' && steps.skills_stage.outputs.count != '0'
+        timeout-minutes: 30
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SKILLS_DIR: ${{ steps.skills_stage.outputs.dir }}
+        run: |
+          read -r -d '' PROMPT <<'PROMPT_END' || true
+          Read manifest.json in the current directory. It maps each fixture
+          stem to the skills to run on it. The fixture for a stem is the file
+          or directory under fixtures/ whose name starts with the stem (a file
+          also has an extension). For every stem in the manifest, run each
+          listed skill on its fixture using the Skill tool.
+
+          Do NOT grade. Record each skill's raw output and write it to a file
+          named skills-actuals.json in the current directory, in EXACTLY this
+          shape (keyed by fixture stem):
 
             {
               "<stem>": {
-                "agents": {
-                  "<agent>": { "status": "...",
-                               "issues": [{ "severity": "...", "message": "..." }],
-                               "summary": "..." }
-                },
                 "skills": {
                   "<skill>": { "report": "full advisor report text",
                                "gates": ["A"], "layers": ["unit"] }
@@ -299,40 +361,89 @@ jobs:
               }
             }
 
-          Include only the block(s) (agents/skills) that the fixture targets.
-          Write valid JSON and nothing else to actuals.json.
-          PROMPT
-          printf '\n%s\n%s\n' "$SCOPE_INSTRUCTION" "$CACHE_SKIP" >> eval-prompt.txt
+          Write valid JSON and nothing else to skills-actuals.json.
+          PROMPT_END
+          cd "$SKILLS_DIR"
+          # A non-zero exit must NOT hard-fail the job: a missing skills-actuals.json
+          # leaves the skills pairs as harness errors, which the grade step reports.
+          env -i PATH="$PATH" HOME="$HOME" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
+            claude -p "$PROMPT" \
+              --output-format json \
+              --max-turns 40 \
+              --model claude-sonnet-4-6 \
+              --tools "Read,Glob,Grep,Write,Skill" \
+              --permission-mode default \
+              --allowedTools "Read(./**)" "Glob(./**)" "Grep(./**)" "Read(~/.claude/plugins/cache/**)" "Write(skills-actuals.json)" "Skill(test-design-advisor *)" \
+              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Grep(//proc/**)" "Glob(//proc/**)" "Read(//dev/fd/**)" "Grep(//dev/fd/**)" "Glob(//dev/fd/**)" "Read(~/.claude/plugins/marketplaces/**)" "Grep(~/.claude/plugins/marketplaces/**)" "Glob(~/.claude/plugins/marketplaces/**)" "Write(/${GITHUB_WORKSPACE}/**)" "Write(/${RUNNER_TEMP}/_runner_file_commands/**)" "Write(~/.claude/**)" "Write(~/.ssh/**)" "Write(~/.config/**)" "Write(~/.bashrc)" "Write(~/.profile)" "Bash" "Agent" "WebFetch" "WebSearch" \
+            || echo "::warning title=skills session exited non-zero::The claude CLI returned an error; the skills pairs without output are reported as harness errors."
 
-          # Bare-CLI headless dispatch. A non-zero exit must NOT hard-fail the
-          # job — the grade step below treats a missing/empty actuals.json as a
-          # skip, keeping the opt-in gate non-blocking on dispatch trouble.
-          claude -p "$(cat eval-prompt.txt)" \
-            --output-format json \
-            --max-turns 60 \
-            --model claude-sonnet-4-6 \
-            --allowedTools "Read" "Glob" "Grep" "Write" "Agent" "Skill(review-agent *)" "Skill(test-design-advisor *)" \
-            || echo "::warning title=live dispatch exited non-zero::The claude CLI returned an error; grading treats a missing actuals.json as a skip."
-
-      # Merge the cache-replayed pairs (replay.json, #311) into whatever the
-      # dispatch recorded, so the grader sees the full pair set — replayed
-      # passes plus freshly-dispatched misses. Dispatched actuals win on any
-      # key collision (a freshly-run pair supersedes its cached copy).
-      - name: Merge replayed cache hits into actuals
-        if: steps.cred.outputs.run_live == 'true'
+      # Runs even when the session fails or times out, so the grader can read the
+      # corpus again.
+      - name: Restore read access to the expected corpus
+        if: always() && steps.cred.outputs.run_live == 'true'
         run: |
-          [ -f replay.json ] || echo '{}' > replay.json
-          [ -f actuals.json ] && jq -e . actuals.json >/dev/null 2>&1 || echo '{}' > actuals.json
-          # jq's `*` recursively merges objects (RHS wins): union stems and
-          # agents/skills blocks, with freshly-dispatched values overriding the
-          # replayed cache copies on any collision.
-          jq -s '.[0] * .[1]' replay.json actuals.json > merged-actuals.json
-          mv merged-actuals.json actuals.json
-          echo "merged actuals (replay ∪ dispatched):"
+          chmod a+rx evals/expected
+          find evals/expected -type f -exec chmod a+r {} +
+
+      # One jq merge of the three sources: the cache-replayed pairs (replay.json,
+      # #311), the live agent pairs and the skills session. Each source is first
+      # cleaned to what it may write: the agent file only `agents`, the skills
+      # file (a model wrote it) only `skills` and only the (stem, skill) pairs in
+      # the manifest, with no harness_error record, the replay `agents` and
+      # `skills`; a value of the wrong shape is dropped,
+      # and a source that is missing or not a JSON object counts as empty. Later
+      # sources win, and a pair is replaced whole, never merged key by key into
+      # its cached copy, so an agent's output reaches the grader exactly as
+      # printed. It also runs after a failed or timed-out dispatch (not after a
+      # cancel), so the pairs that finished are graded; the failed step still
+      # fails the job.
+      - name: Merge replayed, agent and skills actuals into actuals.json
+        if: ${{ !cancelled() && steps.cred.outputs.run_live == 'true' }}
+        env:
+          SKILLS_DIR: ${{ steps.skills_stage.outputs.dir }}
+        run: |
+          tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/merge-XXXXXX")
+          # What a source may write: $blocks are its blocks; $allow is null (any
+          # stem and name) or {stem: [name, ...]}, the only pairs it may write;
+          # $errors says whether it may write a harness_error record (the grader
+          # reads one as "no output", so a model must not).
+          CLEAN='
+            def objects: with_entries(select(.value | type == "object"));
+            def listed($stem; $name):
+              $allow == null or (($allow[$stem] // []) | any(. == $name));
+            if type != "object" then {} else
+              objects
+              | with_entries(.key as $stem
+                  | select($allow == null or ($allow | has($stem)))
+                  | .value |= (objects
+                      | with_entries(.key as $block | select($blocks | any(. == $block)))
+                      | map_values(objects
+                          | with_entries(.key as $name | select(listed($stem; $name)))
+                          | with_entries(select($errors or (.value | has("harness_error") | not))))
+                      | with_entries(select(.value | length > 0))))
+              | with_entries(select(.value | length > 0))
+            end'
+          # clean FILE OUT BLOCKS ALLOW ERRORS: write what FILE may contribute to OUT.
+          clean() {
+            if ! jq -c --argjson blocks "$3" --argjson allow "$4" --argjson errors "$5" "$CLEAN" "$1" > "$tmp/$2" 2>/dev/null; then
+              echo '{}' > "$tmp/$2"
+              echo "::notice title=no actuals from $1::treated as empty"
+            fi
+          }
+          manifest=$(jq -c 'if type == "object" then with_entries(select(.value | type == "array")) else {} end' "${SKILLS_DIR:-/nonexistent}/manifest.json" 2>/dev/null || echo '{}')
+          clean replay.json 1-replay.json '["agents","skills"]' null true
+          clean agent-actuals.json 2-agents.json '["agents"]' null true
+          clean "${SKILLS_DIR:-/nonexistent}/skills-actuals.json" 3-skills.json '["skills"]' "$manifest" false
+          jq -s 'reduce (.[] | to_entries[]) as $stem ({};
+                   reduce ($stem.value | to_entries[]) as $block (.;
+                     .[$stem.key][$block.key] =
+                       ((.[$stem.key][$block.key] // {}) + $block.value)))' \
+            "$tmp"/1-replay.json "$tmp"/2-agents.json "$tmp"/3-skills.json > actuals.json
+          echo "merged actuals (replay, agents, skills):"
           jq -r 'keys[]' actuals.json | sed 's/^/  · /' || true
 
       - name: Grade against baseline (or skip if dispatch produced nothing)
-        if: steps.cred.outputs.run_live == 'true'
+        if: ${{ !cancelled() && steps.cred.outputs.run_live == 'true' }}
         env:
           # Via env, not inlined in the script: the value is built from PR file names.
           ONLY: ${{ steps.scope.outputs.only }}
