@@ -306,7 +306,7 @@ _BYPASS_HINT = (
 _BLOCK_MESSAGE = (
     "BLOCKED: Code review required before opening a PR.\n"
     "\n"
-    "Run /code-review scoped to this branch's diff vs. its base, then\n"
+    "Run /dev-team:code-review scoped to this branch's diff vs. its base, then\n"
     "retry `gh pr create` — the PR will be allowed once review passes.\n"
     "\n" + _BYPASS_HINT
 )
@@ -325,14 +325,14 @@ _MIN_DISTINCT_DISPATCHES = 1
 
 _NO_DISPATCH_MESSAGE = (
     f"BLOCKED: No genuine review-agent dispatch found in the last "
-    f"{WINDOW_SECONDS}s — run /code-review (scoped to this branch's diff "
+    f"{WINDOW_SECONDS}s — run /dev-team:code-review (scoped to this branch's diff "
     f"vs. its base) before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
 _STALE_MESSAGE = (
     f"BLOCKED: Review-agent dispatch evidence found but outside the "
-    f"{WINDOW_SECONDS}s window — run /code-review again before opening a "
+    f"{WINDOW_SECONDS}s window — run /dev-team:code-review again before opening a "
     "PR.\n"
     "\n" + _BYPASS_HINT
 )
@@ -340,7 +340,7 @@ _STALE_MESSAGE = (
 _DIFFERENT_CONTENT_MESSAGE = (
     "BLOCKED: Review-agent dispatch evidence found, but for different "
     "branch-diff content (the branch changed since that review) — run "
-    "/code-review again before opening a PR.\n"
+    "/dev-team:code-review again before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
@@ -371,7 +371,7 @@ _REGISTRY_READ_FAILURE_MESSAGE = (
 def _insufficient_message(n: int) -> str:
     return (
         f"BLOCKED: Only {n} distinct review agent(s) dispatched (need >= "
-        f"{_MIN_DISTINCT_DISPATCHES}) — run /code-review before opening a "
+        f"{_MIN_DISTINCT_DISPATCHES}) — run /dev-team:code-review before opening a "
         "PR.\n"
         "\n" + _BYPASS_HINT
     )
@@ -383,7 +383,7 @@ def _dispatch_failure_message(agents: frozenset) -> str:
         f"BLOCKED: Dispatch failure recorded for {names} — this is a "
         "dispatch/infra failure, not a code-review finding.\n"
         "\n"
-        "Run /code-review again against this same, unchanged branch diff — "
+        "Run /dev-team:code-review again against this same, unchanged branch diff — "
         "a clean rerun clears this block.\n"
         "\n" + _BYPASS_HINT
     )
