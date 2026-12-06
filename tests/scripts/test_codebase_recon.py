@@ -105,7 +105,7 @@ def test_5_1c_harness_does_not_hang_and_produces_output_with_skip_llm(
     # Python's own timeout, not the GNU `timeout` binary: macOS ships no
     # `timeout`, so the binary made this test fail on every Mac.
     try:
-        subprocess.run(
+        result = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -121,6 +121,7 @@ def test_5_1c_harness_does_not_hang_and_produces_output_with_skip_llm(
         )
     except subprocess.TimeoutExpired:
         pytest.fail("harness hung: no exit within 30s with --skip-llm")
+    assert result.stdout or any((repo / "out").iterdir()), "harness produced no output"
 
 
 def test_5_1d_missing_jsonschema_degrades_to_a_warning_not_a_crash(repo: Path) -> None:
