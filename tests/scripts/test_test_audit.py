@@ -7,10 +7,12 @@ collects them) and reads the JSON report from stdout.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +21,19 @@ from _repo_root import REPO_ROOT
 SCRIPT = REPO_ROOT / "scripts" / "test_audit.py"
 FIXTURES = REPO_ROOT / "tests" / "scripts" / "fixtures" / "test_audit"
 SUBPROCESS_TIMEOUT_SECONDS = 60
+
+
+def load_audit_module():
+    """scripts/test_audit.py loaded by path; its name would clash with a test module."""
+    spec = importlib.util.spec_from_file_location("test_audit_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    # Python 3.10's dataclass looks its module up in sys.modules, so register first.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+audit = load_audit_module()
 
 
 def run_audit(*args: str) -> subprocess.CompletedProcess:
@@ -435,3 +450,299 @@ def test_fix_marker_without_an_origin_main_ref_is_unmarked_and_names_the_sha(
     sha = commit(repo, "fix: guard branch")
     row = audit_marked_test(repo, sha)
     assert (row["marked"], sha in row["marker_error"]) == (False, True)
+
+
+# --- CLI contract -----------------------------------------------------------
+
+TEN_DIRECTORIES = [
+    "plugins/dev-team/tests",
+    "tests/repo",
+    "tests/agents",
+    "tests/commands",
+    "tests/docs",
+    "tests/knowledge",
+    "tests/stack_aware",
+    "tests/skills",
+    "tests/scripts",
+    "tests/hooks",
+]
+NEAR_MISS = str(FIXTURES / "sample_near_miss.py")
+MARKED = str(FIXTURES / "sample_marked.py")
+
+
+def test_syntax_error_with_count_exits_2_and_prints_nothing_on_stdout(tmp_path):
+    broken = tmp_path / "sample_broken.py"
+    broken.write_text("def test_never_closes(:\n    assert 1\n", encoding="utf-8")
+    result = run_audit("--glob", str(broken), "--count")
+    assert (result.returncode, "sample_broken.py" in result.stderr, result.stdout) == (
+        2,
+        True,
+        "",
+    )
+
+
+def test_unknown_class_exits_2_and_names_the_class_with_nothing_on_stdout():
+    result = run_audit("--glob", NEAR_MISS, "--class", "no-such-class", "--count")
+    assert (result.returncode, "no-such-class" in result.stderr, result.stdout) == (
+        2,
+        True,
+        "",
+    )
+
+
+def test_missing_dir_exits_2_and_names_the_dir_with_nothing_on_stdout(tmp_path):
+    missing = tmp_path / "no_such_dir"
+    result = run_audit("--dir", str(missing), "--count")
+    assert (result.returncode, "no_such_dir" in result.stderr, result.stdout) == (
+        2,
+        True,
+        "",
+    )
+
+
+def test_class_filter_keeps_only_tests_of_that_class():
+    assert classes_by_name("--glob", NEAR_MISS, "--class", "behavior") == {
+        "test_parsed_frontmatter_name_equals_plan": "behavior"
+    }
+
+
+def test_count_respects_the_class_filter():
+    result = run_audit("--glob", NEAR_MISS, "--class", "prose-pin", "--count")
+    assert result.stdout == "1\n"
+
+
+def test_unmarked_keeps_only_tests_without_a_valid_marker():
+    every_row = marker_rows("--glob", MARKED)
+    unmarked_rows = marker_rows("--glob", MARKED, "--unmarked")
+    assert sorted(unmarked_rows) == sorted(
+        name for name, (marked, _) in every_row.items() if not marked
+    )
+
+
+def test_the_default_scope_is_the_ten_directories():
+    defaults = [Path(d).relative_to(REPO_ROOT).as_posix() for d in audit.default_dirs()]
+    assert defaults == TEN_DIRECTORIES
+
+
+def test_neither_dir_nor_glob_audits_the_default_directories(tmp_path, monkeypatch):
+    (tmp_path / "test_only.py").write_text("def test_only():\n    assert 1 == 1\n")
+    monkeypatch.setattr(audit, "default_dirs", lambda: [str(tmp_path)])
+    assert audit.run(["--count"]) == "1\n"
+
+
+def test_directories_in_a_different_order_with_trailing_slashes_give_identical_output(
+    tmp_path,
+):
+    for name in ("alpha", "beta"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / f"test_{name}.py").write_text(
+            f"def test_{name}():\n    assert 1 == 1\n", encoding="utf-8"
+        )
+    first = run_audit("--dir", str(tmp_path / "alpha"), "--dir", str(tmp_path / "beta"))
+    second = run_audit(
+        "--dir", f"{tmp_path / 'beta'}/", "--dir", f"{tmp_path / 'alpha'}/"
+    )
+    assert (first.returncode, first.stdout) == (0, second.stdout)
+
+
+def table_cells(*args: str) -> list[list[str]]:
+    result = run_audit("--format", "text", *args)
+    assert result.returncode == 0, result.stderr
+    return [line.split() for line in result.stdout.splitlines()]
+
+
+def test_text_format_prints_a_per_file_table_of_class_counts_and_unmarked():
+    path = "tests/scripts/fixtures/test_audit/sample_near_miss.py"
+    assert table_cells("--glob", NEAR_MISS) == [
+        ["path", "prose-pin", "trivial-assert", "behavior", "unmarked"],
+        [path, "1", "0", "1", "2"],
+    ]
+
+
+def test_text_format_lists_files_in_path_order():
+    rows = table_cells("--glob", REPEATED_GLOB)[1:]
+    assert [row[0] for row in rows] == [
+        f"tests/scripts/fixtures/test_audit/rep_{letter}/sample_rep.py"
+        for letter in "abc"
+    ]
+
+
+def test_text_format_counts_only_the_tests_that_pass_the_filter():
+    (_, row) = table_cells("--glob", NEAR_MISS, "--class", "prose-pin")
+    assert row[1:] == ["1", "0", "0", "1"]
+
+
+def test_count_wins_over_the_text_format():
+    result = run_audit("--glob", NEAR_MISS, "--format", "text", "--count")
+    assert result.stdout == "2\n"
+
+
+# --- --deleted-since ----------------------------------------------------------
+
+SUITE_AT_BASE = {
+    "test_a.py": "def test_kept():\n    assert 1\n\n\ndef test_removed():\n    assert 1\n",
+    "test_b.py": "def test_in_a_deleted_file():\n    assert 1\n",
+    "fixtures/test_c.py": "def test_in_fixtures():\n    assert 1\n",
+    "helper.py": "def test_not_in_a_test_file():\n    assert 1\n",
+}
+
+
+def write_suite(suite, files: dict[str, str]) -> None:
+    for relative, source in files.items():
+        target = suite / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source, encoding="utf-8")
+
+
+def commit_all(repo, subject: str) -> str:
+    git(repo, "add", "-A")
+    return commit(repo, subject)
+
+
+@pytest.fixture
+def repo_with_deleted_tests(tmp_path, no_inherited_git_env):
+    """A suite under repo/suite; the second commit drops two tests and adds one."""
+    repo = make_repo(tmp_path)
+    suite = repo / "suite"
+    write_suite(suite, SUITE_AT_BASE)
+    base = commit_all(repo, "chore: base suite")
+    (suite / "test_b.py").unlink()
+    write_suite(
+        suite,
+        {
+            "test_a.py": "def test_kept():\n    assert 1\n\n\ndef test_added():\n    assert 1\n"
+        },
+    )
+    commit_all(repo, "refactor: prune tests")
+    return suite, base
+
+
+def deleted_rows(suite, base, *extra: str) -> list[dict]:
+    result = run_audit("--dir", str(suite), "--deleted-since", base, *extra)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)["deleted"]
+
+
+def test_deleted_since_lists_tests_present_at_the_ref_and_absent_now(
+    repo_with_deleted_tests,
+):
+    suite, base = repo_with_deleted_tests
+    resolved = suite.resolve()
+    assert deleted_rows(suite, base) == [
+        {"path": (resolved / "test_a.py").as_posix(), "name": "test_removed"},
+        {
+            "path": (resolved / "test_b.py").as_posix(),
+            "name": "test_in_a_deleted_file",
+        },
+    ]
+
+
+def test_deleted_since_in_text_format_prints_one_path_and_name_per_line(
+    repo_with_deleted_tests,
+):
+    suite, base = repo_with_deleted_tests
+    result = run_audit("--dir", str(suite), "--deleted-since", base, "--format", "text")
+    resolved = suite.resolve()
+    assert result.stdout.splitlines() == [
+        f"{(resolved / 'test_a.py').as_posix()}::test_removed",
+        f"{(resolved / 'test_b.py').as_posix()}::test_in_a_deleted_file",
+    ]
+
+
+def test_deleted_since_with_count_prints_the_number_of_deleted_tests(
+    repo_with_deleted_tests,
+):
+    suite, base = repo_with_deleted_tests
+    result = run_audit("--dir", str(suite), "--deleted-since", base, "--count")
+    assert result.stdout == "2\n"
+
+
+@pytest.mark.parametrize("ref", ["no-such-ref", "--output=x"])
+def test_deleted_since_with_an_invalid_ref_exits_2_and_names_the_ref(
+    repo_with_deleted_tests, ref
+):
+    suite, _ = repo_with_deleted_tests
+    result = run_audit("--dir", str(suite), f"--deleted-since={ref}")
+    assert (result.returncode, ref in result.stderr, result.stdout) == (2, True, "")
+
+
+# --- --measure --------------------------------------------------------------
+
+
+def test_measurement_report_shows_the_heading_first():
+    report = audit.format_measurement_report(
+        "Test-shape baseline", 100, [10, 12, 11], 4
+    )
+    assert report.splitlines()[0] == "## Test-shape baseline"
+
+
+def test_measurement_report_shows_the_collected_test_count():
+    report = audit.format_measurement_report(
+        "Test-shape baseline", 100, [10, 12, 11], 4
+    )
+    assert "- Tests collected: 100" in report.splitlines()
+
+
+def test_measurement_report_shows_the_median_of_the_timed_runs():
+    report = audit.format_measurement_report(
+        "Test-shape baseline", 100, [10, 12, 11], 4
+    )
+    assert (
+        "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)"
+        in report.splitlines()
+    )
+
+
+def test_measurement_report_shows_the_churn_count():
+    report = audit.format_measurement_report(
+        "Test-shape baseline", 100, [10, 12, 11], 4
+    )
+    assert "- Prose-pin churn (last 90 days): 4" in report.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("tests/a.py::t\n\n12345 tests collected in 2.31s\n", 12345),
+        ("tests/a.py::t\n\n1 test collected in 0.01s\n", 1),
+    ],
+)
+def test_collected_count_is_read_from_the_pytest_summary_line(output, expected):
+    assert audit.parse_collected_count(output) == expected
+
+
+def test_collected_count_without_a_summary_line_is_an_error():
+    with pytest.raises(audit.AuditError):
+        audit.parse_collected_count("no summary here\n")
+
+
+def log_entry(sha: str, *files: str) -> str:
+    return f"\0{sha}\n\n" + "".join(f"{name}\n" for name in files)
+
+
+PROSE_FILES = {"tests/repo/test_x.py"}
+CHURN_DIRS = ["tests/repo", "tests/docs"]
+
+
+def test_churn_counts_commits_that_touch_a_prose_pin_file():
+    log = log_entry("a1", "tests/repo/test_x.py") + log_entry("b2", "README.md")
+    assert audit.count_churn(log, PROSE_FILES, CHURN_DIRS) == 1
+
+
+def test_churn_skips_a_commit_that_also_touches_python_outside_the_test_directories():
+    log = log_entry("a1", "tests/repo/test_x.py", "scripts/tool.py")
+    assert audit.count_churn(log, PROSE_FILES, CHURN_DIRS) == 0
+
+
+def test_churn_keeps_a_commit_that_touches_only_python_inside_the_test_directories():
+    log = log_entry("a1", "tests/repo/test_x.py", "tests/docs/helper.py")
+    assert audit.count_churn(log, PROSE_FILES, CHURN_DIRS) == 1
+
+
+def test_churn_keeps_a_commit_that_touches_non_python_files_outside_the_test_directories():
+    log = log_entry("a1", "tests/repo/test_x.py", "README.md")
+    assert audit.count_churn(log, PROSE_FILES, CHURN_DIRS) == 1
+
+
+def test_churn_of_an_empty_log_is_zero():
+    assert audit.count_churn("", PROSE_FILES, CHURN_DIRS) == 0

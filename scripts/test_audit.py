@@ -16,10 +16,17 @@ The allowlist (scripts/test_audit_allowlist.json) names repeated tests that
 are accepted; it must hold exact names with a reason, and exits 2 otherwise.
 
 Usage:
-    python3 scripts/test_audit.py --dir tests/skills [--dir ...] [--glob PATTERN]
-        [--count] [--allowlist PATH]
+    python3 scripts/test_audit.py [--dir DIR ...] [--glob PATTERN ...]
+        [--class CLASS] [--unmarked] [--count] [--format json|text]
+        [--allowlist PATH] [--deleted-since REF] [--measure HEADING]
 
-Stdout is deterministic JSON sorted by (path, line). Stdlib only.
+With neither --dir nor --glob the ten test directories are audited. Stdout is
+deterministic JSON sorted by (path, line), or a per-file table with
+`--format text`; `--count` prints a bare integer. `--deleted-since REF` lists
+tests in the --dir directories at REF that are gone now. `--measure HEADING`
+prints the markdown baseline report (test count, median wall time of three
+runs, prose-pin churn) and ignores the filter flags. Every bad input exits 2
+with a message on stderr and nothing on stdout. Stdlib only.
 """
 
 from __future__ import annotations
@@ -29,21 +36,42 @@ import ast
 import glob
 import json
 import re
+import statistics
 import subprocess
 import sys
-from collections import defaultdict
-from collections.abc import Callable
+import time
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from fnmatch import fnmatch
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+EXIT_OK = 0
 EXIT_USAGE = 2
 
 CLASS_PROSE_PIN = "prose-pin"
 CLASS_TRIVIAL = "trivial-assert"
 CLASS_BEHAVIOR = "behavior"
+CLASS_CHOICES = (CLASS_PROSE_PIN, CLASS_TRIVIAL, CLASS_BEHAVIOR)
+
+FORMAT_JSON = "json"
+FORMAT_TEXT = "text"
+DEFAULT_DIRS = (
+    "plugins/dev-team/tests",
+    "tests/repo",
+    "tests/agents",
+    "tests/commands",
+    "tests/docs",
+    "tests/knowledge",
+    "tests/stack_aware",
+    "tests/skills",
+    "tests/scripts",
+    "tests/hooks",
+)
+ERROR_PREFIX = "test_audit: "
 
 REPEATED_NAME_MIN_MODULES = 3
 DEFAULT_ALLOWLIST = REPO_ROOT / "scripts" / "test_audit_allowlist.json"
@@ -75,6 +103,15 @@ SHA_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
 FIX_SUBJECT_PATTERN = re.compile(r"^fix(\([^)]*\))?!?: ")
 FIX_BASE_REF = "origin/main"
 GIT_TIMEOUT_SECONDS = 10
+GIT_LOG_TIMEOUT_SECONDS = 120
+NUL = "\0"
+
+CHURN_REF = "origin/main"
+CHURN_DAYS = 90
+MEASURE_RUNS = 3
+MEASURE_TIMEOUT_SECONDS = 3600
+COLLECTED_PATTERN = re.compile(r"^(\d+) tests? collected", re.MULTILINE)
+PYTHON_SUFFIX = ".py"
 
 
 @dataclass
@@ -433,7 +470,9 @@ def classify(func: ast.AST, module_scope: Scope) -> str:
 # --- contract-pin markers -------------------------------------------------
 
 
-def run_git(repo_dir: Path, args: list[str]) -> subprocess.CompletedProcess | None:
+def run_git(
+    repo_dir: Path, args: list[str], timeout: int = GIT_TIMEOUT_SECONDS
+) -> subprocess.CompletedProcess | None:
     """Run git in `repo_dir`; None when git is missing or times out."""
     try:
         return subprocess.run(
@@ -442,7 +481,7 @@ def run_git(repo_dir: Path, args: list[str]) -> subprocess.CompletedProcess | No
             capture_output=True,
             text=True,
             check=False,
-            timeout=GIT_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -498,8 +537,19 @@ def marker_fields(func: ast.AST, lines: list[str], repo_dir: Path) -> dict:
     return {"marked": error is None, "marker_error": error}
 
 
+class AuditError(Exception):
+    """Bad input or an unusable environment; each arg is one stderr message."""
+
+
+def parse_module(path: Path, source: str) -> ast.Module:
+    try:
+        return ast.parse(source, filename=str(path))
+    except SyntaxError as error:
+        raise AuditError(f"cannot parse {display_path(path)}: {error}") from error
+
+
 def audit_source(path: Path, source: str) -> list[dict]:
-    tree = ast.parse(source, filename=str(path))
+    tree = parse_module(path, source)
     module_scope = module_scope_for(path, tree)
     shown = display_path(path)
     lines = source.splitlines()
@@ -538,26 +588,22 @@ def flag_repeated_names(tests: list[dict]) -> set[str]:
     return repeated
 
 
-class AllowlistError(Exception):
-    """The allowlist file is unreadable or has the wrong shape."""
-
-
 def load_allowlist(path: Path) -> list[dict]:
-    """The `entries` list of the allowlist file; raises AllowlistError."""
+    """The `entries` list of the allowlist file; raises AuditError."""
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise AllowlistError(f"cannot read allowlist {path}: {error}") from error
+        raise AuditError(f"cannot read allowlist {path}: {error}") from error
     entries = document.get("entries") if isinstance(document, dict) else None
     if not isinstance(entries, list):
-        raise AllowlistError(f'allowlist {path}: expected {{"entries": [...]}}')
+        raise AuditError(f'allowlist {path}: expected {{"entries": [...]}}')
     for index, entry in enumerate(entries):
         if not (
             isinstance(entry, dict)
             and isinstance(entry.get("name"), str)
             and isinstance(entry.get("reason"), str)
         ):
-            raise AllowlistError(
+            raise AuditError(
                 f'allowlist {path}: entry {index} needs string "name" and "reason"'
             )
     return entries
@@ -587,7 +633,7 @@ def allowlist_errors(
     ]
 
 
-# --- file discovery and CLI -----------------------------------------------
+# --- file discovery -------------------------------------------------------
 
 
 def display_path(path: Path) -> str:
@@ -620,48 +666,310 @@ def discover_files(dirs: list[str], globs: list[str]) -> list[Path]:
     return sorted(found)
 
 
+def default_dirs() -> list[str]:
+    return [str(REPO_ROOT / directory) for directory in DEFAULT_DIRS]
+
+
+def check_dirs(dirs: list[str]) -> None:
+    missing = [d for d in dirs if not Path(d).is_dir()]
+    if missing:
+        raise AuditError(*(f"--dir {d} is not a directory" for d in missing))
+
+
+# --- auditing -------------------------------------------------------------
+
+
+def read_source(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise AuditError(f"cannot read {display_path(path)}: {error}") from error
+
+
+def audit_files(paths: list[Path]) -> list[dict]:
+    tests = [test for path in paths for test in audit_source(path, read_source(path))]
+    tests.sort(key=lambda t: (t["path"], t["line"]))
+    return tests
+
+
+def check_allowlist(path: Path, repeated: set[str], full_scope: bool) -> None:
+    errors = allowlist_errors(load_allowlist(path), repeated, full_scope)
+    if errors:
+        raise AuditError(*errors)
+
+
+def select_tests(
+    tests: list[dict], only_class: str | None, unmarked: bool
+) -> list[dict]:
+    return [
+        t
+        for t in tests
+        if only_class in (None, t["class"]) and not (unmarked and t["marked"])
+    ]
+
+
+# --- git history: deleted tests -------------------------------------------
+
+
+def verify_ref(repo_dir: Path, ref: str) -> None:
+    """Raise unless `ref` names a commit in `repo_dir`'s repository."""
+    resolved = (
+        None
+        if ref.startswith("-")
+        else run_git(
+            repo_dir, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"]
+        )
+    )
+    if not git_succeeded(resolved):
+        raise AuditError(f"{ref!r} is not a commit in {display_path(repo_dir)}")
+
+
+def is_test_file_name(relative: str) -> bool:
+    path = PurePosixPath(relative)
+    return any(fnmatch(path.name, p) for p in TEST_FILE_PATTERNS) and not is_excluded(
+        path
+    )
+
+
+def test_files_at_ref(root: Path, ref: str) -> list[str]:
+    """Test files under `root` at `ref`, as paths relative to `root`."""
+    listing = run_git(root, ["ls-tree", "-r", "--name-only", "-z", ref, "--", "."])
+    if not git_succeeded(listing):
+        raise AuditError(f"cannot list {display_path(root)} at {ref}")
+    return sorted(n for n in listing.stdout.split(NUL) if is_test_file_name(n))
+
+
+def source_at_ref(root: Path, ref: str, relative: str) -> str:
+    shown = run_git(root, ["show", f"{ref}:./{relative}"])
+    if not git_succeeded(shown):
+        raise AuditError(f"cannot read {display_path(root / relative)} at {ref}")
+    return shown.stdout
+
+
+def sources_at_ref(ref: str, dirs: list[str]) -> dict[Path, str]:
+    """Source of every in-scope test file at `ref`, keyed by its resolved path."""
+    sources: dict[Path, str] = {}
+    for directory in dirs:
+        root = Path(directory).resolve()
+        verify_ref(root, ref)
+        for relative in test_files_at_ref(root, ref):
+            sources[root / relative] = source_at_ref(root, ref, relative)
+    return sources
+
+
+def deleted_tests(ref: str, dirs: list[str], current: list[dict]) -> list[dict]:
+    """(path, name) of tests in `dirs` at `ref` that no audited test matches now."""
+    now = {(t["path"], t["name"]) for t in current}
+    then = {
+        (display_path(path), func.name)
+        for path, source in sources_at_ref(ref, dirs).items()
+        for func in iter_test_functions(parse_module(path, source))
+    }
+    return [{"path": p, "name": n} for p, n in sorted(then - now)]
+
+
+# --- measurement report ---------------------------------------------------
+
+
+def format_seconds(seconds: float) -> str:
+    return f"{round(seconds, 1):g}"
+
+
+def format_measurement_report(
+    heading: str, count: int, times: list[float], churn: int
+) -> str:
+    median = format_seconds(statistics.median(times))
+    runs = ", ".join(format_seconds(t) for t in times)
+    return "\n".join(
+        [
+            f"## {heading}",
+            "",
+            f"- Tests collected: {count}",
+            f"- Median wall time over {len(times)} runs: {median} s (runs: {runs} s)",
+            f"- Prose-pin churn (last {CHURN_DAYS} days): {churn}",
+            "",
+        ]
+    )
+
+
+def parse_collected_count(output: str) -> int:
+    match = COLLECTED_PATTERN.search(output)
+    if match is None:
+        raise AuditError("pytest --collect-only printed no 'N tests collected' line")
+    return int(match.group(1))
+
+
+def commit_files(log: str) -> list[list[str]]:
+    """File lists of each commit in a `--format=%x00%H --name-only` log."""
+    chunks = (chunk for chunk in log.split(NUL) if chunk.strip())
+    return [[ln for ln in chunk.splitlines()[1:] if ln] for chunk in chunks]
+
+
+def is_foreign_python(path: str, test_dirs: list[str]) -> bool:
+    """A .py file outside every test directory."""
+    return path.endswith(PYTHON_SUFFIX) and not any(
+        path.startswith(f"{d}/") for d in test_dirs
+    )
+
+
+def count_churn(log: str, prose_files: set[str], test_dirs: list[str]) -> int:
+    """Commits touching a prose-pin file and no .py file outside `test_dirs`."""
+    return sum(
+        1
+        for files in commit_files(log)
+        if prose_files.intersection(files)
+        and not any(is_foreign_python(f, test_dirs) for f in files)
+    )
+
+
+def prose_pin_files_at_ref(ref: str, dirs: list[str]) -> set[str]:
+    return {
+        display_path(path)
+        for path, source in sources_at_ref(ref, dirs).items()
+        if any(t["class"] == CLASS_PROSE_PIN for t in audit_source(path, source))
+    }
+
+
+def churn_log() -> str:
+    log_args = ["log", CHURN_REF, f"--since={CHURN_DAYS}.days", "--format=%x00%H"]
+    log = run_git(REPO_ROOT, [*log_args, "--name-only"], GIT_LOG_TIMEOUT_SECONDS)
+    if not git_succeeded(log):
+        raise AuditError(f"cannot read the git log of {CHURN_REF}")
+    return log.stdout
+
+
+def run_pytest(pytest_args: list[str], scope: list[str]) -> str:
+    """Run pytest over `scope` from the repo root; its stdout, or AuditError."""
+    command = [sys.executable, "-m", "pytest", *pytest_args, *scope]
+    try:
+        result = subprocess.run(
+            command,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=MEASURE_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise AuditError(f"cannot run {' '.join(command)}: {error}") from error
+    if result.returncode != 0:
+        raise AuditError(f"{' '.join(command)} exited {result.returncode}")
+    return result.stdout
+
+
+def timed_run(scope: list[str]) -> float:
+    started = time.perf_counter()
+    run_pytest(["-q"], scope)
+    return time.perf_counter() - started
+
+
+def measure(heading: str, dirs: list[str]) -> str:
+    scope = [display_path(Path(d).resolve()) for d in dirs]
+    pins = prose_pin_files_at_ref(CHURN_REF, dirs)
+    churn = count_churn(churn_log(), pins, scope)
+    count = parse_collected_count(run_pytest(["--collect-only", "-q"], scope))
+    times = [timed_run(scope) for _ in range(MEASURE_RUNS)]
+    return format_measurement_report(heading, count, times, churn)
+
+
+# --- output ---------------------------------------------------------------
+
+
+def format_table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
+    widths = [max(len(cell) for cell in column) for column in zip(header, *rows)]
+    lines = [
+        "  ".join(
+            cell.ljust(width) if index == 0 else cell.rjust(width)
+            for index, (cell, width) in enumerate(zip(row, widths))
+        ).rstrip()
+        for row in (header, *rows)
+    ]
+    return "".join(f"{line}\n" for line in lines)
+
+
+def file_table(tests: list[dict]) -> str:
+    by_file: dict[str, list[dict]] = defaultdict(list)
+    for test in tests:
+        by_file[test["path"]].append(test)
+    rows = []
+    for path in sorted(by_file):
+        classes = Counter(t["class"] for t in by_file[path])
+        unmarked = sum(1 for t in by_file[path] if not t["marked"])
+        rows.append((path, *(str(classes[c]) for c in CLASS_CHOICES), str(unmarked)))
+    return format_table(("path", *CLASS_CHOICES, "unmarked"), rows)
+
+
+def deleted_lines(deleted: list[dict]) -> str:
+    return "".join(f"{row['path']}::{row['name']}\n" for row in deleted)
+
+
+def render(
+    rows: list[dict], key: str, text_view: Callable[[list[dict]], str], args
+) -> str:
+    if args.count:
+        return f"{len(rows)}\n"
+    if args.format == FORMAT_TEXT:
+        return text_view(rows)
+    return json.dumps({key: rows}, indent=2) + "\n"
+
+
+def emit(stdout: str, errors: Iterable[str]) -> None:
+    """The only place the audit writes to stdout or stderr."""
+    for message in errors:
+        print(f"{ERROR_PREFIX}{message}", file=sys.stderr)
+    sys.stdout.write(stdout)
+
+
+# --- CLI ------------------------------------------------------------------
+
+
+class AuditParser(argparse.ArgumentParser):
+    def error(self, message: str):
+        raise AuditError(message)
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Classify tests by assert shape.")
+    parser = AuditParser(description="Classify tests by assert shape.")
     parser.add_argument("--dir", action="append", default=[], dest="dirs")
     parser.add_argument("--glob", action="append", default=[], dest="globs")
+    parser.add_argument("--class", choices=CLASS_CHOICES, dest="only_class")
+    parser.add_argument("--unmarked", action="store_true")
     parser.add_argument("--count", action="store_true")
+    parser.add_argument(
+        "--format", choices=(FORMAT_JSON, FORMAT_TEXT), default=FORMAT_JSON
+    )
     parser.add_argument("--allowlist", type=Path, default=DEFAULT_ALLOWLIST)
+    parser.add_argument("--deleted-since", dest="deleted_since", metavar="REF")
+    parser.add_argument("--measure", metavar="HEADING")
     return parser.parse_args(argv)
 
 
-def audit_file(path: Path) -> list[dict]:
-    return audit_source(path, path.read_text(encoding="utf-8"))
+def run(argv: list[str]) -> str:
+    """The report for `argv` as stdout text; raises AuditError on bad input."""
+    args = parse_args(argv)
+    dirs = args.dirs or ([] if args.globs else default_dirs())
+    check_dirs(dirs)
+    if args.measure is not None:
+        return measure(args.measure, dirs)
+    tests = audit_files(discover_files(dirs, args.globs))
+    check_allowlist(
+        args.allowlist, flag_repeated_names(tests), full_scope=not args.dirs
+    )
+    if args.deleted_since is not None:
+        deleted = deleted_tests(args.deleted_since, dirs, tests)
+        return render(deleted, "deleted", deleted_lines, args)
+    return render(
+        select_tests(tests, args.only_class, args.unmarked), "tests", file_table, args
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    tests: list[dict] = []
-    for path in discover_files(args.dirs, args.globs):
-        try:
-            tests.extend(audit_file(path))
-        except (SyntaxError, UnicodeDecodeError) as error:
-            print(
-                f"test_audit: cannot parse {display_path(path)}: {error}",
-                file=sys.stderr,
-            )
-            return EXIT_USAGE
-    tests.sort(key=lambda t: (t["path"], t["line"]))
-    repeated = flag_repeated_names(tests)
     try:
-        entries = load_allowlist(args.allowlist)
-    except AllowlistError as error:
-        print(f"test_audit: {error}", file=sys.stderr)
-        return EXIT_USAGE
-    errors = allowlist_errors(entries, repeated, full_scope=not args.dirs)
-    if errors:
-        for message in errors:
-            print(f"test_audit: {message}", file=sys.stderr)
-        return EXIT_USAGE
-    if args.count:
-        print(len(tests))
-    else:
-        print(json.dumps({"tests": tests}, indent=2))
-    return 0
+        stdout, errors, code = run(sys.argv[1:] if argv is None else argv), (), EXIT_OK
+    except AuditError as error:
+        stdout, errors, code = "", error.args, EXIT_USAGE
+    emit(stdout, errors)
+    return code
 
 
 if __name__ == "__main__":
