@@ -10,152 +10,23 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from ab_inputs import write_agent_file
-from ab_stub_claude import (
-    StubClaude,
-    flag_value,
-    init_event,
-    result_event,
-    stream_of,
-    tool_use_event,
+from ab_live_gate import (
+    EXPIRING_TIMEOUT,
+    GATE,
+    PASS_OUTPUT,
+    PLAN_CRITIC_OUTPUT,
+    SPEC_REVIEWER_OUTPUT,
+    STUB_RUN_SECONDS,
+    Corpus,
+    answer,
+    run,
+    stream,
 )
+from ab_stub_claude import StubClaude, flag_value
 from model_effort.fixtures import staged_name
-
-from _repo_root import REPO_ROOT
-
-GATE = REPO_ROOT / "scripts" / "eval_live_gate.py"
-GRADER = REPO_ROOT / "scripts" / "eval_grade.py"
-REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
-
-MODEL_ID = "claude-opus-5-5"
-# A call that must finish: long enough for a stub to start on a loaded machine.
-GENEROUS_TIMEOUT = 30
-# A call that must expire: the stub sleeps well past it.
-EXPIRING_TIMEOUT = 6
-STUB_RUN_SECONDS = 60
-TASK = "Review `{fixture}` and answer with the JSON object only."
-PASS_OUTPUT = {"status": "pass", "issues": [], "summary": "Nothing to report."}
-SPEC_REVIEWER_OUTPUT = {
-    "criterionResults": [{"id": "c1", "met": True, "evidence": ["a", {"b": None}]}],
-    "extra": 1.5,
-}
-PLAN_CRITIC_OUTPUT = {"verdict": "approve", "reasons": [], "score": 0.5}
-
-
-def _stream(text: str, *tool_names: str) -> str:
-    events = [tool_use_event(*tool_names)] if tool_names else []
-    return stream_of(
-        init_event(MODEL_ID), *events, result_event(text, model_usage={MODEL_ID: {}})
-    )
-
-
-def _answer(output: dict) -> dict:
-    """A stub call that prints `output` as the agent's JSON object."""
-    return {"stdout": _stream(json.dumps(output))}
-
-
-@dataclass
-class Corpus:
-    """A throwaway eval corpus: agent files, expected entries, fixtures and a plugin root."""
-
-    root: Path
-    agents: Path = field(init=False)
-    expected: Path = field(init=False)
-    fixtures: Path = field(init=False)
-    plugin: Path = field(init=False)
-
-    def __post_init__(self) -> None:
-        self.agents, self.expected, self.fixtures, self.plugin = (
-            self.root / name for name in ("agents", "answer-key", "fixtures", "plugin")
-        )
-        for directory in (
-            self.agents,
-            self.expected,
-            self.fixtures,
-            self.plugin / "knowledge",
-        ):
-            directory.mkdir(parents=True)
-
-    def add_agent(self, name: str, tools: str = "Read, Grep") -> None:
-        write_agent_file(
-            self.agents,
-            name,
-            tools,
-            model="opus",
-            effort="high",
-            body=f"You are {name}.",
-        )
-
-    def add_pair(
-        self,
-        stem: str,
-        agent: str = "plan-critic",
-        *,
-        grader: str | None = None,
-        content: str = "# Plan\n",
-    ) -> Path:
-        """Add an agent pair graded as `pass`, its fixture file and, once, the agent."""
-        if not (self.agents / f"{agent}.md").exists():
-            self.add_agent(agent)
-        entry = {"expectedStatus": "pass", "task": TASK}
-        if grader:
-            entry["grader"] = grader
-        self.write_expected(
-            stem, {"applicableAgents": [agent], "agents": {agent: entry}}
-        )
-        fixture = self.fixtures / f"{stem}.md"
-        fixture.write_text(content, encoding="utf-8")
-        return fixture
-
-    def write_expected(self, stem: str, entry: dict) -> None:
-        (self.expected / f"{stem}.json").write_text(
-            json.dumps({"fixture": f"{stem}.md", **entry}), encoding="utf-8"
-        )
-
-    def gate(
-        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT
-    ) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [
-                sys.executable,
-                str(GATE),
-                "--expected-dir",
-                str(self.expected),
-                "--fixtures-dir",
-                str(self.fixtures),
-                "--agents-dir",
-                str(self.agents),
-                "--plugin-root",
-                str(self.plugin),
-                "--claude-bin",
-                str(stub.path),
-                "--timeout",
-                str(timeout),
-                *args,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-    def grade(self, actuals: Path) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [
-                sys.executable,
-                str(GRADER),
-                "--expected-dir",
-                str(self.expected),
-                "--actuals",
-                str(actuals),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
 
 
 @pytest.fixture
@@ -167,7 +38,7 @@ def corpus(tmp_path: Path) -> Corpus:
 def stub(tmp_path: Path) -> StubClaude:
     directory = tmp_path / "stub"
     directory.mkdir()
-    return StubClaude(directory, **_answer(PASS_OUTPUT))
+    return StubClaude(directory, **answer(PASS_OUTPUT))
 
 
 @pytest.fixture
@@ -175,18 +46,12 @@ def out(tmp_path: Path) -> Path:
     return tmp_path / "actuals.json"
 
 
-def _run(corpus: Corpus, stub: StubClaude, out: Path, *args: str, **kwargs):
-    result = corpus.gate(stub, "--out", str(out), *args, **kwargs)
-    assert result.returncode == 0, result.stdout + result.stderr
-    return json.loads(out.read_text(encoding="utf-8"))
-
-
 class TestIsolation:
     def test_each_pair_runs_alone_with_only_its_staged_fixture(self, corpus, stub, out):
         first = corpus.add_pair("alpha-clean", content="# Alpha\n")
         second = corpus.add_pair("beta-weak", content="# Beta\n")
 
-        _run(corpus, stub, out)
+        run(corpus, stub, out)
 
         calls = stub.calls
         assert len(calls) == 2
@@ -207,7 +72,7 @@ class TestIsolation:
         corpus.add_pair("alpha-clean")
         corpus.add_pair("beta-weak")
 
-        _run(corpus, stub, out)
+        run(corpus, stub, out)
 
         for call in stub.calls:
             cwd = Path(call["cwd"])
@@ -243,9 +108,9 @@ class TestNativeOutput:
     ):
         corpus.add_pair("a-spec", "spec-reviewer")
         corpus.add_pair("b-plan", "plan-critic")
-        stub.queue(_answer(SPEC_REVIEWER_OUTPUT), _answer(PLAN_CRITIC_OUTPUT))
+        stub.queue(answer(SPEC_REVIEWER_OUTPUT), answer(PLAN_CRITIC_OUTPUT))
 
-        actuals = _run(corpus, stub, out)
+        actuals = run(corpus, stub, out)
 
         assert actuals == {
             "a-spec": {"agents": {"spec-reviewer": SPEC_REVIEWER_OUTPUT}},
@@ -257,9 +122,9 @@ class TestNativeOutput:
     ):
         corpus.add_pair("no-status")
         without_status = {"summary": "no status here", "extra": [1, 2]}
-        stub.queue(_answer(without_status))
+        stub.queue(answer(without_status))
 
-        actuals = _run(corpus, stub, out)
+        actuals = run(corpus, stub, out)
         graded = corpus.grade(out)
 
         assert actuals == {"no-status": {"agents": {"plan-critic": without_status}}}
@@ -277,12 +142,12 @@ class TestFailuresAreClassedAndIsolated:
         stub.queue(
             {"sleep": STUB_RUN_SECONDS},
             {"exit_code": 1, "stderr": "boom"},
-            {"stdout": _stream("I could not decide.")},
-            {"stdout": _stream(json.dumps(PASS_OUTPUT), "Bash")},
-            _answer(PASS_OUTPUT),
+            {"stdout": stream("I could not decide.")},
+            {"stdout": stream(json.dumps(PASS_OUTPUT), "Bash")},
+            answer(PASS_OUTPUT),
         )
 
-        actuals = _run(corpus, stub, out, timeout=EXPIRING_TIMEOUT)
+        actuals = run(corpus, stub, out, timeout=EXPIRING_TIMEOUT)
         graded = corpus.grade(out)
 
         classes = {
@@ -307,7 +172,7 @@ class TestFailuresAreClassedAndIsolated:
             corpus.add_pair(stem)
         failing = StubClaude(out.parent, exit_code=1, stderr="boom")
 
-        _run(corpus, failing, out)
+        run(corpus, failing, out)
         graded = corpus.grade(out)
 
         assert graded.returncode == 3, graded.stdout
@@ -315,7 +180,7 @@ class TestFailuresAreClassedAndIsolated:
         for stem in ("one", "two", "three"):
             assert f"! {stem}::plan-critic: dispatch_error" in graded.stdout
 
-    def test_an_agent_that_cannot_be_set_up_is_a_dispatch_error_and_the_rest_still_run(
+    def test_an_agent_that_cannot_be_set_up_is_a_dispatch_error_and_the_rest_stillrun(
         self, corpus, stub, out
     ):
         corpus.add_agent("writer", tools="Read, Edit")
@@ -324,7 +189,7 @@ class TestFailuresAreClassedAndIsolated:
         (corpus.agents / "ghost.md").unlink()
         corpus.add_pair("c-fine")
 
-        actuals = _run(corpus, stub, out)
+        actuals = run(corpus, stub, out)
 
         assert (
             actuals["a-write"]["agents"]["writer"]["harness_error"]["class"]
@@ -342,7 +207,7 @@ class TestFailuresAreClassedAndIsolated:
         (corpus.fixtures / "lost.md").unlink()
         corpus.add_pair("found")
 
-        actuals = _run(corpus, stub, out)
+        actuals = run(corpus, stub, out)
 
         assert (
             actuals["lost"]["agents"]["plan-critic"]["harness_error"]["class"]
@@ -364,7 +229,7 @@ class TestWhichPairsRun:
             {"applicableSkills": ["tdd"], "skills": {"tdd": {"gates": ["A"]}}},
         )
 
-        actuals = _run(corpus, stub, out)
+        actuals = run(corpus, stub, out)
 
         assert sorted(actuals) == ["a-verdict", "b-findings"]
         assert len(stub.calls) == 2
@@ -373,7 +238,7 @@ class TestWhichPairsRun:
         corpus.add_pair("a-first", "plan-critic")
         corpus.add_pair("b-second", "spec-reviewer")
 
-        actuals = _run(corpus, stub, out, "--only", "spec-reviewer")
+        actuals = run(corpus, stub, out, "--only", "spec-reviewer")
 
         assert actuals == {"b-second": {"agents": {"spec-reviewer": PASS_OUTPUT}}}
 
@@ -396,21 +261,40 @@ class TestWhichPairsRun:
             )
         )
 
-        actuals = _run(corpus, stub, out, "--plan", str(plan))
+        actuals = run(corpus, stub, out, "--plan", str(plan))
 
         assert actuals == {"b-miss": {"agents": {"plan-critic": PASS_OUTPUT}}}
         assert len(stub.calls) == 1
 
-    def test_a_plan_that_is_not_readable_is_a_usage_error(
-        self, corpus, stub, out, tmp_path
+    @pytest.mark.parametrize(
+        "plan_text",
+        [
+            "not json",
+            "[]",
+            '{"hits": []}',
+            '{"misses": "a::b"}',
+            '{"misses": [1, 2]}',
+            '{"misses": ["a::plan-critic", ["nested"]]}',
+        ],
+    )
+    @pytest.mark.parametrize("mode", ["dispatch", "manifest"])
+    def test_a_plan_that_is_not_a_list_of_pair_keys_is_a_usage_error(
+        self, corpus, stub, out, tmp_path, plan_text, mode
     ):
         corpus.add_pair("a")
         plan = tmp_path / "plan.json"
-        plan.write_text("not json")
+        plan.write_text(plan_text)
+        target = (
+            ("--out", str(out))
+            if mode == "dispatch"
+            else ("--emit-skills-manifest", str(tmp_path / "manifest.json"))
+        )
 
-        result = corpus.gate(stub, "--out", str(out), "--plan", str(plan))
+        result = corpus.gate(stub, *target, "--plan", str(plan))
 
-        assert result.returncode == 2
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "cannot read plan" in result.stderr
+        assert "Traceback" not in result.stderr
         assert stub.calls == []
 
 
@@ -428,11 +312,11 @@ class TestMaxPairs:
         assert stub.calls == []
         assert not out.exists()
 
-    def test_pairs_at_the_limit_run(self, corpus, stub, out):
+    def test_pairs_at_the_limitrun(self, corpus, stub, out):
         corpus.add_pair("a")
         corpus.add_pair("b")
 
-        actuals = _run(corpus, stub, out, "--max-pairs", "2")
+        actuals = run(corpus, stub, out, "--max-pairs", "2")
 
         assert sorted(actuals) == ["a", "b"]
 
@@ -459,83 +343,6 @@ class TestMaxPairs:
         assert "pairs to dispatch:" in result.stdout
         assert "--max-pairs 1" in result.stderr
         assert stub.calls == []
-
-
-class TestParallelDispatch:
-    def test_jobs_above_one_still_records_every_pair(self, corpus, stub, out):
-        stems = ["a", "b", "c", "d"]
-        for stem in stems:
-            corpus.add_pair(stem)
-
-        actuals = _run(corpus, stub, out, "--jobs", "2")
-
-        assert sorted(actuals) == stems
-        for stem in stems:
-            assert actuals[stem]["agents"]["plan-critic"] == PASS_OUTPUT
-
-    def test_each_task_runs_in_its_own_interpreter(self):
-        import os
-
-        sys.path.insert(0, str(GATE.parent))
-        try:
-            import eval_live_gate
-        finally:
-            sys.path.remove(str(GATE.parent))
-
-        with eval_live_gate.pair_executor(1) as pool:
-            pids = [pool.submit(os.getpid).result() for _ in range(3)]
-
-        assert len(set(pids)) == 3
-        assert os.getpid() not in pids
-
-
-class TestSkillsManifest:
-    def test_the_manifest_maps_each_stem_to_its_skill_names_with_no_expectation_keys(
-        self, corpus, stub, tmp_path
-    ):
-        corpus.add_pair("agent-only")
-        corpus.write_expected(
-            "skills-two",
-            {
-                "applicableSkills": ["tdd", "plan"],
-                "skills": {
-                    "tdd": {"gates": ["A"], "layers": ["unit"]},
-                    "plan": {"gates": ["B"]},
-                },
-            },
-        )
-        manifest = tmp_path / "manifest.json"
-
-        result = corpus.gate(stub, "--emit-skills-manifest", str(manifest))
-
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert json.loads(manifest.read_text()) == {"skills-two": ["tdd", "plan"]}
-        assert stub.calls == []
-
-    def test_the_shipped_manifest_lists_the_skills_pairs_of_the_real_corpus(
-        self, tmp_path
-    ):
-        manifest = tmp_path / "manifest.json"
-        expected_stems = {}
-        for path in sorted(REAL_EXPECTED.glob("*.json")):
-            skills = list(json.loads(path.read_text()).get("skills", {}))
-            if skills:
-                expected_stems[path.stem] = skills
-
-        result = subprocess.run(
-            [sys.executable, str(GATE), "--emit-skills-manifest", str(manifest)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-        assert result.returncode == 0, result.stdout + result.stderr
-        written = json.loads(manifest.read_text())
-        assert written == expected_stems
-        assert written, "the real corpus has skills pairs"
-        assert all(
-            isinstance(name, str) for names in written.values() for name in names
-        )
 
 
 def test_out_is_required_unless_a_manifest_is_requested(corpus, stub):

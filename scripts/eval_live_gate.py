@@ -14,7 +14,8 @@ graded any other way (rubric, dispatch_set, tests_pass) is not dispatched and st
 `no_output` in the grader, as before.
 
     --only A,B             dispatch only these agents
-    --plan plan.json       dispatch only the plan's `misses` (from eval_cache.py --plan)
+    --plan plan.json       dispatch only the plan's `misses` (from eval_cache.py --plan);
+                           with --emit-skills-manifest, list only the skills pairs it misses
     --out actuals.json     where to write the result
     --jobs N               pairs in flight at once (default 1)
     --max-pairs N          refuse, exit 2, when more than N pairs would be dispatched
@@ -33,6 +34,7 @@ import json
 import multiprocessing
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import NamedTuple
 
@@ -121,19 +123,41 @@ def pair_executor(jobs: int) -> ProcessPoolExecutor:
     )
 
 
+def _lost_worker(error: Exception) -> dict:
+    return harness_error(CLASS_FOR_LOST_WORKER, f"{type(error).__name__}: {error}")
+
+
+def _run_alone(job: PairJob) -> dict:
+    """Run one job in a fresh single-worker pool, so a worker that dies is this pair's fault."""
+    with pair_executor(1) as pool:
+        try:
+            return pool.submit(run_pair, job).result()
+        except Exception as error:  # noqa: BLE001 - the retry's death is the pair's class
+            return _lost_worker(error)
+
+
 def dispatch_all(jobs: list[PairJob], workers: int) -> dict:
-    """Run every job and return the actuals, keyed stem -> agents -> agent."""
+    """Run every job and return the actuals, keyed stem -> agents -> agent.
+
+    A worker that dies breaks its whole pool, failing every pair still pending with
+    `BrokenProcessPool`, not only the pair that killed it. Those pairs are run again,
+    one at a time in a fresh pool each; only a pair that kills its worker alone is
+    recorded as lost.
+    """
     entries: dict[tuple[str, str], dict] = {}
+    pool_broken: list[PairJob] = []
     with pair_executor(workers) as pool:
         futures = {pool.submit(run_pair, job): job for job in jobs}
         for future in as_completed(futures):
             job = futures[future]
             try:
                 entries[(job.stem, job.agent)] = future.result()
-            except Exception as error:  # noqa: BLE001 - e.g. BrokenProcessPool: the worker died
-                entries[(job.stem, job.agent)] = harness_error(
-                    CLASS_FOR_LOST_WORKER, f"{type(error).__name__}: {error}"
-                )
+            except BrokenProcessPool:
+                pool_broken.append(job)
+            except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
+                entries[(job.stem, job.agent)] = _lost_worker(error)
+    for job in pool_broken:
+        entries[(job.stem, job.agent)] = _run_alone(job)
     actuals: dict = {}
     for (stem, agent), entry in sorted(entries.items()):
         actuals.setdefault(stem, {AGENTS_BLOCK: {}})[AGENTS_BLOCK][agent] = entry
@@ -153,16 +177,20 @@ def _load_misses(plan_path: Path) -> set:
     try:
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         misses = plan["misses"]
-        if not isinstance(misses, list):
-            raise TypeError("misses is not a list")
+        if not isinstance(misses, list) or not all(isinstance(m, str) for m in misses):
+            raise TypeError("misses is not a list of pair keys")
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise UsageError(f"cannot read plan {plan_path}: {error}") from error
     return set(misses)
 
 
+def _plan_misses(args: argparse.Namespace) -> set | None:
+    return _load_misses(Path(args.plan)) if args.plan else None
+
+
 def select_jobs(args: argparse.Namespace, paths: EvalPaths) -> list[PairJob]:
     """The agent pairs to run: graded by an in-scope grader, named by --only, a miss in --plan."""
-    misses = _load_misses(Path(args.plan)) if args.plan else None
+    misses = _plan_misses(args)
     index = fixture_index(paths.fixtures_dir)
     jobs = []
     for pair in eval_grade.iter_pairs(
@@ -188,10 +216,12 @@ def select_jobs(args: argparse.Namespace, paths: EvalPaths) -> list[PairJob]:
     return jobs
 
 
-def skills_manifest(paths: EvalPaths, only: set | None) -> dict:
-    """{stem: [skill, ...]} for the skills pairs, carrying no expectation."""
+def skills_manifest(paths: EvalPaths, only: set | None, misses: set | None) -> dict:
+    """{stem: [skill, ...]} for the skills pairs (those in `misses`, when given), with no expectation."""
     manifest: dict = {}
     for pair in eval_grade.iter_pairs(paths.expected_dir, only, {SKILLS_BLOCK}):
+        if misses is not None and pair.key not in misses:
+            continue
         manifest.setdefault(pair.stem, []).append(pair.name)
     return manifest
 
@@ -244,13 +274,11 @@ def main(argv: list[str]) -> int:
         print(f"error: expected dir not found: {paths.expected_dir}", file=sys.stderr)
         return EXIT_USAGE
 
-    if args.emit_skills_manifest:
-        _write_json(
-            Path(args.emit_skills_manifest), skills_manifest(paths, _split(args.only))
-        )
-        return 0
-
     try:
+        if args.emit_skills_manifest:
+            manifest = skills_manifest(paths, _split(args.only), _plan_misses(args))
+            _write_json(Path(args.emit_skills_manifest), manifest)
+            return 0
         jobs = select_jobs(args, paths)
     except UsageError as error:
         print(f"error: {error}", file=sys.stderr)
