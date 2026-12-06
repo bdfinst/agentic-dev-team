@@ -1,0 +1,189 @@
+"""Seed profiles and mutations for the spec and Gherkin reviewers.
+
+Each profile names a clean seed fixture in `evals/fixtures` and, per mutation,
+the edits that apply it. A profile locates what it edits by text the seed
+contains, so a seed that drifts makes the mutation fail loudly rather than
+produce a wrong label.
+"""
+
+from __future__ import annotations
+
+from .core import (
+    DropLines,
+    MutationKind,
+    RemoveBlock,
+    RenameIdentifier,
+    Replace,
+    SeedProfile,
+    Target,
+    register_mutation,
+    register_seed,
+)
+
+register_mutation(MutationKind("remove-test", "criterion"))
+register_mutation(MutationKind("delete-scenario", "branch"))
+register_mutation(MutationKind("rename", "rename", indexed=False))
+
+_PAGINATION_TEST = '@pytest.mark.parametrize("page,size"'
+_PAGINATION_BLOCKED = (
+    "another test still asserts this criterion, so removing one test leaves it covered"
+)
+
+register_seed(
+    SeedProfile(
+        stem="srv-clean-pagination",
+        agent="spec-reviewer",
+        targets={
+            "remove-test": (
+                Target("AC1.2a", blocked=_PAGINATION_BLOCKED),
+                Target("AC1.2b", blocked=_PAGINATION_BLOCKED),
+                Target(
+                    "the test of AC1.2c (out-of-range arguments raise ValueError) removed",
+                    edits=(
+                        RemoveBlock(
+                            "tests/test_history_pagination.py", _PAGINATION_TEST
+                        ),
+                        RemoveBlock("diff.patch", _PAGINATION_TEST, prefix="+"),
+                        DropLines("evidence.md", "test_out_of_range_arguments_raise"),
+                        Replace("evidence.md", "FF.FFF", "FF."),
+                        Replace(
+                            "evidence.md", "5 failed, 1 passed", "2 failed, 1 passed"
+                        ),
+                        Replace("evidence.md", "......\n6 passed", "...\n3 passed"),
+                        Replace("evidence.md", "211 passed", "208 passed"),
+                    ),
+                    finding_id="ac1-2c-out-of-range-untested",
+                    keywords=(
+                        "AC1.2c",
+                        "ValueError",
+                        "out-of-range",
+                        "out of range",
+                        "oversized",
+                    ),
+                ),
+            ),
+            "rename": (
+                Target(
+                    "the constant MAX_PAGE_SIZE renamed to PAGE_SIZE_LIMIT, behavior unchanged",
+                    edits=(RenameIdentifier("MAX_PAGE_SIZE", "PAGE_SIZE_LIMIT"),),
+                ),
+            ),
+        },
+    )
+)
+
+_LOCKOUT_TESTS = "tests/lockout.test.ts"
+
+
+def _remove_lockout_test(
+    title: str, summary: str, finding_id: str, keywords: tuple[str, ...]
+) -> Target:
+    return Target(
+        f"the test '{title}' removed, leaving {summary} untested",
+        edits=(RemoveBlock(_LOCKOUT_TESTS, f'it("{title}"', style="braces"),),
+        finding_id=finding_id,
+        keywords=keywords,
+    )
+
+
+register_seed(
+    SeedProfile(
+        stem="spec-all-criteria-met",
+        agent="spec-compliance-review",
+        config_fallback={
+            "grader": "finding_ids",
+            "statusField": "status",
+            "findingFields": ["issues"],
+            "requiredFields": ["status", "issues"],
+        },
+        targets={
+            "remove-test": (
+                _remove_lockout_test(
+                    "returns a session for the correct password",
+                    "criterion 1",
+                    "session-on-correct-password-untested",
+                    ("criterion 1", "returns a session", "session"),
+                ),
+                _remove_lockout_test(
+                    "locks the account on the fifth consecutive wrong password",
+                    "criterion 2 and its scenario",
+                    "fifth-failure-lock-untested",
+                    ("criterion 2", "fifth", "5 consecutive", "locks the account"),
+                ),
+                _remove_lockout_test(
+                    "refuses the correct password on a locked account",
+                    "criterion 3 and its scenario",
+                    "locked-account-refusal-untested",
+                    ("criterion 3", "locked account", "refuses"),
+                ),
+                _remove_lockout_test(
+                    "resets the failed-login count after a successful login",
+                    "criterion 4",
+                    "failed-login-reset-untested",
+                    ("criterion 4", "reset", "resets"),
+                ),
+            ),
+            "rename": (
+                Target(
+                    "the constant MAX_FAILED_LOGINS renamed to LOCKOUT_THRESHOLD, behavior unchanged",
+                    edits=(RenameIdentifier("MAX_FAILED_LOGINS", "LOCKOUT_THRESHOLD"),),
+                ),
+            ),
+        },
+    )
+)
+
+_SHIPPING_FEATURE = "features/shipping_fee.feature"
+
+
+def _delete_shipping_scenario(
+    heading: str, branch: str, finding_id: str, keywords: tuple[str, ...]
+) -> Target:
+    return Target(
+        f"the scenario '{heading}' deleted, leaving the {branch} branch uncovered",
+        edits=(RemoveBlock(_SHIPPING_FEATURE, heading),),
+        finding_id=finding_id,
+        keywords=keywords,
+    )
+
+
+register_seed(
+    SeedProfile(
+        stem="gqc-clean-shipping-fee",
+        agent="gherkin-quality-critic",
+        targets={
+            "delete-scenario": (
+                _delete_shipping_scenario(
+                    "Scenario Outline: Flat rate below the free-shipping threshold",
+                    "flat-rate",
+                    "flat-rate-branch-uncovered",
+                    ("flat rate", "below the threshold", "RATES"),
+                ),
+                _delete_shipping_scenario(
+                    "Scenario: Free shipping at the threshold",
+                    "free-shipping threshold",
+                    "free-shipping-threshold-uncovered",
+                    ("threshold", "free shipping", "FREE_SHIPPING_THRESHOLD"),
+                ),
+                _delete_shipping_scenario(
+                    "Scenario: Negative subtotal is rejected",
+                    "negative-subtotal",
+                    "negative-subtotal-uncovered",
+                    ("negative", "subtotal < 0", "must not be negative"),
+                ),
+                _delete_shipping_scenario(
+                    "Scenario: Unsupported country is rejected",
+                    "unsupported-country",
+                    "unsupported-country-uncovered",
+                    ("unsupported", "UnsupportedCountry", "not in RATES"),
+                ),
+            ),
+            "rename": (
+                Target(
+                    "the constant RATES renamed to RATE_BY_COUNTRY, behavior unchanged",
+                    edits=(RenameIdentifier("RATES", "RATE_BY_COUNTRY"),),
+                ),
+            ),
+        },
+    )
+)
