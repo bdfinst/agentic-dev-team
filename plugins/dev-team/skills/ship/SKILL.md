@@ -3,7 +3,7 @@ name: ship
 description: "Run the full spec-to-merge pipeline as one command, pausing at human gates. Idempotent per issue; a re-invocation resumes or monitors. Use when: \"ship this\", \"take this feature end to end\", \"implement this issue\"."
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(dev-team:code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
