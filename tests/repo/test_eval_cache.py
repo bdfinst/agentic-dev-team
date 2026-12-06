@@ -329,11 +329,33 @@ def test_an_unchanged_dispatcher_keeps_the_fingerprint(
 
 def test_the_shipped_dispatcher_is_the_live_gate_and_model_effort() -> None:
     eval_cache = _import_eval_cache()
-    script, package = eval_cache.Dirs(REPO_ROOT).dispatcher
+    sources = eval_cache.Dirs(REPO_ROOT).dispatcher
 
-    assert script == REPO_ROOT / "scripts" / "eval_live_gate.py" and script.is_file()
-    assert package == REPO_ROOT / "scripts" / "lib" / "model_effort"
-    assert (package / "dispatch.py").is_file()
+    assert sources[0] == REPO_ROOT / "scripts" / "eval_live_gate.py"
+    assert sources[0].is_file()
+    assert sources[1] == REPO_ROOT / "scripts" / "lib" / "model_effort"
+    assert (sources[1] / "dispatch.py").is_file()
+
+
+def test_the_shipped_dispatcher_includes_the_scripts_the_harness_loads() -> None:
+    """minimal_yaml parses the agent file, isolated_dispatch scrubs the environment, the validator checks the model."""
+    eval_cache = _import_eval_cache()
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "lib"))
+    try:
+        from model_effort import paths
+    finally:
+        sys.path.remove(str(REPO_ROOT / "scripts" / "lib"))
+
+    sources = eval_cache.Dirs(REPO_ROOT).dispatcher
+
+    loaded_by_path = (
+        paths.MINIMAL_YAML,
+        paths.ISOLATED_DISPATCH,
+        paths.AGENT_CONTRACT_VALIDATOR,
+    )
+    for loaded in loaded_by_path:
+        assert loaded in sources
+        assert loaded.is_file()
 
 
 def test_the_explain_output_names_the_dispatcher_version(corpus: Path) -> None:

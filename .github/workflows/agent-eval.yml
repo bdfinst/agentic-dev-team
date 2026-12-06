@@ -189,7 +189,7 @@ jobs:
           full() { echo "only=" >> "$GITHUB_OUTPUT"; echo "scope=full" >> "$GITHUB_OUTPUT"; }
           if [ -z "$BASE" ] || [ -z "$HEAD" ]; then full; exit 0; fi
           changed=$(git diff --name-only "$BASE" "$HEAD")
-          if echo "$changed" | grep -qE '^(plugins/dev-team/knowledge/|evals/|scripts/eval_grade\.py|scripts/eval_graders/|scripts/eval_cache\.py|scripts/eval_live_gate\.py|scripts/lib/model_effort/|\.github/workflows/agent-eval\.yml)'; then
+          if echo "$changed" | grep -qE '^(plugins/dev-team/knowledge/|evals/|scripts/eval_grade\.py|scripts/eval_graders/|scripts/eval_cache\.py|scripts/eval_live_gate\.py|scripts/lib/model_effort/|plugins/dev-team/hooks/lib/minimal_yaml\.py|plugins/dev-team/skills/headless-run/scripts/isolated_dispatch\.py|plugins/marketplace-dev/scripts/validate_agent_contract\.py|\.github/workflows/agent-eval\.yml)'; then
             full; exit 0
           fi
           agents=$(echo "$changed" | sed -n 's#^plugins/dev-team/agents/\([^/]*\)\.md$#\1#p')
@@ -251,9 +251,13 @@ jobs:
       # name, so the agent cannot read the answer key or learn the fixture stem.
       # It records each agent's JSON as printed, or a classed harness error, into
       # agent-actuals.json; grading stays in the deterministic grader below. A
-      # failed pair never stops the rest. --max-pairs refuses an oversized run
-      # (exit 2) before any token is spent, and that failure fails the job: an
-      # empty actuals.json must not read as "nothing to grade".
+      # failed pair never stops the rest. The file is rewritten after each finished
+      # pair, so a step that hits its timeout keeps the pairs it completed; the
+      # pairs it did not reach grade as harness errors, and the step still fails
+      # the job. --max-pairs bounds the count, not the time: it refuses an
+      # oversized run (exit 2) before any token is spent, while timeout-minutes
+      # bounds the time. A refusal fails the job as well: an empty actuals.json
+      # must not read as "nothing to grade".
       - name: Run agent pairs in isolation (records agent-actuals.json)
         if: steps.cred.outputs.run_live == 'true'
         timeout-minutes: 60
@@ -292,9 +296,27 @@ jobs:
           echo "dir=$SKILLS_DIR" >> "$GITHUB_OUTPUT"
           echo "count=$(jq 'length' "$SKILLS_DIR/manifest.json")" >> "$GITHUB_OUTPUT"
 
-      # The session reads only its own directory and the installed (frozen) skill,
-      # may write only skills-actuals.json, has no shell tool, and sees one
-      # credential: `env -i` drops the runner's tokens and other variables.
+      # The skills session is a model with file tools, so it is confined by rules
+      # the CLI enforces, not by trust. What is enforced:
+      #  - it starts in the private directory, outside the checkout;
+      #  - --tools caps it to Read, Glob, Grep, Write and Skill (no shell, no Edit);
+      #  - allow rules approve Read, Glob and Grep inside that directory (Read also
+      #    in the installed plugin) and Write of skills-actuals.json only;
+      #  - deny rules, which win over allow rules, refuse the checkout to Read, Glob
+      #    and Grep, plus /proc and the marketplace copy of the repo;
+      #  - the expected corpus is unreadable for the whole session (the seal and
+      #    restore steps), so a read of it fails even if a path slips past a rule;
+      #  - `env -i` leaves one credential.
+      # Not enforced: the file tools can still read other paths outside the checkout
+      # (the installed skill lives there; a read outside the directory is not
+      # denied by default, see tests/scripts/fixtures/model_effort_ab/README.md).
+      # `/` plus an absolute path is the rule syntax for an absolute path.
+      - name: Seal the expected corpus for the skills session
+        if: steps.cred.outputs.run_live == 'true' && steps.skills_stage.outputs.count != '0'
+        run: |
+          find evals/expected -type f -exec chmod a-r {} +
+          chmod a-rx evals/expected
+
       - name: Run the skills session (records skills-actuals.json)
         if: steps.cred.outputs.run_live == 'true' && steps.skills_stage.outputs.count != '0'
         timeout-minutes: 30
@@ -305,9 +327,9 @@ jobs:
           read -r -d '' PROMPT <<'PROMPT_END' || true
           Read manifest.json in the current directory. It maps each fixture
           stem to the skills to run on it. The fixture for a stem is the file
-          or directory under fixtures/ whose name is the stem. For every stem
-          in the manifest, run each listed skill on its fixture using the
-          Skill tool.
+          or directory under fixtures/ whose name starts with the stem (a file
+          also has an extension). For every stem in the manifest, run each
+          listed skill on its fixture using the Skill tool.
 
           Do NOT grade. Record each skill's raw output and write it to a file
           named skills-actuals.json in the current directory, in EXACTLY this
@@ -332,42 +354,71 @@ jobs:
               --output-format json \
               --max-turns 40 \
               --model claude-sonnet-4-6 \
-              --allowedTools "Read" "Glob" "Grep" "Write(skills-actuals.json)" "Skill(test-design-advisor *)" \
-              --disallowedTools "Bash" "Agent" "WebFetch" "WebSearch" \
+              --tools "Read,Glob,Grep,Write,Skill" \
+              --permission-mode default \
+              --allowedTools "Read(./**)" "Glob(./**)" "Grep(./**)" "Read(~/.claude/plugins/cache/**)" "Write(skills-actuals.json)" "Skill(test-design-advisor *)" \
+              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Read(~/.claude/plugins/marketplaces/**)" "Bash" "Agent" "WebFetch" "WebSearch" \
             || echo "::warning title=skills session exited non-zero::The claude CLI returned an error; the skills pairs without output are reported as harness errors."
 
+      # Runs even when the session fails or times out, so the grader can read the
+      # corpus again.
+      - name: Restore read access to the expected corpus
+        if: always() && steps.cred.outputs.run_live == 'true'
+        run: |
+          chmod a+rx evals/expected
+          find evals/expected -type f -exec chmod a+r {} +
+
       # One jq merge of the three sources: the cache-replayed pairs (replay.json,
-      # #311), the live agent pairs and the skills session. Later sources win, and
-      # a pair is replaced whole, never merged key by key into its cached copy, so
-      # an agent's output reaches the grader exactly as printed. A source that is
-      # missing or not a JSON object counts as empty.
+      # #311), the live agent pairs and the skills session. Each source is first
+      # cleaned to what it may write: the agent file only `agents`, the skills
+      # file (a model wrote it) only `skills` and only for stems in the manifest,
+      # the replay `agents` and `skills`; a value of the wrong shape is dropped,
+      # and a source that is missing or not a JSON object counts as empty. Later
+      # sources win, and a pair is replaced whole, never merged key by key into
+      # its cached copy, so an agent's output reaches the grader exactly as
+      # printed. It also runs after a failed or timed-out dispatch (not after a
+      # cancel), so the pairs that finished are graded; the failed step still
+      # fails the job.
       - name: Merge replayed, agent and skills actuals into actuals.json
-        if: steps.cred.outputs.run_live == 'true'
+        if: ${{ !cancelled() && steps.cred.outputs.run_live == 'true' }}
         env:
           SKILLS_DIR: ${{ steps.skills_stage.outputs.dir }}
         run: |
-          sources=()
-          for f in replay.json agent-actuals.json "${SKILLS_DIR:-/nonexistent}/skills-actuals.json"; do
-            if [ -f "$f" ] && jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
-              sources+=("$f")
-            else
-              echo "::notice title=no actuals from $f::treated as empty"
+          tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/merge-XXXXXX")
+          CLEAN='
+            def objects: with_entries(select(.value | type == "object"));
+            if type != "object" then {} else
+              objects
+              | with_entries(.key as $stem
+                  | select($stems == null or ($stems | any(. == $stem))))
+              | map_values(objects
+                  | with_entries(.key as $block
+                      | select($blocks | any(. == $block)))
+                  | map_values(objects)
+                  | with_entries(select(.value | length > 0)))
+              | with_entries(select(.value | length > 0))
+            end'
+          # clean FILE OUT BLOCKS STEMS: write what FILE may contribute to OUT.
+          clean() {
+            if ! jq -c --argjson blocks "$3" --argjson stems "$4" "$CLEAN" "$1" > "$tmp/$2" 2>/dev/null; then
+              echo '{}' > "$tmp/$2"
+              echo "::notice title=no actuals from $1::treated as empty"
             fi
-          done
-          if [ "${#sources[@]}" -eq 0 ]; then
-            echo '{}' > actuals.json
-          else
-            jq -s 'reduce (.[] | to_entries[]) as $stem ({};
-                     reduce ($stem.value | to_entries[]) as $block (.;
-                       .[$stem.key][$block.key] =
-                         ((.[$stem.key][$block.key] // {}) + $block.value)))' \
-              "${sources[@]}" > actuals.json
-          fi
+          }
+          stems=$(jq -c 'if type == "object" then keys else [] end' "${SKILLS_DIR:-/nonexistent}/manifest.json" 2>/dev/null || echo '[]')
+          clean replay.json 1-replay.json '["agents","skills"]' null
+          clean agent-actuals.json 2-agents.json '["agents"]' null
+          clean "${SKILLS_DIR:-/nonexistent}/skills-actuals.json" 3-skills.json '["skills"]' "$stems"
+          jq -s 'reduce (.[] | to_entries[]) as $stem ({};
+                   reduce ($stem.value | to_entries[]) as $block (.;
+                     .[$stem.key][$block.key] =
+                       ((.[$stem.key][$block.key] // {}) + $block.value)))' \
+            "$tmp"/1-replay.json "$tmp"/2-agents.json "$tmp"/3-skills.json > actuals.json
           echo "merged actuals (replay, agents, skills):"
           jq -r 'keys[]' actuals.json | sed 's/^/  · /' || true
 
       - name: Grade against baseline (or skip if dispatch produced nothing)
-        if: steps.cred.outputs.run_live == 'true'
+        if: ${{ !cancelled() && steps.cred.outputs.run_live == 'true' }}
         env:
           # Via env, not inlined in the script: the value is built from PR file names.
           ONLY: ${{ steps.scope.outputs.only }}

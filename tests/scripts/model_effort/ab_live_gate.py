@@ -112,27 +112,32 @@ class Corpus:
             json.dumps({"fixture": f"{stem}.md", **entry}), encoding="utf-8"
         )
 
+    def gate_argv(
+        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT
+    ) -> list[str]:
+        return [
+            sys.executable,
+            str(GATE),
+            "--expected-dir",
+            str(self.expected),
+            "--fixtures-dir",
+            str(self.fixtures),
+            "--agents-dir",
+            str(self.agents),
+            "--plugin-root",
+            str(self.plugin),
+            "--claude-bin",
+            str(stub.path),
+            "--timeout",
+            str(timeout),
+            *args,
+        ]
+
     def gate(
         self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT
     ) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [
-                sys.executable,
-                str(GATE),
-                "--expected-dir",
-                str(self.expected),
-                "--fixtures-dir",
-                str(self.fixtures),
-                "--agents-dir",
-                str(self.agents),
-                "--plugin-root",
-                str(self.plugin),
-                "--claude-bin",
-                str(stub.path),
-                "--timeout",
-                str(timeout),
-                *args,
-            ],
+            self.gate_argv(stub, *args, timeout=timeout),
             capture_output=True,
             text=True,
             check=False,

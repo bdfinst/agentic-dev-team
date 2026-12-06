@@ -123,14 +123,26 @@ The live gate in `agent-eval.yml` must not let an agent read the answer key.
 - **Skills pairs.** They share one session. It starts in a private directory
   outside the checkout that holds the skills fixtures and `manifest.json` (stem
   to skill names, from `--emit-skills-manifest`, limited to the plan's misses).
-  The session has no shell tool, may write only `skills-actuals.json`, and its
-  environment holds only `ANTHROPIC_API_KEY`. Per-pair skills isolation is
-  tracked in #2490.
+  The CLI enforces the confinement: `--tools` leaves only Read, Glob, Grep, Write
+  and Skill; allow rules approve reads inside the directory and Write of
+  `skills-actuals.json` only; deny rules refuse the checkout, `/proc` and the
+  marketplace copy of the repo to every file-reading tool; the expected corpus is
+  `chmod`ed unreadable for the session and restored afterwards; the environment
+  holds only `ANTHROPIC_API_KEY`. Reads of other paths outside the checkout are
+  not denied. The stems are visible to the session. Per-pair skills isolation
+  (opaque names) is tracked in #2490.
 - **Merge and cache.** One `jq` step merges the cache replay, the agent actuals
-  and the skills actuals into `actuals.json`; a fresh pair replaces its cached
-  copy whole. The cache fingerprint includes a hash of `eval_live_gate.py` and
-  `scripts/lib/model_effort/`, and a change to either runs every pair, so an
-  edit to the dispatcher cannot replay an old pass.
+  and the skills actuals into `actuals.json`. Each source keeps only what it may
+  write: the agent file `agents`, the skills file `skills` for the manifest's
+  stems, and a value of the wrong shape is dropped. A fresh pair replaces its
+  cached copy whole. `agent-actuals.json` is rewritten after each finished pair,
+  so when the dispatch step times out the merge and grade steps still run on the
+  pairs that finished, and the job still fails. The cache fingerprint includes
+  a hash of `eval_live_gate.py`, `scripts/lib/model_effort/` and the scripts that
+  package loads by path, so an edit to the dispatcher cannot replay an old pass.
+  Follow-up: the fingerprint does not cover the skills session's prompt or flags
+  in `agent-eval.yml`, so a replayed skills pass survives an edit to that step;
+  clear the replay cache by hand when you change it.
 
 ### Provenance (issue #133)
 

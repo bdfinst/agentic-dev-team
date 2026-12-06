@@ -16,7 +16,8 @@ graded any other way (rubric, dispatch_set, tests_pass) is not dispatched and st
     --only A,B             dispatch only these agents
     --plan plan.json       dispatch only the plan's `misses` (from eval_cache.py --plan);
                            with --emit-skills-manifest, list only the skills pairs it misses
-    --out actuals.json     where to write the result
+    --out actuals.json     where to write the result; rewritten after each finished pair, so
+                           a killed run keeps the pairs it completed
     --jobs N               pairs in flight at once (default 1)
     --max-pairs N          refuse, exit 2, when more than N pairs would be dispatched
     --emit-skills-manifest PATH
@@ -32,7 +33,9 @@ import argparse
 import dataclasses
 import json
 import multiprocessing
+import os
 import sys
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
@@ -136,8 +139,22 @@ def _run_alone(job: PairJob) -> dict:
             return _lost_worker(error)
 
 
-def dispatch_all(jobs: list[PairJob], workers: int) -> dict:
+def _actuals_of(entries: dict[tuple[str, str], dict]) -> dict:
+    actuals: dict = {}
+    for (stem, agent), entry in sorted(entries.items()):
+        actuals.setdefault(stem, {AGENTS_BLOCK: {}})[AGENTS_BLOCK][agent] = entry
+    return actuals
+
+
+def dispatch_all(
+    jobs: list[PairJob],
+    workers: int,
+    publish: Callable[[dict], None] = lambda actuals: None,
+) -> dict:
     """Run every job and return the actuals, keyed stem -> agents -> agent.
+
+    `publish` receives the actuals so far each time a pair finishes, so a run that
+    is killed keeps what it completed.
 
     A worker that dies breaks its whole pool, failing every pair still pending with
     `BrokenProcessPool`, not only the pair that killed it. Those pairs are run again,
@@ -146,22 +163,24 @@ def dispatch_all(jobs: list[PairJob], workers: int) -> dict:
     """
     entries: dict[tuple[str, str], dict] = {}
     pool_broken: list[PairJob] = []
+
+    def record(job: PairJob, entry: dict) -> None:
+        entries[(job.stem, job.agent)] = entry
+        publish(_actuals_of(entries))
+
     with pair_executor(workers) as pool:
         futures = {pool.submit(run_pair, job): job for job in jobs}
         for future in as_completed(futures):
             job = futures[future]
             try:
-                entries[(job.stem, job.agent)] = future.result()
+                record(job, future.result())
             except BrokenProcessPool:
                 pool_broken.append(job)
             except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
-                entries[(job.stem, job.agent)] = _lost_worker(error)
+                record(job, _lost_worker(error))
     for job in pool_broken:
-        entries[(job.stem, job.agent)] = _run_alone(job)
-    actuals: dict = {}
-    for (stem, agent), entry in sorted(entries.items()):
-        actuals.setdefault(stem, {AGENTS_BLOCK: {}})[AGENTS_BLOCK][agent] = entry
-    return actuals
+        record(job, _run_alone(job))
+    return _actuals_of(entries)
 
 
 def _split(value: str) -> set | None:
@@ -227,7 +246,10 @@ def skills_manifest(paths: EvalPaths, only: set | None, misses: set | None) -> d
 
 
 def _write_json(path: Path, value: dict) -> None:
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    """Write `value` so a reader, or a kill mid-write, never sees a partial file."""
+    partial = path.with_name(f".{path.name}.partial")
+    partial.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    os.replace(partial, path)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -291,7 +313,11 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return EXIT_USAGE
-    _write_json(Path(args.out), dispatch_all(jobs, args.jobs))
+    out = Path(args.out)
+    _write_json(out, {})
+    _write_json(
+        out, dispatch_all(jobs, args.jobs, lambda actuals: _write_json(out, actuals))
+    )
     return 0
 
 

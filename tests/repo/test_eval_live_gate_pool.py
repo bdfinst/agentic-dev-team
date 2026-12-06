@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -111,6 +112,9 @@ def make_worker_stub(
     return WorkerStub(path, directory / "parents.txt", directory / "died")
 
 
+STUB_SLEEP_SECONDS = 20
+
+
 @pytest.fixture
 def worker_dir(tmp_path: Path) -> Path:
     directory = tmp_path / "worker-stub"
@@ -176,6 +180,44 @@ class TestADeadWorker:
         assert "BrokenProcessPool" in error["detail"]
         for stem in ("a", "c", "d"):
             assert actuals[stem]["agents"]["plan-critic"] == PASS_OUTPUT
+
+
+class TestPartialResults:
+    def test_a_run_killed_mid_dispatch_leaves_the_pairs_it_finished_in_a_valid_out_file(
+        self, corpus, stub, out
+    ):
+        corpus.add_pair("a-done")
+        corpus.add_pair("b-hangs")
+        stub.queue(answer(PASS_OUTPUT), {"sleep": STUB_SLEEP_SECONDS})
+        gate = subprocess.Popen(
+            corpus.gate_argv(stub, "--out", str(out), "--jobs", "1"),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                done = out.exists() and json.loads(out.read_text() or "{}")
+                if done:
+                    break
+                time.sleep(0.2)
+            gate.kill()
+        finally:
+            gate.wait(timeout=30)
+
+        assert json.loads(out.read_text()) == {
+            "a-done": {"agents": {"plan-critic": PASS_OUTPUT}}
+        }
+
+    def test_no_temporary_file_is_left_beside_the_out_file(self, corpus, stub, out):
+        corpus.add_pair("a")
+        corpus.add_pair("b")
+
+        run(corpus, stub, out)
+
+        assert sorted(p.name for p in out.parent.iterdir() if p.is_file()) == [
+            "actuals.json"
+        ]
 
 
 class TestSkillsManifest:

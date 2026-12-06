@@ -44,6 +44,10 @@ DISPATCH_STEP = "Run agent pairs in isolation"
 STAGE_STEP = "Stage the skills session"
 SKILLS_STEP = "Run the skills session"
 MERGE_STEP = "Merge replayed, agent and skills actuals"
+SEAL_STEP = "Seal the expected corpus"
+RESTORE_STEP = "Restore read access to the expected corpus"
+# The steps that may name the answer key: the grader reads it, the seal and restore steps lock it.
+MAY_NAME_THE_ANSWER_KEY = (GRADE_STEP, SEAL_STEP, RESTORE_STEP)
 
 
 def _bash(script: str, cwd: Path, env: dict) -> subprocess.CompletedProcess:
@@ -71,14 +75,14 @@ def test_every_live_gate_shell_step_parses(step):
 
 
 class TestTheAnswerKeyStaysOutOfTheDispatch:
-    def test_no_live_gate_step_but_the_grade_names_the_answer_key(
+    def test_no_live_gate_step_but_the_grade_and_the_seal_and_restore_names_the_answer_key(
         self,
     ):
         offenders = [
             step.get("name")
             for step in _steps()
             if ANSWER_KEY in json.dumps(step)
-            and not step.get("name", "").startswith(GRADE_STEP)
+            and not step.get("name", "").startswith(MAY_NAME_THE_ANSWER_KEY)
         ]
 
         assert offenders == []
@@ -123,11 +127,84 @@ class TestTheSkillsSessionIsConfined:
         assert "env -i" in script
         assert "ANTHROPIC_API_KEY=" in script
         assert "GITHUB_TOKEN" not in script
-        allowed = script.split("--allowedTools")[1].split("--")[0]
+        allowed = script.split("--allowedTools")[1].split(" --")[0]
         assert "Bash" not in allowed
-        assert "--disallowedTools" in script
-        assert "Bash" in script.split("--disallowedTools")[1]
         assert "Write(skills-actuals.json)" in allowed
+        assert "Bash" in script.split("--disallowedTools")[1]
+
+    def test_the_tool_set_is_capped_and_no_write_but_the_result_file_is_allowed(self):
+        script = _step(SKILLS_STEP)["run"]
+
+        assert '--tools "Read,Glob,Grep,Write,Skill"' in script
+        assert "--permission-mode default" in script
+        allowed = script.split("--allowedTools")[1].split(" --")[0]
+        assert '"Write"' not in allowed, "a bare Write rule would approve any path"
+        for bare in ('"Read"', '"Glob"', '"Grep"'):
+            assert bare not in allowed, f"{bare} would approve any path"
+
+    @pytest.mark.parametrize("tool", ["Read", "Glob", "Grep"])
+    def test_the_checkout_is_denied_to_every_file_reading_tool(self, tool):
+        script = _step(SKILLS_STEP)["run"]
+        denied = script.split("--disallowedTools")[1]
+
+        # `/` plus an absolute path: this repo's settings spell /Users/x as `//Users/x`.
+        assert f'"{tool}(/${{GITHUB_WORKSPACE}}/**)"' in denied
+        assert "///" not in script
+
+    def test_the_process_filesystem_and_the_marketplace_copy_are_denied(self):
+        denied = _step(SKILLS_STEP)["run"].split("--disallowedTools")[1]
+
+        assert '"Read(//proc/**)"' in denied
+        assert '"Read(~/.claude/plugins/marketplaces/**)"' in denied
+
+    def test_the_answer_key_is_sealed_before_the_session_and_restored_after_it_even_on_failure(
+        self,
+    ):
+        names = [s.get("name", "") for s in _steps()]
+        position = {
+            key: next(i for i, n in enumerate(names) if key in n)
+            for key in (SEAL_STEP, SKILLS_STEP, RESTORE_STEP, MERGE_STEP, GRADE_STEP)
+        }
+
+        assert (
+            position[SEAL_STEP]
+            < position[SKILLS_STEP]
+            < position[RESTORE_STEP]
+            < position[MERGE_STEP]
+            < position[GRADE_STEP]
+        )
+        assert "always()" in _step(RESTORE_STEP)["if"]
+        assert "chmod" in _step(SEAL_STEP)["run"]
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+    def test_the_seal_makes_the_corpus_unreadable_and_the_restore_makes_it_readable(
+        self, tmp_path
+    ):
+        expected = tmp_path / "evals" / "expected"
+        expected.mkdir(parents=True)
+        entry = expected / "x.json"
+        entry.write_text("{}")
+
+        sealed = _bash(_step(SEAL_STEP)["run"], tmp_path, {})
+        try:
+            assert sealed.returncode == 0, sealed.stderr
+            with pytest.raises(PermissionError):
+                entry.read_text()
+            with pytest.raises(PermissionError):
+                list(expected.iterdir())
+        finally:
+            restored = _bash(_step(RESTORE_STEP)["run"], tmp_path, {})
+        assert restored.returncode == 0, restored.stderr
+        assert entry.read_text() == "{}"
+        assert [p.name for p in expected.iterdir()] == ["x.json"]
+
+    def test_the_prompt_says_a_fixture_name_starts_with_the_stem_not_that_it_is_the_stem(
+        self,
+    ):
+        script = _step(SKILLS_STEP)["run"]
+
+        assert "whose name is the stem" not in script
+        assert "starts with the stem" in script
 
     def _stage(self, tmp_path: Path, plan: dict, only: str = "") -> tuple[Path, Path]:
         (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
@@ -192,11 +269,25 @@ class TestTheSkillsSessionIsConfined:
 
 @NEEDS_JQ
 class TestOneMergedActualsFile:
-    def _merge(self, tmp_path: Path, replay: dict, agents: dict, skills: dict | None):
+    def _merge(
+        self,
+        tmp_path: Path,
+        replay: dict,
+        agents: dict,
+        skills: dict | None,
+        manifest: dict | None = None,
+    ):
         skills_dir = tmp_path / "skills-session"
-        skills_dir.mkdir()
+        skills_dir.mkdir(exist_ok=True)
         (tmp_path / "replay.json").write_text(json.dumps(replay))
         (tmp_path / "agent-actuals.json").write_text(json.dumps(agents))
+        (skills_dir / "manifest.json").write_text(
+            json.dumps(
+                manifest
+                if manifest is not None
+                else {stem: ["tdd"] for stem in (skills or {})}
+            )
+        )
         if skills is not None:
             (skills_dir / "skills-actuals.json").write_text(json.dumps(skills))
         result = _bash(
@@ -262,6 +353,120 @@ class TestOneMergedActualsFile:
         assert json.loads((tmp_path / "actuals.json").read_text()) == {}
 
 
+@NEEDS_JQ
+class TestEachSourceIsLimitedToItsOwnBlock:
+    """The skills session is a model writing a file: it gets one block, for the stems it was given."""
+
+    def _merge(self, *args, **kwargs):
+        return TestOneMergedActualsFile._merge(self, *args, **kwargs)
+
+    def test_a_skills_file_cannot_write_an_agents_block(self, tmp_path):
+        skills = {
+            "skilled": {
+                "skills": {"tdd": {"report": "r"}},
+                "agents": {"critic": {"status": "pass"}},
+            }
+        }
+
+        merged = self._merge(tmp_path, {}, {}, skills)
+
+        assert merged == {"skilled": {"skills": {"tdd": {"report": "r"}}}}
+
+    def test_a_skills_file_cannot_overwrite_an_agent_pair_by_naming_its_stem(
+        self, tmp_path
+    ):
+        agents = {"live": {"agents": {"critic": {"status": "fail"}}}}
+        skills = {"live": {"agents": {"critic": {"status": "pass"}}}}
+
+        merged = self._merge(tmp_path, {}, agents, skills, manifest={"other": ["tdd"]})
+
+        assert merged == agents
+
+    def test_a_skills_stem_the_manifest_did_not_list_is_dropped(self, tmp_path):
+        skills = {
+            "listed": {"skills": {"tdd": {"report": "r"}}},
+            "invented": {"skills": {"tdd": {"report": "r"}}},
+        }
+
+        merged = self._merge(tmp_path, {}, {}, skills, manifest={"listed": ["tdd"]})
+
+        assert merged == {"listed": {"skills": {"tdd": {"report": "r"}}}}
+
+    def test_an_agents_file_cannot_write_a_skills_block(self, tmp_path):
+        agents = {
+            "live": {
+                "agents": {"critic": {"status": "pass"}},
+                "skills": {"tdd": {"report": "forged"}},
+            }
+        }
+
+        merged = self._merge(tmp_path, {}, agents, None)
+
+        assert merged == {"live": {"agents": {"critic": {"status": "pass"}}}}
+
+    @pytest.mark.parametrize(
+        "skills",
+        [
+            {"skilled": None},
+            {"skilled": ["not", "an", "object"]},
+            {"skilled": {"skills": ["not", "an", "object"]}},
+            {"skilled": {"skills": {"tdd": "a string"}}},
+            {"skilled": {"skills": {"tdd": None}}},
+            {"skilled": {"skills": None}},
+        ],
+        ids=[
+            "null-stem",
+            "array-stem",
+            "array-block",
+            "string-entry",
+            "null-entry",
+            "null-block",
+        ],
+    )
+    def test_a_malformed_skills_file_is_dropped_without_failing_the_merge_or_the_good_pairs(
+        self, tmp_path, skills
+    ):
+        agents = {"live": {"agents": {"critic": {"status": "pass"}}}}
+
+        merged = self._merge(
+            tmp_path, {}, agents, skills, manifest={"skilled": ["tdd"]}
+        )
+
+        assert merged == agents
+
+    def test_a_skills_file_that_is_a_json_array_counts_as_empty(self, tmp_path):
+        merged = self._merge(
+            tmp_path, {}, {"s": {"agents": {"a": {"status": "pass"}}}}, ["x"]
+        )
+
+        assert merged == {"s": {"agents": {"a": {"status": "pass"}}}}
+
+
+class TestPartialResultsAfterATimeout:
+    def test_the_merge_and_grade_steps_run_after_a_failed_dispatch_but_not_after_a_cancel(
+        self,
+    ):
+        for name in (MERGE_STEP, GRADE_STEP):
+            condition = _step(name)["if"]
+            assert "!cancelled()" in condition, name
+            assert "run_live == 'true'" in condition, name
+
+    def test_a_dispatch_that_timed_out_still_fails_the_job(self):
+        # The dispatch step has no `continue-on-error`, so grading its partial
+        # output cannot turn the job green.
+        for name in (DISPATCH_STEP, SKILLS_STEP):
+            assert "continue-on-error" not in _step(name), name
+
+    def test_the_comment_above_the_dispatch_step_states_what_the_limits_do(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        comment = text[: text.index("- name: Run agent pairs in isolation")]
+        comment = comment[comment.rindex("# Agent pairs:") :]
+        comment = re.sub(r"\s*\n\s*#\s*", " ", comment)
+
+        assert "after each finished pair" in comment
+        assert "bounds the count, not the time" in comment
+
+
 class TestDispatcherEditsBustReplayedPasses:
     def _full_run_pattern(self) -> re.Pattern:
         script = _step("Detect changed eval targets")["run"]
@@ -275,6 +480,9 @@ class TestDispatcherEditsBustReplayedPasses:
             "scripts/lib/model_effort/dispatch.py",
             "scripts/eval_grade.py",
             "scripts/eval_cache.py",
+            "plugins/dev-team/hooks/lib/minimal_yaml.py",
+            "plugins/dev-team/skills/headless-run/scripts/isolated_dispatch.py",
+            "plugins/marketplace-dev/scripts/validate_agent_contract.py",
         ],
     )
     def test_a_change_to_the_dispatcher_or_grader_runs_every_pair(self, path):
