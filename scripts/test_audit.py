@@ -5,8 +5,38 @@ A prose pin is a test whose every assert is a presence check on text read
 from a markdown file. A trivial-assert test has only `callable(x)`,
 `isinstance(x, T)`, or `x is not None` asserts. A test that calls
 `pytest.raises` or an `assert_*` / `mock.assert_*` helper is never a prose pin
-or a trivial-assert test, whatever its plain asserts check. Every other test
-has the shape "behavior". Precedence: prose-pin > trivial-assert > behavior.
+or a trivial-assert test, whatever its plain asserts check; the one exception
+is a prose check, below. Every other test has the shape "behavior".
+Precedence: prose-pin > trivial-assert > behavior.
+
+Text derivation. A call on markdown text yields text only when it preserves
+text; a validator, linter or code-under-test call yields something else.
+  - A name is text, a match, a list, a path or a compiled pattern only when
+    every binding of it in scope derives that kind. An assignment, `for`,
+    walrus, `with ... as`, `except ... as` or parameter that does not derive it
+    drops the name, and a drop drops the names derived from it.
+  - Text starts at `.read_text()` on a path with a `.md` literal or a
+    markdown-path name. A path rooted at a fixture parameter (`tmp_path /
+    "x.md"`) is no committed file.
+  - A loader is a function that returns markdown text; a transform returns it
+    when passed markdown text. They are found in the test module, in its own
+    directory's conftest.py and `*_helpers.py` files, and in the seeded modules
+    (skill_doc_helpers, _agent_text_helpers). Parent conftests are not
+    searched. Calls through an imported helper module count.
+  - The `str` methods in TEXT_STR_METHODS keep text as text, and so does
+    `"sep".join(...)` of text or of a text list. `split`, `rsplit` and
+    `splitlines` give sequences, so `"x" in parts` tests membership per item.
+  - On `re` or a compiled pattern, `sub`, `subn` and `findall` give text (a
+    `subn` tuple and a `findall` list test membership per item), and `search`,
+    `match`, `fullmatch` and `finditer` give matches whose `group` and `groups`
+    are text. A presence check calls one of the first three on a regex receiver
+    with markdown text as a positional or keyword argument.
+  - A list is text when it is only filled, with text, by `append`, `extend` or
+    `+=`, and never escapes: aliased, passed to a call other than a join, or
+    changed from a nested function.
+  - A prose check is an `assert_*` function in a helper file whose every assert
+    is a presence check on text from its parameters or its own loaders. A call
+    to it that passes markdown text counts as a presence check.
 
 A test with a `# contract-pin: <category>: <detail>` comment on the line above
 its `def` (or first decorator) is `marked` when the category is valid and the
@@ -16,6 +46,7 @@ origin/main; otherwise `marker_error` says why.
 A test name defined in 3 or more audited modules gets `repeated_name: true`.
 The allowlist (scripts/test_audit_allowlist.json) names repeated tests that
 are accepted; it must hold exact names with a reason, and exits 2 otherwise.
+It validates entries only: an allowlisted name still has `repeated_name: true`.
 
 Usage:
     python3 scripts/test_audit.py [--dir DIR ...] [--glob PATTERN ...]
@@ -26,8 +57,9 @@ With neither --dir nor --glob the ten test directories are audited; that full
 scope is the only one where a stale allowlist entry is an error. Stdout is
 deterministic JSON sorted by (path, line), or a per-file table with
 `--format text`; `--count` prints a bare integer. `--deleted-since REF` lists
-tests in the --dir directories at REF that are gone now; it needs --dir (or
-no filter) because --glob alone names no directory. `--measure HEADING`
+tests in the --dir directories at REF that are gone now, as JSON under the key
+"deleted" sorted by (path, name); it needs --dir (or no filter) because --glob
+alone names no directory. `--measure HEADING`
 prints the markdown baseline report (test count, median wall time of three
 runs, prose-pin churn) over the ten directories, minus the two files that
 scripts/ci-local.sh ignores, and ignores the filter flags.
@@ -1489,7 +1521,7 @@ def parse_batch_output(output: bytes) -> list[str]:
     while position < len(output):
         header_end = output.find(b"\n", position)
         header = output[position:header_end].split() if header_end >= 0 else []
-        if len(header) != 3 or header[1] != b"blob":
+        if len(header) != 3 or header[1] != b"blob" or not header[2].isdigit():
             raise AuditError(
                 f"unexpected git cat-file output: {output[position:][:OUTPUT_EXCERPT_CHARS]!r}"
             )
@@ -1722,17 +1754,60 @@ class AuditParser(argparse.ArgumentParser):
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = AuditParser(description="Classify tests by assert shape.")
-    parser.add_argument("--dir", action="append", default=[], dest="dirs")
-    parser.add_argument("--glob", action="append", default=[], dest="globs")
-    parser.add_argument("--class", choices=SHAPE_CHOICES, dest="only_shape")
-    parser.add_argument("--unmarked", action="store_true")
-    parser.add_argument("--count", action="store_true")
     parser.add_argument(
-        "--format", choices=(FORMAT_JSON, FORMAT_TEXT), default=FORMAT_JSON
+        "--dir",
+        action="append",
+        default=[],
+        dest="dirs",
+        metavar="DIR",
+        help="audit the test files under DIR; repeatable; skips fixtures directories",
     )
-    parser.add_argument("--allowlist", type=Path, default=DEFAULT_ALLOWLIST)
-    parser.add_argument("--deleted-since", dest="deleted_since", metavar="REF")
-    parser.add_argument("--measure", metavar="HEADING")
+    parser.add_argument(
+        "--glob",
+        action="append",
+        default=[],
+        dest="globs",
+        metavar="PATTERN",
+        help="audit the test files matching PATTERN; repeatable; ** recurses",
+    )
+    parser.add_argument(
+        "--class",
+        choices=SHAPE_CHOICES,
+        dest="only_shape",
+        help="report only tests of this shape",
+    )
+    parser.add_argument(
+        "--unmarked",
+        action="store_true",
+        help="leave out tests with a valid contract-pin marker",
+    )
+    parser.add_argument(
+        "--count", action="store_true", help="print the number of rows, not the rows"
+    )
+    parser.add_argument(
+        "--format",
+        choices=(FORMAT_JSON, FORMAT_TEXT),
+        default=FORMAT_JSON,
+        help="report format: JSON rows, or a per-file table (default: json)",
+    )
+    parser.add_argument(
+        "--allowlist",
+        type=Path,
+        default=DEFAULT_ALLOWLIST,
+        help="JSON file of repeated test names that are accepted "
+        "(default: scripts/test_audit_allowlist.json)",
+    )
+    parser.add_argument(
+        "--deleted-since",
+        dest="deleted_since",
+        metavar="REF",
+        help="list the tests in the --dir directories at REF that are gone now",
+    )
+    parser.add_argument(
+        "--measure",
+        metavar="HEADING",
+        help="print the markdown baseline report under HEADING; ignores the filter flags",
+    )
     return parser.parse_args(argv)
 
 

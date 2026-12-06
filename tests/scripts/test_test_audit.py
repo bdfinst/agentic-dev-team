@@ -55,9 +55,29 @@ def load_audit_module():
 audit = load_audit_module()
 
 
+EMPTY_ALLOWLIST: list[str] = []
+
+
+@pytest.fixture(scope="session", autouse=True)
+def empty_allowlist(tmp_path_factory):
+    """Every run below reads an empty allowlist; only the shipped-file test reads the real one."""
+    path = tmp_path_factory.mktemp("allowlist") / "allowlist.json"
+    path.write_text(json.dumps({"entries": []}), encoding="utf-8")
+    EMPTY_ALLOWLIST[:] = [str(path)]
+
+
+def audit_args(*args: str) -> list[str]:
+    """`args` after the empty allowlist, so an explicit `--allowlist` still wins."""
+    return ["--allowlist", EMPTY_ALLOWLIST[0], *args]
+
+
+def audit_run(*args: str) -> str:
+    return audit.run(audit_args(*args))
+
+
 def run_audit(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
+        [sys.executable, str(SCRIPT), *audit_args(*args)],
         check=False,
         capture_output=True,
         text=True,
@@ -717,6 +737,11 @@ def test_loader_defined_in_conftest_or_sibling_helpers_is_recognised(
     }
 
 
+@pytest.mark.parametrize("module", audit.SEEDED_HELPER_MODULES)
+def test_every_seeded_helper_module_resolves_to_a_file_in_the_repo(module):
+    assert audit.seeded_module_path(module, REPO_ROOT) is not None
+
+
 def test_seeded_skill_doc_helper_loader_is_recognised(tmp_path):
     write_tests(
         tmp_path,
@@ -881,7 +906,7 @@ def full_scope_errors(allowlist: str) -> str:
 
 
 def test_neither_dir_nor_glob_audits_the_default_directories(default_scope):
-    assert audit.run(["--count"]) == "3\n"
+    assert audit_run("--count") == "3\n"
 
 
 @pytest.mark.parametrize(
@@ -1028,6 +1053,12 @@ def test_a_rejected_marker_names_the_reason_in_marker_error(test_name, error_fra
     assert error_fragment in rows[test_name][1]
 
 
+@pytest.mark.parametrize("category", sorted(audit.STRUCTURAL_CATEGORIES))
+def test_every_structural_category_with_a_detail_is_a_valid_marker(category):
+    payload = f"{category}: some detail"
+    assert audit.marker_error(payload, REPO_ROOT, audit.BASE_REF) is None
+
+
 def test_a_valid_marker_or_no_marker_leaves_marker_error_empty():
     rows = marker_rows(fixture_rows(MARKED_FIXTURE))
     assert [rows[n][1] for n in ("test_marker_above_the_def", "test_no_marker")] == [
@@ -1112,10 +1143,6 @@ def fix_repo(tmp_path, monkeypatch, no_inherited_git_env):
     return repo
 
 
-def audit_run(*args: str) -> str:
-    return audit.run(list(args))
-
-
 def audit_marked_test(tmp_path, sha: str) -> dict:
     """Audit a marked test file that lives outside any git repo."""
     test_file = write_tests(
@@ -1123,7 +1150,7 @@ def audit_marked_test(tmp_path, sha: str) -> dict:
         "test_marked_by_sha.py",
         MARKED_TEST_TEMPLATE.format(sha=sha),
     )
-    (row,) = json.loads(audit.run(["--glob", str(test_file)]))["tests"]
+    (row,) = json.loads(audit_run("--glob", str(test_file)))["tests"]
     return row
 
 
@@ -1238,7 +1265,7 @@ def test_one_sha_cited_by_two_tests_is_checked_against_git_once(
     marked = MARKED_TEST_TEMPLATE.format(sha=sha)
     second = marked.split("\n\n\n", 1)[1].replace("test_guard", "test_other_guard")
     write_tests(tmp_path / "suite", "test_twice.py", marked + "\n\n" + second)
-    rows = json.loads(audit.run(["--dir", str(tmp_path / "suite")]))["tests"]
+    rows = json.loads(audit_run("--dir", str(tmp_path / "suite")))["tests"]
     subject_lookups = [
         line for line in git_calls.read_text().splitlines() if line.startswith("show ")
     ]
@@ -1525,25 +1552,36 @@ REPORT_HEADING = "Test-shape baseline"
 REPORT_COUNT = 100
 REPORT_TIMES = [10, 12, 11]
 REPORT_CHURN = 4
-REPORT_LINES = audit.format_measurement_report(
-    REPORT_HEADING, REPORT_COUNT, REPORT_TIMES, REPORT_CHURN
-).splitlines()
 
 
-def test_measurement_report_shows_the_heading_first():
-    assert REPORT_LINES[0] == f"## {REPORT_HEADING}"
+@pytest.fixture
+def report_lines() -> list[str]:
+    return audit.format_measurement_report(
+        REPORT_HEADING, REPORT_COUNT, REPORT_TIMES, REPORT_CHURN
+    ).splitlines()
 
 
-def test_measurement_report_shows_the_collected_test_count():
-    assert f"- Tests collected: {REPORT_COUNT}" in REPORT_LINES
+def test_measurement_report_shows_the_heading_first(report_lines):
+    assert report_lines[0] == f"## {REPORT_HEADING}"
 
 
-def test_measurement_report_shows_the_median_of_the_timed_runs():
-    assert "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)" in REPORT_LINES
+def test_measurement_report_shows_the_collected_test_count(report_lines):
+    assert f"- Tests collected: {REPORT_COUNT}" in report_lines
 
 
-def test_measurement_report_shows_the_churn_count():
-    assert f"- Prose-pin churn (last 90 days): {REPORT_CHURN}" in REPORT_LINES
+def test_measurement_report_shows_the_median_of_the_timed_runs(report_lines):
+    assert "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)" in report_lines
+
+
+def test_measurement_report_shows_the_churn_count(report_lines):
+    assert f"- Prose-pin churn (last 90 days): {REPORT_CHURN}" in report_lines
+
+
+def test_measurement_report_rounds_float_timings_to_one_decimal_place():
+    report = audit.format_measurement_report(
+        REPORT_HEADING, REPORT_COUNT, [10.04, 12.26, 11.54], REPORT_CHURN
+    ).splitlines()
+    assert "- Median wall time over 3 runs: 11.5 s (runs: 10, 12.3, 11.5 s)" in report
 
 
 @pytest.mark.parametrize(
@@ -1857,7 +1895,14 @@ def test_a_git_read_of_a_ref_the_repo_lacks_raises_an_audit_error_naming_the_ref
 
 
 @pytest.mark.parametrize(
-    "output", [b"not a header\n", b"abc blob\n", b"abc tree 3\nxyz\n", b"abc blob 3"]
+    "output",
+    [
+        b"not a header\n",
+        b"abc blob\n",
+        b"abc tree 3\nxyz\n",
+        b"abc blob 3",
+        b"abc blob three\nxyz\n",
+    ],
 )
 def test_a_batch_output_with_a_bad_header_is_an_audit_error(output):
     with pytest.raises(audit.AuditError, match="unexpected git cat-file output"):
