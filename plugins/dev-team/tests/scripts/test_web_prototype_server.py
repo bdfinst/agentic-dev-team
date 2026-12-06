@@ -15,10 +15,43 @@ import pytest
 
 SCRIPTS_DIR = Path(__file__).parent.parent.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
+# importlib import mode does not put this directory on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import web_prototype_server as wps
+from git_fixtures import commit as _commit
+from git_fixtures import git as _git
+from git_fixtures import init as _init
+from git_fixtures import isolate_git
 
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype"
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_git(monkeypatch, tmp_path):
+    """Keep git away from the host config, an inherited GIT_DIR, and any
+    repository above the temporary directory."""
+    isolate_git(monkeypatch, [tmp_path.parent])
+
+
+@pytest.fixture
+def main_repo(tmp_path: Path) -> Path:
+    root = tmp_path / "main"
+    root.mkdir()
+    _init(root)
+    _commit(root, "seed.txt", "chore: seed")
+    return root
+
+
+def _worktree(main: Path, name: str) -> Path:
+    path = main.parent / name
+    _git(main, "worktree", "add", "-q", "-b", f"proto/{name}", str(path))
+    return path
+
+
+@pytest.fixture
+def worktrees(main_repo: Path) -> tuple[Path, Path]:
+    return _worktree(main_repo, "one"), _worktree(main_repo, "two")
 
 
 class FakeFiles:
@@ -174,3 +207,134 @@ class TestWindows:
         assert code != 0
         assert "not supported yet" in captured.err
         assert captured.out == ""
+
+
+class TestConfig:
+    def test_a_command_without_a_port_placeholder_is_refused_and_nothing_is_written(
+        self, main_repo, capsys
+    ):
+        code = wps.main(
+            ["config", "set", "--repo", str(main_repo), "--cmd", "npm run dev"]
+        )
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "{port}" in captured.err
+        assert not wps.paths(main_repo).config.exists()
+
+    def test_a_saved_command_and_timeout_are_read_back(self, main_repo):
+        wps.main(
+            [
+                "config",
+                "set",
+                "--repo",
+                str(main_repo),
+                "--cmd",
+                "serve {port}",
+                "--timeout",
+                "30",
+            ]
+        )
+
+        assert wps.load_config(wps.paths(main_repo)) == {
+            "dev_command": "serve {port}",
+            "start_timeout_s": 30,
+        }
+
+    def test_setting_one_key_keeps_the_other(self, main_repo):
+        repo = str(main_repo)
+        wps.main(["config", "set", "--repo", repo, "--cmd", "serve {port}"])
+        wps.main(["config", "set", "--repo", repo, "--timeout", "5"])
+
+        config = wps.load_config(wps.paths(main_repo))
+        assert config["dev_command"] == "serve {port}"
+        assert config["start_timeout_s"] == 5
+
+    @pytest.mark.parametrize("timeout", ["0", "-3"])
+    def test_a_timeout_below_one_second_is_refused(self, main_repo, capsys, timeout):
+        code = wps.main(
+            ["config", "set", "--repo", str(main_repo), "--timeout", timeout]
+        )
+
+        assert code != 0
+        assert "timeout" in capsys.readouterr().err
+        assert not wps.paths(main_repo).config.exists()
+
+    def test_config_set_needs_something_to_set(self, main_repo, capsys):
+        code = wps.main(["config", "set", "--repo", str(main_repo)])
+
+        assert code != 0
+        assert "--cmd" in capsys.readouterr().err
+
+    def test_an_unreadable_config_is_reported_not_ignored(self, main_repo, capsys):
+        config = wps.paths(main_repo).config
+        config.parent.mkdir(parents=True)
+        config.write_text("{not json")
+
+        code = wps.main(["config", "set", "--repo", str(main_repo), "--timeout", "5"])
+
+        assert code != 0
+        assert str(config) in capsys.readouterr().err
+
+
+class TestPaths:
+    def test_config_is_shared_and_state_is_per_worktree(self, main_repo, worktrees):
+        one, two = worktrees
+        main_paths, one_paths, two_paths = (wps.paths(p) for p in (main_repo, one, two))
+
+        assert one_paths.config == two_paths.config == main_paths.config
+        assert main_paths.config == main_repo / ".git" / "web-prototype" / "config.json"
+        assert len({main_paths.state, one_paths.state, two_paths.state}) == 3
+        for p in (one_paths, two_paths):
+            assert (main_repo / ".git" / "worktrees") in p.state.parents
+
+    def test_a_command_saved_from_one_worktree_is_read_from_another(self, worktrees):
+        one, two = worktrees
+        wps.main(
+            [
+                "config",
+                "set",
+                "--repo",
+                str(one),
+                "--cmd",
+                "python3 -m http.server {port}",
+            ]
+        )
+
+        assert (
+            wps.load_config(wps.paths(two))["dev_command"]
+            == "python3 -m http.server {port}"
+        )
+
+    def test_the_script_leaves_every_checkout_clean(self, main_repo, worktrees):
+        one, two = worktrees
+        wps.main(
+            [
+                "config",
+                "set",
+                "--repo",
+                str(one),
+                "--cmd",
+                "serve {port}",
+                "--timeout",
+                "9",
+            ]
+        )
+        for repo in (one, two):
+            paths = wps.paths(repo)
+            paths.state_dir.mkdir(parents=True, exist_ok=True)
+            paths.log.write_text("log\n")
+
+        for checkout in (main_repo, one, two):
+            assert _git(checkout, "status", "--porcelain") == ""
+
+    def test_outside_a_git_repository_is_a_clear_error(self, tmp_path, capsys):
+        plain = tmp_path / "plain"
+        plain.mkdir()
+
+        code = wps.main(
+            ["config", "set", "--repo", str(plain), "--cmd", "serve {port}"]
+        )
+
+        assert code != 0
+        assert "not a git repository" in capsys.readouterr().err

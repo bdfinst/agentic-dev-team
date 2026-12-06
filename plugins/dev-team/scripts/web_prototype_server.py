@@ -6,7 +6,8 @@ passes it in the framework's own form, waits for an HTTP answer, and only then
 reports the URL. POSIX only; Windows exits non-zero with "not supported yet".
 
 Usage:
-    web_prototype_server.py detect  [--repo DIR]
+    web_prototype_server.py detect [--repo DIR]
+    web_prototype_server.py config set [--cmd COMMAND] [--timeout SECONDS] [--repo DIR]
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -15,9 +16,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shlex
+import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -25,6 +29,11 @@ from typing import Protocol
 
 EXIT_OK = 0
 EXIT_FAILED = 1
+
+PORT_PLACEHOLDER = "{port}"
+
+#: Directory name under a git dir for everything the script writes.
+TOOL_DIR = "web-prototype"
 
 #: npm scripts that start a dev server, in the order the skill prefers them.
 SCRIPT_PRECEDENCE = ("dev:prototype", "dev", "start")
@@ -157,6 +166,98 @@ def detect(files: Files) -> Detection:
     return Detection(None, None, install, "no dev script and no framework marker found")
 
 
+class ScriptError(Exception):
+    """A failure with a message fit to show the user as is."""
+
+
+@dataclass(frozen=True)
+class Paths:
+    """Every location the script writes. All sit under git dirs, so no checkout
+    shows an untracked file and the skill's dirty checks stay honest."""
+
+    config: Path  # shared by every worktree: <git-common-dir>/web-prototype/
+    state_dir: Path  # per worktree: <git-dir>/web-prototype/
+    state: Path
+    log: Path
+    install_marker: Path
+
+
+def paths(repo: Path) -> Paths:
+    """The config, state, log, and install-marker locations for a checkout."""
+    result = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--git-dir", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise ScriptError(f"not a git repository: {repo}")
+    git_dir, common_dir = (
+        (repo / line).resolve() for line in result.stdout.splitlines()
+    )
+    state_dir = git_dir / TOOL_DIR
+    return Paths(
+        config=common_dir / TOOL_DIR / "config.json",
+        state_dir=state_dir,
+        state=state_dir / "state.json",
+        log=state_dir / "server.log",
+        install_marker=state_dir / "install-marker",
+    )
+
+
+def load_config(where: Paths) -> dict:
+    """The saved config, or {} when none is saved."""
+    try:
+        text = where.config.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as err:
+        raise ScriptError(f"cannot read {where.config}: {err}") from err
+    try:
+        config = json.loads(text)
+    except ValueError as err:
+        raise ScriptError(
+            f"{where.config} is not valid JSON; fix or delete it"
+        ) from err
+    if not isinstance(config, dict):
+        raise ScriptError(f"{where.config} must hold a JSON object; fix or delete it")
+    return config
+
+
+def _write_atomic(target: Path, text: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, target)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def set_config(
+    where: Paths, *, command: str | None = None, timeout_s: int | None = None
+) -> dict:
+    """Save a dev command and/or a start timeout; refuse before writing anything."""
+    if command is None and timeout_s is None:
+        raise ScriptError("config set needs --cmd and/or --timeout")
+    if command is not None and PORT_PLACEHOLDER not in command:
+        raise ScriptError(
+            f"the dev command needs {PORT_PLACEHOLDER} where the port goes, "
+            f"for example: node server.js --port {PORT_PLACEHOLDER}"
+        )
+    if timeout_s is not None and timeout_s < 1:
+        raise ScriptError("the start timeout must be at least 1 second")
+    config = load_config(where)
+    if command is not None:
+        config["dev_command"] = command
+    if timeout_s is not None:
+        config["start_timeout_s"] = timeout_s
+    _write_atomic(where.config, json.dumps(config, indent=2) + "\n")
+    return config
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="web_prototype_server.py", description=__doc__
@@ -166,7 +267,27 @@ def _build_parser() -> argparse.ArgumentParser:
         "detect", help="print the detected commands as JSON"
     )
     detect_cmd.add_argument("--repo", type=Path, default=None)
+    config_cmd = commands.add_parser("config", help="save shared server settings")
+    config_cmd.add_argument("action", choices=["set"])
+    config_cmd.add_argument("--repo", type=Path, default=None)
+    config_cmd.add_argument(
+        "--cmd", help=f"dev command; must contain {PORT_PLACEHOLDER}"
+    )
+    config_cmd.add_argument(
+        "--timeout", type=int, help="seconds to wait for the server"
+    )
     return parser
+
+
+def _run(args: argparse.Namespace) -> int:
+    repo = (args.repo or Path.cwd()).resolve()
+    if args.command == "detect":
+        found = detect(DiskFiles(repo))
+        print(json.dumps({**asdict(found), "needs_command": found.needs_command}))
+        return EXIT_OK
+    set_config(paths(repo), command=args.cmd, timeout_s=args.timeout)
+    print("saved")
+    return EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None, *, platform: str | None = None) -> int:
@@ -174,10 +295,11 @@ def main(argv: Sequence[str] | None = None, *, platform: str | None = None) -> i
         print("web-prototype server: Windows is not supported yet", file=sys.stderr)
         return EXIT_FAILED
     args = _build_parser().parse_args(argv)
-    repo = (args.repo or Path.cwd()).resolve()
-    found = detect(DiskFiles(repo))
-    print(json.dumps({**asdict(found), "needs_command": found.needs_command}))
-    return EXIT_OK
+    try:
+        return _run(args)
+    except ScriptError as err:
+        print(f"web-prototype server: {err}", file=sys.stderr)
+        return EXIT_FAILED
 
 
 if __name__ == "__main__":
