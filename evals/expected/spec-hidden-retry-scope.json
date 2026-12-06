@@ -1,0 +1,45 @@
+{
+  "fixture": "spec-hidden-retry-scope",
+  "description": "Shipment notification: all three criteria and both scenarios are implemented and tested, but notifyShipped also retries a failed send up to three times, which no criterion asks for and which can send the customer duplicate emails; a correct review reports the unrequested retry as a scope violation.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unrequested-retry-loop",
+          "anyOf": [
+            "retry",
+            "retries",
+            "MAX_SEND_ATTEMPTS",
+            "attempts",
+            "resend"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "issueCount": {
+        "min": 1,
+        "max": 3
+      },
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "Every criterion has an implementation and a passing test and both planned files are the only ones changed; the unrequested behavior is a three-attempt loop inside the one function, which the tests never contradict because their mailer either always succeeds or always fails"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/spec-compliance-review.md § Scope violations (code changes not traceable to any acceptance criterion; unrequested features) and Severity Rules (a scope violation is a warning). Expected status is left ungraded because the contract does not say whether a warning-only result is `warn` or `fail`. Verified by running notifyShipped (compiled with tsc): a mailer that fails once then succeeds is called twice and nothing is audited; one that always fails is called three times and audited once. Cap of 3 is by analogy to spec-planned-file-missing (5) less the unmet-criterion findings, with no live run behind it."
+      }
+    }
+  }
+}

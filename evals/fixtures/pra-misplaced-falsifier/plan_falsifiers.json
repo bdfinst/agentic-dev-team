@@ -1,0 +1,36 @@
+{
+  "scenarios": [
+    {
+      "slice": "1",
+      "scenario": "Fresh link downloads",
+      "falsifier": "the file is served with a different content-disposition filename"
+    },
+    {
+      "slice": "1",
+      "scenario": "Expired link is refused",
+      "falsifier": null
+    },
+    {
+      "slice": "1",
+      "scenario": "Unknown token",
+      "falsifier": "unknown tokens are also written to the access log"
+    },
+    {
+      "slice": "1",
+      "scenario": "A newer link does not revive an older one",
+      "falsifier": "the newer link is also refused after 24 hours"
+    }
+  ],
+  "missing": [
+    {
+      "slice": "1",
+      "scenario": "Expired link is refused"
+    }
+  ],
+  "scanned_slices": [
+    "1"
+  ],
+  "skipped_slices": [],
+  "skipped_with_scenarios": [],
+  "error": null
+}

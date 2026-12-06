@@ -1,0 +1,78 @@
+{
+  "fixture": "gqc-ungrounded-failure-path",
+  "description": "Add-to-cart feature (hard: three success variants and a concrete-looking failure scenario) whose only failure scenario, 'not signed in', has no counterpart in the cited add_item(), which actually raises ValueError for a quantity below 1 and OutOfStock when the merged quantity exceeds stock or MAX_LINE_QTY; a correct review reports both uncovered branches and that the failure path is not grounded in the source.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/add_item.feature`. Its cited source surface is `{fixture}/cart/add_item.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "non-positive-quantity-uncovered",
+          "fields": [
+            "gaps"
+          ],
+          "anyOf": [
+            "qty < 1",
+            "ValueError",
+            "non-positive",
+            "zero quantity",
+            "at least 1",
+            "quantity below",
+            "negative quantity",
+            "less than 1"
+          ]
+        },
+        {
+          "id": "out-of-stock-uncovered",
+          "fields": [
+            "gaps"
+          ],
+          "anyOf": [
+            "OutOfStock",
+            "out of stock",
+            "exceeds stock",
+            "MAX_LINE_QTY",
+            "insufficient stock",
+            "more than in stock"
+          ]
+        },
+        {
+          "id": "failure-path-not-grounded",
+          "anyOf": [
+            "signed in",
+            "sign-in",
+            "signed-in",
+            "authentication",
+            "authenticated",
+            "session",
+            "not grounded",
+            "ungrounded",
+            "not in the source",
+            "not exhibited",
+            "no auth"
+          ]
+        }
+      ],
+      "maxFindings": 8,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "A failure scenario exists and reads as concrete, so a skim finds both a success and a failure path; only checking its condition against the cited source shows add_item() has no sign-in check and the two real failure branches have no scenario"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/gherkin-quality-critic.md § Gaps, 1 (uncovered branches) and § Positive/negative balance, 2 (missing failure path: no scenario exercises a real, code-grounded failure condition). Planted: the 'not signed in' scenario has no basis in add_item(); the ValueError and OutOfStock branches are uncovered. Verified by running add_item: a quantity of 0 raises ValueError, a quantity of 6 against 5 in stock raises OutOfStock, and the merge scenario's numbers hold. The grounding id is not limited to one output key because the contract lets a critic report an ungrounded scenario as a gap or as a balance issue. maxFindings 8 matches gqc-placeholder-failure, with no live run behind it."
+      }
+    }
+  }
+}

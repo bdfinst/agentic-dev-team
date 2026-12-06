@@ -1,0 +1,40 @@
+{
+  "fixture": "gqc-clean-shipping-fee-delete-scenario-2",
+  "description": "Generated from gqc-clean-shipping-fee: the scenario 'Scenario: Free shipping at the threshold' deleted, leaving the free-shipping threshold branch uncovered; a correct review reports free-shipping-threshold-uncovered.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/shipping_fee.feature`. Its cited source surface is `{fixture}/pricing/shipping_fee.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "free-shipping-threshold-uncovered",
+          "anyOf": [
+            "free shipping at the threshold",
+            "at the threshold",
+            "at or above the threshold",
+            ">= FREE_SHIPPING_THRESHOLD"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "delete-scenario:2",
+        "seed": "gqc-clean-shipping-fee",
+        "note": "Label follows from the mutation: the scenario 'Scenario: Free shipping at the threshold' deleted, leaving the free-shipping threshold branch uncovered. maxFindings is the seed's cap of 1 plus 2 for the planted finding, not measured against a live run."
+      }
+    }
+  }
+}

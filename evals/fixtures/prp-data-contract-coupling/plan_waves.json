@@ -1,0 +1,43 @@
+{
+  "collisions": [],
+  "schema": "plan-waves/v1",
+  "scope_mismatches": [],
+  "slices": {
+    "1": {
+      "depends_on": [],
+      "files": [
+        "exports/sales_csv.py",
+        "tests/exports/test_sales_csv.py"
+      ],
+      "wave": 1
+    },
+    "2": {
+      "depends_on": [],
+      "files": [
+        "reports/region_summary.py",
+        "tests/reports/test_region_summary.py"
+      ],
+      "wave": 1
+    },
+    "3": {
+      "depends_on": [
+        "1",
+        "2"
+      ],
+      "files": [
+        "reports/cli.py",
+        "tests/reports/test_cli.py"
+      ],
+      "wave": 2
+    }
+  },
+  "waves": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}

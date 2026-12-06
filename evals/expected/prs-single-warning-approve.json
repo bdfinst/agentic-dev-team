@@ -1,0 +1,49 @@
+{
+  "fixture": "prs-single-warning-approve",
+  "description": "Delivery-estimate plan (hard: strong plan with a single gap) that has a quantified problem, a rejected alternative, a flag-guarded rollout and rollback, but no out-of-scope list; a correct review reports the missing scope boundaries as a warning and still approves, because one warning with no blocker does not reach the 3-warning threshold.",
+  "applicableAgents": [
+    "plan-review-strategic"
+  ],
+  "agents": {
+    "plan-review-strategic": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Strategic Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "approve",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "no-out-of-scope-list",
+          "textFields": [
+            "description",
+            "question"
+          ],
+          "anyOf": [
+            "out of scope",
+            "out-of-scope",
+            "scope boundar",
+            "does not state",
+            "does not say what"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "maxBySeverity": {
+        "blocker": 0
+      },
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "A critic that reports the missing scope boundaries and then escalates them to a blocker, or withholds approval for one warning, fails the verdict rule; only a plan with one warning and no blocker must still approve"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-strategic.md § Scope Assessment. Item 3 (scope boundaries) and Severity rules (missing scope boundaries is a warning); the verdict rule in plugins/dev-team/knowledge/plan-review-rubric.md (a plan with no blocker and fewer than 3 warnings is `approve`). Planted: the plan has no out-of-scope section and no other gap. maxFindings 4 is by analogy to the 3-finding cap of prs-clean-webhook-retry plus the planted warning, with no live run behind it."
+      }
+    }
+  }
+}

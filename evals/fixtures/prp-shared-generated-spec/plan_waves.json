@@ -1,0 +1,42 @@
+{
+  "collisions": [],
+  "schema": "plan-waves/v1",
+  "scope_mismatches": [],
+  "slices": {
+    "1": {
+      "depends_on": [],
+      "files": [
+        "api/refunds.py",
+        "tests/api/test_refunds.py"
+      ],
+      "wave": 1
+    },
+    "2": {
+      "depends_on": [],
+      "files": [
+        "api/disputes.py",
+        "tests/api/test_disputes.py"
+      ],
+      "wave": 1
+    },
+    "3": {
+      "depends_on": [
+        "1",
+        "2"
+      ],
+      "files": [
+        "docs/partners/refunds-and-disputes.md"
+      ],
+      "wave": 2
+    }
+  },
+  "waves": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}

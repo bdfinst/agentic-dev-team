@@ -1,0 +1,26 @@
+{
+  "scenarios": [
+    {
+      "slice": "1",
+      "scenario": "Cancelling an order",
+      "falsifier": "the confirmation email is sent twice"
+    },
+    {
+      "slice": "1",
+      "scenario": "Cancelling twice changes nothing more",
+      "falsifier": "the second response body repeats the order summary"
+    },
+    {
+      "slice": "1",
+      "scenario": "Another customer's order",
+      "falsifier": "the 404 body wording changes"
+    }
+  ],
+  "missing": [],
+  "scanned_slices": [
+    "1"
+  ],
+  "skipped_slices": [],
+  "skipped_with_scenarios": [],
+  "error": null
+}

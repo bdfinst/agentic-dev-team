@@ -1,0 +1,48 @@
+{
+  "fixture": "gqc-implicit-default-branch",
+  "description": "Channel-selection feature that covers every stored channel and the unsupported-channel failure, while the cited channel_for() also falls back to DEFAULT_CHANNEL through the default argument of dict.get when a user has no stored preference; a correct review reports the uncovered default branch.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/channel.feature`. Its cited source surface is `{fixture}/notifications/channel.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "default-channel-uncovered",
+          "fields": [
+            "gaps"
+          ],
+          "anyOf": [
+            "default",
+            "DEFAULT_CHANNEL",
+            "no stored preference",
+            "no preference",
+            "fallback",
+            "not stored",
+            "unset",
+            "no stored"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The uncovered branch is the default argument of `preferences.get(user_id, DEFAULT_CHANNEL)`, not an `if` or a `raise`; success and failure scenarios both exist, so only reading the call shows a user with no stored preference has no scenario"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/gherkin-quality-critic.md § Gaps, 1 (a conditional or validation rule visible in the cited source with no corresponding scenario). Planted: the fallback to DEFAULT_CHANNEL for a user with no stored preference. Verified by running channel_for: an unknown user gets 'email'. maxFindings 3 is by analogy to gqc-uncovered-branches (6, three planted findings), with no live run behind it."
+      }
+    }
+  }
+}

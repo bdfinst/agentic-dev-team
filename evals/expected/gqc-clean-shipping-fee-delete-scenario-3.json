@@ -1,0 +1,40 @@
+{
+  "fixture": "gqc-clean-shipping-fee-delete-scenario-3",
+  "description": "Generated from gqc-clean-shipping-fee: the scenario 'Scenario: Negative subtotal is rejected' deleted, leaving the negative-subtotal branch uncovered; a correct review reports negative-subtotal-uncovered.",
+  "applicableAgents": [
+    "gherkin-quality-critic"
+  ],
+  "agents": {
+    "gherkin-quality-critic": {
+      "grader": "finding_ids",
+      "task": "`/gherkin-derive` just wrote `{fixture}/features/shipping_fee.feature`. Its cited source surface is `{fixture}/pricing/shipping_fee.py`. Review the feature file for coverage gaps and positive/negative balance against that source. Respond with only the JSON object defined by your output contract.",
+      "findingFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "requiredFields": [
+        "gaps",
+        "balance_issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "negative-subtotal-uncovered",
+          "anyOf": [
+            "negative subtotal",
+            "subtotal < 0",
+            "must not be negative",
+            "subtotal below zero"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "delete-scenario:3",
+        "seed": "gqc-clean-shipping-fee",
+        "note": "Label follows from the mutation: the scenario 'Scenario: Negative subtotal is rejected' deleted, leaving the negative-subtotal branch uncovered. maxFindings is the seed's cap of 1 plus 2 for the planted finding, not measured against a live run."
+      }
+    }
+  }
+}
