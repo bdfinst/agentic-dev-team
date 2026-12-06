@@ -81,11 +81,13 @@ def _remove_reservation_test(
     test: str,
     finding_id: str,
     keywords: tuple[str, ...],
+    unused_import: Replace | None = None,
 ) -> Target:
     return Target(
         f"the test of {criterion} ({behavior}) removed",
         edits=(
             RemoveBlock(_RESERVATION_TESTS, f"def {test}("),
+            *((unused_import,) if unused_import else ()),
             RemoveBlock("diff.patch", f"def {test}(", prefix="+"),
             DropLines("evidence.md", f"::{test} "),
             Replace("evidence.md", "FFF\n", "FF\n"),
@@ -128,6 +130,13 @@ register_seed(
                         "larger than stock",
                         "more than available",
                         "exceeds available",
+                    ),
+                    # The removed test was the only user of the name; a formatter
+                    # would strip it, so the generator does, keeping output stable.
+                    unused_import=Replace(
+                        _RESERVATION_TESTS,
+                        "import InsufficientStock, reserve",
+                        "import reserve",
                     ),
                 ),
                 _remove_reservation_test(
