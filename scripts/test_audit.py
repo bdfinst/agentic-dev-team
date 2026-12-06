@@ -1203,8 +1203,13 @@ def kill_process_tree(process: subprocess.Popen) -> None:
     if os.name != "posix":
         process.kill()
         return
-    with contextlib.suppress(ProcessLookupError):  # it exited before the kill
+    try:
         os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:  # it exited before the kill
+        pass
+    except PermissionError:  # macOS refuses a group whose leader already exited
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
 
 
 def run_git(

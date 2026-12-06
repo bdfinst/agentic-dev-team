@@ -1916,6 +1916,21 @@ def test_an_interrupted_command_is_killed_together_with_its_children_and_the_int
     assert process_is_gone(int(pid_file.read_text(encoding="utf-8")))
 
 
+@POSIX_ONLY
+def test_a_group_kill_refused_by_the_os_falls_back_to_killing_the_command(
+    tmp_path, monkeypatch
+):
+    """macOS refuses killpg on a group whose leader already exited."""
+
+    def refuse(pid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(audit.os, "killpg", refuse)
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    audit.kill_process_tree(process)
+    assert process.wait(timeout=RUN_COMMAND_TIMEOUT_SECONDS) != 0
+
+
 @pytest.fixture
 def repo_without_origin_main(fix_repo):
     commit(fix_repo, "chore: base")
