@@ -67,7 +67,23 @@ _SOURCE_COMMANDS = {"source", "."}
 # Shells whose option syntax differs from bash's: their scripts stay unseen.
 _UNPARSED_SHELLS = {"fish", "yash"}
 # Shell options that source a file before the script runs.
-_SHELL_RC_OPTIONS = ("--rcfile", "--init-file", "--profile")
+_SHELL_RC_OPTIONS = ("rcfile", "init-file", "profile")
+# bash long options that take no value, written with one dash or two.
+_SHELL_LONG_FLAGS = {
+    "login",
+    "noprofile",
+    "norc",
+    "posix",
+    "verbose",
+    "noediting",
+    "restricted",
+    "debugger",
+    "dump-strings",
+    "dump-po-strings",
+    "help",
+    "version",
+    "pretty-print",
+}
 
 # wrapper -> (flags that consume the next word, flags that take no value).
 # A flag outside both sets makes the segment untrusted: the value it would
@@ -288,11 +304,13 @@ def _shell_script(argv: list[str]) -> str | None:
         if word == "+":  # an empty option cluster: bash skips it
             i += 1
             continue
-        if word.startswith(_SHELL_RC_OPTIONS) or (
+        # bash reads its long options with one dash too: `-rcfile` is `--rcfile`.
+        long_name = word.lstrip("-") if word.startswith("-") else ""
+        if long_name.startswith(_SHELL_RC_OPTIONS) or (
             word.startswith("--") and "=" in word
         ):
             return None  # an rc file, or a long option value we do not know
-        if word.startswith("--"):
+        if word.startswith("--") or long_name in _SHELL_LONG_FLAGS:
             i += 1
             continue
         if not _SHELL_CLUSTER_RE.fullmatch(word):

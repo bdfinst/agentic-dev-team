@@ -891,6 +891,8 @@ def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
         "fish --init-command='git push' -c true",
         "fish -c true -c 'git push'",
         "bash --rcfile=./e.sh -i -c ls",
+        "bash -rcfile x -c 'git push'",
+        "bash -init-file x -c 'git push'",
     ],
 )
 def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
