@@ -23,6 +23,12 @@
             "AC2",
             "appropriately",
             "large order histor"
+          ],
+          "fields": [
+            "criteria_issues"
+          ],
+          "textFields": [
+            "issue"
           ]
         },
         {
@@ -43,8 +49,7 @@
             ],
             [
               "scenario",
-              "gherkin",
-              "behavior"
+              "gherkin"
             ]
           ]
         },
@@ -54,17 +59,16 @@
             "step_issues"
           ],
           "textFields": [
-            "step",
             "issue"
-          ],
-          "anyOf": [
-            "filter works",
-            "vague"
           ],
           "allOf": [
             [
-              "Step 2.1",
-              "filter"
+              "filter works"
+            ],
+            [
+              "vague",
+              "specific",
+              "assert"
             ]
           ]
         }
@@ -72,7 +76,7 @@
       "maxFindings": 27,
       "_calibration": {
         "source": "measured",
-        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality (binary verifiability); Step Traceability (test specificity, incremental coverage). Flagged: weasel-large-history-criterion; date-range-criterion-no-scenario; vague-filter-step-test. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only trials over the old cap (the finding count is read from the cap-violation message). Keyword matching reads only the issue text (plus the step name for the step id), so a finding that merely echoes AC4 or Step 2.1 cannot match."
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality (binary verifiability); Step Traceability (test specificity, incremental coverage). Flagged: weasel-large-history-criterion; date-range-criterion-no-scenario; vague-filter-step-test. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only trials over the old cap (the finding count is read from the cap-violation message). Each id reads only the issue or description text, so a finding that merely echoes AC2, AC4 or Step 2.1 cannot match. The date-range id needs the criterion and a scenario word in one finding; the step id needs 'filter works' and a vague/specific/assert word in one issue."
       }
     }
   }

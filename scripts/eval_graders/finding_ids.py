@@ -3,8 +3,10 @@
 For agents whose output is a verdict plus lists of findings with free-text fields
 (the plan critics, `gherkin-quality-critic`, `spec-reviewer`), rather than the
 `status`/`issues` shape the `verdict` grader reads. Each planted defect has a stable
-ID and a few keywords; a finding matches the ID when its text contains any keyword
-and, if the spec names severities, its `severity` is one of them.
+ID and constraints; a finding matches the ID when it passes every constraint the
+entry names: an output key in `fields`, a keyword from `anyOf`, every `allOf` entry,
+and, if the entry names severities, a `severity` that is one of them. Keywords are
+searched in `textFields` when given, else in every string of the finding.
 
 Spec fields (one agent block of an `evals/expected` entry)::
 
@@ -56,7 +58,7 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
         if not any(_matches(field, finding, expected) for field, finding in located):
             fails.append(
                 f"expectedFindingIds: no finding matches {expected['id']!r} "
-                f"(keywords {expected.get('anyOf', [])!r})"
+                f"({_describe(expected)})"
             )
 
     cap = spec.get("maxFindings")
@@ -69,15 +71,6 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
                 f"maxBySeverity.{severity}: expected at most {severity_cap}, got {count}"
             )
     return fails
-
-
-def collect_findings(actual: dict, finding_fields: list) -> list[dict]:
-    """Every finding item named by `finding_fields`, each as a dict.
-
-    A plain-string item becomes `{"text": item}`. Items a `where` filter excludes,
-    and fields that are not lists, contribute nothing.
-    """
-    return [finding for _field, finding in _collect(actual, finding_fields)]
 
 
 def _collect(actual: dict, finding_fields: list) -> list[tuple[str, dict]]:
@@ -105,6 +98,21 @@ def _passes_filter(finding: dict, where: dict) -> bool:
     return all(finding.get(key) in allowed for key, allowed in where.items())
 
 
+def _describe(expected: dict) -> str:
+    """The constraints an entry names, for the miss message.
+
+    The leading `keywords [...]` is the anyOf list, as before the scoping keys
+    existed; the other constraints follow it only when the entry names them.
+    """
+    parts = [f"keywords {expected.get('anyOf', [])!r}"]
+    parts.extend(
+        f"{key} {expected[key]!r}"
+        for key in ("allOf", "fields", "textFields")
+        if key in expected
+    )
+    return ", ".join(parts)
+
+
 def _matches(field: str, finding: dict, expected: dict) -> bool:
     fields = expected.get("fields")
     if fields is not None and field not in fields:
@@ -112,7 +120,7 @@ def _matches(field: str, finding: dict, expected: dict) -> bool:
     severities = expected.get("severityAnyOf")
     if severities is not None and finding.get("severity") not in severities:
         return False
-    if "anyOf" not in expected and "allOf" not in expected:
+    if not expected.get("anyOf") and not expected.get("allOf"):
         return False
     text_fields = expected.get("textFields")
     searched = (

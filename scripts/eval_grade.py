@@ -186,6 +186,62 @@ def keyword_problems(label: str, espec: dict) -> list[str]:
     return problems
 
 
+FINDING_ID_KEYS = {"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"}
+
+
+def finding_id_problems(label: str, espec: dict) -> list[str]:
+    """Shape-check a `finding_ids` block's `expectedFindingIds` entries.
+
+    A misspelled scoping key would otherwise be ignored, and the entry would fall
+    back to searching every string of every finding, the echo match the scoping
+    keys exist to prevent.
+    """
+    entries = espec.get("expectedFindingIds")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        return [f"{label}.expectedFindingIds must be a list"]
+    finding_fields = {
+        f if isinstance(f, str) else f.get("field")
+        for f in espec.get("findingFields", [])
+    }
+    problems = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            problems.append(f"{label}.expectedFindingIds entry {entry!r} needs a string id")
+            continue
+        where = f"{label}.expectedFindingIds[{entry['id']}]"
+        unknown = sorted(set(entry) - FINDING_ID_KEYS)
+        if unknown:
+            problems.append(f"{where} has unknown keys {unknown}")
+        if not entry.get("anyOf") and not entry.get("allOf"):
+            problems.append(f"{where} needs a non-empty anyOf or allOf")
+        for key in ("anyOf", "textFields", "fields", "severityAnyOf"):
+            value = entry.get(key)
+            if value is not None and not (
+                isinstance(value, list) and all(_is_keyword(v) for v in value)
+            ):
+                problems.append(f"{where}.{key} must be a list of non-empty strings")
+        all_of = entry.get("allOf")
+        if all_of is not None:
+            if not isinstance(all_of, list):
+                problems.append(f"{where}.allOf must be a list")
+            else:
+                for kw in all_of:
+                    ok = _is_keyword(kw) or (
+                        isinstance(kw, list) and kw and all(_is_keyword(a) for a in kw)
+                    )
+                    if not ok:
+                        problems.append(
+                            f"{where}.allOf entry {kw!r} must be a keyword or a "
+                            f"non-empty list of alternative keywords"
+                        )
+        for name in entry.get("fields") or []:
+            if isinstance(name, str) and name not in finding_fields:
+                problems.append(f"{where}.fields names {name!r}, not in findingFields")
+    return problems
+
+
 # Allowed `hard.reason` values: why a weaker model tier plausibly misses the
 # expected verdict on this fixture. See evals/README.md "Hard and clean fixtures".
 HARD_REASONS = {"subtle-defect", "distractor", "long-file"}
@@ -312,6 +368,9 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                 )
                 problems.extend(
                     keyword_problems(f"{ef.name}: {block}.{name}", espec)
+                )
+                problems.extend(
+                    finding_id_problems(f"{ef.name}: {block}.{name}", espec)
                 )
         if fixture_stems and stem not in fixture_stems:
             warnings.append(
