@@ -10,6 +10,8 @@ Usage:
     web_prototype_server.py config set [--cmd COMMAND] [--timeout SECONDS] [--repo DIR]
     web_prototype_server.py start  [--repo DIR]
     web_prototype_server.py install [--repo DIR]
+    web_prototype_server.py find   [--repo DIR]
+    web_prototype_server.py stop   [--repo DIR]
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -325,6 +327,23 @@ def spawn_process(command: str, cwd: Path, log: Path) -> subprocess.Popen:
         )
 
 
+def process_alive(pid: int) -> bool:
+    """True when `pid` is a live process group leader, which is what `start`
+    makes every server. A process that is not a leader is a stranger that reused
+    the pid, and must never be signalled."""
+    try:
+        reaped, _ = os.waitpid(pid, os.WNOHANG)  # reap our own exited child
+    except ChildProcessError:
+        pass  # not our child, or already reaped
+    else:
+        if reaped == pid:
+            return False
+    try:
+        return os.getpgid(pid) == pid
+    except ProcessLookupError:
+        return False
+
+
 def kill_process_group(pid: int) -> None:
     """Stop every process in the group `pid` leads."""
     with contextlib.suppress(ProcessLookupError):
@@ -364,6 +383,7 @@ class Runtime:
     pick_port: Callable[[], int] = pick_free_port
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
+    pid_alive: Callable[[int], bool] = process_alive
     run_install: Callable[[str, Path], tuple[int, str]] = run_shell
 
 
@@ -429,10 +449,93 @@ def _write_state(
     _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
 
 
+def read_state(where: Paths) -> dict | None:
+    """The recorded server, or None. A missing, unreadable, or malformed state file
+    is discarded; so is one whose pid could not be a server's (0, 1, negative)."""
+    try:
+        state = json.loads(where.state.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        state = None
+    pid = state.get("pid") if isinstance(state, dict) else None
+    if (
+        not isinstance(pid, int)
+        or isinstance(pid, bool)
+        or pid <= 1
+        or not isinstance(state.get("url"), str)
+    ):
+        where.state.unlink(missing_ok=True)
+        return None
+    return state
+
+
+class ServerStatus(enum.Enum):
+    RUNNING = "running"
+    NONE = "none"
+    UNRESPONSIVE = "unresponsive"  # the process lives but the URL does not answer
+
+
+def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
+    """Confirm the recorded server is alive and answering. State left by a dead
+    process is removed. State of a live process that does not answer is kept: only
+    `stop` may signal it."""
+    state = read_state(where)
+    if state is None:
+        return ServerStatus.NONE, None
+    if not rt.pid_alive(state["pid"]):
+        where.state.unlink(missing_ok=True)
+        return ServerStatus.NONE, None
+    if not rt.http_get(state["url"]):
+        return ServerStatus.UNRESPONSIVE, state
+    return ServerStatus.RUNNING, state
+
+
+def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
+    status, state = find_server(paths(repo), rt)
+    if status is ServerStatus.RUNNING:
+        print(state["url"], file=out)
+        return EXIT_OK
+    if status is ServerStatus.UNRESPONSIVE:
+        print(
+            f"no server answering: process {state['pid']} is running but "
+            f"{state['url']} does not respond; run stop to end it",
+            file=out,
+        )
+    else:
+        print("no server running", file=out)
+    return EXIT_FAILED
+
+
+def stop_command(repo: Path, rt: Runtime, out: TextIO) -> int:
+    where = paths(repo)
+    state = read_state(where)
+    if state is None:
+        print("no server running", file=out)
+        return EXIT_OK
+    if rt.pid_alive(state["pid"]):
+        rt.kill_group(state["pid"])
+        print(f"stopped the dev server (process group {state['pid']})", file=out)
+    else:
+        print("no server running (cleared stale state)", file=out)
+    where.state.unlink(missing_ok=True)
+    return EXIT_OK
+
+
 def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
     """Start the dev server on a port this script chooses; report its URL only once
     it answers. Retries once when the server loses the race for its port."""
     where = paths(repo)
+    status, running = find_server(where, rt)
+    if status is ServerStatus.RUNNING:
+        print("the dev server is already running", file=out)
+        print(running["url"], file=out, flush=True)
+        return EXIT_OK
+    if status is ServerStatus.UNRESPONSIVE:
+        raise ScriptError(
+            f"process {running['pid']} from an earlier start is still running but "
+            "does not answer; run stop first"
+        )
     config = load_config(where)
     command = resolve_command(repo, config)
     timeout_s = _timeout_s(config)
@@ -536,6 +639,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "start", help="start the dev server and print its URL once it answers"
     )
     start_cmd.add_argument("--repo", type=Path, default=None)
+    for name, text in (
+        ("find", "print the URL of the running dev server"),
+        ("stop", "end the dev server's whole process group"),
+    ):
+        commands.add_parser(name, help=text).add_argument(
+            "--repo", type=Path, default=None
+        )
     install_cmd = commands.add_parser(
         "install", help="install dependencies and record the result in a marker"
     )
@@ -551,6 +661,10 @@ def _run(args: argparse.Namespace, runtime: Runtime) -> int:
         return EXIT_OK
     if args.command == "start":
         return start_server(repo, runtime, sys.stdout, sys.stderr)
+    if args.command == "find":
+        return find_command(repo, runtime, sys.stdout)
+    if args.command == "stop":
+        return stop_command(repo, runtime, sys.stdout)
     if args.command == "install":
         return install_dependencies(repo, runtime, sys.stdout, sys.stderr)
     set_config(paths(repo), command=args.cmd, timeout_s=args.timeout)

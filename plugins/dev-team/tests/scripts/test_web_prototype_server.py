@@ -8,6 +8,7 @@ child is left as a zombie of the test run, and stops what it started.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import os
 import re
@@ -29,7 +30,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import web_prototype_server as wps
 from git_fixtures import commit as _commit
 from git_fixtures import git as _git
-from git_fixtures import init as _init
 from git_fixtures import isolate_git
 
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype"
@@ -48,7 +48,7 @@ def _hermetic_git(monkeypatch, tmp_path):
 def main_repo(tmp_path: Path) -> Path:
     root = tmp_path / "main"
     root.mkdir()
-    _init(root)
+    _git(root, "init", "-q", "--initial-branch=main")
     return root
 
 
@@ -60,6 +60,8 @@ def _worktree(main: Path, name: str) -> Path:
 
 @pytest.fixture
 def worktrees(main_repo: Path) -> tuple[Path, Path]:
+    _git(main_repo, "config", "user.email", "test@test.com")
+    _git(main_repo, "config", "user.name", "Test")
     _commit(main_repo, "seed.txt", "chore: seed")
     return _worktree(main_repo, "one"), _worktree(main_repo, "two")
 
@@ -210,8 +212,14 @@ class TestDetectOnDisk:
 
 
 class TestWindows:
-    def test_windows_exits_non_zero_and_starts_nothing(self, capsys):
-        code = wps.main(["detect"], platform="win32")
+    @pytest.mark.parametrize("command", ["detect", "start", "install", "find", "stop"])
+    def test_windows_exits_non_zero_and_starts_nothing(self, capsys, command):
+        def refuse(*_args):
+            raise AssertionError("nothing may run on Windows")
+
+        runtime = wps.Runtime(spawn=refuse, run_install=refuse, kill_group=refuse)
+
+        code = wps.main([command], platform="win32", runtime=runtime)
 
         captured = capsys.readouterr()
         assert code != 0
@@ -386,7 +394,7 @@ def reaper():
     repos: list[Path] = []
     yield repos
     for pid in _server_pids(*repos):
-        with contextlib.suppress(ProcessLookupError):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(pid, signal.SIGKILL)
 
 
@@ -840,3 +848,253 @@ class TestInstall:
             _git(one, "status", "--porcelain") == "?? package-lock.json"
         )  # the test's own input
         assert wps.install_state(wps.paths(one)) is wps.InstallState.COMPLETE
+
+
+# --- finding and stopping ------------------------------------------------------
+
+
+def _write_state(repo: Path, **fields) -> Path:
+    where = wps.paths(repo)
+    where.state_dir.mkdir(parents=True, exist_ok=True)
+    state = {
+        "pid": 777,
+        "port": 41500,
+        "url": "http://localhost:41500",
+        "command": "serve",
+    }
+    where.state.write_text(json.dumps({**state, **fields}))
+    return where.state
+
+
+def _runtime(*, alive=True, answers=True, killed=None) -> wps.Runtime:
+    return wps.Runtime(
+        pid_alive=lambda pid: alive,
+        http_get=lambda url: answers,
+        kill_group=(killed if killed is not None else []).append,
+    )
+
+
+def _wait_gone_by(alive, seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not alive():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+class TestFind:
+    def test_find_reports_the_url_of_a_running_server(self, main_repo, reaper):
+        reaper.append(main_repo)
+        _configured(main_repo, "--cmd", _serve_cmd())
+        started = _cli("start", "--repo", str(main_repo))
+
+        found = _cli("find", "--repo", str(main_repo))
+
+        assert found.returncode == 0, found.stderr
+        assert found.stdout.strip() == started.stdout.splitlines()[-1]
+
+    def test_find_reports_no_server_when_nothing_was_started(self, main_repo, capsys):
+        code = wps.main(["find", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code != 0
+        assert "no server running" in capsys.readouterr().out
+
+    def test_a_dead_process_is_reported_as_no_server_and_its_state_is_removed(
+        self, main_repo, capsys
+    ):
+        state = _write_state(main_repo)
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)], runtime=_runtime(alive=False)
+        )
+
+        assert code != 0
+        assert "no server running" in capsys.readouterr().out
+        assert not state.exists()
+
+    def test_a_server_killed_behind_the_scripts_back_is_stale(self, main_repo, reaper):
+        _configured(main_repo, "--cmd", _serve_cmd())
+        assert _cli("start", "--repo", str(main_repo)).returncode == 0
+        pid = _server_pids(main_repo)[0]
+        os.killpg(pid, signal.SIGKILL)
+        assert _wait_gone(pid)
+
+        found = _cli("find", "--repo", str(main_repo))
+
+        assert found.returncode != 0
+        assert "no server running" in found.stdout
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_a_live_process_that_does_not_answer_is_not_a_server_and_is_left_alone(
+        self, main_repo, capsys
+    ):
+        state = _write_state(main_repo)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)],
+            runtime=_runtime(answers=False, killed=killed),
+        )
+
+        out = capsys.readouterr().out
+        assert code != 0
+        assert "no server answering" in out
+        assert "stop" in out
+        assert state.exists()
+        assert killed == []
+
+    @pytest.mark.parametrize("pid", [0, 1, -5, "12", None])
+    def test_a_state_file_with_an_unusable_pid_is_discarded_never_signalled(
+        self, main_repo, pid
+    ):
+        state = _write_state(main_repo, pid=pid)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == 0
+        assert killed == []
+        assert not state.exists()
+
+    def test_a_corrupt_state_file_is_discarded(self, main_repo):
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.state.write_text("{not json")
+
+        code = wps.main(["find", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code != 0
+        assert not where.state.exists()
+
+
+class TestStop:
+    def test_stop_ends_the_whole_process_group_and_find_then_reports_no_server(
+        self, main_repo, reaper, tmp_path
+    ):
+        reaper.append(main_repo)
+        pid_file = tmp_path / "server.pid"
+        _configured(main_repo, "--cmd", _serve_cmd("--pid-file", str(pid_file)))
+        assert _cli("start", "--repo", str(main_repo)).returncode == 0
+        server_pid = int(pid_file.read_text())
+        shell_pid = _server_pids(main_repo)[0]
+
+        stopped = _cli("stop", "--repo", str(main_repo))
+        found = _cli("find", "--repo", str(main_repo))
+
+        assert stopped.returncode == 0, stopped.stderr
+        assert _wait_gone(server_pid)
+        assert _wait_gone(shell_pid)
+        assert found.returncode != 0
+        assert "no server running" in found.stdout
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_stop_with_nothing_running_exits_zero(self, main_repo, capsys):
+        code = wps.main(["stop", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code == 0
+        assert "no server running" in capsys.readouterr().out
+
+    def test_stop_with_a_dead_process_clears_the_state_without_signalling(
+        self, main_repo
+    ):
+        state = _write_state(main_repo)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)],
+            runtime=_runtime(alive=False, killed=killed),
+        )
+
+        assert code == 0
+        assert killed == []
+        assert not state.exists()
+
+    def test_stop_signals_the_recorded_group(self, main_repo, capsys):
+        state = _write_state(main_repo, pid=4242)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == 0
+        assert killed == [4242]
+        assert not state.exists()
+        assert "stopped" in capsys.readouterr().out
+
+    def test_stop_leaves_the_log_in_place(self, main_repo):
+        _write_state(main_repo)
+        log = wps.paths(main_repo).log
+        log.write_text("server output\n")
+
+        wps.main(["stop", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert log.read_text() == "server output\n"
+
+
+class TestStartWhenAServerExists:
+    def test_start_reports_the_running_server_and_spawns_nothing(
+        self, main_repo, capsys
+    ):
+        _write_state(main_repo)
+        world = FakeWorld()
+        rt = wps.Runtime(
+            pid_alive=lambda pid: True, http_get=lambda url: True, spawn=world._spawn
+        )
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        out = capsys.readouterr().out
+        assert code == 0
+        assert out.splitlines()[-1] == "http://localhost:41500"
+        assert world.spawned == []
+
+    def test_start_refuses_while_an_old_server_is_alive_but_silent(
+        self, main_repo, capsys
+    ):
+        _write_state(main_repo)
+        world = FakeWorld()
+        rt = wps.Runtime(
+            pid_alive=lambda pid: True, http_get=lambda url: False, spawn=world._spawn
+        )
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        assert code != 0
+        assert "stop" in capsys.readouterr().err
+        assert world.spawned == []
+
+    def test_start_replaces_the_state_of_a_dead_server(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        _write_state(main_repo, pid=777)
+        world = FakeWorld()
+        rt = dataclasses.replace(world.runtime(), pid_alive=lambda pid: pid != 777)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        assert code == 0
+        assert json.loads(wps.paths(main_repo).state.read_text())["pid"] == 900
+
+
+class TestProcessAlive:
+    def test_a_group_leader_is_alive_until_it_dies(self):
+        proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        try:
+            assert wps.process_alive(proc.pid)
+            os.killpg(proc.pid, signal.SIGKILL)
+            assert _wait_gone_by(lambda: wps.process_alive(proc.pid))
+        finally:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+
+    def test_a_process_that_is_not_a_group_leader_is_not_ours(self):
+        proc = subprocess.Popen(["sleep", "30"])  # shares this test run's group
+        try:
+            assert not wps.process_alive(proc.pid)
+        finally:
+            proc.kill()
+            proc.wait()
