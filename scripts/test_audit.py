@@ -39,10 +39,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import glob
 import json
 import os
 import re
+import signal
 import statistics
 import subprocess
 import sys
@@ -1099,23 +1101,41 @@ def run_command(
     stdin: bytes | None = None,
     text: bool = True,
 ) -> subprocess.CompletedProcess:
-    """Run `command` in `cwd`; raises CommandError when it cannot start or times out."""
+    """Run `command` in `cwd`; raises CommandError when it cannot start or times out.
+
+    On POSIX the command leads its own process group, and a timeout kills the
+    whole group, so a grandchild cannot outlive the audit.
+    """
     try:
-        return subprocess.run(
+        process = subprocess.Popen(
             command,
             cwd=cwd,
-            input=stdin,
-            capture_output=True,
+            stdin=None if stdin is None else subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=text,
-            check=False,
-            timeout=timeout,
+            start_new_session=os.name == "posix",
         )
+    except OSError as error:
+        raise CommandError(f"cannot run {' '.join(command)}: {error}") from error
+    try:
+        stdout, stderr = process.communicate(stdin, timeout=timeout)
     except subprocess.TimeoutExpired as error:
+        kill_process_tree(process)
+        process.communicate()
         raise CommandError(
             f"{' '.join(command)} timed out after {timeout} s"
         ) from error
-    except OSError as error:
-        raise CommandError(f"cannot run {' '.join(command)}: {error}") from error
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
+def kill_process_tree(process: subprocess.Popen) -> None:
+    """SIGKILL the process group `process` leads; a plain kill where there are none."""
+    if os.name != "posix":
+        process.kill()
+        return
+    with contextlib.suppress(ProcessLookupError):  # it exited before the kill
+        os.killpg(process.pid, signal.SIGKILL)
 
 
 def run_git(
@@ -1123,6 +1143,29 @@ def run_git(
 ) -> subprocess.CompletedProcess:
     limit = GIT_TIMEOUT_SECONDS if timeout is None else timeout
     return run_command(["git", *args], cwd, limit)
+
+
+def resolve_base_ref(repo_root: Path) -> str:
+    """The commit `BASE_REF` names in `repo_root`, as a sha; raises AuditError."""
+    resolved = run_git(
+        repo_root,
+        ["rev-parse", "--verify", "--end-of-options", f"{BASE_REF}^{{commit}}"],
+    )
+    if resolved.returncode != 0:
+        raise AuditError(f"{BASE_REF} is not a commit in {display_path(repo_root)}")
+    return resolved.stdout.strip()
+
+
+def marker_base_ref(repo_root: Path) -> str:
+    """`BASE_REF` as a sha, or the name itself when it does not resolve.
+
+    An audit with no fix markers needs no `origin/main`, so a missing ref or a
+    timeout is not an error here: each fix marker reports it for itself.
+    """
+    try:
+        return resolve_base_ref(repo_root)
+    except AuditError:
+        return BASE_REF
 
 
 # --- contract-pin markers -------------------------------------------------
@@ -1146,19 +1189,26 @@ def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | 
 
 
 @cache
-def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
-    """Why `sha` is not a valid fix commit on `base_ref`; None when it is.
+def fix_commit_verdict(sha: str, repo_root: Path, base_ref: str) -> str | None:
+    """The definitive reason `sha` is not a fix commit on `base_ref`; None when it is.
 
     Git runs from `repo_root`, never from the audited file's directory. The
-    repo and the ref are arguments so they are part of the cache key.
+    repo and the ref are arguments so they are part of the cache key. A
+    CommandError (a timeout) is no verdict: it propagates, and `cache` keeps
+    only returned values.
     """
     if not SHA_PATTERN.fullmatch(sha):
         return (
             f"fix sha {sha!r} is not {SHA_MIN_LENGTH} to {SHA_MAX_LENGTH} "
             "lowercase hex characters"
         )
+    return fix_commit_history_error(sha, repo_root, base_ref)
+
+
+def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
+    """Why `sha` is not a valid fix commit on `base_ref`; None when it is."""
     try:
-        return fix_commit_history_error(sha, repo_root, base_ref)
+        return fix_commit_verdict(sha, repo_root, base_ref)
     except CommandError as error:
         return f"fix commit {sha} could not be checked: {error}"
 
@@ -1173,7 +1223,7 @@ def marker_comment(func: ast.AST, lines: list[str]) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def marker_error(payload: str, repo_root: Path) -> str | None:
+def marker_error(payload: str, repo_root: Path, base_ref: str) -> str | None:
     """Why the marker payload is invalid; None when the marker is valid."""
     category, _, detail = payload.partition(":")
     category, detail = category.strip(), detail.strip()
@@ -1185,14 +1235,16 @@ def marker_error(payload: str, repo_root: Path) -> str | None:
         return f"marker category {category!r} has no detail"
     if category != FIX_CATEGORY:
         return None
-    return fix_commit_error(detail, repo_root, BASE_REF)
+    return fix_commit_error(detail, repo_root, base_ref)
 
 
-def marker_fields(func: ast.AST, lines: list[str], repo_root: Path) -> dict:
+def marker_fields(
+    func: ast.AST, lines: list[str], repo_root: Path, base_ref: str
+) -> dict:
     payload = marker_comment(func, lines)
     if payload is None:
         return {"marked": False, "marker_error": None}
-    error = marker_error(payload, repo_root)
+    error = marker_error(payload, repo_root, base_ref)
     return {"marked": error is None, "marker_error": error}
 
 
@@ -1221,7 +1273,9 @@ def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     ]
 
 
-def audit_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
+def audit_source(
+    path: Path, source: str, repo_root: Path, base_ref: str
+) -> list[AuditRow]:
     """Rows with a shape and, for marked tests, the marker's verdict."""
     module_path = display_path(path, repo_root)
     lines = source.splitlines()
@@ -1231,7 +1285,7 @@ def audit_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
             func.name,
             func.lineno,
             shape,
-            **marker_fields(func, lines, repo_root),
+            **marker_fields(func, lines, repo_root, base_ref),
         )
         for func, shape in classified_functions(path, source, repo_root)
     ]
@@ -1364,11 +1418,11 @@ def read_source(path: Path) -> str:
         raise AuditError(f"cannot read {display_path(path)}: {error}") from error
 
 
-def audit_files(paths: list[Path], repo_root: Path) -> list[AuditRow]:
+def audit_files(paths: list[Path], repo_root: Path, base_ref: str) -> list[AuditRow]:
     tests = [
         test
         for path in paths
-        for test in audit_source(path, read_source(path), repo_root)
+        for test in audit_source(path, read_source(path), repo_root, base_ref)
     ]
     return sorted(tests, key=lambda t: (t.path, t.line))
 
@@ -1555,11 +1609,11 @@ def prose_pin_files_at_ref(ref: str, dirs: list[str], repo_root: Path) -> set[st
     }
 
 
-def churn_log(repo_root: Path) -> str:
-    log_args = ["log", BASE_REF, f"--since={CHURN_DAYS}.days", "--format=%x00%H"]
+def churn_log(repo_root: Path, base_ref: str) -> str:
+    log_args = ["log", base_ref, f"--since={CHURN_DAYS}.days", "--format=%x00%H"]
     log = run_git(repo_root, [*log_args, "--name-only"], GIT_BULK_TIMEOUT_SECONDS)
     if log.returncode != 0:
-        raise AuditError(f"cannot read the git log of {BASE_REF}")
+        raise AuditError(f"cannot read the git log of {base_ref}")
     return log.stdout
 
 
@@ -1583,8 +1637,13 @@ def timed_run(pytest_targets: list[str], repo_root: Path) -> float:
 def measure(heading: str, dirs: list[str], repo_root: Path) -> str:
     test_dirs = [display_path(Path(d).resolve(), repo_root) for d in dirs]
     pytest_targets = [*test_dirs, *(f"--ignore={path}" for path in DEFAULT_IGNORES)]
-    pins = prose_pin_files_at_ref(BASE_REF, dirs, repo_root)
-    churn = count_churn(churn_log(repo_root), pins, test_dirs)
+    base_ref = resolve_base_ref(repo_root)
+    pins = {
+        path
+        for path in prose_pin_files_at_ref(base_ref, dirs, repo_root)
+        if path not in DEFAULT_IGNORES
+    }
+    churn = count_churn(churn_log(repo_root, base_ref), pins, test_dirs)
     count = parse_collected_count(
         run_pytest(["--collect-only", "-q"], pytest_targets, repo_root)
     )
@@ -1678,7 +1737,8 @@ def run(argv: list[str]) -> str:
     full_scope = not (args.dirs or args.globs)
     dirs = default_dirs() if full_scope else args.dirs
     check_dirs(dirs)
-    tests = audit_files(discover_files(dirs, args.globs), REPO_ROOT)
+    base_ref = marker_base_ref(REPO_ROOT)
+    tests = audit_files(discover_files(dirs, args.globs), REPO_ROOT, base_ref)
     repeated = repeated_names(tests)
     check_allowlist(args.allowlist, repeated, full_scope)
     tests = flag_repeated(tests, repeated)

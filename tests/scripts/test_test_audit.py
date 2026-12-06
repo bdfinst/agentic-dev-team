@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -650,7 +651,7 @@ def test_rows_are_relative_to_the_repo_root_the_caller_passes(tmp_path):
     source = "def test_x():\n    assert 1\n"
     path = tmp_path / "test_x.py"
     rows = audit.classify_source(path, source, tmp_path) + audit.audit_source(
-        path, source, tmp_path
+        path, source, tmp_path, audit.BASE_REF
     )
     assert [row.path for row in rows] == ["test_x.py", "test_x.py"]
 
@@ -1037,13 +1038,18 @@ def test_a_valid_marker_or_no_marker_leaves_marker_error_empty():
 
 def test_a_marker_on_line_one_marks_a_def_on_line_two():
     source = "# contract-pin: path: hooks/py.sh\ndef test_pin():\n    assert 1\n"
-    (row,) = audit.audit_source(Path("test_line_one.py"), source, REPO_ROOT)
+    (row,) = audit.audit_source(
+        Path("test_line_one.py"), source, REPO_ROOT, audit.BASE_REF
+    )
     assert (row.marked, row.marker_error) == (True, None)
 
 
 def test_a_def_on_line_one_has_no_marker_above_it():
     (row,) = audit.audit_source(
-        Path("test_line_one.py"), "def test_pin():\n    assert 1\n", REPO_ROOT
+        Path("test_line_one.py"),
+        "def test_pin():\n    assert 1\n",
+        REPO_ROOT,
+        audit.BASE_REF,
     )
     assert (row.marked, row.marker_error) == (False, None)
 
@@ -1104,6 +1110,10 @@ def fix_repo(tmp_path, monkeypatch, no_inherited_git_env):
     repo = make_repo(tmp_path)
     monkeypatch.setattr(audit, "REPO_ROOT", repo)
     return repo
+
+
+def audit_run(*args: str) -> str:
+    return audit.run(list(args))
 
 
 def audit_marked_test(tmp_path, sha: str) -> dict:
@@ -1233,6 +1243,49 @@ def test_one_sha_cited_by_two_tests_is_checked_against_git_once(
         line for line in git_calls.read_text().splitlines() if line.startswith("show ")
     ]
     assert ([row["marked"] for row in rows], len(subject_lookups)) == ([True, True], 1)
+
+
+def test_resolve_base_ref_returns_the_commit_origin_main_points_at(fix_repo):
+    tip = commit(fix_repo, "chore: base")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", tip)
+    assert audit.resolve_base_ref(fix_repo) == tip
+
+
+def test_resolve_base_ref_without_origin_main_raises_an_audit_error_naming_it(
+    fix_repo,
+):
+    commit(fix_repo, "chore: base")
+    with pytest.raises(audit.AuditError, match="origin/main"):
+        audit.resolve_base_ref(fix_repo)
+
+
+def test_one_run_resolves_origin_main_once_and_checks_every_marker_against_that_commit(
+    tmp_path, fix_repo, git_calls
+):
+    first = commit(fix_repo, "fix: first guard")
+    second = commit(fix_repo, "fix: second guard")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", second)
+    marked = MARKED_TEST_TEMPLATE.format(sha=first)
+    other = MARKED_TEST_TEMPLATE.format(sha=second).split("\n\n\n", 1)[1]
+    other = other.replace("test_guard", "test_other_guard")
+    write_tests(tmp_path / "suite", "test_two.py", marked + "\n\n" + other)
+    audit_run("--dir", str(tmp_path / "suite"))
+    calls = git_calls.read_text().splitlines()
+    resolutions = [c for c in calls if "origin/main^{commit}" in c]
+    compared_against = {c.split()[-1] for c in calls if c.startswith("merge-base")}
+    assert (len(resolutions), compared_against) == (1, {second})
+
+
+def test_a_timed_out_marker_check_is_not_remembered_as_the_verdict(
+    fix_repo, monkeypatch
+):
+    sha = commit(fix_repo, "fix: guard branch")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", sha)
+    with monkeypatch.context() as patched:
+        patched.setattr(audit, "GIT_TIMEOUT_SECONDS", 0)
+        timed_out = audit.fix_commit_error(sha, fix_repo, audit.BASE_REF)
+    again = audit.fix_commit_error(sha, fix_repo, audit.BASE_REF)
+    assert ("timed out" in timed_out, again) == (True, None)
 
 
 # --- CLI contract -------------------------------------------------------------
@@ -1529,28 +1582,43 @@ def clock_ticking(durations):
     return lambda: next(ticks)
 
 
+BASE_SHA = "a" * 40
+
+
 @pytest.fixture
 def measure_inputs(monkeypatch):
-    """--measure with its git reads, pytest runs, and clock doubled; the targets seen."""
+    """--measure with its git reads, pytest runs, and clock doubled.
+
+    Returns what the doubles saw: `pytest_calls` as (args, targets) per run, and
+    `refs_seen` as the ref each git read was given.
+    """
+    seen = SimpleNamespace(pytest_calls=[], refs_seen=[])
+
+    def prose_pin_files(ref, dirs, repo_root):
+        seen.refs_seen.append(ref)
+        return PROSE_FILES
+
+    def churn_log_of_pins(repo_root, base_ref):
+        seen.refs_seen.append(base_ref)
+        return MEASURED_CHURN_LOG
+
+    def run_pytest_collecting_five(pytest_args, pytest_targets, repo_root):
+        seen.pytest_calls.append((tuple(pytest_args), tuple(pytest_targets)))
+        return "5 tests collected in 0.1s\n"
+
+    # double-waiver: B2 — origin/main resolves only in a checkout that has the remote ref
+    monkeypatch.setattr(audit, "resolve_base_ref", lambda repo_root: BASE_SHA)
     # double-waiver: B2 — the prose-pin files at origin/main depend on the checkout's remote refs
-    monkeypatch.setattr(
-        audit, "prose_pin_files_at_ref", lambda ref, dirs, repo_root: PROSE_FILES
-    )
+    monkeypatch.setattr(audit, "prose_pin_files_at_ref", prose_pin_files)
     # double-waiver: B2 — the origin/main git log depends on the checkout's remote refs
-    monkeypatch.setattr(audit, "churn_log", lambda repo_root: MEASURED_CHURN_LOG)
+    monkeypatch.setattr(audit, "churn_log", churn_log_of_pins)
     # double-waiver: B2 — wall-clock timing is ambient state
     monkeypatch.setattr(
         audit, "time", SimpleNamespace(perf_counter=clock_ticking(MEASURED_RUN_SECONDS))
     )
-    targets_seen: list[list[str]] = []
-
-    def run_pytest_collecting_five(pytest_args, pytest_targets, repo_root):
-        targets_seen.append(list(pytest_targets))
-        return "5 tests collected in 0.1s\n"
-
     # double-waiver: B3 — pytest over the ten directories, four times, takes minutes
     monkeypatch.setattr(audit, "run_pytest", run_pytest_collecting_five)
-    return targets_seen
+    return seen
 
 
 def test_measure_ignores_the_filter_flags_and_runs_the_suite_ci_local_runs(
@@ -1562,8 +1630,39 @@ def test_measure_ignores_the_filter_flags_and_runs_the_suite_ci_local_runs(
     assert (
         report.splitlines()[0],
         "- Tests collected: 5" in report.splitlines(),
-        set(map(tuple, measure_inputs)),
+        {targets for _, targets in measure_inputs.pytest_calls},
     ) == (f"## {REPORT_HEADING}", True, {tuple(ci_local_pytest_targets())})
+
+
+def test_measure_runs_pytest_once_to_collect_and_three_times_to_time(measure_inputs):
+    audit.run(["--measure", REPORT_HEADING])
+    collecting = ["--collect-only" in args for args, _ in measure_inputs.pytest_calls]
+    assert collecting == [True, False, False, False]
+
+
+def test_measure_reads_every_ref_as_the_one_commit_it_resolved(measure_inputs):
+    audit.run(["--measure", REPORT_HEADING])
+    assert measure_inputs.refs_seen == [BASE_SHA, BASE_SHA]
+
+
+def test_measure_leaves_the_files_ci_local_ignores_out_of_the_prose_pin_churn(
+    measure_inputs, monkeypatch
+):
+    ignored = audit.DEFAULT_IGNORES[0]
+    # double-waiver: B2 — the prose-pin files at origin/main depend on the checkout's remote refs
+    monkeypatch.setattr(
+        audit,
+        "prose_pin_files_at_ref",
+        lambda ref, dirs, repo_root: {*PROSE_FILES, ignored},
+    )
+    # double-waiver: B2 — the origin/main git log depends on the checkout's remote refs
+    monkeypatch.setattr(
+        audit,
+        "churn_log",
+        lambda repo_root, base_ref: MEASURED_CHURN_LOG + log_entry("d4", ignored),
+    )
+    report = audit.run(["--measure", REPORT_HEADING])
+    assert "- Prose-pin churn (last 90 days): 2" in report.splitlines()
 
 
 def test_measure_reports_the_churn_of_the_prose_pin_files(measure_inputs):
@@ -1586,13 +1685,13 @@ def test_measure_uses_the_given_repo_root_for_churn_pytest_and_target_paths(
     (root / "suite").mkdir(parents=True)
     roots_seen = []
 
-    def churn_log_recording(repo_root):
+    def churn_log_recording(repo_root, base_ref):
         roots_seen.append(repo_root)
         return MEASURED_CHURN_LOG
 
     def run_pytest_recording(pytest_args, pytest_targets, repo_root):
         roots_seen.append(repo_root)
-        measure_inputs.append(list(pytest_targets))
+        measure_inputs.pytest_calls.append((tuple(pytest_args), tuple(pytest_targets)))
         return "5 tests collected in 0.1s\n"
 
     # double-waiver: B2 — the git log of origin/main depends on the checkout's remote refs
@@ -1600,7 +1699,7 @@ def test_measure_uses_the_given_repo_root_for_churn_pytest_and_target_paths(
     # double-waiver: B3 — pytest over a suite, four times, takes minutes
     monkeypatch.setattr(audit, "run_pytest", run_pytest_recording)
     audit.measure(REPORT_HEADING, [str(root / "suite")], root)
-    assert (set(roots_seen), measure_inputs[-1][0]) == ({root}, "suite")
+    assert (set(roots_seen), measure_inputs.pytest_calls[-1][1][0]) == ({root}, "suite")
 
 
 def test_measure_exits_2_when_pytest_fails(measure_inputs, monkeypatch, capsys):
@@ -1673,7 +1772,8 @@ def test_churn_log_and_count_churn_count_prose_pin_commits_in_a_real_history(
         "feat: tool and pin edit",
         {"tests/repo/test_x.py": PROSE_PIN_SOURCE + "\n", "scripts/tool.py": "x = 1\n"},
     )
-    assert audit.count_churn(audit.churn_log(repo), PROSE_FILES, CHURN_DIRS) == 1
+    log = audit.churn_log(repo, audit.BASE_REF)
+    assert audit.count_churn(log, PROSE_FILES, CHURN_DIRS) == 1
 
 
 def test_prose_pin_files_at_ref_lists_only_files_holding_a_prose_pin(
@@ -1695,3 +1795,88 @@ def test_run_pytest_exits_nonzero_as_an_audit_error(tmp_path):
     with pytest.raises(audit.AuditError) as raised:
         audit.run_pytest(["-q"], [str(failing.parent)], tmp_path)
     assert "exited 1" in raised.value.args[0]
+
+
+POSIX_ONLY = pytest.mark.skipif(os.name != "posix", reason="process groups are POSIX")
+CHILD_SLEEPS_SCRIPT = """
+import subprocess
+import sys
+import time
+
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+with open({pid_file!r}, "w", encoding="utf-8") as pid_file:
+    pid_file.write(str(child.pid))
+time.sleep(60)
+"""
+CHILD_EXIT_WAIT_SECONDS = 10
+RUN_COMMAND_TIMEOUT_SECONDS = 3
+
+
+def process_is_gone(pid: int) -> bool:
+    deadline = time.monotonic() + CHILD_EXIT_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@POSIX_ONLY
+def test_a_command_that_times_out_is_killed_together_with_its_children(tmp_path):
+    pid_file = tmp_path / "child.pid"
+    script = CHILD_SLEEPS_SCRIPT.format(pid_file=str(pid_file))
+    with pytest.raises(audit.CommandError, match="timed out"):
+        audit.run_command(
+            [sys.executable, "-c", script], tmp_path, RUN_COMMAND_TIMEOUT_SECONDS
+        )
+    assert process_is_gone(int(pid_file.read_text(encoding="utf-8")))
+
+
+@pytest.fixture
+def repo_without_origin_main(fix_repo):
+    commit(fix_repo, "chore: base")
+    return fix_repo
+
+
+@pytest.mark.parametrize(
+    "read_git",
+    [
+        lambda repo: audit.churn_log(repo, audit.BASE_REF),
+        lambda repo: audit.prose_pin_files_at_ref(audit.BASE_REF, [str(repo)], repo),
+        lambda repo: audit.sources_at_ref(audit.BASE_REF, [str(repo)]),
+    ],
+    ids=["churn_log", "prose_pin_files_at_ref", "sources_at_ref"],
+)
+def test_a_git_read_of_a_ref_the_repo_lacks_raises_an_audit_error_naming_the_ref(
+    repo_without_origin_main, read_git
+):
+    with pytest.raises(audit.AuditError, match="origin/main"):
+        read_git(repo_without_origin_main)
+
+
+@pytest.mark.parametrize(
+    "output", [b"not a header\n", b"abc blob\n", b"abc tree 3\nxyz\n", b"abc blob 3"]
+)
+def test_a_batch_output_with_a_bad_header_is_an_audit_error(output):
+    with pytest.raises(audit.AuditError, match="unexpected git cat-file output"):
+        audit.parse_batch_output(output)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--measure", REPORT_HEADING],
+        ["--dir", "{suite}", "--deleted-since", "origin/main"],
+    ],
+    ids=["measure", "deleted-since"],
+)
+def test_a_repo_without_origin_main_exits_2_with_nothing_on_stdout(
+    repo_without_origin_main, capsys, argv
+):
+    suite = repo_without_origin_main / "suite"
+    suite.mkdir()
+    code = audit.main([a.format(suite=suite) for a in argv])
+    captured = capsys.readouterr()
+    assert (code, captured.out, "origin/main" in captured.err) == (2, "", True)
