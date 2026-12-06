@@ -53,6 +53,7 @@ crossing a symlink must never be silently permitted.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -88,10 +89,9 @@ from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _DEFAULT_BLOCKED = [

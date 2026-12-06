@@ -481,20 +481,15 @@ def _pytest_rc(workdir: Path, env: dict) -> int:
 def _mutation_sites(tree: ast.AST) -> int:
     n = 0
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.BinOp)
-            and type(node.op) in _BINOP
-            or isinstance(node, (ast.AugAssign,))
-            and type(node.op) in _BINOP
+        if (isinstance(node, ast.BinOp) and type(node.op) in _BINOP) or (
+            isinstance(node, (ast.AugAssign,)) and type(node.op) in _BINOP
         ):
             n += 1
         elif isinstance(node, ast.Compare):
             n += sum(type(o) in _CMPOP for o in node.ops)
         elif (
-            isinstance(node, ast.BoolOp)
-            and type(node.op) in _BOOLOP
-            or isinstance(node, ast.Constant)
-            and isinstance(node.value, bool)
+            (isinstance(node, ast.BoolOp) and type(node.op) in _BOOLOP)
+            or (isinstance(node, ast.Constant) and isinstance(node.value, bool))
             or _is_int_const(node)
         ):
             n += 1
@@ -508,11 +503,8 @@ def _apply_mutation(src: str, k: int) -> str | None:
 
     def flip(node) -> bool:
         i = counter["i"]
-        if (
-            isinstance(node, ast.BinOp)
-            and type(node.op) in _BINOP
-            or isinstance(node, ast.AugAssign)
-            and type(node.op) in _BINOP
+        if (isinstance(node, ast.BinOp) and type(node.op) in _BINOP) or (
+            isinstance(node, ast.AugAssign) and type(node.op) in _BINOP
         ):
             if i == k:
                 node.op = _BINOP[type(node.op)]()

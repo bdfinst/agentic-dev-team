@@ -397,8 +397,8 @@ def to_markdown(result: dict) -> str:
     lines.append("## Criteria")
     lines.append("| Criterion | Score | Evidence |")
     lines.append("| --- | --- | --- |")
-    for cat, c in result["categories"].items():
-        for crit, r in c.get("criteria", {}).items():
+    for category in result["categories"].values():
+        for crit, r in category.get("criteria", {}).items():
             lines.append(f"| {crit} | {r['score']}/{r['max']} | {r['evidence']} |")
     if result["manual_review_flags"]:
         lines.append("")

@@ -64,10 +64,10 @@ class TestResolveMaxParallel:
         # Full-width '5' (U+FF15) passes a bare isdigit() but must not reach
         # int() as if it were ASCII "5" — assert the premise itself so this
         # test fails loudly, not silently, if that library behavior changes.
-        assert "５".isdigit() and not "５".isascii()
+        assert "５".isdigit() and not "５".isascii()  # noqa: RUF001
         assert (
             dispatch_waves.resolve_max_parallel(
-                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "５"}
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "５"}  # noqa: RUF001
             )
             == 10
         )

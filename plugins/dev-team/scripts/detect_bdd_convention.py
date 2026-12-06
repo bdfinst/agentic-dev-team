@@ -57,7 +57,7 @@ _CONVENTIONAL_FEATURE_DIR_NAMES = frozenset(
 def _common_directory(paths: Iterable[Path]) -> Path:
     """Longest common ancestor of relative paths ('.' when they share none)."""
     common: list[str] = []
-    for components in zip(*(p.parts for p in paths)):
+    for components in zip(*(p.parts for p in paths), strict=False):
         if len(set(components)) != 1:
             break
         common.append(components[0])

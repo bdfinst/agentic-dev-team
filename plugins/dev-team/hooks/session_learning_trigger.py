@@ -12,6 +12,7 @@ Posture: fail-open. Every I/O error exits 0 without crashing.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -44,9 +45,8 @@ import telemetry_consent
 try:
     from atomic_state import locked_state, race_window_delay
 except ImportError:  # pragma: no cover
-    import contextlib as _contextlib
 
-    @_contextlib.contextmanager
+    @contextlib.contextmanager
     def locked_state(_path: Path):  # type: ignore[misc]
         yield
 
@@ -91,10 +91,8 @@ def _write_state(state_file: Path, counter: int) -> None:
             handle.write(json.dumps({"counter": counter}, separators=(",", ":")) + "\n")
         os.replace(tmp_path, state_file)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
 
 
 def _resolve_session_report(hook_dir: Path) -> Path:
@@ -182,7 +180,7 @@ def _dispatch_background_analysis(
         'rm -f "$tmp_out"'
     )
 
-    try:
+    with contextlib.suppress(FileNotFoundError, OSError):
         subprocess.Popen(
             ["sh", "-c", shell_body],
             stdout=subprocess.DEVNULL,
@@ -190,8 +188,6 @@ def _dispatch_background_analysis(
             stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
-    except (FileNotFoundError, OSError):
-        pass
 
 
 def shell_quote(value: str) -> str:

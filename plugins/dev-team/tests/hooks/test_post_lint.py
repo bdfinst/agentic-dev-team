@@ -350,10 +350,8 @@ def _kill_leftovers(pids_file: Path) -> None:
     if not pids_file.exists():
         return
     for pid in json.loads(pids_file.read_text()):
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
 
 
 @posix_only

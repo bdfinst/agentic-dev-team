@@ -30,6 +30,7 @@ untouched. Stdlib only; Python 3.10+.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import stat
@@ -41,6 +42,7 @@ from pathlib import Path
 _LIB = Path(__file__).resolve().parents[1] / "hooks" / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
+
 
 from autocompact_config import (  # type: ignore[import-not-found]
     DEFAULT_PCT,
@@ -111,10 +113,8 @@ def _atomic_write(path: Path, data: dict) -> None:
         os.replace(tmp_name, path)
     except OSError as exc:
         if tmp_name is not None:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp_name)
-            except OSError:
-                pass
         raise SetupError(f"cannot write {path}: {exc}; not modified") from exc
 
 

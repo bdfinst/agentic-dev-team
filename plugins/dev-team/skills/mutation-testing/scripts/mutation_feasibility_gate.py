@@ -374,10 +374,7 @@ def _load_v3_findings(source: str | None) -> tuple:
         else Path(source).read_text(encoding="utf-8")
     )
     data = json.loads(raw)
-    if isinstance(data, dict):
-        findings = data.get("findings")
-    else:
-        findings = data
+    findings = data.get("findings") if isinstance(data, dict) else data
     if findings is None:
         raise ValueError("no 'findings' key and not a bare findings list")
     if not isinstance(findings, list):

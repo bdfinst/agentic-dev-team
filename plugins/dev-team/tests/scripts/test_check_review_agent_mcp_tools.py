@@ -108,7 +108,8 @@ def test_doc_review_required_set():
 
 
 def test_forbidden_for_exempt_is_base_plus_get_why_health_dead_code():
-    assert FORBIDDEN_FOR_EXEMPT == MCP_TOOL_NAMES + [
+    assert FORBIDDEN_FOR_EXEMPT == [
+        *MCP_TOOL_NAMES,
         "mcp__plugin_repowise_repowise__get_why",
         "mcp__plugin_repowise_repowise__get_health",
         "mcp__plugin_repowise_repowise__get_dead_code",

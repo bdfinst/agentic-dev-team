@@ -236,7 +236,7 @@ def load_or_bootstrap(
             f"'{lock_path}' is held by a concurrent load_or_bootstrap call, "
             f"but '{config_path}' has not been written yet; refusing to "
             f"overwrite it. Re-run once the concurrent call completes."
-        )
+        ) from None
 
     try:
         os.close(lock_fd)

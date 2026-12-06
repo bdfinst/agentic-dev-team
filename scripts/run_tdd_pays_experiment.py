@@ -29,6 +29,7 @@ Pre-registration (from experiment spec):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -42,6 +43,7 @@ from statistics import mean, stdev
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
+
 
 from run_integration_eval import (
     extract_golden_repo,
@@ -365,15 +367,11 @@ def _collect_code(workdir: Path, prod: list[Path], tests: list[Path]) -> str:
     """Concatenate production and test code for review."""
     parts: list[str] = []
     for p in prod[:4]:  # cap to avoid huge prompts
-        try:
+        with contextlib.suppress(OSError):
             parts.append(f"# --- {p.name} ---\n{p.read_text()}")
-        except OSError:
-            pass
     for p in tests[:2]:
-        try:
+        with contextlib.suppress(OSError):
             parts.append(f"# --- {p.name} (tests) ---\n{p.read_text()}")
-        except OSError:
-            pass
     return "\n\n".join(parts)[:12000]  # hard-cap at ~12k chars
 
 
@@ -820,7 +818,7 @@ def main(argv: list[str]) -> int:
                 try:
                     _r = json.loads(_line)
                     key = (_r["task"], _r["arm"], _r["clarity"], _r["trial"])
-                    done_stages.add(key + (_r["stage"],))
+                    done_stages.add((*key, _r["stage"]))
                     cell_counts[key] += 1
                 except (json.JSONDecodeError, KeyError):
                     pass
@@ -876,7 +874,7 @@ def main(argv: list[str]) -> int:
                     stage0_row.pop("_prod_paths", [])
                     stage0_row.pop("_test_paths", [])
                     stage0_row.pop("_worktree", None)
-                    if cell_key + ("stage0",) not in done_stages:
+                    if (*cell_key, "stage0") not in done_stages:
                         fh.write(json.dumps(stage0_row) + "\n")
                         fh.flush()
                         rows_written += 1
@@ -910,7 +908,7 @@ def main(argv: list[str]) -> int:
                                 shutil.rmtree(current_workdir, ignore_errors=True)
                             current_workdir = new_workdir
                             prior_sha = new_sha
-                            if cell_key + (stage_name,) not in done_stages:
+                            if (*cell_key, stage_name) not in done_stages:
                                 fh.write(json.dumps(change_row) + "\n")
                                 fh.flush()
                                 rows_written += 1

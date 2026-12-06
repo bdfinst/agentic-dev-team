@@ -25,6 +25,7 @@ plan then refuses a test-graded run unless the operator passes
 
 from __future__ import annotations
 
+import contextlib
 import os
 import secrets
 import shutil
@@ -318,15 +319,14 @@ def new_preference_probe_domain() -> str:
 
 
 def _delete_probe_domain(domain: str) -> None:
-    try:
+    # Nothing was written, or nothing more can be done.
+    with contextlib.suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run(
             [_DEFAULTS, "delete", domain],
             capture_output=True,
             timeout=PROBE_TIMEOUT_SECONDS,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        pass  # Nothing was written, or nothing more can be done.
 
 
 def find_working_jail() -> CheckJail | None:

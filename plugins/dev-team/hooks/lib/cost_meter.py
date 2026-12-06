@@ -473,7 +473,7 @@ def parse_transcript(path: Path, pricing: dict) -> dict:
 
     # Main transcript first so the dispatch join maps are populated before the
     # sibling subagent files (whose records fall back on them) are folded in.
-    sources = [path] + _subagent_files(path)
+    sources = [path, *_subagent_files(path)]
     for source in sources:
         try:
             source_lines = source.read_text().splitlines()

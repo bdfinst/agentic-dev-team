@@ -441,7 +441,10 @@ class RemoveBlock:
     ) -> tuple[int, int]:
         """Delete lines[first:last] plus the blank run that would be left doubled."""
         before = len(lines)
-        blank = [not out and not line.strip() for line, out in zip(body, outside)]
+        blank = [
+            not out and not line.strip()
+            for line, out in zip(body, outside, strict=False)
+        ]
         after = last
         while after < len(lines) and blank[after]:
             after += 1

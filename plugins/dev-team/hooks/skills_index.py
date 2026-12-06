@@ -31,6 +31,7 @@ Env (TEST-ONLY injection seams):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -144,10 +145,8 @@ def main() -> int:
             advise("PostToolUse", [f"[skills-index] rebuild failed: {first_line}"])
             emit_advice()
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(stderr_path)
-        except OSError:
-            pass
 
     return 0
 

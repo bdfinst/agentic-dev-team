@@ -125,7 +125,7 @@ REASSIGNED_TOOLS = {
 
 # Every code-intelligence MCP tool name that must be ABSENT from an
 # EXEMPT_AGENTS agent's tools: line.
-FORBIDDEN_FOR_EXEMPT = BASE_MCP_TOOLS + [GET_WHY, GET_HEALTH, GET_DEAD_CODE]
+FORBIDDEN_FOR_EXEMPT = [*BASE_MCP_TOOLS, GET_WHY, GET_HEALTH, GET_DEAD_CODE]
 
 # Phrases the code-review skill must contain so the granted tools are actually used:
 # detection of each index, the preference instruction, and the documented fallback.

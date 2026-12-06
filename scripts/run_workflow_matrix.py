@@ -18,6 +18,7 @@ Examples:
 """
 
 import argparse
+import contextlib
 import json
 import random
 import subprocess
@@ -91,10 +92,8 @@ def load_cells(out):
         for line in p.read_text().splitlines():
             line = line.strip()
             if line:
-                try:
+                with contextlib.suppress(json.JSONDecodeError):
                     rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
     cells = defaultdict(list)
     for r in rows:
         if r.get("arm") in MATRIX:
@@ -150,7 +149,7 @@ def _mean(vals):
 def arm_raw(cells):
     """Per-arm mean of each raw feature + the per-cell cost list (for bootstrap)."""
     per_arm = defaultdict(list)
-    for (task, arm, trial), srows in cells.items():
+    for (_task, arm, _trial), srows in cells.items():
         f = cell_features(srows)
         if f:
             per_arm[arm].append(f)

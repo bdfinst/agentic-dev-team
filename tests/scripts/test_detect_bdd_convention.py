@@ -181,8 +181,11 @@ class TestFeatureFileScan:
 
     @pytest.mark.parametrize(
         "dir_name",
-        sorted(detect_bdd_convention._CONVENTIONAL_FEATURE_DIR_NAMES)
-        + ["Features", "SPECS"],
+        [
+            *sorted(detect_bdd_convention._CONVENTIONAL_FEATURE_DIR_NAMES),
+            "Features",
+            "SPECS",
+        ],
     )
     def test_every_conventional_dir_name_signals_case_insensitively(
         self, tmp_path: Path, dir_name: str

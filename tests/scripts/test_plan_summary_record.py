@@ -615,8 +615,17 @@ def failed_replace(tmp_path_factory) -> FailedReplace:
         patch.setattr(plan_summary_record.os, "replace", refuse)
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             exit_code = plan_summary_record.main(
-                ["record", "--plan", str(plan)]
-                + ["--step", STEP, "--attempt", "1", "--result", str(result)]
+                [
+                    "record",
+                    "--plan",
+                    str(plan),
+                    "--step",
+                    STEP,
+                    "--attempt",
+                    "1",
+                    "--result",
+                    str(result),
+                ]
             )
     return FailedReplace(
         exit_code,
@@ -1015,12 +1024,12 @@ def test_record_rejects_invalid_rows_naming_the_problem(rows, message) -> None:
         plan_summary_record.record(PLAN_WITHOUT_SUMMARY, STEP, 1, rows)
 
 
-_BAD_STEPS = ["2", "2.", ".1", "a.b", "2.1.1", " 2.1", "2.1\n", "2,1", "٢.١"]
+_BAD_STEPS = ["2", "2.", ".1", "a.b", "2.1.1", " 2.1", "2.1\n", "2,1", "٢.١"]  # noqa: RUF001
 
 
 @pytest.mark.parametrize("step", _BAD_STEPS, ids=[repr(s) for s in _BAD_STEPS])
 def test_record_rejects_a_step_that_is_not_n_dot_m(step) -> None:
-    with pytest.raises(ValueError, match="step must be N.M"):
+    with pytest.raises(ValueError, match=r"step must be N\.M"):
         plan_summary_record.record(PLAN_WITHOUT_SUMMARY, step, 1, one_kept_row())
 
 

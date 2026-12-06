@@ -540,13 +540,14 @@ def _task_dispatch_lines(tool_use_id, agent_id, subagent_type, ts_dispatch, ts_r
 class TestCollectAgentDispatchesInlineLayout:
     def test_joins_dispatch_and_usage_via_agent_id(self, tmp_path):
         transcript = tmp_path / "session.jsonl"
-        lines = _task_dispatch_lines(
-            "toolu_1",
-            "agent-1",
-            "dev-team:security-review",
-            "2026-08-01T19:00:00.000Z",
-            "2026-08-01T19:00:01.000Z",
-        ) + [
+        lines = [
+            *_task_dispatch_lines(
+                "toolu_1",
+                "agent-1",
+                "dev-team:security-review",
+                "2026-08-01T19:00:00.000Z",
+                "2026-08-01T19:00:01.000Z",
+            ),
             {
                 "timestamp": "2026-08-01T19:00:02.000Z",
                 "isSidechain": True,
@@ -570,38 +571,34 @@ class TestCollectAgentDispatchesInlineLayout:
 
     def test_multiple_agents_sorted_by_timestamp(self, tmp_path):
         transcript = tmp_path / "session.jsonl"
-        lines = (
-            _task_dispatch_lines(
+        lines = [
+            *_task_dispatch_lines(
                 "toolu_later",
                 "agent-later",
                 "dev-team:naming-review",
                 "2026-08-01T19:05:00.000Z",
                 "2026-08-01T19:05:01.000Z",
-            )
-            + [
-                {
-                    "timestamp": "2026-08-01T19:05:02.000Z",
-                    "isSidechain": True,
-                    "agentId": "agent-later",
-                    "message": {"usage": {"input_tokens": 1}},
-                }
-            ]
-            + _task_dispatch_lines(
+            ),
+            {
+                "timestamp": "2026-08-01T19:05:02.000Z",
+                "isSidechain": True,
+                "agentId": "agent-later",
+                "message": {"usage": {"input_tokens": 1}},
+            },
+            *_task_dispatch_lines(
                 "toolu_earlier",
                 "agent-earlier",
                 "dev-team:doc-review",
                 "2026-08-01T19:00:00.000Z",
                 "2026-08-01T19:00:01.000Z",
-            )
-            + [
-                {
-                    "timestamp": "2026-08-01T19:00:02.000Z",
-                    "isSidechain": True,
-                    "agentId": "agent-earlier",
-                    "message": {"usage": {"input_tokens": 1}},
-                }
-            ]
-        )
+            ),
+            {
+                "timestamp": "2026-08-01T19:00:02.000Z",
+                "isSidechain": True,
+                "agentId": "agent-earlier",
+                "message": {"usage": {"input_tokens": 1}},
+            },
+        ]
         transcript.write_text(
             "\n".join(json.dumps(line) for line in lines), encoding="utf-8"
         )
@@ -616,13 +613,14 @@ class TestCollectAgentDispatchesInlineLayout:
         self, tmp_path
     ):
         transcript = tmp_path / "session.jsonl"
-        lines = _task_dispatch_lines(
-            "toolu_1",
-            "agent-1",
-            "dev-team:structure-review",
-            "2026-08-01T19:00:00.000Z",
-            "2026-08-01T19:00:01.000Z",
-        ) + [
+        lines = [
+            *_task_dispatch_lines(
+                "toolu_1",
+                "agent-1",
+                "dev-team:structure-review",
+                "2026-08-01T19:00:00.000Z",
+                "2026-08-01T19:00:01.000Z",
+            ),
             # A sidechain record with a timestamp but no usage-bearing
             # message — the agent was dispatched and its first-record
             # timestamp is known, but no usage arrived (e.g. it errored

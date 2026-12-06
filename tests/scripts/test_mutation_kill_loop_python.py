@@ -178,7 +178,7 @@ def test_run_scoped_mutmut_raises_revert_failed_when_source_file_revert_fails(
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="src/a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"src/a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",
@@ -202,7 +202,7 @@ def test_run_scoped_mutmut_raises_revert_failed_when_test_file_revert_fails(
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="tests/test_a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"tests/test_a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",
@@ -294,7 +294,7 @@ def test_run_scoped_mutmut_treats_an_unexpected_git_revert_exception_as_a_failed
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="src/a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"src/a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",

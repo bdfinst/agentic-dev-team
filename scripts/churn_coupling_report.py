@@ -459,7 +459,7 @@ def git_log_commits(repo, since_days=None, max_commits=None) -> list:
 
     pieces = out.split("\0")
     commits = []
-    for sha_piece, rest in zip(pieces[1::2], pieces[2::2]):
+    for sha_piece, rest in zip(pieces[1::2], pieces[2::2], strict=False):
         sha = sha_piece.strip()
         if not sha:
             continue

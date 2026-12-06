@@ -196,7 +196,7 @@ def derive_common_root(files: list[dict]) -> str | None:
         return None
     segments = [p.split("/")[:-1] for p in paths]
     shared: list[str] = []
-    for parts in zip(*segments):
+    for parts in zip(*segments, strict=False):
         if len(set(parts)) != 1:
             break
         shared.append(parts[0])

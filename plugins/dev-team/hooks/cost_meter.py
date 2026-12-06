@@ -30,6 +30,7 @@ Refs: #572 (bash → Python migration epic).
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -94,7 +95,7 @@ def main() -> int:
     log_path = artifact_paths.resolve_file("metrics", "cost-metering.jsonl", cwd)
 
     # Fire-and-forget: the .sh discards stdout/stderr and always exits 0.
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             [
                 sys.executable,
@@ -109,8 +110,6 @@ def main() -> int:
             check=False,
             timeout=30,
         )
-    except (OSError, subprocess.SubprocessError):
-        pass
 
     return 0
 

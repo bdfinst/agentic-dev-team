@@ -8,6 +8,7 @@ grading it happen elsewhere.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import os
 import shlex
@@ -208,10 +209,9 @@ def _kill_group_and_collect(process: subprocess.Popen) -> tuple[str, str]:
         return process.communicate(timeout=KILL_COLLECT_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as expired:
         captured = _decode_partial(expired.stdout), _decode_partial(expired.stderr)
-    try:
+    # Not reaped; the run goes on without the process's exit status.
+    with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=KILL_COLLECT_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        pass  # Not reaped; the run goes on without the process's exit status.
     return captured
 
 
@@ -225,10 +225,9 @@ def _decode_partial(data: bytes | str | None) -> str:
 
 
 def _kill_process_group(process: subprocess.Popen) -> None:
-    try:
+    # The group already exited; its ID is gone or no longer ours.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass  # The group already exited; its ID is gone or no longer ours.
 
 
 def run_trial(

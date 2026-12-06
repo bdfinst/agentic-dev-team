@@ -117,7 +117,7 @@ def test_extra_keyword_can_produce_a_documented_false_positive():
     limitation (module docstring, issue #1420), not correct classification.
     """
     features = gate.parse_features(RETRY_POLICY, "retry.feature")
-    keywords = list(gate.DEFAULT_KEYWORDS) + ["exceed"]
+    keywords = [*gate.DEFAULT_KEYWORDS, "exceed"]
     findings = gate.find_missing_failure_path(features, keywords)
     assert findings == []  # false positive: no real failure-path scenario exists
 

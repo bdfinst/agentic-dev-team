@@ -94,7 +94,7 @@ def _module_name(module_path: str) -> str:
 
 
 def _parse_module(module_path: str) -> ast.Module:
-    with open(module_path, "r", encoding="utf-8") as handle:
+    with open(module_path, encoding="utf-8") as handle:
         source = handle.read()
     return ast.parse(source, filename=module_path)
 

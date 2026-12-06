@@ -141,6 +141,7 @@ Stdlib-only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -279,10 +280,9 @@ except ImportError:  # pragma: no cover - degraded-import fallback
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _GATE_FILE_NAME = ".pr-review-passed"
@@ -706,10 +706,8 @@ def main() -> int:
 
     verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
     if verdict.passed:
-        try:
+        with contextlib.suppress(OSError):
             gate_file.unlink()
-        except OSError:
-            pass
         return 0
 
     # Every block message ends with the bypass hint, a remedy for the user.

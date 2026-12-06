@@ -1058,11 +1058,11 @@ def normalize_patch(patch_text: str) -> str | None:
                 new_heredoc = _heredoc_body_marks(new_lines, suffix)
                 old_canon = [
                     ln if marked else _canonical_line(ln, collapsible)
-                    for ln, marked in zip(old_lines, old_heredoc)
+                    for ln, marked in zip(old_lines, old_heredoc, strict=False)
                 ]
                 new_canon = [
                     ln if marked else _canonical_line(ln, collapsible)
-                    for ln, marked in zip(new_lines, new_heredoc)
+                    for ln, marked in zip(new_lines, new_heredoc, strict=False)
                 ]
                 if old_canon == new_canon:
                     # This hunk's two sides canonicalize identically — its
@@ -1072,7 +1072,7 @@ def normalize_patch(patch_text: str) -> str | None:
                 parts.append("\n".join(new_canon))
             if not parts:
                 continue
-            records.append(_encode([name] + parts))
+            records.append(_encode([name, *parts]))
     except Exception:  # noqa: BLE001 - fail closed, see module docstring
         return None
     return _RECORD_SEP.join(_encode([record]) for record in records)

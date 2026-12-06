@@ -28,6 +28,7 @@ Stdlib-only. See ADR 0014.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -128,7 +129,7 @@ def main() -> int:
 
     log_path = artifact_paths.resolve_file("metrics", "phase-markers.jsonl", cwd)
 
-    try:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         subprocess.run(
             [
                 sys.executable,
@@ -145,8 +146,6 @@ def main() -> int:
             check=False,
             timeout=30,
         )
-    except (OSError, subprocess.SubprocessError):
-        pass
 
     return 0
 

@@ -7,6 +7,7 @@ patching `subprocess.run` directly.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -21,6 +22,7 @@ import pytest
 _HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
 if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
+
 
 import runner
 
@@ -537,10 +539,8 @@ def test_make_isolated_dispatch_fn_removes_the_cell_home_however_the_run_ends(
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     dispatch_fn = runner.make_isolated_dispatch_fn(retry_on_unparseable=False)
-    try:
+    with contextlib.suppress(FileNotFoundError):
         dispatch_fn("/code-review --json", str(tmp_path))
-    except FileNotFoundError:
-        pass
     assert not (tmp_path / "cell-home").exists()
 
 

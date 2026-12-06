@@ -282,7 +282,7 @@ def _add_reporter_to_config(config: dict, runner: str) -> bool:
             return False
         # Preserve any existing reporters; Istanbul writes all of them.
         config["coverageReporters"] = (
-            reporters + [JSON_SUMMARY] if reporters else ["text", JSON_SUMMARY]
+            [*reporters, JSON_SUMMARY] if reporters else ["text", JSON_SUMMARY]
         )
         return True
     test = config.setdefault("test", {})
@@ -293,7 +293,7 @@ def _add_reporter_to_config(config: dict, runner: str) -> bool:
     if JSON_SUMMARY in reporter:
         return False
     coverage["reporter"] = (
-        reporter + [JSON_SUMMARY] if reporter else ["text", JSON_SUMMARY]
+        [*reporter, JSON_SUMMARY] if reporter else ["text", JSON_SUMMARY]
     )
     return True
 

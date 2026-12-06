@@ -22,6 +22,7 @@ Stdlib-only (json/os/pathlib/sys).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -102,12 +103,10 @@ def _notify_pending_findings(cwd: str) -> str | None:
         kept_lines.append(line)
 
     if dropped_any:
-        try:
+        with contextlib.suppress(OSError):
             queue.write_text(
                 "".join(f"{line}\n" for line in kept_lines), encoding="utf-8"
             )
-        except OSError:
-            pass
 
     if count <= 0:
         return None

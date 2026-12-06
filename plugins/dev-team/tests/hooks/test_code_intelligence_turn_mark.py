@@ -462,7 +462,7 @@ def test_concurrent_writes_do_not_lose_updates(tmp_path: Path) -> None:
         )
         for _ in stdins
     ]
-    for proc, stdin in zip(procs, stdins):
+    for proc, stdin in zip(procs, stdins, strict=False):
         proc.stdin.write(stdin.encode("utf-8"))
         proc.stdin.close()
     for proc in procs:

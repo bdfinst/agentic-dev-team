@@ -205,9 +205,12 @@ def test_filter_and_feature_reads_leave_record_met_and_emit_no_event(
 
 
 def test_non_examiner_transcript_writes_no_record_and_no_event(repo: Path) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(
-        "cat src/app.py", attribution_agent="dev-team:software-engineer"
-    )
+    rows = [
+        dispatch_row(PLAN_ID),
+        *bash_call_rows(
+            "cat src/app.py", attribution_agent="dev-team:software-engineer"
+        ),
+    ]
     _stop(repo, rows)
 
     assert _record_files(repo) == []
@@ -222,7 +225,7 @@ def test_non_examiner_transcript_writes_no_record_and_no_event(repo: Path) -> No
 def test_marker_only_in_later_turn_writes_no_record_and_one_event(
     repo: Path,
 ) -> None:
-    rows = [dispatch_row(None), dispatch_row(PLAN_ID)] + _examiner_rows()[1:]
+    rows = [dispatch_row(None), dispatch_row(PLAN_ID), *_examiner_rows()[1:]]
     _stop(repo, rows)
 
     assert _record_files(repo) == []
@@ -321,7 +324,7 @@ def test_final_text_turn_without_a_handback_is_the_result(repo: Path) -> None:
             row("AC2", command=_RAN),
         ]
     }
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
     rows += final_text_rows(
         _fenced(not_met, "\n\nAC1 is not met: the CLI printed sum=11.")
     )
@@ -337,7 +340,7 @@ def test_final_text_turn_without_a_handback_is_the_result(repo: Path) -> None:
 def test_last_text_turn_is_the_result_even_when_an_earlier_turn_parsed(
     repo: Path,
 ) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
     rows += final_text_rows(_fenced(_met_result()))
     rows += bash_call_rows(_RAN)
     rows += final_text_rows("I could not finish the examination.")
@@ -348,7 +351,7 @@ def test_last_text_turn_is_the_result_even_when_an_earlier_turn_parsed(
 
 
 def test_handback_call_wins_over_a_later_text_turn(repo: Path) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
     rows += handback_rows(json.dumps(_met_result()))
 
     _stop(repo, rows)

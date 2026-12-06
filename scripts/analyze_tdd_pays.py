@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import contextlib
 import json
 import sys
 from collections import defaultdict
@@ -21,10 +22,8 @@ def load_rows(paths: list[Path]) -> list[dict]:
         for line in p.read_text().splitlines():
             line = line.strip()
             if line:
-                try:
+                with contextlib.suppress(json.JSONDecodeError):
                     rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
     return rows
 
 
@@ -265,7 +264,7 @@ def rq_b_verdict(rows: list[dict]) -> str:
 
     # Pool across tasks, compare arms
     arm_cum: dict[str, list[float]] = defaultdict(list)
-    for (task, arm, clarity), v in cum.items():
+    for (_task, arm, _clarity), v in cum.items():
         if v["mean"] is not None:
             arm_cum[arm].append(v["mean"])
 

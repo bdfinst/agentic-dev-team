@@ -309,10 +309,7 @@ def _read_block_scalar(
         i += 1
     while body and body[-1] == "":
         body.pop()
-    if style == ">":
-        text = " ".join(body)
-    else:
-        text = "\n".join(body)
+    text = " ".join(body) if style == ">" else "\n".join(body)
     return text, i
 
 

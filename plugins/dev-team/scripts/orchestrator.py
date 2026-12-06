@@ -460,7 +460,7 @@ async def _dispatch_implement_wave(
         plan={"task": task, "request": request, "plan_state": plan_state},
         skip_llm=skip_llm,
     )
-    for slice_name, result in zip(IMPLEMENT_WAVE_SLICES, results):
+    for slice_name, result in zip(IMPLEMENT_WAVE_SLICES, results, strict=False):
         result["slice"] = slice_name
     # fatal=True: this failure is about to raise WaveError uncaught (state
     # never persisted, exit code 1) — the opposite of the "recorded,
@@ -499,7 +499,7 @@ async def _dispatch_implement_verification(
         plan=verification_payload,
         skip_llm=skip_llm,
     )
-    _warn_on_failed_personas("Implement review", review_results + [tech_writer_result])
+    _warn_on_failed_personas("Implement review", [*review_results, tech_writer_result])
     return review_results, tech_writer_result
 
 
@@ -697,7 +697,7 @@ async def dispatch_personas(personas: list, plan: dict, skip_llm: bool = False) 
         _failed_result(p, error="dispatch_exception")
         if isinstance(r, BaseException)
         else r
-        for p, r in zip(personas, results)
+        for p, r in zip(personas, results, strict=False)
     ]
 
 

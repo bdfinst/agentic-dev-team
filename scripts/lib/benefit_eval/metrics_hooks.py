@@ -367,7 +367,7 @@ def test_review_token_delta(metric: Metric, ctx: ReportContext) -> ReportLine:
     )
     show_means = not outcome.token.startswith(streams.TOKEN_NULL_PREFIX)
     sides = []
-    for label, n, mean in zip(("before", "after"), ns, means):
+    for label, n, mean in zip(("before", "after"), ns, means, strict=False):
         if n == 0:
             sides.append(f"{label}: N=0 {streams.TOKEN_INSUFFICIENT}")
         else:

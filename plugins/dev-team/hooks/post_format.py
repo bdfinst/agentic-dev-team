@@ -18,6 +18,7 @@ Ported per docs/python-hook-contract.md — stdlib-only,.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -51,7 +52,8 @@ _FORMAT_TIMEOUT_SECONDS = 60
 
 def _run(argv: list[str]) -> None:
     """Best-effort formatter invocation — swallow all errors, discard output."""
-    try:
+    # command not on PATH — bash `command -v` guards it, we just skip
+    with contextlib.suppress(subprocess.TimeoutExpired, FileNotFoundError, OSError):
         subprocess.run(
             argv,
             stdout=subprocess.DEVNULL,
@@ -59,9 +61,6 @@ def _run(argv: list[str]) -> None:
             check=False,
             timeout=_FORMAT_TIMEOUT_SECONDS,
         )
-    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
-        # command not on PATH — bash `command -v` guards it, we just skip
-        pass
 
 
 def _extract_file_path(raw: str) -> str | None:

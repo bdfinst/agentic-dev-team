@@ -277,7 +277,8 @@ def test_emitted_configs_carry_no_repo_specific_literal(tmp_path: Path):
         "Moq",
         "AutoFixture",
     ]
-    emitted = _shard_configs(tmp_path) + [
+    emitted = [
+        *_shard_configs(tmp_path),
         tmp_path / "Stryker.sln",
         tmp_path / "stryker-pipeline.json",
     ]

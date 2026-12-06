@@ -93,7 +93,7 @@ def per_task_arm(rows: dict, size: str) -> dict:
     pass_build, pass_change, n_trials, cov, mut, turns}."""
     tasks = SIZES[size]
     trials = defaultdict(set)
-    for task, arm, trial, stage in rows:
+    for task, arm, trial, _stage in rows:
         if task in tasks:
             trials[(task, arm)].add(trial)
     out: dict = {t: {} for t in tasks}

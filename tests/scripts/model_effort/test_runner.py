@@ -4,6 +4,7 @@ A stub executable stands in for `claude` and records its argv, cwd and the files
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import os
 import shutil
@@ -251,10 +252,8 @@ class TestSignalsAroundSpawn:
         finally:
             signal.signal(signal.SIGTERM, previous)
             for child in children:
-                try:
+                with contextlib.suppress(ProcessLookupError):
                     os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
 
     def test_interrupt_signals_are_blocked_while_the_group_is_killed_and_free_afterwards(
         self, stub_dir, fixture_root, monkeypatch
@@ -542,10 +541,8 @@ class TestExecution:
         finally:
             # Out of the trial's group, so the runner cannot kill it; the test does.
             if pid_file.exists():
-                try:
+                with contextlib.suppress(ProcessLookupError):
                     os.kill(int(pid_file.read_text(encoding="utf-8")), signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
 
         # Well short of the holder's sleep: the run did not wait for it.
         assert (

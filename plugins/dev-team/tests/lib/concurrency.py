@@ -112,7 +112,7 @@ def run_concurrently(cmds, timeout=30):
         for argv, _stdin_text, env in cmds
     ]
     outputs = []
-    for proc, (_argv, stdin_text, _env) in zip(procs, cmds):
+    for proc, (_argv, stdin_text, _env) in zip(procs, cmds, strict=False):
         try:
             out, err = proc.communicate(stdin_text, timeout=timeout)
         except subprocess.TimeoutExpired:

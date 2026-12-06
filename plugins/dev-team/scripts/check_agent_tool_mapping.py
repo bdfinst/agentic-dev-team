@@ -61,7 +61,7 @@ from review_agent_registry import default_agents_dir
 
 # Tiers ---------------------------------------------------------------------
 NARROW = list(BASE_MCP_TOOLS)
-RATIONALE = BASE_MCP_TOOLS + [GET_WHY]
+RATIONALE = [*BASE_MCP_TOOLS, GET_WHY]
 _GRAPHIFY_BASH = "Bash(graphify *)"
 
 # The canonical non-review mapping. Each agent → the tool names its tier requires
@@ -70,7 +70,7 @@ TIER_CONFIG = {
     "software-engineer": NARROW,
     "mutation-kill": NARROW,
     "qa-engineer": NARROW,
-    "data-flow-tracer": NARROW + [_GRAPHIFY_BASH],
+    "data-flow-tracer": [*NARROW, _GRAPHIFY_BASH],
     "adr-author": RATIONALE,
     "architect": RATIONALE,
     "security-engineer": RATIONALE,

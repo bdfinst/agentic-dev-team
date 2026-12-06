@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
 import os
 import re
@@ -698,16 +699,14 @@ def _mutants(src):
         return
     nodes = [n for n in ast.walk(tree) if isinstance(n, (ast.BinOp, ast.Compare))]
     out = []
-    for idx, node in enumerate(nodes):
+    for node in nodes:
         if isinstance(node, ast.BinOp):
             op = node.op
             for a, b in _MUT:
                 if isinstance(op, a):
                     node.op = b()
-                    try:
+                    with contextlib.suppress(ValueError, TypeError):
                         out.append(ast.unparse(ast.fix_missing_locations(tree)))
-                    except (ValueError, TypeError):
-                        pass
                     node.op = op
                     break
         else:  # Compare
@@ -716,10 +715,8 @@ def _mutants(src):
                 for a, b in _MUT:
                     if isinstance(op, a):
                         ops[i] = b()
-                        try:
+                        with contextlib.suppress(ValueError, TypeError):
                             out.append(ast.unparse(ast.fix_missing_locations(tree)))
-                        except (ValueError, TypeError):
-                            pass
                         ops[i] = op
                         break
     return out

@@ -58,6 +58,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -188,7 +189,7 @@ def render_tier1_report(findings: list[dict], ids: list[str]) -> str:
     or `CLEAN_PASS_SUMMARY` alone when there are no findings."""
     if not findings:
         return CLEAN_PASS_SUMMARY
-    lines = [render_tier1_line(f, i) for f, i in zip(findings, ids)]
+    lines = [render_tier1_line(f, i) for f, i in zip(findings, ids, strict=False)]
     lines.append(EXPAND_HINT)
     return "\n".join(lines)
 
@@ -200,7 +201,7 @@ def render_untiered_report(findings: list[dict], ids: list[str]) -> str:
     if not findings:
         return CLEAN_PASS_SUMMARY
     lines = []
-    for finding, finding_id in zip(findings, ids):
+    for finding, finding_id in zip(findings, ids, strict=False):
         message = " ".join(str(finding.get("message") or "").split())
         lines.append(_finding_entry(finding, finding_id, message))
         fix = finding.get("suggestedFix")
@@ -229,14 +230,13 @@ def _record_sizes(
 ) -> None:
     """Append this round's size row. Fail-open: a measurement or write error
     must never change the report printed or the exit code."""
-    try:
+    # measurement must never break the render
+    with contextlib.suppress(Exception):
         append_row(
             "review-report-sizes",
             measure_report_sizes(findings, ids),
             session_id=_resolve_session_id(session_flag),
         )
-    except Exception:  # noqa: BLE001, S110 — measurement must never break the render
-        pass
 
 
 def render_tier2_block(finding: dict, finding_id: str) -> str:
@@ -254,7 +254,9 @@ def render_tier2_report(findings: list[dict], ids: list[str]) -> str:
     line. `CLEAN_PASS_SUMMARY` alone when there are no findings."""
     if not findings:
         return CLEAN_PASS_SUMMARY
-    return "\n\n".join(render_tier2_block(f, i) for f, i in zip(findings, ids))
+    return "\n\n".join(
+        render_tier2_block(f, i) for f, i in zip(findings, ids, strict=False)
+    )
 
 
 def render_expand_one(

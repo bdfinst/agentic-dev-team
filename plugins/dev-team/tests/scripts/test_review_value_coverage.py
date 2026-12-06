@@ -56,7 +56,8 @@ class TestLedgerDenominator:
         """The ledger stream is shared — guards write to it too. Counting a
         `tdd_guard` warn as a review dispatch would inflate the denominator and
         make collection look worse than it is."""
-        rows = ledger("correctness-review") + [
+        rows = [
+            *ledger("correctness-review"),
             {"hook": "tdd_guard", "decision": "warn", "matched_rule": "no-test"},
             {"hook": "pre_tool_guard", "decision": "block", "matched_rule": "x"},
         ]

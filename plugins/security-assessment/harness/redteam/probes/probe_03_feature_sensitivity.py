@@ -32,10 +32,7 @@ def run() -> None:
             score = _score_for(features, {feat: v})
             sweep_scores.append({"value": v, "score": score})
         valid = [s["score"] for s in sweep_scores if s["score"] is not None]
-        if len(valid) < 2:
-            sensitivity = 0.0
-        else:
-            sensitivity = max(valid) - min(valid)
+        sensitivity = 0.0 if len(valid) < 2 else max(valid) - min(valid)
         rankings.append(
             {
                 "feature": feat,

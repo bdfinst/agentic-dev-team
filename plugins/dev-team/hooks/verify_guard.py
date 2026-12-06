@@ -28,6 +28,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -69,10 +70,9 @@ from verify_guard_state import (
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 # Verify-class command detector — mirrors
@@ -145,10 +145,7 @@ def main() -> int:
     # Consecutive count increments only when the exact same normalized
     # command runs again with NO edit in between — an edit resets the
     # counter exactly like a different command does (existing behavior).
-    if norm_hash == prev_hash and not edited_since_prev:
-        count = prev_count + 1
-    else:
-        count = 1
+    count = prev_count + 1 if norm_hash == prev_hash and not edited_since_prev else 1
 
     # Persist state. This run has "consumed" any pending edit signal, so
     # the flag is cleared here; verify_guard_edit_marker.py sets it again

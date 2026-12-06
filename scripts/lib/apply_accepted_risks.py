@@ -95,7 +95,7 @@ def _iso_to_date(s: Any) -> date:
     try:
         return date.fromisoformat(s.strip())
     except ValueError as e:
-        raise ValueError(f"expires not ISO-8601: {s!r} ({e})")
+        raise ValueError(f"expires not ISO-8601: {s!r} ({e})") from e
 
 
 def _validate_rule(raw: dict, index: int) -> Rule:

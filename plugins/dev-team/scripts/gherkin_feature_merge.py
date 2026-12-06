@@ -452,7 +452,7 @@ def merge_scenarios(
         and _existing_units_use_blank_line_separator(result.block.units)
     ):
         prefix_lines.append(ending)
-    new_lines = prefix_lines + [insertion] + lines[end_index:]
+    new_lines = [*prefix_lines, insertion, *lines[end_index:]]
     merged_text = "".join(new_lines)
 
     return MergeResult(

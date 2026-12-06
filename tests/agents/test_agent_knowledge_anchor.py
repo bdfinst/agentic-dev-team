@@ -168,7 +168,7 @@ def _all_violations() -> list[tuple[str, str]]:
 
 
 def test_agent_files_typo_guard_unknown_filename_fails_loudly() -> None:
-    with pytest.raises(ValueError, match="unknown agent: does-not-exist.md"):
+    with pytest.raises(ValueError, match=r"unknown agent: does-not-exist\.md"):
         _agent_files_to_check("does-not-exist.md")
 
 

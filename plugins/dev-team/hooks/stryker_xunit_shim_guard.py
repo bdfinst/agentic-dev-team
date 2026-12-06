@@ -353,7 +353,8 @@ def _floor_command(real_csproj: Path, cwd: Path) -> list[str]:
     rel_project = os.path.relpath(real_csproj.parent, cwd)
     # A `cd .` is noise the operator has to read past to find the real command.
     lines = [] if rel_project == "." else [f"  cd {rel_project}"]
-    return lines + [
+    return [
+        *lines,
         (
             '  # set "coverage-analysis": "off" in stryker-config.json '
             "(config-file-only — there is no CLI flag)"
@@ -384,9 +385,10 @@ def _operator_gate_block(
         lines = [
             header + ", and the operator has to choose how to handle it:",
             "",
-        ] + _operator_gate.render_question(
-            question, record_command=_record_command(name, question.fingerprint)
-        )
+            *_operator_gate.render_question(
+                question, record_command=_record_command(name, question.fingerprint)
+            ),
+        ]
         return lines, True
 
     choice = decision.get("choice")
@@ -431,7 +433,8 @@ def _operator_gate_block(
                 "It drives the real xunit.v3 suite, so the score is real but "
                 "whole-suite-per-mutant (slow, single advisory pass, no kill loop):"
             ),
-        ] + _floor_command(real_csproj, cwd)
+            *_floor_command(real_csproj, cwd),
+        ]
         return lines, False
 
     # port / skip: the sources have to change before a shim can compile.
@@ -525,7 +528,8 @@ def _handle_v3_project(real_csproj: Path, cwd: Path) -> tuple[list[str], bool]:
             "Nothing in these sources blocked the shim, so no operator decision "
             "was needed. If you would rather not shim at all, the no-shim floor is:"
         ),
-    ] + _floor_command(real_csproj, cwd)
+        *_floor_command(real_csproj, cwd),
+    ]
     return lines, False
 
 
@@ -611,7 +615,7 @@ def main() -> int:
             return 0
         lines, user_remedy = _handle_v3_project(v3_local[0], base)
         if version_unknown:
-            lines = [_VERSION_UNKNOWN_NOTE, ""] + lines
+            lines = [_VERSION_UNKNOWN_NOTE, "", *lines]
         # The unknown-version note names a version override.
         return block(lines, user_remedy=user_remedy or version_unknown)
 
@@ -629,11 +633,11 @@ def main() -> int:
                 "",
             ]
             if version_unknown:
-                lines = [_VERSION_UNKNOWN_NOTE, ""] + lines
+                lines = [_VERSION_UNKNOWN_NOTE, "", *lines]
             user_remedy = version_unknown
             for proj in v3[:5]:
                 project_lines, project_remedy = _handle_v3_project(proj, base)
-                lines += project_lines + [""]
+                lines += [*project_lines, ""]
                 user_remedy = user_remedy or project_remedy
             lines.append(
                 "Run each shim from its own directory (no .sln in scope forces project mode)."

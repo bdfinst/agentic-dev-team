@@ -27,6 +27,7 @@ Stdlib only. See ADR 0014 / ADR 0015.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -154,7 +155,8 @@ def cmd_check(args) -> int:
     if allowed:
         return 0
 
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         emit_boundary_event(
             args.cwd,
             hook="iteration_journal_gate",
@@ -163,8 +165,6 @@ def cmd_check(args) -> int:
             matched_rule="iteration-journal-missing",
             session_id=args.session,
         )
-    except Exception:  # noqa: BLE001, S110 — fail-open by design
-        pass
     return 1
 
 

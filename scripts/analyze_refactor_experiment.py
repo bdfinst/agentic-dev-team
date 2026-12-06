@@ -95,7 +95,7 @@ def main():
     # task-level medians: (arm, task) -> metric medians across trials
     by_arm_task = defaultdict(lambda: defaultdict(list))
     by_arm = defaultdict(lambda: defaultdict(list))
-    for (task, arm, trial), m in per_cell.items():
+    for (task, arm, _trial), m in per_cell.items():
         for key in (
             "cum_blast",
             "cost",

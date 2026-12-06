@@ -1939,10 +1939,7 @@ def main(argv=None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    if args.sweep_all:
-        findings = _sweep_all()
-    else:
-        findings = run_all(args.files)
+    findings = _sweep_all() if args.sweep_all else run_all(args.files)
     print(json.dumps({"findings": findings}, sort_keys=True))
     return 0
 

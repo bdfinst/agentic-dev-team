@@ -1256,7 +1256,7 @@ def test_an_argument_file_that_is_not_utf_8_is_refused(work_dir, tmp_path, capsy
 )
 def test_a_spec_input_refuses_an_inconsistent_source(fields):
     with pytest.raises(
-        ValueError, match="unknown source kind|unknown load|exactly when"
+        ValueError, match=r"unknown source kind|unknown load|exactly when"
     ):
         classify_spec_input.SpecInput(*fields)
 

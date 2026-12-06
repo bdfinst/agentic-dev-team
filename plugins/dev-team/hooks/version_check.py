@@ -19,6 +19,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -141,10 +142,8 @@ def main() -> int:
 
     if not _is_git_repo(plugin_dir):
         # Not a git repo (vendored copy) — skip silently but cache.
-        try:
+        with contextlib.suppress(OSError):
             cache_file.touch()
-        except OSError:
-            pass
         return 0
 
     if not _fetch(plugin_dir):
@@ -160,10 +159,8 @@ def main() -> int:
             f"📦 dev-team@bfinster: {behind} update(s) available. "
             "Run /upgrade to update."  # human-facing: shown to the user
         )
-        try:
+        with contextlib.suppress(OSError):
             cache_file.touch()
-        except OSError:
-            pass
         advise(
             "PostToolUse",
             [msg],
@@ -175,10 +172,8 @@ def main() -> int:
         emit_advice()
     else:
         # Up to date — cache empty result so subsequent same-day fires skip.
-        try:
+        with contextlib.suppress(OSError):
             cache_file.touch()
-        except OSError:
-            pass
 
     return 0
 

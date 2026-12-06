@@ -78,6 +78,6 @@ def test_main_requires_slice_with_plan(tmp_path):
     plan.write_text("### Slice 1: alpha\n**Depends-on:** none\n")
     try:
         run_invariants.main(["--plan", str(plan)])
-        assert False, "expected SystemExit from argparse.error"
+        raise AssertionError("expected SystemExit from argparse.error")
     except SystemExit as exc:
         assert exc.code != 0

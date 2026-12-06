@@ -382,7 +382,8 @@ def test_build_record_is_json_serializable():
 
 
 @pytest.mark.parametrize(
-    "criterion", ["AC9 extra", "ac1", "AC", "AC1\n", " AC1", "AC١"]
+    "criterion",
+    ["AC9 extra", "ac1", "AC", "AC1\n", " AC1", "AC١"],  # noqa: RUF001
 )
 def test_criterion_id_outside_the_ac_grammar_is_an_invalid_shape(criterion):
     result = {"criteria": [_full_row(cid=criterion)]}

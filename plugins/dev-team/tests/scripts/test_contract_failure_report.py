@@ -41,8 +41,9 @@ def failures(*rows):
 
 class TestDispatchCounts:
     def test_only_ledger_hook_record_decisions_count(self):
-        rows = ledger("concurrency-review") + [
-            {"hook": "tdd_guard", "decision": "warn", "matched_rule": "no-test"}
+        rows = [
+            *ledger("concurrency-review"),
+            {"hook": "tdd_guard", "decision": "warn", "matched_rule": "no-test"},
         ]
         assert cfr.dispatch_counts(rows) == {"concurrency-review": 1}
 

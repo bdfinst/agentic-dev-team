@@ -167,7 +167,7 @@ def _merge_tools_used(existing: list, family: str) -> list:
     """Append `family` to `existing`, deduped, preserving first-seen order."""
     if family in existing:
         return list(existing)
-    return list(existing) + [family]
+    return [*existing, family]
 
 
 def _test_delay() -> None:
@@ -180,10 +180,8 @@ def _test_delay() -> None:
     delay_ms = os.environ.get("CODE_INTELLIGENCE_TURN_MARK_TEST_DELAY_MS")
     if not delay_ms:
         return
-    try:
+    with contextlib.suppress(ValueError, OSError):
         time.sleep(int(delay_ms) / 1000)
-    except (ValueError, OSError):
-        pass
 
 
 @contextlib.contextmanager
@@ -281,10 +279,8 @@ def _write_sentinel_atomic(sentinel: Path, payload: dict) -> None:
             fh.write("\n")
         os.replace(tmp, sentinel)
     except OSError:
-        try:
+        with contextlib.suppress(OSError):
             tmp.unlink()
-        except OSError:
-            pass
 
 
 def main() -> int:

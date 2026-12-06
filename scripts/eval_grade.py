@@ -132,7 +132,7 @@ def _load_json(path: Path):
     try:
         return json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:  # pragma: no cover - io
-        raise SystemExit(f"error: cannot read {path}: {exc}")
+        raise SystemExit(f"error: cannot read {path}: {exc}") from exc
 
 
 # --------------------------------------------------------------------------

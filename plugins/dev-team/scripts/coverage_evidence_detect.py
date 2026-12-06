@@ -246,10 +246,7 @@ def _lcov_has_hits(text: str) -> bool:
 def _xml_line_has_hits(root, attribute: str) -> bool:
     """True when some `<line>` element carries `attribute` (Cobertura `hits`,
     JaCoCo `ci`) as an integer above zero."""
-    for line in root.iter("line"):
-        if _is_positive_int(line.get(attribute, "")):
-            return True
-    return False
+    return any(_is_positive_int(line.get(attribute, "")) for line in root.iter("line"))
 
 
 EMPTY_REPORT = "empty"

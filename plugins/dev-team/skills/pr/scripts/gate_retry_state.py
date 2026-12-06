@@ -69,6 +69,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from datetime import datetime, timezone
@@ -319,10 +320,8 @@ def _write_state(state_path: Path, data: dict) -> None:
 
 
 def _delete_state(state_path: Path) -> None:
-    try:
+    with contextlib.suppress(FileNotFoundError):
         state_path.unlink()
-    except FileNotFoundError:
-        pass
 
 
 def main(argv=None) -> int:

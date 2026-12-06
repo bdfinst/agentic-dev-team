@@ -68,6 +68,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import sys
@@ -431,7 +432,8 @@ def _emit_decision_event(kind: str, entry: dict, cwd: Path | str | None) -> None
     choice = entry.get("choice")
     if choice not in VALID_CHOICES:
         return
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(
             cwd,
             "xunit_v3_operator_gate",
@@ -440,8 +442,6 @@ def _emit_decision_event(kind: str, entry: dict, cwd: Path | str | None) -> None
             f"xunit-v3-shim-decision-{kind}-{choice}",
             subject_hash=entry.get("fingerprint"),
         )
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 def _read_store(cwd: Path | str | None = None) -> dict:
