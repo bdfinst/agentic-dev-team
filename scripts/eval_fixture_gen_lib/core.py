@@ -13,10 +13,19 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 GENERATOR = "scripts/eval_fixture_gen.py"
+PLAN_SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts"
+# A seed file a plan script writes from `plan.md`; a mutated plan gets it rewritten.
+DERIVED_FILES = {
+    "plan_falsifiers.json": "plan_falsifiers.py",
+    "plan_waves.json": "plan_waves.py",
+}
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.
 # A planted defect is usually reported twice: as the unmet criterion and as its
@@ -41,23 +50,31 @@ class Target:
     """One thing a mutation can act on: a criterion, a branch, or the rename.
 
     `finding_id` is None when the mutation preserves behavior, which makes the
-    derived fixture clean. `blocked` says why a target cannot yield an
-    unambiguous label.
+    derived fixture clean. `match` adds the constraints that scope the planted
+    finding's entry beyond its keywords (`fields`, `textFields`, `severityAnyOf`).
+    `provenance` is appended to the calibration note. `blocked` says why a target
+    cannot yield an unambiguous label.
     """
 
     summary: str
     edits: tuple = ()
     finding_id: str | None = None
     keywords: tuple[str, ...] = ()
+    match: dict = field(default_factory=dict)
+    provenance: str = ""
     blocked: str | None = None
 
 
 @dataclass(frozen=True)
 class SeedProfile:
+    """`verdicts` is the status value of a clean and of a defective derivative;
+    None leaves the status ungraded, for a contract that fixes no verdict."""
+
     stem: str
     agent: str
     targets: dict[str, tuple[Target, ...]]
     config_fallback: dict = field(default_factory=dict)
+    verdicts: tuple[str | None, str | None] = ("pass", "fail")
 
 
 @dataclass(frozen=True)
@@ -123,6 +140,7 @@ def generate(
         tree = load_tree(seed_dir)
         for edit in target.edits:
             edit.apply(tree)
+        regenerate_derived_files(tree)
     except MutationError as error:
         raise MutationError(f"{where}: {error}") from error
 
@@ -141,13 +159,21 @@ def build_entry(
         if (value := seed_block.get(key, profile.config_fallback.get(key))) is not None
     }
     planted = target.finding_id is not None
-    if "statusField" in block:
-        block["expectedStatus"] = "fail" if planted else "pass"
+    status = profile.verdicts[1 if planted else 0]
+    if "statusField" in block and status is not None:
+        block["expectedStatus"] = status
     if not planted:
         block["clean"] = True
-    block["expectedFindingIds"] = (
-        [{"id": target.finding_id, "anyOf": list(target.keywords)}] if planted else []
-    )
+    # A seed that already carries findings keeps its labels; the planted one is added.
+    block["expectedFindingIds"] = list(seed_block.get("expectedFindingIds", []))
+    if planted:
+        block["expectedFindingIds"].append(
+            {
+                "id": target.finding_id,
+                "anyOf": list(target.keywords),
+                **target.match,
+            }
+        )
     seed_cap = _seed_cap(seed_block, profile)
     allowance = PLANTED_FINDING_ALLOWANCE if planted else 0
     block["maxFindings"] = seed_cap + allowance
@@ -159,7 +185,11 @@ def build_entry(
         "generator": GENERATOR,
         "mutation": label,
         "seed": profile.stem,
-        "note": f"Label follows from the mutation: {target.summary}. maxFindings is {cap_note}, not measured against a live run.",
+        "note": (
+            f"Label follows from the mutation: {target.summary}. maxFindings is "
+            f"{cap_note}, not measured against a live run."
+            + (f" {target.provenance}" if target.provenance else "")
+        ),
     }
     verdict = f"reports {target.finding_id}" if planted else "reports nothing"
     return {
@@ -168,6 +198,35 @@ def build_entry(
         "applicableAgents": [profile.agent],
         "agents": {profile.agent: block},
     }
+
+
+def regenerate_derived_files(tree: dict[str, str]) -> None:
+    """Rewrite each `DERIVED_FILES` entry the tree holds from its `plan.md`."""
+    names = [name for name in DERIVED_FILES if name in tree]
+    if not names:
+        return
+    plan = _read(tree, "plan.md")
+    with tempfile.TemporaryDirectory() as scratch:
+        plan_path = Path(scratch) / "plan.md"
+        plan_path.write_text(plan, encoding="utf-8", newline="\n")
+        tree.update(
+            {name: _run_plan_script(DERIVED_FILES[name], plan_path) for name in names}
+        )
+
+
+def _run_plan_script(script: str, plan_path: Path) -> str:
+    result = subprocess.run(
+        [sys.executable, str(PLAN_SCRIPTS / script), str(plan_path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if result.returncode != 0:
+        raise MutationError(
+            f"{script} rejects the mutated plan: {result.stderr.strip()}"
+        )
+    return result.stdout
 
 
 def _seed_cap(block: dict, profile: SeedProfile) -> int:

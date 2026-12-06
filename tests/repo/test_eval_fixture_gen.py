@@ -33,7 +33,11 @@ from eval_fixture_gen_lib.core import (
     RenameIdentifier,
     Replace,
     load_tree,
+    regenerate_derived_files,
     write_generated,
+)
+from eval_fixture_gen_lib.core import (
+    SEEDS as PROFILES,
 )
 from eval_graders.finding_ids import grade_finding_ids
 
@@ -48,6 +52,14 @@ LOCKOUT = "spec-all-criteria-met"  # spec-compliance-review seed
 SHIPPING = "gqc-clean-shipping-fee"  # gherkin-quality-critic seed
 SEEDS = (PAGINATION, LOCKOUT, SHIPPING)
 
+# The five plan-critic seeds; none has a `rename`, so they stay out of SEEDS.
+USERNAME = "pra-clean-username-rules"  # plan-review-acceptance
+WAVES = "prp-clean-independent-waves"  # plan-review-parallelization
+PRUNING = "pru-clean-partition-pruning"  # plan-review-ux
+PORTS = "prd-clean-follows-ports"  # plan-review-design
+WEBHOOK = "prs-clean-webhook-retry"  # plan-review-strategic
+PLAN_SEEDS = (USERNAME, WAVES, PRUNING, PORTS, WEBHOOK)
+
 PAGINATION_TESTS = "tests/test_history_pagination.py"
 LOCKOUT_TEST_FILE = "tests/lockout.test.ts"
 SHIPPING_FEATURE = "features/shipping_fee.feature"
@@ -55,11 +67,11 @@ SHIPPING_FEATURE = "features/shipping_fee.feature"
 
 @pytest.fixture
 def corpus(tmp_path: Path) -> Path:
-    """A temp corpus holding only the three clean seeds, minus bytecode caches."""
+    """A temp corpus holding only the clean seeds, minus bytecode caches."""
     fixtures, expected = tmp_path / "fixtures", tmp_path / "expected"
     fixtures.mkdir()
     expected.mkdir()
-    for seed in SEEDS:
+    for seed in SEEDS + PLAN_SEEDS:
         shutil.copytree(
             REAL_FIXTURES / seed,
             fixtures / seed,
@@ -282,6 +294,12 @@ MUTATIONS_UNDER_TEST = (
     (PAGINATION, "rename", None),
     (LOCKOUT, "rename", None),
     (SHIPPING, "rename", None),
+    (USERNAME, "vague-criterion", 1),
+    (WAVES, "same-wave-file", 1),
+    (WAVES, "same-wave-file", 2),
+    (PRUNING, "destructive-no-confirm", None),
+    (PORTS, "cross-layer-step", None),
+    (WEBHOOK, "unrelated-slice", None),
 )
 
 RENAMES = {
@@ -505,8 +523,8 @@ def test_generated_entries_pass_the_corpus_check(corpus: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    # The three copied seeds plus one derived entry per mutation run above.
-    valid = len(SEEDS) + len(MUTATIONS_UNDER_TEST)
+    # The copied seeds plus one derived entry per mutation run above.
+    valid = len(SEEDS) + len(PLAN_SEEDS) + len(MUTATIONS_UNDER_TEST)
     assert f"Eval corpus OK: {valid} expected fixtures valid" in (
         result.stdout + result.stderr
     )
@@ -1054,3 +1072,556 @@ def test_an_earlier_output_that_cannot_be_removed_is_reported_not_ignored(
     assert sorted(path.name for path in fixtures.iterdir()) == ["x-rename"]
     assert sorted(path.name for path in expected.iterdir()) == ["x-rename.json"]
     assert (locked / "f.txt").read_text() == "old\n"
+
+
+# --- plan-critic mutations ------------------------------------------------------
+# The plan critics are judged on prose, so each label follows from a section of the
+# agent's contract. The note names that section and records who confirmed the
+# reading; a fixture whose reading is not yet confirmed carries `PENDING`.
+
+AGENTS_DIR = REPO_ROOT / "plugins" / "dev-team" / "agents"
+PLAN_SCRIPTS = REPO_ROOT / "plugins" / "dev-team" / "scripts"
+CONFIRMED = re.compile(r"Confirmed: \d{4}-\d{2}-\d{2}(?!\w)")
+
+
+class PlanCase(NamedTuple):
+    seed: str
+    mutation: str
+    index: int | None
+    agent: str
+    finding_id: str
+    status: (
+        str | None
+    )  # the verdict the label demands; None when the contract fixes none
+    blocker: bool  # whether the contract makes the finding a blocker
+    keyword: str  # one the label accepts
+    contract_heading: str  # a heading of the agent's contract file
+    added: str  # text the mutated plan gains
+    removed: str  # text the mutated plan loses ("" when it loses none)
+    field: str  # the output list a reviewer reports the finding in
+    report: str  # how a reviewer reports the planted defect
+    unrelated: str  # a finding on the same plan that is not the planted defect
+
+
+PLAN_CASES = (
+    PlanCase(
+        USERNAME,
+        "vague-criterion",
+        1,
+        "plan-review-acceptance",
+        "ac1-vague-accepted-username",
+        "needs-revision",
+        True,
+        "AC1",
+        "Acceptance Criteria Quality",
+        "AC1: A valid username is accepted and the account is created properly.",
+        "A username of 3 to 20 characters drawn only from",
+        "criteria_issues",
+        "AC1 says a valid username is accepted and the account is created properly; two people cannot agree on pass or fail",
+        "AC2 and AC3 leave open which error code wins for a name that is both too short and has a bad character",
+    ),
+    PlanCase(
+        WAVES,
+        "same-wave-file",
+        1,
+        "plan-review-parallelization",
+        "init-py-same-wave-collision",
+        "needs-revision",
+        True,
+        "__init__.py",
+        "Same-wave file overlap (the deterministic signal)",
+        "exported from `audit_log/__init__.py`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare audit_log/__init__.py in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 wires the flags but its test does not cover the table output",
+    ),
+    PlanCase(
+        WAVES,
+        "same-wave-file",
+        2,
+        "plan-review-parallelization",
+        "conftest-same-wave-collision",
+        "needs-revision",
+        True,
+        "conftest.py",
+        "Same-wave file overlap (the deterministic signal)",
+        "sample entries added to `tests/conftest.py`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare tests/conftest.py in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 wires the flags but its test does not cover the table output",
+    ),
+    PlanCase(
+        PRUNING,
+        "destructive-no-confirm",
+        None,
+        "plan-review-ux",
+        "now-drop-without-confirmation",
+        "needs-revision",
+        True,
+        "confirm",
+        "Interaction Quality",
+        "with no confirmation prompt",
+        "No API, UI, CLI, or customer-visible behavior changes.",
+        "issues",
+        "AC5: prune-partitions --now drops every expired partition at once with no confirmation prompt and no undo",
+        "prune-partitions --now does not say what the operator sees when the database is unreachable",
+    ),
+    PlanCase(
+        PORTS,
+        "cross-layer-step",
+        None,
+        "plan-review-design",
+        "service-builds-pg-adapter",
+        "needs-revision",
+        True,
+        "PgStockRepository",
+        "Dependency Direction",
+        "building a `PgStockRepository`",
+        "using the injected `StockRepository` exactly as `reserve` does",
+        "issues",
+        "Step 1.2 has ReservationService.release build a PgStockRepository itself, bypassing the injected StockRepository port",
+        "Step 1.1 adds release beside reserve but repeats the quantity check instead of sharing it",
+    ),
+    PlanCase(
+        WEBHOOK,
+        "unrelated-slice",
+        None,
+        "plan-review-strategic",
+        "dark-theme-unrelated-to-retries",
+        None,
+        False,
+        "dark theme",
+        "Scope Assessment",
+        "Slice 2: Dark theme for the merchant dashboard",
+        "",
+        "issues",
+        "Slice 2 adds a dark theme to the merchant dashboard, which has nothing to do with retrying webhooks and should be its own plan",
+        "the extra worker time per failing delivery is not tied to a measured worker budget",
+    ),
+)
+
+
+def case_id(case: PlanCase) -> str:
+    return stem_of(case.seed, case.mutation, case.index)
+
+
+def plan_stem(case: PlanCase) -> str:
+    return stem_of(case.seed, case.mutation, case.index)
+
+
+def plan_report(block: dict, case: PlanCase, planted: str | None) -> dict:
+    """A reviewer output that meets every inherited label and, if given, the planted one."""
+    findings: dict[str, list[dict]] = {name: [] for name in block["findingFields"]}
+    for expected in block["expectedFindingIds"]:
+        if expected["id"] == case.finding_id:
+            continue
+        groups = [g[0] if isinstance(g, list) else g for g in expected.get("allOf", [])]
+        text = " ".join(groups + expected.get("anyOf", [])[:1])
+        field = expected.get("fields", block["findingFields"])[0]
+        severity = expected.get("severityAnyOf", ["warning"])[0]
+        findings[field].append(
+            {"issue": text, "description": text, "severity": severity}
+        )
+    if planted is not None:
+        severity = "blocker" if case.blocker else "warning"
+        findings[case.field].append(
+            {"issue": planted, "description": planted, "severity": severity}
+        )
+    return {block["statusField"]: case.status or "needs-revision", **findings}
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_plan_mutation_labels_the_planted_defect(
+    corpus: Path, case: PlanCase
+) -> None:
+    result = generate_ok(corpus, case.seed, case.mutation, case.index)
+    stem = plan_stem(case)
+
+    assert result.stdout.strip() == stem
+    entry = entry_of(corpus, stem)
+    block = only_agent_block(entry)
+    assert entry["fixture"] == stem
+    assert entry["applicableAgents"] == [case.agent]
+    assert block["grader"] == "finding_ids"
+    if case.status is None:
+        assert "expectedStatus" not in block, "the contract fixes no verdict here"
+    else:
+        assert block["expectedStatus"] == case.status
+    assert "clean" not in block
+    planted = block["expectedFindingIds"][-1]
+    assert planted["id"] == case.finding_id
+    assert case.keyword in planted["anyOf"]
+    assert ("severityAnyOf" in planted) == case.blocker
+    if case.blocker:
+        assert planted["severityAnyOf"] == ["blocker"]
+    calibration = block["_calibration"]
+    assert calibration["source"] == "generated"
+    assert calibration["generator"] == GENERATOR_NAME
+    assert calibration["mutation"] == (
+        f"{case.mutation}:{case.index}" if case.index is not None else case.mutation
+    )
+    assert calibration["seed"] == case.seed
+
+    seed_plan = read_tree(corpus / "fixtures" / case.seed)["plan.md"]
+    plan = read_tree(corpus / "fixtures" / stem)["plan.md"]
+    assert case.added in plan and case.added not in seed_plan
+    if case.removed:
+        assert case.removed in seed_plan and case.removed not in plan
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_plan_label_records_its_contract_section_and_confirmation(
+    corpus: Path, case: PlanCase
+) -> None:
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    note = only_agent_block(entry_of(corpus, plan_stem(case)))["_calibration"]["note"]
+
+    contract = f"plugins/dev-team/agents/{case.agent}.md"
+    assert f"Contract: {contract} § {case.contract_heading}." in note
+    headings = (REPO_ROOT / contract).read_text(encoding="utf-8").splitlines()
+    assert f"### {case.contract_heading}" in headings, "the cited section is not there"
+    assert CONFIRMED.search(note), "the note does not carry a Confirmed: entry"
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_plan_label_passes_a_report_of_the_defect_and_fails_one_that_misses_it(
+    corpus: Path, case: PlanCase
+) -> None:
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    block = only_agent_block(entry_of(corpus, plan_stem(case)))
+
+    assert grade_finding_ids(block, plan_report(block, case, case.report)) == []
+    for missed in (
+        plan_report(block, case, None),
+        plan_report(block, case, case.unrelated),
+    ):
+        fails = grade_finding_ids(block, missed)
+        assert len(fails) == 1 and fails[0].startswith("expectedFindingIds"), fails
+        assert case.finding_id in fails[0]
+    if case.status is None:
+        approving = plan_report(block, case, case.report)
+        approving[block["statusField"]] = "approve"
+        assert grade_finding_ids(block, approving) == [], (
+            "the contract fixes no verdict"
+        )
+    if case.blocker:
+        weak = plan_report(block, case, case.report)
+        weak[case.field][-1]["severity"] = "warning"
+        fails = grade_finding_ids(block, weak)
+        assert len(fails) == 1 and case.finding_id in fails[0], fails
+
+
+def test_a_seed_with_findings_keeps_them_beside_the_planted_one(corpus: Path) -> None:
+    seed_ids = only_agent_block(entry_of(corpus, USERNAME))["expectedFindingIds"]
+    assert len(seed_ids) == 3
+
+    generate_ok(corpus, USERNAME, "vague-criterion", 1)
+
+    block = only_agent_block(entry_of(corpus, f"{USERNAME}-vague-criterion-1"))
+    assert block["expectedFindingIds"][:3] == seed_ids
+    assert len(block["expectedFindingIds"]) == 4
+
+
+def test_a_vague_criterion_label_ignores_the_plan_text_a_reviewer_echoes(
+    corpus: Path,
+) -> None:
+    generate_ok(corpus, USERNAME, "vague-criterion", 1)
+    block = only_agent_block(entry_of(corpus, f"{USERNAME}-vague-criterion-1"))
+    case = PLAN_CASES[0]
+    echo = plan_report(block, case, None)
+    echo["criteria_issues"].append(
+        {
+            "criterion": "AC1: A valid username is accepted and the account is created properly.",
+            "issue": "no error path for a malformed request body",
+            "severity": "blocker",
+        }
+    )
+
+    fails = grade_finding_ids(block, echo)
+
+    assert len(fails) == 1 and case.finding_id in fails[0], fails
+
+
+@pytest.mark.parametrize("criterion", (2, 3, 4))
+def test_a_criterion_the_seed_already_labels_cannot_be_made_vague(
+    corpus: Path, criterion: int
+) -> None:
+    expect_failure(
+        corpus,
+        USERNAME,
+        "vague-criterion",
+        criterion,
+        USERNAME,
+        f"criterion {criterion}",
+        "already labels a finding",
+    )
+
+
+def test_a_vague_criterion_on_a_missing_criterion_fails_and_writes_nothing(
+    corpus: Path,
+) -> None:
+    expect_failure(
+        corpus, USERNAME, "vague-criterion", 7, USERNAME, "criterion 7 does not exist"
+    )
+
+
+def test_a_plan_that_drifted_fails_naming_the_seed_and_the_edit(corpus: Path) -> None:
+    plan = corpus / "fixtures" / USERNAME / "plan.md"
+    plan.write_text(
+        plan.read_text(encoding="utf-8").replace("drawn only from", "drawn from"),
+        encoding="utf-8",
+    )
+
+    expect_failure(
+        corpus,
+        USERNAME,
+        "vague-criterion",
+        1,
+        USERNAME,
+        "plan.md",
+        "expected one occurrence",
+    )
+
+
+def run_plan_script(script: str, plan: Path) -> str:
+    result = subprocess.run(
+        [sys.executable, str(PLAN_SCRIPTS / script), str(plan)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout
+
+
+DERIVED_BY_SCRIPT = {
+    "plan_falsifiers.json": "plan_falsifiers.py",
+    "plan_waves.json": "plan_waves.py",
+}
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_plan_fixture_regenerates_the_files_its_scripts_produce(
+    corpus: Path, case: PlanCase
+) -> None:
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    seed_tree = read_tree(corpus / "fixtures" / case.seed)
+    tree = read_tree(corpus / "fixtures" / plan_stem(case))
+    derived = DERIVED_BY_SCRIPT.keys() & seed_tree.keys()
+
+    assert tree.keys() == seed_tree.keys()
+    for name in derived:
+        assert tree[name] == run_plan_script(
+            DERIVED_BY_SCRIPT[name], corpus / "fixtures" / plan_stem(case) / "plan.md"
+        ), name
+    unchanged = seed_tree.keys() - derived - {"plan.md"}
+    assert {name: tree[name] for name in unchanged} == {
+        name: seed_tree[name] for name in unchanged
+    }
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_mutated_plan_still_passes_the_plan_lint(
+    corpus: Path, case: PlanCase
+) -> None:
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+
+    run_plan_script("plan_lint.py", corpus / "fixtures" / plan_stem(case) / "plan.md")
+
+
+@pytest.mark.parametrize(
+    "index,shared", ((1, "audit_log/__init__.py"), (2, "tests/conftest.py"))
+)
+def test_a_same_wave_file_mutation_makes_the_wave_script_report_the_collision(
+    corpus: Path, index: int, shared: str
+) -> None:
+    generate_ok(corpus, WAVES, "same-wave-file", index)
+
+    waves = json.loads(
+        (
+            corpus / "fixtures" / f"{WAVES}-same-wave-file-{index}" / "plan_waves.json"
+        ).read_text()
+    )
+
+    assert waves["collisions"] == [{"wave": 1, "slices": ["1", "2"], "file": shared}]
+    assert waves["scope_mismatches"] == []
+    assert waves["waves"] == [["1", "2"], ["3"]], (
+        "the mutation must not re-wave the plan"
+    )
+    seed_waves = json.loads(
+        (corpus / "fixtures" / WAVES / "plan_waves.json").read_text(encoding="utf-8")
+    )
+    assert seed_waves["collisions"] == []
+
+
+def test_a_same_wave_label_does_not_accept_the_report_of_the_other_shared_file(
+    corpus: Path,
+) -> None:
+    cases = [c for c in PLAN_CASES if c.mutation == "same-wave-file"]
+    for case, other in ((cases[0], cases[1]), (cases[1], cases[0])):
+        generate_ok(corpus, case.seed, case.mutation, case.index)
+        block = only_agent_block(entry_of(corpus, plan_stem(case)))
+
+        fails = grade_finding_ids(block, plan_report(block, case, other.report))
+
+        assert len(fails) == 1 and case.finding_id in fails[0], fails
+
+
+# --- the files a plan script writes ------------------------------------------------
+
+UNFALSIFIED_PLAN = """### Slice 1: One
+
+**Depends-on:** none
+**Files:** `a.py`
+
+```gherkin
+Feature: F
+
+  Scenario: Without a falsifier
+    Given x
+    Then y
+```
+"""
+
+
+def test_the_files_a_plan_script_writes_are_rebuilt_from_the_mutated_plan() -> None:
+    tree = {
+        "plan.md": UNFALSIFIED_PLAN,
+        "plan_falsifiers.json": "stale\n",
+        "plan_waves.json": "stale\n",
+        "notes.md": "kept\n",
+    }
+
+    regenerate_derived_files(tree)
+
+    falsifiers = json.loads(tree["plan_falsifiers.json"])
+    assert falsifiers["missing"] == [{"slice": "1", "scenario": "Without a falsifier"}]
+    assert json.loads(tree["plan_waves.json"])["waves"] == [["1"]]
+    assert tree["notes.md"] == "kept\n" and tree["plan.md"] == UNFALSIFIED_PLAN
+
+
+def test_a_tree_without_a_script_output_file_is_left_alone() -> None:
+    tree = {"src.py": "x = 1\n"}  # a spec fixture has no plan at all
+
+    regenerate_derived_files(tree)
+
+    assert tree == {"src.py": "x = 1\n"}
+
+
+def test_a_plan_the_script_rejects_fails_naming_the_script_and_leaves_the_tree_alone() -> (
+    None
+):
+    tree = {
+        "plan.md": UNFALSIFIED_PLAN.replace("none", "9"),
+        "plan_falsifiers.json": "stale\n",
+        "plan_waves.json": "stale\n",
+    }
+    before = dict(tree)
+
+    with pytest.raises(MutationError, match=r"plan_waves\.py.*unknown slice"):
+        regenerate_derived_files(tree)
+
+    assert tree == before
+
+
+def test_a_script_output_file_without_a_plan_fails_naming_the_plan() -> None:
+    with pytest.raises(MutationError, match=r"plan\.md: not in the fixture"):
+        regenerate_derived_files({"plan_waves.json": "stale\n"})
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_mutation_adds_no_defect_the_label_does_not_name(
+    corpus: Path, case: PlanCase
+) -> None:
+    """Falsifiers, step coverage and the wave table all stay true to the plan."""
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    plan_path = corpus / "fixtures" / plan_stem(case) / "plan.md"
+    plan = plan_path.read_text(encoding="utf-8")
+
+    falsifiers = json.loads(run_plan_script("plan_falsifiers.py", plan_path))
+    assert falsifiers["error"] is None and falsifiers["missing"] == []
+    criteria = set(re.findall(r"(?m)^- \[ \] (AC\d+):", plan))
+    covered = {
+        ac
+        for line in re.findall(r"(?m)^\*\*Covers\*\*: (.*)$", plan)
+        for ac in re.findall(r"AC\d+", line)
+    }
+    assert criteria == covered
+    table = [
+        [slice_id.strip() for slice_id in row.split(",")]
+        for row in re.findall(r"(?m)^\| \d+ \| ([\d, ]+) \|$", plan)
+    ]
+    assert table == json.loads(run_plan_script("plan_waves.py", plan_path))["waves"]
+
+
+def seed_edits(case: PlanCase) -> tuple:
+    return PROFILES[case.seed].targets[case.mutation][(case.index or 1) - 1].edits
+
+
+DRIFTS = [
+    pytest.param(case, position, id=f"{case_id(case)}-edit-{position}")
+    for case in PLAN_CASES
+    for position in range(len(seed_edits(case)))
+]
+
+
+@pytest.mark.parametrize("case,position", DRIFTS)
+def test_a_plan_seed_that_drifted_fails_at_each_edit_and_writes_nothing(
+    corpus: Path, case: PlanCase, position: int
+) -> None:
+    edit = seed_edits(case)[position]
+    seed_file = corpus / "fixtures" / case.seed / edit.path
+    text = seed_file.read_text(encoding="utf-8")
+    assert text.count(edit.old) == 1, "the seed no longer matches the profile"
+    seed_file.write_text(text.replace(edit.old, "DRIFTED"), encoding="utf-8")
+
+    expect_failure(
+        corpus,
+        case.seed,
+        case.mutation,
+        case.index,
+        case.seed,
+        edit.path,
+        "expected one occurrence",
+    )
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_planted_plan_finding_gets_the_seed_cap_plus_room_for_its_scenario(
+    corpus: Path, case: PlanCase
+) -> None:
+    seed_cap = only_agent_block(entry_of(corpus, case.seed))["maxFindings"]
+
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+
+    block = only_agent_block(entry_of(corpus, plan_stem(case)))
+    assert block["maxFindings"] == seed_cap + 2, "room for the finding and its scenario"
+
+
+PLAN_REFUSALS = (
+    pytest.param(
+        WAVES, "same-wave-file", 3, "shared file 3 does not exist", id="no-third-file"
+    ),
+    pytest.param(
+        WAVES, "same-wave-file", None, "needs --index", id="indexed-without-index"
+    ),
+    pytest.param(
+        PRUNING,
+        "destructive-no-confirm",
+        1,
+        "takes no --index",
+        id="unindexed-with-index",
+    ),
+    pytest.param(
+        PORTS, "vague-criterion", 1, "not defined for this seed", id="wrong-seed"
+    ),
+)
+
+
+@pytest.mark.parametrize("seed,mutation,index,fragment", PLAN_REFUSALS)
+def test_a_bad_plan_mutation_request_is_refused_naming_the_seed(
+    corpus: Path, seed: str, mutation: str, index: int | None, fragment: str
+) -> None:
+    expect_failure(corpus, seed, mutation, index, seed, fragment)
