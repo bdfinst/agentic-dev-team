@@ -2,10 +2,17 @@
 """test_audit.py: classify tests by the shape of their asserts.
 
 A prose pin is a test whose every assert is a presence check on text read
-from a markdown file. Every other test is classed "behavior".
+from a markdown file. A trivial-assert test has only `callable(x)`,
+`isinstance(x, T)`, or `x is not None` asserts. Every other test is classed
+"behavior". Precedence: prose-pin > trivial-assert > behavior.
+
+A test name defined in 3 or more audited modules gets `repeated_name: true`.
+The allowlist (scripts/test_audit_allowlist.json) names repeated tests that
+are accepted; it must hold exact names with a reason, and exits 2 otherwise.
 
 Usage:
-    python3 scripts/test_audit.py --dir tests/skills [--dir ...] [--glob PATTERN] [--count]
+    python3 scripts/test_audit.py --dir tests/skills [--dir ...] [--glob PATTERN]
+        [--count] [--allowlist PATH]
 
 Stdout is deterministic JSON sorted by (path, line). Stdlib only.
 """
@@ -17,6 +24,8 @@ import ast
 import glob
 import json
 import sys
+from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -26,7 +35,12 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXIT_USAGE = 2
 
 CLASS_PROSE_PIN = "prose-pin"
+CLASS_TRIVIAL = "trivial-assert"
 CLASS_BEHAVIOR = "behavior"
+
+REPEATED_NAME_MIN_MODULES = 3
+DEFAULT_ALLOWLIST = REPO_ROOT / "scripts" / "test_audit_allowlist.json"
+GLOB_CHARACTERS = frozenset("*?[]")
 
 MARKDOWN_SUFFIX = ".md"
 EXCLUDED_COMPONENT = "fixtures"
@@ -39,6 +53,9 @@ SIBLING_HELPER_PATTERN = "*_helpers.py"
 # Helper modules whose markdown loaders are known up front; they live outside
 # the directory of most tests that import them.
 SEEDED_HELPER_MODULES = ("skill_doc_helpers", "_agent_text_helpers")
+TRIVIAL_CALL_ARITY = {"callable": 1, "isinstance": 2}
+ASSERT_HELPER_PREFIX = "assert_"
+RAISES_NAME = "raises"
 # A call whose name contains one of these returns parsed data, not text.
 PARSING_NAME_FRAGMENTS = ("parse", "loads", "fields", "json", "yaml")
 
@@ -176,6 +193,30 @@ def is_presence_check(node: ast.AST, scope: Scope) -> bool:
     if isinstance(node, ast.BoolOp):
         return all(is_presence_check(value, scope) for value in node.values)
     return is_membership_presence(node, scope) or is_regex_presence(node, scope)
+
+
+def is_trivial_check(node: ast.AST) -> bool:
+    """`callable(x)`, `isinstance(x, T)` (T may be a tuple), or `x is not None`."""
+    if isinstance(node, ast.Call):
+        arity = TRIVIAL_CALL_ARITY.get(callee_name(node))
+        return (
+            isinstance(node.func, ast.Name)
+            and len(node.args) == arity
+            and not node.keywords
+        )
+    return is_none_comparison(node) and isinstance(node.ops[0], ast.IsNot)
+
+
+def calls_in(func: ast.AST) -> list[str]:
+    return [callee_name(n) for n in ast.walk(func) if isinstance(n, ast.Call)]
+
+
+def uses_behavior_helper(func: ast.AST) -> bool:
+    """A `pytest.raises`, `mock.assert_*`, or `assert_*` helper call."""
+    return any(
+        name == RAISES_NAME or name.startswith(ASSERT_HELPER_PREFIX)
+        for name in calls_in(func)
+    )
 
 
 # --- scope building -------------------------------------------------------
@@ -349,8 +390,27 @@ def module_scope_for(path: Path, tree: ast.Module) -> Scope:
     return build_scope(tree.body, Scope(loaders=loaders))
 
 
+def is_trivial_assert(func: ast.AST, module_scope: Scope) -> bool:
+    asserts = collect_asserts(func)
+    return (
+        bool(asserts)
+        and all(is_trivial_check(a.test) for a in asserts)
+        and not uses_behavior_helper(func)
+    )
+
+
+# Checked top to bottom; the first match wins, no match is behavior.
+CLASSIFIERS: tuple[tuple[str, Callable[[ast.AST, Scope], bool]], ...] = (
+    (CLASS_PROSE_PIN, is_prose_pin),
+    (CLASS_TRIVIAL, is_trivial_assert),
+)
+
+
 def classify(func: ast.AST, module_scope: Scope) -> str:
-    return CLASS_PROSE_PIN if is_prose_pin(func, module_scope) else CLASS_BEHAVIOR
+    return next(
+        (name for name, matches in CLASSIFIERS if matches(func, module_scope)),
+        CLASS_BEHAVIOR,
+    )
 
 
 def audit_source(path: Path, source: str) -> list[dict]:
@@ -368,6 +428,77 @@ def audit_source(path: Path, source: str) -> list[dict]:
             "marker_error": None,
         }
         for func in iter_test_functions(tree)
+    ]
+
+
+# --- repeated names and the allowlist ------------------------------------
+
+
+def repeated_names(tests: list[dict]) -> set[str]:
+    """Test names defined in `REPEATED_NAME_MIN_MODULES` or more modules."""
+    modules_by_name: dict[str, set[str]] = defaultdict(set)
+    for test in tests:
+        modules_by_name[test["name"]].add(test["path"])
+    return {
+        name
+        for name, modules in modules_by_name.items()
+        if len(modules) >= REPEATED_NAME_MIN_MODULES
+    }
+
+
+def flag_repeated_names(tests: list[dict]) -> set[str]:
+    repeated = repeated_names(tests)
+    for test in tests:
+        test["repeated_name"] = test["name"] in repeated
+    return repeated
+
+
+class AllowlistError(Exception):
+    """The allowlist file is unreadable or has the wrong shape."""
+
+
+def load_allowlist(path: Path) -> list[dict]:
+    """The `entries` list of the allowlist file; raises AllowlistError."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise AllowlistError(f"cannot read allowlist {path}: {error}") from error
+    entries = document.get("entries") if isinstance(document, dict) else None
+    if not isinstance(entries, list):
+        raise AllowlistError(f'allowlist {path}: expected {{"entries": [...]}}')
+    for index, entry in enumerate(entries):
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("name"), str)
+            and isinstance(entry.get("reason"), str)
+        ):
+            raise AllowlistError(
+                f'allowlist {path}: entry {index} needs string "name" and "reason"'
+            )
+    return entries
+
+
+def entry_problems(entry: dict, repeated: set[str], full_scope: bool) -> list[str]:
+    name = entry["name"]
+    if GLOB_CHARACTERS & set(name):
+        return ["glob pattern; entries are exact names"]
+    problems = []
+    if not entry["reason"].strip():
+        problems.append("empty reason")
+    if full_scope and name not in repeated:
+        problems.append("matches no repeated name")
+    return problems
+
+
+def allowlist_errors(
+    entries: list[dict], repeated: set[str], full_scope: bool
+) -> list[str]:
+    """One message per bad entry, in file order."""
+    found = ((e["name"], entry_problems(e, repeated, full_scope)) for e in entries)
+    return [
+        f'allowlist entry "{name}": {"; ".join(problems)}'
+        for name, problems in found
+        if problems
     ]
 
 
@@ -409,6 +540,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--dir", action="append", default=[], dest="dirs")
     parser.add_argument("--glob", action="append", default=[], dest="globs")
     parser.add_argument("--count", action="store_true")
+    parser.add_argument("--allowlist", type=Path, default=DEFAULT_ALLOWLIST)
     return parser.parse_args(argv)
 
 
@@ -429,6 +561,17 @@ def main(argv: list[str] | None = None) -> int:
             )
             return EXIT_USAGE
     tests.sort(key=lambda t: (t["path"], t["line"]))
+    repeated = flag_repeated_names(tests)
+    try:
+        entries = load_allowlist(args.allowlist)
+    except AllowlistError as error:
+        print(f"test_audit: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    errors = allowlist_errors(entries, repeated, full_scope=not args.dirs)
+    if errors:
+        for message in errors:
+            print(f"test_audit: {message}", file=sys.stderr)
+        return EXIT_USAGE
     if args.count:
         print(len(tests))
     else:
