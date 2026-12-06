@@ -1834,8 +1834,23 @@ def test_validator_reports_one_problem_for_a_string_fields_value_not_one_per_cha
     assert len(problems) == 1
 
 
-def test_validator_rejects_a_finding_fields_object_without_a_field_key() -> None:
-    problems = _entry_problems(
-        {"id": "x", "anyOf": ["a"]}, finding_fields=[{"where": {"severity": ["blocker"]}}]
-    )
+@pytest.mark.parametrize(
+    "finding_fields",
+    [
+        [{"where": {"severity": ["blocker"]}}],
+        [3],
+        ["criteria_issues", {"field": 7}],
+        [{"field": "x", "where": ["a"]}],
+        [{"field": "x", "where": {"severity": "blocker"}}],
+        "criteria_issues",
+    ],
+)
+def test_validator_rejects_an_unreadable_finding_fields_value_with_one_problem(finding_fields) -> None:
+    finding_id_problems = _import_from_scripts("eval_grade", "finding_id_problems")
+    problems = finding_id_problems("t", {"findingFields": finding_fields, "expectedFindingIds": []})
     assert len(problems) == 1 and "findingFields" in problems[0]
+
+
+def test_validator_checks_finding_fields_even_without_expected_finding_ids() -> None:
+    finding_id_problems = _import_from_scripts("eval_grade", "finding_id_problems")
+    assert finding_id_problems("t", {"findingFields": [{"where": {}}]})

@@ -50,7 +50,6 @@
             [
               "scenario",
               "gherkin",
-              "missing",
               "uncovered",
               "not covered",
               "no test"

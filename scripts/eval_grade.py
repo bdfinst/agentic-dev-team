@@ -191,13 +191,29 @@ def _is_keyword_entry(kw) -> bool:
     )
 
 
+def _finding_field_item_ok(item) -> bool:
+    if isinstance(item, str):
+        return True
+    if not (isinstance(item, dict) and isinstance(item.get("field"), str)):
+        return False
+    where = item.get("where", {})
+    return isinstance(where, dict) and all(isinstance(v, list) for v in where.values())
+
+
 def _finding_fields_problems(label: str, espec: dict) -> list[str]:
-    """Reject a `findingFields` item the grader cannot read: a bare key name, or an
-    object with a string `field`."""
+    """Reject a `findingFields` value the grader cannot read.
+
+    A readable value is a list whose items are each a key name or an object with
+    a string `field` and, optionally, a `where` object mapping keys to lists.
+    """
+    items = espec.get("findingFields", [])
+    if not isinstance(items, list):
+        return [f"{label}.findingFields must be a list"]
     return [
-        f"{label}.findingFields entry {item!r} must be a key name or an object with a string 'field'"
-        for item in espec.get("findingFields", [])
-        if not (isinstance(item, str) or (isinstance(item, dict) and isinstance(item.get("field"), str)))
+        f"{label}.findingFields entry {item!r} must be a key name or an object with a "
+        f"string 'field' and an optional 'where' mapping keys to lists"
+        for item in items
+        if not _finding_field_item_ok(item)
     ]
 
 
@@ -237,14 +253,14 @@ def finding_id_problems(label: str, espec: dict) -> list[str]:
     keys exist to prevent. An empty list is rejected for the same reason: the
     grader can never match it.
     """
+    problems = _finding_fields_problems(label, espec)
+    if problems:
+        return problems
     entries = espec.get("expectedFindingIds")
     if entries is None:
         return []
     if not isinstance(entries, list):
         return [f"{label}.expectedFindingIds must be a list"]
-    problems = _finding_fields_problems(label, espec)
-    if problems:
-        return problems
     field_names = finding_field_names(espec)
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):

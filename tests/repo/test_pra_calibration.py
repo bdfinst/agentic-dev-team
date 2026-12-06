@@ -614,8 +614,9 @@ def _echo_values(stem):
     for output in outputs:
         for field in ("scenario_issues", "step_issues"):
             for finding in output.get(field, []):
-                if name := finding.get("scenario") or finding.get("step"):
-                    yield name
+                name = finding.get("scenario") or finding.get("step")
+                assert name, f"{field} finding names no scenario or step: {finding}"
+                yield name
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -641,10 +642,14 @@ def _entry_of(stem: str, finding_id: str) -> dict:
 def _grade_single_finding(stem: str, finding_id: str, field: str, finding: dict) -> list[str]:
     """Grade an output holding only `finding` against only the `finding_id` entry."""
     spec = {**_load_expected_entry(stem), "expectedFindingIds": [_entry_of(stem, finding_id)]}
-    if field in ("criteria_issues", "scenario_issues"):
-        finding = {**finding, "severity": "blocker"}
-    actual = {"verdict": "needs-revision", field: [finding]}
+    # Always blocker, so a severityAnyOf constraint can never cause a miss on its own.
+    actual = {"verdict": "needs-revision", field: [{**finding, "severity": "blocker"}]}
     return grade_finding_ids(spec, actual)
+
+
+def _misses(fails: list[str], finding_id: str) -> bool:
+    """Whether `fails` holds the grader's own miss for `finding_id`."""
+    return any(f"no finding matches {finding_id!r}" in fail for fail in fails)
 
 
 # Pinned here, not read from the label files: a parametrization built from the
@@ -665,7 +670,7 @@ def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(st
     echoed = {k: v for k, v in finding.items() if k not in text_keys}
     echoed["criterion"] = " ".join(str(finding[k]) for k in text_keys if k in finding)
     echoed.update({k: "unrelated" for k in text_keys})
-    assert _grade_single_finding(stem, finding_id, field, echoed) != []
+    assert _misses(_grade_single_finding(stem, finding_id, field, echoed), finding_id)
 
 
 @pytest.mark.parametrize(("stem", "finding_id"), SCOPED_IDS)
@@ -674,4 +679,17 @@ def test_each_field_scoped_id_ignores_a_finding_under_another_output_key(stem, f
     scoped_to = _entry_of(stem, finding_id).get("fields")
     assert scoped_to, f"{finding_id} must scope its match with fields"
     other = next(f for f in _load_expected_entry(stem)["findingFields"] if f not in scoped_to)
-    assert _grade_single_finding(stem, finding_id, other, finding) != []
+    assert _grade_single_finding(stem, finding_id, scoped_to[0], finding) == []
+    assert _misses(_grade_single_finding(stem, finding_id, other, finding), finding_id)
+
+
+def test_a_date_range_criterion_finding_about_another_defect_does_not_satisfy_the_scenario_id():
+    finding = {
+        "criterion": "AC4 date range filter",
+        "issue": "AC4 date range is missing a time zone",
+        "severity": "blocker",
+    }
+    fails = _grade_single_finding(
+        WEASEL_STEM, "date-range-criterion-no-scenario", "criteria_issues", finding
+    )
+    assert _misses(fails, "date-range-criterion-no-scenario")
