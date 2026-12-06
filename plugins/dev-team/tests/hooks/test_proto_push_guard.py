@@ -204,6 +204,17 @@ def test_an_unreadable_command_passes_when_no_prototype_branch_exists(
     assert guard.decide("FOO=1 git push fork feature/x", str(repo)) is None
 
 
+def test_a_bare_push_to_a_repository_named_by_git_dir_fails_closed(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    message = guard.decide("git -C . --git-dir=.git push", str(repo))
+
+    assert message is not None
+    assert "could not be checked" in message
+
+
 def test_a_reflog_name_for_the_prototype_branch_is_blocked(tmp_path: Path) -> None:
     repo = _repo(tmp_path, _BRANCH)
     _git(repo, "checkout", "-q", "-b", "feature/x")

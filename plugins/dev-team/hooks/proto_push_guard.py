@@ -242,9 +242,11 @@ def _resolve_dir(base: str | None, target: str) -> str | None:
 
 
 def _effective_dirs(bases: list[str | None], push: Push) -> list[str | None]:
+    if push.redirected:
+        return [None]  # --git-dir/--work-tree: no directory names the repository
     dirs: list[str | None] = []
     for base in bases:
-        directory = None if push.redirected else base
+        directory = base
         for target in push.dirs:
             directory = _resolve_dir(directory, target)
         dirs.append(directory)
