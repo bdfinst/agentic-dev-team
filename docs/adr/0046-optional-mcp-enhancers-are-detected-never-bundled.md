@@ -55,8 +55,8 @@ Repowise, and the `.mcp.json` checks that go with them, are outside its scope.
    budgets come from the fallback path or from scripts. The MCP path may add
    evidence to a report. It does not change a verdict.
 4. **The skill reports which path ran.** Each report carries one line,
-   `Path: mcp:<server>`, `Path: fallback:<method>`, or `Path: skipped` (see
-   item 2). When the skill uses the
+   `Path: mcp:<server>`, `Path: fallback:<method>`, or
+   `Path: skipped (<tool> not found)` (see item 2). When the skill uses the
    fallback, the line ends with the reason in parentheses, `not detected` or
    `failed: <reason>`. For example: `Path: fallback:playwright (not detected)`.
    A skill never reports a fallback result as an MCP result, or the reverse.
