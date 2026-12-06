@@ -224,20 +224,23 @@ def _finding_id_entry_problems(label: str, entry: dict, field_names: set) -> lis
         problems.append(f"{label} has unknown keys {unknown}")
     if not entry.get("anyOf") and not entry.get("allOf"):
         problems.append(f"{label} needs a non-empty anyOf or allOf")
-    for key in ("anyOf", "textFields", "fields", "severityAnyOf"):
+    for key in ("textFields", "fields", "severityAnyOf"):
         value = entry.get(key)
         if value is not None and not (
             isinstance(value, list) and value and all(_is_keyword(v) for v in value)
         ):
             problems.append(f"{label}.{key} must be a non-empty list of non-empty strings")
-    all_of = entry.get("allOf")
-    if all_of is not None and not (
-        isinstance(all_of, list) and all_of and all(_is_keyword_entry(kw) for kw in all_of)
-    ):
-        problems.append(
-            f"{label}.allOf must be a non-empty list whose entries are each a keyword "
-            f"or a non-empty list of alternative keywords"
-        )
+    for key in ("anyOf", "allOf"):
+        keywords = entry.get(key)
+        if keywords is not None and not (
+            isinstance(keywords, list)
+            and keywords
+            and all(_is_keyword_entry(kw) for kw in keywords)
+        ):
+            problems.append(
+                f"{label}.{key} must be a non-empty list whose entries are each a keyword "
+                f"or a non-empty list of alternative keywords"
+            )
     fields = entry.get("fields")
     for name in fields if isinstance(fields, list) else []:
         if isinstance(name, str) and name not in field_names:

@@ -1769,6 +1769,8 @@ def _entry_problems(entry: dict, finding_fields: list | None = None) -> list[str
         ({"id": "t"}, "needs a non-empty anyOf or allOf"),
         ({"id": "t", "anyOf": [], "allOf": ["x"]}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": "x"}, "anyOf must be a non-empty list"),
+        ({"id": "t", "anyOf": [[]]}, "anyOf must be a non-empty list"),
+        ({"id": "t", "anyOf": [["x", 3]]}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": ["x"], "fields": []}, "fields must be a non-empty list"),
         ({"id": "t", "anyOf": ["x"], "textFields": "issue"}, "textFields must be a non-empty list"),
         ({"id": "t", "anyOf": ["x"], "severityAnyOf": [3]}, "severityAnyOf must be a non-empty list"),
@@ -1796,6 +1798,14 @@ def test_corpus_validator_accepts_a_scoped_expected_finding_entry() -> None:
         "severityAnyOf": ["blocker"],
     }
     assert _entry_problems(entry) == []
+
+
+def test_corpus_validator_accepts_alternative_keywords_in_any_of_as_the_grader_does() -> None:
+    entry = {"id": "t", "anyOf": [["taken", "existing"], "duplicate"]}
+    assert _entry_problems(entry) == []
+    assert _target_matched(
+        _scoped_spec(anyOf=entry["anyOf"]), _output_with_finding("name already existing")
+    )
 
 
 def test_corpus_validator_resolves_fields_against_dict_form_finding_fields() -> None:
