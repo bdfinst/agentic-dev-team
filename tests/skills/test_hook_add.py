@@ -1511,7 +1511,7 @@ def _pytest(root: Path, args: list[str]) -> Gates:
             "-m",
             "pytest",
             # -vv, not -v: below -vv pytest truncates long assertion diffs
-            # unless the CI env var is set, which hid the hook name locally.
+            # unless CI or BUILD_NUMBER is set, which hid the hook name locally.
             "-vv",
             "--tb=short",
             "-rf",
