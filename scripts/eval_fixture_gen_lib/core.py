@@ -394,6 +394,14 @@ class RemoveBlock:
             else line
         )
 
+    def _require_one_line_signature(self, line: str) -> None:
+        is_def = line.lstrip().startswith(("def ", "async def "))
+        if is_def and not line.rstrip().endswith(":"):
+            raise MutationError(
+                f"{self.path}: the block at {self.start!r} has a multi-line "
+                "signature, which the indent rule cannot remove cleanly"
+            )
+
     def _block_end(self, body: list[str], outside: list[bool], first: int) -> int:
         indent = _indent(body[first])
         if self.style == "braces":
@@ -406,12 +414,16 @@ class RemoveBlock:
                 f"{self.path}: the block at {self.start!r} never closes"
             )
         seen_def = not body[first].lstrip().startswith("@")
+        if seen_def:
+            self._require_one_line_signature(body[first])
         end = first + 1
         while end < len(body) and not outside[end]:
             line = body[end]
             if line.strip():
                 if not seen_def:
                     seen_def = line.lstrip().startswith(("def ", "async def "))
+                    if seen_def:
+                        self._require_one_line_signature(line)
                 elif _indent(line) <= indent:
                     break
             end += 1

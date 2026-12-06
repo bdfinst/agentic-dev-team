@@ -1102,6 +1102,12 @@ EDIT_FAILURES = (
         id="remove-block-no-hunk-header",
     ),
     pytest.param(
+        RemoveBlock("a.py", "def f"),
+        {"a.py": "def f(\n    a,\n):\n    pass\n"},
+        "multi-line signature",
+        id="remove-block-multi-line-signature",
+    ),
+    pytest.param(
         RemoveBlock("gone.py", "def f"),
         {"a.py": "x\n"},
         "not in the fixture",
