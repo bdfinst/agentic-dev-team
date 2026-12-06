@@ -1226,7 +1226,7 @@ def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | 
         repo_root, ["merge-base", "--is-ancestor", "--end-of-options", sha, base_ref]
     )
     if ancestry.returncode != 0:
-        return f"fix commit {sha} is not an ancestor of {base_ref}"
+        return f"fix commit {sha} is not an ancestor of {BASE_REF}"
     return None
 
 

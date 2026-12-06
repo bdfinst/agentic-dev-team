@@ -1192,6 +1192,17 @@ def test_fix_marker_for_a_commit_only_on_a_side_branch_is_unmarked_and_names_the
     assert (row["marked"], sha in row["marker_error"]) == (False, True)
 
 
+def test_a_fix_commit_off_origin_main_names_origin_main_not_its_resolved_sha(
+    tmp_path, fix_repo
+):
+    base = commit(fix_repo, "chore: base")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", base)
+    git(fix_repo, "checkout", "-q", "-b", "side")
+    sha = commit(fix_repo, "fix: only on the side branch")
+    error = audit_marked_test(tmp_path, sha)["marker_error"]
+    assert ("origin/main" in error, base in error) == (True, False)
+
+
 @pytest.mark.parametrize(
     "sha", ["--output=x", "abc123", "ABCDEF1"], ids=["option-like", "short", "upper"]
 )
