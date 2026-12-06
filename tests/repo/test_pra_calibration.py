@@ -15,8 +15,8 @@ The phrasings below carry the echo field the real critic adds.
 "Passed" in this module means a trial's verdict equals the expected verdict
 (`metrics.verdict_correct`), not that the artifact recorded `outcome == pass`. The
 measured maximum is pooled across all three arms of the run. It counts only the
-trials whose finding count the grader reported, which is every trial over the
-old cap: the count is read from the cap-violation message.
+expected-verdict trials whose finding count the grader reported, which is every
+such trial over the old cap: the count is read from the cap-violation message.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ HEADING_PREFIX = "### "
 POOLED_WORDING = "pooled across all three arms"
 SEVERITY_OMITTED_WORDING = "maxBySeverity omitted"
 STALE_SOURCE_WORDING = "seed-derived"
-OVER_CAP_WORDING = "only trials over the old cap"
+OVER_CAP_WORDING = "only expected-verdict trials over the old cap"
 RUN_ID = "20261205T202401Z-plan-review-acceptance-sonnet-high-aa06"
 RUN_PATH = REPO_ROOT / "evals" / "model-effort" / "runs" / f"{RUN_ID}.json"
 CAP_HEADROOM = 1.2
@@ -204,7 +204,7 @@ GENERIC_OUTPUTS = {
                 },
                 {
                     "criterion": AC_TEXT[WEASEL_STEM]["AC2"],
-                    "issue": "The criterion names no status code",
+                    "issue": "AC2 names no status code",
                     "severity": "warning",
                 },
             ],
@@ -351,9 +351,9 @@ def test_calibration_note_names_an_existing_contract(stem):
     assert set(sections) <= headings, sections
 
 
-def test_username_fixture_is_labelled_needs_revision():
-    entry = _load_expected_entry(USERNAME_STEM)
-    assert entry["expectedStatus"] == "needs-revision"
+@pytest.mark.parametrize("stem", STEMS)
+def test_every_pra_fixture_is_labelled_needs_revision(stem):
+    assert _load_expected_entry(stem)["expectedStatus"] == "needs-revision"
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -491,9 +491,51 @@ def test_committed_run_has_a_verdict_correct_arm():
     assert _run_has_verdict_correct_arm(_load_run_artifact())
 
 
+def _calibration_matches_run(run: dict, calibration: dict) -> bool:
+    """The re-run ends in exactly one branch: measured caps, or a recorded agent fault."""
+    if _run_has_verdict_correct_arm(run):
+        return calibration.get("source") == "measured"
+    return calibration.get("source") == "estimated-by-analogy" and bool(
+        (calibration.get("agent_fault") or {}).get("reason")
+    )
+
+
 @pytest.mark.parametrize("stem", STEMS)
-def test_calibration_source_is_measured(stem):
-    assert _load_expected_entry(stem)["_calibration"]["source"] == "measured"
+def test_calibration_matches_the_branch_the_committed_run_selects(stem):
+    calibration = _load_expected_entry(stem)["_calibration"]
+    assert _calibration_matches_run(_load_run_artifact(), calibration)
+
+
+_RUN_WITH_VERDICT_CORRECT_ARM = {
+    "arms": [
+        {"label": "a", "fixtures": [{"stem": "s", "trials": [_make_trial(True, 5)]}]}
+    ]
+}
+_RUN_WITHOUT_VERDICT_CORRECT_ARM = {
+    "arms": [
+        {"label": "a", "fixtures": [{"stem": "s", "trials": [_make_trial(False, 5)]}]}
+    ]
+}
+
+
+@pytest.mark.parametrize(
+    ("run", "calibration", "holds"),
+    [
+        (_RUN_WITH_VERDICT_CORRECT_ARM, {"source": "measured"}, True),
+        (_RUN_WITH_VERDICT_CORRECT_ARM, {"source": "estimated-by-analogy"}, False),
+        (
+            _RUN_WITHOUT_VERDICT_CORRECT_ARM,
+            {"source": "estimated-by-analogy", "agent_fault": {"reason": "all arms 0"}},
+            True,
+        ),
+        (_RUN_WITHOUT_VERDICT_CORRECT_ARM, {"source": "estimated-by-analogy"}, False),
+        (_RUN_WITHOUT_VERDICT_CORRECT_ARM, {"source": "measured"}, False),
+    ],
+)
+def test_the_calibration_branch_rule_accepts_exactly_one_branch(
+    run, calibration, holds
+):
+    assert _calibration_matches_run(run, calibration) is holds
 
 
 def _measured_max_or_fail(stem):
@@ -508,7 +550,13 @@ def _measured_max_or_fail(stem):
 def test_max_findings_cap_is_between_the_measured_maximum_and_its_headroom(stem):
     measured_max = _measured_max_or_fail(stem)
     cap = _load_expected_entry(stem)["maxFindings"]
-    assert measured_max <= cap <= math.ceil(CAP_HEADROOM * measured_max)
+    upper = math.ceil(CAP_HEADROOM * measured_max)
+    assert cap >= measured_max, (
+        f"{stem}: cap {cap} is below measured_max {measured_max}"
+    )
+    assert cap <= upper, (
+        f"{stem}: cap {cap} exceeds {CAP_HEADROOM}x measured_max ({upper})"
+    )
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -546,6 +594,8 @@ def test_the_corpus_validator_accepts_the_committed_expected_entries():
         capture_output=True,
         text=True,
         check=False,
+        cwd=REPO_ROOT,
+        timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -583,7 +633,7 @@ def test_echoed_scenario_and_step_names_match_the_fixture_plan(stem):
         assert name in plan, name
 
 
-def test_a_run_with_no_verdict_correct_arm_does_not_select_the_measured_calibration():
+def test_a_run_whose_every_trial_has_the_wrong_verdict_has_no_verdict_correct_arm():
     run = {
         "arms": [
             {

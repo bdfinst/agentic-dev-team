@@ -25,10 +25,11 @@ Spec fields (one agent block of an `evals/expected` entry)::
                        `fields` limits it to findings from those output keys;
                        `textFields` limits the searched text to those item keys
                        (default: every string, which includes echo fields such as
-                       `criterion` and `step` that repeat the plan); `anyOf` needs one
+                       `criterion`, `step` and `scenario` that repeat the plan); `anyOf` needs one
                        keyword; `allOf` needs every entry, an entry being one keyword or
-                       a list of alternatives. An entry with neither keyword key
-                       matches nothing.
+                       a list of alternatives. An entry with no keyword in `anyOf` or `allOf` matches
+                       nothing. `fields` and `textFields` scope a match; `anyOf` and `allOf`
+                       are its keyword constraints.
     maxFindings        cap on the findings counted
     maxBySeverity      {severity: cap}
 """
@@ -37,18 +38,18 @@ from __future__ import annotations
 
 from ._common import check_status, mentions
 
+# The keys an `expectedFindingIds` entry may carry; `eval_grade.py --check-corpus`
+# rejects any other.
+ENTRY_KEYS = frozenset({"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"})
+
 
 def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     """Return a list of check-failure strings; empty list == PASS."""
     fails = check_status(spec, actual)
-    finding_field_names = {
-        _field_and_filter(f)[0] for f in spec.get("findingFields", [])
-    }
+    finding_field_names = {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}
     for field in spec.get("requiredFields", []):
         if actual.get(field) is None:
-            fails.append(
-                f"requiredFields: the output lacks the {field!r} field its contract requires"
-            )
+            fails.append(f"requiredFields: the output lacks the {field!r} field its contract requires")
         elif field in finding_field_names and not isinstance(actual[field], list):
             fails.append(f"requiredFields: {field!r} must be a list of findings")
 
@@ -129,7 +130,7 @@ def _matches(field: str, finding: dict, expected: dict) -> bool:
         else {k: finding[k] for k in text_fields if k in finding}
     )
     text = finding_text(searched)
-    if "anyOf" in expected and not any(
+    if expected.get("anyOf") and not any(
         mentions(text, keyword) for keyword in expected["anyOf"]
     ):
         return False

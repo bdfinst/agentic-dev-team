@@ -78,6 +78,7 @@ from eval_graders import (
     is_registered,
     registered_graders,
 )
+from eval_graders.finding_ids import ENTRY_KEYS
 
 HARNESS_ERROR_KEY = "harness_error"
 # The classes a dispatcher may record. `no_output` (nothing recorded for the
@@ -175,10 +176,7 @@ def keyword_problems(label: str, espec: dict) -> list[str]:
             problems.append(f"{label}.{field} must be a list")
             continue
         for kw in kws:
-            ok = _is_keyword(kw) or (
-                isinstance(kw, list) and kw and all(_is_keyword(a) for a in kw)
-            )
-            if not ok:
+            if not _is_keyword_entry(kw):
                 problems.append(
                     f"{label}.{field} entry {kw!r} must be a keyword or a "
                     f"non-empty list of alternative keywords"
@@ -186,7 +184,49 @@ def keyword_problems(label: str, espec: dict) -> list[str]:
     return problems
 
 
-FINDING_ID_KEYS = {"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"}
+def _is_keyword_entry(kw) -> bool:
+    """A keyword, or a non-empty list of alternative keywords."""
+    return _is_keyword(kw) or (
+        isinstance(kw, list) and bool(kw) and all(_is_keyword(a) for a in kw)
+    )
+
+
+def _finding_field_names(espec: dict) -> set:
+    """The output keys a `finding_ids` block's `findingFields` names."""
+    names = set()
+    for spec in espec.get("findingFields", []):
+        if isinstance(spec, str):
+            names.add(spec)
+        elif isinstance(spec, dict) and isinstance(spec.get("field"), str):
+            names.add(spec["field"])
+    return names
+
+
+def _finding_id_entry_problems(path: str, entry: dict, field_names: set) -> list[str]:
+    problems = []
+    unknown = sorted(set(entry) - ENTRY_KEYS)
+    if unknown:
+        problems.append(f"{path} has unknown keys {unknown}")
+    if not entry.get("anyOf") and not entry.get("allOf"):
+        problems.append(f"{path} needs a non-empty anyOf or allOf")
+    for key in ("anyOf", "textFields", "fields", "severityAnyOf"):
+        value = entry.get(key)
+        if value is not None and not (
+            isinstance(value, list) and value and all(_is_keyword(v) for v in value)
+        ):
+            problems.append(f"{path}.{key} must be a non-empty list of non-empty strings")
+    all_of = entry.get("allOf")
+    if all_of is not None and not (
+        isinstance(all_of, list) and all_of and all(_is_keyword_entry(kw) for kw in all_of)
+    ):
+        problems.append(
+            f"{path}.allOf must be a non-empty list whose entries are each a keyword "
+            f"or a non-empty list of alternative keywords"
+        )
+    for name in entry.get("fields") or []:
+        if isinstance(name, str) and name not in field_names:
+            problems.append(f"{path}.fields names {name!r}, not in findingFields")
+    return problems
 
 
 def finding_id_problems(label: str, espec: dict) -> list[str]:
@@ -194,51 +234,22 @@ def finding_id_problems(label: str, espec: dict) -> list[str]:
 
     A misspelled scoping key would otherwise be ignored, and the entry would fall
     back to searching every string of every finding, the echo match the scoping
-    keys exist to prevent.
+    keys exist to prevent. An empty list is rejected for the same reason: the
+    grader can never match it.
     """
     entries = espec.get("expectedFindingIds")
     if entries is None:
         return []
     if not isinstance(entries, list):
         return [f"{label}.expectedFindingIds must be a list"]
-    finding_fields = {
-        f if isinstance(f, str) else f.get("field")
-        for f in espec.get("findingFields", [])
-    }
+    field_names = _finding_field_names(espec)
     problems = []
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             problems.append(f"{label}.expectedFindingIds entry {entry!r} needs a string id")
             continue
-        where = f"{label}.expectedFindingIds[{entry['id']}]"
-        unknown = sorted(set(entry) - FINDING_ID_KEYS)
-        if unknown:
-            problems.append(f"{where} has unknown keys {unknown}")
-        if not entry.get("anyOf") and not entry.get("allOf"):
-            problems.append(f"{where} needs a non-empty anyOf or allOf")
-        for key in ("anyOf", "textFields", "fields", "severityAnyOf"):
-            value = entry.get(key)
-            if value is not None and not (
-                isinstance(value, list) and all(_is_keyword(v) for v in value)
-            ):
-                problems.append(f"{where}.{key} must be a list of non-empty strings")
-        all_of = entry.get("allOf")
-        if all_of is not None:
-            if not isinstance(all_of, list):
-                problems.append(f"{where}.allOf must be a list")
-            else:
-                for kw in all_of:
-                    ok = _is_keyword(kw) or (
-                        isinstance(kw, list) and kw and all(_is_keyword(a) for a in kw)
-                    )
-                    if not ok:
-                        problems.append(
-                            f"{where}.allOf entry {kw!r} must be a keyword or a "
-                            f"non-empty list of alternative keywords"
-                        )
-        for name in entry.get("fields") or []:
-            if isinstance(name, str) and name not in finding_fields:
-                problems.append(f"{where}.fields names {name!r}, not in findingFields")
+        path = f"{label}.expectedFindingIds[{entry['id']}]"
+        problems.extend(_finding_id_entry_problems(path, entry, field_names))
     return problems
 
 
