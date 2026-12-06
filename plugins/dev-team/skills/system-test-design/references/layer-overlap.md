@@ -20,7 +20,7 @@ Per repo, from `--coverage` and `--mutation`. Detect the format with `scripts/co
 - **No usable evidence** for a repo (nothing given, or `missing`, `unrecognised format`, `malformed: <parser error>`, `no contexts`): `static-judgment` with that reason.
 - **Evidence for one of two repos:** the other repo's findings are `static-judgment: missing`, and Scope names which repos had evidence.
 
-Accepted inputs (v1): coverage.py JSON written with `--show-contexts`; per-test Cobertura XML directory; per-test JaCoCo XML directory; per-test Istanbul JSON directory; per-test lcov directory; per-test raw V8 JSON directory; Stryker `mutation-report.json`; mutmut `mutants/mutmut-stats.json`. Go (coverprofile) coverage is `static-judgment` in v1 (#2343).
+Accepted inputs (v1): coverage.py JSON written with `--show-contexts`; per-test Cobertura XML directory; per-test JaCoCo XML directory; per-test Istanbul JSON directory; per-test lcov directory; per-test raw V8 JSON directory; per-test Go coverprofile directory; Stryker `mutation-report.json`; mutmut `mutants/mutmut-stats.json`.
 
 ### Per-test JS capture
 
@@ -32,7 +32,16 @@ Run each test (or test file) alone and keep one report per test id in one direct
 
 The detector reads only files directly in the directory; a per-id subdirectory is ignored.
 
-Every report in the directory must be the same format. A directory where no line or statement has a hit (Cobertura `hits`, JaCoCo `ci`, Istanbul `s`, lcov `DA`, V8 range `count`) is `no contexts`.
+Every report in the directory must be the same format. A directory where no line or statement has a hit (Cobertura `hits`, JaCoCo `ci`, Istanbul `s`, lcov `DA`, V8 range `count`, coverprofile block count) is `no contexts`.
+
+### Per-test coverprofile capture (Go)
+
+`go test -coverprofile` writes one aggregate profile per run, so run each test alone and keep each profile as its own file in one directory.
+
+1. Run one test per invocation, in the package that declares it: `go test -run '^<TestName>$' -coverpkg=./... -coverprofile=cov-per-test/<pkg>__<TestName>.out ./<pkg>`. Without `-coverpkg=./...`, a test in one package records no lines in the packages it calls, so a component test never shares lines with a unit test.
+2. Pass the directory: `--coverage <repo>=cov-per-test`.
+
+The file name is the test id. A block is covered when its last field (the count) is greater than 0. A single aggregate profile (`coverage.out` from `./...`) is `no contexts`. A profile line that is neither the `mode: set|count|atomic` header nor a `file:L.C,L.C statements count` block makes the directory `malformed: line <n>: <text>`, and the repo falls back to `static-judgment`.
 
 ### Per-test JaCoCo capture (Java)
 
