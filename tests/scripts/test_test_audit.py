@@ -8,6 +8,7 @@ collects them) and reads the JSON report from stdout.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 
@@ -285,3 +286,152 @@ def test_a_missing_allowlist_exits_2_and_names_the_file(tmp_path):
 def test_the_shipped_allowlist_passes_validation_on_a_full_scope_run():
     result = run_audit("--glob", str(FIXTURES / "sample_trivial.py"), "--count")
     assert (result.returncode, result.stderr) == (0, "")
+
+
+def marker_rows(*args: str) -> dict[str, tuple[bool, str | None]]:
+    return {t["name"]: (t["marked"], t["marker_error"]) for t in audited_tests(*args)}
+
+
+@pytest.mark.parametrize(
+    ("test_name", "marked"),
+    [
+        ("test_marker_above_the_def", True),
+        ("test_marker_above_the_decorator", True),
+        ("test_marker_with_no_category", False),
+        ("test_marker_with_an_unknown_category", False),
+        ("test_marker_with_an_empty_detail", False),
+        ("test_marker_separated_from_the_def_by_a_blank_line", False),
+        ("test_no_marker", False),
+    ],
+)
+def test_contract_pin_marker_marks_only_a_valid_category_with_detail_above_the_def(
+    test_name, marked
+):
+    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    assert rows[test_name][0] is marked
+
+
+@pytest.mark.parametrize(
+    ("test_name", "error_fragment"),
+    [
+        ("test_marker_with_no_category", "category"),
+        ("test_marker_with_an_unknown_category", "important"),
+        ("test_marker_with_an_empty_detail", "detail"),
+    ],
+)
+def test_a_rejected_marker_names_the_reason_in_marker_error(test_name, error_fragment):
+    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    assert error_fragment in rows[test_name][1]
+
+
+def test_a_valid_marker_or_no_marker_leaves_marker_error_empty():
+    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    assert [rows[n][1] for n in ("test_marker_above_the_def", "test_no_marker")] == [
+        None,
+        None,
+    ]
+
+
+MARKED_TEST_TEMPLATE = """from pathlib import Path
+
+
+# contract-pin: fix:{sha}
+def test_guard_is_in_skill_text():
+    text = Path("SKILL.md").read_text(encoding="utf-8")
+    assert "guard" in text
+"""
+
+
+@pytest.fixture
+def no_inherited_git_env(monkeypatch):
+    """Hooks export GIT_DIR and friends; they would redirect the temp repo's git."""
+    for key in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(key)
+
+
+def git(repo, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=repo,
+        timeout=SUBPROCESS_TIMEOUT_SECONDS,
+    )
+    return result.stdout.strip()
+
+
+def commit(repo, subject: str) -> str:
+    git(repo, "commit", "--allow-empty", "-m", subject)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def make_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    git(repo, "config", "user.email", "audit@example.com")
+    git(repo, "config", "user.name", "Audit")
+    return repo
+
+
+def audit_marked_test(repo, sha: str) -> dict:
+    test_file = repo / "test_marked_by_sha.py"
+    test_file.write_text(MARKED_TEST_TEMPLATE.format(sha=sha), encoding="utf-8")
+    (row,) = audited_tests("--glob", str(test_file))
+    return row
+
+
+@pytest.mark.parametrize(
+    ("subject", "marked"),
+    [
+        ("fix: guard branch", True),
+        ("fix(ship)!: guard", True),
+        ("feat: add guard", False),
+    ],
+)
+def test_fix_marker_is_valid_only_for_a_fix_subject_on_origin_main(
+    tmp_path, no_inherited_git_env, subject, marked
+):
+    repo = make_repo(tmp_path)
+    commit(repo, "chore: base")
+    sha = commit(repo, subject)
+    tip = commit(repo, "chore: later work")
+    git(repo, "update-ref", "refs/remotes/origin/main", tip)
+    assert audit_marked_test(repo, sha)["marked"] is marked
+
+
+def test_fix_marker_for_a_commit_that_does_not_exist_is_unmarked_and_names_the_sha(
+    tmp_path, no_inherited_git_env
+):
+    repo = make_repo(tmp_path)
+    tip = commit(repo, "chore: base")
+    git(repo, "update-ref", "refs/remotes/origin/main", tip)
+    row = audit_marked_test(repo, "0123456789abcdef")
+    assert (row["marked"], "0123456789abcdef" in row["marker_error"]) == (False, True)
+
+
+def test_fix_marker_for_a_commit_only_on_a_side_branch_is_unmarked_and_names_the_sha(
+    tmp_path, no_inherited_git_env
+):
+    repo = make_repo(tmp_path)
+    base = commit(repo, "chore: base")
+    git(repo, "update-ref", "refs/remotes/origin/main", base)
+    git(repo, "checkout", "-q", "-b", "side")
+    sha = commit(repo, "fix: only on the side branch")
+    row = audit_marked_test(repo, sha)
+    assert (row["marked"], sha in row["marker_error"]) == (False, True)
+
+
+def test_fix_marker_with_a_non_hex_sha_is_unmarked_and_names_the_sha(tmp_path):
+    row = audit_marked_test(tmp_path, "--output=x")
+    assert (row["marked"], "--output=x" in row["marker_error"]) == (False, True)
+
+
+def test_fix_marker_without_an_origin_main_ref_is_unmarked_and_names_the_sha(
+    tmp_path, no_inherited_git_env
+):
+    repo = make_repo(tmp_path)
+    sha = commit(repo, "fix: guard branch")
+    row = audit_marked_test(repo, sha)
+    assert (row["marked"], sha in row["marker_error"]) == (False, True)

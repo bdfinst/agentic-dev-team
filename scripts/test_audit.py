@@ -6,6 +6,11 @@ from a markdown file. A trivial-assert test has only `callable(x)`,
 `isinstance(x, T)`, or `x is not None` asserts. Every other test is classed
 "behavior". Precedence: prose-pin > trivial-assert > behavior.
 
+A test with a `# contract-pin: <category>: <detail>` comment on the line above
+its `def` (or first decorator) is `marked` when the category is valid and the
+detail is not empty. `fix:<sha>` needs a `fix` commit that is an ancestor of
+origin/main; otherwise `marker_error` says why.
+
 A test name defined in 3 or more audited modules gets `repeated_name: true`.
 The allowlist (scripts/test_audit_allowlist.json) names repeated tests that
 are accepted; it must hold exact names with a reason, and exits 2 otherwise.
@@ -23,6 +28,8 @@ import argparse
 import ast
 import glob
 import json
+import re
+import subprocess
 import sys
 from collections import defaultdict
 from collections.abc import Callable
@@ -58,6 +65,16 @@ ASSERT_HELPER_PREFIX = "assert_"
 RAISES_NAME = "raises"
 # A call whose name contains one of these returns parsed data, not text.
 PARSING_NAME_FRAGMENTS = ("parse", "loads", "fields", "json", "yaml")
+
+MARKER_PATTERN = re.compile(r"^#\s*contract-pin:(.*)$")
+FIX_CATEGORY = "fix"
+STRUCTURAL_CATEGORIES = frozenset(
+    {"frontmatter", "allowed-tools", "path", "command", "schema-field", "anchor"}
+)
+SHA_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
+FIX_SUBJECT_PATTERN = re.compile(r"^fix(\([^)]*\))?!?: ")
+FIX_BASE_REF = "origin/main"
+GIT_TIMEOUT_SECONDS = 10
 
 
 @dataclass
@@ -413,10 +430,79 @@ def classify(func: ast.AST, module_scope: Scope) -> str:
     )
 
 
+# --- contract-pin markers -------------------------------------------------
+
+
+def run_git(repo_dir: Path, args: list[str]) -> subprocess.CompletedProcess | None:
+    """Run git in `repo_dir`; None when git is missing or times out."""
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def git_succeeded(result: subprocess.CompletedProcess | None) -> bool:
+    return result is not None and result.returncode == 0
+
+
+@cache
+def fix_commit_error(repo_dir: Path, sha: str) -> str | None:
+    """Why `sha` is not a valid fix commit on origin/main; None when it is."""
+    if not SHA_PATTERN.match(sha):
+        return f"fix sha {sha!r} is not 7 to 40 lowercase hex characters"
+    shown = run_git(repo_dir, ["show", "-s", "--format=%s", sha])
+    if not git_succeeded(shown):
+        return f"fix commit {sha} not found"
+    if not FIX_SUBJECT_PATTERN.match(shown.stdout.strip()):
+        return f"fix commit {sha} subject does not start with fix"
+    ancestry = run_git(repo_dir, ["merge-base", "--is-ancestor", sha, FIX_BASE_REF])
+    if not git_succeeded(ancestry):
+        return f"fix commit {sha} is not an ancestor of {FIX_BASE_REF}"
+    return None
+
+
+def marker_comment(func: ast.AST, lines: list[str]) -> str | None:
+    """The `# contract-pin:` payload on the line above the def or decorator."""
+    first_line = min([func.lineno, *(d.lineno for d in func.decorator_list)])
+    if first_line < 2:
+        return None
+    match = MARKER_PATTERN.match(lines[first_line - 2].strip())
+    return match.group(1).strip() if match else None
+
+
+def marker_error(payload: str, repo_dir: Path) -> str | None:
+    """Why the marker payload is invalid; None when the marker is valid."""
+    category, _, detail = payload.partition(":")
+    category, detail = category.strip(), detail.strip()
+    if not category:
+        return "marker has no category"
+    if category != FIX_CATEGORY and category not in STRUCTURAL_CATEGORIES:
+        return f"unknown marker category {category!r}"
+    if not detail:
+        return f"marker category {category!r} has no detail"
+    return fix_commit_error(repo_dir, detail) if category == FIX_CATEGORY else None
+
+
+def marker_fields(func: ast.AST, lines: list[str], repo_dir: Path) -> dict:
+    payload = marker_comment(func, lines)
+    if payload is None:
+        return {"marked": False, "marker_error": None}
+    error = marker_error(payload, repo_dir)
+    return {"marked": error is None, "marker_error": error}
+
+
 def audit_source(path: Path, source: str) -> list[dict]:
     tree = ast.parse(source, filename=str(path))
     module_scope = module_scope_for(path, tree)
     shown = display_path(path)
+    lines = source.splitlines()
     return [
         {
             "path": shown,
@@ -424,8 +510,7 @@ def audit_source(path: Path, source: str) -> list[dict]:
             "line": func.lineno,
             "class": classify(func, module_scope),
             "repeated_name": False,
-            "marked": False,
-            "marker_error": None,
+            **marker_fields(func, lines, path.parent),
         }
         for func in iter_test_functions(tree)
     ]
