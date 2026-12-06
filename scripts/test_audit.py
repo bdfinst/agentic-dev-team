@@ -1260,7 +1260,10 @@ def sources_at_ref(ref: str, dirs: list[str]) -> dict[Path, str]:
         blobs = list_test_blobs_at_ref(root, ref)
         contents = read_blobs(root, [object_id for _, object_id in blobs])
         sources.update(
-            {root / relative: text for (relative, _), text in zip(blobs, contents)}
+            {
+                root / relative: text
+                for (relative, _), text in zip(blobs, contents, strict=True)
+            }
         )
     return sources
 
@@ -1390,11 +1393,13 @@ def measure(heading: str, dirs: list[str], repo_root: Path) -> str:
 
 
 def format_table(header: tuple[str, ...], rows: list[tuple[str, ...]]) -> str:
-    widths = [max(len(cell) for cell in column) for column in zip(header, *rows)]
+    widths = [
+        max(len(cell) for cell in column) for column in zip(header, *rows, strict=True)
+    ]
     lines = [
         "  ".join(
             cell.ljust(width) if index == 0 else cell.rjust(width)
-            for index, (cell, width) in enumerate(zip(row, widths))
+            for index, (cell, width) in enumerate(zip(row, widths, strict=True))
         ).rstrip()
         for row in (header, *rows)
     ]
