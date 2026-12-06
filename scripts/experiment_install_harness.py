@@ -38,6 +38,7 @@ Exit codes:
 
 Stdlib only, Python 3.8+. Dev tooling — not shipped with the plugin.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -73,6 +74,7 @@ def _marketplace_name(plugin_id: str) -> str:
 # Command construction (pure — unit-testable, and what --dry-run prints)
 # ---------------------------------------------------------------------------
 
+
 def build_install_commands(arm: str, source: str, plugin_id: str) -> list[list[str]]:
     """The exact ``claude`` invocations for one arm, in order.
 
@@ -96,7 +98,10 @@ def build_install_commands(arm: str, source: str, plugin_id: str) -> list[list[s
 # Subprocess plumbing — never swallow stderr, always propagate nonzero exits
 # ---------------------------------------------------------------------------
 
-def run_command(cmd: list[str], cwd: Path, config_dir: Path) -> subprocess.CompletedProcess:
+
+def run_command(
+    cmd: list[str], cwd: Path, config_dir: Path
+) -> subprocess.CompletedProcess:
     """Run one install command with the arm's isolated CLAUDE_CONFIG_DIR.
 
     Output is captured *and re-emitted* (stdout→stdout, stderr→stderr) so
@@ -125,7 +130,9 @@ def git_head_sha(repo_dir: Path) -> str | None:
     try:
         proc = subprocess.run(
             ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
-            capture_output=True, text=True, check=False,
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:  # git missing entirely
         print(f"warning: git unavailable ({exc}); SHA not recorded", file=sys.stderr)
@@ -142,6 +149,7 @@ def git_head_sha(repo_dir: Path) -> str | None:
 # ---------------------------------------------------------------------------
 # Locating the installed plugin on disk
 # ---------------------------------------------------------------------------
+
 
 def resolve_installed_plugin_dir(
     config_dir: Path, plugin_id: str, override: Path | None = None
@@ -221,8 +229,10 @@ def installed_plugin_version(
 
 def checkout_plugin_version(checkout: Path) -> str | None:
     """Version straight from the experiment checkout's plugin manifest."""
-    for rel in ("plugins/dev-team/.claude-plugin/plugin.json",
-                ".claude-plugin/plugin.json"):
+    for rel in (
+        "plugins/dev-team/.claude-plugin/plugin.json",
+        ".claude-plugin/plugin.json",
+    ):
         try:
             manifest = json.loads((checkout / rel).read_text())
             if manifest.get("version"):
@@ -235,6 +245,7 @@ def checkout_plugin_version(checkout: Path) -> str | None:
 # ---------------------------------------------------------------------------
 # Verification probe
 # ---------------------------------------------------------------------------
+
 
 def probe_marker(
     plugin_dir: Path | None, marker: str, marker_string: str | None = None
@@ -270,6 +281,7 @@ def evaluate_probe(arm: str, present: bool | None) -> bool | None:
 # ---------------------------------------------------------------------------
 # Manifest
 # ---------------------------------------------------------------------------
+
 
 def band_model_placeholder() -> dict[str, Any]:
     """Recorded-at-runtime placeholder for the band→model map.
@@ -340,6 +352,7 @@ def build_arm_manifest(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         prog="experiment_install_harness.py",
@@ -363,43 +376,79 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path to the experiment-branch checkout of the marketplace repo "
         "(required unless --control-only)",
     )
-    p.add_argument("--control-project", type=Path,
-                   help="Test project A dir (default: <workdir>/control-project)")
-    p.add_argument("--treatment-project", type=Path,
-                   help="Test project B dir (default: <workdir>/treatment-project)")
-    p.add_argument("--control-config-dir", type=Path,
-                   help="CLAUDE_CONFIG_DIR for the control arm "
-                   "(default: <workdir>/control-claude-config)")
-    p.add_argument("--treatment-config-dir", type=Path,
-                   help="CLAUDE_CONFIG_DIR for the treatment arm "
-                   "(default: <workdir>/treatment-claude-config)")
+    p.add_argument(
+        "--control-project",
+        type=Path,
+        help="Test project A dir (default: <workdir>/control-project)",
+    )
+    p.add_argument(
+        "--treatment-project",
+        type=Path,
+        help="Test project B dir (default: <workdir>/treatment-project)",
+    )
+    p.add_argument(
+        "--control-config-dir",
+        type=Path,
+        help="CLAUDE_CONFIG_DIR for the control arm "
+        "(default: <workdir>/control-claude-config)",
+    )
+    p.add_argument(
+        "--treatment-config-dir",
+        type=Path,
+        help="CLAUDE_CONFIG_DIR for the treatment arm "
+        "(default: <workdir>/treatment-claude-config)",
+    )
     only = p.add_mutually_exclusive_group()
-    only.add_argument("--control-only", action="store_true",
-                      help="Provision only the control arm (B)")
-    only.add_argument("--treatment-only", action="store_true",
-                      help="Provision only the treatment arm (C)")
-    p.add_argument("--marketplace-slug", default=DEFAULT_MARKETPLACE_SLUG,
-                   help="Published marketplace for the control install "
-                   "(default: %(default)s)")
-    p.add_argument("--plugin-id", default=DEFAULT_PLUGIN_ID,
-                   help="Plugin id to install (default: %(default)s)")
-    p.add_argument("--marker", default=DEFAULT_MARKER,
-                   help="Treatment marker path, relative to the installed "
-                   "plugin root (default: %(default)s)")
-    p.add_argument("--marker-string",
-                   help="Optional string the marker file must also contain")
-    p.add_argument("--control-plugin-dir", type=Path,
-                   help="Override: where the control arm's installed plugin "
-                   "materialized (skips auto-detection)")
-    p.add_argument("--treatment-plugin-dir", type=Path,
-                   help="Override: where the treatment arm's installed plugin "
-                   "materialized (skips auto-detection)")
-    p.add_argument("--manifest", type=Path,
-                   help="Manifest output path "
-                   "(default: <workdir>/experiment-manifest.json)")
-    p.add_argument("--dry-run", action="store_true",
-                   help="Print the commands without executing them (claude "
-                   "CLI not required); probes are skipped")
+    only.add_argument(
+        "--control-only", action="store_true", help="Provision only the control arm (B)"
+    )
+    only.add_argument(
+        "--treatment-only",
+        action="store_true",
+        help="Provision only the treatment arm (C)",
+    )
+    p.add_argument(
+        "--marketplace-slug",
+        default=DEFAULT_MARKETPLACE_SLUG,
+        help="Published marketplace for the control install (default: %(default)s)",
+    )
+    p.add_argument(
+        "--plugin-id",
+        default=DEFAULT_PLUGIN_ID,
+        help="Plugin id to install (default: %(default)s)",
+    )
+    p.add_argument(
+        "--marker",
+        default=DEFAULT_MARKER,
+        help="Treatment marker path, relative to the installed "
+        "plugin root (default: %(default)s)",
+    )
+    p.add_argument(
+        "--marker-string", help="Optional string the marker file must also contain"
+    )
+    p.add_argument(
+        "--control-plugin-dir",
+        type=Path,
+        help="Override: where the control arm's installed plugin "
+        "materialized (skips auto-detection)",
+    )
+    p.add_argument(
+        "--treatment-plugin-dir",
+        type=Path,
+        help="Override: where the treatment arm's installed plugin "
+        "materialized (skips auto-detection)",
+    )
+    p.add_argument(
+        "--manifest",
+        type=Path,
+        help="Manifest output path (default: <workdir>/experiment-manifest.json)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the commands without executing them (claude "
+        "CLI not required); probes are skipped",
+    )
     args = p.parse_args(argv)
 
     args.control_project = args.control_project or args.workdir / "control-project"
@@ -440,10 +489,17 @@ def _provision_arm(args: argparse.Namespace, arm: str) -> tuple[dict[str, Any], 
         if arm == TREATMENT and args.experiment_checkout.is_dir():
             version = checkout_plugin_version(args.experiment_checkout)
         manifest = build_arm_manifest(
-            arm, project_dir=project, config_dir=cfg, source=source,
-            commands=commands, plugin_id=args.plugin_id, executed=False,
-            plugin_version=version, resolved_sha=sha,
-            marker=args.marker, marker_string=args.marker_string,
+            arm,
+            project_dir=project,
+            config_dir=cfg,
+            source=source,
+            commands=commands,
+            plugin_id=args.plugin_id,
+            executed=False,
+            plugin_version=version,
+            resolved_sha=sha,
+            marker=args.marker,
+            marker_string=args.marker_string,
         )
         return manifest, 0
 
@@ -453,9 +509,15 @@ def _provision_arm(args: argparse.Namespace, arm: str) -> tuple[dict[str, Any], 
             file=sys.stderr,
         )
         return build_arm_manifest(
-            arm, project_dir=project, config_dir=cfg, source=source,
-            commands=commands, plugin_id=args.plugin_id, executed=False,
-            marker=args.marker, marker_string=args.marker_string,
+            arm,
+            project_dir=project,
+            config_dir=cfg,
+            source=source,
+            commands=commands,
+            plugin_id=args.plugin_id,
+            executed=False,
+            marker=args.marker,
+            marker_string=args.marker_string,
         ), 3
 
     project.mkdir(parents=True, exist_ok=True)
@@ -489,17 +551,25 @@ def _provision_arm(args: argparse.Namespace, arm: str) -> tuple[dict[str, Any], 
             cfg / "plugins" / "marketplaces" / _marketplace_name(args.plugin_id)
         )
         sha = git_head_sha(marketplace_clone) if marketplace_clone.is_dir() else None
-        release_tag = (
-            f"{_plugin_name(args.plugin_id)}-v{version}" if version else None
-        )
+        release_tag = f"{_plugin_name(args.plugin_id)}-v{version}" if version else None
 
-    present = probe_marker(plugin_dir, args.marker, args.marker_string) if executed else None
+    present = (
+        probe_marker(plugin_dir, args.marker, args.marker_string) if executed else None
+    )
     manifest = build_arm_manifest(
-        arm, project_dir=project, config_dir=cfg, source=source,
-        commands=commands, plugin_id=args.plugin_id, executed=executed,
-        plugin_version=version, resolved_sha=sha, release_tag=release_tag,
+        arm,
+        project_dir=project,
+        config_dir=cfg,
+        source=source,
+        commands=commands,
+        plugin_id=args.plugin_id,
+        executed=executed,
+        plugin_version=version,
+        resolved_sha=sha,
+        release_tag=release_tag,
         installed_plugin_dir=plugin_dir,
-        marker=args.marker, marker_string=args.marker_string,
+        marker=args.marker,
+        marker_string=args.marker_string,
         marker_present=present,
     )
 
@@ -525,7 +595,11 @@ def _provision_arm(args: argparse.Namespace, arm: str) -> tuple[dict[str, Any], 
         )
         exit_code = max(exit_code, 2)
     elif executed:
-        print("[{}] probe OK: marker {} as expected".format(arm, "present" if present else "absent"))
+        print(
+            "[{}] probe OK: marker {} as expected".format(
+                arm, "present" if present else "absent"
+            )
+        )
     return manifest, exit_code
 
 

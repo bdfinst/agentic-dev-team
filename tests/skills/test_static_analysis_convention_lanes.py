@@ -50,11 +50,18 @@ def _resolve_ruff() -> list[str] | None:
     """A runnable ruff invocation, or None. Probed rather than assumed: a
     bare `python3 -m ruff` resolves on a dev machine and not under the
     uv-managed interpreter the `Python ceiling` job builds."""
-    for candidate in (["ruff"], [sys.executable, "-m", "ruff"], ["python3", "-m", "ruff"]):
+    for candidate in (
+        ["ruff"],
+        [sys.executable, "-m", "ruff"],
+        ["python3", "-m", "ruff"],
+    ):
         try:
             probe = subprocess.run(
-                [*candidate, "--version"], capture_output=True, text=True,
-                timeout=60, check=False,
+                [*candidate, "--version"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
             )
         except (OSError, subprocess.SubprocessError):
             continue
@@ -81,7 +88,11 @@ def _ruff_sarif(target_dir) -> list[dict]:
     """
     proc = subprocess.run(
         [*RUFF_CMD, "check", "--select", "N,PLR2004", "--output-format", "sarif", "."],
-        cwd=str(target_dir), capture_output=True, text=True, timeout=120, check=False,
+        cwd=str(target_dir),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     # Fail with the tool's own error rather than an opaque JSONDecodeError —
     # empty stdout means ruff never ran, which is a different problem from
@@ -106,10 +117,7 @@ def _rule_ids(results) -> set:
 def test_convention_probe_reports_naming_and_magic_values(tmp_path):
     (tmp_path / "pyproject.toml").write_text('[tool.ruff.lint]\nselect = ["E", "F"]\n')
     (tmp_path / "svc.py").write_text(
-        "def BadlyNamedFunction(X):\n"
-        "    if X > 1000:\n"
-        "        return X\n"
-        "    return 0\n"
+        "def BadlyNamedFunction(X):\n    if X > 1000:\n        return X\n    return 0\n"
     )
     rules = _rule_ids(_ruff_sarif(tmp_path))
     assert "N802" in rules, "PEP 8 function-name convention not reported"
@@ -126,7 +134,11 @@ def test_convention_probe_finds_rules_the_project_has_not_enabled(tmp_path):
     (tmp_path / "svc.py").write_text("def BadName(x):\n    return x > 1000\n")
     project_run = subprocess.run(
         [*RUFF_CMD, "check", "--output-format", "sarif", "."],
-        cwd=str(tmp_path), capture_output=True, text=True, timeout=120, check=False,
+        cwd=str(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert _rule_ids(json.loads(project_run.stdout)["runs"][0]["results"]) == set()
     assert _rule_ids(_ruff_sarif(tmp_path))
@@ -159,7 +171,9 @@ def test_select_does_not_re_report_what_the_main_lane_already_covers(tmp_path):
     disjoint from the main lane's, so the two invocations do not each pay to
     report the project's own configured rules."""
     (tmp_path / "pyproject.toml").write_text('[tool.ruff.lint]\nselect = ["F"]\n')
-    (tmp_path / "svc.py").write_text("import os\n\n\ndef Bad(x):\n    return x > 1000\n")
+    (tmp_path / "svc.py").write_text(
+        "import os\n\n\ndef Bad(x):\n    return x > 1000\n"
+    )
     rules = _rule_ids(_ruff_sarif(tmp_path))
     assert "F401" not in rules, "probe re-reported a main-lane rule (unused import)"
     assert rules <= {"N801", "N802", "N803", "N806", "N815", "PLR2004"}
@@ -172,7 +186,7 @@ def test_project_scoping_survives_the_probe(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
         '[tool.ruff.lint]\nselect = ["E"]\n'
         'per-file-ignores = {"legacy.py" = ["N"]}\n'
-        "\n[tool.ruff]\nexclude = [\"vendored\"]\n"
+        '\n[tool.ruff]\nexclude = ["vendored"]\n'
     )
     (tmp_path / "vendored").mkdir()
     body = "def BadName(X):\n    return X\n"
@@ -191,7 +205,9 @@ def test_project_scoping_survives_the_probe(tmp_path):
 @ruff_required
 def test_inline_noqa_still_suppresses_a_probe_finding(tmp_path):
     """The per-site escape hatch a developer reaches for first."""
-    (tmp_path / "svc.py").write_text("def ExemptedName(x):  # noqa: N802\n    return x\n")
+    (tmp_path / "svc.py").write_text(
+        "def ExemptedName(x):  # noqa: N802\n    return x\n"
+    )
     assert "N802" not in _rule_ids(_ruff_sarif(tmp_path))
 
 
@@ -216,9 +232,22 @@ oxlint_required = pytest.mark.skipif(
 
 def _oxlint_sarif(target_dir) -> list[dict]:
     proc = subprocess.run(
-        [_oxlint_binary(), "--jsx-a11y-plugin", "--react-plugin", "--react-perf-plugin",
-         "-D", "perf", "--format", "sarif", "."],
-        cwd=str(target_dir), capture_output=True, text=True, timeout=120, check=False,
+        [
+            _oxlint_binary(),
+            "--jsx-a11y-plugin",
+            "--react-plugin",
+            "--react-perf-plugin",
+            "-D",
+            "perf",
+            "--format",
+            "sarif",
+            ".",
+        ],
+        cwd=str(target_dir),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     doc = json.loads(proc.stdout)
     # Same reason as the ruff probe: this is the TOOL_TIER_MAP lookup key.

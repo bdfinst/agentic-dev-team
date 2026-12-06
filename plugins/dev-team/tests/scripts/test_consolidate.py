@@ -34,7 +34,13 @@ def _section(sid, findings, is_declarative=False, panel=None):
 
 
 def _f(file, line, severity, agent, message="msg"):
-    return {"file": file, "line": line, "severity": severity, "agent": agent, "message": message}
+    return {
+        "file": file,
+        "line": line,
+        "severity": severity,
+        "agent": agent,
+        "message": message,
+    }
 
 
 def test_cross_slice_duplicate_merges_to_one_entry():
@@ -74,10 +80,13 @@ def test_recurring_theme_fires_across_two_slices():
 
 def test_single_slice_category_is_not_a_theme():
     sections = [
-        _section("0001", [
-            _f("src/a.ts", 1, "warning", "structure-review"),
-            _f("src/a.ts", 2, "warning", "structure-review"),
-        ]),
+        _section(
+            "0001",
+            [
+                _f("src/a.ts", 1, "warning", "structure-review"),
+                _f("src/a.ts", 2, "warning", "structure-review"),
+            ],
+        ),
     ]
     result = consolidate.consolidate(sections)
     # Recurs within one slice only -> not a cross-slice theme.
@@ -95,7 +104,12 @@ def test_empty_input_is_well_formed_empty_aggregate():
 
 def test_reduced_panel_slices_disclosed():
     sections = [
-        _section("0001", [], is_declarative=True, panel=["correctness-review", "structure-review"]),
+        _section(
+            "0001",
+            [],
+            is_declarative=True,
+            panel=["correctness-review", "structure-review"],
+        ),
         _section("0002", [], is_declarative=False),
     ]
     result = consolidate.consolidate(sections)
@@ -103,9 +117,24 @@ def test_reduced_panel_slices_disclosed():
 
 
 def test_overall_status_reflects_highest_severity():
-    assert consolidate.consolidate([_section("0001", [_f("a", 1, "error", "x")])])["overall"] == "fail"
-    assert consolidate.consolidate([_section("0001", [_f("a", 1, "warning", "x")])])["overall"] == "warn"
-    assert consolidate.consolidate([_section("0001", [_f("a", 1, "suggestion", "x")])])["overall"] == "pass"
+    assert (
+        consolidate.consolidate([_section("0001", [_f("a", 1, "error", "x")])])[
+            "overall"
+        ]
+        == "fail"
+    )
+    assert (
+        consolidate.consolidate([_section("0001", [_f("a", 1, "warning", "x")])])[
+            "overall"
+        ]
+        == "warn"
+    )
+    assert (
+        consolidate.consolidate([_section("0001", [_f("a", 1, "suggestion", "x")])])[
+            "overall"
+        ]
+        == "pass"
+    )
 
 
 def test_finding_with_no_agent_is_tallied_but_not_a_theme():
@@ -139,7 +168,9 @@ def test_missing_severity_defaults_to_suggestion():
 def test_main_reports_malformed_artifact_not_silently_dropped(tmp_path, capsys):
     raw = ledger.raw_dir(str(tmp_path))
     raw.mkdir(parents=True)
-    (raw / "section-0001.json").write_text(json.dumps(_section("0001", [_f("a", 1, "warning", "x")])))
+    (raw / "section-0001.json").write_text(
+        json.dumps(_section("0001", [_f("a", 1, "warning", "x")]))
+    )
     (raw / "section-0002.json").write_text("{ this is not valid json")
     rc = consolidate.main(["--root", str(tmp_path)])
     captured = capsys.readouterr()
@@ -218,7 +249,9 @@ def test_normalize_native_agent_shape_with_extra_keys():
         "agentName": "security-review",
         "status": "fail",
         "summary": "1 issue",
-        "issues": [{"severity": "error", "file": "src/x.ts", "line": 5, "message": "sqli"}],
+        "issues": [
+            {"severity": "error", "file": "src/x.ts", "line": 5, "message": "sqli"}
+        ],
     }
     findings = consolidate.normalize_agent_result(raw)
     assert len(findings) == 1
@@ -227,14 +260,21 @@ def test_normalize_native_agent_shape_with_extra_keys():
 
 
 def test_normalize_findings_key_variant_and_fallback_agent_name():
-    raw = {"status": "warn", "findings": [{"severity": "warning", "file": "a", "line": 1}]}
+    raw = {
+        "status": "warn",
+        "findings": [{"severity": "warning", "file": "a", "line": 1}],
+    }
     findings = consolidate.normalize_agent_result(raw, agent_name="naming-review")
     # No agentName in payload → fall back to the passed agent_name.
     assert findings[0]["agent"] == "naming-review"
 
 
 def test_normalize_preserves_explicit_agent_over_fallback():
-    raw = {"issues": [{"severity": "error", "file": "a", "line": 1, "agent": "js-fp-review"}]}
+    raw = {
+        "issues": [
+            {"severity": "error", "file": "a", "line": 1, "agent": "js-fp-review"}
+        ]
+    }
     findings = consolidate.normalize_agent_result(raw, agent_name="naming-review")
     # A finding that already names its agent keeps it (setdefault, not overwrite).
     assert findings[0]["agent"] == "js-fp-review"
@@ -262,9 +302,13 @@ def test_dispatch_failures_folded_and_force_overall_fail():
     """One section's dispatchFailures entries are folded into the aggregate's own
     array, and overall is forced to "fail" even when totals alone say "pass"."""
     sections = [_section("0001", []), _section("0002", [])]
-    sections[0]["dispatchFailures"] = [{"agentName": "security-review", "subjectHash": "abc"}]
+    sections[0]["dispatchFailures"] = [
+        {"agentName": "security-review", "subjectHash": "abc"}
+    ]
     result = consolidate.consolidate(sections)
-    assert result["dispatchFailures"] == [{"agentName": "security-review", "subjectHash": "abc"}]
+    assert result["dispatchFailures"] == [
+        {"agentName": "security-review", "subjectHash": "abc"}
+    ]
     assert result["overall"] == "fail"
 
 
@@ -274,7 +318,10 @@ def test_dispatch_failures_concat_across_multiple_sections():
     sections[0]["dispatchFailures"] = [{"agentName": "security-review"}]
     sections[1]["dispatchFailures"] = [{"agentName": "correctness-review"}]
     result = consolidate.consolidate(sections)
-    assert result["dispatchFailures"] == [{"agentName": "security-review"}, {"agentName": "correctness-review"}]
+    assert result["dispatchFailures"] == [
+        {"agentName": "security-review"},
+        {"agentName": "correctness-review"},
+    ]
     assert result["overall"] == "fail"
 
 
@@ -289,11 +336,23 @@ def test_malformed_dispatch_failures_key_treated_as_empty_never_raises():
 
 def test_normalized_findings_feed_consolidate_end_to_end():
     """The normalize→section→consolidate path an orchestrator would follow."""
-    agent_a = {"agentName": "structure-review", "status": "warn",
-               "issues": [{"severity": "warning", "file": "src/a.ts", "line": 10, "message": "m"}]}
-    agent_b = {"agentName": "correctness-review", "status": "fail",
-               "findings": [{"severity": "error", "file": "src/a.ts", "line": 10, "message": "m"}]}
-    findings = consolidate.normalize_agent_result(agent_a) + consolidate.normalize_agent_result(agent_b)
+    agent_a = {
+        "agentName": "structure-review",
+        "status": "warn",
+        "issues": [
+            {"severity": "warning", "file": "src/a.ts", "line": 10, "message": "m"}
+        ],
+    }
+    agent_b = {
+        "agentName": "correctness-review",
+        "status": "fail",
+        "findings": [
+            {"severity": "error", "file": "src/a.ts", "line": 10, "message": "m"}
+        ],
+    }
+    findings = consolidate.normalize_agent_result(
+        agent_a
+    ) + consolidate.normalize_agent_result(agent_b)
     result = consolidate.consolidate([_section("0001", findings)])
     entry = result["topFindings"][0]
     assert entry["severity"] == "error"

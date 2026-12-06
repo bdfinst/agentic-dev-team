@@ -92,7 +92,9 @@ def test_no_command_hardcodes_the_bare_path_outside_the_idiom():
     for block in _bash_blocks():
         stripped = _DUAL_READ_RE.sub("", block)
         for f in _TARGET_FILES:
-            assert f"metrics/{f}" not in stripped or f".claude/metrics/{f}" in stripped, (
+            assert (
+                f"metrics/{f}" not in stripped or f".claude/metrics/{f}" in stripped
+            ), (
                 f"bash block still hardcodes bare metrics/{f} outside the "
                 f"dual-read idiom:\n{block}"
             )
@@ -103,4 +105,4 @@ def test_session_digest_jsonl_is_out_of_scope_and_unmigrated():
     explicitly out of scope for this step; it must NOT gain the dual-read
     idiom (which would be premature/incorrect since nothing migrates it)."""
     assert "metrics/session-digest.jsonl" in SKILL
-    assert '.claude/metrics/session-digest.jsonl' not in SKILL
+    assert ".claude/metrics/session-digest.jsonl" not in SKILL

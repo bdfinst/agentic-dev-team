@@ -132,7 +132,7 @@ def _load_json(path: Path):
     try:
         return json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:  # pragma: no cover - io
-        raise SystemExit(f"error: cannot read {path}: {exc}")
+        raise SystemExit(f"error: cannot read {path}: {exc}") from exc
 
 
 # --------------------------------------------------------------------------
@@ -143,7 +143,7 @@ def _load_json(path: Path):
 # --------------------------------------------------------------------------
 
 
-def _entry_grader(block: str, espec: dict) -> str:
+def entry_grader(block: str, espec: dict) -> str:
     """Resolve the grader name for one expected entry.
 
     An explicit ``grader`` field wins; otherwise fall back to the block default
@@ -166,6 +166,7 @@ CALIBRATION_SOURCE_KEYS: dict[str, tuple[str, ...]] = {
     "generated": ("generator", "mutation", "seed"),
 }
 CALIBRATION_SOURCES = set(CALIBRATION_SOURCE_KEYS)
+
 
 def _is_keyword(kw) -> bool:
     return isinstance(kw, str) and bool(kw.strip())
@@ -236,7 +237,9 @@ def _finding_id_entry_problems(label: str, entry: dict, field_names: set) -> lis
         if value is not None and not (
             isinstance(value, list) and value and all(_is_keyword(v) for v in value)
         ):
-            problems.append(f"{label}.{key} must be a non-empty list of non-empty strings")
+            problems.append(
+                f"{label}.{key} must be a non-empty list of non-empty strings"
+            )
     for key in ("anyOf", "allOf"):
         keywords = entry.get(key)
         if keywords is not None and not (
@@ -274,7 +277,9 @@ def finding_id_problems(label: str, espec: dict) -> list[str]:
     field_names = finding_field_names(espec)
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
-            problems.append(f"{label}.expectedFindingIds entry {entry!r} needs a string id")
+            problems.append(
+                f"{label}.expectedFindingIds entry {entry!r} needs a string id"
+            )
             continue
         entry_label = f"{label}.expectedFindingIds[{entry['id']}]"
         problems.extend(_finding_id_entry_problems(entry_label, entry, field_names))
@@ -351,24 +356,21 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
         # list — the runner needs all three to build and grade the worktree.
         for name, ispec in spec.get("integration", {}).items():
             if not isinstance(ispec, dict):
-                problems.append(
-                    f"{ef.name}: integration.{name} is not an object")
+                problems.append(f"{ef.name}: integration.{name} is not an object")
                 continue
             for field in ("spec", "goldenRepo"):
                 if not ispec.get(field):
-                    problems.append(
-                        f"{ef.name}: integration.{name} missing {field!r}")
+                    problems.append(f"{ef.name}: integration.{name} missing {field!r}")
             cmds = ispec.get("testCommands")
             if not isinstance(cmds, list) or not cmds:
                 problems.append(
-                    f"{ef.name}: integration.{name} needs a non-empty "
-                    f"testCommands list")
+                    f"{ef.name}: integration.{name} needs a non-empty testCommands list"
+                )
         # Cross-check: agents block keys should match applicableAgents.
         for agent in spec.get("agents", {}):
             if agent not in spec.get("applicableAgents", []):
                 problems.append(
-                    f"{ef.name}: agents block has {agent!r} not in "
-                    f"applicableAgents"
+                    f"{ef.name}: agents block has {agent!r} not in applicableAgents"
                 )
         # Registry contract (#309): any explicit `grader` must be registered.
         for block in ("agents", "skills"):
@@ -393,8 +395,7 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                 if calib is not None:
                     if not isinstance(calib, dict):
                         problems.append(
-                            f"{ef.name}: {block}.{name}._calibration must be "
-                            f"an object"
+                            f"{ef.name}: {block}.{name}._calibration must be an object"
                         )
                     elif not (
                         isinstance(calib.get("source"), str)
@@ -416,16 +417,13 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                 problems.extend(
                     hard_problems(f"{ef.name}: {block}.{name}", espec.get("hard"))
                 )
-                problems.extend(
-                    keyword_problems(f"{ef.name}: {block}.{name}", espec)
-                )
+                problems.extend(keyword_problems(f"{ef.name}: {block}.{name}", espec))
                 problems.extend(
                     finding_id_problems(f"{ef.name}: {block}.{name}", espec)
                 )
         if fixture_stems and stem not in fixture_stems:
             warnings.append(
-                f"{ef.name}: no fixture file/dir with stem {stem!r} in "
-                f"{fixtures_dir}"
+                f"{ef.name}: no fixture file/dir with stem {stem!r} in {fixtures_dir}"
             )
     return problems, warnings
 
@@ -433,6 +431,7 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
 # --------------------------------------------------------------------------
 # Run grading against actuals.
 # --------------------------------------------------------------------------
+
 
 def _pair_harness_error(pair: str, got) -> HarnessError | None:
     """The harness error for a pair whose recorded output is `got`, or None when it is real output."""
@@ -447,17 +446,58 @@ def _pair_harness_error(pair: str, got) -> HarnessError | None:
 
 def _grade_pair(block: str, espec: dict, got) -> tuple[bool, list]:
     """Grade one pair's real output through its registered grader; return (passed, fails)."""
-    grader_name = _entry_grader(block, espec)
+    grader_name = entry_grader(block, espec)
     grader = get_grader(grader_name)
     if grader is None:
-        return False, [(f"unknown grader {grader_name!r} (known: "
-                        f"{', '.join(registered_graders())})")]
+        return False, [
+            (
+                f"unknown grader {grader_name!r} (known: "
+                f"{', '.join(registered_graders())})"
+            )
+        ]
     fails = grader(espec, got)
     return not fails, fails
 
 
-def grade_run(expected_dir: Path, actuals: dict, baseline: dict | None,
-              only: set | None = None, blocks: set | None = None) -> GradeRun:
+class Pair(NamedTuple):
+    """One corpus pair: an agent, skill or integration entry on one fixture stem."""
+
+    stem: str
+    block: str
+    name: str
+    espec: dict
+
+    @property
+    def key(self) -> str:
+        """The `<stem>::<name>` label every report and plan file uses."""
+        return f"{self.stem}::{self.name}"
+
+
+def iter_pairs(expected_dir: Path, only: set | None, blocks: set | None):
+    """Yield every corpus pair in grading order, limited by `only` and `blocks`.
+
+    Blocks come in registry order (agents, skills, integration), one expected
+    file at a time in name order. `only` limits the names; `blocks` limits the
+    block types. Each entry's grader is resolved later, by the caller.
+    """
+    for ef in sorted(expected_dir.glob("*.json")):
+        spec = json.loads(ef.read_text())
+        for block in DEFAULT_GRADERS:
+            if blocks and block not in blocks:
+                continue
+            for name, espec in spec.get(block, {}).items():
+                if only and name not in only:
+                    continue  # diff-scoped run: this target did not change
+                yield Pair(ef.stem, block, name, espec)
+
+
+def grade_run(
+    expected_dir: Path,
+    actuals: dict,
+    baseline: dict | None,
+    only: set | None = None,
+    blocks: set | None = None,
+) -> GradeRun:
     """Grade `actuals` against the expected entries.
 
     A pair with no recorded output, or with a harness-error record, is a
@@ -468,35 +508,24 @@ def grade_run(expected_dir: Path, actuals: dict, baseline: dict | None,
     baseline_pass = set(baseline.get("passing", [])) if baseline else None
     results = []  # (pair, passed, fails)
     harness_errors = []
-    for ef in sorted(expected_dir.glob("*.json")):
-        spec = json.loads(ef.read_text())
-        stem = ef.stem  # canonical stem (matches --check-corpus pairing)
-        actual_entry = actuals.get(stem, {})
-
-        # Grade each block in registry order (agents, skills, integration).
+    for pair in iter_pairs(expected_dir, only, blocks):
         # Each entry's grader is resolved from the registry; an explicit
         # `grader` field overrides the per-block default. Adding a block type is
         # a DEFAULT_GRADERS entry — no new branch here.
-        for block in DEFAULT_GRADERS:
-            if blocks and block not in blocks:
-                continue
-            for name, espec in spec.get(block, {}).items():
-                if only and name not in only:
-                    continue  # diff-scoped run: this target did not change
-                pair = f"{stem}::{name}"
-                got = actual_entry.get(block, {}).get(name)
-                error = _pair_harness_error(pair, got)
-                if error is not None:
-                    harness_errors.append(error)
-                    continue
-                passed, fails = _grade_pair(block, espec, got)
-                results.append((pair, passed, fails))
+        got = actuals.get(pair.stem, {}).get(pair.block, {}).get(pair.name)
+        error = _pair_harness_error(pair.key, got)
+        if error is not None:
+            harness_errors.append(error)
+            continue
+        passed, fails = _grade_pair(pair.block, pair.espec, got)
+        results.append((pair.key, passed, fails))
 
     return GradeRun(results, baseline_pass, harness_errors)
 
 
-def run_grading(expected_dir: Path, actuals: dict, baseline: dict | None,
-                only: set | None = None):
+def run_grading(
+    expected_dir: Path, actuals: dict, baseline: dict | None, only: set | None = None
+):
     """Grade `actuals`; return (results, baseline_pass), harness errors left out.
 
     For callers that count graded pairs (pass@k, the replay cache, ablation): a
@@ -525,20 +554,31 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--fixtures-dir", default="evals/fixtures")
     ap.add_argument("--actuals")
     ap.add_argument("--baseline")
-    ap.add_argument("--quarantine",
-                    help="quarantine.json (#231): flaky pairs that fail but must "
-                         "not block — informs, does not gate")
-    ap.add_argument("--only", default="",
-                    help="comma-separated agent/skill names to grade "
-                         "(diff-scoped run); empty means all")
-    ap.add_argument("--blocks", default="",
-                    help="comma-separated blocks to grade (agents, skills, "
-                         "integration); empty means all. A run whose actuals "
-                         "hold only one block names it, so the other blocks' "
-                         "pairs are not reported as having no output")
-    ap.add_argument("--write-baseline", metavar="PATH",
-                    help="write a baseline.json of all currently-passing pairs "
-                         "to PATH (use with --actuals; records the pass set)")
+    ap.add_argument(
+        "--quarantine",
+        help="quarantine.json (#231): flaky pairs that fail but must "
+        "not block — informs, does not gate",
+    )
+    ap.add_argument(
+        "--only",
+        default="",
+        help="comma-separated agent/skill names to grade "
+        "(diff-scoped run); empty means all",
+    )
+    ap.add_argument(
+        "--blocks",
+        default="",
+        help="comma-separated blocks to grade (agents, skills, "
+        "integration); empty means all. A run whose actuals "
+        "hold only one block names it, so the other blocks' "
+        "pairs are not reported as having no output",
+    )
+    ap.add_argument(
+        "--write-baseline",
+        metavar="PATH",
+        help="write a baseline.json of all currently-passing pairs "
+        "to PATH (use with --actuals; records the pass set)",
+    )
     ap.add_argument("--check-corpus", action="store_true")
     args = ap.parse_args(argv)
 
@@ -578,8 +618,11 @@ def main(argv: list[str]) -> int:
     blocks = {s.strip() for s in args.blocks.split(",") if s.strip()} or None
     unknown_blocks = sorted((blocks or set()) - set(DEFAULT_GRADERS))
     if unknown_blocks:
-        print(f"error: unknown block(s) {', '.join(unknown_blocks)} "
-              f"(known: {', '.join(DEFAULT_GRADERS)})", file=sys.stderr)
+        print(
+            f"error: unknown block(s) {', '.join(unknown_blocks)} "
+            f"(known: {', '.join(DEFAULT_GRADERS)})",
+            file=sys.stderr,
+        )
         return 2
     run = grade_run(expected_dir, actuals, baseline, only, blocks)
     results, baseline_pass = run.results, run.baseline_pass
@@ -603,22 +646,31 @@ def main(argv: list[str]) -> int:
         graded_fail = {p for p, ok, _ in results if not ok}
         merged = (existing | graded_pass) - graded_fail
         from datetime import datetime
-        target.write_text(json.dumps({
-            "_comment": "Regression baseline for the agent-eval CI gate (#99). "
-                        "Pairs listed here must not regress. Update with "
-                        "eval_grade.py --actuals <f> --write-baseline (merges "
-                        "into this file: passing pairs added, pairs tested-but-"
-                        "failing removed, untested pairs kept).",
-            # Stamped 'measured' because this baseline came from grading a real
-            # actuals.json run, distinguishing it from a hand-authored seed (#133).
-            "provenance": "measured",
-            "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "passing": sorted(merged),
-        }, indent=2) + "\n")
+
+        target.write_text(
+            json.dumps(
+                {
+                    "_comment": "Regression baseline for the agent-eval CI gate (#99). "
+                    "Pairs listed here must not regress. Update with "
+                    "eval_grade.py --actuals <f> --write-baseline (merges "
+                    "into this file: passing pairs added, pairs tested-but-"
+                    "failing removed, untested pairs kept).",
+                    # Stamped 'measured' because this baseline came from grading a real
+                    # actuals.json run, distinguishing it from a hand-authored seed (#133).
+                    "provenance": "measured",
+                    "recorded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "passing": sorted(merged),
+                },
+                indent=2,
+            )
+            + "\n"
+        )
         added = sorted(graded_pass - existing)
         removed = sorted(existing & graded_fail)
-        print(f"Baseline merged → {target}: {len(merged)} total "
-              f"(+{len(added)} added, -{len(removed)} removed)")
+        print(
+            f"Baseline merged → {target}: {len(merged)} total "
+            f"(+{len(added)} added, -{len(removed)} removed)"
+        )
         if added:
             print("  added:   " + ", ".join(added))
         if removed:
@@ -628,10 +680,12 @@ def main(argv: list[str]) -> int:
     passed = [r for r in results if r[1]]
     failed = [r for r in results if not r[1]]
 
-    error_note = (f" ({len(harness_errors)} harness error(s), not graded)"
-                  if harness_errors else "")
-    print(f"# Eval grade — {len(passed)}/{len(results)} pairs passed"
-          f"{error_note}\n")
+    error_note = (
+        f" ({len(harness_errors)} harness error(s), not graded)"
+        if harness_errors
+        else ""
+    )
+    print(f"# Eval grade — {len(passed)}/{len(results)} pairs passed{error_note}\n")
     _print_harness_errors(harness_errors)
     if failed:
         print("## Failures")
@@ -648,20 +702,30 @@ def main(argv: list[str]) -> int:
                 print(f"      - {f}")
 
     if not results:
-        print(f"Result: no pair was graded ({len(harness_errors)} harness "
-              f"error(s)). This run says nothing about the agents.")
+        print(
+            f"Result: no pair was graded ({len(harness_errors)} harness "
+            f"error(s)). This run says nothing about the agents."
+        )
         return EXIT_NOTHING_GRADED
 
     # Determine exit: with a baseline, only baseline-passing regressions block —
     # and a quarantined (flaky) pair informs but never blocks (#231).
     if baseline_pass is not None:
-        regressions = [p for p, ok, _ in results
-                       if not ok and p in baseline_pass and p not in quarantined]
-        ignored = [p for p, ok, _ in results
-                   if not ok and p in baseline_pass and p in quarantined]
+        regressions = [
+            p
+            for p, ok, _ in results
+            if not ok and p in baseline_pass and p not in quarantined
+        ]
+        ignored = [
+            p
+            for p, ok, _ in results
+            if not ok and p in baseline_pass and p in quarantined
+        ]
         if ignored:
-            print(f"\n{len(ignored)} baseline pair(s) failed but are quarantined "
-                  f"(flaky) — not blocking.")
+            print(
+                f"\n{len(ignored)} baseline pair(s) failed but are quarantined "
+                f"(flaky) — not blocking."
+            )
         if regressions:
             print(f"\n{len(regressions)} regression(s) against baseline.")
             return 1

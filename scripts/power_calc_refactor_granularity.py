@@ -9,6 +9,7 @@ docs/experiments/04-experiment-prompt-refactor-granularity.md.
 
 Usage: python3 scripts/power_calc_refactor_granularity.py
 """
+
 import glob
 import json
 import math
@@ -46,14 +47,20 @@ def main():
     bycell = defaultdict(list)
     for (task, arm, clar, _t), v in cells.items():
         bycell[(task, arm, clar)].append(v)
-    grand = st.mean(cells.values()) if hasattr(cells, "values") else st.mean(list(cells.values()))
+    grand = (
+        st.mean(cells.values())
+        if hasattr(cells, "values")
+        else st.mean(list(cells.values()))
+    )
     target = 0.05 * grand
     print(f"complete cells: {len(cells)}   grand mean cumulative blast: {grand:.0f}")
     print(f"5% effect target: {target:.0f} lines\n")
 
     print("within-cell SD (trial-to-trial stability) by arm:")
     for arm in ("tdd-refactor", "test-after-refactor", "test-after", "tdd-no-refactor"):
-        ws = [st.pstdev(v) for (t, a, c), v in bycell.items() if a == arm and len(v) >= 2]
+        ws = [
+            st.pstdev(v) for (t, a, c), v in bycell.items() if a == arm and len(v) >= 2
+        ]
         if ws:
             print(f"  {arm:22s} {st.mean(ws):7.1f}")
 
@@ -69,14 +76,19 @@ def main():
     print(f"\npaired {A} vs {B}: {len(diffs)} task x clarity units")
     print(f"  mean diff {st.mean(diffs):+.0f}, SD of paired diffs {sdd:.0f}")
     print(f"  paired units needed for 80% power @5% effect: {math.ceil(npairs)}")
-    print(f"  => have {len(diffs)}; trials/cell do NOT add paired units, only TASKS do.")
+    print(
+        f"  => have {len(diffs)}; trials/cell do NOT add paired units, only TASKS do."
+    )
 
     # unpaired per-cell n, pooled refactor-arm SD
-    wsds = [st.pstdev(v) for (t, a, c), v in bycell.items()
-            if a in (A, B) and len(v) >= 2]
+    wsds = [
+        st.pstdev(v) for (t, a, c), v in bycell.items() if a in (A, B) and len(v) >= 2
+    ]
     sd = st.mean(wsds)
     nper = 2 * ((ALPHA_Z + POWER_Z) ** 2) * (sd / target) ** 2
-    print(f"\nunpaired per-cell n (pooled refactor SD {sd:.0f}): {math.ceil(nper)}/cell")
+    print(
+        f"\nunpaired per-cell n (pooled refactor SD {sd:.0f}): {math.ceil(nper)}/cell"
+    )
 
 
 if __name__ == "__main__":

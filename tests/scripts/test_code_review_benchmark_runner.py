@@ -7,6 +7,7 @@ patching `subprocess.run` directly.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -21,6 +22,7 @@ import pytest
 _HARNESS_DIR = Path(__file__).resolve().parents[2] / "evals" / "code-review-benchmark"
 if str(_HARNESS_DIR) not in sys.path:
     sys.path.insert(0, str(_HARNESS_DIR))
+
 
 import runner
 
@@ -537,10 +539,8 @@ def test_make_isolated_dispatch_fn_removes_the_cell_home_however_the_run_ends(
 
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
     dispatch_fn = runner.make_isolated_dispatch_fn(retry_on_unparseable=False)
-    try:
+    with contextlib.suppress(FileNotFoundError):
         dispatch_fn("/code-review --json", str(tmp_path))
-    except FileNotFoundError:
-        pass
     assert not (tmp_path / "cell-home").exists()
 
 
@@ -1003,6 +1003,8 @@ def test_run_case_skip_reason_notes_retry_when_retry_attempted(tmp_path: Path) -
     )
     assert record["skipped"] is True
     assert record["reason"] == "unparseable --json output (after retry)"
+
+
 def test_override_dev_team_plugin_path_rewrites_install_path(tmp_path: Path) -> None:
     """`_override_dev_team_plugin_path()` (#1010) must rewrite only the
     `dev-team@bfinster` entry's `installPath`, leaving the rest of
@@ -1376,7 +1378,12 @@ def test_run_recorded_diff_case_unparseable_json(tmp_path: Path) -> None:
 
 
 def test_append_recorded_diff_result_writes_dedicated_log(tmp_path: Path) -> None:
-    record = {"dataset": "recorded-diff", "project": "p", "bug_id": "b", "dispatched": True}
+    record = {
+        "dataset": "recorded-diff",
+        "project": "p",
+        "bug_id": "b",
+        "dispatched": True,
+    }
     runner.append_recorded_diff_result(record, tmp_path)
     assert not (tmp_path / "results.jsonl").is_file()
     assert not (tmp_path / "skipped.jsonl").is_file()

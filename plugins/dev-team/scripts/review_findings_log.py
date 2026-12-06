@@ -21,12 +21,16 @@ from pathlib import Path
 DEFAULT_LOG = Path(".claude/metrics/review-findings.jsonl")
 
 
-def append(path: Path, lens: str, category: str, severity: str,
-           iteration: int, fixed: bool) -> bool:
+def append(
+    path: Path, lens: str, category: str, severity: str, iteration: int, fixed: bool
+) -> bool:
     row = {
         "ts": datetime.now(timezone.utc).isoformat(),
-        "lens": lens, "category": category, "severity": severity,
-        "iteration": iteration, "fixed": fixed,
+        "lens": lens,
+        "category": category,
+        "severity": severity,
+        "iteration": iteration,
+        "fixed": fixed,
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,8 +50,12 @@ def rank(rows) -> list[dict]:
         if r.get("fixed") and r.get("iteration") == 1:
             g["first_pass_fixed"] += 1
     out = [
-        {"lens": lens, "category": cat, "count": g["count"],
-         "first_pass_fix_rate": round(g["first_pass_fixed"] / g["count"], 2)}
+        {
+            "lens": lens,
+            "category": cat,
+            "count": g["count"],
+            "first_pass_fix_rate": round(g["first_pass_fixed"] / g["count"], 2),
+        }
         for (lens, cat), g in groups.items()
     ]
     return sorted(out, key=lambda d: (-d["count"], d["lens"], d["category"]))
@@ -82,8 +90,14 @@ def main(argv=None) -> int:
     sub.add_parser("report")
     args = p.parse_args(argv)
     if args.cmd == "append":
-        append(args.log, args.lens, args.category, args.severity,
-               args.iteration, args.fixed)
+        append(
+            args.log,
+            args.lens,
+            args.category,
+            args.severity,
+            args.iteration,
+            args.fixed,
+        )
         return 0  # fail-open
     print(json.dumps(rank(load(args.log)), indent=2))
     return 0

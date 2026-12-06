@@ -267,7 +267,9 @@ def _classify_project(csproj_path: Path, solution_root: Path):
                     f"which is outside the solution root "
                     f"('{solution_root}'); refusing to read or parse it."
                 )
-            props_data, unsafe = coverage_config.read_and_screen_xml(resolved_props_path)
+            props_data, unsafe = coverage_config.read_and_screen_xml(
+                resolved_props_path
+            )
             if unsafe is not None:
                 return unsafe
             try:

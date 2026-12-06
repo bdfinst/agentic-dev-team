@@ -14,12 +14,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SKILL = (
-    REPO_ROOT
-    / "plugins"
-    / "dev-team"
-    / "skills"
-    / "stryker-xunit-v2-shim"
-    / "SKILL.md"
+    REPO_ROOT / "plugins" / "dev-team" / "skills" / "stryker-xunit-v2-shim" / "SKILL.md"
 )
 
 

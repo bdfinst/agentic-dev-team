@@ -55,7 +55,9 @@ def test_step3_default_dispatch_appends_phase0_result_for_test_review() -> None:
 
 def test_constraint_3_documents_the_test_review_exception() -> None:
     text = SKILL.read_text(encoding="utf-8")
-    constraints = text.split("## Orchestrator constraints", 1)[1].split("## Parse Arguments", 1)[0]
+    constraints = text.split("## Orchestrator constraints", 1)[1].split(
+        "## Parse Arguments", 1
+    )[0]
     assert "test_review_mechanics.py" in constraints
     assert "test-review" in constraints
 

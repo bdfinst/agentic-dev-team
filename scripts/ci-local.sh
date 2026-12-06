@@ -757,7 +757,9 @@ chk_eslint_templates() {
 # reported 21 findings the binary called clean. The module form resolves to
 # the version this repo PINS, so the gate means the same thing here, in CI,
 # and on every contributor machine.
-chk_ruff() { python3 -m ruff check .; }
+# `ruff format --check` runs here too, so formatter drift fails the same gate
+# as a lint finding.
+chk_ruff() { python3 -m ruff check . && python3 -m ruff format --check .; }
 # plugins/dev-team/tests/hooks/parity/ (the .sh↔.py parity harness) was retired
 # in #618 (epic #572) once every shipped hook + script became Python-only. The
 # going-forward coverage lives in plugins/dev-team/tests/hooks/test_*.py and

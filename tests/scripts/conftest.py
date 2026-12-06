@@ -12,7 +12,11 @@ from pathlib import Path
 
 MUTATION_SCRIPTS = (
     Path(__file__).resolve().parents[2]
-    / "plugins" / "dev-team" / "skills" / "mutation-testing" / "scripts"
+    / "plugins"
+    / "dev-team"
+    / "skills"
+    / "mutation-testing"
+    / "scripts"
 )
 if str(MUTATION_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(MUTATION_SCRIPTS))

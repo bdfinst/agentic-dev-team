@@ -50,7 +50,9 @@ def _is_git_checkout(path: Path) -> bool:
     return path.is_dir() and (path / ".git").exists()
 
 
-def _parse_repo_path_pairs(option: str, values: list[str], scope: set[str]) -> dict[str, str]:
+def _parse_repo_path_pairs(
+    option: str, values: list[str], scope: set[str]
+) -> dict[str, str]:
     pairs: dict[str, str] = {}
     for value in values:
         repo, sep, evidence = value.partition("=")
@@ -76,7 +78,9 @@ def _check_aliases(path: str) -> None:
     if not isinstance(data, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in data.items()
     ):
-        raise ArgumentProblem(f"--aliases {path!r}: must be a JSON object of string to string")
+        raise ArgumentProblem(
+            f"--aliases {path!r}: must be a JSON object of string to string"
+        )
 
 
 def resolve(argv: list[str]) -> dict:
@@ -97,7 +101,9 @@ def resolve(argv: list[str]) -> dict:
 
     for repo in args.repos:
         if not _is_git_checkout(Path(repo)):
-            raise ArgumentProblem(f"repo path {repo!r} does not exist or is not a git checkout")
+            raise ArgumentProblem(
+                f"repo path {repo!r} does not exist or is not a git checkout"
+            )
 
     names = [Path(r).resolve().name for r in args.repos]
     if len(set(names)) != len(names):
@@ -109,10 +115,14 @@ def resolve(argv: list[str]) -> dict:
     if args.aliases is not None:
         _check_aliases(args.aliases)
 
-    mode = "e2e-only" if args.e2e_only else "overlap-only" if args.overlap_only else "full"
+    mode = (
+        "e2e-only" if args.e2e_only else "overlap-only" if args.overlap_only else "full"
+    )
     return {
         "entry": names[0],
-        "repos": [{"path": r, "name": n} for r, n in zip(args.repos, names, strict=True)],
+        "repos": [
+            {"path": r, "name": n} for r, n in zip(args.repos, names, strict=True)
+        ],
         "coverage": coverage,
         "mutation": mutation,
         "aliases": args.aliases,

@@ -86,7 +86,10 @@ def test_shared_block_names_verdict_scope_script_and_outputs() -> None:
 def test_shared_block_explains_backstop_scoping_needs_no_new_code() -> None:
     section = _shared_section(_skill_text())
     assert "Step 6" in section
-    assert "no Step-6-specific code" in section or "no separate Step 6-specific logic" in section
+    assert (
+        "no Step-6-specific code" in section
+        or "no separate Step 6-specific logic" in section
+    )
 
 
 def test_shared_block_states_backstop_review_skip_flag_is_unaffected() -> None:

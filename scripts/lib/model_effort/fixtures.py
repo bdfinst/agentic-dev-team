@@ -183,9 +183,7 @@ def resolve_fixtures(
     index = fixture_index(fixtures_dir)
     runnable = sorted(stem for stem in entries if stem in index)
     stems = _choose_stems(agent, requested, entries, runnable)
-    return [
-        _resolved(stem, index[stem], entries[stem], agent) for stem in stems
-    ]
+    return [_resolved(stem, index[stem], entries[stem], agent) for stem in stems]
 
 
 def checked_protected_paths(

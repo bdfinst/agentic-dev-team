@@ -196,7 +196,9 @@ def _invocation_matches(path, pattern, strip_prefix):
     kept as the (skill, script) pair key so a nested path stays distinct from
     a top-level file of the same basename."""
     out = []
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for lineno, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
         for match in pattern.finditer(line):
             subpath = match.group(1)[len(strip_prefix) :]
             out.append((lineno, line.strip(), subpath))
@@ -233,7 +235,9 @@ def test_skills_invoke_plugin_scripts_by_plugin_root(skill):
 
     assert not offenders, (
         "{}: invokes a plugin script by a bare relative path; use "
-        "${{CLAUDE_PLUGIN_ROOT}}/scripts/…\n  {}".format(skill_name, "\n  ".join(offenders))
+        "${{CLAUDE_PLUGIN_ROOT}}/scripts/…\n  {}".format(
+            skill_name, "\n  ".join(offenders)
+        )
     )
 
 

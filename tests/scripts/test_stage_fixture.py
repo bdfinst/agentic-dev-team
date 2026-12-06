@@ -13,7 +13,9 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "stage_fixture.py"
 SUBPROCESS_TIMEOUT_SECONDS = 60
 
 
-def _run_stage_script(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run_stage_script(
+    *args: str, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,

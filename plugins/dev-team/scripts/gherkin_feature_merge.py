@@ -169,7 +169,9 @@ def _find_background(body: list) -> tuple:
     return None, n
 
 
-def _outline_missing_examples_table(body: list, title_offset: int, unit_end: int) -> bool:
+def _outline_missing_examples_table(
+    body: list, title_offset: int, unit_end: int
+) -> bool:
     """True when the Scenario Outline starting at `title_offset` declares an
     `Examples:` keyword but the table has no rows before `unit_end` — the
     one structurally malformed shape a Scenario Outline unit can take.
@@ -183,7 +185,8 @@ def _outline_missing_examples_table(body: list, title_offset: int, unit_end: int
     if examples_idx is None:
         return False
     return not any(
-        _stripped(body[m]).strip().startswith("|") for m in range(examples_idx + 1, unit_end)
+        _stripped(body[m]).strip().startswith("|")
+        for m in range(examples_idx + 1, unit_end)
     )
 
 
@@ -231,12 +234,18 @@ def _parse_units(body: list, body_start: int, header_line_no: int):
             # Scenario:/Scenario Outline: before the block ends.
             return None, ERROR_MALFORMED_FEATURE_BLOCK
 
-        is_outline = _stripped(body[title_offset]).strip().startswith(_SCENARIO_OUTLINE_PREFIX)
+        is_outline = (
+            _stripped(body[title_offset]).strip().startswith(_SCENARIO_OUTLINE_PREFIX)
+        )
         if is_outline and _outline_missing_examples_table(body, title_offset, unit_end):
             return None, ERROR_MALFORMED_FEATURE_BLOCK
 
         unit_text = "".join(body[unit_start:unit_end])
-        units.append(ScenarioUnit(title=title, line=header_line_no + title_offset + 1, text=unit_text))
+        units.append(
+            ScenarioUnit(
+                title=title, line=header_line_no + title_offset + 1, text=unit_text
+            )
+        )
         idx = unit_end
 
     return units, None
@@ -265,7 +274,10 @@ def parse_feature_block(text: str, feature_title: str) -> ParseResult:
         return ParseResult(block=None, error=error)
 
     block = FeatureBlock(
-        header_line=header_index + 1, end_index=end_index, background=background, units=units
+        header_line=header_index + 1,
+        end_index=end_index,
+        background=background,
+        units=units,
     )
     return ParseResult(block=block, error=None)
 
@@ -352,11 +364,15 @@ def _existing_units_use_blank_line_separator(units: list) -> bool:
     comparable = units[:-1]
     if not comparable:
         return True
-    separated = sum(1 for u in comparable if u.text.rstrip(" \t").endswith(("\n\n", "\r\n\r\n")))
+    separated = sum(
+        1 for u in comparable if u.text.rstrip(" \t").endswith(("\n\n", "\r\n\r\n"))
+    )
     return separated * 2 >= len(comparable)
 
 
-def merge_scenarios(existing_text: str, feature_title: str, candidate_units: list) -> MergeResult:
+def merge_scenarios(
+    existing_text: str, feature_title: str, candidate_units: list
+) -> MergeResult:
     """Append-only merge of `candidate_units` into the named Feature block.
 
     Relays `parse_feature_block`'s error unchanged when the block can't be
@@ -396,7 +412,10 @@ def merge_scenarios(existing_text: str, feature_title: str, candidate_units: lis
 
     if not new_units:
         return MergeResult(
-            text=existing_text, added_titles=[], skipped_duplicate_titles=skipped, error=None
+            text=existing_text,
+            added_titles=[],
+            skipped_duplicate_titles=skipped,
+            error=None,
         )
 
     # Reuse the boundary `parse_feature_block` already computed above rather
@@ -433,7 +452,7 @@ def merge_scenarios(existing_text: str, feature_title: str, candidate_units: lis
         and _existing_units_use_blank_line_separator(result.block.units)
     ):
         prefix_lines.append(ending)
-    new_lines = prefix_lines + [insertion] + lines[end_index:]
+    new_lines = [*prefix_lines, insertion, *lines[end_index:]]
     merged_text = "".join(new_lines)
 
     return MergeResult(
@@ -522,7 +541,9 @@ def _write_atomic(path: Path, text: str) -> None:
     """Write `text` to `path` via a same-directory temp file + os.replace, so a
     crash or kill mid-write can never leave a truncated/corrupted .feature
     file — the one failure mode this module exists to rule out."""
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
             tmp_file.write(text)
@@ -554,13 +575,19 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         return 2
 
     existing_path = Path(args.existing)
-    existing_text = existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    existing_text = (
+        existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    )
     candidates_text = Path(args.candidates).read_text(encoding="utf-8")
     candidate_units, candidates_error = parse_candidate_units(candidates_text)
 
     if candidates_error is not None:
         if args.json:
-            print(json.dumps(_merge_payload(written=False, error=ERROR_MALFORMED_CANDIDATES)))
+            print(
+                json.dumps(
+                    _merge_payload(written=False, error=ERROR_MALFORMED_CANDIDATES)
+                )
+            )
         else:
             _write_error(
                 f"gherkin_feature_merge: candidates file {_safe_for_terminal(args.candidates)} "
@@ -632,13 +659,19 @@ def _cmd_check_stale(args: argparse.Namespace) -> int:
     path_error = _reject_path_traversal(args.existing)
     if path_error is not None:
         if args.json:
-            print(json.dumps({"findings": [], "unmatched_titles": [], "error": ERROR_UNSAFE_PATH}))
+            print(
+                json.dumps(
+                    {"findings": [], "unmatched_titles": [], "error": ERROR_UNSAFE_PATH}
+                )
+            )
         else:
             _write_error(f"gherkin_feature_merge: {path_error}")
         return 2
 
     existing_path = Path(args.existing)
-    existing_text = existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    existing_text = (
+        existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    )
 
     observed = {}
     for raw in args.observed:

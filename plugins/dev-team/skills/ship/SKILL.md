@@ -3,7 +3,7 @@ name: ship
 description: "Run the full spec-to-merge pipeline as one command, pausing at human gates. Idempotent per issue; a re-invocation resumes or monitors. Use when: \"ship this\", \"take this feature end to end\", \"implement this issue\"."
 argument-hint: "<feature-description> [--skip-spec] [--no-auto-merge] [--force-restart]"
 user-invocable: true
-allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(pr *), AskUserQuestion
+allowed-tools: Read, Glob, Grep, Bash(gh pr *), Bash(gh issue *), Bash(git branch *), Bash(git switch *), Bash(git show-ref *), Bash(git symbolic-ref *), Bash(git rev-list *), Bash(git status *), Bash(gh repo view *), Bash(git rev-parse *), Bash(git fetch *), Bash(python3 *), Skill(specs *), Skill(plan *), Skill(build *), Skill(code-review *), Skill(dev-team:code-review *), Skill(pr *), AskUserQuestion
 ---
 
 # Ship
@@ -17,14 +17,14 @@ You have been invoked with the `/ship` command.
 ## Orchestrator constraints
 
 1. **Delegate every phase.** Call the owning skill (`/specs`, `/plan`, `/build`,
-   `/code-review`, `/pr`); do not re-implement their logic here.
+   `/dev-team:code-review`, `/pr`); do not re-implement their logic here.
 2. **Honor the human gates.** Do not advance past a gate without explicit approval —
    this command sequences phases, it does not remove their review points.
 3. **Confirm the approach first.** Before planning, screen the request against
    `${CLAUDE_PLUGIN_ROOT}/knowledge/decision-defaults.md` and confirm any ambiguous high-reversal-cost axis
    (replace-vs-merge, format fidelity, migrate-vs-edit-stub, scope) in one batch.
 4. **Be concise.** Report each phase's outcome and the next gate, nothing more.
-5. **Agent-dispatch capability is a pipeline-wide precondition, enforced by the delegated skills, not duplicated here (issue #1461).** `/plan` (Step 5b), `/build` (Steps 3, 4, 6), and `/code-review` (Step 4) each independently confirm the `Agent`/`Task` tool is present before dispatching any review agent, and each hard-fails — STOP, no self-applied review, no gate file written — when it is missing. `/ship` does not re-check or restate that logic; if a delegated phase halts on missing dispatch capability, `/ship` reports that halt and stops with it (per constraint 2, "Honor the human gates") rather than working around it or advancing past the phase that failed.
+5. **Agent-dispatch capability is a pipeline-wide precondition, enforced by the delegated skills, not duplicated here (issue #1461).** `/plan` (Step 5b), `/build` (Steps 3, 4, 6), and `/dev-team:code-review` (Step 4) each independently confirm the `Agent`/`Task` tool is present before dispatching any review agent, and each hard-fails — STOP, no self-applied review, no gate file written — when it is missing. `/ship` does not re-check or restate that logic; if a delegated phase halts on missing dispatch capability, `/ship` reports that halt and stops with it (per constraint 2, "Honor the human gates") rather than working around it or advancing past the phase that failed.
 6. **Idempotent per issue.** Never re-run the pipeline for an issue that is
    already shipped or in-flight. The Step 1 resume guard decides this from
    durable tracker/PR state — not conversation memory — so a re-fired command
@@ -182,12 +182,12 @@ current content — skip the pass and say so in the Step 7 report (list the
 cleared lenses). Anything else (including any doubt: no ledger, edited since,
 unhashable file) runs the pass as below. `--force-restart` never skips.
 
-Invoke `/code-review` over the changes and let its fix loop converge. Surface any
+Invoke `/dev-team:code-review` over the changes and let its fix loop converge. Surface any
 findings that need human judgment.
 
 This dispatch deliberately omits `--internal`: `/ship` is a top-level,
 human-typed command, and this Review phase is its pipeline's human-facing
-quality gate, so `/code-review` writing its usual `.dev-team-reports/code-review.md`
+quality gate, so `/dev-team:code-review` writing its usual `.dev-team-reports/code-review.md`
 report here is intentional — see `knowledge/report-output-location.md`'s
 "Report exception: /ship" section, not an unfixed oversight.
 

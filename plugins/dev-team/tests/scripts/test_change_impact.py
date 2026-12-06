@@ -45,12 +45,18 @@ class TestNoArchitecturalImpact:
 
     def test_a_pure_value_change_skips_arch_review(self):
         result = change_impact.evaluate(
-            _diff("src/config.js", removed=["  const RETRIES = 3"], added=["  const RETRIES = 5"])
+            _diff(
+                "src/config.js",
+                removed=["  const RETRIES = 3"],
+                added=["  const RETRIES = 5"],
+            )
         )
         assert set(result["skipLenses"]) == {"arch-review", "concurrency-review"}
 
     def test_a_comment_only_change_skips_arch_review(self):
-        result = change_impact.evaluate(_diff("src/a.js", added=["  // clarify intent"]))
+        result = change_impact.evaluate(
+            _diff("src/a.js", added=["  // clarify intent"])
+        )
         assert set(result["skipLenses"]) == {"arch-review", "concurrency-review"}
 
 
@@ -73,25 +79,37 @@ class TestArchitecturalSignals:
         assert set(result["skipLenses"]) == {"concurrency-review"}
 
     def test_a_removed_import_also_counts(self):
-        result = change_impact.evaluate(_diff("src/a.ts", removed=["import { X } from './x'"]))
+        result = change_impact.evaluate(
+            _diff("src/a.ts", removed=["import { X } from './x'"])
+        )
         assert "dependency" in result["signals"]
 
     def test_a_new_file_is_a_structure_signal(self):
         result = change_impact.evaluate(
-            _diff("src/new_module.ts", added=["const a = 1"], header_extra=["new file mode 100644"])
+            _diff(
+                "src/new_module.ts",
+                added=["const a = 1"],
+                header_extra=["new file mode 100644"],
+            )
         )
         assert "structure" in result["signals"]
         assert set(result["skipLenses"]) == {"concurrency-review"}
 
     def test_a_deleted_file_is_a_structure_signal(self):
         result = change_impact.evaluate(
-            _diff("src/gone.ts", removed=["const a = 1"], header_extra=["deleted file mode 100644"])
+            _diff(
+                "src/gone.ts",
+                removed=["const a = 1"],
+                header_extra=["deleted file mode 100644"],
+            )
         )
         assert "structure" in result["signals"]
 
     def test_a_rename_is_a_structure_signal(self):
         result = change_impact.evaluate(
-            _diff("src/b.ts", header_extra=["rename from src/a.ts", "rename to src/b.ts"])
+            _diff(
+                "src/b.ts", header_extra=["rename from src/a.ts", "rename to src/b.ts"]
+            )
         )
         assert "structure" in result["signals"]
 
@@ -113,7 +131,14 @@ class TestArchitecturalSignals:
 
     @pytest.mark.parametrize(
         "path",
-        ["package.json", "pyproject.toml", "go.mod", "pom.xml", "src/App.csproj", "Cargo.toml"],
+        [
+            "package.json",
+            "pyproject.toml",
+            "go.mod",
+            "pom.xml",
+            "src/App.csproj",
+            "Cargo.toml",
+        ],
     )
     def test_a_dependency_manifest_change_is_a_manifest_signal(self, path):
         result = change_impact.evaluate(_diff(path, added=['  "left-pad": "1.0.0"']))
@@ -138,7 +163,9 @@ class TestArchitecturalSignals:
 
     def test_an_adr_change_is_an_adr_signal(self):
         result = change_impact.evaluate(
-            _diff("docs/adr/0031-use-outbox.md", added=["We will use the outbox pattern."])
+            _diff(
+                "docs/adr/0031-use-outbox.md", added=["We will use the outbox pattern."]
+            )
         )
         assert "adr" in result["signals"]
         assert set(result["skipLenses"]) == {"concurrency-review"}
@@ -163,7 +190,9 @@ class TestFailSafe:
 
     def test_a_mixed_diff_keeps_the_lens_when_any_file_carries_signal(self):
         combined = BODY_ONLY + _diff("package.json", added=['  "x": "1"'])
-        assert set(change_impact.evaluate(combined)["skipLenses"]) == {"concurrency-review"}
+        assert set(change_impact.evaluate(combined)["skipLenses"]) == {
+            "concurrency-review"
+        }
 
 
 class TestConcurrencyGate:
@@ -175,17 +204,17 @@ class TestConcurrencyGate:
     @pytest.mark.parametrize(
         "line",
         [
-            "        async with self._lock:",          # Python
-            "    await self.flush()",                   # Python / JS
+            "        async with self._lock:",  # Python
+            "    await self.flush()",  # Python / JS
             "    const [a, b] = await Promise.all([x, y])",  # JS
             "    executor = ThreadPoolExecutor(max_workers=4)",  # Python
-            "    private volatile boolean ready;",      # Java
+            "    private volatile boolean ready;",  # Java
             "    ExecutorService pool = newFixedThreadPool(2);",  # Java
-            "    lock (_gate) { _count++; }",           # C#
-            "    Interlocked.Increment(ref _count);",   # C#
-            "    results := make(chan int, 8)",         # Go
-            "    go func() { work() }()",               # Go
-            "    var wg sync.WaitGroup",                # Go
+            "    lock (_gate) { _count++; }",  # C#
+            "    Interlocked.Increment(ref _count);",  # C#
+            "    results := make(chan int, 8)",  # Go
+            "    go func() { work() }()",  # Go
+            "    var wg sync.WaitGroup",  # Go
             "    let guard = Arc<Mutex<State>>::new();",  # Rust
         ],
     )
@@ -197,12 +226,12 @@ class TestConcurrencyGate:
     @pytest.mark.parametrize(
         "line",
         [
-            "    with self._lock:",                 # the most common Python form
+            "    with self._lock:",  # the most common Python form
             "    self.lock.acquire()",
             "    mutex.unlock()",
             "    q = queue.Queue()",
-            "    go worker()",                      # Go statement on a named func
-            "    let a = Arc::new(state);",         # Rust, non-generic form
+            "    go worker()",  # Go statement on a named func
+            "    let a = Arc::new(state);",  # Rust, non-generic form
             "    # ordering matters here to avoid a deadlock",
         ],
     )
@@ -216,7 +245,7 @@ class TestConcurrencyGate:
     @pytest.mark.parametrize(
         "line",
         [
-            "    parse_block(data)",   # 'lock' inside 'block'
+            "    parse_block(data)",  # 'lock' inside 'block'
             "    self.blocked = True",
             "    clock = time.time()",
             "    total = price * qty",
@@ -224,11 +253,11 @@ class TestConcurrencyGate:
             # pattern matched against the type-name tokens. Each one kept the
             # lens on a synchronous diff, eroding the saving the gate exists
             # for, so the pattern is case-sensitive.
-            "    if condition:",              # vs. `Condition`
-            "    queue = []",                 # vs. `Queue`
-            "    arc = math.atan2(y, x)",     # vs. `Arc`
-            "    # applied atomically",       # vs. `Atomic*`
-            "    # run concurrently",         # vs. `Concurrent*`
+            "    if condition:",  # vs. `Condition`
+            "    queue = []",  # vs. `Queue`
+            "    arc = math.atan2(y, x)",  # vs. `Arc`
+            "    # applied atomically",  # vs. `Atomic*`
+            "    # run concurrently",  # vs. `Concurrent*`
         ],
     )
     def test_lookalike_words_do_not_trip_the_pattern(self, line):
@@ -295,7 +324,9 @@ class TestConcurrencyGate:
         assert result["skipLenses"] == ["arch-review"]
 
     def test_an_architectural_only_diff_drops_the_concurrency_lens(self):
-        result = change_impact.evaluate(_diff("src/a.ts", added=["import { X } from './x'"]))
+        result = change_impact.evaluate(
+            _diff("src/a.ts", added=["import { X } from './x'"])
+        )
         assert result["skipLenses"] == ["concurrency-review"]
 
     def test_both_signals_present_keeps_every_lens_and_names_the_reason(self):
@@ -303,8 +334,10 @@ class TestConcurrencyGate:
         gated, and it was renamed when the map grew past one lens — pin it
         together with the empty skip list it describes."""
         result = change_impact.evaluate(
-            _diff("src/worker.py",
-                  added=["import asyncio", "        async with self._lock:"])
+            _diff(
+                "src/worker.py",
+                added=["import asyncio", "        async with self._lock:"],
+            )
         )
         assert result["skipLenses"] == []
         assert result["reason"] == "gating-signal-present"
@@ -332,7 +365,12 @@ class TestGateComposition:
         the pre-PR gate's >= 1 distinct-dispatch floor (#2147; lowered from
         2). This gate must never remove one of them, or the two gates could
         compose into a blocked PR."""
-        floor = {"security-review", "correctness-review", "spec-compliance-review", "doc-review"}
+        floor = {
+            "security-review",
+            "correctness-review",
+            "spec-compliance-review",
+            "doc-review",
+        }
         assert not (set(change_impact.GATED_LENSES) & floor)
 
     def test_the_floor_set_still_matches_change_size(self):
@@ -358,11 +396,19 @@ class TestCli:
             text=True,
             check=True,
         )
-        assert set(json.loads(result.stdout)["skipLenses"]) == {"arch-review", "concurrency-review"}
+        assert set(json.loads(result.stdout)["skipLenses"]) == {
+            "arch-review",
+            "concurrency-review",
+        }
 
     def test_cli_accepts_extra_files(self):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "change_impact.py"), "--files", "go.mod"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "change_impact.py"),
+                "--files",
+                "go.mod",
+            ],
             input=BODY_ONLY,
             capture_output=True,
             text=True,

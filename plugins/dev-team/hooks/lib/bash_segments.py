@@ -8,10 +8,15 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
   segments, and keeps `$((...))` arithmetic as opaque word text;
 * skips heredoc bodies (they are data, not commands);
 * records redirections apart from argv, resolving quoted targets;
-* strips shell reserved words (`then`, `do`, `!`, `{`, ...) and wrappers
-  (`time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`, `timeout`,
-  `xargs`) so a rule sees the real command;
-* recurses into `bash|sh|zsh|dash [-opts] -c '<script>'`;
+* strips shell reserved words (`then`, `do`, `!`, `{`, ...), `coproc`, and
+  wrappers (`time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`,
+  `timeout`, `xargs`, `sudo`, `doas`, `setsid`, `stdbuf`, `ionice`, `busybox`) so a
+  rule sees the real command; a wrapper option it does not know makes the
+  segment opaque, and `time -o FILE` counts as a redirect to FILE;
+* recurses into `bash|sh|zsh|dash [-opts] -c '<script>'` and `eval`; a
+  shell that reads a script file or stdin, `source`, and `.` are opaque;
+* treats `$'...'` (ANSI-C quoting) as a live expansion: `\\'` does not
+  end it, and its escapes are not decoded; `$$` is the PID, not `$'`;
 * fails closed: a segment whose real command or arguments cannot be known
   statically carries `opaque_reason` (command word unknown) or
   `untrusted_reason` (arguments or environment can change what runs), and a
@@ -28,32 +33,72 @@ import re
 from dataclasses import dataclass, field
 
 _OPERATORS = ("&&", "||", "|&", ";", "|", "&")
-_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[\d+\])?\+?=")
 _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{\d+\.\.\d+\}")
-_SHELL_CLUSTER_RE = re.compile(r"-[A-Za-z]+")
+_SHELL_CLUSTER_RE = re.compile(r"[-+][A-Za-z]+")
 _MAX_DEPTH = 8
-# `$` and `{` that quoting or escaping makes literal are swapped for private
-# characters while scanning, so the expansion check sees only live ones.
-_LITERAL_DOLLAR, _LITERAL_BRACE = "\ue001", "\ue002"
+# `$`, `{`, and glob characters that quoting or escaping makes literal are
+# swapped for private characters while scanning, so the expansion and glob
+# checks see only live ones.
+_LITERALS = {"$": "\ue001", "{": "\ue002", "*": "\ue003", "?": "\ue004", "[": "\ue005"}
+_LITERAL_DOLLAR, _LITERAL_BRACE = _LITERALS["$"], _LITERALS["{"]
+# A `[` globs only when a `]` closes it in the same word; `[` alone is `test`.
+_LIVE_GLOB_RE = re.compile(r"[*?]|\[[^\]]*\]")
+# A compound command after `coproc NAME`.
+_COMPOUND_OPENERS = {"{", "if", "while", "until", "for", "case", "select", "[["}
 
 _RESERVED_WORDS = {"!", "{", "if", "then", "elif", "else", "while", "until", "do"}
-_SHELLS = {"bash", "sh", "zsh", "dash"}
+_SHELLS = {
+    "bash",
+    "sh",
+    "zsh",
+    "dash",
+    "ksh",
+    "mksh",
+    "ash",
+    "csh",
+    "tcsh",
+    "rbash",
+    "posh",
+}
+_SOURCE_COMMANDS = {"source", "."}
+# Shells whose option syntax differs from bash's: their scripts stay unseen.
+_UNPARSED_SHELLS = {"fish", "yash"}
+# Shell options that source a file before the script runs.
+_SHELL_RC_OPTIONS = ("rcfile", "init-file", "profile")
+# bash long options that take no value, written with one dash or two.
+_SHELL_LONG_FLAGS = {
+    "login",
+    "noprofile",
+    "norc",
+    "posix",
+    "verbose",
+    "noediting",
+    "restricted",
+    "debugger",
+    "dump-strings",
+    "dump-po-strings",
+    "help",
+    "version",
+    "pretty-print",
+}
 
 # wrapper -> (flags that consume the next word, flags that take no value).
 # A flag outside both sets makes the segment untrusted: the value it would
 # consume is unknown, so the command word cannot be told apart from it.
 _WRAPPERS = {
-    "time": ({"-o", "-f"}, {"-p", "-v", "-l", "-a"}),
+    "time": ({"-o", "-f", "--output", "--format"}, {"-p", "-v", "-l", "-a"}),
     "nohup": (set(), set()),
+    "busybox": (set(), set()),
     "command": (set(), {"-p"}),
     "exec": ({"-a"}, {"-c", "-l"}),
     "builtin": (set(), set()),
     "nice": ({"-n"}, set()),
     "env": (
         {"-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"},
-        {"-i", "-0", "-v", "--ignore-environment"},
+        {"-", "-i", "-0", "-v", "--ignore-environment"},
     ),
     "timeout": (
         {"-s", "-k", "--signal", "--kill-after"},
@@ -94,9 +139,67 @@ _WRAPPERS = {
         },
     ),
 }
-# These change what runs or add arguments the rules never see.
-_UNTRUSTED_WRAPPERS = {"env", "exec", "builtin", "xargs"}
+_WRAPPERS.update(
+    {
+        "sudo": (
+            {
+                "-u",
+                "-g",
+                "-p",
+                "-h",
+                "-C",
+                "-U",
+                "-r",
+                "-t",
+                "-D",
+                "-R",
+                "-T",
+                "--user",
+                "--group",
+                "--prompt",
+                "--host",
+                "--close-from",
+                "--other-user",
+                "--role",
+                "--type",
+                "--chdir",
+                "--chroot",
+                "--command-timeout",
+            },
+            {
+                "-n",
+                "-E",
+                "-H",
+                "-P",
+                "-S",
+                "-b",
+                "-k",
+                "-A",
+                "-B",
+                "--non-interactive",
+                "--preserve-env",
+                "--set-home",
+                "--preserve-groups",
+                "--stdin",
+                "--background",
+                "--reset-timestamp",
+                "--askpass",
+                "--bell",
+            },
+        ),
+        "doas": ({"-u", "-C"}, {"-n"}),
+        "setsid": (set(), {"-c", "-f", "-w", "--ctty", "--fork", "--wait"}),
+        "stdbuf": ({"-i", "-o", "-e", "--input", "--output", "--error"}, set()),
+        "ionice": (
+            {"-c", "-n", "--class", "--classdata"},
+            {"-t", "--ignore"},
+        ),
+    }
+)
+# These change what runs, or as whom, or add arguments the rules never see.
+_UNTRUSTED_WRAPPERS = {"env", "exec", "builtin", "xargs", "sudo", "doas"}
 _SPLIT_STRING_FLAGS = ("-S", "--split-string")
+_TIME_OUTPUT_FLAGS = ("-o", "--output")
 
 
 class Unparseable(ValueError):
@@ -119,6 +222,8 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
     """All segments of `command`, nested ones included, in source order."""
     if _depth > _MAX_DEPTH:
         raise Unparseable("command nests too deeply")
+    if _depth == 0 and any(private in command for private in _LITERALS.values()):
+        raise Unparseable("the command holds a reserved private-use character")
     segments: list[Segment] = []
     for words, redirects, nested in _scan(command):
         for sub in nested:
@@ -126,49 +231,130 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
         segment = _unwrap(words, redirects)
         if segment is None:
             continue
-        script = _shell_script(segment.argv) if segment.cmd in _SHELLS else None
+        script, opaque = _inner_script(segment)
+        segment.opaque_reason = segment.opaque_reason or opaque
         if script is None:
             segments.append(segment)
             continue
-        for inner in parse(script, _depth + 1):
-            # `bash -c 'ls' > out` writes the file: the wrapper's redirects
-            # and its untrusted environment apply to what it runs.
-            inner.redirects.extend(segment.redirects)
-            inner.untrusted_reason = (
-                inner.untrusted_reason
-                or segment.untrusted_reason
-                or ("a path-qualified shell runs" if "/" in segment.argv[0] else "")
-            )
-            segments.append(inner)
+        # `eval '' > out` still truncates the file: an empty script keeps
+        # the wrapper's redirects on a command-less segment.
+        inners = parse(script, _depth + 1) or (
+            [Segment([])] if segment.redirects else []
+        )
+        segments.extend(_inherit_wrapper_context(inner, segment) for inner in inners)
     return segments
 
 
-def _shell_script(argv: list[str]) -> str | None:
-    """The `-c` script of `bash [-opts] -c <script>`, or None.
+def _inherit_wrapper_context(inner: Segment, wrapper: Segment) -> Segment:
+    """`bash -c 'ls' > out` writes the file: the wrapper's redirects and its
+    untrusted environment apply to what it runs."""
+    inner.redirects.extend(wrapper.redirects)
+    inner.untrusted_reason = (
+        inner.untrusted_reason
+        or wrapper.untrusted_reason
+        or ("a path-qualified shell runs" if "/" in wrapper.argv[0] else "")
+    )
+    return inner
 
-    `-c` counts only as an option before the first operand: after it, bash
-    treats `-c` as an argument to a script file.
+
+def _inner_script(segment: Segment) -> tuple[str | None, str]:
+    """(script an `eval`, `trap`, or `bash -c` segment runs, opaque reason).
+
+    The reason is set when the segment runs a script the scan cannot see:
+    a shell reading a file or stdin, `source`, or `.`.
     """
-    i = 1
+    if segment.opaque_reason:
+        return None, ""
+    if segment.cmd in ("eval", "trap"):
+        args = segment.argv[1:]
+        ended_options = args[:1] == ["--"]
+        args = args[1:] if ended_options else args
+        if segment.cmd == "trap":
+            # `trap -p`/`-l` list traps; otherwise the first word is the action.
+            is_listing = not args or (
+                not ended_options and args[0] in ("-p", "-l", "-P")
+            )
+            return (None if is_listing else args[0]), ""
+        return " ".join(args), ""
+    if segment.cmd in _SOURCE_COMMANDS:
+        return None, f"{segment.cmd} runs a script file"
+    if segment.cmd in _UNPARSED_SHELLS:
+        return None, f"{segment.cmd} options are not parsed"
+    if segment.cmd not in _SHELLS:
+        return None, ""
+    script = _shell_script(segment.argv)
+    return script, "" if script is not None else "a shell runs a script file or stdin"
+
+
+def _shell_script(argv: list[str]) -> str | None:
+    """The `-c` script of `bash [-opts] -c [-opts] <script>`, or None.
+
+    Options end at the first operand, `-`, or `--`; with `-c` among them
+    the first operand is the script. After that operand, bash treats `-c`
+    as an argument to a script file. Each `o`/`O` in a cluster takes the
+    next word as its value. `--rcfile`/`--init-file` source a file the scan
+    cannot see, so they return None.
+    """
+    i, saw_c = 1, False
     while i < len(argv):
         word = argv[i]
-        if not word.startswith("-") or word == "-":
-            return None
-        if word in ("-o", "+o", "--rcfile", "--init-file"):
-            i += 2
+        if word in ("-", "--"):
+            i += 1
+            break
+        if word == "+":  # an empty option cluster: bash skips it
+            i += 1
             continue
-        if _SHELL_CLUSTER_RE.fullmatch(word) and "c" in word:
-            return argv[i + 1] if i + 1 < len(argv) else None
-        i += 1
+        # bash reads its long options with one dash too: `-rcfile` is `--rcfile`.
+        long_name = word.lstrip("-") if word.startswith("-") else ""
+        if long_name.startswith(_SHELL_RC_OPTIONS) or (
+            word.startswith("--") and "=" in word
+        ):
+            return None  # an rc file, or a long option value we do not know
+        if word.startswith("--") or long_name in _SHELL_LONG_FLAGS:
+            i += 1
+            continue
+        if not _SHELL_CLUSTER_RE.fullmatch(word):
+            break
+        saw_c = saw_c or (word[0] == "-" and "c" in word)
+        i += 1 + sum(word[1:].count(ch) for ch in "oO")
+    if saw_c and i < len(argv):
+        return argv[i]
     return None
 
 
+def _dollar_quote(command: str, i: int) -> tuple[int, str] | None:
+    """(end, word text) for `$$` or `$'...'` at `i`, else None.
+
+    `$$` is the PID, so its second `$` never opens `$'`. In `$'...'`
+    (ANSI-C quoting) `\\'` does not end the string; the body is kept
+    literal, escapes undecoded, and the `$` stays live so the word counts
+    as an expansion.
+    """
+    if command.startswith("$$", i):
+        return i + 2, "$$"
+    if not command.startswith("$'", i):
+        return None
+    j = i + 2
+    while j < len(command):
+        if command[j] == "\\":
+            j += 2
+            continue
+        if command[j] == "'":
+            return j + 1, "$" + _literal(command[i + 2 : j])
+        j += 1
+    raise Unparseable("unbalanced $' quote")
+
+
 def _literal(text: str) -> str:
-    return text.replace("$", _LITERAL_DOLLAR).replace("{", _LITERAL_BRACE)
+    for char, private in _LITERALS.items():
+        text = text.replace(char, private)
+    return text
 
 
 def _restore(text: str) -> str:
-    return text.replace(_LITERAL_DOLLAR, "$").replace(_LITERAL_BRACE, "{")
+    for char, private in _LITERALS.items():
+        text = text.replace(private, char)
+    return text
 
 
 def _skip_blanks(command: str, i: int) -> int:
@@ -186,6 +372,8 @@ def _heredoc_delimiter(command: str, i: int) -> tuple[str, bool, bool, int]:
     strip_tabs = command.startswith("-", i)
     start = _skip_blanks(command, i + 1 if strip_tabs else i)
     end, word = _read_word(command, start, [])
+    if "$" in command[start:end] or "`" in command[start:end]:
+        raise Unparseable("a heredoc delimiter with `$` or a backtick")
     delimiter = _restore(word)
     if not delimiter:
         raise Unparseable("empty heredoc delimiter")
@@ -225,8 +413,8 @@ def _lift_embedded(body: str, nested: list[str]) -> None:
     """Lift every `$(...)`/backtick substitution inside arithmetic text."""
     i = 0
     while i < len(body):
-        if body[i] == "\\":  # an escaped backtick or `$` is literal text
-            i += 2
+        if body[i] == "\\" or body.startswith("$$", i):
+            i += 2  # an escaped backtick or `$`, or the PID, is literal text
             continue
         lifted = _lift_substitution(body, i, nested)
         i = lifted if lifted is not None else i + 1
@@ -249,6 +437,9 @@ def _read_word(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             i = end + 1
         elif ch == '"':
             i, text = _double_quoted(command, i, nested)
+            out.append(text)
+        elif quoted := _dollar_quote(command, i):
+            i, text = quoted
             out.append(text)
         else:
             lifted = _lift_substitution(command, i, nested)
@@ -358,6 +549,11 @@ def _scan(command: str):
             word.append(text)
             has_word = True
             continue
+        if quoted := _dollar_quote(command, i):
+            i, text = quoted
+            word.append(text)
+            has_word = True
+            continue
         if command.startswith("$((", i) and (end := _arithmetic_end(command, i)):
             _lift_embedded(command[i + 3 : end], nested)
             word.append(command[i : end + 1])
@@ -415,7 +611,11 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             return i + 1, "".join(out)
         if ch == "\\" and i + 1 < n:
             nxt = command[i + 1]
-            out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + nxt)
+            out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + _literal(nxt))
+            i += 2
+            continue
+        if command.startswith("$$", i):  # the PID: `"$$("` opens nothing
+            out.append("$$")
             i += 2
             continue
         lifted = _lift_substitution(command, i, nested)
@@ -423,7 +623,7 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             out.append(_SUBSTITUTION_PLACEHOLDER)
             i = lifted
             continue
-        out.append(_literal(ch) if ch == "{" else ch)
+        out.append(_literal(ch) if ch in "{*?[" else ch)
         i += 1
     raise Unparseable("unbalanced double quote")
 
@@ -435,6 +635,9 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         ch = command[i]
         if ch == "\\":
             i += 2
+            continue
+        if quoted := _dollar_quote(command, i):
+            i = quoted[0]
             continue
         if ch == "'":
             end = command.find("'", i + 1)
@@ -459,6 +662,17 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         if command.startswith("<<<", i):
             i += 3
             continue
+        if not arith and ch == "#" and (i == start or command[i - 1] in " \t\n;&|()"):
+            raise Unparseable("a comment inside $(...)")
+        if not arith and command.startswith("${", i):
+            i = _matching_brace(command, i + 2) + 1
+            continue
+        if (
+            not arith
+            and re.match(r"case\b", command[i:])
+            and (i == start or command[i - 1] in " \t\n;&|(")
+        ):
+            raise Unparseable("case inside $(...)")
         if not arith and command.startswith("<<", i):
             delimiter, strip_tabs, quoted, end = _heredoc_delimiter(command, i + 2)
             newline = command.find("\n", end)
@@ -475,6 +689,24 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
                 return i
         i += 1
     raise Unparseable("unbalanced $(")
+
+
+def _matching_brace(command: str, start: int) -> int:
+    """Index of the `}` closing a `${` whose body begins at `start`."""
+    depth, i = 1, start
+    while i < len(command):
+        ch = command[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Unparseable("unbalanced ${")
 
 
 def _skip_heredocs(
@@ -497,16 +729,27 @@ def _skip_heredocs(
             i = end + 1 if end >= 0 else len(command)
             if (line.lstrip("\t") if strip_tabs else line) == delim:
                 break
+            if not quoted and line.endswith("\\"):
+                raise Unparseable("a backslash-newline in an unquoted heredoc")
             body.append(line)
         if not quoted:
             bodies.append("\n".join(body))
     return i
 
 
-def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
+@dataclass
+class _Stripped:
+    rest: list[str]
+    untrusted_reason: str = ""
+    opaque_reason: str = ""
+    redirects: list[str] = field(default_factory=list)
+
+
+def _strip_wrapper(argv: list[str]) -> _Stripped:
     """Strip one wrapper and its options from the front of `argv`.
 
-    Returns (rest, untrusted reason, opaque reason).
+    An option the table does not know may take a value, so the command
+    word after it cannot be found: the segment becomes opaque.
     """
     name = os.path.basename(argv[0])
     value_flags, bool_flags = _WRAPPERS[name]
@@ -519,30 +762,43 @@ def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
     if "/" in argv[0]:
         untrusted = untrusted or f"{argv[0]} is a path-qualified wrapper"
     opaque = ""
-    while rest:
+    added: list[str] = []
+    while rest and not opaque:
         head = rest[0]
-        flag = head.split("=", 1)[0]
-        if (name == "timeout" and re.fullmatch(r"[\d.]+[smhd]?", head)) or (
-            name == "env" and _ASSIGNMENT_RE.match(head)
-        ):
+        if head == "--":
             rest.pop(0)
+            if name == "timeout" and rest:
+                rest.pop(0)  # the duration
+            while name == "env" and rest and "=" in rest[0]:
+                rest.pop(0)
+            break
+        flag, inline = head.split("=", 1)[0], "=" in head
+        if not inline and head[:2] in value_flags and not head.startswith("--"):
+            flag, inline = head[:2], len(head) > 2  # `-oL`, `-n5`: value attached
+        if name == "env" and "=" in head and not head.startswith("-"):
+            rest.pop(0)  # env takes any `x=y` word as an assignment
+        elif name == "nice" and re.fullmatch(r"-\d+", head):
+            rest.pop(0)
+        elif name == "timeout" and not head.startswith("-"):
+            rest.pop(0)  # the duration (strtod: `1e3`, `inf`, `0x10`, ...)
+            break
         elif flag in value_flags:
-            if name == "time":
+            if name == "time" and flag in _TIME_OUTPUT_FLAGS:
                 untrusted = untrusted or "time -o writes a file"
+                values = [head[len(flag) :].lstrip("=")] if inline else rest[1:2]
+                added.extend(f"> {v}" for v in values)
             if flag in _SPLIT_STRING_FLAGS and name == "env":
                 opaque = "env -S runs a command string"
-            rest = rest[1:] if "=" in head else rest[2:]
+            rest = rest[1:] if inline else rest[2:]
         elif name == "env" and head.startswith("-S"):
             opaque = "env -S runs a command string"
-            rest.pop(0)
         elif flag in bool_flags:
             rest.pop(0)
         elif head.startswith("-") and len(head) > 1:
-            untrusted = untrusted or f"{name} has an unrecognized option"
-            rest.pop(0)
+            opaque = f"{name} has an unrecognized option"
         else:
             break
-    return rest, untrusted, opaque
+    return _Stripped(rest, untrusted, opaque, added)
 
 
 # Variables whose assignment changes what later commands run or where they look.
@@ -558,20 +814,40 @@ def _finish(segment: Segment) -> Segment:
     return segment
 
 
+def _builds_script_dynamically(argv: list[str]) -> bool:
+    """True when `eval` or a shell gets a live expansion or glob: what it
+    runs is known only after expansion, so the scan cannot see it."""
+    if os.path.basename(argv[0]) not in _SHELLS | {"eval", "trap"}:
+        return False
+    return any(
+        _DYNAMIC_WORD_RE.search(word) or _LIVE_GLOB_RE.search(word) for word in argv[1:]
+    )
+
+
 def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
     argv = list(words)
     untrusted = ""
     dangerous_assignment = False
-    while argv and _ASSIGNMENT_RE.match(argv[0]):
-        dangerous_assignment = dangerous_assignment or bool(
-            _DANGEROUS_VARIABLE_RE.match(argv[0])
-        )
-        argv.pop(0)
-        untrusted = "an environment assignment prefix can change what runs"
     consumed_wrapper = False
     while argv:
+        # Assignments may follow a reserved word, `coproc`, or `time` too.
+        if _ASSIGNMENT_RE.match(argv[0]):
+            dangerous_assignment = dangerous_assignment or bool(
+                _DANGEROUS_VARIABLE_RE.match(argv[0])
+            )
+            argv.pop(0)
+            untrusted = "an environment assignment prefix can change what runs"
+            continue
         if argv[0] in _RESERVED_WORDS:
             argv.pop(0)
+            continue
+        if argv[0] == "function":
+            del argv[:2]  # `function NAME`; its `{` body follows
+            continue
+        if argv[0] == "coproc":
+            # `coproc NAME <compound>` names the coprocess; `coproc cmd` does not.
+            named = len(argv) > 2 and argv[2] in _COMPOUND_OPENERS
+            del argv[: 2 if named else 1]
             continue
         name = os.path.basename(argv[0])
         if name not in _WRAPPERS:
@@ -579,10 +855,14 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
         if name == "command" and len(argv) > 1 and argv[1] in ("-v", "-V"):
             break
         consumed_wrapper = True
-        argv, wrapper_untrusted, opaque = _strip_wrapper(argv)
-        untrusted = untrusted or wrapper_untrusted
-        if opaque:
-            return _finish(Segment(list(words), redirects, opaque_reason=opaque))
+        stripped = _strip_wrapper(argv)
+        argv = stripped.rest
+        redirects = [*redirects, *stripped.redirects]
+        untrusted = untrusted or stripped.untrusted_reason
+        if stripped.opaque_reason:
+            return _finish(
+                Segment(list(words), redirects, opaque_reason=stripped.opaque_reason)
+            )
     if not argv:
         if consumed_wrapper:
             return _finish(
@@ -593,8 +873,10 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             return _finish(Segment([], redirects, untrusted_reason=untrusted))
         return _finish(Segment([], redirects)) if redirects else None
     segment = Segment(argv, redirects, untrusted_reason=untrusted)
-    if "$" in argv[0]:
-        segment.opaque_reason = "the command word is a variable or substitution"
+    if _DYNAMIC_WORD_RE.search(argv[0]) or _LIVE_GLOB_RE.search(argv[0]):
+        segment.opaque_reason = "the command word is an expansion or glob"
+    elif _builds_script_dynamically(argv):
+        segment.opaque_reason = "the script is built from an expansion or glob"
     elif any(_DYNAMIC_WORD_RE.search(word) for word in argv[1:]):
         segment.untrusted_reason = (
             segment.untrusted_reason or "an argument uses an expansion"

@@ -65,8 +65,12 @@ def test_repowise_standing_check_gitignores_mcp_json():
     # block were deleted. section_outside_code already strips the ``` fence
     # delimiter lines (but keeps their content), so the block's own closing
     # `fi` — not a stripped-away ``` — is what bounds the match here.
-    block = re.search(r'MCP_MARKER="# dev-team hygiene[^"]*".*?\bfi\b', collapsed(check))
-    assert block, "expected the MCP_MARKER gitignore-append bash block in the standing check"
+    block = re.search(
+        r'MCP_MARKER="# dev-team hygiene[^"]*".*?\bfi\b', collapsed(check)
+    )
+    assert block, (
+        "expected the MCP_MARKER gitignore-append bash block in the standing check"
+    )
     content = block.group(0)
     assert ".mcp.json" in content
     assert 'grep -qF "$MCP_MARKER" .gitignore' in content
@@ -87,7 +91,7 @@ def test_repowise_mcp_json_hygiene_uses_same_marker_as_setup_step_11():
     # duplicate .gitignore entry regardless of call order. grep -qF matches
     # the marker prefix only, so the differing issue-number suffixes in the
     # two appended comment lines don't break this.
-    marker = '# dev-team hygiene — machine-specific MCP config'
+    marker = "# dev-team hygiene — machine-specific MCP config"
     assert marker in _mcp_json_standing_check()
     setup_block = _setup_step_11_mcp_json_block()
     assert marker in setup_block
@@ -188,6 +192,8 @@ def test_step_6_summary_mentions_mcp_json_hygiene_outcome():
     # Mirrors test_setup_gitignore_hygiene.py's
     # test_step_12_report_mentions_both_new_gitignore_entries — the
     # analogous reporting claim for project-init's own summary step.
-    step_6 = section_outside_code(PROJECT_INIT, r"^### Step 6: Summary", boundary_pattern=r"^## ")
+    step_6 = section_outside_code(
+        PROJECT_INIT, r"^### Step 6: Summary", boundary_pattern=r"^## "
+    )
     assert ".mcp.json" in step_6
     assert "#1416" in step_6

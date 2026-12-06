@@ -15,9 +15,14 @@ import re
 from skill_doc_helpers import PLUGIN_ROOT
 
 _FILES = {
-    "artifact-lifecycle/SKILL.md": PLUGIN_ROOT / "skills" / "artifact-lifecycle" / "SKILL.md",
+    "artifact-lifecycle/SKILL.md": PLUGIN_ROOT
+    / "skills"
+    / "artifact-lifecycle"
+    / "SKILL.md",
     "harness-audit/SKILL.md": PLUGIN_ROOT / "skills" / "harness-audit" / "SKILL.md",
-    "knowledge/artifact-lifecycle.md": PLUGIN_ROOT / "knowledge" / "artifact-lifecycle.md",
+    "knowledge/artifact-lifecycle.md": PLUGIN_ROOT
+    / "knowledge"
+    / "artifact-lifecycle.md",
     "docs/workflows.md": PLUGIN_ROOT / "docs" / "workflows.md",
     "docs/skills.md": PLUGIN_ROOT / "docs" / "skills.md",
 }

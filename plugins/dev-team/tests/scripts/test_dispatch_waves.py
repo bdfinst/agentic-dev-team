@@ -22,7 +22,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import dispatch_waves
@@ -35,35 +37,75 @@ class TestResolveMaxParallel:
         assert dispatch_waves.resolve_max_parallel({}) == 10
 
     def test_valid_override_is_honored(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: "4"}) == 4
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "4"}
+            )
+            == 4
+        )
 
     def test_empty_string_falls_back_to_default(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: ""}) == 10
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: ""}
+            )
+            == 10
+        )
 
     def test_non_numeric_falls_back_to_default(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: "abc"}) == 10
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "abc"}
+            )
+            == 10
+        )
 
     def test_non_ascii_digit_falls_back_to_default(self):
         # Full-width '5' (U+FF15) passes a bare isdigit() but must not reach
         # int() as if it were ASCII "5" — assert the premise itself so this
         # test fails loudly, not silently, if that library behavior changes.
-        assert "５".isdigit() and not "５".isascii()
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: "５"}) == 10
+        assert "５".isdigit() and not "５".isascii()  # noqa: RUF001
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "５"}  # noqa: RUF001
+            )
+            == 10
+        )
 
     def test_surrounding_whitespace_is_tolerated(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: " 4 "}) == 4
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: " 4 "}
+            )
+            == 4
+        )
 
     def test_zero_falls_back_to_default(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: "0"}) == 10
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "0"}
+            )
+            == 10
+        )
 
     def test_negative_falls_back_to_default(self):
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: "-2"}) == 10
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: "-2"}
+            )
+            == 10
+        )
 
     def test_oversized_digit_string_falls_back_to_default(self):
         # Guards CPython's int-string conversion limit (default 4300 digits
         # on 3.11+, CVE-2020-10735) — must fall back, never raise.
         huge = "9" * 5000
-        assert dispatch_waves.resolve_max_parallel({dispatch_waves.MAX_PARALLEL_ENV_VAR: huge}) == 10
+        assert (
+            dispatch_waves.resolve_max_parallel(
+                {dispatch_waves.MAX_PARALLEL_ENV_VAR: huge}
+            )
+            == 10
+        )
 
     def test_default_reads_from_os_environ_when_no_dict_given(self, monkeypatch):
         monkeypatch.setenv(dispatch_waves.MAX_PARALLEL_ENV_VAR, "3")
@@ -126,7 +168,14 @@ class TestCli:
     def test_cli_prints_waves_as_json(self):
         agents = ",".join(f"agent-{i}" for i in range(16))
         result = subprocess.run(
-            [sys.executable, str(_SCRIPT_PATH), "--agents", agents, "--max-parallel", "10"],
+            [
+                sys.executable,
+                str(_SCRIPT_PATH),
+                "--agents",
+                agents,
+                "--max-parallel",
+                "10",
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -137,7 +186,14 @@ class TestCli:
 
     def test_cli_strips_whitespace_around_agent_names(self):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPT_PATH), "--agents", "a, b , c", "--max-parallel", "10"],
+            [
+                sys.executable,
+                str(_SCRIPT_PATH),
+                "--agents",
+                "a, b , c",
+                "--max-parallel",
+                "10",
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -161,7 +217,14 @@ class TestCli:
         # The CLI's own --max-parallel path must route through the same
         # resolution rule as the env path, not a second ad hoc clamp.
         result = subprocess.run(
-            [sys.executable, str(_SCRIPT_PATH), "--agents", "a,b,c", "--max-parallel", "0"],
+            [
+                sys.executable,
+                str(_SCRIPT_PATH),
+                "--agents",
+                "a,b,c",
+                "--max-parallel",
+                "0",
+            ],
             capture_output=True,
             text=True,
             check=True,

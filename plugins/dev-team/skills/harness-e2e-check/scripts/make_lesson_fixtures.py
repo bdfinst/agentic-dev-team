@@ -19,6 +19,7 @@ Usage:
     python3 make_lesson_fixtures.py --target /path/to/scratch --mode harmful
     python3 make_lesson_fixtures.py --target /path/to/scratch --mode insufficient
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,12 +35,19 @@ CHANGELOG_ENTRY = {
     "failure_mode_targeted": "SSRF findings missed on relative-URL redirects",
     "predicted_improvement": "security-review eval fixtures for SSRF relative-URL bypass pass",
     "eval_pre": {"passed": 8, "total": 10, "source": "baseline"},
-    "eval_post": {"passed": 10, "total": 10, "transcript": ".claude/evals/transcripts/2026-05-01-security-review.json"},
+    "eval_post": {
+        "passed": 10,
+        "total": 10,
+        "transcript": ".claude/evals/transcripts/2026-05-01-security-review.json",
+    },
     "eval_verdict": "improved",
     "adoption_status": "adopted",
     "rollback_pointer": "config-changelog:2026-05-01T00:00:00Z",
     "proposed": "Adopt tightened SSRF regex for security-review",
-    "evidence_shown": ["commit:abc1234", ".claude/evals/transcripts/2026-05-01-security-review.json"],
+    "evidence_shown": [
+        "commit:abc1234",
+        ".claude/evals/transcripts/2026-05-01-security-review.json",
+    ],
     "risks_surfaced": [],
     "approved_by": "user",
     "file_modified": "plugins/dev-team/agents/security-review.md",
@@ -57,7 +65,10 @@ MODE_WINDOWS = {
     # 12/12, clear regression (rework went UP against the declared "decrease") -> verdict "harmful"
     "harmful": {"before": (list(range(19, 31)), 1), "after": (list(range(2, 14)), 4)},
     # Only 5/7 records on each side against a window_sessions:10 requirement -> "insufficient data"
-    "insufficient": {"before": (list(range(25, 30)), 4), "after": (list(range(2, 9)), 1)},
+    "insufficient": {
+        "before": (list(range(25, 30)), 4),
+        "after": (list(range(2, 9)), 1),
+    },
 }
 
 
@@ -66,18 +77,22 @@ def build_digest(mode: str) -> list[dict]:
     records = []
     before_days, before_rework = window["before"]
     for d in before_days:
-        records.append({
-            "recorded_at": f"2026-04-{d:02d}T00:00:00Z",
-            "rework": {"failed_edits": before_rework},
-            "accuracy": {"tool_error_rate": 0.2},
-        })
+        records.append(
+            {
+                "recorded_at": f"2026-04-{d:02d}T00:00:00Z",
+                "rework": {"failed_edits": before_rework},
+                "accuracy": {"tool_error_rate": 0.2},
+            }
+        )
     after_days, after_rework = window["after"]
     for d in after_days:
-        records.append({
-            "recorded_at": f"2026-05-{d:02d}T00:00:00Z",
-            "rework": {"failed_edits": after_rework},
-            "accuracy": {"tool_error_rate": 0.1},
-        })
+        records.append(
+            {
+                "recorded_at": f"2026-05-{d:02d}T00:00:00Z",
+                "rework": {"failed_edits": after_rework},
+                "accuracy": {"tool_error_rate": 0.1},
+            }
+        )
     return records
 
 
@@ -101,12 +116,21 @@ def scaffold(target: Path, mode: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", required=True, type=Path, help="Scratch directory to scaffold into")
-    parser.add_argument("--mode", required=True, choices=sorted(MODE_WINDOWS), help="Which verdict this fixture should produce")
+    parser.add_argument(
+        "--target", required=True, type=Path, help="Scratch directory to scaffold into"
+    )
+    parser.add_argument(
+        "--mode",
+        required=True,
+        choices=sorted(MODE_WINDOWS),
+        help="Which verdict this fixture should produce",
+    )
     args = parser.parse_args()
 
     scaffold(args.target, args.mode)
-    print(f"Scaffolded {args.mode!r} lesson_validate.py fixture at {args.target}/metrics/")
+    print(
+        f"Scaffolded {args.mode!r} lesson_validate.py fixture at {args.target}/metrics/"
+    )
     return 0
 
 

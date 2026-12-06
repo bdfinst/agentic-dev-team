@@ -160,7 +160,9 @@ def _classify_kind(expected_spec: dict) -> str:
     return KIND_DEFECT if issue_count_range.get("min", 0) > 0 else KIND_CLEAN
 
 
-def compute_fixture_diffs(before: dict, after: dict, expected: dict) -> tuple[list[dict], dict]:
+def compute_fixture_diffs(
+    before: dict, after: dict, expected: dict
+) -> tuple[list[dict], dict]:
     """`(rows, scope)` for every `(fixture stem, agent)` pair declared in
     `expected`.
 
@@ -198,7 +200,9 @@ def compute_fixture_diffs(before: dict, after: dict, expected: dict) -> tuple[li
 
             before_n = _issue_count(before, stem, agent)
             if before_n is None:
-                skipped_not_comparable += 1  # absent from `before` -- new coverage, not comparable
+                skipped_not_comparable += (
+                    1  # absent from `before` -- new coverage, not comparable
+                )
                 continue
 
             after_n = _issue_count(after, stem, agent)
@@ -246,16 +250,24 @@ def _format_row(row: dict) -> str:
     return f"{pair}  [{row['kind']}]  {detail}  {verdict}"
 
 
-def _validate_inputs(before_path: Path, after_path: Path, expected_dir: Path) -> int | None:
+def _validate_inputs(
+    before_path: Path, after_path: Path, expected_dir: Path
+) -> int | None:
     """`None` when `before_path`/`after_path`/`expected_dir` are all usable;
     otherwise the exit code `main` should return (having already printed the
     reason to stderr)."""
     for label, path in (("before", before_path), ("after", after_path)):
         if not path.is_file():
-            print(f"compare_eval_results.py: cannot read {label} file {path}", file=sys.stderr)
+            print(
+                f"compare_eval_results.py: cannot read {label} file {path}",
+                file=sys.stderr,
+            )
             return 2
     if not expected_dir.is_dir():
-        print(f"compare_eval_results.py: expected dir not found: {expected_dir}", file=sys.stderr)
+        print(
+            f"compare_eval_results.py: expected dir not found: {expected_dir}",
+            file=sys.stderr,
+        )
         return 2
     return None
 
@@ -294,7 +306,10 @@ def main(argv: list[str] | None = None) -> int:
 
     expected = _load_expected(expected_dir)
     if not expected:
-        print(f"compare_eval_results.py: no usable expected/*.json found in {expected_dir}", file=sys.stderr)
+        print(
+            f"compare_eval_results.py: no usable expected/*.json found in {expected_dir}",
+            file=sys.stderr,
+        )
         return 2
 
     rows, scope = compute_fixture_diffs(before, after, expected)

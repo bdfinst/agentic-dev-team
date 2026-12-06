@@ -77,7 +77,9 @@ class TestOrchestratorRoutesPerTheClassifier:
 
     def test_multi_slice_or_complex_step_takes_the_full_pipeline(self) -> None:
         gate = _flat(self._task_size_gate())
-        assert re.search(r"more than one slice|multi-slice|slice_count", gate, re.IGNORECASE)
+        assert re.search(
+            r"more than one slice|multi-slice|slice_count", gate, re.IGNORECASE
+        )
         assert re.search(r"complex.{0,20}step", gate, re.IGNORECASE)
 
     def test_gate_cites_rec_2_with_the_measured_premiums(self) -> None:
@@ -86,9 +88,11 @@ class TestOrchestratorRoutesPerTheClassifier:
         for premium in ("4.74", "2.57", "1.33"):
             assert premium in gate, f"missing Rec 2 cost premium: {premium}"
 
-    def test_routing_decision_is_surfaced_to_the_operator_not_only_the_log(self) -> None:
+    def test_routing_decision_is_surfaced_to_the_operator_not_only_the_log(
+        self,
+    ) -> None:
         gate = _flat(self._task_size_gate())
-        assert re.search(
-            r"operator-facing (response|output)", gate, re.IGNORECASE
-        ), "routing decision + rationale must appear in the operator-facing response"
+        assert re.search(r"operator-facing (response|output)", gate, re.IGNORECASE), (
+            "routing decision + rationale must appear in the operator-facing response"
+        )
         assert "memory/decisions.md" in gate

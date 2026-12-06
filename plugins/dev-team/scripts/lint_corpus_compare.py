@@ -132,7 +132,9 @@ def compare(
         }
     return {
         "rules": entries,
-        "convertible": [rule for rule, entry in entries.items() if entry["convertible"]],
+        "convertible": [
+            rule for rule, entry in entries.items() if entry["convertible"]
+        ],
     }
 
 

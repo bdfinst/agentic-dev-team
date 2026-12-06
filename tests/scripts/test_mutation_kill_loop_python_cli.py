@@ -77,7 +77,9 @@ def test_make_headless_generator_passes_a_timeout(monkeypatch: pytest.MonkeyPatc
     assert captured["timeout"] == shared.CLAUDE_GENERATION_TIMEOUT_S
 
 
-def test_make_headless_generator_timeout_raises_a_named_error(monkeypatch: pytest.MonkeyPatch):
+def test_make_headless_generator_timeout_raises_a_named_error(
+    monkeypatch: pytest.MonkeyPatch,
+):
     def fake_run(argv, **kwargs):
         raise shared.subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
 
@@ -155,7 +157,9 @@ def test_main_headless_without_required_flags_errors(monkeypatch, capsys):
     assert "requires --file" in capsys.readouterr().err
 
 
-def test_main_headless_missing_claude_cli_fails_before_touching_files(monkeypatch, capsys):
+def test_main_headless_missing_claude_cli_fails_before_touching_files(
+    monkeypatch, capsys
+):
     monkeypatch.setattr(loop, "claude_cli_available", lambda: False)
     rc = loop.main(["--headless", "--file", "a.py"])
     assert rc == 3
@@ -167,7 +171,9 @@ def test_main_headless_missing_claude_cli_fails_before_touching_files(monkeypatc
 # #1598/#1930) propagates to exit code 4 instead of a silent 0 return or
 # a raw traceback (#1598/#1584 review, item 6).
 # =============================================================================
-def test_main_exits_non_zero_when_run_for_file_raises(monkeypatch, capsys, tmp_path: Path):
+def test_main_exits_non_zero_when_run_for_file_raises(
+    monkeypatch, capsys, tmp_path: Path
+):
     monkeypatch.setattr(loop, "claude_cli_available", lambda: True)
 
     def boom(*a, **k):
@@ -178,10 +184,14 @@ def test_main_exits_non_zero_when_run_for_file_raises(monkeypatch, capsys, tmp_p
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -212,10 +222,14 @@ def test_main_maps_non_revert_runtime_error_to_exit_5_with_honest_wording(
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -253,10 +267,14 @@ def test_main_returns_exit_code_5_when_generation_exhausted_propagates(
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -281,17 +299,27 @@ def test_make_headless_generator_derives_round_number_from_call_count(
     it from how many times its own closure has been invoked."""
     logged: list[str] = []
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         "round-1-result",
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "round-2-result",
     )
     generate = loop.make_headless_generator(
         "opus", log=logged.append, sleep=lambda _s: None
     )
 
-    assert generate("a.py", [], "x = 1\n", "def test_existing(): pass\n") == "round-1-result"
-    assert generate("a.py", [], "x = 1\n", "def test_existing(): pass\n") == "round-2-result"
+    assert (
+        generate("a.py", [], "x = 1\n", "def test_existing(): pass\n")
+        == "round-1-result"
+    )
+    assert (
+        generate("a.py", [], "x = 1\n", "def test_existing(): pass\n")
+        == "round-2-result"
+    )
 
     assert len(logged) == 1
     assert "round 2" in logged[0]
@@ -302,7 +330,8 @@ def test_make_headless_generator_propagates_generation_exhausted(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         *([gateway_error()] * 8),
     )
     generate = loop.make_headless_generator(
@@ -318,12 +347,18 @@ def test_make_headless_generator_closures_do_not_share_downgrade_state(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     seen = sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     generate_a = loop.make_headless_generator("opus", sleep=lambda _s: None)
-    generate_a("a.py", [], "x = 1\n", "def test_existing(): pass\n")  # downgrades A to sonnet
+    generate_a(
+        "a.py", [], "x = 1\n", "def test_existing(): pass\n"
+    )  # downgrades A to sonnet
     assert seen[-1][1] == "sonnet"
 
     seen = sequenced_run_claude_headless(monkeypatch, shared, "ok-on-opus")
@@ -344,26 +379,34 @@ def test_main_wires_label_override_provider_into_runcontext(
     main() actually wires make_downgrade_audit_hook()'s result into
     RunContext had zero coverage."""
     monkeypatch.setattr(loop, "claude_cli_available", lambda: True)
+
     def sentinel_on_downgrade(event):
         return None
 
     def sentinel_get_label_override():
         return "sentinel-label"
+
     monkeypatch.setattr(
         loop,
         "make_downgrade_audit_hook",
         lambda: (sentinel_on_downgrade, sentinel_get_label_override),
     )
     captured: dict = {}
-    monkeypatch.setattr(loop, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__))
+    monkeypatch.setattr(
+        loop, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__)
+    )
 
     loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", str(tmp_path / "test_a.py"),
-            "--source-path", str(tmp_path / "a.py"),
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(tmp_path / "test_a.py"),
+            "--source-path",
+            str(tmp_path / "a.py"),
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -415,11 +458,16 @@ def test_main_returns_exit_code_5_via_real_retry_downgrade_chain_unmocked(
     rc = loop.main(
         [
             "--headless",
-            "--model", "opus",
-            "--file", "a.py",
-            "--test-file", str(test_file),
-            "--source-path", str(source_file),
-            "--test-command", "pytest",
+            "--model",
+            "opus",
+            "--file",
+            "a.py",
+            "--test-file",
+            str(test_file),
+            "--source-path",
+            str(source_file),
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -464,15 +512,21 @@ def test_main_returns_exit_4_when_mutmut_cleanup_revert_fails_end_to_end(
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
     Path("a.py").write_text("x = 1\n", encoding="utf-8")
-    Path("test_a.py").write_text("def test_existing():\n    assert True\n", encoding="utf-8")
+    Path("test_a.py").write_text(
+        "def test_existing():\n    assert True\n", encoding="utf-8"
+    )
 
     rc = loop.main(
         [
             "--headless",
-            "--file", "a.py",
-            "--test-file", "test_a.py",
-            "--source-path", "a.py",
-            "--test-command", "pytest",
+            "--file",
+            "a.py",
+            "--test-file",
+            "test_a.py",
+            "--source-path",
+            "a.py",
+            "--test-command",
+            "pytest",
         ]
     )
 
@@ -495,8 +549,12 @@ def test_make_headless_generator_label_override_reflects_a_downgrade(
     review)."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     on_downgrade, get_label_override = retry.make_downgrade_audit_hook()

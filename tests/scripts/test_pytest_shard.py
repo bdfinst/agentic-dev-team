@@ -15,15 +15,24 @@ CI_LOCAL = (REPO / "scripts" / "ci-local.sh").read_text()
 def _run(*args: str, cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
-        cwd=cwd, capture_output=True, text=True, timeout=60, check=False,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
-    for name, size in {"a/test_big.py": 900, "a/test_mid.py": 500,
-                       "b/test_small.py": 100, "b/test_tiny.py": 10,
-                       "b/helper.py": 5000, "b/test_skip.py": 50}.items():
+    for name, size in {
+        "a/test_big.py": 900,
+        "a/test_mid.py": 500,
+        "b/test_small.py": 100,
+        "b/test_tiny.py": 10,
+        "b/helper.py": 5000,
+        "b/test_skip.py": 50,
+    }.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#" * size)
@@ -65,11 +74,22 @@ def test_an_empty_shard_exits_2(tree):
 
 
 def test_real_suite_shards_partition_what_pytest_would_collect():
-    dirs = ["plugins/dev-team/tests", "tests/repo", "tests/agents", "tests/commands",
-            "tests/docs", "tests/knowledge", "tests/stack_aware", "tests/skills",
-            "tests/scripts", "tests/hooks"]
-    ignores = ["tests/scripts/test_csharp_stryker_net_wrapper.py",
-               "tests/scripts/test_csharp_stryker_net_status_loop.py"]
+    dirs = [
+        "plugins/dev-team/tests",
+        "tests/repo",
+        "tests/agents",
+        "tests/commands",
+        "tests/docs",
+        "tests/knowledge",
+        "tests/stack_aware",
+        "tests/skills",
+        "tests/scripts",
+        "tests/hooks",
+    ]
+    ignores = [
+        "tests/scripts/test_csharp_stryker_net_wrapper.py",
+        "tests/scripts/test_csharp_stryker_net_status_loop.py",
+    ]
     flags = [x for p in ignores for x in ("--ignore", p)]
     seen: list[str] = []
     for i in (1, 2, 3, 4):
@@ -77,7 +97,9 @@ def test_real_suite_shards_partition_what_pytest_would_collect():
         assert out.returncode == 0, out.stderr
         seen += out.stdout.split()
     assert len(seen) == len(set(seen)), "a file is in two shards"
-    expected = {str(p.relative_to(REPO)) for d in dirs for p in (REPO / d).rglob("test_*.py")}
+    expected = {
+        str(p.relative_to(REPO)) for d in dirs for p in (REPO / d).rglob("test_*.py")
+    }
     expected -= set(ignores)
     assert set(seen) == expected
 

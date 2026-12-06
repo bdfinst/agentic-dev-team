@@ -56,7 +56,7 @@ def strip_frontmatter(text: str) -> str:
     if end == -1:
         return text
     after = text.find("\n", end + 1)
-    return text[after + 1:] if after != -1 else ""
+    return text[after + 1 :] if after != -1 else ""
 
 
 def declares_scope(body: str) -> bool:
@@ -97,7 +97,9 @@ def main() -> int:
             missing.append(name)
 
     if missing:
-        print("FAIL: the following review agents are missing a 'Scope:' body declaration:")
+        print(
+            "FAIL: the following review agents are missing a 'Scope:' body declaration:"
+        )
         for name in missing:
             print(f"  - {name}")
         print(
@@ -108,8 +110,10 @@ def main() -> int:
         )
         return 1
 
-    print(f"OK: all {len(list(agents_dir.glob('*.md'))) - len(NON_REVIEW_AGENTS)} "
-          f"review agents declare a Scope: field.")
+    print(
+        f"OK: all {len(list(agents_dir.glob('*.md'))) - len(NON_REVIEW_AGENTS)} "
+        f"review agents declare a Scope: field."
+    )
     return 0
 
 

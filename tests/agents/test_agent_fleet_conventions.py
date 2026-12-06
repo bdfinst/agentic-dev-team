@@ -67,7 +67,9 @@ def _skills_list(fm: str) -> list[str]:
     match = re.search(r"^skills:\s*\n((?:^  - .+\n?)+)", fm, re.MULTILINE)
     if not match:
         return []
-    return [line.strip()[2:].strip() for line in match.group(1).splitlines() if line.strip()]
+    return [
+        line.strip()[2:].strip() for line in match.group(1).splitlines() if line.strip()
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +83,9 @@ def compute_expected_color(agent_file: Path, tools: str) -> str:
     # Word-boundary guards distinguish the bare `Agent` tool (or `Agent(...)`)
     # from an incidental "Agent" substring elsewhere on the tools: line -- a
     # naive `"Agent" in tools` would misfire (see ADR 0027 branch 1).
-    has_agent_tool = re.search(r"(?<![A-Za-z])Agent(?![A-Za-z(])|Agent\(", tools) is not None
+    has_agent_tool = (
+        re.search(r"(?<![A-Za-z])Agent(?![A-Za-z(])|Agent\(", tools) is not None
+    )
     has_edit_or_write = "Edit" in tools or "Write" in tools
     is_review_named = name.endswith("-review") or name.startswith("plan-review-")
 
@@ -111,7 +115,9 @@ def classify_declared_color(declared: str, expected: str) -> str | None:
 
 def test_every_agent_declares_the_rule_computed_color() -> None:
     files = _agent_files()
-    assert files, "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    assert files, (
+        "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    )
 
     missing = []
     mismatched = []
@@ -204,7 +210,9 @@ def test_classify_compliant_color_passes() -> None:
 # ---------------------------------------------------------------------------
 
 
-def classify_skills_declaration(declared: list[str], skills_section_text: str) -> str | None:
+def classify_skills_declaration(
+    declared: list[str], skills_section_text: str
+) -> str | None:
     """Return a violation reason for one agent's skills: declaration against
     its own `## Skills` section text, or None if compliant. Pure function --
     no filesystem access -- so the missing/unknown-name branches are
@@ -225,7 +233,9 @@ def classify_skills_declaration(declared: list[str], skills_section_text: str) -
 
 def test_every_agent_with_a_skills_section_declares_skills_frontmatter() -> None:
     files = _agent_files()
-    assert files, "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    assert files, (
+        "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    )
 
     violations = []
     for agent_file in files:
@@ -251,7 +261,9 @@ def test_classify_skills_missing_declaration_is_flagged() -> None:
 
 
 def test_classify_skills_unknown_name_is_flagged() -> None:
-    reason = classify_skills_declaration(["foo", "bar"], "- [Foo](../skills/foo/SKILL.md)")
+    reason = classify_skills_declaration(
+        ["foo", "bar"], "- [Foo](../skills/foo/SKILL.md)"
+    )
     assert (
         reason is not None
         and "bar" in reason
@@ -266,12 +278,16 @@ def test_classify_skills_name_outside_section_is_flagged() -> None:
     (The separate boundary test below proves the section text handed to this
     function is actually scoped correctly; this test doesn't call
     _skills_section_text at all.)"""
-    reason = classify_skills_declaration(["agent-eval"], "- [Foo](../skills/foo/SKILL.md)")
+    reason = classify_skills_declaration(
+        ["agent-eval"], "- [Foo](../skills/foo/SKILL.md)"
+    )
     assert reason is not None and "agent-eval" in reason
 
 
 def test_classify_skills_compliant_passes() -> None:
-    assert classify_skills_declaration(["foo"], "- [Foo](../skills/foo/SKILL.md)") is None
+    assert (
+        classify_skills_declaration(["foo"], "- [Foo](../skills/foo/SKILL.md)") is None
+    )
 
 
 def test_skills_section_text_stops_at_the_next_heading() -> None:
@@ -313,13 +329,17 @@ def classify_memory_declaration(memory: str, tools: str) -> str | None:
     if "Edit" not in tools and "Write" not in tools:
         return None
     if memory != "project":
-        return f"tools: includes Edit/Write but memory: is {memory!r} (expected 'project')"
+        return (
+            f"tools: includes Edit/Write but memory: is {memory!r} (expected 'project')"
+        )
     return None
 
 
 def test_every_file_mutating_agent_declares_memory_project() -> None:
     files = _agent_files()
-    assert files, "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    assert files, (
+        "No agent files found under PLUGIN_AGENTS_DIRS — check the glob paths."
+    )
 
     violations = []
     for agent_file in files:

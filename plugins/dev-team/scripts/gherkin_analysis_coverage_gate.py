@@ -298,7 +298,9 @@ def main(argv: list | None = None) -> int:
             print(f"  - {category}")
         return EXIT_MISSING_CATEGORIES
 
-    print(f"OK: all {len(config.categories)} {config.category_kind} categories recorded.")
+    print(
+        f"OK: all {len(config.categories)} {config.category_kind} categories recorded."
+    )
     return EXIT_OK
 
 

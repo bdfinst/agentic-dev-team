@@ -35,7 +35,14 @@ HEAD4 = "head4444"
 BRANCH = "feature/2087"
 
 
-def _run(state_path, branch=BRANCH, base_sha=BASE, head_sha=HEAD1, last_outcome=None, reset=False):
+def _run(
+    state_path,
+    branch=BRANCH,
+    base_sha=BASE,
+    head_sha=HEAD1,
+    last_outcome=None,
+    reset=False,
+):
     cmd = [
         sys.executable,
         str(_SCRIPTS_DIR / "gate_retry_state.py"),
@@ -234,7 +241,9 @@ class TestRoundCapEscalation:
 
 
 class TestConfirmFailBehavesLikeAnyOtherFail:
-    def test_confirm_phase_failing_returns_to_fix_diff_not_stuck_forever(self, tmp_path):
+    def test_confirm_phase_failing_returns_to_fix_diff_not_stuck_forever(
+        self, tmp_path
+    ):
         # Reaching "confirm" always costs exactly 2 prior rounds (initial
         # fail -> round 2, fix-diff pass -> round 3), so a confirm-phase
         # fail here lands on round 4 -- PR_GATE_MAX_ROUNDS itself. That is a
@@ -250,7 +259,9 @@ class TestConfirmFailBehavesLikeAnyOtherFail:
 
         # The mandatory confirm pass fails.
         result = _run(state, head_sha=HEAD2, last_outcome="fail")
-        assert result["phase"] == "fix-diff", "never stuck reporting confirm after a fail"
+        assert result["phase"] == "fix-diff", (
+            "never stuck reporting confirm after a fail"
+        )
         assert result["round"] == grs.PR_GATE_MAX_ROUNDS
         assert result["escalate"] is True
 
@@ -287,7 +298,9 @@ class TestConfirmFailBehavesLikeAnyOtherFail:
 
 
 class TestCrashRecoveryResume:
-    def test_a_never_recorded_initial_call_resumes_full_branch_at_the_same_round(self, tmp_path):
+    def test_a_never_recorded_initial_call_resumes_full_branch_at_the_same_round(
+        self, tmp_path
+    ):
         state = tmp_path / "s.json"
         # First call decides a full-branch check but the process "crashes"
         # before --last-outcome is ever recorded.

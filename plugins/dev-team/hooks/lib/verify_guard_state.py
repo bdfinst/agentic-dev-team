@@ -21,6 +21,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import tempfile
@@ -110,7 +111,5 @@ def write_state(path: Path, data: dict) -> None:
     except OSError:
         return
     purge_stale(path.parent)
-    try:
+    with contextlib.suppress(OSError):
         path.write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    except OSError:
-        pass

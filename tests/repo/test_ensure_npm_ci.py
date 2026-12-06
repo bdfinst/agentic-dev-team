@@ -29,7 +29,10 @@ def _write_stub(path: Path, body: str) -> None:
 
 
 def _run(
-    project_root: Path, path_dirs: list, home: Path | None = None, package_json: bool = True
+    project_root: Path,
+    path_dirs: list,
+    home: Path | None = None,
+    package_json: bool = True,
 ) -> subprocess.CompletedProcess:
     if package_json:
         (project_root / "package.json").write_text("{}")
@@ -99,7 +102,9 @@ def test_runs_npm_ci_and_reports_success(tmp_path: Path) -> None:
     assert (project_root / "node_modules" / ".bin" / "husky").exists()
     payload = json.loads(result.stdout)
     assert payload["hookSpecificOutput"]["hookEventName"] == "SessionStart"
-    assert "no longer silently inert" in payload["hookSpecificOutput"]["additionalContext"]
+    assert (
+        "no longer silently inert" in payload["hookSpecificOutput"]["additionalContext"]
+    )
 
 
 def test_runs_npm_ci_and_reports_failure(tmp_path: Path) -> None:

@@ -43,7 +43,9 @@ from typing import Any
 # severity floor can never silently diverge from `finding_signature.py`'s
 # own `is_actionable` — see the comment on `_is_blocking_finding` below for
 # the drift this closes.
-_FINDING_SIGNATURE_DIR = Path(__file__).resolve().parents[1] / "skills" / "code-review" / "scripts"
+_FINDING_SIGNATURE_DIR = (
+    Path(__file__).resolve().parents[1] / "skills" / "code-review" / "scripts"
+)
 if str(_FINDING_SIGNATURE_DIR) not in sys.path:
     sys.path.insert(0, str(_FINDING_SIGNATURE_DIR))
 
@@ -357,7 +359,9 @@ def _load_json_arg(
     try:
         raw = _read_text(path_or_dash, flag)
     except OSError as exc:
-        print(f"checkpoint_abort.py: cannot read {path_or_dash}: {exc}", file=sys.stderr)
+        print(
+            f"checkpoint_abort.py: cannot read {path_or_dash}: {exc}", file=sys.stderr
+        )
         return None, 1
     try:
         return json.loads(raw), None
@@ -409,7 +413,10 @@ def _run_outcome_mode(args) -> int:
     try:
         _validate_outcome_input(data)
     except CheckpointAbortError as exc:
-        print(f"checkpoint_abort.py: malformed --mode outcome input: {exc}", file=sys.stderr)
+        print(
+            f"checkpoint_abort.py: malformed --mode outcome input: {exc}",
+            file=sys.stderr,
+        )
         return 1
 
     result = compute_round_outcome(
@@ -425,7 +432,9 @@ def _run_outcome_mode(args) -> int:
             "aborted": data["aborted"],
             "redispatched": data["redispatched"],
             "findings": len(data["findings"]),
-            "blocking_findings": sum(1 for f in data["findings"] if _is_blocking_finding(f)),
+            "blocking_findings": sum(
+                1 for f in data["findings"] if _is_blocking_finding(f)
+            ),
             "outcome": result["outcome"],
         },
         session_id=env_session_id(),
@@ -444,7 +453,9 @@ def _run_merge_mode(args) -> int:
     try:
         _validate_merge_input(data)
     except CheckpointAbortError as exc:
-        print(f"checkpoint_abort.py: malformed --mode merge input: {exc}", file=sys.stderr)
+        print(
+            f"checkpoint_abort.py: malformed --mode merge input: {exc}", file=sys.stderr
+        )
         return 1
 
     merged = merge_findings(data["existing"], data["new"])

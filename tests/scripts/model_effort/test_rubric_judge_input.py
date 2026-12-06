@@ -132,7 +132,9 @@ class TestUnusableVerdict:
         assert judgement.criteria == criteria
 
 
-def test_a_single_file_fixtures_material_header_is_its_staged_name_not_its_stem(tmp_path):
+def test_a_single_file_fixtures_material_header_is_its_staged_name_not_its_stem(
+    tmp_path,
+):
     fixture = tmp_path / "all-criteria-met.md"
     fixture.write_text("the plan", encoding="utf-8")
 

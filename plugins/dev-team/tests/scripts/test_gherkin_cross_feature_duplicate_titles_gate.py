@@ -175,7 +175,9 @@ def test_main_json_warns_when_dir_does_not_exist(tmp_path, capsys):
     assert "no .feature files found" in payload["warning"]
 
 
-def test_main_strips_control_characters_from_scenario_title_in_text_output(tmp_path, capsys):
+def test_main_strips_control_characters_from_scenario_title_in_text_output(
+    tmp_path, capsys
+):
     """CWE-150: a title is untrusted (drawn from whatever repo is being
     scanned) and must not be able to inject terminal escape sequences into
     the gate's own report."""
@@ -218,7 +220,9 @@ def test_main_strips_control_characters_from_file_path_in_text_output(tmp_path, 
     assert "\x1b" not in out
 
 
-def test_main_strips_control_characters_from_feature_title_in_text_output(tmp_path, capsys):
+def test_main_strips_control_characters_from_feature_title_in_text_output(
+    tmp_path, capsys
+):
     """The Feature: title guard is a separate _safe_for_terminal call site
     from the scenario title and file path guards — each needs its own
     hostile-input coverage, or reverting just this one call would leave the
@@ -244,7 +248,9 @@ def test_main_strips_control_characters_from_feature_title_in_text_output(tmp_pa
     assert "POST /orders" in out
 
 
-def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(tmp_path, capsys):
+def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(
+    tmp_path, capsys
+):
     """--dir is composed by gherkin-derive from a probe of the target repo,
     not always typed by a human — the WARN branch's dirs_display needs the
     same guard as a scanned file's path, since it's the same untrusted-path

@@ -354,7 +354,7 @@ def build_report(bullets: list[Bullet], findings: Findings | None = None) -> dic
         }
     tallies, unmatched = join_groups(ordered, group_findings(findings.items))
     ranked = []
-    for bullet, tally in zip(ordered, tallies):
+    for bullet, tally in zip(ordered, tallies, strict=False):
         files = tally.distinct_files()
         entry = _candidate(bullet)
         entry.update(

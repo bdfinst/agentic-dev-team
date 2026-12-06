@@ -133,7 +133,9 @@ def _insert_at(text: str, idx: int, insertion: str) -> str:
     return prefix + insertion + suffix
 
 
-def _existing_bindings_use_blank_line_separator(existing_text: str, bindings: list) -> bool:
+def _existing_bindings_use_blank_line_separator(
+    existing_text: str, bindings: list
+) -> bool:
     """Infer whether this file's existing step bindings are separated by a
     blank line, from the joins between consecutive existing bindings —
     excluding the boundary after the very last binding, which sits at the
@@ -166,7 +168,9 @@ def _existing_bindings_use_blank_line_separator(existing_text: str, bindings: li
     return separated * 2 >= len(comparable)
 
 
-def _splice_single_point(existing_text: str, bindings: list, new_candidates: list) -> str:
+def _splice_single_point(
+    existing_text: str, bindings: list, new_candidates: list
+) -> str:
     """The default splice: append every new candidate's text as one block
     right after the last existing binding (or at file end with no existing
     bindings) — correct whenever a binding's `text` already contains
@@ -181,12 +185,18 @@ def _splice_single_point(existing_text: str, bindings: list, new_candidates: lis
     other method boundary in the file already has."""
     insertion_point = bindings[-1].end if bindings else len(existing_text)
     insertion = "".join(candidate.text for candidate in new_candidates)
-    if bindings and insertion and _existing_bindings_use_blank_line_separator(existing_text, bindings):
+    if (
+        bindings
+        and insertion
+        and _existing_bindings_use_blank_line_separator(existing_text, bindings)
+    ):
         insertion = "\n" + insertion
     return _insert_at(existing_text, insertion_point, insertion)
 
 
-def _splice_go_two_part(existing_text: str, bindings: list, new_candidates: list) -> str:
+def _splice_go_two_part(
+    existing_text: str, bindings: list, new_candidates: list
+) -> str:
     """Go-only splice: a new step needs its function declaration inserted
     at the top level (safe anywhere alongside the other existing step
     functions — Go has no forward-declaration ordering requirement) and its
@@ -263,21 +273,30 @@ def merge_steps(existing_text: str, ext: str, candidate_steps: list) -> MergeRes
         )
 
     existing_patterns = {binding.pattern.strip() for binding in result.bindings}
-    new_candidates = [c for c in candidate_steps if c.pattern.strip() not in existing_patterns]
+    new_candidates = [
+        c for c in candidate_steps if c.pattern.strip() not in existing_patterns
+    ]
     skipped = self_duplicate_patterns + [
         c.pattern for c in candidate_steps if c.pattern.strip() in existing_patterns
     ]
 
     if not new_candidates:
         return MergeResult(
-            text=existing_text, added_patterns=[], skipped_duplicate_patterns=skipped, error=None
+            text=existing_text,
+            added_patterns=[],
+            skipped_duplicate_patterns=skipped,
+            error=None,
         )
 
     is_go = ext.lower() == ".go"
     if is_go:
-        merged_text = _splice_go_two_part(existing_text, result.bindings, new_candidates)
+        merged_text = _splice_go_two_part(
+            existing_text, result.bindings, new_candidates
+        )
     else:
-        merged_text = _splice_single_point(existing_text, result.bindings, new_candidates)
+        merged_text = _splice_single_point(
+            existing_text, result.bindings, new_candidates
+        )
 
     return MergeResult(
         text=merged_text,
@@ -298,7 +317,8 @@ def parse_candidate_steps(text: str, ext: str) -> tuple:
     if result.error is not None:
         return [], result.error
     candidates = [
-        StepCandidate(pattern=b.pattern, text=b.text, decl_text=b.decl_text) for b in result.bindings
+        StepCandidate(pattern=b.pattern, text=b.text, decl_text=b.decl_text)
+        for b in result.bindings
     ]
     return candidates, None
 
@@ -335,7 +355,9 @@ def _write_atomic(path: Path, text: str) -> None:
     a crash or kill mid-write can never leave a truncated/corrupted
     step-definition file — identical pattern to
     `gherkin_feature_merge._write_atomic`."""
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
+    )
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
             tmp_file.write(text)
@@ -367,7 +389,9 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         return 2
 
     existing_path = Path(args.existing)
-    existing_text = existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    existing_text = (
+        existing_path.read_text(encoding="utf-8") if existing_path.is_file() else ""
+    )
 
     try:
         candidates_text = Path(args.candidates).read_text(encoding="utf-8")
@@ -376,7 +400,11 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         # permission, bad encoding, ...) used to escape as a raw traceback —
         # issue #1421 bug 6.
         if args.json:
-            print(json.dumps(_merge_payload(written=False, error=ERROR_UNREADABLE_CANDIDATES)))
+            print(
+                json.dumps(
+                    _merge_payload(written=False, error=ERROR_UNREADABLE_CANDIDATES)
+                )
+            )
         else:
             _write_error(
                 f"gherkin_stub_merge: --candidates {_safe_for_terminal(args.candidates)} "
@@ -385,13 +413,19 @@ def _cmd_merge(args: argparse.Namespace) -> int:
         return 2
 
     try:
-        candidate_steps, candidates_error = parse_candidate_steps(candidates_text, args.ext)
+        candidate_steps, candidates_error = parse_candidate_steps(
+            candidates_text, args.ext
+        )
     except ValueError:
         # An --ext with no known step-definition language (argparse has no
         # `choices=` for it) used to escape parse_existing_steps's
         # ValueError as a raw traceback — issue #1421 bug 6.
         if args.json:
-            print(json.dumps(_merge_payload(written=False, error=ERROR_UNSUPPORTED_EXTENSION)))
+            print(
+                json.dumps(
+                    _merge_payload(written=False, error=ERROR_UNSUPPORTED_EXTENSION)
+                )
+            )
         else:
             _write_error(
                 f"gherkin_stub_merge: --ext {args.ext!r} is not a supported "
@@ -401,7 +435,11 @@ def _cmd_merge(args: argparse.Namespace) -> int:
 
     if candidates_error is not None:
         if args.json:
-            print(json.dumps(_merge_payload(written=False, error=ERROR_MALFORMED_CANDIDATES)))
+            print(
+                json.dumps(
+                    _merge_payload(written=False, error=ERROR_MALFORMED_CANDIDATES)
+                )
+            )
         else:
             _write_error(
                 f"gherkin_stub_merge: candidates file {_safe_for_terminal(args.candidates)} "

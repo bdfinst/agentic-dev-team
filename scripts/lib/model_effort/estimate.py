@@ -72,7 +72,9 @@ class RunEstimate:
 
     @property
     def estimated_total_usd(self) -> float:
-        return total_cost_usd([*(cost_usd for _, cost_usd in self.by_arm), self.judge_usd])
+        return total_cost_usd(
+            [*(cost_usd for _, cost_usd in self.by_arm), self.judge_usd]
+        )
 
     def cost_usd_for_arm(self, label: str) -> float:
         return dict(self.by_arm)[label]
@@ -192,7 +194,9 @@ def _judge_cost_usd(
     """One judgement on each fixture: rubric, points, task, material and an answer-sized
     allowance in (twice, when the judge also sees the trial's changes); verdicts out."""
     rate = _judge_rate(judge, pricing_table)
-    answer_chars = ANSWER_TOKENS_FOR_JUDGE * CHARS_PER_TOKEN * (2 if sees_changes else 1)
+    answer_chars = (
+        ANSWER_TOKENS_FOR_JUDGE * CHARS_PER_TOKEN * (2 if sees_changes else 1)
+    )
     total = 0.0
     for fixture in fixtures:
         input_chars = (

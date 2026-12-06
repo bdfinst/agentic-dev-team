@@ -90,12 +90,18 @@ def test_test_script_without_coverage_capable_runner_is_not_test(tmp_path):
     pkg(tmp_path, {"name": "root", "private": True, "workspaces": ["packages/*"]})
     pkg(
         tmp_path / "packages" / "a",
-        {"name": "a", "scripts": {"test": "tap test.js"}, "devDependencies": {"tap": "^18"}},
+        {
+            "name": "a",
+            "scripts": {"test": "tap test.js"},
+            "devDependencies": {"tap": "^18"},
+        },
     )
 
     result = cdj.discover_js_packages(tmp_path)
 
-    assert result == [{"path": "packages/a", "classification": TestClassification.NOT_TEST}]
+    assert result == [
+        {"path": "packages/a", "classification": TestClassification.NOT_TEST}
+    ]
 
 
 def test_mocha_paired_with_nyc_is_test(tmp_path):
@@ -118,19 +124,29 @@ def test_mocha_without_nyc_or_c8_is_not_test(tmp_path):
     pkg(tmp_path, {"name": "root", "private": True, "workspaces": ["packages/*"]})
     pkg(
         tmp_path / "packages" / "a",
-        {"name": "a", "scripts": {"test": "mocha"}, "devDependencies": {"mocha": "^10"}},
+        {
+            "name": "a",
+            "scripts": {"test": "mocha"},
+            "devDependencies": {"mocha": "^10"},
+        },
     )
 
     result = cdj.discover_js_packages(tmp_path)
 
-    assert result == [{"path": "packages/a", "classification": TestClassification.NOT_TEST}]
+    assert result == [
+        {"path": "packages/a", "classification": TestClassification.NOT_TEST}
+    ]
 
 
 def test_vitest_devdependency_is_test(tmp_path):
     pkg(tmp_path, {"name": "root", "private": True, "workspaces": ["packages/*"]})
     pkg(
         tmp_path / "packages" / "a",
-        {"name": "a", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "^2"}},
+        {
+            "name": "a",
+            "scripts": {"test": "vitest run"},
+            "devDependencies": {"vitest": "^2"},
+        },
     )
 
     result = cdj.discover_js_packages(tmp_path)
@@ -187,7 +203,9 @@ def test_pnpm_workspace_yaml_error_messages_are_distinguishable(tmp_path):
 
     malformed_root = tmp_path / "malformed"
     malformed_root.mkdir()
-    write(malformed_root / "pnpm-workspace.yaml", "this is not yaml with a packages key\n")
+    write(
+        malformed_root / "pnpm-workspace.yaml", "this is not yaml with a packages key\n"
+    )
 
     flow_result = cdj.discover_js_packages(flow_root)
     malformed_result = cdj.discover_js_packages(malformed_root)

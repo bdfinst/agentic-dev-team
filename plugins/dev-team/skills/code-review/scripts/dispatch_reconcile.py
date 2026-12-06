@@ -42,11 +42,13 @@ def reconcile_dispatch(dispatched: list[str], returned: set[str]) -> list[str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--dispatched", required=True,
+        "--dispatched",
+        required=True,
         help="comma-separated agent names that were dispatched, in roster order",
     )
     parser.add_argument(
-        "--returned", required=True,
+        "--returned",
+        required=True,
         help="comma-separated agent names that returned a contract-valid result",
     )
     args = parser.parse_args(argv)

@@ -66,7 +66,11 @@ VALUE_STREAM = "review-value.jsonl"
 #: `contract_failure_report.py` both need. Kept as a module attribute here
 #: (not just imported for internal use) because this module's own test suite
 #: references `rvc.LEDGER_STREAM`/`rvc.dispatch_counts` directly.
-LEDGER_STREAM = review_dispatch_ledger.LEDGER_STREAM if review_dispatch_ledger else "boundary-events.jsonl"
+LEDGER_STREAM = (
+    review_dispatch_ledger.LEDGER_STREAM
+    if review_dispatch_ledger
+    else "boundary-events.jsonl"
+)
 
 #: Minimum rows before per-lens rates mean anything. #1512 set this figure
 #: explicitly ("revisit at N >= ~100 records") after finding 10 records
@@ -107,7 +111,9 @@ def _resolve(stream: str, cwd: Path) -> Path:
     # (mirrors hooks/lib/metrics_query.py::_stream_path's same reasoning, and
     # matches contract_failure_report.py's own _resolve() — #2059).
     if review_dispatch_ledger is not None:
-        return review_dispatch_ledger.resolve_stream("metrics", stream, cwd, migrate=False)
+        return review_dispatch_ledger.resolve_stream(
+            "metrics", stream, cwd, migrate=False
+        )
     return cwd / ".claude" / "metrics" / stream
 
 
@@ -147,9 +153,7 @@ def logged_counts(value_rows) -> Counter:
 def noop_share(value_rows) -> float | None:
     """Share of *run* rounds whose outcome was `no-op`, or None if none ran."""
     outcomes = [
-        row.get("outcome")
-        for row in value_rows
-        if isinstance(row.get("outcome"), str)
+        row.get("outcome") for row in value_rows if isinstance(row.get("outcome"), str)
     ]
     ran = [o for o in outcomes if o not in _NON_RUN_OUTCOMES]
     if not ran:
@@ -217,7 +221,9 @@ def assess(value_rows, ledger_rows) -> dict:
             "dispatches": dispatches.get(agent, 0),
             "logged": logged.get(agent, 0),
             "coverage": (
-                logged.get(agent, 0) / dispatches[agent] if dispatches.get(agent) else None
+                logged.get(agent, 0) / dispatches[agent]
+                if dispatches.get(agent)
+                else None
             ),
         }
         for agent in sorted(set(dispatches) | set(logged))
@@ -263,9 +269,7 @@ def _format_text(report: dict) -> str:
     for reason in report["reasons"]:
         lines.append(f"  - {reason}")
     if not report["usable_for_pruning"]:
-        lines.append(
-            "  VERDICT: do not cite per-lens value from this sample (#2019)."
-        )
+        lines.append("  VERDICT: do not cite per-lens value from this sample (#2019).")
     return "\n".join(lines)
 
 

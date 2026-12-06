@@ -17,6 +17,7 @@ Exit codes: 0 = success or advisory (orchestrator reads zero-kills.json), 1 = in
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -234,10 +235,8 @@ def read_state(cwd: Path | None = None) -> str:
         return ""
     ts = data.get("timestamp") or 0
     if int(time.time()) - int(ts) > _STATE_TTL_SECONDS:
-        try:
+        with contextlib.suppress(OSError):
             path.unlink()
-        except OSError:
-            pass
         return ""
     return path.read_text()
 
@@ -435,10 +434,8 @@ def parse_stryker_kills(report_file: Path, output_file: Path) -> str | None:
             f"MUTATION GATE ADVISORY: Stryker report not found at {report_file}. "
             "Run completed without mutation gate."
         )
-        try:
+        with contextlib.suppress(OSError):
             output_file.write_text("[]")
-        except OSError:
-            pass
         return advisory
 
     data = json.loads(report_file.read_text())

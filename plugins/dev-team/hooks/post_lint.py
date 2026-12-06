@@ -428,10 +428,8 @@ def reset_blocks(session: str, state_dir: Path) -> None:
         if isinstance(seen, list) and CAP in seen:
             state[STATE_NOTICES] = [key for key in seen if key != CAP]
 
-    try:
+    with contextlib.suppress(OSError):
         _update_state(session, state_dir, reset)
-    except OSError:
-        pass
 
 
 # --- running ESLint ---------------------------------------------------------

@@ -43,14 +43,18 @@ def test_usage_field_missing_key_reads_as_zero():
 
 def test_usage_field_present_null_reads_as_zero():
     assert (
-        records.usage_field({"cache_creation_input_tokens": None}, "cache_creation_input_tokens")
+        records.usage_field(
+            {"cache_creation_input_tokens": None}, "cache_creation_input_tokens"
+        )
         == 0
     )
 
 
 def test_usage_field_missing_and_null_are_identical():
     missing = records.usage_field({}, "cache_read_input_tokens")
-    present_null = records.usage_field({"cache_read_input_tokens": None}, "cache_read_input_tokens")
+    present_null = records.usage_field(
+        {"cache_read_input_tokens": None}, "cache_read_input_tokens"
+    )
     assert missing == present_null == 0
 
 
@@ -168,7 +172,10 @@ def test_is_sidechain_true_only_when_flag_is_truthy():
 
 
 def test_attribution_agent_of_accepts_even_an_empty_string():
-    assert records.attribution_agent_of({"attributionAgent": "security-review"}) == "security-review"
+    assert (
+        records.attribution_agent_of({"attributionAgent": "security-review"})
+        == "security-review"
+    )
     assert records.attribution_agent_of({"attributionAgent": ""}) == ""
     assert records.attribution_agent_of({}) is None
     assert records.attribution_agent_of({"attributionAgent": 123}) is None
@@ -202,7 +209,9 @@ def test_join_dispatch_agent_ids_joins_dispatch_then_result():
     records.join_dispatch_agent_ids(
         _dispatch_block("call-1", "security-review"), dispatch_types, agent_types
     )
-    records.join_dispatch_agent_ids(_result_block("call-1", "agent-a"), dispatch_types, agent_types)
+    records.join_dispatch_agent_ids(
+        _result_block("call-1", "agent-a"), dispatch_types, agent_types
+    )
     assert agent_types == {"agent-a": "security-review"}
 
 
@@ -235,7 +244,9 @@ def test_agent_type_for_prefers_native_attribution_agent():
 
 def test_agent_type_for_falls_back_to_dispatch_join():
     rec = {"isSidechain": True, "agentId": "agent-a"}
-    assert records.agent_type_for(rec, {"agent-a": "security-review"}) == "security-review"
+    assert (
+        records.agent_type_for(rec, {"agent-a": "security-review"}) == "security-review"
+    )
 
 
 def test_agent_type_for_unattributed_when_neither_signal_present():

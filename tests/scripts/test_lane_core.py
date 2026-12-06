@@ -321,7 +321,7 @@ def test_a_constructor_cannot_register_under_a_key_that_differs_from_its_what(
     def drifted() -> lane_core.Refusal:
         return lane_core.Refusal(what="built as", why="y", how="h")
 
-    with pytest.raises(ValueError, match="registered as 'registered as'.*'built as'"):
+    with pytest.raises(ValueError, match=r"registered as 'registered as'.*'built as'"):
         lane_core.REFUSALS["registered as"]()
 
 
@@ -1462,7 +1462,7 @@ def test_an_unregistered_second_constructor_cannot_drift_from_its_what(monkeypat
         return lane_core.Refusal(what="built as", why="y", how="h")
 
     assert lane_core.REFUSALS == {}
-    with pytest.raises(ValueError, match="'registered as'.*'built as'"):
+    with pytest.raises(ValueError, match=r"'registered as'.*'built as'"):
         drifted()
 
 

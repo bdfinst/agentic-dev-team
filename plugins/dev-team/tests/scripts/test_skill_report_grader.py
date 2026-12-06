@@ -82,7 +82,9 @@ def test_count_target_inside_code_fence_is_ignored() -> None:
 
 
 def test_grade_reports_each_unmet_assertion_kind() -> None:
-    report = "# Report\n\n## Scope\n\nrepos: a, b\n\n## Overlap and misplacement\n\nnone\n"
+    report = (
+        "# Report\n\n## Scope\n\nrepos: a, b\n\n## Overlap and misplacement\n\nnone\n"
+    )
     expected = {
         "sections_present": ["Scope", "System map"],
         "sections_absent": ["Overlap and misplacement"],
@@ -100,7 +102,11 @@ def test_grade_reports_each_unmet_assertion_kind() -> None:
 
 def test_grade_passes_when_every_assertion_holds() -> None:
     report = "## Scope\n\nx\n"
-    expected = {"sections_present": ["scope"], "regex_present": ["x"], "regex_absent": ["y"]}
+    expected = {
+        "sections_present": ["scope"],
+        "regex_present": ["x"],
+        "regex_absent": ["y"],
+    }
     assert grader.grade_report(report, expected) == []
 
 
@@ -128,7 +134,10 @@ def test_cli_grade_exit_codes(tmp_path, capsys) -> None:
     assert grader.main(["grade", "--report", report, "--expected", bad]) == 1
     assert grader.main(["grade", "--report", report, "--expected", broken]) == 2
     assert grader.main(["grade", "--report", report, "--expected", listy]) == 2
-    assert grader.main(["grade", "--report", str(tmp_path / "gone.md"), "--expected", ok]) == 2
+    assert (
+        grader.main(["grade", "--report", str(tmp_path / "gone.md"), "--expected", ok])
+        == 2
+    )
     capsys.readouterr()
 
 
@@ -165,10 +174,15 @@ def test_validate_expected_rejects_unrunnable_shapes() -> None:
     assert grader.validate_expected({"sections_present": "Scope"})
     assert grader.validate_expected({"sections_present": [1]})
     assert grader.validate_expected({"regex_present": ["("]})
-    assert grader.validate_expected({"sections_present": ["Scope"], "regex_absent": ["x"]}) is None
+    assert (
+        grader.validate_expected({"sections_present": ["Scope"], "regex_absent": ["x"]})
+        is None
+    )
 
 
-def test_cli_did_not_run_on_bad_expected_or_undecodable_report(tmp_path, capsys) -> None:
+def test_cli_did_not_run_on_bad_expected_or_undecodable_report(
+    tmp_path, capsys
+) -> None:
     report = _write(tmp_path, "r.md", "## Scope\n")
     bad_regex = _write(tmp_path, "re.json", json.dumps({"regex_present": ["("]}))
     bad_type = _write(tmp_path, "ty.json", json.dumps({"sections_present": "Scope"}))

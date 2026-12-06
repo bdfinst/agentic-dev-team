@@ -21,14 +21,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 
 sys.path.insert(
     0,
-    str(
-        _REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "skills"
-        / "test-design"
-        / "scripts"
-    ),
+    str(_REPO_ROOT / "plugins" / "dev-team" / "skills" / "test-design" / "scripts"),
 )
 
 _TESTS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
@@ -45,7 +38,9 @@ class TestResolveFirstPartyTypes:
     def test_indexes_a_class_from_non_test_source(self, tmp_path):
         src = tmp_path / "src" / "billing"
         src.mkdir(parents=True)
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
 
         index = detector.resolve_first_party_types(tmp_path)
 
@@ -54,7 +49,9 @@ class TestResolveFirstPartyTypes:
     def test_excludes_a_type_declared_under_a_test_directory(self, tmp_path):
         tests_dir = tmp_path / "tests" / "fixtures"
         tests_dir.mkdir(parents=True)
-        (tests_dir / "fake_gateway.py").write_text("class FakeGateway:\n    pass\n", encoding="utf-8")
+        (tests_dir / "fake_gateway.py").write_text(
+            "class FakeGateway:\n    pass\n", encoding="utf-8"
+        )
 
         index = detector.resolve_first_party_types(tmp_path)
 
@@ -64,7 +61,9 @@ class TestResolveFirstPartyTypes:
         for dirname in ("node_modules", "dist", "vendor"):
             d = tmp_path / dirname
             d.mkdir(parents=True)
-            (d / "thing.py").write_text("class VendoredType:\n    pass\n", encoding="utf-8")
+            (d / "thing.py").write_text(
+                "class VendoredType:\n    pass\n", encoding="utf-8"
+            )
 
         index = detector.resolve_first_party_types(tmp_path)
 
@@ -75,7 +74,9 @@ class TestResolveFirstPartyTypes:
         src.mkdir()
         (src / "a.ts").write_text("export class ClassA {}\n", encoding="utf-8")
         (src / "b.ts").write_text("export interface InterfaceB {}\n", encoding="utf-8")
-        (src / "c.ts").write_text("export type TypeC = { x: number };\n", encoding="utf-8")
+        (src / "c.ts").write_text(
+            "export type TypeC = { x: number };\n", encoding="utf-8"
+        )
 
         index = detector.resolve_first_party_types(tmp_path)
 
@@ -115,7 +116,9 @@ class TestFindDoubles:
         assert result[0][1:] == ("js_ts", "SmtpGateway")
 
     def test_python_patch(self):
-        result = detector.find_doubles('with patch("billing.gateway.SmtpGateway") as m:')
+        result = detector.find_doubles(
+            'with patch("billing.gateway.SmtpGateway") as m:'
+        )
         assert result[0][1:] == ("python", "SmtpGateway")
 
     def test_python_magicmock_spec(self):
@@ -165,7 +168,9 @@ class TestAnalyzeUnresolvable:
         the exclusion, not merely a lucky setdefault ordering."""
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         fixtures = tmp_path / "tests" / "fixtures"
         fixtures.mkdir(parents=True)
         (fixtures / "aaa_fake.py").write_text(
@@ -189,7 +194,9 @@ class TestFindWaiver:
         assert detector.find_waiver(lines, 2) == ("B1", "holds a socket")
 
     def test_waiver_on_same_line(self):
-        lines = ["m = MagicMock(spec=SmtpGateway)  # double-waiver: B2 — reads the clock"]
+        lines = [
+            "m = MagicMock(spec=SmtpGateway)  # double-waiver: B2 — reads the clock"
+        ]
         assert detector.find_waiver(lines, 1) == ("B2", "reads the clock")
 
     def test_no_waiver_returns_none(self):
@@ -244,8 +251,7 @@ class TestAnalyzeVerdicts:
     def test_valid_blocker_waiver_is_informational(self, tmp_path):
         tests_dir = self._make_tree(tmp_path)
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B1 — holds the socket\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B1 — holds the socket\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -256,8 +262,7 @@ class TestAnalyzeVerdicts:
     def test_invalid_blocker_code_is_high(self, tmp_path):
         tests_dir = self._make_tree(tmp_path)
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B9 — reason\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B9 — reason\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -273,7 +278,9 @@ class TestHandRolledDoubles:
     def _resolvable_tree(self, tmp_path, declaration):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         return tests_dir, declaration
@@ -286,7 +293,10 @@ class TestHandRolledDoubles:
 
         findings = detector.analyze(tmp_path)
 
-        assert any(f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway" for f in findings)
+        assert any(
+            f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway"
+            for f in findings
+        )
 
     def test_java_implements(self, tmp_path):
         tests_dir, decl = self._resolvable_tree(
@@ -296,7 +306,10 @@ class TestHandRolledDoubles:
 
         findings = detector.analyze(tmp_path)
 
-        assert any(f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway" for f in findings)
+        assert any(
+            f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway"
+            for f in findings
+        )
 
     def test_ts_implements(self, tmp_path):
         tests_dir, decl = self._resolvable_tree(
@@ -306,7 +319,10 @@ class TestHandRolledDoubles:
 
         findings = detector.analyze(tmp_path)
 
-        assert any(f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway" for f in findings)
+        assert any(
+            f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway"
+            for f in findings
+        )
 
     def test_csharp_colon_inheritance(self, tmp_path):
         tests_dir, decl = self._resolvable_tree(
@@ -316,14 +332,19 @@ class TestHandRolledDoubles:
 
         findings = detector.analyze(tmp_path)
 
-        assert any(f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway" for f in findings)
+        assert any(
+            f["vector"] == "hand_rolled" and f["target"] == "SmtpGateway"
+            for f in findings
+        )
 
 
 class TestDiOverrides:
     def _resolvable_tree(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         return tests_dir
@@ -390,12 +411,13 @@ class TestAmbientApiEvidence:
     def test_b2_waiver_contradicted_by_no_ambient_evidence_is_high(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B2 — reads the clock\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B2 — reads the clock\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -413,8 +435,7 @@ class TestAmbientApiEvidence:
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B2 — reads the clock\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B2 — reads the clock\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -425,12 +446,13 @@ class TestAmbientApiEvidence:
     def test_b1_stays_informational_regardless_of_ambient_evidence(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B1 — holds a socket\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B1 — holds a socket\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -441,12 +463,13 @@ class TestAmbientApiEvidence:
     def test_b3_stays_informational_regardless_of_ambient_evidence(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         (tests_dir / "test_thing.py").write_text(
-            "# double-waiver: B3 — prod work factor\n"
-            "m = MagicMock(spec=SmtpGateway)\n",
+            "# double-waiver: B3 — prod work factor\nm = MagicMock(spec=SmtpGateway)\n",
             encoding="utf-8",
         )
 
@@ -477,7 +500,9 @@ class TestCli:
     def _resolvable_tree(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         return tests_dir
@@ -521,7 +546,9 @@ class TestCli:
         captured = capsys.readouterr()
         assert "0 findings" in captured.out
 
-    def test_finding_message_includes_file_line_verdict_and_hint(self, tmp_path, capsys):
+    def test_finding_message_includes_file_line_verdict_and_hint(
+        self, tmp_path, capsys
+    ):
         tests_dir = self._resolvable_tree(tmp_path)
         (tests_dir / "test_thing.py").write_text(
             "m = MagicMock(spec=SmtpGateway)\n", encoding="utf-8"
@@ -583,7 +610,12 @@ def _git(cwd, *args):
     # `git init`/`git commit` into the real repo's .git instead of tmp_path.
     env = hermetic_git_env(home=cwd)
     result = subprocess.run(
-        ["git", *args], cwd=str(cwd), env=env, capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=str(cwd),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     return result.stdout
@@ -674,7 +706,9 @@ class TestFilterSince:
 
         assert result == []
 
-    def test_correct_regardless_of_absolute_or_relative_root(self, tmp_path, monkeypatch):
+    def test_correct_regardless_of_absolute_or_relative_root(
+        self, tmp_path, monkeypatch
+    ):
         target = tmp_path / "tests" / "test_a.py"
         findings_abs = [{"file": str(target), "verdict": "high"}]
         changed = {target.resolve()}
@@ -685,7 +719,9 @@ class TestFilterSince:
         relative_root = Path(".")
         findings_rel = [{"file": str(target.relative_to(tmp_path)), "verdict": "high"}]
 
-        assert detector.filter_since(findings_rel, changed, relative_root) == findings_rel
+        assert (
+            detector.filter_since(findings_rel, changed, relative_root) == findings_rel
+        )
 
     def test_with_empty_changed_set(self, tmp_path):
         target = tmp_path / "tests" / "test_a.py"
@@ -728,7 +764,9 @@ class TestFilterByFiles:
 
         assert detector.filter_by_files(findings, [], tmp_path) == []
 
-    def test_repo_relative_path_matches_when_root_is_a_subdirectory(self, tmp_path, monkeypatch):
+    def test_repo_relative_path_matches_when_root_is_a_subdirectory(
+        self, tmp_path, monkeypatch
+    ):
         # Regression guard for the cwd-anchored interpretation: a caller
         # (e.g. /code-review scanning a subdirectory) passes a path
         # relative to the REPO root (== the process cwd), not to `root`
@@ -755,7 +793,9 @@ class TestAnalyzeFiles:
     def test_full_repo_scan_filtered_to_explicit_file_list(self, tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         flagged = tests_dir / "test_flagged.py"
@@ -782,7 +822,9 @@ class TestMainFilesMode:
     def test_main_files_mode_json_output(self, tmp_path, capsys):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         flagged = tests_dir / "test_flagged.py"
@@ -814,7 +856,9 @@ class TestMainFilesMode:
     def _resolvable_tree_no_git(tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         return tests_dir
@@ -838,7 +882,9 @@ class TestAnalyzeSince:
         assert findings[0]["target"] == "SmtpGateway"
         assert findings[0]["verdict"] == "high"
 
-    def test_this_holds_regardless_of_absolute_or_relative_root(self, tmp_path, monkeypatch):
+    def test_this_holds_regardless_of_absolute_or_relative_root(
+        self, tmp_path, monkeypatch
+    ):
         tests_dir, base_sha = _init_repo_with_base_commit(tmp_path)
         (tests_dir / "test_new.py").write_text(
             "m = MagicMock(spec=SmtpGateway)\n", encoding="utf-8"
@@ -854,7 +900,9 @@ class TestAnalyzeSince:
         assert findings[0]["target"] == "SmtpGateway"
         assert findings[0]["verdict"] == "high"
 
-    def test_a_production_only_diff_can_activate_a_previously_advisory_double(self, tmp_path):
+    def test_a_production_only_diff_can_activate_a_previously_advisory_double(
+        self, tmp_path
+    ):
         """Disclosed gap, not a bug (see the hook's "Two enforcement
         points" design): a diff that adds ONLY a new first-party class,
         leaving an already-existing test file untouched, makes that test
@@ -866,8 +914,12 @@ class TestAnalyzeSince:
         this documented, load-bearing behavior with no regression signal."""
         env = hermetic_git_env(home=tmp_path)
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         # No first-party SmtpGateway exists yet -> this is only `advisory`.
@@ -875,19 +927,31 @@ class TestAnalyzeSince:
             "m = MagicMock(spec=SmtpGateway)\n", encoding="utf-8"
         )
         subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "base"], cwd=tmp_path, env=env, check=True
+        )
         base_sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=tmp_path, env=env, capture_output=True, text=True, check=True
+            ["git", "rev-parse", "HEAD"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
 
         # The diff adds ONLY a new first-party class with that name -
         # test_old.py itself is untouched.
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
         subprocess.run(
-            ["git", "commit", "-q", "-m", "add the first-party class"], cwd=tmp_path, env=env, check=True
+            ["git", "commit", "-q", "-m", "add the first-party class"],
+            cwd=tmp_path,
+            env=env,
+            check=True,
         )
 
         unfiltered = detector.analyze(tmp_path)
@@ -918,7 +982,9 @@ class TestAnalyzeSince:
         assert reason is None
         assert findings == []
 
-    def test_returns_advisory_reason_on_git_failure_with_unfiltered_findings(self, tmp_path):
+    def test_returns_advisory_reason_on_git_failure_with_unfiltered_findings(
+        self, tmp_path
+    ):
         tests_dir = self._resolvable_tree_no_git(tmp_path)
         (tests_dir / "test_thing.py").write_text(
             "m = MagicMock(spec=SmtpGateway)\n", encoding="utf-8"
@@ -933,27 +999,35 @@ class TestAnalyzeSince:
     def _resolvable_tree_no_git(tmp_path):
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         return tests_dir
 
 
 class TestMainChangedSince:
-    def test_strict_exit_code_on_git_failure_uses_the_unscoped_set(self, tmp_path, capsys):
+    def test_strict_exit_code_on_git_failure_uses_the_unscoped_set(
+        self, tmp_path, capsys
+    ):
         # A non-git tree with a real high finding: changed_files_since fails
         # (no git repo at all), so --changed-since --strict falls back to
         # the unscoped set on purpose — the CLI-only exception to AC8.
         src = tmp_path / "src"
         src.mkdir()
-        (src / "gateway.py").write_text("class SmtpGateway:\n    pass\n", encoding="utf-8")
+        (src / "gateway.py").write_text(
+            "class SmtpGateway:\n    pass\n", encoding="utf-8"
+        )
         tests_dir = tmp_path / "tests"
         tests_dir.mkdir()
         (tests_dir / "test_thing.py").write_text(
             "m = MagicMock(spec=SmtpGateway)\n", encoding="utf-8"
         )
 
-        exit_code = detector.main([str(tmp_path), "--changed-since", "HEAD", "--strict"])
+        exit_code = detector.main(
+            [str(tmp_path), "--changed-since", "HEAD", "--strict"]
+        )
 
         assert exit_code == 1
         out = capsys.readouterr().out

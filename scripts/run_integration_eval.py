@@ -162,8 +162,12 @@ def _tokens_from_claude_json(stdout: str) -> int:
     usage = payload.get("usage") if isinstance(payload, dict) else None
     if isinstance(usage, dict):
         total = 0
-        for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens",
-                    "cache_read_input_tokens"):
+        for key in (
+            "input_tokens",
+            "output_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        ):
             val = usage.get(key)
             if isinstance(val, (int, float)):
                 total += int(val)
@@ -231,8 +235,16 @@ def dispatch_orchestrator(
     # ephemeral and torn down unconditionally, so bypass the permission prompts
     # for this dispatch. (#integration-eval-perms)
     proc = subprocess.run(
-        ["claude", "-p", prompt, "--model", model, "--output-format", "json",
-         "--dangerously-skip-permissions"],
+        [
+            "claude",
+            "-p",
+            prompt,
+            "--model",
+            model,
+            "--output-format",
+            "json",
+            "--dangerously-skip-permissions",
+        ],
         cwd=str(workdir),
         env=env,
         capture_output=True,

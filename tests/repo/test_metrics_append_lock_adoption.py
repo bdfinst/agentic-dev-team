@@ -81,8 +81,10 @@ def _open_call_mode(call: ast.Call) -> str | None:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             return arg.value
     for kw in call.keywords:
-        if kw.arg == "mode" and isinstance(kw.value, ast.Constant) and isinstance(
-            kw.value.value, str
+        if (
+            kw.arg == "mode"
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, str)
         ):
             return kw.value.value
     return None

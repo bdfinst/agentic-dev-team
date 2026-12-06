@@ -692,9 +692,7 @@ def _testcase_to_entry(testcase) -> tuple[str, dict] | None:
         "id": testcase.get("name", "?"),
         "mutatorName": "mutmut",
         "status": status,
-        "location": {
-            "start": {"line": int(line) if line and line.isdigit() else None}
-        },
+        "location": {"start": {"line": int(line) if line and line.isdigit() else None}},
         "replacement": "",
     }
     return file_key, mutant

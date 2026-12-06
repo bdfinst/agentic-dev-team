@@ -88,9 +88,15 @@ def test_every_skill_documents_pdf_flag_in_argument_hint():
 def test_every_skill_references_shared_doc_and_module():
     for name in REPORT_SKILLS:
         text = _skill(name)
-        assert "report-pdf-integration.md" in text, f"{name} does not reference the shared doc"
-        assert "hooks/lib/report_pdf.py" in text, f"{name} does not invoke the render module"
-        assert 'hooks/py.sh"' in text, f"{name} must route through py.sh, not bare python3"
+        assert "report-pdf-integration.md" in text, (
+            f"{name} does not reference the shared doc"
+        )
+        assert "hooks/lib/report_pdf.py" in text, (
+            f"{name} does not invoke the render module"
+        )
+        assert 'hooks/py.sh"' in text, (
+            f"{name} must route through py.sh, not bare python3"
+        )
 
 
 def test_code_review_states_json_internal_no_op():

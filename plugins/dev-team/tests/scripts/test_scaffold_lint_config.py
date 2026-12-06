@@ -429,7 +429,9 @@ class TestNewerStamp:
         self, tmp_path, capsys
     ):
         project = make_project(tmp_path / "p")
-        content = scaffold.stamp(NEWER_VERSION, (PAYLOAD_DIR / CONFIG_NAME).read_bytes())
+        content = scaffold.stamp(
+            NEWER_VERSION, (PAYLOAD_DIR / CONFIG_NAME).read_bytes()
+        )
         (project / CONFIG_NAME).write_bytes(content)
 
         _, checked = run(project, capsys, "--check")
@@ -490,8 +492,14 @@ class TestWriteSafety:
         assert target.read_bytes() == edited
         assert json.loads(out)["refreshed"] == []
         assert sorted(snapshot(project)) == sorted(
-            ["package.json", "src/app.js", "eslint.config.js", "tsconfig.json",
-             "node_modules/eslint/package.json", CONFIG_NAME]
+            [
+                "package.json",
+                "src/app.js",
+                "eslint.config.js",
+                "tsconfig.json",
+                "node_modules/eslint/package.json",
+                CONFIG_NAME,
+            ]
         )
 
     def test_refresh_keeps_the_files_permissions(self, tmp_path, capsys):
@@ -562,9 +570,7 @@ class TestWriteSafety:
 
         assert not target.exists()
 
-    def test_an_exclusive_create_never_removes_a_file_it_did_not_create(
-        self, tmp_path
-    ):
+    def test_an_exclusive_create_never_removes_a_file_it_did_not_create(self, tmp_path):
         target = tmp_path / CONFIG_NAME
         target.write_bytes(b"user file\n")
 
@@ -574,7 +580,11 @@ class TestWriteSafety:
     def test_a_written_scaffold_is_stamped_and_leaves_no_temp_file(self, tmp_path):
         project = make_project(tmp_path / "p")
         scaffold.scaffold(project)
-        assert (project / CONFIG_NAME).read_bytes().startswith(scaffold.STAMP_PREFIX.encode())
+        assert (
+            (project / CONFIG_NAME)
+            .read_bytes()
+            .startswith(scaffold.STAMP_PREFIX.encode())
+        )
         assert not [p for p in project.iterdir() if p.name.endswith(".tmp")]
 
 

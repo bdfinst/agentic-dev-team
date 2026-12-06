@@ -39,7 +39,7 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   `gh pr create` invocation, not a gate file's own mtime (design decision,
   #1886: "anchor to before PR creation"). A multi-commit branch may have been
   reviewed well before its final commit; anchoring on "now" rather than on
-  when some earlier `/code-review` run happened to write the gate file means
+  when some earlier `/dev-team:code-review` run happened to write the gate file means
   the window's only real question is "did genuine, distinct review-agent
   dispatches occur recently, for THIS exact branch-diff content" — not "did
   they happen within `WINDOW_SECONDS` of an arbitrary earlier file write".
@@ -65,7 +65,7 @@ See that module's own docstring for the full account of why this raises the
 bar without cryptographically closing #1461's self-certification gap.
 
 `_MIN_DISTINCT_DISPATCHES` was lowered from 2 to 1 (#2147): a single
-`/code-review` invocation already dispatches a full multi-agent panel
+`/dev-team:code-review` invocation already dispatches a full multi-agent panel
 internally, so requiring a SECOND, separate top-level dispatch on top of
 that bought no additional corroboration — it only produced false blocks on
 a legitimately-reviewed branch (e.g. a single `--agent <name>` review, or a
@@ -98,7 +98,7 @@ step 9 WRITES `.claude/memory/.pr-review-passed` with a hash bound to the
 branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
 module's own `review_gate_hash.py --branch-diff` CLI mode), for an
 auto-scoped uncommitted-changes review OR a `--since <base>`-scoped one
-that passed — the latter is the shape `/pr`'s own `/code-review --since
+that passed — the latter is the shape `/pr`'s own `/dev-team:code-review --since
 "$BASE" --json` call actually takes, the only real path to `gh pr create`.
 `review_gate_hash.py`'s sibling `review_gate_hash()` (the staged-diff hash)
 is no longer written to any gate file at all — `.review-passed` is retired.
@@ -119,7 +119,7 @@ staged, committed, then a PR opened immediately). On a branch with multiple
 separate review-and-commit cycles in THAT mode, the branch-diff hash written
 at step 9 won't match an earlier cycle's dispatch `subject_hash`, and this
 gate correctly falls through to the "no dispatch found" block on a real
-`gh pr create`, requiring a fresh `/code-review` run — a `--since <base>`
+`gh pr create`, requiring a fresh `/dev-team:code-review` run — a `--since <base>`
 re-review now closes cleanly per the paragraph above, or the audited
 `PR_GATE_BYPASS_REASON` escape hatch remains available — before it opens.
 
@@ -141,6 +141,7 @@ Stdlib-only.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -163,6 +164,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -173,6 +175,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from artifact_paths import (
@@ -277,10 +280,9 @@ except ImportError:  # pragma: no cover - degraded-import fallback
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _GATE_FILE_NAME = ".pr-review-passed"
@@ -306,7 +308,7 @@ _BYPASS_HINT = (
 _BLOCK_MESSAGE = (
     "BLOCKED: Code review required before opening a PR.\n"
     "\n"
-    "Run /code-review scoped to this branch's diff vs. its base, then\n"
+    "Run /dev-team:code-review scoped to this branch's diff vs. its base, then\n"
     "retry `gh pr create` — the PR will be allowed once review passes.\n"
     "\n" + _BYPASS_HINT
 )
@@ -317,7 +319,7 @@ _BLOCK_MESSAGE = (
 # "Recency window anchor" bullet), not a gate file's mtime.
 WINDOW_SECONDS = 1800
 
-# #2147: lowered from 2 to 1 — a single `/code-review` invocation already
+# #2147: lowered from 2 to 1 — a single `/dev-team:code-review` invocation already
 # dispatches a full multi-agent panel internally, so a second, separate
 # top-level dispatch was never additional corroboration. See the module
 # docstring's "`_MIN_DISTINCT_DISPATCHES` was lowered..." paragraph.
@@ -325,14 +327,14 @@ _MIN_DISTINCT_DISPATCHES = 1
 
 _NO_DISPATCH_MESSAGE = (
     f"BLOCKED: No genuine review-agent dispatch found in the last "
-    f"{WINDOW_SECONDS}s — run /code-review (scoped to this branch's diff "
+    f"{WINDOW_SECONDS}s — run /dev-team:code-review (scoped to this branch's diff "
     f"vs. its base) before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
 _STALE_MESSAGE = (
     f"BLOCKED: Review-agent dispatch evidence found but outside the "
-    f"{WINDOW_SECONDS}s window — run /code-review again before opening a "
+    f"{WINDOW_SECONDS}s window — run /dev-team:code-review again before opening a "
     "PR.\n"
     "\n" + _BYPASS_HINT
 )
@@ -340,7 +342,7 @@ _STALE_MESSAGE = (
 _DIFFERENT_CONTENT_MESSAGE = (
     "BLOCKED: Review-agent dispatch evidence found, but for different "
     "branch-diff content (the branch changed since that review) — run "
-    "/code-review again before opening a PR.\n"
+    "/dev-team:code-review again before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
@@ -371,7 +373,7 @@ _REGISTRY_READ_FAILURE_MESSAGE = (
 def _insufficient_message(n: int) -> str:
     return (
         f"BLOCKED: Only {n} distinct review agent(s) dispatched (need >= "
-        f"{_MIN_DISTINCT_DISPATCHES}) — run /code-review before opening a "
+        f"{_MIN_DISTINCT_DISPATCHES}) — run /dev-team:code-review before opening a "
         "PR.\n"
         "\n" + _BYPASS_HINT
     )
@@ -383,7 +385,7 @@ def _dispatch_failure_message(agents: frozenset) -> str:
         f"BLOCKED: Dispatch failure recorded for {names} — this is a "
         "dispatch/infra failure, not a code-review finding.\n"
         "\n"
-        "Run /code-review again against this same, unchanged branch diff — "
+        "Run /dev-team:code-review again against this same, unchanged branch diff — "
         "a clean rerun clears this block.\n"
         "\n" + _BYPASS_HINT
     )
@@ -500,7 +502,9 @@ def _hash_verdict(gate_file: Path, current_hash: str) -> GateVerdict | None:
     lenses".
     """
     if current_hash == _EMPTY_DIGEST:
-        return GateVerdict(False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest")
+        return GateVerdict(
+            False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest"
+        )
     if not gate_file.is_file():
         return GateVerdict(False, _BLOCK_MESSAGE, "pre-pr-review")
     stored = _stored_gate_hash(gate_file)
@@ -514,7 +518,9 @@ def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
     Takes priority over every exemption AND the terminal distinct-dispatch
     count."""
     if evidence.dispatch_failure_agents is None:
-        return GateVerdict(False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure")
+        return GateVerdict(
+            False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure"
+        )
     if evidence.dispatch_failure_agents:
         return GateVerdict(
             False,
@@ -537,7 +543,9 @@ def _doc_only_exemption_verdict(
 def _single_agent_exemption_verdict(
     cwd: str, before_ts: str, subject_hash: str, n: int
 ) -> GateVerdict | None:
-    if n >= 1 and _has_single_agent_exemption(cwd, before_ts, WINDOW_SECONDS, subject_hash):
+    if n >= 1 and _has_single_agent_exemption(
+        cwd, before_ts, WINDOW_SECONDS, subject_hash
+    ):
         return GateVerdict(True)
     return None
 
@@ -546,7 +554,9 @@ def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
     if n >= _MIN_DISTINCT_DISPATCHES:
         return GateVerdict(True)
     if n >= 1:
-        return GateVerdict(False, _insufficient_message(n), "dispatch-evidence-insufficient")
+        return GateVerdict(
+            False, _insufficient_message(n), "dispatch-evidence-insufficient"
+        )
     if evidence.same_subject_dispatch_ever:
         return GateVerdict(False, _STALE_MESSAGE, "dispatch-evidence-stale")
     if evidence.any_dispatch_ever:
@@ -578,7 +588,9 @@ def _evaluate_gate(
 
         evidence = _evaluate_ledger(cwd, before_ts, WINDOW_SECONDS, current_hash)
         if evidence.read_failure_reason is not None:
-            return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
+            return GateVerdict(
+                False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure"
+            )
 
         verdict = _dispatch_failure_verdict(evidence)
         if verdict is not None:
@@ -610,7 +622,9 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     if not reason:
         return None
     _record_bypass_audit(reason, file_count, cwd)
-    emit_boundary_event(cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id)
+    emit_boundary_event(
+        cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id
+    )
     return 0
 
 
@@ -692,10 +706,8 @@ def main() -> int:
 
     verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
     if verdict.passed:
-        try:
+        with contextlib.suppress(OSError):
             gate_file.unlink()
-        except OSError:
-            pass
         return 0
 
     # Every block message ends with the bypass hint, a remedy for the user.

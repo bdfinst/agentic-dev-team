@@ -58,7 +58,13 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 import mutation_kill_shared
 
-FORBIDDEN_LITERALS = ["Aci.Speedpay", "Controllers", "AwesomeAssertions", "Moq", "AutoFixture"]
+FORBIDDEN_LITERALS = [
+    "Aci.Speedpay",
+    "Controllers",
+    "AwesomeAssertions",
+    "Moq",
+    "AutoFixture",
+]
 
 _GIT_SCRUB_ENV_VARS = (
     "GIT_DIR",

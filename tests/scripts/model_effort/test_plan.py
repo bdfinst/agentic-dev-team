@@ -52,7 +52,7 @@ class TestValidateCandidate:
             external.agent_contract_validator(), "load_contract", lambda: {"fields": {}}
         )
 
-        with pytest.raises(UsageError, match="agent-contract.json"):
+        with pytest.raises(UsageError, match=r"agent-contract\.json"):
             plan.validate_candidate("haiku", None)
 
     def test_a_model_validator_that_drifted_is_refused_naming_the_drift(
@@ -113,7 +113,7 @@ class TestPlanSnapshot:
         monkeypatch.setattr(snapshot.shutil, "copytree", failing_copy)
 
         with (
-            pytest.raises(UsageError, match="cannot copy the run's inputs.*disk full"),
+            pytest.raises(UsageError, match=r"cannot copy the run's inputs.*disk full"),
             self._plan(world, world.deps.eval_paths),
         ):
             pass

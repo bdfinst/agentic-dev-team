@@ -15,6 +15,7 @@ CI and locally.
 Requires: jsonschema >= 4.18, referencing (both ship together on recent pip
 installs).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -39,7 +40,11 @@ SCHEMA_NAMES = [
 FIXTURES = [
     ("recon-envelope", "recon-envelope-v1.json", "recon-envelope-valid.json"),
     ("unified-finding", "unified-finding-v1.json", "unified-finding-valid.json"),
-    ("disposition-register", "disposition-register-v1.json", "disposition-register-valid.json"),
+    (
+        "disposition-register",
+        "disposition-register-v1.json",
+        "disposition-register-valid.json",
+    ),
 ]
 
 
@@ -99,9 +104,15 @@ def check_mutations(registry: Registry) -> int:
         (
             "disposition: reachability without rationale",
             "disposition-register-v1.json",
-            lambda d: {**d, "entries": [
-                {**d["entries"][0], "reachability": {"reachable": True, "rationale": ""}}
-            ]},
+            lambda d: {
+                **d,
+                "entries": [
+                    {
+                        **d["entries"][0],
+                        "reachability": {"reachable": True, "rationale": ""},
+                    }
+                ],
+            },
             "disposition-register-valid.json",
         ),
     ]

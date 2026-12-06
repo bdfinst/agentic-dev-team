@@ -51,7 +51,9 @@ def test_when_to_summarize_points_at_harness_autocompact():
     assert "/dev-team:setup" in section
 
 
-@pytest.mark.parametrize("path", [HANDOFF, LOADING, CONTEXT_MGMT], ids=lambda p: p.parent.name)
+@pytest.mark.parametrize(
+    "path", [HANDOFF, LOADING, CONTEXT_MGMT], ids=lambda p: p.parent.name
+)
 def test_no_forced_handoff_language_anywhere_in_file(path):
     assert _offending_lines(path) == []
 

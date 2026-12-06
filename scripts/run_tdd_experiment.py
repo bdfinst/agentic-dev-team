@@ -63,7 +63,7 @@ from run_integration_eval import (
 # authorize relaxing the test-driven-development skill's no-horizontal-slicing
 # rule; that change is gated on this arm's data (see the issue's acceptance
 # criteria).
-ARMS = ("test-first", "test-after")          # default pair
+ARMS = ("test-first", "test-after")  # default pair
 ALL_ARMS = ("test-first", "test-after", "build-pipeline", "batched-red")
 PLUGIN_ARMS = ("build-pipeline",)
 
@@ -131,6 +131,7 @@ CHANGE_PROMPTS["batched-red"] = (
     "existing test suite green; it is your safety net." + PYTEST_RULE
 )
 
+
 def _utc() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -152,8 +153,9 @@ def contamination_flags(home: Path, cost: dict) -> list[str]:
     return flags
 
 
-def make_cell_home(run_root: Path, cell_id: str,
-                   plugin_template: Path | None = None) -> Path:
+def make_cell_home(
+    run_root: Path, cell_id: str, plugin_template: Path | None = None
+) -> Path:
     """Create an isolated HOME/config/metrics root for one cell.
 
     A fresh per-cell HOME keeps cells from sharing a config or memory/ dir. When
@@ -170,8 +172,12 @@ def make_cell_home(run_root: Path, cell_id: str,
         dst_claude = home / ".claude"
         if dst_claude.exists() or dst_claude.is_symlink():
             shutil.rmtree(str(dst_claude))
-        shutil.copytree(plugin_template / ".claude", dst_claude,
-                        symlinks=True, ignore_dangling_symlinks=True)
+        shutil.copytree(
+            plugin_template / ".claude",
+            dst_claude,
+            symlinks=True,
+            ignore_dangling_symlinks=True,
+        )
     return home
 
 
@@ -188,8 +194,9 @@ def cell_env(home: Path) -> dict:
     return env
 
 
-def dispatch(workdir: Path, prompt: str, model: str, env: dict,
-             raw_out: Path | None) -> dict:
+def dispatch(
+    workdir: Path, prompt: str, model: str, env: dict, raw_out: Path | None
+) -> dict:
     """Fresh, isolated `claude -p` dispatch. No session resume == no carryover.
 
     Uses --output-format json: the result object carries the VERIFIED cost and
@@ -200,35 +207,73 @@ def dispatch(workdir: Path, prompt: str, model: str, env: dict,
     # Each cell is a throwaway temp worktree, so headless edits are safe here.
     # --dangerously-skip-permissions is blocked when running as root (CCR env).
     skip_flag = [] if os.getuid() == 0 else ["--dangerously-skip-permissions"]
-    cmd = ["claude", "-p", prompt, "--model", model, "--output-format", "json",
-           *skip_flag]
+    cmd = [
+        "claude",
+        "-p",
+        prompt,
+        "--model",
+        model,
+        "--output-format",
+        "json",
+        *skip_flag,
+    ]
     try:
-        proc = subprocess.run(cmd, cwd=str(workdir), env=env, check=False,
-                              capture_output=True, text=True, timeout=900)
+        proc = subprocess.run(
+            cmd,
+            cwd=str(workdir),
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=900,
+        )
     except subprocess.TimeoutExpired:
         if raw_out:
             raw_out.parent.mkdir(parents=True, exist_ok=True)
             raw_out.write_text('{"is_error": true, "subtype": "timeout"}')
-        return {"cost_usd": None, "tokens_total": None, "input_tokens": None,
-                "output_tokens": None, "num_turns": None, "duration_ms": None,
-                "is_error": True, "parsed": False, "timeout": True}
+        return {
+            "cost_usd": None,
+            "tokens_total": None,
+            "input_tokens": None,
+            "output_tokens": None,
+            "num_turns": None,
+            "duration_ms": None,
+            "is_error": True,
+            "parsed": False,
+            "timeout": True,
+        }
     if raw_out:
         raw_out.parent.mkdir(parents=True, exist_ok=True)
         raw_out.write_text(proc.stdout or "")
-    cost = {"cost_usd": None, "tokens_total": None, "input_tokens": None,
-            "output_tokens": None, "num_turns": None, "duration_ms": None,
-            "is_error": True, "parsed": False}
+    cost = {
+        "cost_usd": None,
+        "tokens_total": None,
+        "input_tokens": None,
+        "output_tokens": None,
+        "num_turns": None,
+        "duration_ms": None,
+        "is_error": True,
+        "parsed": False,
+    }
     try:
         d = json.loads(proc.stdout)
         u = d.get("usage", {}) or {}
-        inp = (int(u.get("input_tokens", 0) or 0)
-               + int(u.get("cache_creation_input_tokens", 0) or 0)
-               + int(u.get("cache_read_input_tokens", 0) or 0))
+        inp = (
+            int(u.get("input_tokens", 0) or 0)
+            + int(u.get("cache_creation_input_tokens", 0) or 0)
+            + int(u.get("cache_read_input_tokens", 0) or 0)
+        )
         out = int(u.get("output_tokens", 0) or 0)
-        cost.update(cost_usd=d.get("total_cost_usd"), input_tokens=inp,
-                    output_tokens=out, tokens_total=inp + out,
-                    num_turns=d.get("num_turns"), duration_ms=d.get("duration_ms"),
-                    is_error=bool(d.get("is_error")), parsed=True)
+        cost.update(
+            cost_usd=d.get("total_cost_usd"),
+            input_tokens=inp,
+            output_tokens=out,
+            tokens_total=inp + out,
+            num_turns=d.get("num_turns"),
+            duration_ms=d.get("duration_ms"),
+            is_error=bool(d.get("is_error")),
+            parsed=True,
+        )
     except (json.JSONDecodeError, ValueError, TypeError):
         pass
     return cost
@@ -236,7 +281,9 @@ def dispatch(workdir: Path, prompt: str, model: str, env: dict,
 
 # A file is "a test the agent wrote" if its name looks like a test and it was not
 # one of the hidden acceptance files we inject at grading time.
-TEST_NAME = re.compile(r"(^test_|_test\.|\.test\.|(^|/)tests?/|_spec\.|\.spec\.)", re.IGNORECASE)
+TEST_NAME = re.compile(
+    r"(^test_|_test\.|\.test\.|(^|/)tests?/|_spec\.|\.spec\.)", re.IGNORECASE
+)
 
 
 def count_agent_tests(workdir: Path, injected: set[str]) -> int:
@@ -259,7 +306,9 @@ def split_py_files(workdir: Path) -> tuple[list[Path], list[Path]]:
         if ".git" in p.parts or "__pycache__" in p.parts:
             continue
         rel = str(p.relative_to(workdir))
-        (tests if (TEST_NAME.search(p.name) or TEST_NAME.search(rel)) else prod).append(p)
+        (tests if (TEST_NAME.search(p.name) or TEST_NAME.search(rel)) else prod).append(
+            p
+        )
     return prod, tests
 
 
@@ -277,30 +326,62 @@ def measure_coverage(workdir: Path, env: dict, prod: list[Path]) -> dict:
     cov_env = dict(env)
     cov_env["COVERAGE_FILE"] = str(workdir / ".coverage")
     run = _run_timed(
-        ["python3", "-m", "coverage", "run", "--branch", "--source=.",
-         "-m", "pytest", "-q"],
-        cwd=str(workdir), env=cov_env, capture_output=True, text=True)
-    out["tests_passed"] = (run.returncode == 0)
+        [
+            "python3",
+            "-m",
+            "coverage",
+            "run",
+            "--branch",
+            "--source=.",
+            "-m",
+            "pytest",
+            "-q",
+        ],
+        cwd=str(workdir),
+        env=cov_env,
+        capture_output=True,
+        text=True,
+    )
+    out["tests_passed"] = run.returncode == 0
     if run.returncode == 5:  # pytest collected nothing -> run test files directly
-        for t in sorted(set(list(workdir.glob("test_*.py"))
-                            + list(workdir.rglob("*_test.py")))):
+        for t in sorted(
+            set(list(workdir.glob("test_*.py")) + list(workdir.rglob("*_test.py")))
+        ):
             if "__pycache__" in t.parts:
                 continue
-            _run_timed(["python3", "-m", "coverage", "run", "--branch",
-                        "--append", "--source=.", str(t)],
-                       cwd=str(workdir), env=cov_env,
-                       capture_output=True, text=True)
-        out["tests_passed"] = (_pytest_rc(workdir, env) == 0)
+            _run_timed(
+                [
+                    "python3",
+                    "-m",
+                    "coverage",
+                    "run",
+                    "--branch",
+                    "--append",
+                    "--source=.",
+                    str(t),
+                ],
+                cwd=str(workdir),
+                env=cov_env,
+                capture_output=True,
+                text=True,
+            )
+        out["tests_passed"] = _pytest_rc(workdir, env) == 0
     subprocess.run(
         ["python3", "-m", "coverage", "json", "-o", str(workdir / "cov.json")],
-        cwd=str(workdir), env=cov_env, capture_output=True, text=True, check=False)
+        cwd=str(workdir),
+        env=cov_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     try:
         data = json.loads((workdir / "cov.json").read_text())
         prod_names = {str(p.relative_to(workdir)) for p in prod}
-        pcts = [f["summary"]["percent_covered"]
-                for name, f in data["files"].items()
-                if name in prod_names or Path(name).name in
-                {p.name for p in prod}]
+        pcts = [
+            f["summary"]["percent_covered"]
+            for name, f in data["files"].items()
+            if name in prod_names or Path(name).name in {p.name for p in prod}
+        ]
         if pcts:
             out["percent"] = round(sum(pcts) / len(pcts), 1)
     except (json.JSONDecodeError, KeyError, ValueError, FileNotFoundError):
@@ -312,18 +393,36 @@ def measure_coverage(workdir: Path, env: dict, prod: list[Path]) -> dict:
 
 # AST-level mutation operators. Operating on the parse tree (not text) reliably
 # catches operators regardless of whitespace and never mutates strings/comments.
-_BINOP = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div,
-          ast.Div: ast.Mult, ast.Mod: ast.Mult, ast.FloorDiv: ast.Div,
-          ast.Pow: ast.Mult}
-_CMPOP = {ast.Lt: ast.GtE, ast.LtE: ast.Gt, ast.Gt: ast.LtE, ast.GtE: ast.Lt,
-          ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Is: ast.IsNot,
-          ast.IsNot: ast.Is, ast.In: ast.NotIn, ast.NotIn: ast.In}
+_BINOP = {
+    ast.Add: ast.Sub,
+    ast.Sub: ast.Add,
+    ast.Mult: ast.Div,
+    ast.Div: ast.Mult,
+    ast.Mod: ast.Mult,
+    ast.FloorDiv: ast.Div,
+    ast.Pow: ast.Mult,
+}
+_CMPOP = {
+    ast.Lt: ast.GtE,
+    ast.LtE: ast.Gt,
+    ast.Gt: ast.LtE,
+    ast.GtE: ast.Lt,
+    ast.Eq: ast.NotEq,
+    ast.NotEq: ast.Eq,
+    ast.Is: ast.IsNot,
+    ast.IsNot: ast.Is,
+    ast.In: ast.NotIn,
+    ast.NotIn: ast.In,
+}
 _BOOLOP = {ast.And: ast.Or, ast.Or: ast.And}
 
 
 def _is_int_const(node) -> bool:
-    return (isinstance(node, ast.Constant) and isinstance(node.value, int)
-            and not isinstance(node.value, bool))
+    return (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, int)
+        and not isinstance(node.value, bool)
+    )
 
 
 # A wall-clock cap on every agent/mutant test run. Without it, a mutation that
@@ -350,18 +449,29 @@ def _pytest_rc(workdir: Path, env: dict) -> int:
     (exit 5) -- this is what made the earlier 'un-measurable' cells: the agent's
     tests were plain assert scripts pytest does not collect.
     """
-    r = _run_timed(["python3", "-m", "pytest", "-q"], cwd=str(workdir),
-                   env=env, capture_output=True, text=True)
+    r = _run_timed(
+        ["python3", "-m", "pytest", "-q"],
+        cwd=str(workdir),
+        env=env,
+        capture_output=True,
+        text=True,
+    )
     if r.returncode != 5:
         return r.returncode
-    test_files = sorted(set(list(workdir.glob("test_*.py"))
-                            + list(workdir.rglob("*_test.py"))))
+    test_files = sorted(
+        set(list(workdir.glob("test_*.py")) + list(workdir.rglob("*_test.py")))
+    )
     ran = False
     for t in test_files:
         if "__pycache__" in t.parts:
             continue
-        rr = _run_timed(["python3", str(t)], cwd=str(workdir), env=env,
-                        capture_output=True, text=True)
+        rr = _run_timed(
+            ["python3", str(t)],
+            cwd=str(workdir),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
         ran = True
         if rr.returncode != 0:
             return 1
@@ -371,11 +481,17 @@ def _pytest_rc(workdir: Path, env: dict) -> int:
 def _mutation_sites(tree: ast.AST) -> int:
     n = 0
     for node in ast.walk(tree):
-        if isinstance(node, ast.BinOp) and type(node.op) in _BINOP or isinstance(node, (ast.AugAssign,)) and type(node.op) in _BINOP:
+        if (isinstance(node, ast.BinOp) and type(node.op) in _BINOP) or (
+            isinstance(node, (ast.AugAssign,)) and type(node.op) in _BINOP
+        ):
             n += 1
         elif isinstance(node, ast.Compare):
             n += sum(type(o) in _CMPOP for o in node.ops)
-        elif isinstance(node, ast.BoolOp) and type(node.op) in _BOOLOP or isinstance(node, ast.Constant) and isinstance(node.value, bool) or _is_int_const(node):
+        elif (
+            (isinstance(node, ast.BoolOp) and type(node.op) in _BOOLOP)
+            or (isinstance(node, ast.Constant) and isinstance(node.value, bool))
+            or _is_int_const(node)
+        ):
             n += 1
     return n
 
@@ -387,7 +503,9 @@ def _apply_mutation(src: str, k: int) -> str | None:
 
     def flip(node) -> bool:
         i = counter["i"]
-        if isinstance(node, ast.BinOp) and type(node.op) in _BINOP or isinstance(node, ast.AugAssign) and type(node.op) in _BINOP:
+        if (isinstance(node, ast.BinOp) and type(node.op) in _BINOP) or (
+            isinstance(node, ast.AugAssign) and type(node.op) in _BINOP
+        ):
             if i == k:
                 node.op = _BINOP[type(node.op)]()
                 return True
@@ -422,17 +540,21 @@ def _apply_mutation(src: str, k: int) -> str | None:
     return None
 
 
-def measure_mutation(workdir: Path, env: dict, prod: list[Path],
-                     cap: int = 40) -> dict:
+def measure_mutation(workdir: Path, env: dict, prod: list[Path], cap: int = 40) -> dict:
     """Built-in AST mutation check on the agent's production code.
 
     For each mutation, re-run the agent's tests; non-zero exit == killed. A
     survivor is direct evidence of a weak/missing assertion. Capped for speed;
     requires the baseline suite to be green first.
     """
-    out = {"killed": 0, "total": 0, "score": None, "baseline_green": None,
-           "survivors": []}
-    out["baseline_green"] = (_pytest_rc(workdir, env) == 0)
+    out = {
+        "killed": 0,
+        "total": 0,
+        "score": None,
+        "baseline_green": None,
+        "survivors": [],
+    }
+    out["baseline_green"] = _pytest_rc(workdir, env) == 0
     if not out["baseline_green"]:
         return out
 
@@ -470,8 +592,7 @@ def measure_mutation(workdir: Path, env: dict, prod: list[Path],
     return out
 
 
-def inject_grade_files(fixture_dir: Path, workdir: Path,
-                       files: list[str]) -> set[str]:
+def inject_grade_files(fixture_dir: Path, workdir: Path, files: list[str]) -> set[str]:
     """Copy hidden acceptance files into the worktree AFTER dispatch.
 
     Acceptance tests must never be present during the build, or both arms would
@@ -487,11 +608,21 @@ def inject_grade_files(fixture_dir: Path, workdir: Path,
     return injected
 
 
-def run_stage(stem: str, stage: str, prompt: str, fixture_dir: Path,
-              espec: dict, run_root: Path, arm: str, trial: int,
-              model: str, skip_dispatch: bool, capture: bool,
-              seed_worktree: Path | None,
-              plugin_template: Path | None = None) -> dict:
+def run_stage(
+    stem: str,
+    stage: str,
+    prompt: str,
+    fixture_dir: Path,
+    espec: dict,
+    run_root: Path,
+    arm: str,
+    trial: int,
+    model: str,
+    skip_dispatch: bool,
+    capture: bool,
+    seed_worktree: Path | None,
+    plugin_template: Path | None = None,
+) -> dict:
     """Run one stage of one cell in full isolation; return a result row."""
     cell_id = f"{stem}__{arm}__t{trial}__{stage}"
     home = make_cell_home(run_root, cell_id, plugin_template)
@@ -517,9 +648,15 @@ def run_stage(stem: str, stage: str, prompt: str, fixture_dir: Path,
             doc = espec["change"] if stage == "change" else espec["spec"]
             if (fixture_dir / doc).exists():
                 shutil.copy2(fixture_dir / doc, workdir / Path(doc).name)
-            cost = dispatch(workdir, prompt.format(spec=espec.get("spec", ""),
-                                                   change=espec.get("change", "")),
-                            model, env, raw_out)
+            cost = dispatch(
+                workdir,
+                prompt.format(
+                    spec=espec.get("spec", ""), change=espec.get("change", "")
+                ),
+                model,
+                env,
+                raw_out,
+            )
 
         # Measure the AGENT's OWN tests BEFORE injecting hidden acceptance files
         # (coverage/mutation must judge the agent's suite, not the graded one).
@@ -532,8 +669,13 @@ def run_stage(stem: str, stage: str, prompt: str, fixture_dir: Path,
         results = run_commands(workdir, commands)
         passed = all(r["exit_code"] == 0 for r in results) and bool(results)
         row = {
-            "ts": _utc(), "task": stem, "arm": arm, "trial": trial,
-            "stage": stage, "model": model, "passed": passed,
+            "ts": _utc(),
+            "task": stem,
+            "arm": arm,
+            "trial": trial,
+            "stage": stage,
+            "model": model,
+            "passed": passed,
             "results": results,
             "cost": cost,
             "agent_test_files": agent_tests,
@@ -549,22 +691,54 @@ def run_stage(stem: str, stage: str, prompt: str, fixture_dir: Path,
             shutil.rmtree(workdir, ignore_errors=True)
 
 
-def run_cell(stem: str, espec: dict, fixture_dir: Path, run_root: Path,
-             arm: str, trial: int, model: str, skip_dispatch: bool,
-             capture: bool, two_stage: bool,
-             plugin_template: Path | None = None) -> list[dict]:
+def run_cell(
+    stem: str,
+    espec: dict,
+    fixture_dir: Path,
+    run_root: Path,
+    arm: str,
+    trial: int,
+    model: str,
+    skip_dispatch: bool,
+    capture: bool,
+    two_stage: bool,
+    plugin_template: Path | None = None,
+) -> list[dict]:
     rows = []
-    build = run_stage(stem, "build", ARM_PROMPTS[arm], fixture_dir, espec,
-                      run_root, arm, trial, model, skip_dispatch, capture,
-                      seed_worktree=None, plugin_template=plugin_template)
+    build = run_stage(
+        stem,
+        "build",
+        ARM_PROMPTS[arm],
+        fixture_dir,
+        espec,
+        run_root,
+        arm,
+        trial,
+        model,
+        skip_dispatch,
+        capture,
+        seed_worktree=None,
+        plugin_template=plugin_template,
+    )
     seed = Path(build.pop("_worktree")) if build.get("_worktree") else None
     rows.append(build)
     try:
         if two_stage and espec.get("change"):
-            change = run_stage(stem, "change", CHANGE_PROMPTS[arm], fixture_dir,
-                               espec, run_root, arm, trial, model, skip_dispatch,
-                               capture, seed_worktree=seed,
-                               plugin_template=plugin_template)
+            change = run_stage(
+                stem,
+                "change",
+                CHANGE_PROMPTS[arm],
+                fixture_dir,
+                espec,
+                run_root,
+                arm,
+                trial,
+                model,
+                skip_dispatch,
+                capture,
+                seed_worktree=seed,
+                plugin_template=plugin_template,
+            )
             change.pop("_worktree", None)
             rows.append(change)
     finally:
@@ -590,45 +764,73 @@ def load_experiments(exp_dir: Path, only: set[str] | None) -> list[tuple[str, di
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--arm", choices=ALL_ARMS, action="append",
-                    help="arm(s) to run; repeat (default: test-first,test-after)")
-    ap.add_argument("--build-home-template", default="",
-                    help="path whose .claude/ is copied into each build-pipeline "
-                         "cell HOME so the dev-team plugin loads (required for "
-                         "the build-pipeline arm)")
-    ap.add_argument("--trials", type=int, default=1,
-                    help="trials per (task x arm); pilot then power-calc this up")
+    ap.add_argument(
+        "--arm",
+        choices=ALL_ARMS,
+        action="append",
+        help="arm(s) to run; repeat (default: test-first,test-after)",
+    )
+    ap.add_argument(
+        "--build-home-template",
+        default="",
+        help="path whose .claude/ is copied into each build-pipeline "
+        "cell HOME so the dev-team plugin loads (required for "
+        "the build-pipeline arm)",
+    )
+    ap.add_argument(
+        "--trials",
+        type=int,
+        default=1,
+        help="trials per (task x arm); pilot then power-calc this up",
+    )
     ap.add_argument("--experiments-dir", default="evals/experiments")
     ap.add_argument("--fixtures-dir", default="evals/fixtures")
-    ap.add_argument("--run-root", default="",
-                    help="scratch root for isolated homes/transcripts "
-                         "(default: a fresh temp dir, kept for inspection)")
+    ap.add_argument(
+        "--run-root",
+        default="",
+        help="scratch root for isolated homes/transcripts "
+        "(default: a fresh temp dir, kept for inspection)",
+    )
     ap.add_argument("--out", default="metrics/tdd-experiment.jsonl")
     ap.add_argument("--only", default="", help="comma-separated task stems")
     ap.add_argument("--model", default="claude-sonnet-4-6")
-    ap.add_argument("--one-stage", action="store_true",
-                    help="skip the Stage-2 change (build only)")
-    ap.add_argument("--skip-dispatch", action="store_true",
-                    help="harness self-test: isolate + run commands, no model")
-    ap.add_argument("--no-capture", action="store_true",
-                    help="do not capture transcripts (disables rework parsing)")
+    ap.add_argument(
+        "--one-stage", action="store_true", help="skip the Stage-2 change (build only)"
+    )
+    ap.add_argument(
+        "--skip-dispatch",
+        action="store_true",
+        help="harness self-test: isolate + run commands, no model",
+    )
+    ap.add_argument(
+        "--no-capture",
+        action="store_true",
+        help="do not capture transcripts (disables rework parsing)",
+    )
     args = ap.parse_args(argv)
 
     if not args.skip_dispatch and shutil.which("claude") is None:
-        print("error: `claude` CLI not found; pass --skip-dispatch for a "
-              "harness self-test", file=sys.stderr)
+        print(
+            "error: `claude` CLI not found; pass --skip-dispatch for a "
+            "harness self-test",
+            file=sys.stderr,
+        )
         return 2
 
     arms = tuple(dict.fromkeys(args.arm)) if args.arm else ARMS
-    plugin_template = Path(args.build_home_template) if args.build_home_template \
-        else None
+    plugin_template = (
+        Path(args.build_home_template) if args.build_home_template else None
+    )
     if (
         any(a in PLUGIN_ARMS for a in arms)
         and not args.skip_dispatch
         and (plugin_template is None or not (plugin_template / ".claude").is_dir())
     ):
-        print("error: build-pipeline arm needs --build-home-template pointing "
-              "at a dir containing a plugin-enabled .claude/", file=sys.stderr)
+        print(
+            "error: build-pipeline arm needs --build-home-template pointing "
+            "at a dir containing a plugin-enabled .claude/",
+            file=sys.stderr,
+        )
         return 2
     exp_dir = Path(args.experiments_dir)
     fixtures_dir = Path(args.fixtures_dir)
@@ -638,12 +840,17 @@ def main(argv: list[str]) -> int:
     only = {s.strip() for s in args.only.split(",") if s.strip()} or None
     experiments = load_experiments(exp_dir, only)
     if not experiments:
-        print("error: no experiment fixtures found (need an 'experiment' block)",
-              file=sys.stderr)
+        print(
+            "error: no experiment fixtures found (need an 'experiment' block)",
+            file=sys.stderr,
+        )
         return 2
 
-    run_root = Path(args.run_root) if args.run_root else \
-        Path(tempfile.mkdtemp(prefix="tdd-exp-run-"))
+    run_root = (
+        Path(args.run_root)
+        if args.run_root
+        else Path(tempfile.mkdtemp(prefix="tdd-exp-run-"))
+    )
     run_root.mkdir(parents=True, exist_ok=True)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -654,22 +861,31 @@ def main(argv: list[str]) -> int:
             fixture_dir = fixtures_dir / stem
             for arm in arms:
                 for trial in range(1, args.trials + 1):
-                    print(f"· {stem} :: {arm} :: trial {trial}"
-                          f"{' (no-dispatch)' if args.skip_dispatch else ''}",
-                          file=sys.stderr)
+                    print(
+                        f"· {stem} :: {arm} :: trial {trial}"
+                        f"{' (no-dispatch)' if args.skip_dispatch else ''}",
+                        file=sys.stderr,
+                    )
                     tpl = plugin_template if arm in PLUGIN_ARMS else None
-                    rows = run_cell(stem, espec, fixture_dir, run_root, arm,
-                                    trial, args.model, args.skip_dispatch,
-                                    capture=not args.no_capture,
-                                    two_stage=not args.one_stage,
-                                    plugin_template=tpl)
+                    rows = run_cell(
+                        stem,
+                        espec,
+                        fixture_dir,
+                        run_root,
+                        arm,
+                        trial,
+                        args.model,
+                        args.skip_dispatch,
+                        capture=not args.no_capture,
+                        two_stage=not args.one_stage,
+                        plugin_template=tpl,
+                    )
                     for row in rows:
                         fh.write(json.dumps(row) + "\n")
                         rows_written += 1
                     fh.flush()  # persist incrementally; a kill mustn't lose cells
 
-    print(f"experiment runner: {rows_written} row(s) → {out_path}",
-          file=sys.stderr)
+    print(f"experiment runner: {rows_written} row(s) → {out_path}", file=sys.stderr)
     print(f"isolated run root kept at: {run_root}", file=sys.stderr)
     return 0
 

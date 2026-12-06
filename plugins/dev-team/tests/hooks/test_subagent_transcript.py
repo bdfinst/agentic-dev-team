@@ -210,7 +210,12 @@ def test_last_assistant_text_is_the_last_assistant_turn_with_text() -> None:
     records = [
         {"message": {"role": "assistant", "content": '{"status": "pass"}'}},
         {"message": {"role": "user", "content": "tool result"}},
-        {"message": {"role": "assistant", "content": [{"type": "text", "text": "done"}]}},
+        {
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "done"}],
+            }
+        },
     ]
     assert subagent_transcript.last_assistant_text(records) == "done"
 

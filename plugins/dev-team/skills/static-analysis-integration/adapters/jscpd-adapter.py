@@ -47,6 +47,8 @@ def main(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr) -> int:
         if not name:
             continue
         other = _rel(second.get("name") or "unknown")
+        # Compact on purpose: this adapter has a 40-LOC budget.
+        # fmt: off
         stdout.write(json.dumps({
             "rule_id": "jscpd.duplication.clone",
             "file": _rel(name),
@@ -59,6 +61,7 @@ def main(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr) -> int:
             "metadata": {"source": "jscpd", "confidence": "high",
                          "duplicate_of": other, "format": dup.get("format")},
         }, ensure_ascii=False) + "\n")
+        # fmt: on
     return 0
 
 

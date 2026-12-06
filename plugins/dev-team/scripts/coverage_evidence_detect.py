@@ -20,6 +20,9 @@ Accepted formats (v1):
                                 (`NODE_V8_COVERAGE` output), one file per test id
               jacoco-dir        a directory of per-test JaCoCo XML (root
                                 `<report>`), one file per test id
+              coverprofile-dir  a directory of per-test Go coverprofiles
+                                (`go test -coverprofile`, first line
+                                `mode: set|count|atomic`), one file per test id
     mutation  stryker           Stryker mutation-report.json whose mutants
                                 carry killedBy/coveredBy
               mutmut            mutmut 3 `mutants/mutmut-stats.json`,
@@ -35,16 +38,20 @@ Accepted formats (v1):
 
 A directory whose reports record no covered line or statement is `no contexts`
 (Cobertura `<line hits>`, JaCoCo `<line ci>`, Istanbul `s`, lcov `DA`, V8 range
-`count`), as is a single Istanbul, lcov, or V8 file (an aggregate has no per-test
-data). A single Cobertura or JaCoCo XML file is `unrecognised format`: only a
-directory of per-test XML is accepted. A report whose values have the wrong
+`count`, coverprofile block count), as is a single Istanbul, lcov, V8, or
+coverprofile file (an aggregate has no per-test data). A single Cobertura or
+JaCoCo XML file is `unrecognised format`: only a directory of per-test XML is
+accepted. A report whose values have the wrong
 type is unusable, not a crash.
 
 Reasons when `format` is null (verbatim in the report):
 
     missing                 the path does not exist
     unrecognised format     readable, but none of the formats above
-    malformed: <error>      a parser error (truncated JSON, invalid XML)
+    malformed: <error>      a parser error (truncated JSON, invalid XML), or
+                            `line <n>: '<text>'` for the first coverprofile
+                            line that is neither the mode header nor a block
+                            (repr-quoted, cut at 120 characters)
     no contexts             a recognised format with no per-test data (for
                             example coverage.py JSON written without
                             --show-contexts)
@@ -59,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -84,20 +92,41 @@ def _load_json(raw: bytes):
         # Normalise newlines as universal-newline text reads do, so error offsets stay stable.
         text = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         return json.loads(text)
-    except (ValueError, RecursionError) as exc:  # bad JSON or bytes, oversized integer, deep nesting
+    except (
+        ValueError,
+        RecursionError,
+    ) as exc:  # bad JSON or bytes, oversized integer, deep nesting
         raise _Malformed(f"malformed: {exc}") from exc
 
 
 def _load_xml_root(raw: bytes):
     try:
         return ET.fromstring(raw)
-    except (ET.ParseError, ValueError, LookupError) as exc:  # bad or unsupported encoding
+    except (
+        ET.ParseError,
+        ValueError,
+        LookupError,
+    ) as exc:  # bad or unsupported encoding
         raise _Malformed(f"malformed: {exc}") from exc
 
 
+MAX_QUOTED_LINE_CHARS = 120
+TRUNCATION_MARKER = "..."
+
+
+def _malformed_line_error(number: int, line: str) -> _Malformed:
+    """The `malformed: line <n>: '<text>'` error for a bad report line; the text
+    is repr-quoted and cut at `MAX_QUOTED_LINE_CHARS`."""
+    if len(line) > MAX_QUOTED_LINE_CHARS:
+        line = line[:MAX_QUOTED_LINE_CHARS] + TRUNCATION_MARKER
+    return _Malformed(f"malformed: line {number}: {line!r}")
+
+
 def _is_coveragepy(data) -> bool:
-    return isinstance(data, dict) and isinstance(data.get("meta"), dict) and isinstance(
-        data.get("files"), dict
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("meta"), dict)
+        and isinstance(data.get("files"), dict)
     )
 
 
@@ -108,20 +137,29 @@ def _has_contexts(data: dict) -> bool:
     for entry in data["files"].values():
         contexts = entry.get("contexts") if isinstance(entry, dict) else None
         if isinstance(contexts, dict) and any(
-            label for labels in contexts.values() if isinstance(labels, list) for label in labels
+            label
+            for labels in contexts.values()
+            if isinstance(labels, list)
+            for label in labels
         ):
             return True
     return False
 
 
 def _is_stryker(data) -> bool:
-    return isinstance(data, dict) and "schemaVersion" in data and isinstance(data.get("files"), dict)
+    return (
+        isinstance(data, dict)
+        and "schemaVersion" in data
+        and isinstance(data.get("files"), dict)
+    )
 
 
 def _stryker_has_per_test_data(data: dict) -> bool:
     for entry in data["files"].values():
         for mutant in entry.get("mutants", []) if isinstance(entry, dict) else []:
-            if isinstance(mutant, dict) and (mutant.get("killedBy") or mutant.get("coveredBy")):
+            if isinstance(mutant, dict) and (
+                mutant.get("killedBy") or mutant.get("coveredBy")
+            ):
                 return True
     return False
 
@@ -189,11 +227,7 @@ def _is_positive_int(value: str) -> bool:
 
 
 def _istanbul_has_hits(data: dict) -> bool:
-    return any(
-        _is_count(n) and n > 0
-        for v in data.values()
-        for n in v["s"].values()
-    )
+    return any(_is_count(n) and n > 0 for v in data.values() for n in v["s"].values())
 
 
 def _v8_has_hits(data: dict) -> bool:
@@ -229,13 +263,46 @@ def _lcov_has_hits(text: str) -> bool:
     return False
 
 
+COVERPROFILE_MODE_PREFIX = "mode:"
+COVERPROFILE_MODES = frozenset({"set", "count", "atomic"})
+# One coverprofile block: `<file>:<line>.<col>,<line>.<col> <statements> <count>`.
+# The file part may contain spaces; the numeric fields are matched from the end.
+COVERPROFILE_BLOCK_LINE = re.compile(
+    r".+:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ (?P<count>[0-9]+)"
+)
+
+
+def _is_coverprofile(text: str) -> bool:
+    return text.lstrip().startswith(COVERPROFILE_MODE_PREFIX)
+
+
+def _coverprofile_has_hits(text: str) -> bool:
+    """True when some block has a count above zero. Validates every line on the
+    way: raises `_Malformed` naming the first line (numbered as in the file)
+    that is neither the mode header nor a block."""
+    has_hits = False
+    seen_header = False
+    for number, line in enumerate(text.split("\n"), start=1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not seen_header:
+            mode = stripped.removeprefix(COVERPROFILE_MODE_PREFIX).strip()
+            if mode not in COVERPROFILE_MODES:
+                raise _malformed_line_error(number, line)
+            seen_header = True
+            continue
+        block = COVERPROFILE_BLOCK_LINE.fullmatch(stripped)
+        if block is None:
+            raise _malformed_line_error(number, line)
+        has_hits = has_hits or _is_positive_int(block["count"])
+    return has_hits
+
+
 def _xml_line_has_hits(root, attribute: str) -> bool:
     """True when some `<line>` element carries `attribute` (Cobertura `hits`,
     JaCoCo `ci`) as an integer above zero."""
-    for line in root.iter("line"):
-        if _is_positive_int(line.get(attribute, "")):
-            return True
-    return False
+    return any(_is_positive_int(line.get(attribute, "")) for line in root.iter("line"))
 
 
 EMPTY_REPORT = "empty"
@@ -246,7 +313,9 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
     unrecognised. A test that loaded no instrumented code leaves an empty file or
     an empty JSON object: format `EMPTY_REPORT`, which fits any directory."""
     raw = file.read_bytes()
-    text = raw.decode("utf-8", errors="replace").lstrip()
+    # Line-level errors number lines as in the file, so keep the unstripped text.
+    unstripped_text = raw.decode("utf-8", errors="replace")
+    text = unstripped_text.lstrip()
     if not text:
         return EMPTY_REPORT, False
     if text.startswith("<"):
@@ -262,6 +331,8 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
             return EMPTY_REPORT, False
         report, has_hits = _js_json_report(data)
         return (f"{report}-dir" if report else None), has_hits
+    if _is_coverprofile(text):
+        return "coverprofile-dir", _coverprofile_has_hits(unstripped_text)
     if _is_lcov(text):
         return "lcov-dir", _lcov_has_hits(text)
     return None, False
@@ -270,8 +341,9 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
 def _classify_coverage_file(file: Path) -> tuple[str | None, str | None]:
     raw = file.read_bytes()
     if not _starts_with(raw, "{"):
-        is_lcov = _is_lcov(raw.decode("utf-8", errors="replace"))
-        return (None, NO_CONTEXTS) if is_lcov else (None, UNRECOGNISED)
+        text = raw.decode("utf-8", errors="replace")
+        is_aggregate = _is_lcov(text) or _is_coverprofile(text)
+        return (None, NO_CONTEXTS) if is_aggregate else (None, UNRECOGNISED)
     data = _load_json(raw)
     if _is_coveragepy(data):
         return ("coveragepy-json", None) if _has_contexts(data) else (None, NO_CONTEXTS)
@@ -281,7 +353,9 @@ def _classify_coverage_file(file: Path) -> tuple[str | None, str | None]:
 
 
 def _classify_coverage_dir(directory: Path) -> tuple[str | None, str | None]:
-    files = sorted(p for p in directory.iterdir() if p.is_file() and not p.name.startswith("."))
+    files = sorted(
+        p for p in directory.iterdir() if p.is_file() and not p.name.startswith(".")
+    )
     if not files:
         return None, UNRECOGNISED
     formats: set[str] = set()
@@ -304,9 +378,15 @@ def _classify_mutation_file(file: Path) -> tuple[str | None, str | None]:
         return None, UNRECOGNISED
     data = _load_json(raw)
     if _is_stryker(data):
-        return ("stryker", None) if _stryker_has_per_test_data(data) else (None, NO_CONTEXTS)
+        return (
+            ("stryker", None)
+            if _stryker_has_per_test_data(data)
+            else (None, NO_CONTEXTS)
+        )
     if _is_mutmut(data):
-        return ("mutmut", None) if _mutmut_has_per_test_data(data) else (None, NO_CONTEXTS)
+        return (
+            ("mutmut", None) if _mutmut_has_per_test_data(data) else (None, NO_CONTEXTS)
+        )
     return None, UNRECOGNISED
 
 

@@ -14,7 +14,9 @@ from __future__ import annotations
 from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "SKILL.md"
-OUTPUT_FORMAT = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "output-format.md"
+OUTPUT_FORMAT = (
+    REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "output-format.md"
+)
 
 _STEP4_START = "### 4. Run each enabled agent"
 _STEP4_END = "\n### 5. Aggregate results"
@@ -58,7 +60,7 @@ def test_step4_names_fully_skipped_lenses_handling() -> None:
 def test_step4_states_fail_closed_rule() -> None:
     section = _step4_section()
     assert "Fail closed" in section
-    assert "outcome: \"pass\"" in section
+    assert 'outcome: "pass"' in section
 
 
 def test_step4_states_report_loudly_rule() -> None:
@@ -76,7 +78,10 @@ def test_step4_documents_pr_gate_needs_no_change() -> None:
 def test_step5_folds_in_ledger_skips() -> None:
     section = _step5_section()
     assert "ledgerSkipped" in section
-    assert "does **not** force `overall`" in section or "does not force `overall`" in section
+    assert (
+        "does **not** force `overall`" in section
+        or "does not force `overall`" in section
+    )
 
 
 def test_output_format_documents_ledger_skipped_field() -> None:

@@ -34,9 +34,15 @@ REVIEW_TEMPLATE = (PLUGIN_ROOT / "knowledge" / "review-template.md").read_text(
     encoding="utf-8"
 )
 
-_STEP4 = section(CODE_REVIEW, r"^### 4\. Run each enabled agent", boundary_pattern=r"^### 5\. ")
-_STEP5 = section(CODE_REVIEW, r"^### 5\. Aggregate results", boundary_pattern=r"^#### 5a\. ")
-_STEP9 = section(CODE_REVIEW, r"^### 9\. Write pre-commit gate file", boundary_pattern=r"^### \d")
+_STEP4 = section(
+    CODE_REVIEW, r"^### 4\. Run each enabled agent", boundary_pattern=r"^### 5\. "
+)
+_STEP5 = section(
+    CODE_REVIEW, r"^### 5\. Aggregate results", boundary_pattern=r"^#### 5a\. "
+)
+_STEP9 = section(
+    CODE_REVIEW, r"^### 9\. Write pre-commit gate file", boundary_pattern=r"^### \d"
+)
 
 _SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "code-review" / "scripts"
 sys.path.insert(0, str(_SCRIPTS_DIR))
@@ -60,9 +66,10 @@ def test_step4_default_matches_the_scripts_actual_constant():
 
 
 def test_step4_waits_per_wave_not_only_at_the_end():
-    assert "waiting for each wave to fully return before dispatching the next" in collapsed(
-        _STEP4
-    ).lower()
+    assert (
+        "waiting for each wave to fully return before dispatching the next"
+        in collapsed(_STEP4).lower()
+    )
 
 
 def test_step4_retries_a_failed_dispatch_exactly_once():
@@ -73,7 +80,9 @@ def test_step4_retries_a_failed_dispatch_exactly_once():
 
 def test_step4_never_drops_a_double_failure_silently():
     assert "dispatchFailures" in _STEP4
-    assert "never inferred from a shorter-than-expected agent table" in collapsed(_STEP4)
+    assert "never inferred from a shorter-than-expected agent table" in collapsed(
+        _STEP4
+    )
 
 
 def test_step4_coverage_check_names_dispatch_reconcile_script_and_flags():
@@ -120,7 +129,9 @@ def test_step5_forces_overall_fail_when_dispatch_failures_present():
 def test_step9_treats_dispatch_failures_as_gate_blocking():
     assert "dispatchFailures" in _STEP9
     lowered = collapsed(_STEP9).lower()
-    assert "do not write `.review-passed`" in lowered or "must not be written" in lowered
+    assert (
+        "do not write `.review-passed`" in lowered or "must not be written" in lowered
+    )
 
 
 def test_output_format_documents_dispatch_failures_field():
@@ -144,9 +155,13 @@ def test_aggregated_sample_carries_dispatch_failures_key():
     import json
 
     sample = json.loads(
-        (PLUGIN_ROOT / "skills" / "code-review" / "examples" / "aggregated-sample.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            PLUGIN_ROOT
+            / "skills"
+            / "code-review"
+            / "examples"
+            / "aggregated-sample.json"
+        ).read_text(encoding="utf-8")
     )
     assert "dispatchFailures" in sample
     assert sample["dispatchFailures"] == []
@@ -155,9 +170,9 @@ def test_aggregated_sample_carries_dispatch_failures_key():
 def test_skip_status_has_one_canonical_definition():
     # review-agent-output-contract.md is the single source of truth; the two
     # other sites cite it rather than restate a divergent definition.
-    contract = (PLUGIN_ROOT / "knowledge" / "review-agent-output-contract.md").read_text(
-        encoding="utf-8"
-    )
+    contract = (
+        PLUGIN_ROOT / "knowledge" / "review-agent-output-contract.md"
+    ).read_text(encoding="utf-8")
     assert "Canonical definition" in contract
     assert "review-agent-output-contract.md#status-values" in OUTPUT_FORMAT
     assert "review-agent-output-contract.md#status-values" in CODE_REVIEW

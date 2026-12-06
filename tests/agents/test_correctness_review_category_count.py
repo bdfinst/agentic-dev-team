@@ -15,9 +15,7 @@ import re
 
 from _repo_root import REPO_ROOT
 
-AGENT = (
-    REPO_ROOT / "plugins" / "dev-team" / "agents" / "correctness-review.md"
-)
+AGENT = REPO_ROOT / "plugins" / "dev-team" / "agents" / "correctness-review.md"
 
 _NUMBERED_CATEGORY_RE = re.compile(r"^\d+\. \*\*", re.MULTILINE)
 _SPELLED_OUT = {

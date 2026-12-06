@@ -58,7 +58,10 @@ def test_single_staged_file_produces_hex_hash(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("hello\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h = gate.review_gate_hash(cwd=tmp_path)
     assert len(h) == 64
@@ -70,12 +73,18 @@ def test_changed_content_changes_hash(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("v1\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h1 = gate.review_gate_hash(cwd=tmp_path)
     (tmp_path / "a.ts").write_text("v2\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h2 = gate.review_gate_hash(cwd=tmp_path)
     assert h1 != h2
@@ -85,12 +94,18 @@ def test_extra_staged_file_changes_hash(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("hi\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h1 = gate.review_gate_hash(cwd=tmp_path)
     (tmp_path / "b.ts").write_text("new\n")
     subprocess.run(
-        ["git", "add", "b.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "b.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h2 = gate.review_gate_hash(cwd=tmp_path)
     assert h1 != h2
@@ -100,7 +115,10 @@ def test_deterministic_across_repeated_calls(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("stable\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     hashes = {gate.review_gate_hash(cwd=tmp_path) for _ in range(5)}
     assert len(hashes) == 1
@@ -111,7 +129,10 @@ def test_hash_is_64_hex_chars(tmp_path: Path) -> None:
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("x\n")
     subprocess.run(
-        ["git", "add", "a.ts"], cwd=tmp_path, env=hermetic_git_env(home=tmp_path), check=True
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
     )
     h = gate.review_gate_hash(cwd=tmp_path)
     assert len(h) == 64
@@ -140,7 +161,9 @@ def test_external_diff_driver_config_does_not_collapse_the_hash(tmp_path: Path) 
     env = hermetic_git_env(home=tmp_path)
     subprocess.run(
         ["git", "config", "diff.external", "/bin/true"],
-        cwd=tmp_path, env=env, check=True,
+        cwd=tmp_path,
+        env=env,
+        check=True,
     )
     (tmp_path / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=tmp_path, env=env, check=True)
@@ -159,16 +182,26 @@ def test_external_diff_driver_config_does_not_collapse_the_hash(tmp_path: Path) 
 
 def _init_repo_with_main(tmp_path: Path) -> tuple[Path, dict]:
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t.dev"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "tester"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t.dev"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "tester"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path, env
 
 
-def test_default_base_ref_falls_back_to_local_main_without_a_remote(tmp_path: Path) -> None:
+def test_default_base_ref_falls_back_to_local_main_without_a_remote(
+    tmp_path: Path,
+) -> None:
     _init_repo_with_main(tmp_path)
     assert gate.default_base_ref(cwd=tmp_path) == "main"
 
@@ -184,18 +217,29 @@ def test_default_base_ref_returns_none_when_nothing_resolves(tmp_path: Path) -> 
     assert gate.default_base_ref(cwd=tmp_path) is None
 
 
-def test_branch_diff_gate_hash_empty_on_a_branch_with_no_new_commits(tmp_path: Path) -> None:
+def test_branch_diff_gate_hash_empty_on_a_branch_with_no_new_commits(
+    tmp_path: Path,
+) -> None:
     _init_repo_with_main(tmp_path)
     h = gate.branch_diff_gate_hash("main", cwd=tmp_path)
     assert h == hashlib.sha256(b"").hexdigest()
 
 
-def test_branch_diff_gate_hash_sensitive_to_new_commits_on_the_branch(tmp_path: Path) -> None:
+def test_branch_diff_gate_hash_sensitive_to_new_commits_on_the_branch(
+    tmp_path: Path,
+) -> None:
     tmp_path, env = _init_repo_with_main(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feature commit"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature commit"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
     h = gate.branch_diff_gate_hash("main", cwd=tmp_path)
     assert h != hashlib.sha256(b"").hexdigest()
     assert len(h) == 64
@@ -208,19 +252,27 @@ def test_branch_diff_gate_hash_covers_the_whole_branch_not_just_the_last_commit(
     """The whole point of #1886: a multi-commit branch's PR-time hash must
     reflect EVERY commit since the base, not just the most recent one."""
     tmp_path, env = _init_repo_with_main(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "a.txt").write_text("a\n")
     subprocess.run(["git", "add", "a.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "commit 1"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "commit 1"], cwd=tmp_path, env=env, check=True
+    )
     h_after_first = gate.branch_diff_gate_hash("main", cwd=tmp_path)
     (tmp_path / "b.txt").write_text("b\n")
     subprocess.run(["git", "add", "b.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "commit 2"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "commit 2"], cwd=tmp_path, env=env, check=True
+    )
     h_after_second = gate.branch_diff_gate_hash("main", cwd=tmp_path)
     assert h_after_first != h_after_second
 
 
-def test_branch_diff_gate_hash_unresolvable_base_ref_fails_closed(tmp_path: Path) -> None:
+def test_branch_diff_gate_hash_unresolvable_base_ref_fails_closed(
+    tmp_path: Path,
+) -> None:
     _init_repo_with_main(tmp_path)
     h = gate.branch_diff_gate_hash("no-such-ref", cwd=tmp_path)
     assert h == hashlib.sha256(b"").hexdigest()
@@ -236,12 +288,22 @@ def test_branch_diff_gate_hash_external_diff_driver_does_not_collapse_the_hash(
     configured."""
     tmp_path, env = _init_repo_with_main(tmp_path)
     subprocess.run(
-        ["git", "config", "diff.external", "/bin/true"], cwd=tmp_path, env=env, check=True
+        ["git", "config", "diff.external", "/bin/true"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
     )
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feature commit"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature commit"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
     h = gate.branch_diff_gate_hash("main", cwd=tmp_path)
     empty_hash = hashlib.sha256(b"").hexdigest()
     assert h != empty_hash
@@ -259,12 +321,21 @@ def test_empty_digest_constant_matches_sha256_of_empty_bytes() -> None:
 
 def test_cli_branch_diff_matches_branch_diff_gate_hash(tmp_path: Path) -> None:
     tmp_path, env = _init_repo_with_main(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feature commit"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature commit"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
 
-    expected = gate.branch_diff_gate_hash(gate.default_base_ref(cwd=tmp_path), cwd=tmp_path)
+    expected = gate.branch_diff_gate_hash(
+        gate.default_base_ref(cwd=tmp_path), cwd=tmp_path
+    )
     completed = subprocess.run(
         [sys.executable, str(_HOOKS_LIB / "review_gate_hash.py"), "--branch-diff"],
         cwd=tmp_path,

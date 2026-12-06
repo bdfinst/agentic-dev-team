@@ -15,6 +15,7 @@ adapter execution — the same Python library shipped in #572.D0.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -29,6 +30,7 @@ sys.path.insert(0, str(_HOOK_DIR / "lib"))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -40,6 +42,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
                 raise
             return on_error
 
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import emit_json
 from mutation_adapters import lib as adapter_lib
@@ -49,10 +52,9 @@ from mutation_adapters import mutmut, pitest, stryker, stryker_net
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _JQ_MISSING_MESSAGE = (

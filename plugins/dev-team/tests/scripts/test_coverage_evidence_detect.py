@@ -208,7 +208,6 @@ def test_coveragepy_with_only_the_empty_static_context_reports_no_contexts(tmp_p
     "content",
     [
         "<?xml version='1.0'?><report name='jacoco'/>",
-        "mode: set\napp/a.go:1.1,2.2 1 1\n",
         "TN:\nSF:a.js\n",
     ],
 )
@@ -303,7 +302,9 @@ def test_mixed_json_and_other_js_formats_are_unrecognised(tmp_path, files):
 
 
 def test_truncated_json_in_a_js_directory_is_malformed(tmp_path):
-    r = detect.classify("coverage", _dir(tmp_path, {"a.json": ISTANBUL, "b.json": '{"x": '}))
+    r = detect.classify(
+        "coverage", _dir(tmp_path, {"a.json": ISTANBUL, "b.json": '{"x": '})
+    )
     assert r["format"] is None and r["reason"].startswith("malformed: ")
 
 
@@ -314,11 +315,17 @@ def test_truncated_json_in_a_js_directory_is_malformed(tmp_path):
         ("t.json", {"/a.js": {"statementMap": {}, "s": [1]}}, "unrecognised format"),
         ("t.json", {"result": []}, "unrecognised format"),
         ("t.json", {"result": [{"functions": None}]}, "no contexts"),
-        ("t.json", {"result": [{"functions": [{"ranges": [{"count": "x"}]}]}]}, "no contexts"),
+        (
+            "t.json",
+            {"result": [{"functions": [{"ranges": [{"count": "x"}]}]}]},
+            "no contexts",
+        ),
         ("t.info", "TN:\nSF:a.js\nDA:1,\u00b2\nend_of_record\n", "no contexts"),
     ],
 )
-def test_wrong_typed_js_report_values_are_unusable_not_a_crash(tmp_path, name, content, reason):
+def test_wrong_typed_js_report_values_are_unusable_not_a_crash(
+    tmp_path, name, content, reason
+):
     r = detect.classify("coverage", _dir(tmp_path, {name: content}))
     assert (r["format"], r["reason"]) == (None, reason)
 
@@ -330,7 +337,9 @@ def test_lcov_like_text_without_end_of_record_is_unrecognised(tmp_path):
 
 @pytest.mark.parametrize("value", ["²", "x", "", "-1"])
 @pytest.mark.parametrize("template,attribute", [(JACOCO, "ci"), (COBERTURA, "hits")])
-def test_wrong_typed_xml_hit_attribute_is_no_hits_not_a_crash(tmp_path, template, attribute, value):
+def test_wrong_typed_xml_hit_attribute_is_no_hits_not_a_crash(
+    tmp_path, template, attribute, value
+):
     xml = template.replace(f'{attribute}="1"', f'{attribute}="{value}"')
     r = detect.classify("coverage", _dir(tmp_path, {"t.xml": xml}))
     assert (r["format"], r["reason"]) == (None, "no contexts")
@@ -398,8 +407,9 @@ def test_malformed_json_offsets_count_each_line_break_as_one_newline(tmp_path, b
         ("c.json", '{"a": 1}'),
         ("c.xml", '<coverage><line hits="1"/></coverage>'),
         ("c.info", "SF:a.py\nDA:1,1\nend_of_record\n"),
+        ("c.out", "mode: set\na.go:1.1,2.2 1 1\n"),
     ],
-    ids=["json", "xml", "lcov"],
+    ids=["json", "xml", "lcov", "coverprofile"],
 )
 def test_each_report_is_read_from_disk_once(tmp_path, monkeypatch, name, body):
     from pathlib import Path
@@ -412,8 +422,125 @@ def test_each_report_is_read_from_disk_once(tmp_path, monkeypatch, name, body):
     )
     real_read_text = Path.read_text
     monkeypatch.setattr(
-        Path, "read_text", lambda self, *a, **k: reads.append(self) or real_read_text(self, *a, **k)
+        Path,
+        "read_text",
+        lambda self, *a, **k: reads.append(self) or real_read_text(self, *a, **k),
     )
     detect.classify("coverage", str(tmp_path / name))
     detect.classify("coverage", str(tmp_path))
     assert [p.name for p in reads].count(name) == 2  # once per classify call
+
+
+GO_HIT = "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 1\n"
+GO_ZERO = "mode: count\nexample.com/orders/pricing.go:3.40,4.20 1 0\n"
+GO_ATOMIC_HIT = "mode: atomic\nexample.com/orders/pricing.go:3.40,4.20 1 1\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"TestA.out": GO_HIT, "TestB.out": GO_ZERO},
+        {"TestA.out": GO_ATOMIC_HIT, "TestB.out": ""},
+        {"TestA.out": GO_HIT + "\n", "TestB.out": "mode: set\n"},
+        # Real `go test` output for a source file whose name contains a space.
+        {"TestA.out": "mode: set\nm/mypkg/my file.go:3.16,3.26 1 1\n"},
+        {"TestA.out": "mode: set\r\na.go:1.1,2.2 1 1\r\n"},
+        {"TestA.out": "mode: set\na.go:1.1,2.2 1 " + "9" * 5000 + "\n"},
+    ],
+    ids=[
+        "hit-and-zero",
+        "atomic-and-empty",
+        "trailing-blank-and-header-only",
+        "space-in-file-name",
+        "crlf-line-endings",
+        "huge-count",
+    ],
+)
+def test_per_test_coverprofile_directory(tmp_path, files):
+    r = detect.classify("coverage", _dir(tmp_path, files))
+    assert (r["format"], r["reason"]) == ("coverprofile-dir", None)
+
+
+def test_coverprofile_directory_without_a_hit_reports_no_contexts(tmp_path):
+    r = detect.classify("coverage", _dir(tmp_path, {"TestA.out": GO_ZERO}))
+    assert (r["format"], r["reason"]) == (None, "no contexts")
+
+
+@pytest.mark.parametrize(
+    "body,reason",
+    [
+        (
+            "mode: set\nexample.com/orders/pricing.go:3.40 1 1\n",
+            "malformed: line 2: 'example.com/orders/pricing.go:3.40 1 1'",
+        ),
+        ("mode: sometimes\n", "malformed: line 1: 'mode: sometimes'"),
+        (
+            "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 ²\n",
+            "malformed: line 2: 'example.com/orders/pricing.go:3.40,4.20 1 ²'",
+        ),
+        (
+            "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 1 junk\n",
+            "malformed: line 2: 'example.com/orders/pricing.go:3.40,4.20 1 1 junk'",
+        ),
+        (
+            "\n\nmode: set\nbad block\n",
+            "malformed: line 4: 'bad block'",
+        ),
+        (
+            "mode: set\nfirst bad\nsecond bad\n",
+            "malformed: line 2: 'first bad'",
+        ),
+        (
+            "mode: set\n" + "x" * (detect.MAX_QUOTED_LINE_CHARS + 80) + "\n",
+            "malformed: line 2: '"
+            + "x" * detect.MAX_QUOTED_LINE_CHARS
+            + detect.TRUNCATION_MARKER
+            + "'",
+        ),
+        (
+            "mode: set\na.go:1.1,2.2 1 1\f\nbad block\n",
+            "malformed: line 3: 'bad block'",
+        ),
+    ],
+    ids=[
+        "truncated-block",
+        "unknown-mode",
+        "non-ascii-count",
+        "trailing-text",
+        "leading-blank-lines-keep-file-numbering",
+        "first-bad-line-wins",
+        "long-line-is-cut",
+        "lone-form-feed-is-not-a-line-break",
+    ],
+)
+def test_malformed_coverprofile_names_the_line(tmp_path, body, reason):
+    r = detect.classify(
+        "coverage", _dir(tmp_path, {"TestA.out": GO_HIT, "TestB.out": body})
+    )
+    assert (r["format"], r["reason"]) == (None, reason)
+
+
+@pytest.mark.parametrize(
+    "kind,body,reason",
+    [
+        ("coverage", GO_HIT, "no contexts"),
+        ("coverage", "mode: set\nbad block\n", "no contexts"),
+        ("mutation", GO_HIT, "unrecognised format"),
+    ],
+    ids=["aggregate", "aggregate-is-not-validated", "mutation-kind"],
+)
+def test_single_coverprofile_file_has_no_per_test_data(tmp_path, kind, body, reason):
+    r = detect.classify(kind, _file(tmp_path, "coverage.out", body))
+    assert (r["format"], r["reason"]) == (None, reason)
+
+
+def test_coverprofile_mixed_with_lcov_is_unrecognised(tmp_path):
+    r = detect.classify(
+        "coverage", _dir(tmp_path, {"TestA.out": GO_HIT, "t.info": LCOV_HIT})
+    )
+    assert (r["format"], r["reason"]) == (None, "unrecognised format")
+
+
+def test_coverprofile_blocks_without_a_mode_header_are_unrecognised(tmp_path):
+    r = detect.classify("coverage", _dir(tmp_path, {"t.out": "a.go:1.1,2.2 1 1\n"}))
+    assert (r["format"], r["reason"]) == (None, "unrecognised format")

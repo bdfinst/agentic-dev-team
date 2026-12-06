@@ -38,8 +38,7 @@ def _docker_image_audit_text() -> str:
 def test_cd_test_architecture_names_step_2b_at_the_out_of_repo_check():
     text = _cd_test_architecture_text()
     assert (
-        "see Step 2b — locate and harvest out-of-repo tests). Do not conclude"
-        in text
+        "see Step 2b — locate and harvest out-of-repo tests). Do not conclude" in text
     )
 
 
@@ -81,8 +80,7 @@ def test_cd_test_architecture_step_1_and_2b_headings_are_unchanged():
 def test_test_evaluation_names_step_2b_at_the_sparse_tests_check():
     text = _test_evaluation_text()
     assert (
-        "see Step 2b (locate and harvest out-of-repo tests) before concluding."
-        in text
+        "see Step 2b (locate and harvest out-of-repo tests) before concluding." in text
     )
 
 
@@ -177,10 +175,16 @@ def test_session_review_has_no_bare_step_3_at_escalation_lever_left():
 
 def test_session_review_step_headings_are_unchanged():
     text = _session_review_text()
-    assert "### 0. Queued Findings — surface pending-review queue before fresh analysis" in text
+    assert (
+        "### 0. Queued Findings — surface pending-review queue before fresh analysis"
+        in text
+    )
     assert "### 1. Cross-machine Telemetry — opt-in only (#178, #1480)" in text
     assert "### 3. Analyze (digest-only)" in text
-    assert "### 3b. Raw-log semantic tier — only the worst sessions (#214, Delta A/B)" in text
+    assert (
+        "### 3b. Raw-log semantic tier — only the worst sessions (#214, Delta A/B)"
+        in text
+    )
 
 
 # --- docker-image-audit/SKILL.md ---------------------------------------------

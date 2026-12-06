@@ -59,9 +59,7 @@ def test_ask_operator_is_an_outcome_distinct_from_degrade(
 def test_auto_degrade_is_unconditional_for_two_hard_blockers(
     feasibility_flat: str,
 ) -> None:
-    assert re.search(
-        r"unconditional.{0,20}for the two hard blockers", feasibility_flat
-    )
+    assert re.search(r"unconditional.{0,20}for the two hard blockers", feasibility_flat)
 
 
 def test_auto_degrade_covers_shim_decline_referenced_by_1160(

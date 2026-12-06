@@ -185,7 +185,9 @@ def mechanical_repair(stack: str, repo_root: Path, run_dir: Path) -> str | None:
         log_path = run_dir / "csharp-repair.log"
         result = _run_logged(["dotnet", "restore"], repo_root, log_path)
         if result is None or result.returncode != 0:
-            return f"NOTE: dotnet restore (package-pin sync) failed — see {log_path.name}"
+            return (
+                f"NOTE: dotnet restore (package-pin sync) failed — see {log_path.name}"
+            )
         return "dotnet restore: package-pin sync OK"
     return None
 
@@ -282,7 +284,9 @@ def measure_javascript(
 ) -> StackResult:
     log_path = run_dir / "javascript.log"
     start = time.monotonic()
-    result = _run_logged(["npx", "stryker", "run"], repo_root, log_path, timeout=timeout)
+    result = _run_logged(
+        ["npx", "stryker", "run"], repo_root, log_path, timeout=timeout
+    )
     duration = time.monotonic() - start
     if result is None:
         return StackResult(

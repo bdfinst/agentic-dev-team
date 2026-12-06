@@ -118,7 +118,9 @@ def test_detection_failed_message_interpolates_the_literal_word_unknown():
 def test_unsupported_but_detected_language_interpolates_its_name():
     for language in ("Go", "C#"):
         message = unsupported_language_message(language)
-        assert message == f"Unsupported language: {language} — supported: Python, JS/TS."
+        assert (
+            message == f"Unsupported language: {language} — supported: Python, JS/TS."
+        )
 
 
 def test_cli_detection_failed_prints_unknown_message_writes_no_file(tmp_path, capsys):

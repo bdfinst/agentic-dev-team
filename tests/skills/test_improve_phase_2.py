@@ -55,7 +55,11 @@ def test_phase_2_documents_the_no_baseline_skip_path_for_off_and_kill_loop():
     # The skip is documented and names both no-baseline modes.
     assert grep(r"not[[:space:]]+invoked|skip", s, ignore_case=True)
     assert grep(r"`off`", s) and grep(r"`kill-loop`", s)
-    assert grep(r"no[[:space:]]+baseline|takes[[:space:]]+no[[:space:]]+baseline", s, ignore_case=True)
+    assert grep(
+        r"no[[:space:]]+baseline|takes[[:space:]]+no[[:space:]]+baseline",
+        s,
+        ignore_case=True,
+    )
 
 
 def test_phase_2_records_baseline_artifacts_under_tracked_data_slug():
@@ -63,8 +67,12 @@ def test_phase_2_records_baseline_artifacts_under_tracked_data_slug():
     baseline artifacts land directly at the tracked data/ path, not under
     .claude/memory/."""
     s = _phase_2_section()
-    assert grep(r"\.dev-team-reports/test-improve/<slug>/data/baseline-coverage\.json", s)
-    assert grep(r"\.dev-team-reports/test-improve/<slug>/data/baseline-mutation\.json", s)
+    assert grep(
+        r"\.dev-team-reports/test-improve/<slug>/data/baseline-coverage\.json", s
+    )
+    assert grep(
+        r"\.dev-team-reports/test-improve/<slug>/data/baseline-mutation\.json", s
+    )
 
 
 def test_phase_2_baseline_write_is_unconditional_not_report_opt_in_gated():
@@ -74,7 +82,9 @@ def test_phase_2_baseline_write_is_unconditional_not_report_opt_in_gated():
     Phase 2."""
     s = _phase_2_section()
     assert grep(r"unconditional", s, ignore_case=True)
-    assert grep(r"\.dev-team-reports/test-improve/<slug>/data/baseline-coverage\.json", s)
+    assert grep(
+        r"\.dev-team-reports/test-improve/<slug>/data/baseline-coverage\.json", s
+    )
     assert not grep(r"report opt-in|knob-7", s, ignore_case=True)
 
 

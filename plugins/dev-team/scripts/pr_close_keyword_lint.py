@@ -95,7 +95,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv[1:])
 
     if args.body_file:
-        with open(args.body_file, "r", encoding="utf-8") as handle:
+        with open(args.body_file, encoding="utf-8") as handle:
             body = handle.read()
     else:
         body = read_stdin_or_exit("--body-file")

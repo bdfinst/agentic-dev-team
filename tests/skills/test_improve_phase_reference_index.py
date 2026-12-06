@@ -106,7 +106,9 @@ def test_index_table_paths_match_body_include_markers_where_present():
     index_paths = _index_table_paths()
     body_markers = _phase_body_include_markers()
 
-    assert body_markers, "expected at least one phase to already carry an include marker"
+    assert body_markers, (
+        "expected at least one phase to already carry an include marker"
+    )
     for phase_num, marker_path in body_markers.items():
         assert phase_num in index_paths, (
             f"Phase {phase_num} has a body include marker but no index table row"

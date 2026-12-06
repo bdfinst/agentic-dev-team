@@ -54,7 +54,9 @@ def test_a_commit_that_would_have_been_blocked_under_the_old_gate_now_allows(
     subprocess.run(["git", "add", "a.ts"], cwd=tmp_path, env=env, check=True)
     # No .review-passed, no dispatch evidence — the old gate would have
     # blocked this with exit 2. It now allows unconditionally.
-    result = _run({"tool_input": {"command": "git commit -m x"}, "cwd": str(tmp_path)}, tmp_path)
+    result = _run(
+        {"tool_input": {"command": "git commit -m x"}, "cwd": str(tmp_path)}, tmp_path
+    )
     assert result.returncode == 0
     assert result.stdout == ""
 
@@ -63,14 +65,19 @@ def test_a_no_verify_commit_with_no_bypass_reason_now_allows(tmp_path: Path) -> 
     # The old gate blocked a --no-verify commit without GATE_BYPASS_REASON.
     # There is no gate left to bypass, so this now allows too.
     result = _run(
-        {"tool_input": {"command": "git commit --no-verify -m x"}, "cwd": str(tmp_path)},
+        {
+            "tool_input": {"command": "git commit --no-verify -m x"},
+            "cwd": str(tmp_path),
+        },
         tmp_path,
     )
     assert result.returncode == 0
 
 
 def test_a_non_commit_command_allows(tmp_path: Path) -> None:
-    result = _run({"tool_input": {"command": "echo hi"}, "cwd": str(tmp_path)}, tmp_path)
+    result = _run(
+        {"tool_input": {"command": "echo hi"}, "cwd": str(tmp_path)}, tmp_path
+    )
     assert result.returncode == 0
 
 
@@ -87,5 +94,11 @@ def test_empty_stdin_allows(tmp_path: Path) -> None:
 def test_no_side_effects_written(tmp_path: Path) -> None:
     """No gate file, no bypass audit, no boundary event — this hook no
     longer touches `.claude/` at all."""
-    _run({"tool_input": {"command": "git commit --no-verify -m x"}, "cwd": str(tmp_path)}, tmp_path)
+    _run(
+        {
+            "tool_input": {"command": "git commit --no-verify -m x"},
+            "cwd": str(tmp_path),
+        },
+        tmp_path,
+    )
     assert not (tmp_path / ".claude").exists()

@@ -41,7 +41,9 @@ def test_plugin_root_script_references_exist():
         for rel in _PLUGIN_ROOT_REF.findall(text):
             if not (PLUGIN_ROOT / rel).is_file():
                 missing.append(f"{doc.relative_to(PLUGIN_ROOT)} -> {rel}")
-    assert not missing, "Referenced scripts do not exist:\n" + "\n".join(sorted(missing))
+    assert not missing, "Referenced scripts do not exist:\n" + "\n".join(
+        sorted(missing)
+    )
 
 
 def _hook_commands():
@@ -73,7 +75,9 @@ def test_hook_command_scripts_exist():
             # paths resolve against it.
             if tok.endswith((".py", ".sh")) and not (PLUGIN_ROOT / tok).is_file():
                 missing.append(f"{cmd!r} -> {tok}")
-    assert not missing, "Hook command scripts do not exist:\n" + "\n".join(sorted(missing))
+    assert not missing, "Hook command scripts do not exist:\n" + "\n".join(
+        sorted(missing)
+    )
 
 
 def test_scanner_actually_finds_references():

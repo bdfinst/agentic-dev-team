@@ -50,9 +50,7 @@ def _sub_step_7_review_value() -> str:
         boundary_pattern=r"^### 4\.9\. ",
         include_start_line=False,
     )
-    match = re.search(
-        r"(?ms)^7\. \*\*Record review value.*\Z", step4
-    )
+    match = re.search(r"(?ms)^7\. \*\*Record review value.*\Z", step4)
     assert match, "could not locate sub-step 7's review-value paragraph"
     return match.group(0)
 

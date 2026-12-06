@@ -30,14 +30,20 @@ import pytest
 from _repo_root import REPO_ROOT
 
 _SCRIPT = REPO_ROOT / "scripts" / "churn_coupling_report.py"
-_GOLDEN_FIXTURE = REPO_ROOT / "tests" / "fixtures" / "churn_coupling_existing_mode_golden.txt"
+_GOLDEN_FIXTURE = (
+    REPO_ROOT / "tests" / "fixtures" / "churn_coupling_existing_mode_golden.txt"
+)
 
 #: Hermetic git env for the golden-fixture repo (see `_seed_golden_repo`
 #: below): strips the host's global/system git config so a developer's
 #: `~/.gitconfig` (custom `init.defaultBranch`, `core.autocrlf`, hooks,
 #: etc.) cannot alter this repo's byte-identical commit history -- matching
 #: `tests/repo/test_bash_failure_taxonomy_baseline.py`'s own `_ENV` convention.
-_HERMETIC_GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+_HERMETIC_GIT_ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+}
 
 #: Pinned base date for the golden-fixture repo's commit history (see
 #: `_seed_golden_repo` below) -- arbitrary but fixed, so the history is
@@ -47,7 +53,9 @@ _GOLDEN_REPO_BASE_DATE = datetime(2026, 1, 5, 9, 0, 0, tzinfo=timezone.utc)
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location("churn_coupling_report_under_test", _SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "churn_coupling_report_under_test", _SCRIPT
+    )
     module = importlib.util.module_from_spec(spec)
     # Registered before exec: @dataclass resolves annotations through
     # sys.modules[cls.__module__], which is absent for a spec-loaded module and
@@ -69,7 +77,9 @@ def _row_by_test(report, path):
     for row in report["rows"]:
         if row.test_file == path:
             return row
-    raise AssertionError(f"{path} not in ranked rows: {[r.test_file for r in report['rows']]}")
+    raise AssertionError(
+        f"{path} not in ranked rows: {[r.test_file for r in report['rows']]}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -159,7 +169,9 @@ class TestSubjectBasenames:
         assert "wallet.service.vue" in candidates
 
     def test_js_test_and_spec_are_equivalent(self):
-        assert ccr.subject_basenames("general.effects.test.ts")[0] == "general.effects.ts"
+        assert (
+            ccr.subject_basenames("general.effects.test.ts")[0] == "general.effects.ts"
+        )
 
     def test_unrecognized_name_yields_no_candidates(self):
         assert ccr.subject_basenames("alpha.py") == []
@@ -229,7 +241,9 @@ def _index(paths):
 class TestResolveSubjects:
     def test_structural_candidate_wins(self):
         universe, by_basename = _index(["scripts/alpha.py", "other/alpha.py"])
-        mapping = ccr.resolve_subjects("tests/scripts/test_alpha.py", universe, by_basename)
+        mapping = ccr.resolve_subjects(
+            "tests/scripts/test_alpha.py", universe, by_basename
+        )
         assert mapping.subjects == ("scripts/alpha.py",)
         assert mapping.method == "path"
 
@@ -240,19 +254,25 @@ class TestResolveSubjects:
         own dominant shape, and no directory rewrite reaches it.
         """
         universe, by_basename = _index(["plugins/x/hooks/alpha.py"])
-        mapping = ccr.resolve_subjects("tests/repo/test_alpha.py", universe, by_basename)
+        mapping = ccr.resolve_subjects(
+            "tests/repo/test_alpha.py", universe, by_basename
+        )
         assert mapping.subjects == ("plugins/x/hooks/alpha.py",)
         assert mapping.method == "basename"
 
     def test_ambiguous_basename_keeps_every_match_and_says_so(self):
         universe, by_basename = _index(["a/cost_meter.py", "b/cost_meter.py"])
-        mapping = ccr.resolve_subjects("tests/repo/test_cost_meter.py", universe, by_basename)
+        mapping = ccr.resolve_subjects(
+            "tests/repo/test_cost_meter.py", universe, by_basename
+        )
         assert set(mapping.subjects) == {"a/cost_meter.py", "b/cost_meter.py"}
         assert mapping.method == "basename-ambiguous"
 
     def test_unmapped_reports_what_it_tried(self):
         universe, by_basename = _index(["src/unrelated.py"])
-        mapping = ccr.resolve_subjects("tests/skills/test_phase_3.py", universe, by_basename)
+        mapping = ccr.resolve_subjects(
+            "tests/skills/test_phase_3.py", universe, by_basename
+        )
         assert mapping.mapped is False
         assert mapping.subjects == ()
         assert "tests/skills/phase_3.py" in mapping.tried
@@ -300,7 +320,15 @@ class TestBuildReport:
             ("c4", ["tests/test_alpha.py"]),
             ("c3", ["tests/test_alpha.py"]),
             ("c2", ["src/beta.py", "tests/test_beta.py"]),
-            ("c1", ["src/alpha.py", "tests/test_alpha.py", "src/beta.py", "tests/test_beta.py"]),
+            (
+                "c1",
+                [
+                    "src/alpha.py",
+                    "tests/test_alpha.py",
+                    "src/beta.py",
+                    "tests/test_beta.py",
+                ],
+            ),
         )
         report = ccr.build_report(
             commits, {"src/alpha.py", "src/beta.py"}, min_edits=1, excludes=()
@@ -330,7 +358,9 @@ class TestBuildReport:
         )
         report = ccr.build_report(commits, set(), min_edits=1, excludes=())
         assert report["rows"] == []
-        assert [u["test_file"] for u in report["unmapped"]] == ["tests/skills/test_phase_3.py"]
+        assert [u["test_file"] for u in report["unmapped"]] == [
+            "tests/skills/test_phase_3.py"
+        ]
         assert report["unmapped"][0]["edits"] == 2
         assert report["unmapped"][0]["tried"]
 
@@ -343,7 +373,10 @@ class TestBuildReport:
 
     def test_excluded_paths_are_dropped_from_churn_and_from_the_universe(self):
         commits = _commits(
-            ("c2", ["node_modules/pkg/foo.spec.ts", "src/alpha.py", "tests/test_alpha.py"]),
+            (
+                "c2",
+                ["node_modules/pkg/foo.spec.ts", "src/alpha.py", "tests/test_alpha.py"],
+            ),
             ("c1", ["src/alpha.py", "tests/test_alpha.py"]),
         )
         report = ccr.build_report(
@@ -428,14 +461,17 @@ class TestRendering:
         assert "[ambiguous mapping]" in ccr.render_text(report, top=10)
 
     def test_text_report_names_unmapped_files_as_unscored(self):
-        report = _rendered_report(_commits(("c1", ["tests/skills/test_phase_3.py"])), set())
+        report = _rendered_report(
+            _commits(("c1", ["tests/skills/test_phase_3.py"])), set()
+        )
         text = ccr.render_text(report, top=10)
         assert "tests/skills/test_phase_3.py" in text
         assert "NOT" in text and "scored" in text
 
     def test_text_report_flags_a_truncated_window(self):
         report = _rendered_report(
-            _commits(("c1", ["src/alpha.py", "tests/test_alpha.py"])), {"src/alpha.py"},
+            _commits(("c1", ["src/alpha.py", "tests/test_alpha.py"])),
+            {"src/alpha.py"},
             truncated=True,
         )
         assert "--max-commits truncated the window" in ccr.render_text(report, top=10)
@@ -444,7 +480,15 @@ class TestRendering:
         commits = _commits(
             ("c3", ["tests/test_alpha.py"]),
             ("c2", ["tests/test_beta.py"]),
-            ("c1", ["src/alpha.py", "src/beta.py", "tests/test_alpha.py", "tests/test_beta.py"]),
+            (
+                "c1",
+                [
+                    "src/alpha.py",
+                    "src/beta.py",
+                    "tests/test_alpha.py",
+                    "tests/test_beta.py",
+                ],
+            ),
         )
         report = _rendered_report(commits, {"src/alpha.py", "src/beta.py"})
         payload = json.loads(ccr.render_json(report, top=1))
@@ -533,8 +577,16 @@ def _seed_repo(root):
         ["git", "init", "-q", "-b", "main", str(root)], check=True, capture_output=True
     )
     steps = [
-        ({"src/alpha.py": "a1", "tests/test_alpha.py": "t1", "src/beta.py": "b1",
-          "tests/test_beta.py": "tb1", "tests/test_ghost.py": "g1"}, "seed"),
+        (
+            {
+                "src/alpha.py": "a1",
+                "tests/test_alpha.py": "t1",
+                "src/beta.py": "b1",
+                "tests/test_beta.py": "tb1",
+                "tests/test_ghost.py": "g1",
+            },
+            "seed",
+        ),
         ({"tests/test_alpha.py": "t2"}, "test-only change 1"),
         ({"tests/test_alpha.py": "t3"}, "test-only change 2"),
         ({"src/alpha.py": "a2", "tests/test_alpha.py": "t4"}, "behavior change"),
@@ -608,19 +660,34 @@ def _seed_golden_repo(root):
         env=_HERMETIC_GIT_ENV,
     )
     steps = [
-        (0, {"src/alpha.py": "a1", "tests/test_alpha.py": "t1", "src/beta.py": "b1",
-             "tests/test_beta.py": "tb1", "tests/test_ghost.py": "g1"}, "seed"),
+        (
+            0,
+            {
+                "src/alpha.py": "a1",
+                "tests/test_alpha.py": "t1",
+                "src/beta.py": "b1",
+                "tests/test_beta.py": "tb1",
+                "tests/test_ghost.py": "g1",
+            },
+            "seed",
+        ),
         (2, {"tests/test_alpha.py": "t2"}, "test-only change 1"),
         (30, {"tests/test_alpha.py": "t3"}, "test-only change 2"),
         (31, {"src/alpha.py": "a2", "tests/test_alpha.py": "t4"}, "behavior change"),
-        (72, {"src/beta.py": "b2", "tests/test_beta.py": "tb2"}, "beta behavior change"),
+        (
+            72,
+            {"src/beta.py": "b2", "tests/test_beta.py": "tb2"},
+            "beta behavior change",
+        ),
         (73, {"tests/test_ghost.py": "g2"}, "ghost churn"),
     ]
     for offset_hours, files, message in steps:
         for rel, text in files.items():
             _write(root, rel, text + "\n")
         _git(root, "add", "-A")
-        _commit_at(root, _GOLDEN_REPO_BASE_DATE + timedelta(hours=offset_hours), message)
+        _commit_at(
+            root, _GOLDEN_REPO_BASE_DATE + timedelta(hours=offset_hours), message
+        )
     return root
 
 
@@ -693,7 +760,15 @@ class TestCommitTimestampIsAdditive:
 class TestFullCloneEndToEnd:
     def test_report_matches_the_seeded_history(self, full_clone, capsys):
         code, out, _ = _run_cli(
-            ["--repo", str(full_clone), "--since", "3650", "--min-edits", "1", "--json"],
+            [
+                "--repo",
+                str(full_clone),
+                "--since",
+                "3650",
+                "--min-edits",
+                "1",
+                "--json",
+            ],
             capsys,
         )
         assert code == 0
@@ -723,19 +798,31 @@ class TestFullCloneEndToEnd:
 
     def test_min_edits_narrows_the_ranking(self, full_clone, capsys):
         code, out, _ = _run_cli(
-            ["--repo", str(full_clone), "--since", "3650", "--min-edits", "4", "--json"],
+            [
+                "--repo",
+                str(full_clone),
+                "--since",
+                "3650",
+                "--min-edits",
+                "4",
+                "--json",
+            ],
             capsys,
         )
         assert code == 0
         payload = json.loads(out)
         assert [row["test_file"] for row in payload["rows"]] == ["tests/test_alpha.py"]
 
-    def test_empty_window_is_refused_rather_than_reported_as_zero(self, capsys, tmp_path):
+    def test_empty_window_is_refused_rather_than_reported_as_zero(
+        self, capsys, tmp_path
+    ):
         """A window with no commits is a non-answer, not a clean bill of health."""
         empty = tmp_path / "empty"
         empty.mkdir()
         subprocess.run(
-            ["git", "init", "-q", "-b", "main", str(empty)], check=True, capture_output=True
+            ["git", "init", "-q", "-b", "main", str(empty)],
+            check=True,
+            capture_output=True,
         )
         code, _, err = _run_cli(["--repo", str(empty), "--since", "3650"], capsys)
         assert code == 2
@@ -749,8 +836,17 @@ class TestFullCloneEndToEnd:
         `truncated=True` on a report dict never produced by a real run.
         """
         code, out, _ = _run_cli(
-            ["--repo", str(full_clone), "--since", "3650", "--min-edits", "1", "--json",
-             "--max-commits", "2"],
+            [
+                "--repo",
+                str(full_clone),
+                "--since",
+                "3650",
+                "--min-edits",
+                "1",
+                "--json",
+                "--max-commits",
+                "2",
+            ],
             capsys,
         )
         assert code == 0
@@ -761,8 +857,16 @@ class TestFullCloneEndToEnd:
         self, full_clone, capsys
     ):
         code, out, _ = _run_cli(
-            ["--repo", str(full_clone), "--since", "3650", "--min-edits", "1",
-             "--max-commits", "2"],
+            [
+                "--repo",
+                str(full_clone),
+                "--since",
+                "3650",
+                "--min-edits",
+                "1",
+                "--max-commits",
+                "2",
+            ],
             capsys,
         )
         assert code == 0
@@ -770,14 +874,27 @@ class TestFullCloneEndToEnd:
 
     def test_exclude_flag_extends_the_default_excludes(self, full_clone, capsys):
         code, out, _ = _run_cli(
-            ["--repo", str(full_clone), "--since", "3650", "--min-edits", "1", "--json",
-             "--exclude", "tests/test_beta.py"],
+            [
+                "--repo",
+                str(full_clone),
+                "--since",
+                "3650",
+                "--min-edits",
+                "1",
+                "--json",
+                "--exclude",
+                "tests/test_beta.py",
+            ],
             capsys,
         )
         assert code == 0
         payload = json.loads(out)
-        assert not any(row["test_file"] == "tests/test_beta.py" for row in payload["rows"])
-        assert not any(u["test_file"] == "tests/test_beta.py" for u in payload["unmapped"])
+        assert not any(
+            row["test_file"] == "tests/test_beta.py" for row in payload["rows"]
+        )
+        assert not any(
+            u["test_file"] == "tests/test_beta.py" for u in payload["unmapped"]
+        )
 
 
 class TestDefaultExcludes:
@@ -825,7 +942,9 @@ class TestShallowCloneRefusal:
         assert ccr.is_shallow(shallow_clone) is True
 
     def test_cli_refuses_with_exit_code_2(self, shallow_clone, capsys):
-        code, out, _err = _run_cli(["--repo", str(shallow_clone), "--since", "3650"], capsys)
+        code, out, _err = _run_cli(
+            ["--repo", str(shallow_clone), "--since", "3650"], capsys
+        )
         assert code == 2
         assert out == ""
 
@@ -844,7 +963,8 @@ class TestShallowCloneRefusal:
         """
         assert ccr.git_log_commits(shallow_clone, since_days=3650)
         code, out, _ = _run_cli(
-            ["--repo", str(shallow_clone), "--since", "3650", "--min-edits", "1"], capsys
+            ["--repo", str(shallow_clone), "--since", "3650", "--min-edits", "1"],
+            capsys,
         )
         assert code == 2
         assert "tests/test_alpha.py" not in out
@@ -857,7 +977,14 @@ class TestShallowCloneRefusal:
         shallow-clone") is what distinguishes "same code path" from "a
         similarly-worded refusal of its own".
         """
-        base_argv = ["--repo", str(shallow_clone), "--since", "3650", "--min-edits", "1"]
+        base_argv = [
+            "--repo",
+            str(shallow_clone),
+            "--since",
+            "3650",
+            "--min-edits",
+            "1",
+        ]
         code, out, err = _run_cli(base_argv, capsys)
         all_files_code, all_files_out, all_files_err = _run_cli(
             [*base_argv, "--all-files"], capsys
@@ -890,10 +1017,14 @@ class TestTrackedPaths:
         monkeypatch.chdir(root / "src")
         assert "src/alpha.py" in ccr.tracked_paths(".")
 
-    def test_report_from_a_subdirectory_still_maps_subjects(self, tmp_path, monkeypatch, capsys):
+    def test_report_from_a_subdirectory_still_maps_subjects(
+        self, tmp_path, monkeypatch, capsys
+    ):
         root = _seed_repo(tmp_path / "cwd-report-repo")
         monkeypatch.chdir(root / "src")
-        code, out, _ = _run_cli(["--repo", ".", "--since", "3650", "--min-edits", "1"], capsys)
+        code, out, _ = _run_cli(
+            ["--repo", ".", "--since", "3650", "--min-edits", "1"], capsys
+        )
         assert code == 0
         assert "tests/test_alpha.py -> src/alpha.py" in out
 
@@ -923,7 +1054,8 @@ class TestTrackedPaths:
         """
         root = _seed_repo(tmp_path / "subdir-all-files-repo")
         code, out, _ = _run_cli(
-            ["--repo", str(root / "src"), "--since", "3650", "--all-files", "--json"], capsys
+            ["--repo", str(root / "src"), "--since", "3650", "--all-files", "--json"],
+            capsys,
         )
         assert code == 0
         payload = json.loads(out)
@@ -948,7 +1080,8 @@ class TestTrackedPaths:
         which mode produced the report.
         """
         code, out, _ = _run_cli(
-            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"], capsys
+            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"],
+            capsys,
         )
         assert code == 0
         payload = json.loads(out)
@@ -1070,24 +1203,25 @@ def all_files_repo(tmp_path_factory):
 class TestAllFilesMode:
     """Step 2.3 (#2039):
 
-        Scenario: all-files mode ranks every file, not just test/subject pairs
-          Given a full-clone git history with edits spread across test and
-            non-test files
-          When the report is run with the all-files mode flag
-          Then every edited file (not only mapped test files) appears in the
-            ranked output
+    Scenario: all-files mode ranks every file, not just test/subject pairs
+      Given a full-clone git history with edits spread across test and
+        non-test files
+      When the report is run with the all-files mode flag
+      Then every edited file (not only mapped test files) appears in the
+        ranked output
 
-        Scenario: excluded files are omitted from all-files mode too
-          Given a file matching the existing mode's exclusion globs (e.g.
-            node_modules/*, dist/*)
-          When the report is run with --all-files
-          Then the excluded file does not appear in the ranked output, the
-            unattributed section, or any count
+    Scenario: excluded files are omitted from all-files mode too
+      Given a file matching the existing mode's exclusion globs (e.g.
+        node_modules/*, dist/*)
+      When the report is run with --all-files
+      Then the excluded file does not appear in the ranked output, the
+        unattributed section, or any count
     """
 
     def test_surfaces_both_test_and_non_test_files(self, all_files_repo, capsys):
         code, out, _ = _run_cli(
-            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"], capsys
+            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"],
+            capsys,
         )
         assert code == 0
         payload = json.loads(out)
@@ -1099,13 +1233,17 @@ class TestAllFilesMode:
         self, all_files_repo, capsys
     ):
         code, out, _ = _run_cli(
-            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"], capsys
+            ["--repo", str(all_files_repo), "--since", "3650", "--all-files", "--json"],
+            capsys,
         )
         assert code == 0
         payload = json.loads(out)
-        assert not any(row["path"] == "node_modules/pkg/foo.js" for row in payload["rows"])
         assert not any(
-            item["path"] == "node_modules/pkg/foo.js" for item in payload["unattributed"]
+            row["path"] == "node_modules/pkg/foo.js" for row in payload["rows"]
+        )
+        assert not any(
+            item["path"] == "node_modules/pkg/foo.js"
+            for item in payload["unattributed"]
         )
         assert "node_modules" not in out
         # files_seen counts only the non-excluded paths (2), not the 3rd,
@@ -1139,9 +1277,13 @@ class TestAllFilesModeExistingModeRegression:
             pre-change baseline
     """
 
-    def test_existing_mode_output_still_matches_the_golden_fixture(self, golden_repo, capsys):
+    def test_existing_mode_output_still_matches_the_golden_fixture(
+        self, golden_repo, capsys
+    ):
         code, out, _ = _run_cli(
             ["--repo", str(golden_repo), "--since", "3650", "--min-edits", "1"], capsys
         )
         assert code == 0
-        assert out.rstrip("\n") == _GOLDEN_FIXTURE.read_text(encoding="utf-8").rstrip("\n")
+        assert out.rstrip("\n") == _GOLDEN_FIXTURE.read_text(encoding="utf-8").rstrip(
+            "\n"
+        )

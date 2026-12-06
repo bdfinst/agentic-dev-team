@@ -185,11 +185,17 @@ def _record_tool_result(
     error_text = _text_of(block.get("content"))
     originating = pending_tool_use.pop(tool_use_id, None)
     if originating is None:
-        unpaired.append(UnpairedToolResult(tool_use_id=tool_use_id, error_text=error_text))
+        unpaired.append(
+            UnpairedToolResult(tool_use_id=tool_use_id, error_text=error_text)
+        )
         return
     name, command = originating
     if name == "Bash" and command is not None:
-        pairs.append(BashErrorPair(tool_use_id=tool_use_id, command=command, error_text=error_text))
+        pairs.append(
+            BashErrorPair(
+                tool_use_id=tool_use_id, command=command, error_text=error_text
+            )
+        )
 
 
 def _pair_transcript_records(
@@ -305,7 +311,8 @@ _NO_SUCH_FILE_RE = re.compile(
     # unbounded, quadratic-shaped cost an unanchored `[^\n]*` has against
     # arbitrarily long untrusted transcript text; real prefixes (a command
     # name plus a path) are always far shorter than 500 characters.
-    r"(?P<prefix>[^\n]{1,500}):\s*No such file or directory", re.IGNORECASE
+    r"(?P<prefix>[^\n]{1,500}):\s*No such file or directory",
+    re.IGNORECASE,
 )
 _CD_FAILURE_RE = re.compile(r"\bcd:\s*.+?:\s*No such file or directory", re.IGNORECASE)
 
@@ -420,7 +427,9 @@ def _all_arguments(segments: list[list[str]]) -> list[str]:
     """Every argument token across EVERY shell segment -- see
     `_invoked_binaries`'s docstring for why this spans the whole chain
     rather than one segment, and its known-limitation note."""
-    return [a for _, args in (_segment_binary_and_args(s) for s in segments) for a in args]
+    return [
+        a for _, args in (_segment_binary_and_args(s) for s in segments) for a in args
+    ]
 
 
 def _tokens_match(a: str, b: str) -> bool:
@@ -472,7 +481,9 @@ def _is_tool_not_present(
         return True
     if no_such_file_token is None:
         return False
-    return any(_tokens_match(no_such_file_token, b) for b in _invoked_binaries(segments))
+    return any(
+        _tokens_match(no_such_file_token, b) for b in _invoked_binaries(segments)
+    )
 
 
 def _is_working_directory_error(
@@ -506,7 +517,9 @@ def _is_working_directory_error(
             return "no such file or directory" in error_text.lower()
     if no_such_file_token is None:
         return False
-    return any(_tokens_match(no_such_file_token, arg) for arg in _all_arguments(segments))
+    return any(
+        _tokens_match(no_such_file_token, arg) for arg in _all_arguments(segments)
+    )
 
 
 def _is_timeout(error_text: str) -> bool:
@@ -566,7 +579,9 @@ def classify(command: str, error_text: str) -> str:
 # numerator (`addressable_count`).
 # ---------------------------------------------------------------------------
 
-ADDRESSABLE_EXCLUDED_CLASSES: frozenset[str] = frozenset({"timeout", "genuine-command-error"})
+ADDRESSABLE_EXCLUDED_CLASSES: frozenset[str] = frozenset(
+    {"timeout", "genuine-command-error"}
+)
 
 ALL_CLASSES: tuple[str, ...] = (
     "quoting",
@@ -679,7 +694,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_arg_parser().parse_args(argv)
-    paths = resolve_all_transcripts(args) if args.all_projects else resolve_transcripts(args)
+    paths = (
+        resolve_all_transcripts(args)
+        if args.all_projects
+        else resolve_transcripts(args)
+    )
 
     if args.baseline:
         distribution = build_distribution_from_corpus(paths)
@@ -688,7 +707,11 @@ def main(argv: list[str] | None = None) -> int:
 
     result = pair_bash_errors(paths)
     # Counts only -- never raw command/error text.
-    print(json.dumps({"pairs": len(result.pairs), "unpaired": len(result.unpaired)}, indent=2))
+    print(
+        json.dumps(
+            {"pairs": len(result.pairs), "unpaired": len(result.unpaired)}, indent=2
+        )
+    )
     return 0
 
 

@@ -76,7 +76,9 @@ def test_frontend_architecture_notes_the_code_review_integration():
 # ---------------------------------------------------------------------------
 def test_step3_resolves_eligibility_via_select_lenses_and_surfaces_warnings():
     assert "select_lenses.py" in CODE_REVIEW
-    assert "surface its `warnings`" in CODE_REVIEW  # AC1 — one contiguous phrase, not two loose substrings
+    assert (
+        "surface its `warnings`" in CODE_REVIEW
+    )  # AC1 — one contiguous phrase, not two loose substrings
 
 
 def test_step3_keeps_layered_gates_and_manifest_rule():
@@ -90,4 +92,7 @@ def test_step3_keeps_layered_gates_and_manifest_rule():
 
 def test_step3_reconciled_ai_provenance_prose():
     # Old narrower ai-provenance prose is gone (it is Scope: always → resolver-governed).
-    assert "include `ai-provenance-review` whenever test files or production code" not in CODE_REVIEW
+    assert (
+        "include `ai-provenance-review` whenever test files or production code"
+        not in CODE_REVIEW
+    )

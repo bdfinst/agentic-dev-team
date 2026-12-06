@@ -39,9 +39,7 @@ def test_skills_md_is_current_with_the_skills_on_disk() -> None:
 
 def test_every_skill_on_disk_appears_in_the_generated_catalog() -> None:
     skills_dir = REPO_ROOT / "plugins" / "dev-team" / "skills"
-    disk = sorted(
-        p.name for p in skills_dir.iterdir() if (p / "SKILL.md").is_file()
-    )
+    disk = sorted(p.name for p in skills_dir.iterdir() if (p / "SKILL.md").is_file())
     catalog = (REPO_ROOT / "plugins" / "dev-team" / "docs" / "skills.md").read_text()
     indexed = sorted(
         {
@@ -141,7 +139,7 @@ def test_options_column_argument_hint_used_verbatim(tmp_path: Path) -> None:
     (tmp_path / "cmd").mkdir()
     (tmp_path / "cmd" / "SKILL.md").write_text(
         "---\nname: cmd\ndescription: A command.\nuser-invocable: true\n"
-        "argument-hint: \"<path> [--dry-run]\"\n---\n"
+        'argument-hint: "<path> [--dry-run]"\n---\n'
     )
     out = tmp_path / "skills.md"
     env = {"SKILLS_INDEX_SKILLS_DIR": str(tmp_path), "SKILLS_INDEX_OUTPUT": str(out)}
@@ -197,7 +195,7 @@ def test_commands_dir_entries_are_included(tmp_path: Path) -> None:
     )
     (commands_dir / "mycmd.md").write_text(
         "---\nname: mycmd\ndescription: A command.\nuser-invocable: true\n"
-        "argument-hint: \"<target>\"\n---\n"
+        'argument-hint: "<target>"\n---\n'
     )
     out = docs_dir / "skills.md"
     env = {
@@ -280,7 +278,9 @@ def test_plugin_dir_flag_points_to_security_assessment(tmp_path: Path) -> None:
         r"plugins/security-assessment/(?:skills|commands)/",
         rendered,
     )
-    assert len(skill_links) == 8, f"Expected 8 entries, got {len(skill_links)}: {skill_links}"
+    assert len(skill_links) == 8, (
+        f"Expected 8 entries, got {len(skill_links)}: {skill_links}"
+    )
 
 
 def test_generated_links_point_to_github_source_not_the_unpublished_skills_dir() -> (

@@ -23,7 +23,9 @@ def _run(*extra: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(FIX),
             "--plugin-root",
@@ -141,7 +143,9 @@ def test_extract_repeated_verify_runs_resets_on_intervening_edit(
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(transcript),
             "--plugin-root",
@@ -203,7 +207,9 @@ def test_extract_accuracy_correction_attributed_to_most_recent_skill_and_agent(
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(transcript),
             "--plugin-root",
@@ -275,7 +281,9 @@ def test_extract_empty_input_yields_a_well_formed_empty_digest(tmp_path: Path) -
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(empty),
             "--plugin-root",

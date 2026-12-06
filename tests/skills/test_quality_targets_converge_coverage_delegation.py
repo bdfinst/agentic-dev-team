@@ -196,7 +196,11 @@ def test_coverage_delta_flow_matches_weighted_merge_directly(tmp_path):
         f'{{"included": ["{project_a}", "{project_b}"], "excluded": []}}',
         encoding="utf-8",
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
     reports = {
         project_a: {
             "covered_statements": 10,
@@ -247,7 +251,11 @@ def test_extracted_invocation_surfaces_hard_failure_not_zero_percent(tmp_path):
     config_path.write_text(
         f'{{"included": ["{project_a}"], "excluded": []}}', encoding="utf-8"
     )
-    baseline = {"captured_at": "2026-08-04T12:00:00Z", "line_pct": 41.2, "branch_pct": 28.7}
+    baseline = {
+        "captured_at": "2026-08-04T12:00:00Z",
+        "line_pct": 41.2,
+        "branch_pct": 28.7,
+    }
 
     with stub_dotnet([project_a, project_c]):
         discovered = cdd.discover_dotnet_projects(tmp_path)

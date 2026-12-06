@@ -44,7 +44,9 @@ def test_plan_hard_fails_on_missing_dispatch_capability_before_step_5b() -> None
     assert "STOP." in PLAN
 
 
-def test_build_hard_fails_on_missing_dispatch_capability_for_review_checkpoints() -> None:
+def test_build_hard_fails_on_missing_dispatch_capability_for_review_checkpoints() -> (
+    None
+):
     assert "issue #1461" in BUILD
     assert "`Agent` (or `Task`) tool is actually present" in BUILD
     assert "STOP" in BUILD
@@ -58,4 +60,4 @@ def test_ship_points_at_delegated_skills_own_gates_without_duplicating() -> None
     # Ship's note references the same three skills' own dispatch points.
     assert "`/plan` (Step 5b)" in SHIP
     assert "`/build` (Steps 3, 4, 6)" in SHIP
-    assert "`/code-review` (Step 4)" in SHIP
+    assert "`/dev-team:code-review` (Step 4)" in SHIP

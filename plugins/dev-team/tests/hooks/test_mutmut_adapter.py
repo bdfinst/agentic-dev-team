@@ -62,7 +62,9 @@ _JUNIT_ONE_SURVIVOR = """<?xml version="1.0" ?>
 
 def _stub_run_with_timeout(returncode: int, stderr: str = ""):
     def fake_run(_seconds, argv, **_kwargs):
-        return subprocess.CompletedProcess(args=argv, returncode=returncode, stderr=stderr)
+        return subprocess.CompletedProcess(
+            args=argv, returncode=returncode, stderr=stderr
+        )
 
     return fake_run
 
@@ -146,7 +148,9 @@ def test_run_with_survivors_bit_still_parses_results(tmp_path, monkeypatch) -> N
     ]
 
 
-def test_run_survived_plus_slow_bits_still_parses_results(tmp_path, monkeypatch) -> None:
+def test_run_survived_plus_slow_bits_still_parses_results(
+    tmp_path, monkeypatch
+) -> None:
     """Real observed exit code: 10 = survived (2) | slow (8) — no fatal bit."""
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
     monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
@@ -198,7 +202,9 @@ def test_run_timeout_skips_gate(tmp_path, monkeypatch) -> None:
     assert out_file.read_text() == "[]"
 
 
-def test_run_malformed_junitxml_yields_empty_list_not_a_crash(tmp_path, monkeypatch) -> None:
+def test_run_malformed_junitxml_yields_empty_list_not_a_crash(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
     monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
     monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(2))
@@ -241,14 +247,18 @@ def test_is_python_source_false_for_nested_test_path() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_derive_python_source_strips_test_prefix_and_finds_src(tmp_path, monkeypatch) -> None:
+def test_derive_python_source_strips_test_prefix_and_finds_src(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "calculator.py").write_text("x = 1\n")
     assert mm._derive_python_source("test_calculator.py") == "src/calculator.py"
 
 
-def test_derive_python_source_strips_test_suffix_and_finds_cwd(tmp_path, monkeypatch) -> None:
+def test_derive_python_source_strips_test_suffix_and_finds_cwd(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "widget.py").write_text("x = 1\n")
     assert mm._derive_python_source("widget_test.py") == "widget.py"
@@ -261,7 +271,9 @@ def test_derive_python_source_checks_lib_directory(tmp_path, monkeypatch) -> Non
     assert mm._derive_python_source("test_gadget.py") == "lib/gadget.py"
 
 
-def test_derive_python_source_falls_back_to_input_when_no_source(tmp_path, monkeypatch) -> None:
+def test_derive_python_source_falls_back_to_input_when_no_source(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     assert mm._derive_python_source("test_absent.py") == "test_absent.py"
 
@@ -273,7 +285,9 @@ def test_derive_python_source_falls_back_to_input_when_no_source(tmp_path, monke
 
 def test_mutmut_argv_uses_console_script_when_on_path(monkeypatch) -> None:
     monkeypatch.setattr(
-        mm.shutil, "which", lambda name: "/usr/local/bin/mutmut" if name == "mutmut" else None
+        mm.shutil,
+        "which",
+        lambda name: "/usr/local/bin/mutmut" if name == "mutmut" else None,
     )
     assert mm._mutmut_argv() == ["mutmut"]
 
@@ -317,7 +331,9 @@ def test_detect_advisory_names_setup_and_pip_install(monkeypatch, capsys) -> Non
 # ---------------------------------------------------------------------------
 
 
-def test_run_timeout_advisory_names_seconds_and_env_override(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_advisory_names_seconds_and_env_override(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
     monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
     monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(124))
@@ -329,7 +345,9 @@ def test_run_timeout_advisory_names_seconds_and_env_override(tmp_path, monkeypat
     assert "120s. Or: MUTATION_GATE_TIMEOUT=<seconds> to extend the limit." in out
 
 
-def test_run_timeout_no_source_advisory_names_missing_scope(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_no_source_advisory_names_missing_scope(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "")
     monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
     monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(124))
@@ -340,7 +358,9 @@ def test_run_timeout_no_source_advisory_names_missing_scope(tmp_path, monkeypatc
     assert "120s. No source file detected" in capsys.readouterr().out
 
 
-def test_run_fatal_error_advisory_names_exit_code_and_skip(tmp_path, monkeypatch, capsys) -> None:
+def test_run_fatal_error_advisory_names_exit_code_and_skip(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
     monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
     monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(1))

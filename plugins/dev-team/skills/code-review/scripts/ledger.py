@@ -235,8 +235,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p_ws = sub.add_parser("write-section", help="persist a slice's findings")
     p_ws.add_argument("--root", default=".")
-    p_ws.add_argument("--slice", required=True, help="slice record JSON (file or inline)")
-    p_ws.add_argument("--findings", required=True, help="findings JSON (file or inline)")
+    p_ws.add_argument(
+        "--slice", required=True, help="slice record JSON (file or inline)"
+    )
+    p_ws.add_argument(
+        "--findings", required=True, help="findings JSON (file or inline)"
+    )
     p_ws.add_argument("--panel", required=True, help="comma-separated agent names")
     p_ws.add_argument(
         "--dispatch-failures",
@@ -246,14 +250,20 @@ def main(argv: list[str] | None = None) -> int:
 
     p_pending = sub.add_parser("pending", help="list slices still needing review")
     p_pending.add_argument("--root", default=".")
-    p_pending.add_argument("--slices", required=True, help="slices JSON (file or inline)")
-    p_pending.add_argument("--cap", type=int, default=None, help="resume cap to validate")
+    p_pending.add_argument(
+        "--slices", required=True, help="slices JSON (file or inline)"
+    )
+    p_pending.add_argument(
+        "--cap", type=int, default=None, help="resume cap to validate"
+    )
 
     args = parser.parse_args(argv)
 
     if args.cmd == "init":
         ledger = init_ledger(_load_json_arg(args.slices), args.cap, args.root)
-        print(f"Ledger initialized: {len(ledger['slices'])} slices at {ledger_path(args.root)}")
+        print(
+            f"Ledger initialized: {len(ledger['slices'])} slices at {ledger_path(args.root)}"
+        )
         return 0
 
     if args.cmd == "write-section":
@@ -263,7 +273,9 @@ def main(argv: list[str] | None = None) -> int:
             [a.strip() for a in args.panel.split(",") if a.strip()],
             args.root,
             dispatch_failures=(
-                _load_json_arg(args.dispatch_failures) if args.dispatch_failures else None
+                _load_json_arg(args.dispatch_failures)
+                if args.dispatch_failures
+                else None
             ),
         )
         print(f"Section written: {path}")

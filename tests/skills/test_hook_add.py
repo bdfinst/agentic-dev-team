@@ -801,7 +801,11 @@ def _lines_other_than(new: str, old: str, added: int) -> list[str]:
     `old` are removed."""
     new_lines, old_lines = new.splitlines(True), old.splitlines(True)
     first = next(
-        (i for i, (a, b) in enumerate(zip(new_lines, old_lines)) if a != b),
+        (
+            i
+            for i, (a, b) in enumerate(zip(new_lines, old_lines, strict=False))
+            if a != b
+        ),
         len(old_lines),
     )
     return new_lines[:first] + new_lines[first + added :]
@@ -1205,7 +1209,9 @@ def _added_lines_after_one_comma(old: list[str], new: list[str]) -> list[str]:
     comma. A diff cannot see that pair: it reads `},` as an inserted line. So the
     pair is applied to `old` first, and the diff must then be one insertion,
     right after that line, and nothing else."""
-    at = next((i for i, (a, b) in enumerate(zip(old, new)) if a != b), None)
+    at = next(
+        (i for i, (a, b) in enumerate(zip(old, new, strict=False)) if a != b), None
+    )
     assert at is not None and new[at] == old[at] + ",", (
         "the previous last item must gain exactly one trailing comma"
     )
@@ -1504,7 +1510,9 @@ def _pytest(root: Path, args: list[str]) -> Gates:
             sys.executable,
             "-m",
             "pytest",
-            "-v",
+            # -vv, not -v: below -vv pytest truncates long assertion diffs
+            # unless CI or BUILD_NUMBER is set, which hid the hook name locally.
+            "-vv",
             "--tb=short",
             "-rf",
             "-p",
@@ -2340,9 +2348,19 @@ def test_a_gate_that_does_not_fail_under_the_mutation_exits_non_zero_with_the_fi
     )
 
     done = subprocess.run(
-        [sys.executable, str(copy), "prove", "--root", str(root)]
-        + ["--name", _HOOK_NAME, "--event", scaffolded.request.event]
-        + ["--disposition", "advisory"],
+        [
+            sys.executable,
+            str(copy),
+            "prove",
+            "--root",
+            str(root),
+            "--name",
+            _HOOK_NAME,
+            "--event",
+            scaffolded.request.event,
+            "--disposition",
+            "advisory",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -2477,8 +2495,19 @@ def test_the_next_scaffold_restores_a_hook_a_killed_proof_left_broken_first(
     assert hook.read_bytes() == b"print(WARNING)\n"
 
     code = hook_add.main(
-        ["scaffold", "--root", str(root), "--name", _HOOK_NAME, "--event", "PreToolUse"]
-        + ["--matcher", "Bash", "--disposition", "advisory"]
+        [
+            "scaffold",
+            "--root",
+            str(root),
+            "--name",
+            _HOOK_NAME,
+            "--event",
+            "PreToolUse",
+            "--matcher",
+            "Bash",
+            "--disposition",
+            "advisory",
+        ]
     )
 
     assert code == 0, capsys.readouterr().err

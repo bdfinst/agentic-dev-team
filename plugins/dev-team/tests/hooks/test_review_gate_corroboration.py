@@ -96,7 +96,9 @@ def test_entries_outside_window_excluded(tmp_path: Path) -> None:
     _write_ledger(
         tmp_path,
         [
-            _record("2026-01-01T11:00:00Z", "security-review"),  # 1h before anchor, outside 30m window
+            _record(
+                "2026-01-01T11:00:00Z", "security-review"
+            ),  # 1h before anchor, outside 30m window
             _record("2026-01-01T11:55:00Z", "structure-review"),  # inside window
         ],
     )
@@ -149,7 +151,14 @@ def test_entry_at_anchor_timestamp_itself_is_included(tmp_path: Path) -> None:
 def test_non_record_decision_from_same_hook_is_ignored(tmp_path: Path) -> None:
     _write_ledger(
         tmp_path,
-        [{"ts": "2026-01-01T11:55:00Z", "hook": "agent_dispatch_ledger", "decision": "warn", "matched_rule": "x"}],
+        [
+            {
+                "ts": "2026-01-01T11:55:00Z",
+                "hook": "agent_dispatch_ledger",
+                "decision": "warn",
+                "matched_rule": "x",
+            }
+        ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).agents_in_window
     assert result == set()
@@ -158,7 +167,14 @@ def test_non_record_decision_from_same_hook_is_ignored(tmp_path: Path) -> None:
 def test_entries_from_other_hooks_are_ignored(tmp_path: Path) -> None:
     _write_ledger(
         tmp_path,
-        [{"ts": "2026-01-01T11:55:00Z", "hook": "destructive_guard", "decision": "warn", "matched_rule": "x"}],
+        [
+            {
+                "ts": "2026-01-01T11:55:00Z",
+                "hook": "destructive_guard",
+                "decision": "warn",
+                "matched_rule": "x",
+            }
+        ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).agents_in_window
     assert result == set()
@@ -186,7 +202,9 @@ def test_evaluate_readable_empty_ledger_reason_is_none(tmp_path: Path) -> None:
     assert result.read_failure_reason is None
 
 
-def test_evaluate_stale_evidence_distinguishes_any_dispatch_ever(tmp_path: Path) -> None:
+def test_evaluate_stale_evidence_distinguishes_any_dispatch_ever(
+    tmp_path: Path,
+) -> None:
     """Dispatches happened, just outside the window, for THIS SAME
     subject_hash — both any_dispatch_ever and same_subject_dispatch_ever are
     True even though agents_in_window is empty, letting the caller pick the
@@ -216,7 +234,11 @@ def test_evaluate_different_subject_in_window_is_not_same_subject_stale(
     _write_ledger(
         tmp_path,
         [
-            _record("2026-01-01T11:55:00Z", "security-review", subject_hash="other-changeset"),
+            _record(
+                "2026-01-01T11:55:00Z",
+                "security-review",
+                subject_hash="other-changeset",
+            ),
         ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
@@ -302,7 +324,8 @@ def test_single_agent_exemption_wrong_hash_is_false(tmp_path: Path) -> None:
     """#1461 security review: an exemption for a DIFFERENT changeset must not
     satisfy this one."""
     _write_ledger(
-        tmp_path, [_single_agent_exempt("2026-01-01T11:55:00Z", subject_hash="other-hash")]
+        tmp_path,
+        [_single_agent_exempt("2026-01-01T11:55:00Z", subject_hash="other-hash")],
     )
     assert rgc.has_single_agent_exemption(tmp_path, _ANCHOR, _WINDOW, _HASH) is False
 
@@ -326,8 +349,16 @@ def test_dispatches_for_a_different_subject_hash_do_not_count(tmp_path: Path) ->
     _write_ledger(
         tmp_path,
         [
-            _record("2026-01-01T11:50:00Z", "security-review", subject_hash="other-changeset"),
-            _record("2026-01-01T11:55:00Z", "structure-review", subject_hash="other-changeset"),
+            _record(
+                "2026-01-01T11:50:00Z",
+                "security-review",
+                subject_hash="other-changeset",
+            ),
+            _record(
+                "2026-01-01T11:55:00Z",
+                "structure-review",
+                subject_hash="other-changeset",
+            ),
         ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).agents_in_window
@@ -339,7 +370,11 @@ def test_mixed_subject_hashes_only_matching_ones_count(tmp_path: Path) -> None:
         tmp_path,
         [
             _record("2026-01-01T11:50:00Z", "security-review", subject_hash=_HASH),
-            _record("2026-01-01T11:55:00Z", "structure-review", subject_hash="other-changeset"),
+            _record(
+                "2026-01-01T11:55:00Z",
+                "structure-review",
+                subject_hash="other-changeset",
+            ),
         ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).agents_in_window
@@ -352,7 +387,9 @@ def test_mixed_subject_hashes_only_matching_ones_count(tmp_path: Path) -> None:
 # later security re-review round.
 
 
-def test_event_missing_subject_hash_field_entirely_does_not_count(tmp_path: Path) -> None:
+def test_event_missing_subject_hash_field_entirely_does_not_count(
+    tmp_path: Path,
+) -> None:
     """An event written before this field existed (or by some other bug)
     must never match — only an explicit, equal subject_hash counts."""
     stale_shape = {
@@ -376,7 +413,9 @@ def test_event_missing_subject_hash_field_entirely_does_not_count(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-def test_unregistered_agent_name_is_excluded_even_with_correct_hash(tmp_path: Path) -> None:
+def test_unregistered_agent_name_is_excluded_even_with_correct_hash(
+    tmp_path: Path,
+) -> None:
     _write_ledger(
         tmp_path,
         [
@@ -398,7 +437,9 @@ def test_unregistered_agent_name_is_excluded_even_with_correct_hash(tmp_path: Pa
 def test_dispatch_failure_event_is_detected_for_matching_hash_and_agent(
     tmp_path: Path,
 ) -> None:
-    _write_ledger(tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")])
+    _write_ledger(
+        tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")]
+    )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
     assert result.dispatch_failure_agents == frozenset({"security-review"})
 
@@ -427,7 +468,9 @@ def test_dispatch_failure_older_than_window_with_no_supersession_still_counts(
     event 2 hours before the anchor (well outside the 30-minute window),
     with no later superseding "record" for the same agent+hash, still
     counts as negative evidence."""
-    _write_ledger(tmp_path, [_dispatch_failure("2026-01-01T10:00:00Z", "security-review")])
+    _write_ledger(
+        tmp_path, [_dispatch_failure("2026-01-01T10:00:00Z", "security-review")]
+    )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
     assert result.dispatch_failure_agents == frozenset({"security-review"})
     # And it is genuinely outside the window that bounds agents_in_window.
@@ -439,7 +482,11 @@ def test_dispatch_failure_for_different_subject_hash_is_not_counted(
 ) -> None:
     _write_ledger(
         tmp_path,
-        [_dispatch_failure("2026-01-01T11:55:00Z", "security-review", subject_hash="other-hash")],
+        [
+            _dispatch_failure(
+                "2026-01-01T11:55:00Z", "security-review", subject_hash="other-hash"
+            )
+        ],
     )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
     assert result.dispatch_failure_agents == frozenset()
@@ -460,7 +507,9 @@ def test_unregistered_agent_name_excluded_from_dispatch_failure_agents(
     assert "totally-fake-review" not in result.dispatch_failure_agents
 
 
-def test_missing_ledger_fails_closed_for_dispatch_failure_agents(tmp_path: Path) -> None:
+def test_missing_ledger_fails_closed_for_dispatch_failure_agents(
+    tmp_path: Path,
+) -> None:
     """A missing ledger means "cannot prove no dispatch failure exists" —
     treated the same as "a failure exists" (non-empty), never as an
     empty/all-clear set."""
@@ -469,7 +518,9 @@ def test_missing_ledger_fails_closed_for_dispatch_failure_agents(tmp_path: Path)
     assert result.dispatch_failure_agents != frozenset()
 
 
-def test_unreadable_ledger_fails_closed_for_dispatch_failure_agents(tmp_path: Path) -> None:
+def test_unreadable_ledger_fails_closed_for_dispatch_failure_agents(
+    tmp_path: Path,
+) -> None:
     log = tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_bytes(b"\xff\xfe\x00not valid utf-8\x80\x81")
@@ -489,7 +540,9 @@ def test_registry_read_failure_fails_closed_for_dispatch_failure_agents_not_open
     the same way would WIDEN the gate instead (#1763 security/correctness
     review) — a ledger read failure already exercises the sentinel above;
     this exercises the DISTINCT registry-read-failure path."""
-    _write_ledger(tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")])
+    _write_ledger(
+        tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")]
+    )
     monkeypatch.setattr(rgc, "_registered_agents", lambda: None)
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
     assert result.dispatch_failure_agents is None
@@ -510,7 +563,9 @@ def test_registered_agents_returns_none_for_a_real_missing_agents_dir(
     instead of None. Exercises the actual function, not a monkeypatched
     stand-in for it."""
     missing = tmp_path / "no-such-agents-dir"
-    monkeypatch.setattr(rgc.review_agent_registry, "default_agents_dir", lambda: missing)
+    monkeypatch.setattr(
+        rgc.review_agent_registry, "default_agents_dir", lambda: missing
+    )
     assert rgc._registered_agents() is None
 
 
@@ -527,7 +582,9 @@ def test_registered_agents_returns_empty_frozenset_for_zero_registered_files_not
     frozenset as-is."""
     empty_dir = tmp_path / "agents"
     empty_dir.mkdir()
-    monkeypatch.setattr(rgc.review_agent_registry, "default_agents_dir", lambda: empty_dir)
+    monkeypatch.setattr(
+        rgc.review_agent_registry, "default_agents_dir", lambda: empty_dir
+    )
     result = rgc._registered_agents()
     assert result == frozenset()
     assert result is not None
@@ -542,11 +599,15 @@ def test_registered_agents_empty_read_is_distinguishable_from_read_failure(
     ambiguous falsy value collapsed by the old `names or None` line."""
     empty_dir = tmp_path / "agents"
     empty_dir.mkdir()
-    monkeypatch.setattr(rgc.review_agent_registry, "default_agents_dir", lambda: empty_dir)
+    monkeypatch.setattr(
+        rgc.review_agent_registry, "default_agents_dir", lambda: empty_dir
+    )
     empty_but_successful = rgc._registered_agents()
 
     missing = tmp_path / "no-such-agents-dir"
-    monkeypatch.setattr(rgc.review_agent_registry, "default_agents_dir", lambda: missing)
+    monkeypatch.setattr(
+        rgc.review_agent_registry, "default_agents_dir", lambda: missing
+    )
     read_failure = rgc._registered_agents()
 
     assert empty_but_successful == frozenset()
@@ -561,8 +622,12 @@ def test_missing_real_agents_dir_fails_closed_end_to_end(
     produce the fail-closed sentinel through evaluate(), not just through
     the internal _registered_agents() unit above."""
     missing = tmp_path / "no-such-agents-dir"
-    monkeypatch.setattr(rgc.review_agent_registry, "default_agents_dir", lambda: missing)
-    _write_ledger(tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")])
+    monkeypatch.setattr(
+        rgc.review_agent_registry, "default_agents_dir", lambda: missing
+    )
+    _write_ledger(
+        tmp_path, [_dispatch_failure("2026-01-01T11:55:00Z", "security-review")]
+    )
     result = rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH)
     assert result.dispatch_failure_agents is None
 
@@ -600,7 +665,9 @@ def test_ts_less_dispatch_failure_is_never_superseded_by_a_ts_bearing_record(
     assert result.dispatch_failure_agents == frozenset({"security-review"})
 
 
-def test_ts_less_record_never_supersedes_a_real_dispatch_failure(tmp_path: Path) -> None:
+def test_ts_less_record_never_supersedes_a_real_dispatch_failure(
+    tmp_path: Path,
+) -> None:
     """The opposite default direction from the case above: a ts-less RECORD
     must never supersede a real, ts-bearing failure — the safe default for
     positive evidence we cannot chronologically place."""

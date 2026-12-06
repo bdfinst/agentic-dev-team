@@ -55,9 +55,9 @@ class TestBuildDefaultCadence:
         assert "--tdd" not in BUILD
         assert "**Cadence**" not in BUILD
         flat = _flat(BUILD)
-        assert not re.search(
-            r"RED\s*(→|->)\s*GREEN\s*(→|->)\s*REFACTOR", flat
-        ), "classic TDD's RED-GREEN-REFACTOR cycle should no longer be documented as an option"
+        assert not re.search(r"RED\s*(→|->)\s*GREEN\s*(→|->)\s*REFACTOR", flat), (
+            "classic TDD's RED-GREEN-REFACTOR cycle should no longer be documented as an option"
+        )
 
     def test_build_states_there_is_no_cadence_to_resolve(self) -> None:
         """ADR 0017: the build dispatch instructions must not describe a cadence choice."""
@@ -99,9 +99,9 @@ class TestTestsFrozenDuringRefactor:
 
     def test_test_files_are_staged_at_the_test_to_refactor_transition(self) -> None:
         flat = _flat(BUILD)
-        assert re.search(
-            r"TEST\s*(→|->)\s*REFACTOR transition", flat
-        ) or re.search(r"stage.{0,120}TEST.{0,60}REFACTOR", flat, re.IGNORECASE)
+        assert re.search(r"TEST\s*(→|->)\s*REFACTOR transition", flat) or re.search(
+            r"stage.{0,120}TEST.{0,60}REFACTOR", flat, re.IGNORECASE
+        )
 
     def test_build_no_longer_permits_test_edits_during_refactor(self) -> None:
         assert "(or the test)" not in BUILD
@@ -151,6 +151,6 @@ class TestPlanCarriesTheCadence:
         assert "**TEST**" in PLAN_TEMPLATE
         assert "**REFACTOR**" in PLAN_TEMPLATE
         flat = _flat(PLAN_TEMPLATE)
-        assert not re.search(
-            r"RED.{0,200}GREEN", flat
-        ), "template should not carry classic-TDD RED/GREEN labeling"
+        assert not re.search(r"RED.{0,200}GREEN", flat), (
+            "template should not carry classic-TDD RED/GREEN labeling"
+        )

@@ -103,21 +103,29 @@ def _passing(expected_dir: Path, actuals: dict, only: set | None) -> set:
     return {pair for pair, passed, _ in results if passed}
 
 
-def ablation_impact(expected_dir: Path, baseline: dict, ablated: dict,
-                    knowledge: str = "", only: set | None = None) -> dict:
+def ablation_impact(
+    expected_dir: Path,
+    baseline: dict,
+    ablated: dict,
+    knowledge: str = "",
+    only: set | None = None,
+) -> dict:
     """Pairs that pass WITH the knowledge but fail WITHOUT it = retrieval value."""
     base_pass = _passing(expected_dir, baseline, only)
     abl_pass = _passing(expected_dir, ablated, only)
-    dropped = sorted(base_pass - abl_pass)   # depended on the knowledge
-    gained = sorted(abl_pass - base_pass)     # noise: passed only without it
+    dropped = sorted(base_pass - abl_pass)  # depended on the knowledge
+    gained = sorted(abl_pass - base_pass)  # noise: passed only without it
     return {
         "schema": "knowledge-ablation/v1",
         "knowledge": knowledge,
-        "retrieval_value": len(dropped),      # how many pairs the file held up
-        "dropped_pairs": dropped,             # the evidence
-        "spurious_gains": gained,             # should be empty; flags noise
-        "verdict": ("earns its place" if dropped else
-                    "no measured impact — removal/consolidation candidate"),
+        "retrieval_value": len(dropped),  # how many pairs the file held up
+        "dropped_pairs": dropped,  # the evidence
+        "spurious_gains": gained,  # should be empty; flags noise
+        "verdict": (
+            "earns its place"
+            if dropped
+            else "no measured impact — removal/consolidation candidate"
+        ),
     }
 
 
@@ -177,8 +185,7 @@ def summarize_arm(expected_dir: Path, trial_actuals: list[dict]) -> dict:
         for pair, _tdata in _flatten_integration_targets(actual):
             scoped_pairs.add(pair)
     all_pass = bool(scoped_pairs) and all(
-        pair in by_pair and by_pair[pair]["pass_at_k"] >= 1.0
-        for pair in scoped_pairs
+        pair in by_pair and by_pair[pair]["pass_at_k"] >= 1.0 for pair in scoped_pairs
     )
 
     issues_totals: list[int] = []
@@ -292,8 +299,9 @@ def find_latest_ablation_record(jsonl_path: Path, agent: str) -> dict | None:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--mode", choices=["knowledge", "agent"], default="knowledge")
     ap.add_argument("--expected-dir", default="evals/expected")
     # knowledge mode
@@ -305,18 +313,30 @@ def main(argv=None) -> int:
     ap.add_argument("--baseline-trials-dir")
     ap.add_argument("--ablated-trials-dir")
     ap.add_argument("--ablated-agent")
-    ap.add_argument("--model", help="model version used for both arms (required "
-                    "for --mode agent — deltas are model-dependent)")
-    ap.add_argument("--fixtures", help="comma-separated fixture stems actually "
-                    "exercised (reporting only; auto-detected if omitted)")
-    ap.add_argument("--append", metavar="LOG",
-                    help="append the report as one JSONL line to LOG")
-    ap.add_argument("--find-latest", metavar="AGENT",
-                    help="print the most recent eval-ablation/v1 record for "
-                    "AGENT from --jsonl (or 'null'); no report is computed")
-    ap.add_argument("--jsonl", default="metrics/eval-ablation.jsonl",
-                    help="JSONL file for --find-latest (default: "
-                    "metrics/eval-ablation.jsonl)")
+    ap.add_argument(
+        "--model",
+        help="model version used for both arms (required "
+        "for --mode agent — deltas are model-dependent)",
+    )
+    ap.add_argument(
+        "--fixtures",
+        help="comma-separated fixture stems actually "
+        "exercised (reporting only; auto-detected if omitted)",
+    )
+    ap.add_argument(
+        "--append", metavar="LOG", help="append the report as one JSONL line to LOG"
+    )
+    ap.add_argument(
+        "--find-latest",
+        metavar="AGENT",
+        help="print the most recent eval-ablation/v1 record for "
+        "AGENT from --jsonl (or 'null'); no report is computed",
+    )
+    ap.add_argument(
+        "--jsonl",
+        default="metrics/eval-ablation.jsonl",
+        help="JSONL file for --find-latest (default: metrics/eval-ablation.jsonl)",
+    )
     ap.add_argument("-o", "--out")
     args = ap.parse_args(argv)
 
@@ -327,23 +347,35 @@ def main(argv=None) -> int:
 
     if args.mode == "agent":
         if not args.model:
-            print("error: --mode agent requires --model (deltas are "
-                  "model-dependent, #868)", file=sys.stderr)
+            print(
+                "error: --mode agent requires --model (deltas are "
+                "model-dependent, #868)",
+                file=sys.stderr,
+            )
             return 2
-        if not (args.baseline_trials_dir and args.ablated_trials_dir
-                and args.ablated_agent):
-            print("error: --mode agent requires --baseline-trials-dir, "
-                  "--ablated-trials-dir, and --ablated-agent", file=sys.stderr)
+        if not (
+            args.baseline_trials_dir and args.ablated_trials_dir and args.ablated_agent
+        ):
+            print(
+                "error: --mode agent requires --baseline-trials-dir, "
+                "--ablated-trials-dir, and --ablated-agent",
+                file=sys.stderr,
+            )
             return 2
         baseline_trials = _load_trial_actuals(Path(args.baseline_trials_dir))
         ablated_trials = _load_trial_actuals(Path(args.ablated_trials_dir))
         fixtures = (
             [s.strip() for s in args.fixtures.split(",") if s.strip()]
-            if args.fixtures else None
+            if args.fixtures
+            else None
         )
         report = agent_ablation_report(
-            Path(args.expected_dir), baseline_trials, ablated_trials,
-            args.ablated_agent, args.model, fixtures,
+            Path(args.expected_dir),
+            baseline_trials,
+            ablated_trials,
+            args.ablated_agent,
+            args.model,
+            fixtures,
         )
         out = json.dumps(report, indent=2, sort_keys=True)
         if args.out:
@@ -356,14 +388,16 @@ def main(argv=None) -> int:
         return 0
 
     if not (args.baseline and args.ablated):
-        print("error: --mode knowledge requires --baseline and --ablated",
-              file=sys.stderr)
+        print(
+            "error: --mode knowledge requires --baseline and --ablated", file=sys.stderr
+        )
         return 2
     baseline = json.loads(Path(args.baseline).read_text())
     ablated = json.loads(Path(args.ablated).read_text())
     only = {args.only} if args.only else None
-    report = ablation_impact(Path(args.expected_dir), baseline, ablated,
-                             args.knowledge, only)
+    report = ablation_impact(
+        Path(args.expected_dir), baseline, ablated, args.knowledge, only
+    )
     out = json.dumps(report, indent=2, sort_keys=True)
     if args.out:
         Path(args.out).write_text(out + "\n")

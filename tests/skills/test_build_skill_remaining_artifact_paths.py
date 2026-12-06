@@ -46,9 +46,7 @@ def test_build_escalation_record_path_is_claude_scoped() -> None:
 
 
 def test_review_value_schema_reference_is_claude_scoped() -> None:
-    assert (
-        "schema modeled on `.claude/metrics/review-value.jsonl`" in BUILD_SKILL
-    )
+    assert "schema modeled on `.claude/metrics/review-value.jsonl`" in BUILD_SKILL
 
 
 def test_verify_log_path_relocated() -> None:

@@ -30,6 +30,7 @@ Refs: #554, #557, #558, #559, #564, #567 (Windows verification), #572
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import shutil
 import signal
@@ -523,13 +524,11 @@ def _terminate_all_tracked_processes() -> None:
         procs = list(_RUNNING_STRYKER_PROCS)
     for proc in procs:
         if proc.poll() is None:
-            try:
+            # Best-effort cleanup during shutdown — a process that exited
+            # between poll() and terminate() must not block terminating
+            # the rest of the tracked processes.
+            with contextlib.suppress(OSError):
                 proc.terminate()
-            except OSError:
-                # Best-effort cleanup during shutdown — a process that exited
-                # between poll() and terminate() must not block terminating
-                # the rest of the tracked processes.
-                pass
 
 
 def _install_signal_handlers() -> list[tuple[int, object]]:
@@ -569,12 +568,10 @@ def _install_signal_handlers() -> list[tuple[int, object]]:
 def _restore_signal_handlers(previous: list[tuple[int, object]]) -> None:
     """Restore the signal handlers captured by _install_signal_handlers."""
     for sig, handler in previous:
-        try:
+        # Non-main-thread invocation or platform quirk — leave whatever
+        # is now in place; better than crashing at cleanup time.
+        with contextlib.suppress(ValueError, OSError, TypeError):
             signal.signal(sig, handler)
-        except (ValueError, OSError, TypeError):
-            # Non-main-thread invocation or platform quirk — leave whatever
-            # is now in place; better than crashing at cleanup time.
-            pass
 
 
 def main(argv: Sequence[str] | None = None) -> int:

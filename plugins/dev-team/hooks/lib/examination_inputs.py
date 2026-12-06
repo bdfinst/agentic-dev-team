@@ -197,7 +197,7 @@ def inputs_digest(inputs: ExaminationInputs) -> str:
 def render_inputs(inputs: ExaminationInputs, plan_id: str) -> str:
     """The block `/build` Step 7.6 pastes verbatim into the examiner prompt."""
     ids = criteria_ids(inputs)
-    lines = [f"{cid}: {text}" for cid, text in zip(ids, inputs.criteria)]
+    lines = [f"{cid}: {text}" for cid, text in zip(ids, inputs.criteria, strict=False)]
     for block in inputs.gherkin:
         lines += ["", f"{_FENCE}{GHERKIN_FENCE}", block, _FENCE]
     if inputs.run_commands:

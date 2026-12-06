@@ -37,7 +37,12 @@ def _load(module_name: str, path):
 cost_meter = _load("cost_meter_lib_phase", _HOOKS_LIB / "cost_meter.py")
 phase_marker = _load("phase_marker_hook", _HOOKS / "phase_marker.py")
 
-_PRICING = {"cache_write_multiplier": 1.25, "cache_read_multiplier": 0.1, "models": {}, "aliases": {}}
+_PRICING = {
+    "cache_write_multiplier": 1.25,
+    "cache_read_multiplier": 0.1,
+    "models": {},
+    "aliases": {},
+}
 
 
 def _usage(inp, out, cache_read=0, cache_create=0, *, sidechain=False):
@@ -111,7 +116,9 @@ def test_cmd_phase_mark_appends_marker(tmp_path):
 def test_cmd_phase_mark_missing_transcript_is_noop(tmp_path):
     log = tmp_path / "metrics" / "phase-markers.jsonl"
     rc = cost_meter.cmd_phase_mark(
-        SimpleNamespace(transcript=str(tmp_path / "nope.jsonl"), phase=None, log=str(log)),
+        SimpleNamespace(
+            transcript=str(tmp_path / "nope.jsonl"), phase=None, log=str(log)
+        ),
         _PRICING,
     )
     assert rc == 0
@@ -122,7 +129,9 @@ def test_cmd_phase_mark_defaults_unlabeled(tmp_path):
     t = tmp_path / "t.jsonl"
     t.write_text(_usage(10, 5))
     log = tmp_path / "m.jsonl"
-    cost_meter.cmd_phase_mark(SimpleNamespace(transcript=str(t), phase=None, log=str(log)), _PRICING)
+    cost_meter.cmd_phase_mark(
+        SimpleNamespace(transcript=str(t), phase=None, log=str(log)), _PRICING
+    )
     assert json.loads(log.read_text().splitlines()[-1])["phase"] == "unlabeled"
 
 
@@ -176,7 +185,14 @@ def test_phase_rows_clamps_counter_reset_to_zero():
 def test_cmd_phase_report_json(tmp_path, capsys):
     log = tmp_path / "m.jsonl"
     log.write_text(
-        json.dumps({"phase": "implement", "resident_tokens": 6000, "spent_output_cumulative": 2000}) + "\n"
+        json.dumps(
+            {
+                "phase": "implement",
+                "resident_tokens": 6000,
+                "spent_output_cumulative": 2000,
+            }
+        )
+        + "\n"
     )
     cost_meter.cmd_phase_report(SimpleNamespace(log=str(log), json=True), _PRICING)
     out = json.loads(capsys.readouterr().out)
@@ -196,7 +212,10 @@ def test_cmd_phase_report_skips_malformed_lines(tmp_path, capsys):
     log = tmp_path / "m.jsonl"
     log.write_text(
         "not json\n"
-        + json.dumps({"phase": "plan", "resident_tokens": 100, "spent_output_cumulative": 50}) + "\n"
+        + json.dumps(
+            {"phase": "plan", "resident_tokens": 100, "spent_output_cumulative": 50}
+        )
+        + "\n"
     )
     cost_meter.cmd_phase_report(SimpleNamespace(log=str(log), json=True), _PRICING)
     out = json.loads(capsys.readouterr().out)
@@ -268,15 +287,25 @@ def test_hook_no_consent_is_noop(tmp_path, monkeypatch):
     monkeypatch.delenv("DEV_TEAM_COST_METER", raising=False)
     t = tmp_path / "t.jsonl"
     t.write_text(_usage(10, 5))
-    payload = {"tool_input": {"skill": "handoff"}, "transcript_path": str(t), "cwd": str(tmp_path)}
+    payload = {
+        "tool_input": {"skill": "handoff"},
+        "transcript_path": str(t),
+        "cwd": str(tmp_path),
+    }
     assert _run_hook(monkeypatch, payload) == 0
     assert not (tmp_path / ".claude" / "metrics" / "phase-markers.jsonl").exists()
 
 
-def test_hook_label_falls_back_to_handoff_when_no_args(tmp_path, monkeypatch, consenting):
+def test_hook_label_falls_back_to_handoff_when_no_args(
+    tmp_path, monkeypatch, consenting
+):
     t = tmp_path / "t.jsonl"
     t.write_text(_usage(10, 5))
-    payload = {"tool_input": {"skill": "handoff"}, "transcript_path": str(t), "cwd": str(tmp_path)}
+    payload = {
+        "tool_input": {"skill": "handoff"},
+        "transcript_path": str(t),
+        "cwd": str(tmp_path),
+    }
     _run_hook(monkeypatch, payload)
     marker = tmp_path / ".claude" / "metrics" / "phase-markers.jsonl"
     assert json.loads(marker.read_text().splitlines()[-1])["phase"] == "handoff"

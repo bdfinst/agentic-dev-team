@@ -1024,7 +1024,7 @@ def test_a_timed_hook_that_was_killed_aborts_the_measurement() -> None:
         "exit": -9,
         "timed_out": True,
     }
-    with pytest.raises(probe.ProbeAbort, match="slow.py"):
+    with pytest.raises(probe.ProbeAbort, match=r"slow\.py"):
         probe.sample_ls_timing([record])
 
 
@@ -1215,7 +1215,7 @@ def test_bundle_inspection_finds_the_settings_description(
 def test_a_release_tarball_without_the_bundle_aborts(tmp_path: Path) -> None:
     tarball = tmp_path / "pkg.tgz"
     _write_tarball(tarball, WITH_IF, member="package/other.js")
-    with pytest.raises(probe.ProbeAbort, match="no package/cli.js"):
+    with pytest.raises(probe.ProbeAbort, match=r"no package/cli\.js"):
         probe.bundle_declares_if(tarball)
 
 

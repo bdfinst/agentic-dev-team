@@ -281,7 +281,7 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
         # that helper expands to; here the rest of the line stays pinned.
         assert _ceiling_invocation_args(ci_local) == [
             TARGETS_ARRAY,
-            *CEILING_PYTEST_ARGS[len(CEILING_TARGET_ARGS):],
+            *CEILING_PYTEST_ARGS[len(CEILING_TARGET_ARGS) :],
         ], (
             "chk_python_ceiling's pytest arguments differ from "
             "CEILING_PYTEST_ARGS. If a new directory or --ignore= entry is "
@@ -299,7 +299,7 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
         default = body.split("PYTEST_TARGETS=(", 1)[1].split(")", 1)[0].split()
         assert default == list(CEILING_TARGET_ARGS)
         call = body.split("pytest_shard.py", 1)[1].replace("\\\n", " ")
-        call = call.split(")\" ||", 1)[0].split()[2:]
+        call = call.split(')" ||', 1)[0].split()[2:]
         ignores = [a for a in CEILING_TARGET_ARGS if a.startswith("--ignore=")]
         dirs = [a for a in CEILING_TARGET_ARGS if not a.startswith("--ignore=")]
         shard_ignores = [call[i + 1] for i, a in enumerate(call) if a == "--ignore"]
@@ -351,7 +351,9 @@ class TestTheCeilingCheckClearsAmbientPytestEnv:
             "gate pass without running the suite"
         )
         found = [x for x in ("|| true", "|| :", "&& true", "set +e") if x in body]
-        assert not found, f"chk_python_ceiling contains {found}, which discards the verdict"
+        assert not found, (
+            f"chk_python_ceiling contains {found}, which discards the verdict"
+        )
 
 
 class TestTheCeilingParserItself:
@@ -367,7 +369,7 @@ class TestTheCeilingParserItself:
 
     def test_it_reads_the_prefix_and_args(self):
         body = self._synthetic(
-            "  FOO= BAR= uv run --python \"$pyceil\" \\\n"
+            '  FOO= BAR= uv run --python "$pyceil" \\\n'
             "    -m pytest \\\n"
             "    tests/repo \\\n"
             "    -q"
@@ -379,30 +381,27 @@ class TestTheCeilingParserItself:
 
     def test_a_second_marker_makes_the_parse_refuse_to_guess(self):
         body = self._synthetic(
-            "  printf 'about to run -m pytest\\n'\n"
-            "  uv run -m pytest tests/repo -q"
+            "  printf 'about to run -m pytest\\n'\n  uv run -m pytest tests/repo -q"
         )
         assert _ceiling_invocation(body) is None
 
     def test_a_reflow_onto_one_line_changes_nothing(self):
         body = self._synthetic(
-            "  PYTEST_ADDOPTS= uv run --python \"$pyceil\" -m pytest tests/repo -q"
+            '  PYTEST_ADDOPTS= uv run --python "$pyceil" -m pytest tests/repo -q'
         )
         prefix, args, _ = _ceiling_invocation(body)
         assert prefix == ["PYTEST_ADDOPTS=", "uv", "run", "--python", '"$pyceil"']
         assert args == ["tests/repo", "-q"]
 
     def test_a_missing_marker_yields_nothing(self):
-        body = self._synthetic("  uv run --python \"$pyceil\" tests/repo")
+        body = self._synthetic('  uv run --python "$pyceil" tests/repo')
         assert _ceiling_invocation(body) is None
 
     def test_a_stray_m_flag_is_visible_in_args(self):
         """A second `-m` after the marker must land in the *args* list, where
         the equality pin against CEILING_PYTEST_ARGS rejects it — not get
         silently absorbed by the prefix/marker split."""
-        body = self._synthetic(
-            "  uv run -m pytest tests/repo -m not-slow -q"
-        )
+        body = self._synthetic("  uv run -m pytest tests/repo -m not-slow -q")
         _, args, _ = _ceiling_invocation(body)
         assert args == ["tests/repo", "-m", "not-slow", "-q"]
 
@@ -445,26 +444,18 @@ class TestTheCeilingParserItself:
         silently dropping it — the decisive property is still that
         `tests/other` and `-q`, below the escaped-space line, never appear."""
         body = self._synthetic(
-            "  uv run -m pytest \\\n"
-            "    tests/repo \\ \n"
-            "    tests/other \\\n"
-            "    -q"
+            "  uv run -m pytest \\\n    tests/repo \\ \n    tests/other \\\n    -q"
         )
         _, args, _ = _ceiling_invocation(body)
         assert "tests/other" not in args and "-q" not in args
         assert args == ["tests/repo", "\\"]
 
     def test_the_failure_tail_is_returned_not_discarded(self):
-        body = self._synthetic(
-            "  uv run -m pytest tests/repo -q || printf 'failed'"
-        )
+        body = self._synthetic("  uv run -m pytest tests/repo -q || printf 'failed'")
         assert _ceiling_invocation(body)[2] == ["printf", "'failed'"]
 
     def test_a_trailing_statement_is_detected(self):
-        body = self._synthetic(
-            "  uv run -m pytest tests/repo -q\n"
-            "  echo done"
-        )
+        body = self._synthetic("  uv run -m pytest tests/repo -q\n  echo done")
         assert _ceiling_lines_after_invocation(body) == ["echo done"]
 
     def test_no_trailing_statement_is_the_clean_case(self):

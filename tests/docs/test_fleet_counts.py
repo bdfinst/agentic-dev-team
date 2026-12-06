@@ -19,10 +19,14 @@ MATCHING_README_TEXT = (
     "- **1 other agents** — a\n- **2 review agents** — b\n"
     "- **2 skills** — c, 1 of them user-invocable\n"
 )
-COUNT_FREE_DOCS = tuple(doc.removeprefix("docs/") for doc in repo_invariants._COUNT_FREE_DOCS)
+COUNT_FREE_DOCS = tuple(
+    doc.removeprefix("docs/") for doc in repo_invariants._COUNT_FREE_DOCS
+)
 
 
-def _build_plugin_tree(tmp_path, readme=MATCHING_README_TEXT, with_count_free_docs=True):
+def _build_plugin_tree(
+    tmp_path, readme=MATCHING_README_TEXT, with_count_free_docs=True
+):
     root = tmp_path / "plugin"
     (root / "agents").mkdir(parents=True)
     for stem in AGENT_STEMS:
@@ -45,7 +49,10 @@ def _run(root):
 
 
 def test_registered_in_checks():
-    assert repo_invariants.check_doc_fleet_counts_match_filesystem in repo_invariants.CHECKS
+    assert (
+        repo_invariants.check_doc_fleet_counts_match_filesystem
+        in repo_invariants.CHECKS
+    )
 
 
 def test_live_repo_counts_match_filesystem():
@@ -60,10 +67,22 @@ def test_matching_counts_pass(tmp_path):
 @pytest.mark.parametrize(
     ("old", "new", "expected"),
     [
-        ("**1 other agents**", "**9 other agents**", "says 9 other agents; the filesystem has 1"),
-        ("**2 review agents**", "**9 review agents**", "says 9 review agents; the filesystem has 2"),
+        (
+            "**1 other agents**",
+            "**9 other agents**",
+            "says 9 other agents; the filesystem has 1",
+        ),
+        (
+            "**2 review agents**",
+            "**9 review agents**",
+            "says 9 review agents; the filesystem has 2",
+        ),
         ("**2 skills**", "**9 skills**", "says 9 skills; the filesystem has 2"),
-        ("1 of them user-invocable", "9 of them user-invocable", "says 9 user-invocable skills; the filesystem has 1"),
+        (
+            "1 of them user-invocable",
+            "9 of them user-invocable",
+            "says 9 user-invocable skills; the filesystem has 1",
+        ),
     ],
 )
 def test_changed_readme_count_fails(tmp_path, old, new, expected):
@@ -74,7 +93,9 @@ def test_changed_readme_count_fails(tmp_path, old, new, expected):
 
 
 def test_readme_without_a_count_fails(tmp_path):
-    root = _build_plugin_tree(tmp_path, MATCHING_README_TEXT.replace("**2 review agents**", "review agents"))
+    root = _build_plugin_tree(
+        tmp_path, MATCHING_README_TEXT.replace("**2 review agents**", "review agents")
+    )
     findings = _run(root)
     assert len(findings) == 1
     assert "states no count for review agents; expected 2" in findings[0]["message"]

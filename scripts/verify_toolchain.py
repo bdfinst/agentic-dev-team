@@ -47,12 +47,22 @@ COMMAND_CHECKS: list[tuple[str, Sequence[str], bool, str]] = [
     ("shellcheck", ["shellcheck", "--version"], True, "ci-local.sh shell lint"),
     ("ruff", ["ruff", "--version"], True, "chk_ruff + Python static-analysis lane"),
     ("mypy", ["mypy", "--version"], True, "Python diagnostic slot"),
-    ("semgrep", ["semgrep", "--version"], True, "chk_semgrep_fixtures + security-assessment"),
+    (
+        "semgrep",
+        ["semgrep", "--version"],
+        True,
+        "chk_semgrep_fixtures + security-assessment",
+    ),
     ("git", ["git", "--version"], True, "everything"),
     ("node", ["node", "--version"], False, "husky git hooks"),
     ("npm", ["npm", "--version"], False, "npm ci -> husky hooks"),
     ("gh", ["gh", "--version"], False, "PR/issue skills"),
-    ("mutmut", ["mutmut", "version"], False, "Python mutation lane (/mutation-testing)"),
+    (
+        "mutmut",
+        ["mutmut", "version"],
+        False,
+        "Python mutation lane (/mutation-testing)",
+    ),
     ("adr", ["adr", "help"], False, "/adr-tools + adr-author agent"),
     ("uv", ["uv", "--version"], False, "installs mutmut/graphify/python3.8 floor"),
     ("graphify", ["graphify", "--version"], False, "code knowledge graph"),
@@ -71,7 +81,9 @@ IMPORT_CHECKS: list[tuple[str, bool, str]] = [
 
 
 class Result:
-    def __init__(self, label: str, ok: bool, required: bool, why: str, detail: str) -> None:
+    def __init__(
+        self, label: str, ok: bool, required: bool, why: str, detail: str
+    ) -> None:
         self.label = label
         self.ok = ok
         self.required = required
@@ -118,7 +130,9 @@ def _run(argv: Sequence[str]) -> tuple[bool, str]:
         # This is the branch presence-checks miss: the binary exists and still
         # cannot run. Surface the interpreter's own words — they name the
         # missing extension module or broken dependency.
-        return False, "exit {}: {}".format(proc.returncode, _first_line(output) or "(no output)")
+        return False, "exit {}: {}".format(
+            proc.returncode, _first_line(output) or "(no output)"
+        )
     return True, _first_line(output)
 
 

@@ -34,7 +34,9 @@ class TestIsExpectedClean:
         assert fixture_resolution.is_expected_clean(entry, "a") is False
 
     def test_null_agent_expectation_is_not_clean(self):
-        assert fixture_resolution.is_expected_clean({"agents": {"a": None}}, "a") is False
+        assert (
+            fixture_resolution.is_expected_clean({"agents": {"a": None}}, "a") is False
+        )
 
 
 class TestIsExpectedSkip:
@@ -45,7 +47,9 @@ class TestIsExpectedSkip:
         assert fixture_resolution.is_expected_skip(entry, "a") is skip
 
     def test_null_agent_expectation_is_not_a_skip(self):
-        assert fixture_resolution.is_expected_skip({"agents": {"a": None}}, "a") is False
+        assert (
+            fixture_resolution.is_expected_skip({"agents": {"a": None}}, "a") is False
+        )
 
 
 class TestDescribeFixture:
@@ -93,12 +97,14 @@ class TestStagedName:
         one = make_file_fixture(fixture_root, "one.md")
         two = make_file_fixture(fixture_root, "two.md")
 
-        assert fixture_resolution.staged_name(one) == fixture_resolution.staged_name(one)
-        assert fixture_resolution.staged_name(one) != fixture_resolution.staged_name(two)
+        assert fixture_resolution.staged_name(one) == fixture_resolution.staged_name(
+            one
+        )
+        assert fixture_resolution.staged_name(one) != fixture_resolution.staged_name(
+            two
+        )
 
-    def test_a_file_keeps_its_suffixes_and_a_directory_keeps_none(
-        self, fixture_root
-    ):
+    def test_a_file_keeps_its_suffixes_and_a_directory_keeps_none(self, fixture_root):
         multi = make_file_fixture(fixture_root, "a.tar.gz")
         bare = make_file_fixture(fixture_root, "noext")
         directory = fixture_root / "svc.v2"

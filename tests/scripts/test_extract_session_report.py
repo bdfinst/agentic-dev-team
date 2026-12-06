@@ -53,7 +53,11 @@ def _assistant(text_blocks, *, agent=None, agent_id=None, sidechain=False, usage
         "cwd": PROJECT_CWD,
         "timestamp": NOW_ISO,
         "isSidechain": sidechain,
-        "message": {"role": "assistant", "model": "claude-sonnet-5", "content": text_blocks},
+        "message": {
+            "role": "assistant",
+            "model": "claude-sonnet-5",
+            "content": text_blocks,
+        },
     }
     if usage is not None:
         rec["message"]["usage"] = dict(usage)
@@ -65,7 +69,12 @@ def _assistant(text_blocks, *, agent=None, agent_id=None, sidechain=False, usage
 
 
 def _bash(command, tool_id):
-    return {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+    return {
+        "type": "tool_use",
+        "id": tool_id,
+        "name": "Bash",
+        "input": {"command": command},
+    }
 
 
 def _write(path: Path, records) -> None:
@@ -90,9 +99,22 @@ def _subagent_transcript(root: Path, agent_id: str, records, *, workflow=None) -
 
 def _run(root: Path, out: Path, *extra) -> dict:
     proc = subprocess.run(
-        [sys.executable, str(SCRIPT), "--profile", "downstream", "--all-projects", "--projects-root", str(root),
-         "--out", str(out), *extra],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--profile",
+            "downstream",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+            "--out",
+            str(out),
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, f"extractor failed: {proc.stdout}\n{proc.stderr}"
     return json.loads(out.read_text(encoding="utf-8"))
@@ -103,19 +125,38 @@ def tree(tmp_path):
     """A project with one main transcript and two review agents dispatched
     under the same session — the shape a `/code-review` panel produces."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([
-            {"type": "text", "text": "dispatching"},
-            {"type": "tool_use", "id": "t1", "name": "Agent",
-             "input": {"subagent_type": "dev-team:correctness-review"}},
-        ]),
-    ])
-    for agent_id, agent in (("aaa1", "dev-team:correctness-review"),
-                            ("bbb2", "dev-team:angular-reactivity-review")):
-        _subagent_transcript(root, agent_id, [
-            _assistant([{"type": "text", "text": "reviewing"}],
-                       agent=agent, agent_id=agent_id, sidechain=True),
-        ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {"type": "text", "text": "dispatching"},
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Agent",
+                        "input": {"subagent_type": "dev-team:correctness-review"},
+                    },
+                ]
+            ),
+        ],
+    )
+    for agent_id, agent in (
+        ("aaa1", "dev-team:correctness-review"),
+        ("bbb2", "dev-team:angular-reactivity-review"),
+    ):
+        _subagent_transcript(
+            root,
+            agent_id,
+            [
+                _assistant(
+                    [{"type": "text", "text": "reviewing"}],
+                    agent=agent,
+                    agent_id=agent_id,
+                    sidechain=True,
+                ),
+            ],
+        )
     return root
 
 
@@ -171,12 +212,21 @@ def test_workflow_subagents_nest_deeper_and_are_still_counted(tmp_path):
     depth misses them."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent_transcript(root, "ccc3", [
-        # "workflow-subagent" is what real Workflow transcripts carry — a
-        # harness role, not an agent name (verified: 217/217 on this machine).
-        _assistant([{"type": "text", "text": "workflow work"}],
-                   agent="workflow-subagent", agent_id="ccc3", sidechain=True),
-    ], workflow="wf_deadbeef")
+    _subagent_transcript(
+        root,
+        "ccc3",
+        [
+            # "workflow-subagent" is what real Workflow transcripts carry — a
+            # harness role, not an agent name (verified: 217/217 on this machine).
+            _assistant(
+                [{"type": "text", "text": "workflow work"}],
+                agent="workflow-subagent",
+                agent_id="ccc3",
+                sidechain=True,
+            ),
+        ],
+        workflow="wf_deadbeef",
+    )
     combined = _run(root, tmp_path / "r.json")["combined"]
     assert combined["subagent_transcripts"] == 1
     assert sum(combined["token"]["totals"].values()) == 2 * USAGE_SUM
@@ -202,12 +252,21 @@ def test_dispatch_counts_are_the_fallback_when_no_subagent_transcripts_exist(tmp
     """An older harness wrote no subagent transcripts. Reporting zero runs for
     a tree like that would be a worse lie than reporting dispatches."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([
-            {"type": "tool_use", "id": "t1", "name": "Agent",
-             "input": {"subagent_type": "dev-team:security-review"}},
-        ]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Agent",
+                        "input": {"subagent_type": "dev-team:security-review"},
+                    },
+                ]
+            ),
+        ],
+    )
     combined = _run(root, tmp_path / "r.json")["combined"]
     assert combined["subagent_transcripts"] == 0
     assert combined["utilization"]["agents_invoked"] == {"security-review": 1}
@@ -223,10 +282,18 @@ def test_sibling_agents_running_one_command_are_not_retries(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "go"}])])
     for i, agent_id in enumerate(("aaa1", "bbb2", "ccc3")):
-        _subagent_transcript(root, agent_id, [
-            _assistant([_bash("git diff --cached", f"t{i}")],
-                       agent="dev-team:correctness-review", agent_id=agent_id, sidechain=True),
-        ])
+        _subagent_transcript(
+            root,
+            agent_id,
+            [
+                _assistant(
+                    [_bash("git diff --cached", f"t{i}")],
+                    agent="dev-team:correctness-review",
+                    agent_id=agent_id,
+                    sidechain=True,
+                ),
+            ],
+        )
     combined = _run(root, tmp_path / "r.json")["combined"]
     # Guard: without this, a regression to "subagent files are never read"
     # also yields 0 retries and this test would pass for the wrong reason.
@@ -236,10 +303,13 @@ def test_sibling_agents_running_one_command_are_not_retries(tmp_path):
 
 def test_a_real_retry_within_one_thread_is_still_counted(tmp_path):
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([_bash("npm test", "t1")]),
-        _assistant([_bash("npm test", "t2")]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant([_bash("npm test", "t1")]),
+            _assistant([_bash("npm test", "t2")]),
+        ],
+    )
     combined = _run(root, tmp_path / "r.json")["combined"]
     assert combined["rework"]["retried_bash_commands"] == 1
 
@@ -248,10 +318,18 @@ def test_sibling_agents_verifying_do_not_register_repeated_verify_runs(tmp_path)
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "go"}])])
     for i, agent_id in enumerate(("aaa1", "bbb2")):
-        _subagent_transcript(root, agent_id, [
-            _assistant([_bash("pytest tests/", f"t{i}")],
-                       agent="dev-team:test-review", agent_id=agent_id, sidechain=True),
-        ])
+        _subagent_transcript(
+            root,
+            agent_id,
+            [
+                _assistant(
+                    [_bash("pytest tests/", f"t{i}")],
+                    agent="dev-team:test-review",
+                    agent_id=agent_id,
+                    sidechain=True,
+                ),
+            ],
+        )
     combined = _run(root, tmp_path / "r.json")["combined"]
     assert combined["subagent_transcripts"] == 2  # guard: files were actually read
     assert combined["rework"]["repeated_verify_runs"] == 0
@@ -284,22 +362,39 @@ def test_output_is_deterministic_except_generated_at(tree, tmp_path):
 
 def test_report_leaks_no_prompt_text_or_command_strings(tmp_path):
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([
-            {"type": "text", "text": "SECRET_PROMPT_MARKER"},
-            _bash("git commit -m 'SECRET_COMMIT_MARKER'", "t1"),
-        ]),
-    ])
-    _subagent_transcript(root, "aaa1", [
-        _assistant([{"type": "text", "text": "SECRET_SUBAGENT_MARKER"}],
-                   agent="dev-team:doc-review", agent_id="aaa1", sidechain=True),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {"type": "text", "text": "SECRET_PROMPT_MARKER"},
+                    _bash("git commit -m 'SECRET_COMMIT_MARKER'", "t1"),
+                ]
+            ),
+        ],
+    )
+    _subagent_transcript(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "SECRET_SUBAGENT_MARKER"}],
+                agent="dev-team:doc-review",
+                agent_id="aaa1",
+                sidechain=True,
+            ),
+        ],
+    )
     out = tmp_path / "r.json"
     _run(root, out)
     raw = out.read_text(encoding="utf-8")
     # Guard: the subagent marker cannot leak from a file that was never read.
     assert json.loads(raw)["combined"]["subagent_transcripts"] == 1
-    for marker in ("SECRET_PROMPT_MARKER", "SECRET_COMMIT_MARKER", "SECRET_SUBAGENT_MARKER"):
+    for marker in (
+        "SECRET_PROMPT_MARKER",
+        "SECRET_COMMIT_MARKER",
+        "SECRET_SUBAGENT_MARKER",
+    ):
         assert marker not in raw
     # ...while the metric the command feeds still lands.
     assert json.loads(raw)["combined"]["gate"]["commit_attempts"] == 1
@@ -328,10 +423,18 @@ def test_since_excludes_older_activity(tmp_path):
     old = _assistant([{"type": "text", "text": "ancient"}])
     old["timestamp"] = ANCIENT_ISO
     _main_transcript(root, [old])
-    _subagent_transcript(root, "aaa1", [
-        _assistant([{"type": "text", "text": "recent"}],
-                   agent="dev-team:doc-review", agent_id="aaa1", sidechain=True),
-    ])
+    _subagent_transcript(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "recent"}],
+                agent="dev-team:doc-review",
+                agent_id="aaa1",
+                sidechain=True,
+            ),
+        ],
+    )
     combined = _run(root, tmp_path / "r.json", "--since", "30")["combined"]
     assert sum(combined["token"]["totals"].values()) == USAGE_SUM
     assert combined["utilization"]["agents_invoked"] == {"doc-review": 1}
@@ -360,19 +463,40 @@ def test_all_projects_covers_every_project_in_the_root(tmp_path):
 def test_single_project_mode_scopes_to_one_project(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "one"}])])
-    _subagent_transcript(root, "aaa1", [
-        _assistant([{"type": "text", "text": "sub"}],
-                   agent="dev-team:doc-review", agent_id="aaa1", sidechain=True),
-    ])
+    _subagent_transcript(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "sub"}],
+                agent="dev-team:doc-review",
+                agent_id="aaa1",
+                sidechain=True,
+            ),
+        ],
+    )
     other = root / "-tmp-other-repo" / f"{SESSION_ID}.jsonl"
     rec = _assistant([{"type": "text", "text": "two"}])
     rec["cwd"] = "/tmp/other/repo"
     _write(other, [rec])
     out = tmp_path / "r.json"
     proc = subprocess.run(
-        [sys.executable, str(SCRIPT), "--profile", "downstream", "--project", PROJECT_CWD,
-         "--projects-root", str(root), "--out", str(out)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--profile",
+            "downstream",
+            "--project",
+            PROJECT_CWD,
+            "--projects-root",
+            str(root),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     report = json.loads(out.read_text(encoding="utf-8"))
@@ -384,9 +508,21 @@ def test_empty_root_exits_nonzero(tmp_path):
     root = tmp_path / "projects"
     root.mkdir()
     proc = subprocess.run(
-        [sys.executable, str(SCRIPT), "--profile", "downstream", "--all-projects", "--projects-root", str(root),
-         "--out", str(tmp_path / "r.json")],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--profile",
+            "downstream",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+            "--out",
+            str(tmp_path / "r.json"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 1
 
@@ -397,7 +533,8 @@ def test_malformed_lines_are_skipped_not_fatal(tmp_path):
     path.parent.mkdir(parents=True)
     path.write_text(
         "not json at all\n"
-        + json.dumps(_assistant([{"type": "text", "text": "ok"}])) + "\n"
+        + json.dumps(_assistant([{"type": "text", "text": "ok"}]))
+        + "\n"
         + "{truncated\n",
         encoding="utf-8",
     )
@@ -448,13 +585,21 @@ def test_plugin_version_filter_reports_coverage_instead_of_dropping_silently(
             json.dumps(r)
             for r in (
                 {
-                    "ts": NOW_ISO, "hook": "h", "tool": "Bash", "decision": "record",
-                    "matched_rule": "x", "plugin_version": "1.0.0",
+                    "ts": NOW_ISO,
+                    "hook": "h",
+                    "tool": "Bash",
+                    "decision": "record",
+                    "matched_rule": "x",
+                    "plugin_version": "1.0.0",
                     "session_id": sess_match,
                 },
                 {
-                    "ts": NOW_ISO, "hook": "h", "tool": "Bash", "decision": "record",
-                    "matched_rule": "x", "plugin_version": "2.0.0",
+                    "ts": NOW_ISO,
+                    "hook": "h",
+                    "tool": "Bash",
+                    "decision": "record",
+                    "matched_rule": "x",
+                    "plugin_version": "2.0.0",
                     "session_id": sess_other_version,
                 },
             )
@@ -480,8 +625,12 @@ def test_out_of_window_agent_run_is_not_counted(tmp_path):
     would report a phantom run under the unattributed fallback."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "recent"}])])
-    ancient = _assistant([{"type": "text", "text": "old review"}],
-                         agent="dev-team:doc-review", agent_id="aaa1", sidechain=True)
+    ancient = _assistant(
+        [{"type": "text", "text": "old review"}],
+        agent="dev-team:doc-review",
+        agent_id="aaa1",
+        sidechain=True,
+    )
     ancient["timestamp"] = ANCIENT_ISO
     _subagent_transcript(root, "aaa1", [ancient])
     combined = _run(root, tmp_path / "r.json", "--since", "30")["combined"]
@@ -502,7 +651,15 @@ def test_workflow_journal_is_not_a_transcript(tmp_path):
     fallback that emitted a raw path slug."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    journal = root / PROJECT_SLUG / SESSION_ID / "subagents" / "workflows" / "wf_x" / "journal.jsonl"
+    journal = (
+        root
+        / PROJECT_SLUG
+        / SESSION_ID
+        / "subagents"
+        / "workflows"
+        / "wf_x"
+        / "journal.jsonl"
+    )
     _write(journal, [{"type": "started", "key": "v2:abc", "agentId": "a1"}])
     report = _run(root, tmp_path / "r.json")
     combined = report["combined"]
@@ -531,8 +688,12 @@ def test_a_subagent_without_cwd_stays_in_its_parent_project(tmp_path):
     into a project of its own; the group's own directory resolves it."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    rec = _assistant([{"type": "text", "text": "sub"}],
-                     agent="dev-team:doc-review", agent_id="aaa1", sidechain=True)
+    rec = _assistant(
+        [{"type": "text", "text": "sub"}],
+        agent="dev-team:doc-review",
+        agent_id="aaa1",
+        sidechain=True,
+    )
     del rec["cwd"]
     _subagent_transcript(root, "aaa1", [rec])
     report = _run(root, tmp_path / "r.json")
@@ -546,10 +707,18 @@ def test_a_hostile_attribution_name_cannot_become_a_report_key(tmp_path):
     through into a report the user is told to send to someone else."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent_transcript(root, "aaa1", [
-        _assistant([{"type": "text", "text": "x"}],
-                   agent="/Users/alice/secret leaked here", agent_id="aaa1", sidechain=True),
-    ])
+    _subagent_transcript(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "x"}],
+                agent="/Users/alice/secret leaked here",
+                agent_id="aaa1",
+                sidechain=True,
+            ),
+        ],
+    )
     out = tmp_path / "r.json"
     combined = _run(root, out)["combined"]
     raw = out.read_text(encoding="utf-8")
@@ -561,12 +730,31 @@ def test_a_windows_file_path_is_reduced_to_its_basename(tmp_path):
     """os.path.basename splits on '/' only, so a Windows-form path came back
     whole — an absolute path with a username in it."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([{"type": "tool_use", "id": "t1", "name": "Edit",
-                     "input": {"file_path": r"C:\Users\alice\proj\secrets.env"}}]),
-        _assistant([{"type": "tool_use", "id": "t2", "name": "Edit",
-                     "input": {"file_path": r"C:\Users\alice\proj\secrets.env"}}]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Edit",
+                        "input": {"file_path": r"C:\Users\alice\proj\secrets.env"},
+                    }
+                ]
+            ),
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t2",
+                        "name": "Edit",
+                        "input": {"file_path": r"C:\Users\alice\proj\secrets.env"},
+                    }
+                ]
+            ),
+        ],
+    )
     out = tmp_path / "r.json"
     combined = _run(root, out)["combined"]
     raw = out.read_text(encoding="utf-8")
@@ -621,10 +809,15 @@ def test_main_thread_records_are_never_relabelled_by_attribution(tmp_path):
     """An older harness inlined sidechain records into the parent transcript.
     One attributed record there must not retitle the whole main thread."""
     root = tmp_path / "projects"
-    _write(root / PROJECT_SLUG / f"{SESSION_ID}.jsonl", [
-        _assistant([{"type": "text", "text": "main work"}]),
-        _assistant([{"type": "text", "text": "inlined"}], agent="dev-team:doc-review"),
-    ])
+    _write(
+        root / PROJECT_SLUG / f"{SESSION_ID}.jsonl",
+        [
+            _assistant([{"type": "text", "text": "main work"}]),
+            _assistant(
+                [{"type": "text", "text": "inlined"}], agent="dev-team:doc-review"
+            ),
+        ],
+    )
     combined = _run(root, tmp_path / "r.json")["combined"]
     assert set(combined["token"]["by_agent_type"]) == {"main"}
     assert combined["token"]["by_agent_type"]["main"]["messages"] == 2
@@ -634,12 +827,27 @@ def test_agent_runs_fall_back_to_dispatches_only_when_the_layout_is_absent(tmp_p
     """The fallback asks 'did an older harness write this tree?'. Keying it on
     the window-scoped count made an all-out-of-window tree report zero runs."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([{"type": "tool_use", "id": "t1", "name": "Agent",
-                     "input": {"subagent_type": "dev-team:security-review"}}]),
-    ])
-    ancient = _assistant([{"type": "text", "text": "old"}],
-                         agent="dev-team:doc-review", agent_id="aaa1", sidechain=True)
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Agent",
+                        "input": {"subagent_type": "dev-team:security-review"},
+                    }
+                ]
+            ),
+        ],
+    )
+    ancient = _assistant(
+        [{"type": "text", "text": "old"}],
+        agent="dev-team:doc-review",
+        agent_id="aaa1",
+        sidechain=True,
+    )
     ancient["timestamp"] = ANCIENT_ISO
     _subagent_transcript(root, "aaa1", [ancient])
     combined = _run(root, tmp_path / "r.json", "--since", "30")["combined"]
@@ -666,7 +874,9 @@ def test_per_agent_context_sums_to_the_report_totals(tree, tmp_path):
         + totals["cache_read_input_tokens"]
         + totals["cache_creation_input_tokens"]
     )
-    actual = sum(b["context_tokens"] for b in combined["token"]["by_agent_type"].values())
+    actual = sum(
+        b["context_tokens"] for b in combined["token"]["by_agent_type"].values()
+    )
     assert actual == expected
 
 
@@ -698,9 +908,7 @@ def test_context_per_dispatch_is_none_rather_than_zero_without_dispatches(
     assert main["context_tokens"] > 0
 
 
-def test_dispatches_are_counted_from_subagent_transcripts_not_messages(
-    tree, tmp_path
-):
+def test_dispatches_are_counted_from_subagent_transcripts_not_messages(tree, tmp_path):
     """One subagent transcript is one dispatch. Inferring dispatch count from
     message volume would divide by a number that grows with how chatty a lens
     is, making a verbose agent look cheap per dispatch."""
@@ -731,6 +939,8 @@ def test_a_pre_2010_digest_does_not_corrupt_merged_totals():
     assert dest["doc-review"]["messages"] == 0
 
     # A current-vintage bucket still merges normally alongside it.
-    module._merge_agent_buckets(dest, {"doc-review": {"input_tokens": 5, "messages": 1}})
+    module._merge_agent_buckets(
+        dest, {"doc-review": {"input_tokens": 5, "messages": 1}}
+    )
     assert dest["doc-review"]["input_tokens"] == 5
     assert dest["doc-review"]["messages"] == 1

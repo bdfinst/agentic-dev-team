@@ -76,7 +76,9 @@ ACTIONABLE_CONFIDENCES = frozenset({"high", "medium"})
 MAX_ROUNDS = 4
 
 _TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?")
-_LINE_REF_RE = re.compile(r"(?::\d+(?::\d+)?\b)|(?:\bl(?:ine)?s?\.?\s*\d+(?:\s*[-,]\s*\d+)*)", re.IGNORECASE)
+_LINE_REF_RE = re.compile(
+    r"(?::\d+(?::\d+)?\b)|(?:\bl(?:ine)?s?\.?\s*\d+(?:\s*[-,]\s*\d+)*)", re.IGNORECASE
+)
 _HEX_RE = re.compile(r"\b[0-9a-f]{7,}\b", re.IGNORECASE)
 _QUOTED_RE = re.compile(r"`[^`]*`|\"[^\"]*\"|'[^']*'")
 _NUMBER_RE = re.compile(r"\b\d+\b")
@@ -299,7 +301,9 @@ def _age_seconds(iso: str) -> float | None:
     from datetime import datetime, timezone
 
     try:
-        stamp = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        stamp = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
     except (TypeError, ValueError):
         return None
     return (datetime.now(timezone.utc) - stamp).total_seconds()
@@ -377,7 +381,9 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--round", type=int, required=True, dest="round_number")
     parser.add_argument(
-        "--findings", default="-", help="Path to this round's findings JSON; '-' for stdin"
+        "--findings",
+        default="-",
+        help="Path to this round's findings JSON; '-' for stdin",
     )
     parser.add_argument(
         "--state",
@@ -401,13 +407,19 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    raw = _read_stdin("--findings") if args.findings == "-" else Path(args.findings).read_text("utf-8")
+    raw = (
+        _read_stdin("--findings")
+        if args.findings == "-"
+        else Path(args.findings).read_text("utf-8")
+    )
     data = json.loads(raw) if raw.strip() else []
     if isinstance(data, dict):
         data = data.get("findings", [])
 
     state_path = Path(args.state) if args.state else None
-    state, reset_reason = _load_state(state_path, args.run_id, args.round_number, args.reset)
+    state, reset_reason = _load_state(
+        state_path, args.run_id, args.round_number, args.reset
+    )
 
     result = classify_round(data, state.get("all_keys", []), args.round_number)
 
@@ -432,9 +444,13 @@ def main(argv=None) -> int:
         )
         try:
             state_path.parent.mkdir(parents=True, exist_ok=True)
-            state_path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8")
+            state_path.write_text(
+                json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8"
+            )
         except OSError as exc:
-            sys.stderr.write(f"[finding_signature] could not write {state_path}: {exc}\n")
+            sys.stderr.write(
+                f"[finding_signature] could not write {state_path}: {exc}\n"
+            )
 
     print(
         json.dumps(

@@ -21,7 +21,7 @@ Run advisory first, read the log, then switch to `enforce`.
 ## How it decides
 
 1. Split the command into segments on `;`, `&&`, `||`, `|`, `&`, and newlines. Lift out `$(...)`, backticks, and `( ... )` bodies. Skip heredoc bodies.
-2. Strip wrappers: `time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`, `timeout`, `xargs`, shell reserved words, and leading `VAR=value`. Recurse into `bash|sh|zsh|dash -c`. Fail closed: a segment whose command word is unknown (`$X`, `env -S`) asks; one whose arguments or environment can change what runs (`VAR=x cmd`, `env`/`xargs`/`exec`, unknown wrapper flags, `$`/brace/glob-free expansions in arguments, a path-qualified command, `git -c ...`) is never auto-allowed. Allow rules for `git`, `gh`, and test runners use an option allowlist (`opts_re`): an unlisted or abbreviated option, such as `--upload-pac`, is not allowed. Test runners (`pytest`, `npm test`) and repo scripts run repo code by design, and incremental `tsc` writes build info, so none of them auto-allow for review agents, and `ruff check` needs `--no-fix`. `cd`, `git -C`, `git fetch`, `git grep`, `gh api`, and `sed` beyond a print or one safe `s///` are not auto-allowed.
+2. Strip wrappers: `time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`, `timeout`, `xargs`, `sudo`, `doas`, `setsid`, `stdbuf`, `ionice`, `busybox`, shell reserved words, and leading `VAR=value`. Recurse into a shell's `-c` script (`bash`, `sh`, `zsh`, `dash`, `ksh`, `csh`, and others; `fish` and `yash` ask), `eval`, and a `trap` action; a `function NAME { ... }` body is judged as commands (the `name() { ... }` form is denied as unparseable); `coproc` is judged by the command it runs. Treat `$'...'` as an expansion, and `time -o FILE` as a redirect to FILE. Fail closed: a segment whose command word is unknown (`$X`, a glob such as `/bin/g?t`, `env -S`) asks, and so does `eval` or a shell given a live expansion or glob, a shell given an rc or profile file (`--rcfile`, `-rcfile`, `--init-file`, `--profile`) or any `--option=value`, and a command is denied as unparseable when its heredoc delimiter holds `$` or a backtick, an unquoted heredoc line ends in a backslash, or a `$(...)` holds a comment or `case`; and so does a wrapper option the parser does not know, a shell that runs a script file or stdin (`bash run.sh`, `... | bash`), `source`, or `.`; one whose arguments or environment can change what runs (`VAR=x cmd`, `env`/`xargs`/`exec`/`sudo`/`doas`, `$` or brace expansions in arguments, a path-qualified command, `git -c ...`) is never auto-allowed. Allow rules for `git`, `gh`, and test runners use an option allowlist (`opts_re`): an unlisted or abbreviated option, such as `--upload-pac`, is not allowed. Test runners (`pytest`, `npm test`) and repo scripts run repo code by design, and incremental `tsc` writes build info, so none of them auto-allow for review agents, and `ruff check` needs `--no-fix`. `cd`, `git -C`, `git fetch`, `git grep`, `gh api`, and `sed` beyond a print or one safe `s///` are not auto-allowed.
 3. Per segment, take the first matching rule in `hooks/regulator_rules.json`. Destructive patterns are checked first.
 4. Merge: deny beats ask beats allow. A segment no rule matches falls through to normal permissions, so a call is allowed only when every segment is.
 
@@ -76,8 +76,18 @@ Prints the deciding rule for each segment and the merged decision.
 
 ## Measured share
 
-Replaying 547 Bash calls from the 40 most recent local main-session
-transcripts through the rules: 211 allow (39%), 1 ask, 0 deny, 335 fall through.
-Most fall-throughs are inline `python3 -`/`python3 -c` scripts, `git add`/`commit`,
-`cp`, `mkdir`, and shell loops. This is an offline replay, not a live advisory
-session; re-measure from `regulator-decisions.jsonl` after a real session.
+Live advisory sessions, December 1-6, 2026: 4,958 Bash calls across 25 sessions,
+read from `regulator-decisions.jsonl`.
+
+| Outcome | Share |
+| --- | --- |
+| Allow | 26.8% |
+| Ask | 1.6% |
+| Deny | 0.6% |
+| Fall through | 71.0% |
+
+Subagents were auto-allowed more often than the main session (29.6% against
+22.9%), mostly `software-engineer` test and lint runs. These calls ran on the
+parser in plugin versions 14.6.0 to 15.1.0. The stricter parser in 15.2.0 has
+too few calls to measure yet; expect its share to be lower. An earlier offline
+replay of 547 main-session calls gave 39%.

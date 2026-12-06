@@ -22,12 +22,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(
     0,
     str(
-        _REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "skills"
-        / "mutation-testing"
-        / "scripts"
+        _REPO_ROOT / "plugins" / "dev-team" / "skills" / "mutation-testing" / "scripts"
     ),
 )
 
@@ -42,7 +37,9 @@ def test_dotnet_stryker_bin_inserts_the_stryker_verb():
 
 
 def test_explicit_global_install_binary_is_used_unchanged():
-    argv = build_stryker_argv("dotnet-stryker", ["--config-file", "stryker-config.json"])
+    argv = build_stryker_argv(
+        "dotnet-stryker", ["--config-file", "stryker-config.json"]
+    )
 
     assert argv == ["dotnet-stryker", "--config-file", "stryker-config.json"]
 
@@ -156,8 +153,15 @@ def test_run_stryker_resolves_the_local_tool_verb_at_the_real_popen_call_site(
     tmp_path, monkeypatch
 ):
     captured = _patch_popen(monkeypatch, _FakeProc())
-    wrapper.run_stryker("dotnet", ["--config-file", "stryker-config.json"], tmp_path / "w.log")
-    assert captured["cmd"] == ["dotnet", "stryker", "--config-file", "stryker-config.json"]
+    wrapper.run_stryker(
+        "dotnet", ["--config-file", "stryker-config.json"], tmp_path / "w.log"
+    )
+    assert captured["cmd"] == [
+        "dotnet",
+        "stryker",
+        "--config-file",
+        "stryker-config.json",
+    ]
 
 
 def test_run_stryker_non_dotnet_bin_reaches_popen_unchanged(tmp_path, monkeypatch):
@@ -178,4 +182,9 @@ def test_run_stryker_streaming_path_resolves_the_local_tool_verb_at_popen(
         tmp_path / "w.log",
         line_callback=lambda _line: False,
     )
-    assert captured["cmd"] == ["dotnet", "stryker", "--config-file", "stryker-config.json"]
+    assert captured["cmd"] == [
+        "dotnet",
+        "stryker",
+        "--config-file",
+        "stryker-config.json",
+    ]

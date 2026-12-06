@@ -18,7 +18,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import finding_signature as fs
@@ -66,7 +68,11 @@ class TestSignatureStability:
         original = fs.finding_key(_f(line=42))
         # Same file, same agent, adjacent line — but a different defect.
         introduced = fs.finding_key(
-            _f(line=43, rule="unused-binding", message="`store` is assigned but never read")
+            _f(
+                line=43,
+                rule="unused-binding",
+                message="`store` is assigned but never read",
+            )
         )
         assert original.signature != introduced.signature
         assert not fs.same_finding(original, introduced)
@@ -160,7 +166,11 @@ class TestSignatureStability:
         b = {**del_rule, "category": "unmet-criterion", "smell": "general-fixture"}
         assert fs.signature(a) == fs.signature(b)
 
-        different_category = {**del_rule, "category": "different-category", "smell": "mystery-guest"}
+        different_category = {
+            **del_rule,
+            "category": "different-category",
+            "smell": "mystery-guest",
+        }
         assert fs.signature(a) != fs.signature(different_category)
 
     def test_smell_takes_priority_over_rule_when_both_are_present(self):
@@ -174,7 +184,9 @@ class TestSignatureStability:
         assert fs.signature(a) != fs.signature(different_smell)
 
     def test_leading_dot_slash_does_not_change_the_signature(self):
-        assert fs.signature(_f(file="./src/cache.js")) == fs.signature(_f(file="src/cache.js"))
+        assert fs.signature(_f(file="./src/cache.js")) == fs.signature(
+            _f(file="src/cache.js")
+        )
 
     def test_agent_name_key_alias_is_accepted(self):
         del_agent = _f()
@@ -186,11 +198,15 @@ class TestSignatureStability:
 class TestLineTolerance:
     @pytest.mark.parametrize("delta", [0, 1, 3, -3])
     def test_within_tolerance_is_the_same_finding(self, delta):
-        assert fs.same_finding(fs.finding_key(_f(line=42)), fs.finding_key(_f(line=42 + delta)))
+        assert fs.same_finding(
+            fs.finding_key(_f(line=42)), fs.finding_key(_f(line=42 + delta))
+        )
 
     @pytest.mark.parametrize("delta", [4, -4, 40])
     def test_beyond_tolerance_is_treated_as_new(self, delta):
-        assert not fs.same_finding(fs.finding_key(_f(line=42)), fs.finding_key(_f(line=42 + delta)))
+        assert not fs.same_finding(
+            fs.finding_key(_f(line=42)), fs.finding_key(_f(line=42 + delta))
+        )
 
     def test_a_pair_straddling_a_bucket_boundary_still_matches(self):
         # The reason the line is not hashed into a bucket: lines 6 and 7 are
@@ -221,7 +237,9 @@ class TestSeverityFloor:
     def test_only_error_warning_at_high_medium_confidence_justifies_a_round(
         self, severity, confidence, expected
     ):
-        assert fs.is_actionable(_f(severity=severity, confidence=confidence)) is expected
+        assert (
+            fs.is_actionable(_f(severity=severity, confidence=confidence)) is expected
+        )
 
 
 class TestClassifyRound:
@@ -256,20 +274,26 @@ class TestClassifyRound:
         )
         second = fs.classify_round([nit], first["all_keys"], round_number=2)
         assert len(second["new"]) == 1, "the nit is still recorded"
-        assert second["actionable_new"] == [], "but it does not clear the severity floor"
+        assert second["actionable_new"] == [], (
+            "but it does not clear the severity floor"
+        )
         assert second["terminate"] is True
         assert second["reason"] == "converged"
 
     def test_a_new_error_finding_does_trigger_another_round(self):
         first = fs.classify_round([_f()], [], round_number=1)
-        introduced = _f(line=90, rule="unused-binding", message="`store` assigned but never read")
+        introduced = _f(
+            line=90, rule="unused-binding", message="`store` assigned but never read"
+        )
         second = fs.classify_round([introduced], first["all_keys"], round_number=2)
         assert len(second["actionable_new"]) == 1
         assert second["terminate"] is False
         assert second["reason"] is None
 
     def test_hard_round_cap_escalates_regardless_of_findings(self):
-        result = fs.classify_round([_f(line=500, rule="other")], [], round_number=fs.MAX_ROUNDS)
+        result = fs.classify_round(
+            [_f(line=500, rule="other")], [], round_number=fs.MAX_ROUNDS
+        )
         assert result["terminate"] is True
         assert result["reason"] == "round-cap"
 
@@ -351,7 +375,12 @@ class TestCli:
 
     def test_cli_accepts_findings_on_stdin(self, tmp_path):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "finding_signature.py"), "--round", "1"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "finding_signature.py"),
+                "--round",
+                "1",
+            ],
             input=json.dumps({"findings": [_f()]}),
             capture_output=True,
             text=True,
@@ -408,7 +437,9 @@ class TestRoundStateLifecycle:
         self._run(tmp_path, state, 1, [_f()])
         # A brand-new review of a different changeset, starting at round 1.
         payload = self._run(tmp_path, state, 1, [_f()])
-        assert payload["new"] == 1, "round 1 must not treat the prior run's finding as carried"
+        assert payload["new"] == 1, (
+            "round 1 must not treat the prior run's finding as carried"
+        )
         assert payload["carried"] == 0
         assert payload["ledger_reset"] == "new-run-round-1"
 
@@ -474,7 +505,12 @@ class TestRoundStateLifecycle:
 
     def test_no_state_path_still_works(self, tmp_path):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "finding_signature.py"), "--round", "1"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "finding_signature.py"),
+                "--round",
+                "1",
+            ],
             input=json.dumps([_f()]),
             capture_output=True,
             text=True,

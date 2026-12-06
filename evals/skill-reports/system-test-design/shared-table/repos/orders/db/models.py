@@ -1,1 +1,1 @@
-TABLE = 'invoice_lines'
+TABLE = "invoice_lines"

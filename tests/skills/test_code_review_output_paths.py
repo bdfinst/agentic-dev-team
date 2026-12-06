@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from skill_doc_helpers import PLUGIN_ROOT
 
-CODE_REVIEW = (
-    PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md"
-).read_text(encoding="utf-8")
+CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 
 
 def test_corrections_path_is_repo_relative_to_cwd():
@@ -28,9 +28,7 @@ def test_forbids_scratchpad_and_absolute_root_prefixing():
     assert "scratchpad" in CODE_REVIEW, (
         "must explicitly forbid prepending a scratchpad/sandbox/session root"
     )
-    assert "two absolute paths" in CODE_REVIEW, (
-        "must forbid joining two absolute paths"
-    )
+    assert "two absolute paths" in CODE_REVIEW, "must forbid joining two absolute paths"
 
 
 def test_json_documented_as_stdout():

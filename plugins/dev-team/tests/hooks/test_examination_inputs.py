@@ -441,7 +441,8 @@ def test_render_inputs_uses_the_same_ids_as_criteria_ids():
     inputs = ei.ExaminationInputs(criteria=["a", "b"])
     lines = ei.render_inputs(inputs, "plans/x.md").splitlines()
     assert lines[:2] == [
-        f"{cid}: {text}" for cid, text in zip(ei.criteria_ids(inputs), "ab")
+        f"{cid}: {text}"
+        for cid, text in zip(ei.criteria_ids(inputs), "ab", strict=False)
     ]
 
 

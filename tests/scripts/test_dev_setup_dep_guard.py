@@ -72,17 +72,17 @@ def test_pip_install_only_runs_in_the_else_arm():
     unconditional (moved above the `else`) must fail this test."""
     body = _dev_setup()
     assert "elif dev_deps_satisfied" in body, "satisfied guard removed"
-    assert (
-        "pip install --quiet -r requirements-dev.txt" in body
-    ), "requirements-dev install removed"
+    assert "pip install --quiet -r requirements-dev.txt" in body, (
+        "requirements-dev install removed"
+    )
     sat_idx = body.index("elif dev_deps_satisfied")
     # An `else` must separate the satisfied guard from the install, and the
     # install must fall after that `else` — i.e. inside the else arm.
     else_idx = body.index("else", sat_idx)
     install_idx = body.index("pip install --quiet -r requirements-dev.txt")
-    assert (
-        sat_idx < else_idx < install_idx
-    ), "install must live in the else arm below the satisfied guard"
+    assert sat_idx < else_idx < install_idx, (
+        "install must live in the else arm below the satisfied guard"
+    )
 
 
 def test_pip_install_success_message_is_gated_on_exit_status():
@@ -91,7 +91,9 @@ def test_pip_install_success_message_is_gated_on_exit_status():
     after the pip attempts run. A regression that hoists it out (or drops the
     `if`) would report success even when every pip attempt failed."""
     body = _dev_setup()
-    install_if_idx = body.index("if python3 -m pip install --quiet -r requirements-dev.txt")
+    install_if_idx = body.index(
+        "if python3 -m pip install --quiet -r requirements-dev.txt"
+    )
     then_idx = body.index("; then", install_if_idx)
     ok_idx = body.index('ok "installed from requirements-dev.txt"')
     else_idx = body.index("else", then_idx)
@@ -107,7 +109,9 @@ def test_pip_install_falls_back_through_pep668_escape_hatches():
     anchored inside the same `if <pip chain>; then` this file's sibling tests
     anchor to, not merely present somewhere in the script."""
     body = _dev_setup()
-    install_if_idx = body.index("if python3 -m pip install --quiet -r requirements-dev.txt")
+    install_if_idx = body.index(
+        "if python3 -m pip install --quiet -r requirements-dev.txt"
+    )
     then_idx = body.index("; then", install_if_idx)
     user_idx = body.index("--user -r requirements-dev.txt")
     break_idx = body.index("--break-system-packages -r requirements-dev.txt")
@@ -118,7 +122,9 @@ def test_pip_install_failure_reports_error_and_notes_failure():
     """#1486 — when every pip attempt fails, the else arm must print an
     actionable error and call note_failure(), not silently continue."""
     body = _dev_setup()
-    install_if_idx = body.index("if python3 -m pip install --quiet -r requirements-dev.txt")
+    install_if_idx = body.index(
+        "if python3 -m pip install --quiet -r requirements-dev.txt"
+    )
     else_idx = body.index("else", install_if_idx)
     fi_idx = body.index("\nfi\n", else_idx)
     else_arm = body[else_idx:fi_idx]
@@ -143,7 +149,9 @@ def test_probe_module_list_covers_every_requirement():
     for dist in declared:
         module = DIST_TO_MODULE[dist]
         assert module is not None, f"no module mapped for dist {dist!r}"
-        assert f'"{module}"' in probe, f"probe omits module {module!r} for dist {dist!r}"
+        assert f'"{module}"' in probe, (
+            f"probe omits module {module!r} for dist {dist!r}"
+        )
 
     # No dist may regress to a PATH-binary probe: `which` cannot tell a pinned
     # install from whatever else happens to be on PATH, which is the exact

@@ -42,7 +42,7 @@ NONE: list = []
 def _call_make_issue(**kwargs) -> subprocess.CompletedProcess:
     code = f"""
 import sys, json
-sys.path.insert(0, {str(SCRIPTS_DIR / 'lib')!r})
+sys.path.insert(0, {str(SCRIPTS_DIR / "lib")!r})
 from review_result import make_issue
 
 kwargs = json.loads(sys.argv[1])
@@ -111,7 +111,7 @@ def test_make_issue_defaults_file_and_line_when_omitted() -> None:
 def _call_helper(errors: list, warnings: list) -> subprocess.CompletedProcess:
     code = f"""
 import sys, json
-sys.path.insert(0, {str(SCRIPTS_DIR / 'lib')!r})
+sys.path.insert(0, {str(SCRIPTS_DIR / "lib")!r})
 from review_result import build_result, main_exit
 
 errors   = json.loads(sys.argv[1])

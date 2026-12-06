@@ -188,7 +188,9 @@ def cmd_open(args: argparse.Namespace, cwd: Path) -> int:
         # checks. A failed `worktree add -b` can leave its own new branch
         # behind, so a branch counts as taken only when a worktree holds it.
         if lane_core.branch_checked_out(name, cwd):
-            raise lane_core.RefusalError(lane_core.branch_exists_refusal(name))
+            raise lane_core.RefusalError(
+                lane_core.branch_exists_refusal(name)
+            ) from None
         _require_free_path(path)
         raise
     _print_displayed([f"worktree: {path}", f"branch: {name}"])
@@ -1472,7 +1474,7 @@ def cmd_integrate(args: argparse.Namespace, cwd: Path) -> int:
     except ApplyFailed as failed:
         code = _emit_apply_failure(failed)
         if failed.interruption is not None:
-            raise failed.interruption
+            raise failed.interruption  # noqa: B904 - re-raise the interrupt as it was
         return code
     _print_integrated(plan)
     return lane_core.EXIT_OK

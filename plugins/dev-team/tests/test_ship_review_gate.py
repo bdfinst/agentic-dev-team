@@ -25,9 +25,13 @@ def test_empty_ledger_never_skips(tmp_path):
 def test_fully_cleared_ledger_skips(tmp_path, monkeypatch):
     (tmp_path / "a.py").write_text("x = 1\n")
     monkeypatch.setattr(
-        gate.verdict_scope, "resolve_for_root",
+        gate.verdict_scope,
+        "resolve_for_root",
         lambda lens_files, root: {
-            "toDispatch": {}, "skipped": {}, "fullySkippedLenses": sorted(lens_files)},
+            "toDispatch": {},
+            "skipped": {},
+            "fullySkippedLenses": sorted(lens_files),
+        },
     )
     r = gate.decide(["a.py"], tmp_path, AGENTS, REGISTRY)
     assert r["skip"] is True and r["lenses"]

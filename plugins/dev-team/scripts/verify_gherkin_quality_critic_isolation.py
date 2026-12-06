@@ -94,9 +94,7 @@ def check_prerequisites() -> list[str]:
     """Return missing-prerequisite messages (empty == ready to dispatch)."""
     missing: list[str] = []
     if shutil.which("claude") is None:
-        missing.append(
-            "the `claude` CLI (npm install -g @anthropic-ai/claude-code)"
-        )
+        missing.append("the `claude` CLI (npm install -g @anthropic-ai/claude-code)")
     if not os.environ.get("ANTHROPIC_API_KEY"):
         missing.append("ANTHROPIC_API_KEY (required to dispatch a live agent call)")
     return missing

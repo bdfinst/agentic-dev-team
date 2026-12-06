@@ -22,7 +22,10 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import xunit_v3_feature_detector as det
 
 FIXTURE = (
-    Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "xunit-v3"
+    Path(__file__).resolve().parents[2]
+    / "tests"
+    / "fixtures"
+    / "xunit-v3"
     / "V3FeaturesTests.cs"
 )
 
@@ -133,9 +136,7 @@ def test_autofixture_xunit2_usage_not_flagged():
 
 
 def test_autofixture_xunit3_wins_when_a_file_names_both():
-    text = (
-        "using AutoFixture.Xunit2;\nusing AutoFixture.Xunit3;\n[Theory, AutoData]\n"
-    )
+    text = "using AutoFixture.Xunit2;\nusing AutoFixture.Xunit3;\n[Theory, AutoData]\n"
     constructs = {f.construct for f in det.scan_text("A.cs", text)}
     assert "autofixture-auto-data" in constructs
 
@@ -249,7 +250,7 @@ def test_files_with_findings_multi_file_first_seen_order():
     findings = (
         det.scan_text("b.cs", "[Fact(Explicit = true)]")
         + det.scan_text("a.cs", "TestContext.Current.Test")
-        + det.scan_text("b.cs", "Assert.Skip(\"x\")")
+        + det.scan_text("b.cs", 'Assert.Skip("x")')
     )
     assert det.files_with_findings(findings) == ["b.cs", "a.cs"]
 
@@ -264,9 +265,7 @@ def test_summary_no_findings_says_viable():
 
 
 def test_summary_neutral_only_recommends_safe_exclude():
-    findings = det.scan_text(
-        "N.cs", "[Fact(Explicit = true)]\n[Theory(Explicit=true)]"
-    )
+    findings = det.scan_text("N.cs", "[Fact(Explicit = true)]\n[Theory(Explicit=true)]")
     s = det.summarize(findings)
     assert s.bearing == 0
     assert s.neutral == 2

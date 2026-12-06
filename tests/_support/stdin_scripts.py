@@ -92,7 +92,9 @@ INPUT_FLAGS: tuple[StdinFlag, ...] = (
     StdinFlag("changed_file_list.py", "--name-status-from", stdin_only_on_dash=True),
     StdinFlag("change_shape.py", "--files-from", stdin_only_on_dash=True),
     StdinFlag("validate_review_output.py", "--file", stdin_only_on_dash=True),
-    StdinFlag("mutation_feasibility_gate.py", "--v3-findings-json", stdin_only_on_dash=True),
+    StdinFlag(
+        "mutation_feasibility_gate.py", "--v3-findings-json", stdin_only_on_dash=True
+    ),
 )
 
 
@@ -270,9 +272,7 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
             '{"findings": [], "errors": ["cannot read a.sql: No such file or directory"], '
             '"skipped_fragments": {}}\n',
         ),
-        devnull=Golden(
-            0, '{"findings": [], "errors": [], "skipped_fragments": {}}\n'
-        ),
+        devnull=Golden(0, '{"findings": [], "errors": [], "skipped_fragments": {}}\n'),
         stdin_argv=("--files-from", "-"),
     ),
     StdinScript(

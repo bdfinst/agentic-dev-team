@@ -120,8 +120,18 @@ def _register_local_scope(repo_root: Path) -> bool:
     try:
         completed = subprocess.run(
             [
-                "claude", "mcp", "add", _SERVER_NAME, "--scope", "local",
-                "--", _SERVER_NAME, "mcp", str(repo_root), "--transport", "stdio",
+                "claude",
+                "mcp",
+                "add",
+                _SERVER_NAME,
+                "--scope",
+                "local",
+                "--",
+                _SERVER_NAME,
+                "mcp",
+                str(repo_root),
+                "--transport",
+                "stdio",
             ],
             cwd=str(repo_root),
             capture_output=True,
@@ -153,7 +163,11 @@ def relocate(
     cwd = Path(cwd)
     entry = detect(cwd)
     if entry is None:
-        return "no-repowise-entry" if is_tracked(cwd / _MCP_JSON_NAME, cwd) else "not-tracked"
+        return (
+            "no-repowise-entry"
+            if is_tracked(cwd / _MCP_JSON_NAME, cwd)
+            else "not-tracked"
+        )
 
     if not register(cwd):
         return "relocate-failed"

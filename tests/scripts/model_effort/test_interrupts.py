@@ -123,8 +123,7 @@ class TestIgnoredTerminationSignals:
         self,
     ):
         originals = {
-            signum: signal.signal(signum, note_signal)
-            for signum in TERMINATION_SIGNALS
+            signum: signal.signal(signum, note_signal) for signum in TERMINATION_SIGNALS
         }
         ignored, handled = TERMINATION_SIGNALS[0], TERMINATION_SIGNALS[1:]
         signal.signal(ignored, signal.SIG_IGN)
