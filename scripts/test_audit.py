@@ -1143,7 +1143,8 @@ def run_command(
     """Run `command` in `cwd`; raises CommandError when it cannot start or times out.
 
     On POSIX the command leads its own process group, and a timeout kills the
-    whole group, so a grandchild cannot outlive the audit.
+    whole group, so a grandchild cannot outlive the audit. An interrupt or any
+    other error while it runs kills the group too, then propagates.
     """
     try:
         process = subprocess.Popen(
@@ -1159,12 +1160,14 @@ def run_command(
         raise CommandError(f"cannot run {' '.join(command)}: {error}") from error
     try:
         stdout, stderr = process.communicate(stdin, timeout=timeout)
-    except subprocess.TimeoutExpired as error:
+    except BaseException as error:
         kill_process_tree(process)
         process.communicate()
-        raise CommandError(
-            f"{' '.join(command)} timed out after {timeout} s"
-        ) from error
+        if isinstance(error, subprocess.TimeoutExpired):
+            raise CommandError(
+                f"{' '.join(command)} timed out after {timeout} s"
+            ) from error
+        raise
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 

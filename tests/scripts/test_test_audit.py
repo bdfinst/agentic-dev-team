@@ -1872,6 +1872,36 @@ def test_a_command_that_times_out_is_killed_together_with_its_children(tmp_path)
     assert process_is_gone(int(pid_file.read_text(encoding="utf-8")))
 
 
+def wait_for_file(path: Path) -> None:
+    deadline = time.monotonic() + CHILD_EXIT_WAIT_SECONDS
+    while not path.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+@POSIX_ONLY
+def test_an_interrupted_command_is_killed_together_with_its_children_and_the_interrupt_propagates(
+    tmp_path, monkeypatch
+):
+    pid_file = tmp_path / "child.pid"
+    real_communicate = subprocess.Popen.communicate
+    interrupts = []
+
+    def interrupt_once(self, *args, **kwargs):
+        if interrupts:
+            return real_communicate(self, *args, **kwargs)
+        interrupts.append(self)
+        wait_for_file(pid_file)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupt_once)
+    script = CHILD_SLEEPS_SCRIPT.format(pid_file=str(pid_file))
+    with pytest.raises(KeyboardInterrupt):
+        audit.run_command(
+            [sys.executable, "-c", script], tmp_path, RUN_COMMAND_TIMEOUT_SECONDS
+        )
+    assert process_is_gone(int(pid_file.read_text(encoding="utf-8")))
+
+
 @pytest.fixture
 def repo_without_origin_main(fix_repo):
     commit(fix_repo, "chore: base")
