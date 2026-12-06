@@ -18,10 +18,11 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
 * treats `$'...'` (ANSI-C quoting) as a live expansion: `\\'` does not
   end it, and its escapes are not decoded; `$$` is the PID, not `$'`;
 * reads `${...}` as one word, so a blank, `#`, or `<<` inside it is text;
-* sets `evaluated_reason` when a segment evaluates a variable as arithmetic
-  (`$((x))`, `${a[x]}`, `${s:x}`, `let`, `-v`, `declare -i`, a subscript
-  given to `read` or `unset`), in a word, redirect, or heredoc: bash
-  evaluates the value too, so a rule must not auto-allow it;
+* sets `evaluated_reason` when a segment evaluates a variable's value as
+  arithmetic (`$((x))`, `${a[x]}`, `${s:x}`, `let`, `-v`, `declare -i`,
+  `RANDOM=`, a subscript given to `read` or `unset`) or as a prompt
+  (`${x@P}`), in a word, redirect, or heredoc: the value can run a command,
+  so a rule must not auto-allow it;
 * fails closed: a segment whose real command or arguments cannot be known
   statically carries `opaque_reason` (what runs is unknown) or
   `untrusted_reason` (arguments or environment can change what runs), and a
@@ -56,7 +57,13 @@ _ARITHMETIC_VARIABLE_RE = re.compile(
     r"|\$\{[^}]*\[(?![\d@*]*\])"
     r"|\$\{(?:\w+|[@*#?$!-])(?:\[[^\]]*\])?:(?![-=+?])(?![\s\d:-]*\})"
     r"|\$\{!"
+    # A prompt expansion runs substitutions in the value: bash `${x@P}`,
+    # zsh `${(e)x}`.
+    r"|\$\{[^}]*@P"
+    r"|\$\{\([^)]*e"
 )
+# `RANDOM` has the integer attribute, so a value assigned to it is arithmetic.
+_INTEGER_ASSIGNMENT_RE = re.compile(r"^RANDOM\+?=(.*)", re.DOTALL)
 _DECLARE_BUILTINS = {"declare", "typeset", "local", "export", "readonly"}
 # Builtins whose arguments are variable names: a subscript in one is arithmetic.
 _VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
@@ -69,7 +76,9 @@ _VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
 }
 # A name argument with a subscript, or one named at run time by a live `$`.
 _COMPUTED_NAME_RE = re.compile(r"\[|\$")
-_EVALUATED_REASON = "a variable is evaluated as arithmetic, which can run a command"
+_EVALUATED_REASON = (
+    "a variable's value is evaluated as arithmetic or a prompt, which can run a command"
+)
 _ARITHMETIC_TEST_OPERATORS = {"-eq", "-ne", "-lt", "-le", "-gt", "-ge"}
 _SHELL_CLUSTER_RE = re.compile(r"[-+][A-Za-z]+")
 _MAX_DEPTH = 8
@@ -257,21 +266,25 @@ class Segment:
         return os.path.basename(self.argv[0]) if self.argv else ""
 
 
-def parse(command: str, _depth: int = 0) -> list[Segment]:
+def parse(
+    command: str, _depth: int = 0, _in_conditional: bool = False
+) -> list[Segment]:
     """All segments of `command`, nested ones included, in source order."""
     if _depth > _MAX_DEPTH:
         raise Unparseable("command nests too deeply")
     if _depth == 0 and any(private in command for private in _LITERALS.values()):
         raise Unparseable("the command holds a reserved private-use character")
     segments: list[Segment] = []
-    in_conditional = False
+    in_conditional = _in_conditional
     for words, redirects, nested, body_evaluates in _scan(command):
-        for sub in nested:
-            segments.extend(parse(sub, _depth + 1))
         # `[[ a && -v x && b ]]` splits at `&&`: every part is conditional.
-        in_conditional = in_conditional or words[:1] == ["[["]
+        # `[[` may follow `if`, `!`, or `time`, so any `[[` word opens one.
+        # A quoted `]]` reads the same as a real one, so it closes nothing:
+        # the rest of the command is checked as conditional, failing closed.
+        in_conditional = in_conditional or "[[" in words
+        for sub in nested:
+            segments.extend(parse(sub, _depth + 1, in_conditional))
         conditional_evaluates = in_conditional and _conditional_evaluates(words)
-        in_conditional = in_conditional and "]]" not in words
         segment = _unwrap(words, redirects, body_evaluates or conditional_evaluates)
         if segment is None:
             continue
@@ -449,6 +462,8 @@ def _parameter_end(
     while j < n:
         ch = command[j]
         if ch == "\\":
+            if command.startswith("\n", j + 1):
+                raise Unparseable("a line continuation inside ${...}")
             j += 2
         elif ch == "'" or (in_double_quotes and command.startswith("$'", j)):
             if in_double_quotes:
@@ -718,6 +733,9 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             return i + 1, "".join(out)
         if ch == "\\" and i + 1 < n:
             nxt = command[i + 1]
+            if nxt == "\n":
+                # bash joins the lines first, so `"$\<newline>(cmd)"` runs cmd.
+                raise Unparseable("a line continuation inside double quotes")
             out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + _literal(nxt))
             i += 2
             continue
@@ -915,9 +933,12 @@ def _builds_script_dynamically(argv: list[str]) -> bool:
 
 
 def _live_brackets(word: str) -> str:
-    """`word` with quoted `{` and `[` restored: inside double quotes they
-    still open `${...}` and a subscript, and only a live `$` reaches them."""
-    return word.replace(_LITERAL_BRACE, "{").replace(_LITERALS["["], "[")
+    """`word` with quoted `{`, `[`, `*`, and `?` restored: inside double
+    quotes they still open `${...}` and a subscript or act as arithmetic
+    operators, and only a live `$` reaches them."""
+    for char in "[*?":
+        word = word.replace(_LITERALS[char], char)
+    return word.replace(_LITERAL_BRACE, "{")
 
 
 def _text_evaluates_arithmetic(texts: list[str]) -> bool:
@@ -943,6 +964,12 @@ def _arithmetic_evaluates_variable(text: str) -> bool:
     return False
 
 
+def _integer_assignment_evaluates(word: str) -> bool:
+    """True when `word` assigns non-constant text to an integer variable."""
+    match = _INTEGER_ASSIGNMENT_RE.match(_live_brackets(word))
+    return bool(match and _NOT_ARITHMETIC_CONSTANT_RE.search(match.group(1)))
+
+
 def _conditional_evaluates(words: list[str]) -> bool:
     """True when a part of `[[ ... ]]` evaluates a variable: `-v` or an
     arithmetic operator, whose operands `[[` evaluates as arithmetic."""
@@ -965,6 +992,8 @@ def _builtin_evaluates_arithmetic(argv: list[str]) -> bool:
             cmd not in ("test", "[")
             and bool(_ARITHMETIC_TEST_OPERATORS.intersection([cmd, *args]))
         )
+        # `[[ ( -v x ) ]]` parses its group apart, as a command named `-v`.
+        or cmd == "-v"
         or ((in_conditional or cmd in ("test", "[")) and "-v" in [cmd, *args])
         or (cmd == "printf" and any(a.startswith("-v") for a in args))
         or (cmd in _DECLARE_BUILTINS and any(c in o for o in options for c in "in"))
@@ -1022,6 +1051,7 @@ def _unwrap(
         or _text_evaluates_arithmetic([*words, *redirects])
         or _builtin_evaluates_arithmetic(words)
         or _builtin_evaluates_arithmetic(argv)
+        or any(_integer_assignment_evaluates(w) for w in words)
         else ""
     )
     if not argv:

@@ -24,11 +24,11 @@ def pytest_configure(config):
     original = bash_segments.parse
     record_path = Path(os.environ["PARSE_RECORD"])
 
-    def parse(command, _depth=0):
+    def parse(command, _depth=0, *args, **kwargs):
         if _depth == 0:
             with record_path.open("a", encoding="utf-8") as out:
                 out.write(json.dumps(command) + "\n")
-        return original(command, _depth)
+        return original(command, _depth, *args, **kwargs)
 
     # `parse` recurses through the module global, so nested calls come back
     # here with a nonzero depth and are not recorded.

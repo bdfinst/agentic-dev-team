@@ -444,6 +444,17 @@ def test_substitution_inside_parameter_expansion_is_lifted():
         "y=${?:x}",
         "[[ 1 && -v x && 1 ]]",
         "[[ 1 && test -eq 1 ]]",
+        "if [[ 1 && -v x && 1 ]]; then :; fi",
+        "! [[ 1 && test -eq 1 && 1 ]]",
+        "[[ ( -v x ) ]]",
+        "[[ ']]' && test -eq 1 ]]",
+        "[[ ( test -eq 1 ) ]]",
+        "echo ${x@P}",
+        "cat < ${x@P}",
+        "cat <<EOF\n${x@P}\nEOF",
+        "echo ${(e)x}",
+        "RANDOM='a[x]'; ls",
+        "RANDOM+=x",
     ],
 )
 def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
@@ -456,6 +467,8 @@ def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
         "echo $((1+2))",
         "echo $(( (1) + (2) ))",
         "echo $(( ((1))+2 ))",
+        'echo "$((2*3))" "$((1?2:3))"',
+        "RANDOM=5",
         "echo ${a[0]}",
         "echo ${#a[@]}",
         "[[ -f x ]]",
@@ -500,6 +513,13 @@ def test_double_quoted_parameter_expansion_nests_its_quotes():
 )
 def test_single_quote_in_a_double_quoted_parameter_is_unparseable(command):
     """bash reads the `'` as a quote; zsh and POSIX sh read it as text."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse(command)
+
+
+@pytest.mark.parametrize("command", ['echo "$\\\n(git push)"', "cat < ${x:-$\\\n(id)}"])
+def test_line_continuation_in_quotes_or_a_parameter_is_unparseable(command):
+    """bash joins the lines before it reads `$(`, so the substitution runs."""
     with pytest.raises(bs.Unparseable):
         bs.parse(command)
 

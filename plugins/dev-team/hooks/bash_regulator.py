@@ -416,7 +416,7 @@ def _evaluated_ask(segment) -> dict | None:
     if not segment.evaluated_reason:
         return None
     return {
-        "id": "arithmetic-evaluation",
+        "id": "evaluated-variable",
         "decision": "ask",
         "reason": segment.evaluated_reason,
     }
