@@ -1312,6 +1312,74 @@ def test_run_grading_leaves_a_harness_error_record_out_of_the_graded_pairs(
     assert results == []
 
 
+def _two_block_corpus(expected_dir: Path) -> None:
+    entry = {
+        "fixture": "mixed.ts",
+        "applicableAgents": ["arch-review", "sec-review"],
+        "agents": {
+            "arch-review": {"expectedStatus": "pass"},
+            "sec-review": {"expectedStatus": "pass"},
+        },
+        "skills": {"tdd": {"gates": ["A"]}},
+    }
+    (expected_dir / "mixed.json").write_text(json.dumps(entry))
+
+
+def test_iter_pairs_yields_the_same_pairs_grade_run_grades(case: Path) -> None:
+    _two_block_corpus(case / "expected")
+    actuals = {
+        "ar-demo": {
+            "agents": {"arch-review": {"status": "pass", "issues": [], "summary": ""}}
+        },
+        "mixed": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}},
+    }
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+
+    run = eval_grade.grade_run(case / "expected", actuals, None)
+    graded = {pair for pair, _, _ in run.results} | {e.pair for e in run.harness_errors}
+    pairs = list(eval_grade.iter_pairs(case / "expected", None, None))
+
+    assert {p.key for p in pairs} == graded
+    assert len(pairs) == len(graded) == 4
+
+
+def test_iter_pairs_carries_the_block_name_and_expected_entry(case: Path) -> None:
+    _two_block_corpus(case / "expected")
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+
+    pairs = {p.key: p for p in eval_grade.iter_pairs(case / "expected", None, None)}
+
+    pair = pairs["mixed::tdd"]
+    assert (pair.stem, pair.block, pair.name) == ("mixed", "skills", "tdd")
+    assert pair.espec == {"gates": ["A"]}
+
+
+def test_iter_pairs_honors_only_and_blocks_like_grade_run(case: Path) -> None:
+    _two_block_corpus(case / "expected")
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        import eval_grade
+    finally:
+        sys.path.remove(str(GRADER.parent))
+    expected = case / "expected"
+
+    only = {p.key for p in eval_grade.iter_pairs(expected, {"sec-review"}, None)}
+    blocks = {p.key for p in eval_grade.iter_pairs(expected, None, {"skills"})}
+
+    assert only == {"mixed::sec-review"}
+    assert blocks == {"mixed::tdd"}
+    run = eval_grade.grade_run(expected, {}, None, {"sec-review"}, None)
+    assert {e.pair for e in run.harness_errors} == only
+
+
 def test_a_newline_in_the_error_detail_cannot_forge_the_count_line(case: Path) -> None:
     actuals = (
         '{ "ar-demo": { "agents": { "arch-review": '
