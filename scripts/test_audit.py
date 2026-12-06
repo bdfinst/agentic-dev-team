@@ -218,7 +218,7 @@ class Scope:
     `pattern_names` hold compiled regexes, `match_names` hold match objects
     over text, and `list_names` hold lists whose items are all markdown text
     (only `join` reads them as text). A path rooted at a `fixture_names` name
-    is not committed markdown. `prose_checks` are `assert_*` helpers that only
+    is not committed markdown, and a name bound to such a path is one too. `prose_checks` are `assert_*` helpers that only
     check presence on text, and `needle_names` may stand for a literal needle
     inside such a helper.
     """
@@ -610,6 +610,8 @@ def record_binding(names: list[str], value: ast.AST | None, scope: Scope) -> Non
         scope.match_names.update(names)
     elif is_markdown_path(value, scope):
         scope.path_names.update(names)
+    elif is_fixture_rooted(value, scope):
+        scope.fixture_names.update(names)
 
 
 def walk_shallow(nodes: list[ast.AST], with_definitions: bool = False):
@@ -658,6 +660,7 @@ def is_list_start(value: ast.AST, scope: Scope) -> bool:
 
 
 TEXT_NAMES = "text_names"
+FIXTURE_NAMES = "fixture_names"
 # (Scope field, whether a binding to `value` makes a name of that kind)
 NAME_KINDS = (
     (TEXT_NAMES, is_markdown_text),
@@ -665,8 +668,23 @@ NAME_KINDS = (
     ("pattern_names", is_compiled_pattern),
     ("match_names", is_match_over_text),
     ("list_names", is_list_start),
+    (FIXTURE_NAMES, is_fixture_rooted),
 )
-NAME_FIELDS = tuple(field_name for field_name, _ in NAME_KINDS)
+# A parameter shadows an outer name of these kinds; a fixture parameter is one.
+SHADOWED_FIELDS = tuple(
+    field_name for field_name, _ in NAME_KINDS if field_name != FIXTURE_NAMES
+)
+
+
+def non_kind_parameters(
+    field_name: str, parameters: set[str], text_parameters: set[str]
+) -> set[str]:
+    """The parameters that are not names of kind `field_name`."""
+    if field_name == TEXT_NAMES:
+        return parameters - text_parameters
+    if field_name == FIXTURE_NAMES:
+        return text_parameters
+    return parameters
 
 
 def drop_mixed_names(
@@ -692,8 +710,7 @@ def drop_mixed_names(
                 if value is None or not derives(value, scope)
                 for name in bound
             }
-            is_text = field_name == TEXT_NAMES
-            foreign |= parameters - text_parameters if is_text else parameters
+            foreign |= non_kind_parameters(field_name, parameters, text_parameters)
             mixed = names & foreign
             if mixed:
                 names -= mixed
@@ -898,7 +915,7 @@ def scope_with_parameters(
     """
     parameters = set(parameter_names(func))
     base = outer.copy()
-    for field_name in NAME_FIELDS:
+    for field_name in SHADOWED_FIELDS:
         getattr(base, field_name).difference_update(parameters)
     base.text_names |= text_parameters
     return build_scope(func.body, base, parameters, text_parameters)

@@ -521,6 +521,7 @@ def test_a_list_that_escapes_is_not_text(test_name):
         "test_markdown_read_inline_from_under_tmp_path",
         "test_markdown_written_under_a_tmp_path_factory_directory",
         "test_markdown_read_through_a_path_constructor_of_another_fixture",
+        "test_markdown_read_under_a_subdirectory_alias_of_tmp_path",
     ],
 )
 def test_markdown_rooted_at_a_fixture_parameter_is_not_committed_markdown(test_name):
@@ -546,6 +547,7 @@ def test_a_search_method_of_a_non_regex_object_is_not_a_presence_check(test_name
         "test_list_of_lines_joined_contains_phrase",
         "test_committed_markdown_read_beside_an_unrelated_fixture_contains_phrase",
         "test_committed_markdown_path_with_a_fixture_in_the_middle_contains_phrase",
+        "test_committed_markdown_read_under_an_alias_also_bound_to_a_committed_path_contains_phrase",
         "test_regex_search_of_text_is_present",
         "test_regex_search_with_keyword_arguments_is_present",
         "test_compiled_pattern_search_of_text_is_present",

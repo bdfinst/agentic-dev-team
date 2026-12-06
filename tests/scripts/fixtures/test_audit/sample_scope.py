@@ -171,6 +171,22 @@ def test_markdown_read_through_a_path_constructor_of_another_fixture(workspace):
     assert "x" in Path(workspace, "skills.md").read_text(encoding="utf-8")
 
 
+def test_markdown_read_under_a_subdirectory_alias_of_tmp_path(tmp_path):
+    docs = tmp_path / "docs"
+    skill_dir = docs / "skill"
+    build(skill_dir)
+    assert "x" in (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+
+
+def test_committed_markdown_read_under_an_alias_also_bound_to_a_committed_path_contains_phrase(
+    tmp_path,
+):
+    docs = tmp_path / "docs"
+    build(docs)
+    docs = Path("docs")
+    assert "phrase" in (docs / "SKILL.md").read_text(encoding="utf-8")
+
+
 def test_committed_markdown_read_beside_an_unrelated_fixture_contains_phrase(capsys):
     text = SKILL_MD.read_text(encoding="utf-8")
     assert "phrase" in text
