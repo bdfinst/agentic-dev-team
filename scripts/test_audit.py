@@ -109,6 +109,12 @@ SEEDED_HELPER_MODULES = ("skill_doc_helpers", "_agent_text_helpers")
 TRIVIAL_CALL_ARITY = {"callable": 1, "isinstance": 2}
 ASSERT_HELPER_PREFIX = "assert_"
 RAISES_NAME = "raises"
+JOIN_METHOD = "join"
+COMPILE_METHOD = "compile"
+LIST_BUILTIN = "list"
+INSERT_METHOD = "insert"
+APPEND_METHOD = "append"
+EXTEND_METHOD = "extend"
 # `str` methods that return text when called on text.
 TEXT_STR_METHODS = frozenset(
     {
@@ -130,15 +136,14 @@ TEXT_STR_METHODS = frozenset(
         "removeprefix",
         "removesuffix",
         "expandtabs",
-        "join",
+        JOIN_METHOD,
     }
 )
-JOIN_METHOD = "join"
 RE_MODULE = "re"
 REGEX_TEXT_METHODS = frozenset({"sub", "subn", "findall"})
 REGEX_MATCH_METHODS = frozenset({"search", "match", "fullmatch", "finditer"})
 MATCH_TEXT_METHODS = frozenset({"group", "groups"})
-LIST_FILL_METHODS = frozenset({"append", "extend"})
+LIST_FILL_METHODS = frozenset({APPEND_METHOD, EXTEND_METHOD})
 
 MARKER_PATTERN = re.compile(r"^#\s*contract-pin:(.*)$")
 FIX_CATEGORY = "fix"
@@ -340,7 +345,7 @@ def is_compile_call(node: ast.AST) -> bool:
     return (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "compile"
+        and node.func.attr == COMPILE_METHOD
         and isinstance(node.func.value, ast.Name)
         and node.func.value.id == RE_MODULE
     )
@@ -606,7 +611,7 @@ def is_empty_list(node: ast.AST) -> bool:
     is_call = (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id == "list"
+        and node.func.id == LIST_BUILTIN
         and not node.args
     )
     return is_literal or is_call
@@ -710,7 +715,7 @@ def list_fill(node: ast.AST, name: str) -> tuple[str, ast.AST] | None:
         return node.func.attr, node.args[0]
     is_add = isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add)
     if is_add and isinstance(node.target, ast.Name) and node.target.id == name:
-        return "extend", node.value
+        return EXTEND_METHOD, node.value
     return None
 
 
@@ -721,7 +726,7 @@ def changes_list_otherwise(node: ast.AST, name: str) -> bool:
         and isinstance(node.func, ast.Attribute)
         and isinstance(node.func.value, ast.Name)
         and node.func.value.id == name
-        and node.func.attr == "insert"
+        and node.func.attr == INSERT_METHOD
     )
     is_other_augment = (
         isinstance(node, ast.AugAssign)
@@ -734,7 +739,7 @@ def changes_list_otherwise(node: ast.AST, name: str) -> bool:
 
 def is_text_fill(fill: tuple[str, ast.AST], scope: Scope) -> bool:
     method, value = fill
-    if method == "append":
+    if method == APPEND_METHOD:
         return is_markdown_text(value, scope)
     return is_text_items(value, scope)
 
@@ -904,10 +909,10 @@ def is_prose_pin(func: ast.AST, module_scope: Scope) -> bool:
 
 
 def returns_markdown_text(
-    func: ast.AST, module_scope: Scope, text_parameters: bool
+    func: ast.AST, module_scope: Scope, *, parameters_are_text: bool
 ) -> bool:
     """`func` returns markdown text, taking its parameters to be text or not."""
-    parameters = set(parameter_names(func)) if text_parameters else set()
+    parameters = set(parameter_names(func)) if parameters_are_text else set()
     scope = scope_with_parameters(func, module_scope, parameters)
     return any(
         isinstance(node, (ast.Return, ast.Yield))
@@ -947,12 +952,14 @@ def find_text_helpers(
         found_loaders = {
             f.name
             for f in functions
-            if f.name not in loaders and returns_markdown_text(f, scope, False)
+            if f.name not in loaders
+            and returns_markdown_text(f, scope, parameters_are_text=False)
         }
         found_transforms = {
             f.name
             for f in functions
-            if f.name not in transforms and returns_markdown_text(f, scope, True)
+            if f.name not in transforms
+            and returns_markdown_text(f, scope, parameters_are_text=True)
         }
         if not (found_loaders or found_transforms):
             return loaders, transforms
@@ -1446,24 +1453,26 @@ def select_tests(
 # --- git history: deleted tests -------------------------------------------
 
 
-def verify_ref(repo_dir: Path, ref: str) -> None:
-    """Raise unless `ref` names a commit in `repo_dir`'s repository."""
-    not_a_commit = AuditError(f"{ref!r} is not a commit in {display_path(repo_dir)}")
+def verify_ref(test_dir: Path, ref: str) -> None:
+    """Raise unless `ref` names a commit in `test_dir`'s repository."""
+    not_a_commit = AuditError(f"{ref!r} is not a commit in {display_path(test_dir)}")
     if ref.startswith("-"):
         raise not_a_commit
     resolved = run_git(
-        repo_dir,
+        test_dir,
         ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
     )
     if resolved.returncode != 0:
         raise not_a_commit
 
 
-def list_test_blobs_at_ref(root: Path, ref: str) -> list[tuple[str, str]]:
-    """(path relative to `root`, object id) of each test file at `ref`, by path."""
-    listing = run_git(root, ["ls-tree", "-r", "-z", "--end-of-options", ref, "--", "."])
+def list_test_blobs_at_ref(test_dir: Path, ref: str) -> list[tuple[str, str]]:
+    """(path relative to `test_dir`, object id) of each test file at `ref`, by path."""
+    listing = run_git(
+        test_dir, ["ls-tree", "-r", "-z", "--end-of-options", ref, "--", "."]
+    )
     if listing.returncode != 0:
-        raise AuditError(f"cannot list {display_path(root)} at {ref}")
+        raise AuditError(f"cannot list {display_path(test_dir)} at {ref}")
     blobs = []
     for entry in filter(None, listing.stdout.split(NUL)):
         metadata, _, relative = entry.partition("\t")
@@ -1491,20 +1500,22 @@ def parse_batch_output(output: bytes) -> list[str]:
     return contents
 
 
-def read_blobs(root: Path, object_ids: list[str]) -> list[str]:
+def read_blobs(test_dir: Path, object_ids: list[str]) -> list[str]:
     """The contents of `object_ids`, read by one `git cat-file --batch` process."""
     if not object_ids:
         return []
     request = "".join(f"{object_id}\n" for object_id in object_ids).encode()
     result = run_command(
         ["git", "cat-file", "--batch"],
-        root,
+        test_dir,
         GIT_BULK_TIMEOUT_SECONDS,
         stdin=request,
         text=False,
     )
     if result.returncode != 0:
-        raise AuditError(f"cannot read {len(object_ids)} files of {display_path(root)}")
+        raise AuditError(
+            f"cannot read {len(object_ids)} files of {display_path(test_dir)}"
+        )
     return parse_batch_output(result.stdout)
 
 
@@ -1512,13 +1523,13 @@ def sources_at_ref(ref: str, dirs: list[str]) -> dict[Path, str]:
     """Source of every in-scope test file at `ref`, keyed by its resolved path."""
     sources: dict[Path, str] = {}
     for directory in dirs:
-        root = Path(directory).resolve()
-        verify_ref(root, ref)
-        blobs = list_test_blobs_at_ref(root, ref)
-        contents = read_blobs(root, [object_id for _, object_id in blobs])
+        test_dir = Path(directory).resolve()
+        verify_ref(test_dir, ref)
+        blobs = list_test_blobs_at_ref(test_dir, ref)
+        contents = read_blobs(test_dir, [object_id for _, object_id in blobs])
         sources.update(
             {
-                root / relative: text
+                test_dir / relative: text
                 for (relative, _), text in zip(blobs, contents, strict=True)
             }
         )
