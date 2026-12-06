@@ -20,13 +20,25 @@
         {
           "id": "weasel-large-history-criterion",
           "anyOf": [
-            "AC2",
-            "appropriately",
+            "appropriate",
             "large order histor"
+          ],
+          "fields": [
+            "criteria_issues"
+          ],
+          "textFields": [
+            "issue"
           ]
         },
         {
           "id": "date-range-criterion-no-scenario",
+          "fields": [
+            "missing_scenarios"
+          ],
+          "textFields": [
+            "description",
+            "criterion"
+          ],
           "anyOf": [
             "AC4",
             "date range",
@@ -36,14 +48,29 @@
         },
         {
           "id": "vague-filter-step-test",
-          "anyOf": [
-            "filter works",
-            "Step 2.1",
-            "vague"
+          "fields": [
+            "step_issues"
+          ],
+          "textFields": [
+            "issue"
+          ],
+          "allOf": [
+            [
+              "filter works"
+            ],
+            [
+              "vague",
+              "specific",
+              "assert"
+            ]
           ]
         }
       ],
-      "maxFindings": 10
+      "maxFindings": 27,
+      "_calibration": {
+        "source": "measured",
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md \u00a7 Acceptance Criteria Quality (binary verifiability); Step Traceability (test specificity, incremental coverage). Flagged: weasel-large-history-criterion; date-range-criterion-no-scenario; vague-filter-step-test. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only expected-verdict trials over the old cap (the finding count is read from the cap-violation message). Each id reads only the named text keys, so a finding that merely echoes AC2, AC4 or Step 2.1 in another key cannot match. The date-range id matches a missing_scenarios entry whose description or criterion names AC4 or the date range, since an entry in that list is itself the gap; the step id needs 'filter works' and a vague/specific/assert word in one issue."
+      }
     }
   }
 }

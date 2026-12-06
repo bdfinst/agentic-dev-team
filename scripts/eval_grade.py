@@ -78,6 +78,7 @@ from eval_graders import (
     is_registered,
     registered_graders,
 )
+from eval_graders.finding_ids import ENTRY_KEYS, finding_field_names
 
 HARNESS_ERROR_KEY = "harness_error"
 # The classes a dispatcher may record. `no_output` (nothing recorded for the
@@ -175,14 +176,101 @@ def keyword_problems(label: str, espec: dict) -> list[str]:
             problems.append(f"{label}.{field} must be a list")
             continue
         for kw in kws:
-            ok = _is_keyword(kw) or (
-                isinstance(kw, list) and kw and all(_is_keyword(a) for a in kw)
-            )
-            if not ok:
+            if not _is_keyword_entry(kw):
                 problems.append(
                     f"{label}.{field} entry {kw!r} must be a keyword or a "
                     f"non-empty list of alternative keywords"
                 )
+    return problems
+
+
+def _is_keyword_entry(kw) -> bool:
+    """A keyword, or a non-empty list of alternative keywords."""
+    return _is_keyword(kw) or (
+        isinstance(kw, list) and bool(kw) and all(_is_keyword(a) for a in kw)
+    )
+
+
+def _finding_field_item_ok(item) -> bool:
+    if isinstance(item, str):
+        return True
+    if not (isinstance(item, dict) and isinstance(item.get("field"), str)):
+        return False
+    where = item.get("where", {})
+    return isinstance(where, dict) and all(isinstance(v, list) for v in where.values())
+
+
+def _finding_fields_problems(label: str, espec: dict) -> list[str]:
+    """Reject a `findingFields` value the grader cannot read.
+
+    A readable value is a list whose items are each a key name or an object with
+    a string `field` and, optionally, a `where` object mapping keys to lists.
+    """
+    items = espec.get("findingFields", [])
+    if not isinstance(items, list):
+        return [f"{label}.findingFields must be a list"]
+    return [
+        f"{label}.findingFields entry {item!r} must be a key name or an object with a "
+        f"string 'field' and an optional 'where' mapping keys to lists"
+        for item in items
+        if not _finding_field_item_ok(item)
+    ]
+
+
+def _finding_id_entry_problems(label: str, entry: dict, field_names: set) -> list[str]:
+    problems = []
+    unknown = sorted(set(entry) - ENTRY_KEYS)
+    if unknown:
+        problems.append(f"{label} has unknown keys {unknown}")
+    if not entry.get("anyOf") and not entry.get("allOf"):
+        problems.append(f"{label} needs a non-empty anyOf or allOf")
+    for key in ("textFields", "fields", "severityAnyOf"):
+        value = entry.get(key)
+        if value is not None and not (
+            isinstance(value, list) and value and all(_is_keyword(v) for v in value)
+        ):
+            problems.append(f"{label}.{key} must be a non-empty list of non-empty strings")
+    for key in ("anyOf", "allOf"):
+        keywords = entry.get(key)
+        if keywords is not None and not (
+            isinstance(keywords, list)
+            and keywords
+            and all(_is_keyword_entry(kw) for kw in keywords)
+        ):
+            problems.append(
+                f"{label}.{key} must be a non-empty list whose entries are each a keyword "
+                f"or a non-empty list of alternative keywords"
+            )
+    fields = entry.get("fields")
+    for name in fields if isinstance(fields, list) else []:
+        if isinstance(name, str) and name not in field_names:
+            problems.append(f"{label}.fields names {name!r}, not in findingFields")
+    return problems
+
+
+def finding_id_problems(label: str, espec: dict) -> list[str]:
+    """Shape-check a `finding_ids` block's `expectedFindingIds` entries.
+
+    A misspelled scoping key would otherwise be ignored, and the entry would fall
+    back to searching every string of every finding, the echo match the scoping
+    keys exist to prevent. An empty anyOf, allOf, fields, textFields or
+    severityAnyOf list is rejected for the same reason: the grader can never match it.
+    """
+    problems = _finding_fields_problems(label, espec)
+    if problems:
+        return problems
+    entries = espec.get("expectedFindingIds")
+    if entries is None:
+        return []
+    if not isinstance(entries, list):
+        return [f"{label}.expectedFindingIds must be a list"]
+    field_names = finding_field_names(espec)
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            problems.append(f"{label}.expectedFindingIds entry {entry!r} needs a string id")
+            continue
+        entry_label = f"{label}.expectedFindingIds[{entry['id']}]"
+        problems.extend(_finding_id_entry_problems(entry_label, entry, field_names))
     return problems
 
 
@@ -312,6 +400,9 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                 )
                 problems.extend(
                     keyword_problems(f"{ef.name}: {block}.{name}", espec)
+                )
+                problems.extend(
+                    finding_id_problems(f"{ef.name}: {block}.{name}", espec)
                 )
         if fixture_stems and stem not in fixture_stems:
             warnings.append(
