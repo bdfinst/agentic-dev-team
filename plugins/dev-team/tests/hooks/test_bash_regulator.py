@@ -536,8 +536,8 @@ def test_empty_heredoc_delimiter_is_unparseable_not_a_crash():
         ("x=1; ls", "allow"),
         ("sed 's/a/b/' -i file.txt", None),
         ("sed 1p -e '1e id' README.md", None),
-        ("printf -v 'a[$(touch /tmp/p)]' x", None),
-        ("test -v 'a[$(id)]'", None),
+        ("printf -v 'a[$(touch /tmp/p)]' x", "ask"),
+        ("test -v 'a[$(id)]'", "ask"),
         ("tsc --noEmit false", None),
         ("(git status) 2>/dev/null", "allow"),
         ("( ls ) > out", None),
@@ -599,8 +599,8 @@ def test_role_deny_on_a_redirect_outranks_the_opaque_ask():
 @pytest.mark.parametrize(
     "command, decision",
     [
-        ("printf '-va[$(touch /tmp/p)]' x", None),
-        ("printf -vPATH /tmp/evil; git status", None),
+        ("printf '-va[$(touch /tmp/p)]' x", "ask"),
+        ("printf -vPATH /tmp/evil; git status", "ask"),
         ("printf '%s' hello", "allow"),
         ("git log --oneline -- path", "allow"),
         ("git diff HEAD -- file", "allow"),

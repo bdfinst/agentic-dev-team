@@ -383,3 +383,68 @@ def test_test_brackets_are_a_command_not_a_glob(command):
 def test_wrapper_end_of_options_marker_is_not_an_unknown_option(command, expected):
     segment = bs.parse(command)[0]
     assert segment.argv == expected and not segment.opaque_reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "x=${y:- #}; rm -rf q",
+        "x=${y:-<<X }; rm -rf q",
+        "echo ${y:- #}; rm -rf q",
+        "ls > ${y:- #}; rm -rf q",
+    ],
+)
+def test_parameter_expansion_is_one_word(command):
+    assert ["rm", "-rf", "q"] in _argvs(command)
+
+
+def test_substitution_inside_parameter_expansion_is_lifted():
+    assert ["rm", "q"] in _argvs("echo ${y:-$(rm q)}")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "x='a[$(rm -rf q)]'; y=$((x))",
+        "x='a[$(rm -rf q)]'; echo $((x))",
+        "echo $[x]",
+        "echo ${a[x]}",
+        "let x",
+        "[[ x -eq 1 ]]",
+        "test -v 'a[$(id)]'",
+        "printf -vPATH x",
+        'y="${a[x]}"',
+        'y="$[x]"',
+        "cat < ${a[x]}",
+        "cat <<< $[x]",
+        "cat <<E\n$((x))\nE",
+        "y=${s:x}",
+        "y=${s:0:x}",
+        "[[ -v a[x] ]]",
+        "unset a[x]",
+        "read a[x] <<<1",
+        "declare a[x]=1",
+        "declare -i n=x",
+    ],
+)
+def test_arithmetic_on_a_variable_is_opaque(command):
+    assert any(s.opaque_reason for s in bs.parse(command)), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["echo $((1+2))", "echo ${a[0]}", "[[ -f x ]]", "echo ${y:-x}", "echo '${a[x]}'"],
+)
+def test_arithmetic_on_constants_is_not_opaque(command):
+    assert not any(s.opaque_reason for s in bs.parse(command)), command
+
+
+@pytest.mark.parametrize(
+    "command", ["{r..r}m -rf q", "r{m..m} -rf q", "{1..9..2}; rm -rf q"]
+)
+def test_letter_and_stepped_brace_ranges_are_expansions(command):
+    assert bs.parse(command)[0].opaque_reason
+
+
+def test_double_quoted_parameter_expansion_nests_its_quotes():
+    assert ["git", "push"] in _argvs('x="${y:-"\'"}"; git push #\'')

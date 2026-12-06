@@ -390,10 +390,6 @@ def evaluate_segment(segment, rules, agent_type: str, careful: bool) -> dict | N
     untrusted = bool(segment.untrusted_reason) or "/" in segment.argv[0]
     if segment.cmd == "git" and len(argv) > 1 and argv[1].startswith("-"):
         untrusted = True
-    if (segment.cmd == "printf" and any(w.startswith("-v") for w in argv[1:])) or (
-        segment.cmd in ("test", "[") and "-v" in argv[1:]
-    ):
-        untrusted = True  # the variable operand is evaluated as an array subscript
     destructive = _destructive_rule(argv, careful)
     matched = None
     for rule in rules:
