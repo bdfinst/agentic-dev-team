@@ -71,7 +71,9 @@ def _seed_verdict(
 def test_marked_lens_dispatch_writes_one_ledger_row(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x\n")
     (tmp_path / "b.py").write_text("y\n")
-    result = _run(_dispatch(tmp_path, "Review the slice. " + SCOPE_MARKER_PREFIX + "a.py, b.py"))
+    result = _run(
+        _dispatch(tmp_path, "Review the slice. " + SCOPE_MARKER_PREFIX + "a.py, b.py")
+    )
     assert result.returncode == 0
     rows = _rows(tmp_path)
     assert len(rows) == 1
@@ -122,7 +124,9 @@ def test_findings_verdict_and_other_lens_are_not_counted_as_cleared(
 
 def test_hook_is_silent_and_handles_unprefixed_lens(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x\n")
-    result = _run(_dispatch(tmp_path, SCOPE_MARKER_PREFIX + "a.py", subagent_type=_LENS))
+    result = _run(
+        _dispatch(tmp_path, SCOPE_MARKER_PREFIX + "a.py", subagent_type=_LENS)
+    )
     assert result.stdout == b""
     assert result.stderr == b""
     assert len(_rows(tmp_path)) == 1
@@ -130,7 +134,13 @@ def test_hook_is_silent_and_handles_unprefixed_lens(tmp_path: Path) -> None:
 
 def test_unregistered_review_name_writes_nothing(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x\n")
-    _run(_dispatch(tmp_path, SCOPE_MARKER_PREFIX + "a.py", subagent_type="dev-team:phantom-review"))
+    _run(
+        _dispatch(
+            tmp_path,
+            SCOPE_MARKER_PREFIX + "a.py",
+            subagent_type="dev-team:phantom-review",
+        )
+    )
     assert _rows(tmp_path) == []
 
 
@@ -144,7 +154,9 @@ def test_non_review_agent_dispatch_writes_nothing(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("x\n")
     result = _run(
         _dispatch(
-            tmp_path, SCOPE_MARKER_PREFIX + "a.py", subagent_type="dev-team:software-engineer"
+            tmp_path,
+            SCOPE_MARKER_PREFIX + "a.py",
+            subagent_type="dev-team:software-engineer",
         )
     )
     assert result.returncode == 0

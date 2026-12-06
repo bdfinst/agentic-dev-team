@@ -49,7 +49,9 @@ _ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SEGMENT_OPS = frozenset({"|", "||", "&&", ";", "&"})
 _REDIRECT_OPS = frozenset({"<", "<<", "<<<"})
 #: Words that can sit between a segment start and the command it runs.
-_PREFIX_WORDS = frozenset({"(", "$", "$(", "then", "do", "time", "else", "if", "!", "{"})
+_PREFIX_WORDS = frozenset(
+    {"(", "$", "$(", "then", "do", "time", "else", "if", "!", "{"}
+)
 _SHELL_LAUNCHERS = frozenset({"sh", "bash"})
 _PY_LAUNCHER = "py.sh"
 
@@ -283,9 +285,7 @@ def judge_calls(
             for rule in rules
         )
         if all(rule.stdin_only_on_dash for rule in rules):
-            flagged = not any(
-                option_value(segment, rule.flag) == "-" for rule in rules
-            )
+            flagged = not any(option_value(segment, rule.flag) == "-" for rule in rules)
         call = CallSite(command.file, command.line, name, command.command_text)
         judged.append((call, piped or redirected or flagged))
     return judged
@@ -325,5 +325,7 @@ def find_offenders_in_files(
     listed = list(input_flags)
     found: list[CallSite] = []
     for path in paths:
-        found.extend(find_offenders(str(path), path.read_text(encoding="utf-8"), listed))
+        found.extend(
+            find_offenders(str(path), path.read_text(encoding="utf-8"), listed)
+        )
     return found

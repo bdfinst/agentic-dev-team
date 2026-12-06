@@ -86,9 +86,7 @@ def _plan_text(
         "\n"
         "**Behavior:**\n"
         "\n"
-        "```gherkin\n"
-        + slice_one_gherkin
-        + "```\n"
+        "```gherkin\n" + slice_one_gherkin + "```\n"
         "\n"
         "**Steps:**\n"
         "\n"
@@ -103,9 +101,7 @@ def _plan_text(
         "\n"
         "**Behavior:**\n"
         "\n"
-        "```gherkin\n"
-        + _SLICE_TWO_GHERKIN
-        + "```\n"
+        "```gherkin\n" + _SLICE_TWO_GHERKIN + "```\n"
         "\n"
         "## Parallelization\n"
         "\n"
@@ -251,8 +247,7 @@ def test_both_plan_walkers_agree_on_a_template_conformant_plan(
     lines = _plan_text().split("\n")
     wave_ids = [row[0] for row in plan_gherkin_export.plan_parse.parse_slices(lines)]
     export_ids = [
-        block[0]
-        for block in plan_gherkin_export.plan_parse.slice_gherkin_blocks(lines)
+        block[0] for block in plan_gherkin_export.plan_parse.slice_gherkin_blocks(lines)
     ]
     assert wave_ids == export_ids == ["1", "2"]
 
@@ -290,10 +285,7 @@ def test_gherkin_less_slice_is_skipped_and_reported(tmp_path: Path) -> None:
     """A slice without a fenced gherkin block yields no file but is never
     silently dropped from the report."""
     text = _plan_text() + (
-        "\n### Slice 3: No Contract Yet\n"
-        "\n"
-        "**Depends-on:** 2\n"
-        "**Files:** `c.py`\n"
+        "\n### Slice 3: No Contract Yet\n\n**Depends-on:** 2\n**Files:** `c.py`\n"
     )
     plan = tmp_path / "plan-sample-widget.md"
     plan.write_text(text, encoding="utf-8")

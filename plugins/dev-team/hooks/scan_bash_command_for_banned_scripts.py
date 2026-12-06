@@ -40,6 +40,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -50,6 +51,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from artifact_paths import project_root
 from banned_scripts_policy import (
@@ -117,7 +119,9 @@ def _redirect_targets(command: str) -> list[str]:
     return targets
 
 
-def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_long_target_directory(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """`--target-directory=DIR` or the detached `--target-directory DIR`.
 
     Returns `(tokens_consumed, target_dir)` — `(0, None)` on no match, the
@@ -131,7 +135,9 @@ def _match_long_target_directory(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_abbreviated_long_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """An unambiguous abbreviation of `--target-directory=` (e.g.
     `--target-dir=DIR`) — cp/mv define no other `--target-*` long option,
     so any prefix is unambiguous (mirrors GNU getopt_long's own
@@ -146,7 +152,9 @@ def _match_abbreviated_long_option(args: list[str], i: int, n: int) -> tuple[int
     return 0, None
 
 
-def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_attached_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """GNU's attached-value form: the value is glued directly onto a
     short-option cluster ending in `t`, with no space (`-tDIR`, `-rtDIR`) —
     distinct from the detached `-t DIR` form (#1904 item 13)."""
@@ -159,7 +167,9 @@ def _match_attached_short_option(args: list[str], i: int, n: int) -> tuple[int, 
     return 0, None
 
 
-def _match_clustered_short_option(args: list[str], i: int, n: int) -> tuple[int, str | None]:
+def _match_clustered_short_option(
+    args: list[str], i: int, n: int
+) -> tuple[int, str | None]:
     """A single-dash cluster ending in `t` (`-t`, `-rt`, `-at`, `-vt`, ...)
     is GNU coreutils' clustered-short-option form of `-t DIR` — the
     unclustered `-t` alone was the only form recognized before, so

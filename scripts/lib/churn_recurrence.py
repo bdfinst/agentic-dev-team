@@ -31,6 +31,7 @@ working-tree path (deleted, or renamed mid-window with no clean path back)
 is reported in `unattributed` -- a distinct key from the existing mode's
 `unmapped`, and never scored 0.
 """
+
 from __future__ import annotations
 
 import json
@@ -115,13 +116,17 @@ def _parse_timestamp(sha: str, timestamp: str) -> datetime:
     single realistic `--since`/`--max-commits` window with room to spare."""
     if not timestamp:
         raise TimestampError(
-            sha, timestamp, f"commit {sha!r} has no timestamp; cannot partition it into a commit-session"
+            sha,
+            timestamp,
+            f"commit {sha!r} has no timestamp; cannot partition it into a commit-session",
         )
     try:
         return datetime.fromisoformat(timestamp)
     except ValueError as exc:
         raise TimestampError(
-            sha, timestamp, f"commit {sha!r} has an unparseable timestamp {timestamp!r}: {exc}"
+            sha,
+            timestamp,
+            f"commit {sha!r} has an unparseable timestamp {timestamp!r}: {exc}",
         ) from exc
 
 
@@ -180,7 +185,8 @@ def partition_commit_sessions(
         return []
 
     parsed_unsorted = [
-        (sha, ts, _parse_timestamp(sha, ts)) for sha, ts in (_normalize(c) for c in commits)
+        (sha, ts, _parse_timestamp(sha, ts))
+        for sha, ts in (_normalize(c) for c in commits)
     ]
     _ensure_uniform_timezone_awareness(parsed_unsorted)
     parsed = sorted(parsed_unsorted, key=lambda item: item[2])
@@ -251,7 +257,9 @@ def rank_all_files(
         if path not in tracked_set:
             unattributed.append({"path": path, "edits": edits})
             continue
-        sessions = partition_commit_sessions(path_commits, commit_gap_hours=commit_gap_hours)
+        sessions = partition_commit_sessions(
+            path_commits, commit_gap_hours=commit_gap_hours
+        )
         # partition_commit_sessions always returns >= 1 group for a
         # non-empty commit list (path_commits is non-empty here -- it is
         # only ever created by appending to it), so this can never go
@@ -334,7 +342,9 @@ def render_text(report, top) -> str:
 
     rows = report["rows"][:top]
     if not rows:
-        lines.append("No file recurred across a commit-session boundary in this window.")
+        lines.append(
+            "No file recurred across a commit-session boundary in this window."
+        )
     else:
         header = f"{'#':>3}  {'edits':>5} {'within':>6} {'cross':>5}  path"
         lines.append(header)

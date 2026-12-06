@@ -407,8 +407,12 @@ def _init_git_repo(root: Path) -> dict:
             "GIT_CONFIG_SYSTEM": "/dev/null",
         }
     )
-    subprocess.run(["git", "init", "--quiet", "-b", "main"], cwd=root, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=root, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "--quiet", "-b", "main"], cwd=root, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=root, env=env, check=True
+    )
     subprocess.run(["git", "config", "user.name", "t"], cwd=root, env=env, check=True)
     (root / "file.txt").write_text("hello\n")
     subprocess.run(["git", "add", "-A"], cwd=root, env=env, check=True)
@@ -451,11 +455,16 @@ def test_pre_pr_review_block_emits_boundary_event(tmp_path: Path) -> None:
     a gate-SETUP failure (an `EMPTY_DIGEST` is never a valid, comparable
     hash), not the ordinary hash-mismatch block this test pins."""
     env = _init_git_repo(tmp_path)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "feature.txt").write_text("new\n")
     subprocess.run(["git", "add", "feature.txt"], cwd=tmp_path, env=env, check=True)
     subprocess.run(
-        ["git", "commit", "--quiet", "-m", "feature work"], cwd=tmp_path, env=env, check=True
+        ["git", "commit", "--quiet", "-m", "feature work"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
     )
     result = subprocess.run(
         [sys.executable, str(_HOOKS_DIR / "pre_pr_review.py")],
@@ -629,7 +638,9 @@ def test_emit_helper_monkeypatched_to_raise_does_not_change_hook_behavior(
     result = destructive_guard.main()
     out = capsys.readouterr().out
     assert result == 0
-    assert "CAUTION: Destructive command detected (Process destruction: kill -9)." in out
+    assert (
+        "CAUTION: Destructive command detected (Process destruction: kill -9)." in out
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -656,9 +667,13 @@ def test_no_free_text_leaks_into_boundary_events(tmp_path: Path) -> None:
             "cwd": str(tmp_path),
         },
     )
-    raw = (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").read_text(encoding="utf-8")
+    raw = (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").read_text(
+        encoding="utf-8"
+    )
     assert sentinel not in raw
-    for event in _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"):
+    for event in _read_jsonl(
+        tmp_path / ".claude" / "metrics" / "boundary-events.jsonl"
+    ):
         keys = set(event.keys())
         assert keys <= (_SCHEMA_FIELDS | _OPTIONAL_FIELDS)
         assert _SCHEMA_FIELDS <= keys
@@ -771,7 +786,13 @@ def test_cli_dispatch_failure_emits_event_with_agent_as_matched_rule(
     # existing verdict value.
     assert event["decision"] == "dispatch-failure"
     assert event["decision"] != "record"
-    assert event["decision"] not in {"block", "warn", "bypass", "intervention", "revert"}
+    assert event["decision"] not in {
+        "block",
+        "warn",
+        "bypass",
+        "intervention",
+        "revert",
+    }
 
 
 def test_cli_dispatch_failure_unregistered_agent_is_dropped(tmp_path: Path) -> None:

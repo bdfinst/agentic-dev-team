@@ -32,7 +32,9 @@ def _grade_step_script() -> str:
     return textwrap.dedent(text[start:end])
 
 
-def _run_step(tmp_path, grader_exit: int, errors: int = 0) -> subprocess.CompletedProcess:
+def _run_step(
+    tmp_path, grader_exit: int, errors: int = 0
+) -> subprocess.CompletedProcess:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "eval_grade.py").write_text(STUB_GRADER, encoding="utf-8")
     (tmp_path / "actuals.json").write_text("{}", encoding="utf-8")
@@ -57,7 +59,9 @@ def test_no_graded_pair_is_a_skip_warning_that_names_the_error_count(tmp_path):
     result = _run_step(tmp_path, 3, errors=4)
 
     assert result.returncode == 0, result.stderr
-    assert "::warning title=live eval graded no pair::4 harness error(s)" in result.stdout
+    assert (
+        "::warning title=live eval graded no pair::4 harness error(s)" in result.stdout
+    )
 
 
 def test_a_partial_dispatch_failure_warns_and_still_passes(tmp_path):

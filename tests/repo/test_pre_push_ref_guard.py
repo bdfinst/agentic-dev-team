@@ -382,7 +382,9 @@ def test_guard_worktree_recreated_at_same_path_is_exempt_known_limitation(
     # snapshot (captured before ci-local.sh runs) includes P. The
     # remove-and-recreate-at-P happens inside the stubbed ci-local.sh body,
     # simulating it occurring mid-hook.
-    _git(root, env, "worktree", "add", "-q", "-b", "original", str(sibling_path), "main")
+    _git(
+        root, env, "worktree", "add", "-q", "-b", "original", str(sibling_path), "main"
+    )
 
     _stub_ci_local(
         root,
@@ -448,7 +450,17 @@ def test_guard_worktree_path_with_space_captured_intact_in_snapshot(
     env["TMPDIR"] = str(tmpdir)
 
     spaced_path = root.parent / f"{root.name} spaced sibling"
-    _git(root, env, "worktree", "add", "-q", "-b", "spaced-branch", str(spaced_path), "main")
+    _git(
+        root,
+        env,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "spaced-branch",
+        str(spaced_path),
+        "main",
+    )
 
     check_result = root / "space-check.txt"
     _stub_ci_local(

@@ -24,6 +24,7 @@ installed one and the newest release without `if`.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import json
 import os
@@ -45,6 +46,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_DIR = REPO_ROOT / "plugins" / "dev-team"
 sys.path.insert(0, str(PLUGIN_DIR / "hooks" / "lib"))
 sys.path.insert(0, str(REPO_ROOT))
+
 
 from gh_pr_create_detect import (
     is_gh_pr_create_command,  # type: ignore[import-not-found]
@@ -819,14 +821,10 @@ def run_client(
         try:
             stdout, stderr = process.communicate(input, timeout=timeout)
         except BaseException:
-            try:
+            with contextlib.suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 process.communicate(timeout=KILL_REAP_TIMEOUT_S)
-            except subprocess.TimeoutExpired:
-                pass
             raise
         return subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
 

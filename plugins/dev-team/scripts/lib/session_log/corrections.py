@@ -115,7 +115,9 @@ def observe_assistant_turn(rec: dict, content) -> dict | None:
         if name in EDIT_TOOLS:
             candidates.add("code-edit")
         elif name == "Skill":
-            skill_name = classify.strip_ns(str(inp.get("skill") or inp.get("name") or ""))
+            skill_name = classify.strip_ns(
+                str(inp.get("skill") or inp.get("name") or "")
+            )
             if skill_name == "plan":
                 candidates.add("plan")
         elif name in ("Agent", "Task"):
@@ -172,7 +174,9 @@ def classify_shape(text: str) -> tuple[str, str]:
     return "ambiguous", "low"
 
 
-def classify_correction(turn_context: dict, dispatch: tuple[str, str] | None, text: str) -> dict:
+def classify_correction(
+    turn_context: dict, dispatch: tuple[str, str] | None, text: str
+) -> dict:
     """The full cause-data record for one correction turn.
 
     `turn_context`: the rolling "what" state (`new_context`/
@@ -191,4 +195,9 @@ def classify_correction(turn_context: dict, dispatch: tuple[str, str] | None, te
     what = (turn_context or {}).get("what") or "other"
     component = dispatch[1] if dispatch else MAIN_LOOP_LABEL
     shape, confidence = classify_shape(text)
-    return {"what": what, "component": component, "shape": shape, "confidence": confidence}
+    return {
+        "what": what,
+        "component": component,
+        "shape": shape,
+        "confidence": confidence,
+    }

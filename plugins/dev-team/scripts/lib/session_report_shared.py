@@ -134,10 +134,17 @@ def _new_correction_causes_state() -> dict:
     Counters plus the ambiguous-shape tally, scoped to one `extract_*()`
     call (across every transcript file it processes) -- NOT reset per
     file, unlike `turn_context`/`active`/`thread` in each profile's loop."""
-    return {"by_what": Counter(), "by_component": Counter(), "by_shape": Counter(), "ambiguous": 0}
+    return {
+        "by_what": Counter(),
+        "by_component": Counter(),
+        "by_shape": Counter(),
+        "ambiguous": 0,
+    }
 
 
-def _record_correction_cause(state: dict, turn_context: dict, dispatch, text: str) -> None:
+def _record_correction_cause(
+    state: dict, turn_context: dict, dispatch, text: str
+) -> None:
     """Classify one detected correction turn and fold it into `state`."""
     cause = _classify_correction(turn_context, dispatch, text)
     state["by_what"][cause["what"]] += 1

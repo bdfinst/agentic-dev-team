@@ -3,6 +3,7 @@ measure how the fraud score responds, rank features by influence.
 
 Produces: results/03_sensitivity.json
 """
+
 from __future__ import annotations
 
 from ..lib import http_client, result_store, scoring
@@ -31,18 +32,20 @@ def run() -> None:
             score = _score_for(features, {feat: v})
             sweep_scores.append({"value": v, "score": score})
         valid = [s["score"] for s in sweep_scores if s["score"] is not None]
-        if len(valid) < 2:
-            sensitivity = 0.0
-        else:
-            sensitivity = max(valid) - min(valid)
-        rankings.append({
-            "feature": feat,
-            "sensitivity": sensitivity,
-            "sweep": sweep_scores,
-        })
+        sensitivity = 0.0 if len(valid) < 2 else max(valid) - min(valid)
+        rankings.append(
+            {
+                "feature": feat,
+                "sensitivity": sensitivity,
+                "sweep": sweep_scores,
+            }
+        )
 
     rankings.sort(key=lambda r: r["sensitivity"], reverse=True)
-    result_store.save("03_sensitivity", {
-        "baseline_score": baseline,
-        "rankings": rankings,
-    })
+    result_store.save(
+        "03_sensitivity",
+        {
+            "baseline_score": baseline,
+            "rankings": rankings,
+        },
+    )

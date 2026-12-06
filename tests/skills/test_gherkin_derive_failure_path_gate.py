@@ -32,4 +32,6 @@ def test_scope_names_both_xunit_with_annotations_and_bdd_runner():
     assert scope, "failure-path-gate scope section not found in gherkin-derive/SKILL.md"
     assert "xunit-with-annotations" in scope
     assert "bdd-runner" in scope
-    assert grep(r"not.*bdd-runner.*only|unlike the pending-stub gate", scope, ignore_case=True)
+    assert grep(
+        r"not.*bdd-runner.*only|unlike the pending-stub gate", scope, ignore_case=True
+    )

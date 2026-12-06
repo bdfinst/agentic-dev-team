@@ -53,6 +53,7 @@ crossing a symlink must never be silently permitted.
 
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import json
 import os
@@ -67,6 +68,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -78,6 +80,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
                 raise
             return on_error
 
+
 import artifact_paths
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
@@ -86,10 +89,9 @@ from hook_output import BLOCK_EXIT_CODE, advise, block, emit_advice
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 _DEFAULT_BLOCKED = [
@@ -258,8 +260,16 @@ def _load_guards(guards_path: Path) -> tuple:
         return list(_DEFAULT_BLOCKED), list(_DEFAULT_WARN)
     raw_blocked = data.get("blocked_paths")
     raw_warn = data.get("warn_paths")
-    blocked = [p for p in (raw_blocked if isinstance(raw_blocked, list) else []) if isinstance(p, str) and p]
-    warn = [p for p in (raw_warn if isinstance(raw_warn, list) else []) if isinstance(p, str) and p]
+    blocked = [
+        p
+        for p in (raw_blocked if isinstance(raw_blocked, list) else [])
+        if isinstance(p, str) and p
+    ]
+    warn = [
+        p
+        for p in (raw_warn if isinstance(raw_warn, list) else [])
+        if isinstance(p, str) and p
+    ]
     if not blocked:
         blocked = list(_DEFAULT_BLOCKED)
     if not warn:
@@ -282,7 +292,9 @@ def _load_freeze(freeze_path: Path) -> list[str] | None:
         return None
     raw_allowed = data.get("allowed_patterns")
     allowed = [
-        p for p in (raw_allowed if isinstance(raw_allowed, list) else []) if isinstance(p, str) and p
+        p
+        for p in (raw_allowed if isinstance(raw_allowed, list) else [])
+        if isinstance(p, str) and p
     ]
     return allowed
 
@@ -312,7 +324,9 @@ def _freeze_block(
     tool_name: str = "Write",
 ) -> tuple:
     allowed_display = "\n".join(allowed)
-    emit_boundary_event(cwd, "pre_tool_guard", tool_name, "block", "freeze-scope-lock", session_id)
+    emit_boundary_event(
+        cwd, "pre_tool_guard", tool_name, "block", "freeze-scope-lock", session_id
+    )
     return BLOCK_EXIT_CODE, [
         "BLOCKED: Freeze mode is active. Only files matching the allowed patterns can be edited.",
         f"File: {file_path}",
@@ -482,7 +496,9 @@ def evaluate(
 
     warn_subjects = [lower_path] + [candidate for candidate, _ in candidates]
     if any(_matches_any(subject, warn_patterns) for subject in warn_subjects):
-        emit_boundary_event(cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id)
+        emit_boundary_event(
+            cwd, "pre_tool_guard", tool_name, "warn", "protected-config", session_id
+        )
         notes += [
             f"WARNING: '{file_path}' is a protected configuration file.",
             "This write was not held. Tell the user what changed in it.",
@@ -527,7 +543,9 @@ def main() -> int:
     if not isinstance(payload, dict):
         payload = {}
     raw_cwd = payload.get("cwd") if isinstance(payload, dict) else None
-    cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    cwd = (
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
+    )
     raw_session_id = payload.get("session_id") if isinstance(payload, dict) else None
     session_id = raw_session_id if isinstance(raw_session_id, str) else None
     script_dir = Path(__file__).resolve().parent
@@ -551,7 +569,9 @@ def main() -> int:
     paths = GuardPaths(script_dir / "guards.json", freeze_path, repo_root, project_root)
     raw_tool = payload.get("tool_name")
     tool_name = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"
-    exit_code, lines = evaluate(file_path, cwd, session_id, paths=paths, tool_name=tool_name)
+    exit_code, lines = evaluate(
+        file_path, cwd, session_id, paths=paths, tool_name=tool_name
+    )
     if exit_code == BLOCK_EXIT_CODE:
         # Both blocks here (scope lock, sensitive path) need the user's decision.
         return block(lines, user_remedy=True)

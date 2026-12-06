@@ -27,7 +27,9 @@ from coverage_delta_steering import (
 )
 
 
-def _snapshot(story: str | None, line_pct: float, branch_pct: float | None = None) -> dict:
+def _snapshot(
+    story: str | None, line_pct: float, branch_pct: float | None = None
+) -> dict:
     return {
         "phase": 5,
         "captured_at": "2026-08-04T00:00:00Z",

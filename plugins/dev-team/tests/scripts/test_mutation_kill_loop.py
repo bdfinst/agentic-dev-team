@@ -19,12 +19,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(
     0,
     str(
-        _REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "skills"
-        / "mutation-testing"
-        / "scripts"
+        _REPO_ROOT / "plugins" / "dev-team" / "skills" / "mutation-testing" / "scripts"
     ),
 )
 
@@ -34,7 +29,9 @@ from mutation_kill_loop import LoopConfig, run_scoped_stryker
 def _config() -> LoopConfig:
     # solution=None skips the .sln hide/restore dance entirely — this test
     # is only about the constructed Stryker argv, not the sln ceremony.
-    return LoopConfig(project=None, test_projects=["Foo.Tests.csproj"], mutate=[], solution=None)
+    return LoopConfig(
+        project=None, test_projects=["Foo.Tests.csproj"], mutate=[], solution=None
+    )
 
 
 def test_default_stryker_bin_invokes_via_the_dotnet_verb(tmp_path, monkeypatch):
@@ -67,7 +64,9 @@ def test_explicit_global_install_binary_is_invoked_directly(tmp_path, monkeypatc
 
     monkeypatch.setattr(subprocess, "run", fake_run)
 
-    run_scoped_stryker(_config(), "Foo.cs", output_dir=tmp_path, stryker_bin="dotnet-stryker")
+    run_scoped_stryker(
+        _config(), "Foo.cs", output_dir=tmp_path, stryker_bin="dotnet-stryker"
+    )
 
     assert captured["argv"][0] == "dotnet-stryker"
     assert captured["argv"][1] == "--config-file"

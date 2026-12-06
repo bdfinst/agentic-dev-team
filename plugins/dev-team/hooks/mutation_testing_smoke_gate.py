@@ -21,6 +21,7 @@ Refs: #565 (the .sh predecessor), #554, #557 (the failure modes it guards).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -38,6 +39,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -48,6 +50,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths  # type: ignore[import-not-found]
 from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
@@ -61,6 +64,7 @@ try:
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
+
     def read_stdin_json(gate: bool = False) -> dict | None:  # type: ignore[misc]
         # Without a payload `main()` allows every command, so the gate is off
         # for this run. Record it here, where the stand-in is used.
@@ -90,10 +94,9 @@ except ImportError:  # pragma: no cover
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 # ---------------------------------------------------------------------------
@@ -203,7 +206,9 @@ def log_bypass_audit(raw_command: str, payload_cwd: str) -> None:
     try:
         # Match jq -c compact output: no spaces after ',' or ':'.
         append_line_locked(
-            audit_file, json.dumps(record, separators=(",", ":")) + "\n", fail_open=False
+            audit_file,
+            json.dumps(record, separators=(",", ":")) + "\n",
+            fail_open=False,
         )
     except OSError:
         print(

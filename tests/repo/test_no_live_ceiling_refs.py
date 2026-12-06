@@ -67,12 +67,16 @@ def test_each_removed_name_is_flagged(monkeypatch, tmp_path, text):
     assert _flagged(monkeypatch, tmp_path, {"notes.txt": text + "\n"}) == ["notes.txt"]
 
 
-@pytest.mark.parametrize("rel", ["docs/adr/0011-old.md", "plugins/dev-team/CHANGELOG.md"])
+@pytest.mark.parametrize(
+    "rel", ["docs/adr/0011-old.md", "plugins/dev-team/CHANGELOG.md"]
+)
 def test_history_is_exempt(monkeypatch, tmp_path, rel):
     assert _flagged(monkeypatch, tmp_path, {rel: _STALE}) == []
 
 
-@pytest.mark.parametrize("rel", ["tests/other.py", "CHANGELOG.md", "plugins/dev-team/docs/x.md"])
+@pytest.mark.parametrize(
+    "rel", ["tests/other.py", "CHANGELOG.md", "plugins/dev-team/docs/x.md"]
+)
 def test_everything_else_is_flagged(monkeypatch, tmp_path, rel):
     assert _flagged(monkeypatch, tmp_path, {rel: _STALE}) == [rel]
 
@@ -115,7 +119,9 @@ def test_size_cap_boundary(monkeypatch, tmp_path):
     (tmp_path / "at_cap.txt").write_bytes(at_cap)
     (tmp_path / "over.txt").write_bytes(over)
     assert len(at_cap) == cap
-    assert [f["file"] for f in repo_invariants.check_no_live_ceiling_refs()] == ["at_cap.txt"]
+    assert [f["file"] for f in repo_invariants.check_no_live_ceiling_refs()] == [
+        "at_cap.txt"
+    ]
 
 
 def test_downstream_shaped_root_returns_nothing(monkeypatch, tmp_path):

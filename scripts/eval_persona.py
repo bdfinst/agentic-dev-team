@@ -30,8 +30,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from eval_variance import _load_trials, aggregate_trials
 
 
-def persona_delta(expected_dir: Path, on_trials: list[dict],
-                  off_trials: list[dict]) -> dict:
+def persona_delta(
+    expected_dir: Path, on_trials: list[dict], off_trials: list[dict]
+) -> dict:
     on = aggregate_trials(expected_dir, on_trials)["by_agent"]
     off = aggregate_trials(expected_dir, off_trials)["by_agent"]
     agents = sorted(set(on) | set(off))
@@ -73,16 +74,19 @@ def persona_delta(expected_dir: Path, on_trials: list[dict],
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--on-trials", required=True)
     ap.add_argument("--off-trials", required=True)
     ap.add_argument("--expected-dir", default="evals/expected")
     ap.add_argument("-o", "--out")
     args = ap.parse_args(argv)
-    report = persona_delta(Path(args.expected_dir),
-                           _load_trials(Path(args.on_trials)),
-                           _load_trials(Path(args.off_trials)))
+    report = persona_delta(
+        Path(args.expected_dir),
+        _load_trials(Path(args.on_trials)),
+        _load_trials(Path(args.off_trials)),
+    )
     out = json.dumps(report, indent=2, sort_keys=True)
     if args.out:
         Path(args.out).write_text(out + "\n")

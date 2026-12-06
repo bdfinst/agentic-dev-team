@@ -44,6 +44,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -51,6 +52,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from agent_skill_hints import skills_for_agent_type  # type: ignore[import-not-found]
 from hook_output import emit_json  # type: ignore[import-not-found]
@@ -80,9 +82,7 @@ def _original_prompt(tool_input: dict) -> str:
     return prompt if isinstance(prompt, str) else ""
 
 
-def resolve_updated_input(
-    payload: dict, agents_dir: Path | None = None
-) -> dict | None:
+def resolve_updated_input(payload: dict, agents_dir: Path | None = None) -> dict | None:
     """Compute the `updatedInput` dict for a PreToolUse payload, or `None`
     when no hint applies. Split from `main()` for testability.
 

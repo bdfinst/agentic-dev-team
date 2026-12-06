@@ -144,9 +144,7 @@ class TestProgressAndSummary:
     def test_summary_marks_an_arms_cost_as_a_lower_bound_when_a_trial_reported_none(
         self, world, capsys
     ):
-        deps, _ = deps_with_canned_trials(
-            world.deps, overrides={2: CLI_FAILURE_RECORD}
-        )
+        deps, _ = deps_with_canned_trials(world.deps, overrides={2: CLI_FAILURE_RECORD})
 
         cli_canned(world, deps, *CLEAN_FORM_ARGS, "--trials", "3")
 
@@ -158,7 +156,10 @@ class TestProgressAndSummary:
             line for line in lines if line.startswith("  candidate: timeout")
         )
         assert "(lower bound; $" in baseline
-        assert "charged as estimate for trials and judgements with no reported cost)" in baseline
+        assert (
+            "charged as estimate for trials and judgements with no reported cost)"
+            in baseline
+        )
         assert "lower bound" not in candidate
 
     def test_incomplete_run_summary_counts_only_completed_trials(self, world, capsys):
@@ -182,7 +183,9 @@ class TestProgressAndSummary:
 
 
 class TestSummaryJudgeCost:
-    def _arm(self, label: str, judge: float, estimated_judge: float) -> arm_totals.ArmTotals:
+    def _arm(
+        self, label: str, judge: float, estimated_judge: float
+    ) -> arm_totals.ArmTotals:
         return arm_totals.ArmTotals(
             label=label,
             outcome_counts={outcome: 0 for outcome in Outcome},
@@ -199,9 +202,16 @@ class TestSummaryJudgeCost:
             [self._arm("baseline", 0.25, 0.5), self._arm("candidate", 0.5, 0.5)]
         )
 
-        assert lines[1].endswith("cost $1.0000 + judge $0.2500, estimated $2.0000 + judge $0.5000")
-        assert lines[2].endswith("cost $1.0000 + judge $0.5000, estimated $2.0000 + judge $0.5000")
-        assert lines[3] == "  total: cost $2.0000 + judge $0.7500, estimated $4.0000 + judge $1.0000"
+        assert lines[1].endswith(
+            "cost $1.0000 + judge $0.2500, estimated $2.0000 + judge $0.5000"
+        )
+        assert lines[2].endswith(
+            "cost $1.0000 + judge $0.5000, estimated $2.0000 + judge $0.5000"
+        )
+        assert (
+            lines[3]
+            == "  total: cost $2.0000 + judge $0.7500, estimated $4.0000 + judge $1.0000"
+        )
 
     def test_a_run_with_no_judge_shows_no_judge_figures(self):
         lines = report.render_summary([self._arm("baseline", 0.0, 0.0)])

@@ -77,13 +77,19 @@ def test_directory_that_is_not_a_git_checkout_is_an_argument_error(tmp_path, cap
 
 
 def test_both_mode_flags_together_is_an_argument_error(tmp_path, capsys):
-    code, out, err = _run([_repo(tmp_path, "entry"), "--e2e-only", "--overlap-only"], capsys)
+    code, out, err = _run(
+        [_repo(tmp_path, "entry"), "--e2e-only", "--overlap-only"], capsys
+    )
     assert code == 2 and out == ""
     assert "--e2e-only" in err and "--overlap-only" in err
 
 
-def test_coverage_value_naming_a_repo_not_in_scope_is_an_argument_error(tmp_path, capsys):
-    code, out, err = _run([_repo(tmp_path, "entry"), "--coverage", "other=cov.json"], capsys)
+def test_coverage_value_naming_a_repo_not_in_scope_is_an_argument_error(
+    tmp_path, capsys
+):
+    code, out, err = _run(
+        [_repo(tmp_path, "entry"), "--coverage", "other=cov.json"], capsys
+    )
     assert code == 2 and out == ""
     assert "--coverage" in err and "'other'" in err
 
@@ -99,7 +105,9 @@ def test_no_entry_repo_is_an_argument_error(capsys):
     assert code == 2 and "entry-repo" in err
 
 
-def test_unknown_flag_and_missing_option_value_exit_2_without_usage_dump(tmp_path, capsys):
+def test_unknown_flag_and_missing_option_value_exit_2_without_usage_dump(
+    tmp_path, capsys
+):
     entry = _repo(tmp_path, "entry")
     assert _run([entry, "--bogus"], capsys)[0] == 2
     assert _run([entry, "--aliases"], capsys)[0] == 2

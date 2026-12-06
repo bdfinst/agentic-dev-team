@@ -28,7 +28,11 @@ def _seed(cfg: Path, *, installed="10.1.0", catalog="10.1.0", registry=True):
     if installed is not None:
         (plugins / "installed_plugins.json").write_text(
             json.dumps(
-                {"plugins": {"dev-team@bfinster": [{"scope": "user", "version": installed}]}}
+                {
+                    "plugins": {
+                        "dev-team@bfinster": [{"scope": "user", "version": installed}]
+                    }
+                }
             )
         )
     market_dir = cfg / "marketplaces" / "bfinster"

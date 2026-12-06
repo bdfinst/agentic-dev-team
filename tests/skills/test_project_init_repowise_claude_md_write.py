@@ -109,7 +109,9 @@ def test_step_6_summary_reports_the_claude_md_write():
     # an unattended `--yes` run silent about the write (ai-provenance-review
     # finding, #1670 item 3 correction) — Step 6's summary is where that
     # signal now lives instead.
-    step_6 = section_outside_code(PROJECT_INIT, r"^### Step 6: Summary", boundary_pattern=r"^## ")
+    step_6 = section_outside_code(
+        PROJECT_INIT, r"^### Step 6: Summary", boundary_pattern=r"^## "
+    )
     text = collapsed(step_6)
     assert "Codebase Intelligence for <project> (Repowise)" in text
     assert "#1670" in text

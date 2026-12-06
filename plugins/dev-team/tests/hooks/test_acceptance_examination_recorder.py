@@ -205,9 +205,12 @@ def test_filter_and_feature_reads_leave_record_met_and_emit_no_event(
 
 
 def test_non_examiner_transcript_writes_no_record_and_no_event(repo: Path) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(
-        "cat src/app.py", attribution_agent="dev-team:software-engineer"
-    )
+    rows = [
+        dispatch_row(PLAN_ID),
+        *bash_call_rows(
+            "cat src/app.py", attribution_agent="dev-team:software-engineer"
+        ),
+    ]
     _stop(repo, rows)
 
     assert _record_files(repo) == []
@@ -222,7 +225,7 @@ def test_non_examiner_transcript_writes_no_record_and_no_event(repo: Path) -> No
 def test_marker_only_in_later_turn_writes_no_record_and_one_event(
     repo: Path,
 ) -> None:
-    rows = [dispatch_row(None), dispatch_row(PLAN_ID)] + _examiner_rows()[1:]
+    rows = [dispatch_row(None), dispatch_row(PLAN_ID), *_examiner_rows()[1:]]
     _stop(repo, rows)
 
     assert _record_files(repo) == []
@@ -315,9 +318,16 @@ def _fenced(result: dict, trailing: str = "") -> str:
 
 
 def test_final_text_turn_without_a_handback_is_the_result(repo: Path) -> None:
-    not_met = {"criteria": [row("AC1", verdict="not-met", command=_RAN), row("AC2", command=_RAN)]}
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
-    rows += final_text_rows(_fenced(not_met, "\n\nAC1 is not met: the CLI printed sum=11."))
+    not_met = {
+        "criteria": [
+            row("AC1", verdict="not-met", command=_RAN),
+            row("AC2", command=_RAN),
+        ]
+    }
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
+    rows += final_text_rows(
+        _fenced(not_met, "\n\nAC1 is not met: the CLI printed sum=11.")
+    )
 
     _stop(repo, rows)
 
@@ -327,8 +337,10 @@ def test_final_text_turn_without_a_handback_is_the_result(repo: Path) -> None:
     assert [r["verdict"] for r in record["criteria"]] == ["not-met", "met"]
 
 
-def test_last_text_turn_is_the_result_even_when_an_earlier_turn_parsed(repo: Path) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
+def test_last_text_turn_is_the_result_even_when_an_earlier_turn_parsed(
+    repo: Path,
+) -> None:
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
     rows += final_text_rows(_fenced(_met_result()))
     rows += bash_call_rows(_RAN)
     rows += final_text_rows("I could not finish the examination.")
@@ -339,7 +351,7 @@ def test_last_text_turn_is_the_result_even_when_an_earlier_turn_parsed(repo: Pat
 
 
 def test_handback_call_wins_over_a_later_text_turn(repo: Path) -> None:
-    rows = [dispatch_row(PLAN_ID)] + bash_call_rows(_RAN)
+    rows = [dispatch_row(PLAN_ID), *bash_call_rows(_RAN)]
     rows += handback_rows(json.dumps(_met_result()))
 
     _stop(repo, rows)
@@ -567,9 +579,13 @@ def test_unexpected_error_in_process_exits_zero_silently(
         raise OSError("boom")
 
     # double-waiver: B1 — iter_file_records opens the transcript file and itself swallows OSError, so an unreadable path never reaches main()'s catch
-    monkeypatch.setattr(recorder.subagent_transcript._records, "iter_file_records", explode)
+    monkeypatch.setattr(
+        recorder.subagent_transcript._records, "iter_file_records", explode
+    )
 
-    assert _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
+    assert (
+        _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
+    )
     captured = capsys.readouterr()
     assert len(calls) == 1
     assert (captured.out, captured.err) == ("", "")
@@ -588,7 +604,9 @@ def test_record_write_failure_exits_zero_silently_and_leaves_no_file(
     # double-waiver: B1 — write_record opens the record file; a full disk cannot be provoked through a real seam
     monkeypatch.setattr(recorder, "write_record", fail_write)
 
-    assert _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
+    assert (
+        _main_with_stdin(monkeypatch, repo, _payload_for(repo, _examiner_rows())) == 0
+    )
     captured = capsys.readouterr()
     assert attempts == [store.record_path(repo, PLAN_ID)]
     assert (captured.out, captured.err) == ("", "")

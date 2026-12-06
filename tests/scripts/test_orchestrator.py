@@ -182,7 +182,7 @@ def test_every_dispatchable_persona_resolves_to_a_real_agent(persona):
 
 
 def test_touches_security_is_case_insensitive():
-    """"AUTHENTICATE" must still match the lowercase "auth" keyword."""
+    """ "AUTHENTICATE" must still match the lowercase "auth" keyword."""
     assert orch._touches_security("AUTHENTICATE the user via OAuth") is True
 
 
@@ -191,7 +191,7 @@ def test_touches_security_returns_false_for_empty_string():
 
 
 def test_touches_security_accepts_substring_false_positive_as_intentional():
-    """"cryptocurrency" contains the "crypto" substring, so this heuristic
+    """ "cryptocurrency" contains the "crypto" substring, so this heuristic
     returns True even though the request has nothing to do with security.
     This is documented, accepted heuristic behavior (plan Risks section),
     not a bug — Step 1.1 is a keyword/substring check, not a precise
@@ -685,9 +685,7 @@ async def test_dispatch_persona_json_contract_persona_invalid_inner_json_degrade
     is_error field, unaffected by the inner parse failure."""
 
     def fake_run(argv, **kwargs):
-        envelope = json.dumps(
-            {"is_error": False, "result": "not valid json at all"}
-        )
+        envelope = json.dumps({"is_error": False, "result": "not valid json at all"})
         return _FakeCompletedProcess(envelope)
 
     with patch.object(orch.subprocess, "run", side_effect=fake_run):
@@ -721,9 +719,7 @@ async def test_dispatch_persona_missing_is_error_key_defaults_to_failed():
     assert result["status"] == "failed"
 
 
-@pytest.mark.parametrize(
-    "persona", ["plan-review-acceptance", "software-engineer"]
-)
+@pytest.mark.parametrize("persona", ["plan-review-acceptance", "software-engineer"])
 @pytest.mark.parametrize(
     "side_effect",
     [
@@ -773,9 +769,7 @@ async def test_dispatch_persona_non_serializable_plan_maps_to_failed_stub():
     }
 
 
-@pytest.mark.parametrize(
-    "persona", ["plan-review-acceptance", "software-engineer"]
-)
+@pytest.mark.parametrize("persona", ["plan-review-acceptance", "software-engineer"])
 @pytest.mark.asyncio
 async def test_dispatch_persona_malformed_envelope_maps_to_failed_stub(persona):
     """A malformed (non-JSON) top-level --output-format json envelope must
@@ -800,9 +794,7 @@ async def test_dispatch_persona_malformed_envelope_maps_to_failed_stub(persona):
     assert "verdict" not in result
 
 
-@pytest.mark.parametrize(
-    "persona", ["plan-review-acceptance", "software-engineer"]
-)
+@pytest.mark.parametrize("persona", ["plan-review-acceptance", "software-engineer"])
 @pytest.mark.asyncio
 async def test_dispatch_persona_non_object_envelope_maps_to_failed_stub(persona):
     """A top-level envelope that is syntactically valid JSON but not a JSON
@@ -860,9 +852,7 @@ async def test_dispatch_persona_json_contract_inner_persona_key_does_not_clobber
         envelope = json.dumps(
             {
                 "is_error": False,
-                "result": json.dumps(
-                    {"persona": "someone-else", "status": "pass"}
-                ),
+                "result": json.dumps({"persona": "someone-else", "status": "pass"}),
             }
         )
         return _FakeCompletedProcess(envelope)
@@ -944,13 +934,17 @@ def _capturing_dispatch_personas_stub(captured):
 
 
 @pytest.mark.asyncio
-async def test_default_phase_research_standard_dispatches_three_always_on_personas(capsys):
+async def test_default_phase_research_standard_dispatches_three_always_on_personas(
+    capsys,
+):
     """A standard-classified request with no security signal dispatches
     exactly the three always-on personas."""
     captured = {}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_stub(captured)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_stub(captured),
     ):
         result = await orch._default_phase_research(
             "add a login form", {"size": "standard"}, skip_llm=True
@@ -984,7 +978,9 @@ async def test_default_phase_research_complex_dispatches_same_always_on_personas
     captured = {}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_stub(captured)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_stub(captured),
     ):
         await orch._default_phase_research(
             "redesign the payment pipeline", {"size": "complex"}, skip_llm=True
@@ -1001,13 +997,17 @@ async def test_default_phase_research_adds_security_engineer_when_request_touche
     captured = {}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_stub(captured)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_stub(captured),
     ):
         await orch._default_phase_research(
             "rotate the API secret token", {"size": "standard"}, skip_llm=True
         )
 
-    assert set(captured["personas"]) == RESEARCH_ALWAYS_ON | {orch.SECURITY_ENGINEER_PERSONA}
+    assert set(captured["personas"]) == RESEARCH_ALWAYS_ON | {
+        orch.SECURITY_ENGINEER_PERSONA
+    }
     # Cardinality check (follow-up #1716): set-equality alone wouldn't
     # catch a future accidental double-append to the persona list.
     assert len(captured["personas"]) == len(RESEARCH_ALWAYS_ON) + 1
@@ -1018,7 +1018,9 @@ async def test_default_phase_research_omits_security_engineer_when_no_signal():
     captured = {}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_stub(captured)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_stub(captured),
     ):
         await orch._default_phase_research(
             "fix a typo in the README", {"size": "standard"}, skip_llm=True
@@ -1048,7 +1050,9 @@ def _seed_recon_artifact(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_default_phase_research_links_recon_artifact_when_present(tmp_path, monkeypatch):
+async def test_default_phase_research_links_recon_artifact_when_present(
+    tmp_path, monkeypatch
+):
     """When codebase-recon succeeds and its artifact file exists on disk,
     the Research state links to it (follow-up #1716)."""
     monkeypatch.chdir(tmp_path)
@@ -1065,7 +1069,9 @@ async def test_default_phase_research_links_recon_artifact_when_present(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_default_phase_research_recon_artifact_none_when_file_missing(tmp_path, monkeypatch):
+async def test_default_phase_research_recon_artifact_none_when_file_missing(
+    tmp_path, monkeypatch
+):
     """codebase-recon reporting success doesn't guarantee its artifact
     exists on disk (e.g. --skip-llm never runs the real agent) — the link
     is None rather than a dangling path in that case."""
@@ -1082,7 +1088,9 @@ async def test_default_phase_research_recon_artifact_none_when_file_missing(tmp_
 
 
 @pytest.mark.asyncio
-async def test_default_phase_research_recon_artifact_none_when_recon_failed(tmp_path, monkeypatch):
+async def test_default_phase_research_recon_artifact_none_when_recon_failed(
+    tmp_path, monkeypatch
+):
     """A failed codebase-recon dispatch never links its artifact, even if a
     stale file from a prior run happens to exist at that path."""
     monkeypatch.chdir(tmp_path)
@@ -1112,7 +1120,9 @@ async def test_default_phase_research_calls_dispatch_personas_with_task_and_requ
 
     task = {"size": "standard"}
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_stub(captured)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_stub(captured),
     ):
         await orch._default_phase_research("add a login form", task, skip_llm=True)
 
@@ -1121,7 +1131,9 @@ async def test_default_phase_research_calls_dispatch_personas_with_task_and_requ
 
 
 @pytest.mark.asyncio
-async def test_run_pipeline_with_real_research_fn_writes_expected_json_shape(tmp_path, monkeypatch):
+async def test_run_pipeline_with_real_research_fn_writes_expected_json_shape(
+    tmp_path, monkeypatch
+):
     """orchestrator-research.json's contents after a full run_pipeline run
     with the real (non-stub) research function and skip_llm=True match the
     {personas, results, skip_llm, recon_artifact} shape, using set-equality
@@ -1183,7 +1195,9 @@ async def test_run_pipeline_with_real_research_fn_includes_security_engineer_in_
         state = orch.read_progress("research", memory_dir)
 
     assert exit_code == 0
-    assert set(state["personas"]) == RESEARCH_ALWAYS_ON | {orch.SECURITY_ENGINEER_PERSONA}
+    assert set(state["personas"]) == RESEARCH_ALWAYS_ON | {
+        orch.SECURITY_ENGINEER_PERSONA
+    }
     # Cardinality check (follow-up #1716): set-equality alone wouldn't
     # catch a future accidental double-append to the persona list.
     assert len(state["personas"]) == len(RESEARCH_ALWAYS_ON) + 1
@@ -1478,7 +1492,9 @@ async def test_default_phase_plan_dispatches_core_trio_first_then_critics():
     task = {"size": "standard"}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_recorder(calls),
     ):
         await orch._default_phase_plan(
             "add a login form", task, research_state={"personas": []}, skip_llm=True
@@ -1498,7 +1514,9 @@ async def test_default_phase_plan_core_trio_payload_has_task_request_and_researc
     research_state = {"personas": ["codebase-recon"], "results": [], "skip_llm": True}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_recorder(calls),
     ):
         await orch._default_phase_plan(
             "add a login form", task, research_state=research_state, skip_llm=True
@@ -1521,7 +1539,9 @@ async def test_default_phase_plan_critics_payload_has_task_request_and_plan_draf
     task = {"size": "standard"}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_recorder(calls),
     ):
         await orch._default_phase_plan(
             "add a login form", task, research_state={}, skip_llm=True
@@ -1558,7 +1578,9 @@ async def test_default_phase_plan_returns_expected_persisted_shape():
     task = {"size": "standard"}
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_recorder(calls),
     ):
         result = await orch._default_phase_plan(
             "add a login form", task, research_state={}, skip_llm=True
@@ -1591,7 +1613,11 @@ async def test_default_phase_plan_partial_core_failure_still_dispatches_critics(
         if personas == list(orch.PLAN_CORE_PERSONAS):
             return [
                 {"persona": "product-manager", "status": "success"},
-                {"persona": "architect", "status": "failed", "error": "llm_unavailable"},
+                {
+                    "persona": "architect",
+                    "status": "failed",
+                    "error": "llm_unavailable",
+                },
                 {"persona": "qa-engineer", "status": "success"},
             ]
         return [{"persona": p, "status": "success"} for p in personas]
@@ -1668,7 +1694,11 @@ async def test_default_phase_plan_warns_on_failed_core_persona(capsys):
         if personas == list(orch.PLAN_CORE_PERSONAS):
             return [
                 {"persona": "product-manager", "status": "success"},
-                {"persona": "architect", "status": "failed", "error": "llm_unavailable"},
+                {
+                    "persona": "architect",
+                    "status": "failed",
+                    "error": "llm_unavailable",
+                },
                 {"persona": "qa-engineer", "status": "success"},
             ]
         return [{"persona": p, "status": "success"} for p in personas]
@@ -1691,7 +1721,10 @@ async def test_default_phase_plan_warns_on_failed_critic_persona_only(capsys):
     async def fake_dispatch_personas(personas, plan, skip_llm=False):
         if personas == orch.DEFAULT_PERSONAS:
             return [
-                {"persona": p, "status": "failed" if p == "plan-review-ux" else "success"}
+                {
+                    "persona": p,
+                    "status": "failed" if p == "plan-review-ux" else "success",
+                }
                 for p in personas
             ]
         return [{"persona": p, "status": "success"} for p in personas]
@@ -1707,7 +1740,9 @@ async def test_default_phase_plan_warns_on_failed_critic_persona_only(capsys):
 
 
 @pytest.mark.asyncio
-async def test_default_phase_plan_warns_once_naming_both_a_core_and_a_critic_failure(capsys):
+async def test_default_phase_plan_warns_once_naming_both_a_core_and_a_critic_failure(
+    capsys,
+):
     """A failed core persona ("architect") and a failed critic persona
     ("plan-review-ux") are both named in the SAME single stderr WARNING
     line — not one line per group."""
@@ -1742,7 +1777,9 @@ async def test_default_phase_plan_forwards_skip_llm_false_to_both_dispatch_calls
     calls = []
 
     with patch.object(
-        orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+        orch,
+        "dispatch_personas",
+        side_effect=_capturing_dispatch_personas_recorder(calls),
     ):
         result = await orch._default_phase_plan(
             "add a login form", {"size": "standard"}, research_state={}, skip_llm=False
@@ -1971,7 +2008,9 @@ async def test_dispatch_personas_flag_plan_payload_includes_task_and_request():
 
     with (
         patch.object(
-            orch, "dispatch_personas", side_effect=_capturing_dispatch_personas_recorder(calls)
+            orch,
+            "dispatch_personas",
+            side_effect=_capturing_dispatch_personas_recorder(calls),
         ),
         tempfile.TemporaryDirectory() as tmp,
     ):
@@ -2082,7 +2121,9 @@ async def test_default_phase_implement_verification_payload_has_task_request_and
         "implement_results": result["results"],
     }
     panel_call = next(c for c in calls if c["personas"] == list(orch.CODE_REVIEW_PANEL))
-    tech_writer_call = next(c for c in calls if c["personas"] == [orch.TECH_WRITER_PERSONA])
+    tech_writer_call = next(
+        c for c in calls if c["personas"] == [orch.TECH_WRITER_PERSONA]
+    )
     assert panel_call["plan"] == expected_payload
     assert tech_writer_call["plan"] == expected_payload
 
@@ -2443,7 +2484,9 @@ async def test_run_pipeline_implement_wave_payload_carries_plan_phase_state():
         plan_state = orch.read_progress("plan", memory_dir)
 
     assert exit_code == 0
-    wave_call = next(c for c in calls if c["personas"] == [orch.SOFTWARE_ENGINEER_PERSONA])
+    wave_call = next(
+        c for c in calls if c["personas"] == [orch.SOFTWARE_ENGINEER_PERSONA]
+    )
     assert wave_call["plan"]["plan_state"] == plan_state
     assert wave_call["plan"]["task"] == task
     assert wave_call["plan"]["request"] == "add a login form"
@@ -2623,7 +2666,9 @@ async def test_run_pipeline_resume_retries_implement_from_scratch_after_wave_err
 
     assert exit_code_1 == 1
     assert state_after_failure is None
-    assert call_count["n"] == 2, "dispatch_personas must be called again for software-engineer"
+    assert call_count["n"] == 2, (
+        "dispatch_personas must be called again for software-engineer"
+    )
     assert exit_code_2 == 0
     assert state_after_resume["results"][0]["status"] == "success"
 
@@ -2654,9 +2699,13 @@ async def test_run_pipeline_successful_wave_dispatches_engineer_then_panel_then_
         )
 
     assert exit_code == 0
-    wave_index = call_order.index(("dispatch_personas", [orch.SOFTWARE_ENGINEER_PERSONA]))
+    wave_index = call_order.index(
+        ("dispatch_personas", [orch.SOFTWARE_ENGINEER_PERSONA])
+    )
     panel_index = call_order.index(("dispatch_personas", list(orch.CODE_REVIEW_PANEL)))
-    tech_writer_index = call_order.index(("dispatch_personas", [orch.TECH_WRITER_PERSONA]))
+    tech_writer_index = call_order.index(
+        ("dispatch_personas", [orch.TECH_WRITER_PERSONA])
+    )
     assert wave_index < panel_index < tech_writer_index
 
 
@@ -2853,7 +2902,11 @@ async def test_resume_with_existing_implement_state_skips_implement_dispatch_ent
         prior_implement_state = {
             "wave_slices": ["implement-1"],
             "results": [
-                {"persona": "software-engineer", "status": "success", "slice": "implement-1"}
+                {
+                    "persona": "software-engineer",
+                    "status": "success",
+                    "slice": "implement-1",
+                }
             ],
             "review_personas": list(orch.CODE_REVIEW_PANEL),
             "review_results": [
@@ -2916,7 +2969,9 @@ async def test_resume_with_plan_done_dispatches_implement_using_resumed_plan_sta
         )
         orch.write_progress("plan", prior_plan_state, memory_dir)
 
-        with patch.object(orch, "dispatch_personas", side_effect=fake_dispatch_personas):
+        with patch.object(
+            orch, "dispatch_personas", side_effect=fake_dispatch_personas
+        ):
             exit_code = await orch.run_pipeline(
                 request="add a login form",
                 memory_dir=memory_dir,
@@ -2928,7 +2983,9 @@ async def test_resume_with_plan_done_dispatches_implement_using_resumed_plan_sta
         implement_state = orch.read_progress("implement", memory_dir)
 
     assert exit_code == 0
-    wave_call = next(c for c in calls if c["personas"] == [orch.SOFTWARE_ENGINEER_PERSONA])
+    wave_call = next(
+        c for c in calls if c["personas"] == [orch.SOFTWARE_ENGINEER_PERSONA]
+    )
     assert wave_call["plan"]["plan_state"] == prior_plan_state
     assert implement_state is not None
     assert any(c["personas"] == [orch.TECH_WRITER_PERSONA] for c in calls)

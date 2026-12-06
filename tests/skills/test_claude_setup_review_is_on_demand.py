@@ -95,14 +95,18 @@ class TestItIsNotACodeReviewLens:
         # when explaining the move, and a bare substring check would flag that
         # explanation as the declaration it warns about.
         declarations = [
-            line for line in text.splitlines() if line.strip().startswith("Scope: always")
+            line
+            for line in text.splitlines()
+            if line.strip().startswith("Scope: always")
         ]
         assert not declarations, declarations
 
 
 class TestItIsStillReachable:
     def test_the_skill_exists_and_is_user_invocable(self):
-        assert SKILL.is_file(), "removing it from the panel must not remove the capability"
+        assert SKILL.is_file(), (
+            "removing it from the panel must not remove the capability"
+        )
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]
         assert "user-invocable: true" in frontmatter
 

@@ -315,7 +315,7 @@ def registration_edits(request: Request, root: Path) -> dict[Path, str]:
             "registration-groups-disagree",
         )
     edited: dict[Path, str] = {}
-    for path, form in zip(files, _COMMAND_FORMS):
+    for path, form in zip(files, _COMMAND_FORMS, strict=False):
         data = loaded[path]
         groups = _groups(data, request.event, path)
         entry = {"type": "command", "command": form.format(name=request.name)}

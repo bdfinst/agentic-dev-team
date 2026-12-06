@@ -141,7 +141,9 @@ def test_dict_shaped_commit_missing_the_timestamp_key_raises_timestamp_error():
 
 def test_malformed_timestamp_raises_timestamp_error():
     with pytest.raises(cr.TimestampError):
-        cr.partition_commit_sessions([("deadbeef", "not-a-timestamp")], commit_gap_hours=4)
+        cr.partition_commit_sessions(
+            [("deadbeef", "not-a-timestamp")], commit_gap_hours=4
+        )
 
 
 def test_timestamp_error_is_a_value_error():
@@ -185,7 +187,9 @@ def _row_by_path(report, path):
     for row in report["rows"]:
         if row.path == path:
             return row
-    raise AssertionError(f"{path} not in ranked rows: {[r.path for r in report['rows']]}")
+    raise AssertionError(
+        f"{path} not in ranked rows: {[r.path for r in report['rows']]}"
+    )
 
 
 class TestRankAllFiles:
@@ -202,7 +206,10 @@ class TestRankAllFiles:
 
         report = cr.rank_all_files(commits, tracked, commit_gap_hours=4)
 
-        assert [row.path for row in report["rows"]] == ["src/alpha.py", "tests/test_beta.py"]
+        assert [row.path for row in report["rows"]] == [
+            "src/alpha.py",
+            "tests/test_beta.py",
+        ]
         alpha = _row_by_path(report, "src/alpha.py")
         assert (alpha.edits, alpha.within_session, alpha.cross_session) == (2, 1, 1)
         beta = _row_by_path(report, "tests/test_beta.py")
@@ -267,7 +274,9 @@ class TestRankAllFiles:
         assert (beta.edits, alpha.edits) == (3, 2)
         assert [row.path for row in report["rows"]] == ["b/beta.py", "a/alpha.py"]
 
-    def test_unattributable_file_is_reported_as_unattributed_not_unmapped_or_ranked(self):
+    def test_unattributable_file_is_reported_as_unattributed_not_unmapped_or_ranked(
+        self,
+    ):
         """A file with no clean path back to a current working-tree file (here:
         simply untracked) is reported in `unattributed`, never `unmapped`
         (the existing mode's distinct key -- see the module docstring), and
@@ -383,7 +392,9 @@ class TestRenderAllFiles:
             ("e", ["src/gone1.py"], 0),
             ("f", ["src/gone2.py"], 0),
         )
-        report = cr.rank_all_files(commits, {"src/alpha.py", "src/beta.py"}, commit_gap_hours=4)
+        report = cr.rank_all_files(
+            commits, {"src/alpha.py", "src/beta.py"}, commit_gap_hours=4
+        )
         report.setdefault("window", "90 days")
         report.setdefault("truncated", False)
         return report

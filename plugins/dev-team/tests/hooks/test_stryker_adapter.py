@@ -62,11 +62,15 @@ def test_detect_true_when_local_bin_present(tmp_path, monkeypatch) -> None:
 
 def test_detect_true_when_package_json_declares_core(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "package.json").write_text('{"devDependencies": {"@stryker-mutator/core": "8.0.0"}}')
+    (tmp_path / "package.json").write_text(
+        '{"devDependencies": {"@stryker-mutator/core": "8.0.0"}}'
+    )
     assert st.stryker_detect() is True
 
 
-def test_detect_false_advisory_names_setup_and_core(tmp_path, monkeypatch, capsys) -> None:
+def test_detect_false_advisory_names_setup_and_core(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     assert st.stryker_detect() is False
     assert (
@@ -121,7 +125,9 @@ def test_configured_timeout_none_when_rc_has_no_timeout(tmp_path, monkeypatch) -
 
 def test_configured_timeout_greps_config_js(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "stryker.config.js").write_text("module.exports = { timeoutMS: 6000 };\n")
+    (tmp_path / "stryker.config.js").write_text(
+        "module.exports = { timeoutMS: 6000 };\n"
+    )
     assert st._read_configured_timeout_ms() == 6000
 
 
@@ -165,7 +171,9 @@ def test_run_scopes_mutate_to_source_file_env(tmp_path, monkeypatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_run_timeout_writes_empty_list_and_advises_config_hint(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_writes_empty_list_and_advises_config_hint(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ADAPTER_SOURCE_FILE", raising=False)
     _capture_argv(monkeypatch, returncode=124)
@@ -179,7 +187,9 @@ def test_run_timeout_writes_empty_list_and_advises_config_hint(tmp_path, monkeyp
     assert "Or: MUTATION_GATE_TIMEOUT=<seconds> to extend the outer limit." in out
 
 
-def test_run_timeout_omits_config_hint_when_timeout_configured(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_omits_config_hint_when_timeout_configured(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ADAPTER_SOURCE_FILE", raising=False)
     (tmp_path / ".strykerrc.json").write_text('{"timeoutMS": 5000}')
@@ -192,7 +202,9 @@ def test_run_timeout_omits_config_hint_when_timeout_configured(tmp_path, monkeyp
     assert "Add 'timeoutMS:" not in out
 
 
-def test_run_nonzero_exit_without_report_writes_empty_and_advises(tmp_path, monkeypatch, capsys) -> None:
+def test_run_nonzero_exit_without_report_writes_empty_and_advises(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ADAPTER_SOURCE_FILE", raising=False)
     _capture_argv(monkeypatch, returncode=7)

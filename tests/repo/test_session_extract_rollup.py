@@ -20,7 +20,15 @@ PLUGIN = REPO_ROOT / "plugins" / "dev-team"
 
 def _run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", *args, "--plugin-root", str(PLUGIN)],
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            *args,
+            "--plugin-root",
+            str(PLUGIN),
+        ],
         capture_output=True,
         text=True,
         check=False,

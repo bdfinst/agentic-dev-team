@@ -146,7 +146,9 @@ def test_downstream_service_row_offers_all_three_options_uniformly():
     # rule, not as a row-shape/option-count gate. Assert the no-distinction
     # framing positively rather than banning the words outright.
     assert grep(r"no ownership-based distinction", sec, ignore_case=True)
-    assert grep(r"every row offers all three options identically", sec, ignore_case=True)
+    assert grep(
+        r"every row offers all three options identically", sec, ignore_case=True
+    )
 
 
 def test_downstream_service_branch_states_all_validation_is_scheduled_out_of_band():
@@ -186,16 +188,14 @@ def test_universal_placement_rule_cites_consistent_knowledge_file_guidance():
 
 
 def _component_test_patterns_text() -> str:
-    return (
-        (PLUGIN_ROOT / "knowledge" / "component-test-patterns.md")
-        .read_text(encoding="utf-8")
+    return (PLUGIN_ROOT / "knowledge" / "component-test-patterns.md").read_text(
+        encoding="utf-8"
     )
 
 
 def _cd_test_architecture_knowledge_text() -> str:
-    return (
-        (PLUGIN_ROOT / "knowledge" / "cd-test-architecture.md")
-        .read_text(encoding="utf-8")
+    return (PLUGIN_ROOT / "knowledge" / "cd-test-architecture.md").read_text(
+        encoding="utf-8"
     )
 
 
@@ -229,9 +229,7 @@ def test_knowledge_files_state_the_universal_out_of_band_rule():
         patterns_text,
         ignore_case=True,
     )
-    assert not grep(
-        r"adapter integration for \*\*in-house\*\* deps", patterns_text
-    )
+    assert not grep(r"adapter integration for \*\*in-house\*\* deps", patterns_text)
     assert not grep(r"adapter integration vs team-controlled broker", patterns_text)
     # ai-provenance-review (round 2): the prior version of this test only
     # positively guarded API Consumer/Event Consumer — the sibling patterns
@@ -263,13 +261,9 @@ def test_knowledge_files_state_the_universal_out_of_band_rule():
     )
 
     arch_text = _cd_test_architecture_knowledge_text()
-    assert grep(
-        r"Out-of-band / scheduled, regardless of ownership", arch_text
-    )
+    assert grep(r"Out-of-band / scheduled, regardless of ownership", arch_text)
     assert grep(r"Out-of-band / scheduled, always", arch_text)
-    assert not grep(
-        r"Stage 1/2 for team-controlled containers", arch_text
-    )
+    assert not grep(r"Stage 1/2 for team-controlled containers", arch_text)
     assert not grep(
         r"Adapter integration test\*\* \(Stage 1/2\).*for dependencies you "
         r"control",
@@ -468,5 +462,3 @@ def test_knowledge_references_bullet_covers_both_branches():
         refs_section,
         ignore_case=True,
     )
-
-

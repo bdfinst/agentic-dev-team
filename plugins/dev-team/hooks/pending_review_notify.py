@@ -22,6 +22,7 @@ Stdlib-only (json/os/pathlib/sys).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -35,6 +36,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -42,6 +44,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths
 from stdin_json import read_stdin_json, resolve_cwd  # type: ignore[import-not-found]
@@ -100,12 +103,10 @@ def _notify_pending_findings(cwd: str) -> str | None:
         kept_lines.append(line)
 
     if dropped_any:
-        try:
+        with contextlib.suppress(OSError):
             queue.write_text(
                 "".join(f"{line}\n" for line in kept_lines), encoding="utf-8"
             )
-        except OSError:
-            pass
 
     if count <= 0:
         return None

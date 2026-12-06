@@ -130,16 +130,22 @@ def test_step_8a_append_outcome_is_gated_on_write_success():
     # file, or the tree is read-only) was silently misreported as success.
     script = _step_8a_append_script()
     assert ">> .claude/CLAUDE.md && echo" in script
-    assert "|| echo \"concise-preference-write-failed\"" in script
+    assert '|| echo "concise-preference-write-failed"' in script
 
 
 def test_step_8a_outcome_tokens_all_reach_the_report_instruction():
     sentence = _step_8a_record_outcome_sentence()
     for token in SCRIPT_ECHOED_TOKENS + PROSE_ONLY_TOKENS:
-        assert token in sentence, f"{token!r} should be named in the 'Record the outcome' instruction"
+        assert token in sentence, (
+            f"{token!r} should be named in the 'Record the outcome' instruction"
+        )
 
 
 def test_step_8a_outcome_tokens_all_reach_the_step_12_report_line():
-    line = next(line for line in SKILL.splitlines() if "Step 8a concise-response preference" in line)
+    line = next(
+        line
+        for line in SKILL.splitlines()
+        if "Step 8a concise-response preference" in line
+    )
     for token in SCRIPT_ECHOED_TOKENS + PROSE_ONLY_TOKENS:
         assert token in line, f"{token!r} should be listed in the Step 12 report line"

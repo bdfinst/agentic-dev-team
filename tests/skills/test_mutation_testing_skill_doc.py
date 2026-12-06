@@ -375,7 +375,11 @@ def test_skill_schema_requires_a_reason_string_on_accepted_and_equivalent_entrie
 
 def test_skill_callers_must_filter_accepted_alongside_equivalent():
     s = _machine_readable_section()
-    assert grep(r"filter.+equivalent.+accepted|equivalent.+accepted.+filter", s, ignore_case=True)
+    assert grep(
+        r"filter.+equivalent.+accepted|equivalent.+accepted.+filter",
+        s,
+        ignore_case=True,
+    )
 
 
 def test_skill_schema_section_shows_the_raw_score_and_adjusted_score_formulas():

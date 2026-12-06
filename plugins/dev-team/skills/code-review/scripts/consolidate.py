@@ -142,7 +142,9 @@ def _tally_severity(totals: dict, severity: str) -> None:
     totals[_bucket(severity)] += 1
 
 
-def _tally_theme(theme_slices: dict, theme_counts: dict, agent: str | None, slice_id) -> None:
+def _tally_theme(
+    theme_slices: dict, theme_counts: dict, agent: str | None, slice_id
+) -> None:
     """Record one finding's contribution to the recurring-theme rollup for ``agent``."""
     if agent is None:
         return
@@ -159,10 +161,10 @@ def consolidate(sections: list[dict]) -> dict:
     the reporting review dimension. Returns the aggregated object; an empty input
     yields an empty (but well-formed) aggregate.
     """
-    merged: dict = {}          # (file, line) -> consolidated finding
-    order: list = []           # first-seen order of keys, for stable output
-    theme_slices: dict = {}    # agent -> set of slice ids
-    theme_counts: dict = {}    # agent -> total findings
+    merged: dict = {}  # (file, line) -> consolidated finding
+    order: list = []  # first-seen order of keys, for stable output
+    theme_slices: dict = {}  # agent -> set of slice ids
+    theme_counts: dict = {}  # agent -> total findings
     reduced_panel_slices: list = []
     dispatch_failures: list = []
     totals = {"errors": 0, "warnings": 0, "suggestions": 0}
@@ -181,10 +183,16 @@ def consolidate(sections: list[dict]) -> dict:
             _merge_finding(merged, order, finding)
 
     top_findings = [merged[k] for k in order]
-    top_findings.sort(key=lambda f: (-_rank(f["severity"]), str(f["file"]), f["line"] or 0))
+    top_findings.sort(
+        key=lambda f: (-_rank(f["severity"]), str(f["file"]), f["line"] or 0)
+    )
 
     recurring_themes = [
-        {"agent": agent, "slices": _sorted_ids(slices), "occurrences": theme_counts[agent]}
+        {
+            "agent": agent,
+            "slices": _sorted_ids(slices),
+            "occurrences": theme_counts[agent],
+        }
         for agent, slices in theme_slices.items()
         if len(slices) >= _THEME_MIN_SLICES
     ]

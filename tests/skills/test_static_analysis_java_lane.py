@@ -165,7 +165,10 @@ def test_tier1_pmd_detection_is_repo_local_first():
 
 
 def test_tier1_pmd_install_hint_names_the_repo_level_installer():
-    assert "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py" in _pmd_tier1_entry()
+    assert (
+        "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py"
+        in _pmd_tier1_entry()
+    )
 
 
 def test_skill_tier1_table_lists_pmd():
@@ -214,9 +217,9 @@ def test_default_ruleset_excludes_generated_output_dirs():
     ]
     for directory in GENERATED_OUTPUT_DIRS:
         escaped = directory.replace(".", r"\.")
-        assert any(
-            f"/{escaped}/" in p for p in patterns
-        ), f"no exclude-pattern for {directory}/ in {patterns}"
+        assert any(f"/{escaped}/" in p for p in patterns), (
+            f"no exclude-pattern for {directory}/ in {patterns}"
+        )
 
 
 def _pmd_launcher():
@@ -237,7 +240,7 @@ def test_full_repo_walk_reports_nothing_from_excluded_dirs(tmp_path):
         "public class Sample {\n"
         "    public void run() {\n"
         "        try {\n"
-        "            System.out.println(\"x\");\n"
+        '            System.out.println("x");\n'
         "        } catch (Exception e) {\n"
         "        }\n"
         "    }\n"
@@ -269,12 +272,12 @@ def test_full_repo_walk_reports_nothing_from_excluded_dirs(tmp_path):
     files_with_findings = [
         entry["filename"] for entry in report.get("files", []) if entry["violations"]
     ]
-    assert not any(
-        f"{os.sep}target{os.sep}" in name for name in files_with_findings
-    ), f"excluded dir leaked findings: {files_with_findings}"
-    assert any(
-        f"{os.sep}src{os.sep}" in name for name in files_with_findings
-    ), "fixture violation under src/ did not fire — excludes test is vacuous"
+    assert not any(f"{os.sep}target{os.sep}" in name for name in files_with_findings), (
+        f"excluded dir leaked findings: {files_with_findings}"
+    )
+    assert any(f"{os.sep}src{os.sep}" in name for name in files_with_findings), (
+        "fixture violation under src/ did not fire — excludes test is vacuous"
+    )
 
 
 # --- Per-language setup guide: the Java section

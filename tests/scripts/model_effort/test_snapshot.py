@@ -337,7 +337,9 @@ class TestSnapshotPathsAreScrubbed:
 
         cli_canned(world, deps, *CLEAN_FORM_ARGS, "--trials", "1")
 
-        trial = arm_block(read_artifact(world), BASELINE_LABEL)["fixtures"][0]["trials"][0]
+        trial = arm_block(read_artifact(world), BASELINE_LABEL)["fixtures"][0][
+            "trials"
+        ][0]
         assert trial["error"] == (
             "exit code 1: cannot read <snapshot>/plugin/knowledge/missing.md"
         )
@@ -386,9 +388,7 @@ class TestTakeSnapshot:
             expected_names = sorted(
                 path.name for path in taken.paths.expected_dir.iterdir()
             )
-            knowledge_contents = list(
-                read_tree(taken.paths.knowledge_dir).values()
-            )
+            knowledge_contents = list(read_tree(taken.paths.knowledge_dir).values())
 
         assert fixture_names == ["a.html", "service"]
         assert copied_contents == [

@@ -103,12 +103,29 @@ _ARCHITECTURAL_SIGNALS = frozenset(
 #: without touching a single source line.
 _MANIFEST_NAMES = frozenset(
     {
-        "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
-        "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt",
-        "requirements-dev.txt", "poetry.lock", "pipfile",
-        "go.mod", "go.sum", "cargo.toml", "cargo.lock",
-        "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle",
-        "gemfile", "gemfile.lock", "composer.json", "composer.lock",
+        "package.json",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "requirements.txt",
+        "requirements-dev.txt",
+        "poetry.lock",
+        "pipfile",
+        "go.mod",
+        "go.sum",
+        "cargo.toml",
+        "cargo.lock",
+        "pom.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "settings.gradle",
+        "gemfile",
+        "gemfile.lock",
+        "composer.json",
+        "composer.lock",
     }
 )
 
@@ -250,7 +267,15 @@ def analyze_diff(diff_text: str) -> dict:
             parsed = True
             current = None
             continue
-        if raw.startswith(("new file mode", "deleted file mode", "rename from", "rename to", "copy from")):
+        if raw.startswith(
+            (
+                "new file mode",
+                "deleted file mode",
+                "rename from",
+                "rename to",
+                "copy from",
+            )
+        ):
             signals.add("structure")
             saw_structure_marker = True
             continue

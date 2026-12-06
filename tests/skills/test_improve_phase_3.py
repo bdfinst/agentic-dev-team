@@ -77,13 +77,17 @@ def test_phase_3_names_the_human_gate_before_phase_1():
 def test_phase_3_human_gate_names_failure_path_gate_findings_as_part_of_approval():
     s = _phase_3_section()
     assert "gherkin_failure_path_gate.py" in s
-    assert grep(r"reviewed-before-proceeding|not an inert report line", s, ignore_case=True)
+    assert grep(
+        r"reviewed-before-proceeding|not an inert report line", s, ignore_case=True
+    )
 
 
 def test_phase_3_documents_preserving_existing_feature_content_on_merge():
     s = _phase_3_section()
     assert grep(r"merg|preserv", s, ignore_case=True)
-    assert grep(r"existing enrichment|prior content|prior enrichment", s, ignore_case=True)
+    assert grep(
+        r"existing enrichment|prior content|prior enrichment", s, ignore_case=True
+    )
 
 
 def test_phase_3_has_no_overwrite_implying_language():
@@ -93,5 +97,9 @@ def test_phase_3_has_no_overwrite_implying_language():
 def test_phase_3_and_phase_5_name_the_same_remediation_for_pending_stubs():
     s = _phase_3_section()
     assert "/build" in s
-    assert grep(r"same.*(pending-stub state|underlying state)|two.*checkpoints", s, ignore_case=True)
+    assert grep(
+        r"same.*(pending-stub state|underlying state)|two.*checkpoints",
+        s,
+        ignore_case=True,
+    )
     assert grep(r"suppressed", s, ignore_case=True)

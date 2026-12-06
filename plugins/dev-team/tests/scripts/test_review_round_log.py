@@ -16,7 +16,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import review_round_log
@@ -101,7 +103,10 @@ deleted file mode 100644
         assert review_round_log.changed_line_intervals(diff) == {}
 
     def test_garbage_input_yields_no_intervals_rather_than_raising(self):
-        assert review_round_log.changed_line_intervals("not a diff at all\n@@ broken") == {}
+        assert (
+            review_round_log.changed_line_intervals("not a diff at all\n@@ broken")
+            == {}
+        )
         assert review_round_log.changed_line_intervals("") == {}
 
 
@@ -188,7 +193,11 @@ class TestBuildRoundEntry:
         assert entry["findings_new"] == 1
         assert entry["fix_provenance_new"] == 0
         assert entry["dispatch_purpose"] == "discovery"
-        assert entry["severity_breakdown"] == {"errors": 0, "warnings": 1, "suggestions": 0}
+        assert entry["severity_breakdown"] == {
+            "errors": 0,
+            "warnings": 1,
+            "suggestions": 0,
+        }
 
     def test_round_two_credits_provenance_for_findings_inside_the_fix(self):
         entry = review_round_log.build_round_entry(

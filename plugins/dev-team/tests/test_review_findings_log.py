@@ -13,8 +13,12 @@ def test_append_then_rank(tmp_path):
     assert log.append(p, "correctness-review", "off-by-one", "error", 2, False)
     assert log.append(p, "naming-review", "magic-value", "suggestion", 1, True)
     ranked = log.rank(log.load(p))
-    assert ranked[0] == {"lens": "correctness-review", "category": "off-by-one",
-                         "count": 2, "first_pass_fix_rate": 0.5}
+    assert ranked[0] == {
+        "lens": "correctness-review",
+        "category": "off-by-one",
+        "count": 2,
+        "first_pass_fix_rate": 0.5,
+    }
     assert ranked[1]["first_pass_fix_rate"] == 1.0
 
 

@@ -155,7 +155,9 @@ class TestFindingIds:
         assert grade_finding_ids(spec, {"gaps": [], "summary": "x"}) == []
 
     def test_without_expected_status_any_verdict_passes(self):
-        spec = {key: value for key, value in PLAN_SPEC.items() if key != "expectedStatus"}
+        spec = {
+            key: value for key, value in PLAN_SPEC.items() if key != "expectedStatus"
+        }
 
         assert grade_finding_ids(spec, _plan_output(verdict="approve")) == []
 
@@ -203,7 +205,9 @@ class TestFindingIds:
 
 
 class TestDispatchSet:
-    SPEC: ClassVar[dict] = {"dispatch": {"include": ["architect"], "exclude": ["security-review"]}}
+    SPEC: ClassVar[dict] = {
+        "dispatch": {"include": ["architect"], "exclude": ["security-review"]}
+    }
 
     def test_plugin_qualified_names_count_as_bare_names(self):
         assert (
@@ -243,9 +247,9 @@ class TestDispatchSet:
         assert grade_dispatch_set(self.STATUS_SPEC, actual) == []
 
     def test_a_json_answer_without_the_status_fails(self):
-        assert grade_dispatch_set(self.STATUS_SPEC, {"dispatched": [], "output": {}}) == [
-            "status: expected 'skip', got None"
-        ]
+        assert grade_dispatch_set(
+            self.STATUS_SPEC, {"dispatched": [], "output": {}}
+        ) == ["status: expected 'skip', got None"]
 
     def test_a_prose_answer_fails_a_required_status(self):
         assert grade_dispatch_set(
@@ -255,7 +259,10 @@ class TestDispatchSet:
     def test_a_prose_answer_passes_when_no_status_is_required(self):
         spec = {"dispatch": {"include": ["architect"]}}
 
-        assert grade_dispatch_set(spec, {"dispatched": ["architect"], "output": None}) == []
+        assert (
+            grade_dispatch_set(spec, {"dispatched": ["architect"], "output": None})
+            == []
+        )
 
 
 class TestTestsPass:
@@ -308,7 +315,9 @@ class TestTestsPass:
 
 
 class TestRubric:
-    SPEC: ClassVar[dict] = {"rubricPoints": [{"id": "picks-queue", "requirement": "Picks the queue."}]}
+    SPEC: ClassVar[dict] = {
+        "rubricPoints": [{"id": "picks-queue", "requirement": "Picks the queue."}]
+    }
 
     def _actual(self, *verdicts: dict) -> dict:
         return {"criterionIds": ["commits"], "judgement": {"criteria": list(verdicts)}}
@@ -344,9 +353,9 @@ class TestRubric:
 
     def test_with_no_rubric_criteria_and_no_points_nothing_can_pass(self):
         assert required_ids({}, {"criterionIds": []}) == []
-        assert grade_rubric({}, {"criterionIds": [], "judgement": {"criteria": []}}) == [
-            "rubric: no criteria to judge (empty rubric and no rubricPoints)"
-        ]
+        assert grade_rubric(
+            {}, {"criterionIds": [], "judgement": {"criteria": []}}
+        ) == ["rubric: no criteria to judge (empty rubric and no rubricPoints)"]
 
     def test_an_unmet_fixture_point_fails(self):
         actual = self._actual(
@@ -367,4 +376,6 @@ class TestRubric:
     def test_a_malformed_judgement_meets_nothing(self, judgement):
         actual = {"criterionIds": ["commits"], "judgement": judgement}
 
-        assert grade_rubric({}, actual) == ["rubric: judge gave no verdict for 'commits'"]
+        assert grade_rubric({}, actual) == [
+            "rubric: judge gave no verdict for 'commits'"
+        ]

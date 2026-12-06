@@ -157,7 +157,7 @@ def parse_log(text: str) -> tuple[dict[str, str], list[dict[str, str]], list[str
                 f"row has {len(values)} cells, expected {len(cells)}: {line[:ERROR_EXCERPT_WIDTH]}"
             )
             continue
-        rows.append(dict(zip(cells, values)))
+        rows.append(dict(zip(cells, values, strict=False)))
     return headers, rows, errors
 
 

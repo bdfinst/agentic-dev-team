@@ -469,9 +469,7 @@ def test_decision_logic_cites_cd_test_architecture_step_4b_not_restated():
     assert grep(r"is not restated here", sec)
     # Negative: the Database-specific branch's own caveat text (Step 4b's
     # actual branching content) must not be duplicated verbatim here.
-    assert not grep(
-        r"cannot verify actual SQL, mapping, or schema correctness", sec
-    )
+    assert not grep(r"cannot verify actual SQL, mapping, or schema correctness", sec)
     assert not grep(r"propose a Story titled", sec)
 
 
@@ -923,7 +921,9 @@ def test_issues_from_assessment_step_2_does_not_read_build_document_status():
     # Companion pin proving the corrected claim above is itself accurate:
     # issues-from-assessment's Step 2 genuinely has no Build/Document-
     # status-aware or Step-4b-Story-shape-aware logic to hand off to.
-    issues_from_assessment = PLUGIN_ROOT / "skills" / "issues-from-assessment" / "SKILL.md"
+    issues_from_assessment = (
+        PLUGIN_ROOT / "skills" / "issues-from-assessment" / "SKILL.md"
+    )
     assert issues_from_assessment.is_file()
     step_2 = collapsed(
         section(

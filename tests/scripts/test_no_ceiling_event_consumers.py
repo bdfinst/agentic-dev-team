@@ -79,7 +79,9 @@ def test_the_scan_can_fail(tmp_path) -> None:
     root = tmp_path / "tree"
     root.mkdir()
     (root / "consumer.py").write_text('EVENT = "context-ceiling"\n', encoding="utf-8")
-    (root / "prose.py").write_text('"""mentions context-ceiling"""\nX = 1\n', encoding="utf-8")
+    (root / "prose.py").write_text(
+        '"""mentions context-ceiling"""\nX = 1\n', encoding="utf-8"
+    )
     (root / "broken.py").write_text("def (:\n", encoding="utf-8")
     (root / "hook.sh").write_text("grep context_ceiling_guard log\n", encoding="utf-8")
     (root / "cfg.json").write_text('{"hook": "context-ceiling"}\n', encoding="utf-8")

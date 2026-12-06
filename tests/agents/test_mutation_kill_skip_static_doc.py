@@ -75,7 +75,9 @@ def test_flag_appears_in_the_usage_synopsis(invocation_synopsis: str) -> None:
 
 
 def test_flag_bullet_states_default_off_and_scope(invocation_flat: str) -> None:
-    assert re.search(r"--skip-static-mutants.{0,40}opt-in, default OFF", invocation_flat)
+    assert re.search(
+        r"--skip-static-mutants.{0,40}opt-in, default OFF", invocation_flat
+    )
     assert re.search(
         r"--skip-static-mutants.{0,80}JS/TS \(Stryker\) path only", invocation_flat
     )
@@ -100,8 +102,13 @@ def test_flag_bullet_states_agent_parsed_not_argparse(invocation_flat: str) -> N
     )
 
 
-def test_flag_bullet_links_to_javascript_stryker_mechanics(invocation_flat: str) -> None:
-    assert "javascript-stryker.md#static-mutant-skip-skip-static-mutants" in invocation_flat
+def test_flag_bullet_links_to_javascript_stryker_mechanics(
+    invocation_flat: str,
+) -> None:
+    assert (
+        "javascript-stryker.md#static-mutant-skip-skip-static-mutants"
+        in invocation_flat
+    )
 
 
 @pytest.fixture(scope="module")

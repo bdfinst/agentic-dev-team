@@ -27,7 +27,11 @@ from _benefit_baseline_rules import (
 from _benefit_eval_support import real_entries
 
 GUARD_FP = "guard-false-positive"
-CELL_CHECKS = (check_baseline_cells, check_unmeasurable_matches_handling, check_issue_cites)
+CELL_CHECKS = (
+    check_baseline_cells,
+    check_unmeasurable_matches_handling,
+    check_issue_cites,
+)
 RECORD_CHECKS = (check_measured_cells, check_records)
 
 
@@ -97,4 +101,3 @@ def assert_rejected(ctx: Context, *checks, starts: str, has=()) -> None:
         assert any(fragment in hit for hit in hits), (
             f"{fragment!r} is in none of {hits}"
         )
-

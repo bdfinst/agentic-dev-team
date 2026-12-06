@@ -164,9 +164,9 @@ REGISTRATION_CASES = [
 
 @pytest.mark.parametrize(("script", "option", "value"), REGISTRATION_CASES)
 def test_table_option_is_registered_as_an_argparse_option(script, option, value):
-    source = (REPO_ROOT / "plugins" / "dev-team" / SCRIPT_PATH_BY_NAME[script]).read_text(
-        "utf-8"
-    )
+    source = (
+        REPO_ROOT / "plugins" / "dev-team" / SCRIPT_PATH_BY_NAME[script]
+    ).read_text("utf-8")
     call = _add_argument_call(source, option)
     assert call is not None, f"{option} is not an add_argument option of {script}"
     if value is not None:

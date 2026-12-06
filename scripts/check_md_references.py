@@ -102,9 +102,7 @@ def _normalize(ref: str):
         return None
     if ref.startswith(("~", "/")):
         return None  # home-relative or absolute system paths: not repo references
-    body = (
-        path_part.removeprefix(_PLUGIN_ROOT_VAR)
-    )
+    body = path_part.removeprefix(_PLUGIN_ROOT_VAR)
     if "$" in body or _NONLITERAL.search(body):
         return None  # other shell vars / globs / placeholders: not statically checkable
     is_dir = body.endswith("/")
@@ -307,9 +305,7 @@ def _check_file(path: str, root: str, real_index, tracked):
                         continue
 
                     # Split ref into path and anchor parts
-                    path_part, anchor = (
-                        ref.split("#", 1) if "#" in ref else (ref, None)
-                    )
+                    path_part, anchor = ref.split("#", 1) if "#" in ref else (ref, None)
 
                     if _resolves(path_part, file_dir, mod_root, root, tracked):
                         # Path resolves; if there's an anchor, validate it
@@ -383,7 +379,9 @@ def main(argv=None):
             if "#" in ref:
                 print(f"{rel}:{line_no}  `{ref}`  anchor does not exist in target file")
             else:
-                print(f"{rel}:{line_no}  `{ref}`  names a real file but resolves nowhere")
+                print(
+                    f"{rel}:{line_no}  `{ref}`  names a real file but resolves nowhere"
+                )
             total += 1
 
     if total:

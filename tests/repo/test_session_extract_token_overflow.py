@@ -55,7 +55,9 @@ def _run(transcript: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(transcript),
             "--plugin-root",

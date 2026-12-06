@@ -38,7 +38,9 @@ EXPECTED_WARN_MSG = code_intelligence_nudge._compose_message(["codegraph"])
 # anymore, so no cross-file worker-serialization marker is needed here.
 
 
-def _run(payload: dict, extra_env: dict | None = None) -> subprocess.CompletedProcess[str]:
+def _run(
+    payload: dict, extra_env: dict | None = None
+) -> subprocess.CompletedProcess[str]:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -402,17 +404,13 @@ def test_detects_each_tool_independently(tmp_path: Path) -> None:
     repowise_only = tmp_path / "repowise_only"
     repowise_only.mkdir()
     (repowise_only / ".repowise").mkdir()
-    assert code_intelligence_nudge._detect_present_tools(repowise_only) == [
-        "repowise"
-    ]
+    assert code_intelligence_nudge._detect_present_tools(repowise_only) == ["repowise"]
 
     graphify_only = tmp_path / "graphify_only"
     graphify_only.mkdir()
     (graphify_only / "graphify-out").mkdir()
     (graphify_only / "graphify-out" / "graph.json").write_text("{}")
-    assert code_intelligence_nudge._detect_present_tools(graphify_only) == [
-        "graphify"
-    ]
+    assert code_intelligence_nudge._detect_present_tools(graphify_only) == ["graphify"]
 
 
 def test_detects_none_present(tmp_path: Path) -> None:

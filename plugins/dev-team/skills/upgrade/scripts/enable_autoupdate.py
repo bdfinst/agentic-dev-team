@@ -26,6 +26,7 @@ Idempotent and fail-open: ``--enable`` never exits non-zero, so it can never
 break a Setup script or block session start. Honors ``CLAUDE_CONFIG_DIR``.
 Stdlib only, (ADR 0014 / 0015).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -87,9 +88,11 @@ def check(cfg: str) -> str:
     for path in settings_candidates(cfg):
         data = load(path)
         if data and market in (data.get("extraKnownMarketplaces") or {}):
-            return "enabled" if data["extraKnownMarketplaces"][market].get(
-                "autoUpdate"
-            ) is True else "disabled"
+            return (
+                "enabled"
+                if data["extraKnownMarketplaces"][market].get("autoUpdate") is True
+                else "disabled"
+            )
     return "disabled"
 
 

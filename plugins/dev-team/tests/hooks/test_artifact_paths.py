@@ -28,7 +28,9 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 def _init_repo(path: Path) -> dict:
     env = hermetic_git_env(home=path)
     subprocess.run(["git", "init", "-q"], cwd=path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=path, env=env, check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=path, env=env, check=True
+    )
     subprocess.run(["git", "config", "user.name", "t"], cwd=path, env=env, check=True)
     return env
 
@@ -99,17 +101,24 @@ def test_project_root_still_falls_back_to_start_when_git_times_out(
 
 def test_metrics_dir_resolves_under_dot_claude(tmp_path: Path) -> None:
     _init_repo(tmp_path)
-    assert artifact_paths.metrics_dir(tmp_path) == tmp_path.resolve() / ".claude" / "metrics"
+    assert (
+        artifact_paths.metrics_dir(tmp_path)
+        == tmp_path.resolve() / ".claude" / "metrics"
+    )
 
 
 def test_memory_dir_resolves_under_dot_claude(tmp_path: Path) -> None:
     _init_repo(tmp_path)
-    assert artifact_paths.memory_dir(tmp_path) == tmp_path.resolve() / ".claude" / "memory"
+    assert (
+        artifact_paths.memory_dir(tmp_path) == tmp_path.resolve() / ".claude" / "memory"
+    )
 
 
 def test_plans_dir_resolves_under_dot_claude(tmp_path: Path) -> None:
     _init_repo(tmp_path)
-    assert artifact_paths.plans_dir(tmp_path) == tmp_path.resolve() / ".claude" / "plans"
+    assert (
+        artifact_paths.plans_dir(tmp_path) == tmp_path.resolve() / ".claude" / "plans"
+    )
 
 
 # --- resolve_file() ---------------------------------------------------------
@@ -134,7 +143,9 @@ def test_resolve_file_leaves_a_git_tracked_legacy_file_in_place(tmp_path: Path) 
     legacy = tmp_path / "memory" / "decisions.md"
     legacy.parent.mkdir(parents=True)
     legacy.write_text("tracked-content\n")
-    subprocess.run(["git", "add", "memory/decisions.md"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "add", "memory/decisions.md"], cwd=tmp_path, env=env, check=True
+    )
 
     result = artifact_paths.resolve_file("memory", "decisions.md", tmp_path)
 
@@ -219,7 +230,9 @@ def test_resolve_file_rejects_path_traversal_in_category(
         artifact_paths.resolve_file(bad_category, "x.jsonl", tmp_path)
 
 
-@pytest.mark.parametrize("bad_filename", ["..", ".", "", "../../../../etc/passwd", "a/b"])
+@pytest.mark.parametrize(
+    "bad_filename", ["..", ".", "", "../../../../etc/passwd", "a/b"]
+)
 def test_resolve_file_rejects_path_traversal_in_filename(
     tmp_path: Path, bad_filename: str
 ) -> None:
@@ -243,7 +256,9 @@ def test_category_dir_joins_subpath_without_side_effects(tmp_path: Path) -> None
 # --- migrate_dir() -----------------------------------------------------------
 
 
-def test_migrate_dir_moves_every_untracked_file_in_a_multi_slug_tree(tmp_path: Path) -> None:
+def test_migrate_dir_moves_every_untracked_file_in_a_multi_slug_tree(
+    tmp_path: Path,
+) -> None:
     _init_repo(tmp_path)
     for slug in ("slug-a", "slug-b"):
         for phase in ("phase-0.md", "phase-1.md"):
@@ -285,7 +300,9 @@ def test_migrate_dir_leaves_a_git_tracked_file_in_place(tmp_path: Path) -> None:
     assert not untracked.exists()
 
 
-def test_migrate_dir_skips_an_excluded_basename_even_if_untracked(tmp_path: Path) -> None:
+def test_migrate_dir_skips_an_excluded_basename_even_if_untracked(
+    tmp_path: Path,
+) -> None:
     _init_repo(tmp_path)
     backlog = tmp_path / "memory" / "test-improve" / "slug-a" / "refactor-backlog.md"
     backlog.parent.mkdir(parents=True, exist_ok=True)

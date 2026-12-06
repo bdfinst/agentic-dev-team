@@ -137,7 +137,9 @@ class ReportLine:
             "exit_code": self.outcome.exit_code,
             "verdict_input": self.verdict_input,
             "unverified_rows": self.unverified_rows,
-            "details": list(self.details + (self.value_details if self.carries_value else ())),
+            "details": list(
+                self.details + (self.value_details if self.carries_value else ())
+            ),
         }
         if self.label:
             record["label"] = self.label
@@ -189,9 +191,7 @@ def rate_line(
     value_details: Iterable[str] = (),
 ) -> ReportLine:
     """A percent metric whose N is its denominator."""
-    headline = (
-        f"{prefix}{rate_text(numerator, denominator)}" if denominator else ""
-    )
+    headline = f"{prefix}{rate_text(numerator, denominator)}" if denominator else ""
     return measured_line(
         metric,
         percent(numerator, denominator),

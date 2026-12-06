@@ -43,9 +43,7 @@ def test_step_6_reports_the_three_way_exit_contract():
 
 
 def test_exhaustive_surface_type_discovery_mandatory_default_string_present_verbatim():
-    assert (
-        "Exhaustive surface-type discovery is the mandatory default" in _text()
-    )
+    assert "Exhaustive surface-type discovery is the mandatory default" in _text()
 
 
 def test_none_found_row_inclusion_rule_is_stated():

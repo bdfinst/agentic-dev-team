@@ -31,18 +31,14 @@ from skill_doc_helpers import PLUGIN_ROOT
 ORCHESTRATION_BENCHMARK = (
     PLUGIN_ROOT / "skills" / "orchestration-benchmark" / "SKILL.md"
 ).read_text(encoding="utf-8")
-PLAN_SKILL = (PLUGIN_ROOT / "skills" / "plan" / "SKILL.md").read_text(
-    encoding="utf-8"
-)
+PLAN_SKILL = (PLUGIN_ROOT / "skills" / "plan" / "SKILL.md").read_text(encoding="utf-8")
 QUALITY_GATE = (
     PLUGIN_ROOT / "skills" / "quality-gate-pipeline" / "SKILL.md"
 ).read_text(encoding="utf-8")
 SESSION_REVIEW = (PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md").read_text(
     encoding="utf-8"
 )
-SHIP_SKILL = (PLUGIN_ROOT / "skills" / "ship" / "SKILL.md").read_text(
-    encoding="utf-8"
-)
+SHIP_SKILL = (PLUGIN_ROOT / "skills" / "ship" / "SKILL.md").read_text(encoding="utf-8")
 TEST_AUDIT_DISABLE = (
     PLUGIN_ROOT / "skills" / "test-audit-disable" / "SKILL.md"
 ).read_text(encoding="utf-8")

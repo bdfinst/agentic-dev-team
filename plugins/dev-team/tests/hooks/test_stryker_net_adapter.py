@@ -234,7 +234,9 @@ def test_version_probe_is_shared_and_cached_across_both_callers(monkeypatch) -> 
     assert len(calls) == 1
 
 
-def test_detect_false_advisory_names_setup_and_tool_install(tmp_path, monkeypatch, capsys) -> None:
+def test_detect_false_advisory_names_setup_and_tool_install(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sn.shutil, "which", lambda _name: None)
     assert sn.stryker_net_detect() is False
@@ -263,7 +265,9 @@ def test_shard_for_file_matches_mutate_prefix(tmp_path, monkeypatch) -> None:
     assert result == sn.Path("stryker-config.shard-foo.json")
 
 
-def test_shard_for_file_returns_none_when_prefix_does_not_match(tmp_path, monkeypatch) -> None:
+def test_shard_for_file_returns_none_when_prefix_does_not_match(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "stryker-config.shard-foo.json").write_text(
         '{"stryker-config": {"mutate": ["src/Foo.Bar/**/*.cs"]}}'
@@ -276,7 +280,9 @@ def test_shard_for_file_returns_none_when_prefix_does_not_match(tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 
-def test_run_timeout_writes_empty_list_and_advises(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_writes_empty_list_and_advises(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sn, "_changed_cs_file", lambda: "")
 

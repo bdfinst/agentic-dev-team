@@ -92,7 +92,7 @@ def test_no_hook_group_has_null_matcher(path: Path) -> None:
         if "matcher" in group and group["matcher"] is None
     ]
     assert not offenders, (
-        f"{path.relative_to(REPO_ROOT)} has `\"matcher\": null` under "
+        f'{path.relative_to(REPO_ROOT)} has `"matcher": null` under '
         f"{sorted(set(offenders))}; the schema requires a string or an omitted "
         f"key. Remove the matcher key for non-tool events."
     )

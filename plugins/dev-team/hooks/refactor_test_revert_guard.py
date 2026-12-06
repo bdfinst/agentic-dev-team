@@ -19,6 +19,7 @@ the staged baseline `/build` captured at the TEST→REFACTOR transition
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -30,6 +31,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -40,6 +42,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import advise, emit_advice
@@ -54,10 +57,9 @@ def emit_boundary_event(*args, **kwargs) -> None:
     error, no extra output) on a tree that predates #859/PR #887 and lacks
     the boundary-events channel — attempt-and-degrade, same pattern #862
     uses."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 RECOVERY = (
@@ -70,7 +72,7 @@ def _git(project_dir: Path, args: list[str]) -> str | None:
     """Run git in the project dir; stdout on success, None on any failure."""
     try:
         result = subprocess.run(
-            ["git"] + args,
+            ["git", *args],
             cwd=str(project_dir),
             capture_output=True,
             text=True,
@@ -102,7 +104,7 @@ def evaluate(
     # Post-baseline drift on baseline files: the index IS the baseline.
     baseline = state.get("test_files_staged", [])
     if baseline:
-        diff_out = _git(project_dir, ["diff", "--name-only", "--"] + baseline)
+        diff_out = _git(project_dir, ["diff", "--name-only", "--", *baseline])
         if diff_out is None:
             audit(
                 project_dir,
@@ -175,8 +177,7 @@ def evaluate(
             session_id,
         )
         lines.append(
-            f"ADVISORY: removed test file '{rel}' created during REFACTOR "
-            f"({RECOVERY})."
+            f"ADVISORY: removed test file '{rel}' created during REFACTOR ({RECOVERY})."
         )
     return 0, lines
 

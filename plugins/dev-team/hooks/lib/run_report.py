@@ -108,11 +108,7 @@ def _event_ts(event: dict) -> datetime | None:
 def _session_start(events: list, transitions: list) -> datetime | None:
     """Earliest timestamp among the session's boundary events and workflow
     transitions, or None when it has none."""
-    stamps = [
-        ts
-        for ts in map(_event_ts, [*events, *transitions])
-        if ts is not None
-    ]
+    stamps = [ts for ts in map(_event_ts, [*events, *transitions]) if ts is not None]
     return min(stamps) if stamps else None
 
 

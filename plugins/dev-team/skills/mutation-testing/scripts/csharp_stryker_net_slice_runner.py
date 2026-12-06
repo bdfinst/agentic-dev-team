@@ -31,6 +31,7 @@ Refs: #561, #667, #669.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -99,9 +100,9 @@ def load_slices_config(path: Path) -> list[dict[str, Any]]:
     try:
         data = json.loads(Path(path).read_text())
     except FileNotFoundError:
-        raise ValueError(f"slices config not found: {path}")
+        raise ValueError(f"slices config not found: {path}") from None
     except json.JSONDecodeError as e:
-        raise ValueError(f"slices config is not valid JSON: {path} ({e})")
+        raise ValueError(f"slices config is not valid JSON: {path} ({e})") from e
 
     slices = data.get("slices")
     if not isinstance(slices, list) or not slices:
@@ -613,12 +614,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     for s in to_run:
         report = slice_report_path(output_root, s["name"])
         if report.exists():
-            try:
+            with contextlib.suppress(json.JSONDecodeError, OSError):
                 summaries[s["name"]] = summarize_native_report(
                     json.loads(report.read_text())
                 )
-            except (json.JSONDecodeError, OSError):
-                pass
     if summaries:
         aggregate = aggregate_slice_summaries(summaries)
         write_aggregate_report(output_root, aggregate)

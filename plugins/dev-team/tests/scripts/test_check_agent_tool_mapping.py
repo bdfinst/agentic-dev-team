@@ -24,7 +24,12 @@ from check_agent_tool_mapping import (
 REAL_AGENTS_DIR = default_agents_dir()
 
 _GRAPHIFY_BASH = "Bash(graphify *)"
-NARROW_AGENTS = ["software-engineer", "mutation-kill", "qa-engineer", "data-flow-tracer"]
+NARROW_AGENTS = [
+    "software-engineer",
+    "mutation-kill",
+    "qa-engineer",
+    "data-flow-tracer",
+]
 RATIONALE_AGENTS = [
     "adr-author",
     "architect",
@@ -35,6 +40,7 @@ RATIONALE_AGENTS = [
 
 
 # --- Live checks against the real, shipped agent files ---------------------
+
 
 def test_real_repo_passes_clean():
     report = evaluate(REAL_AGENTS_DIR)
@@ -77,8 +83,14 @@ def test_named_targets_covered_regardless_of_marker():
 
 def test_current_exclusions_produce_no_findings():
     report = evaluate(REAL_AGENTS_DIR)
-    for name in ["orchestrator", "product-manager", "ui-ux-designer", "tech-writer",
-                 "progress-guardian", "session-analysis"]:
+    for name in [
+        "orchestrator",
+        "product-manager",
+        "ui-ux-designer",
+        "tech-writer",
+        "progress-guardian",
+        "session-analysis",
+    ]:
         assert name not in report["offenders"]
         assert name not in report["unclassified"]
 
@@ -89,6 +101,7 @@ def test_review_agents_not_evaluated():
 
 
 # --- Behaviour against a synthetic copy ------------------------------------
+
 
 def _clone_agents(tmp_path):
     dst = tmp_path / "agents"
@@ -105,7 +118,10 @@ def test_under_granted_agent_fails(tmp_path):
     se.write_text(text, encoding="utf-8")
     report = evaluate(agents)
     assert "software-engineer" in report["offenders"]
-    assert "mcp__plugin_repowise_repowise__get_risk" in report["offenders"]["software-engineer"]
+    assert (
+        "mcp__plugin_repowise_repowise__get_risk"
+        in report["offenders"]["software-engineer"]
+    )
 
 
 def test_unmapped_new_team_agent_trips_check(tmp_path):
@@ -143,7 +159,14 @@ def test_json_report_smoke(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     # Common envelope shared by all three MCP grant-check scripts (#1393).
     assert set(out) == {
-        "check", "evaluated", "offenders", "unclassified", "fixed", "unfixable", "ok", "notes",
+        "check",
+        "evaluated",
+        "offenders",
+        "unclassified",
+        "fixed",
+        "unfixable",
+        "ok",
+        "notes",
     }
     assert out["check"] == "agent-tool-mapping"
     assert "software-engineer" in out["evaluated"]

@@ -106,7 +106,7 @@ def test_flat_streak_at_the_threshold(tmp_path):
 
 
 def test_flat_streak_forming_is_distinct_from_ok():
-    """"Not yet a streak" is not "mutation-kill is producing kills" — the
+    """ "Not yet a streak" is not "mutation-kill is producing kills" — the
     false all-clear this gate exists to prevent."""
     # Three measured batches so `insufficient_history` does not outrank the
     # verdict under test, with only the trailing one flat.

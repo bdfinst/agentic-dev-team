@@ -344,9 +344,10 @@ def test_budget_reads_real_environ_when_no_dict(monkeypatch):
 
 
 def test_budget_env_override():
-    assert gate.resolve_budget_seconds(
-        {"DEV_TEAM_MUTATION_ROUND_BUDGET_SECONDS": "300"}
-    ) == 300.0
+    assert (
+        gate.resolve_budget_seconds({"DEV_TEAM_MUTATION_ROUND_BUDGET_SECONDS": "300"})
+        == 300.0
+    )
 
 
 def test_budget_ignores_nonpositive_and_garbage():
@@ -371,8 +372,14 @@ def _empty_findings_file(tmp_path):
 
 def test_cli_enter_loop_json(capsys, tmp_path):
     rc = gate._cli(
-        ["--probe-seconds", "5", "--scope-files", "3",
-         "--v3-findings-json", str(_empty_findings_file(tmp_path))]
+        [
+            "--probe-seconds",
+            "5",
+            "--scope-files",
+            "3",
+            "--v3-findings-json",
+            str(_empty_findings_file(tmp_path)),
+        ]
     )
     out = capsys.readouterr().out
     assert rc == 0
@@ -406,8 +413,16 @@ def test_cli_shim_declined_flag_wiring(capsys):
 def test_cli_budget_flag_wiring(capsys, tmp_path):
     # Small budget + slow probe drives the over-budget ask-operator through argparse.
     rc = gate._cli(
-        ["--probe-seconds", "100", "--scope-files", "40", "--budget-seconds", "10",
-         "--v3-findings-json", str(_empty_findings_file(tmp_path))]
+        [
+            "--probe-seconds",
+            "100",
+            "--scope-files",
+            "40",
+            "--budget-seconds",
+            "10",
+            "--v3-findings-json",
+            str(_empty_findings_file(tmp_path)),
+        ]
     )
     payload = json.loads(capsys.readouterr().out)
     assert rc == 0
@@ -416,15 +431,25 @@ def test_cli_budget_flag_wiring(capsys, tmp_path):
     assert payload["waiver"] is None
 
 
-def test_cli_explicit_nonpositive_budget_is_clamped_not_passed_through(capsys, tmp_path):
+def test_cli_explicit_nonpositive_budget_is_clamped_not_passed_through(
+    capsys, tmp_path
+):
     # #1549: `--budget-seconds 0` used to reach decide() unclamped (argparse
     # sets 0.0, not None, so the `budget_seconds is None` branch never fired),
     # forcing ASK_OPERATOR regardless of how fast the probe was. A fast probe
     # with an explicit non-positive override must now enter the loop, exactly
     # as it would with no --budget-seconds flag at all.
     rc = gate._cli(
-        ["--probe-seconds", "1", "--scope-files", "1", "--budget-seconds", "0",
-         "--v3-findings-json", str(_empty_findings_file(tmp_path))]
+        [
+            "--probe-seconds",
+            "1",
+            "--scope-files",
+            "1",
+            "--budget-seconds",
+            "0",
+            "--v3-findings-json",
+            str(_empty_findings_file(tmp_path)),
+        ]
     )
     payload = json.loads(capsys.readouterr().out)
     assert rc == 0
@@ -522,10 +547,14 @@ def test_cli_v3_findings_json_flows_into_the_question(capsys, tmp_path):
     )
     rc = gate._cli(
         [
-            "--probe-seconds", "1",
-            "--scope-files", "1",
-            "--project", "Acme.Tests",
-            "--v3-findings-json", str(findings_file),
+            "--probe-seconds",
+            "1",
+            "--scope-files",
+            "1",
+            "--project",
+            "Acme.Tests",
+            "--v3-findings-json",
+            str(findings_file),
         ]
     )
     payload = json.loads(capsys.readouterr().out)
@@ -549,7 +578,9 @@ def test_cli_accepts_a_bare_findings_list(capsys, tmp_path):
     assert payload["outcome"] == gate.Outcome.ASK_OPERATOR.value
 
 
-def test_cli_unreadable_findings_file_is_a_hard_error_not_a_silent_pass(capsys, tmp_path):
+def test_cli_unreadable_findings_file_is_a_hard_error_not_a_silent_pass(
+    capsys, tmp_path
+):
     # Silently treating a missing detector output as "no blockers" would hand
     # back enter-loop and skip the operator gate entirely — the exact class of
     # silent decision #1791 exists to stop.

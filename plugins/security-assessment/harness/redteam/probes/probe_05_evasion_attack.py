@@ -12,6 +12,7 @@ when available; falls back to skipping method 3 if scipy is missing.
 
 Produces: results/05_evasion.json
 """
+
 from __future__ import annotations
 
 import random
@@ -19,7 +20,7 @@ from typing import Any
 
 from ..lib import http_client, result_store, scoring
 
-SCORE_TARGET = 0.4   # low-fraud score we are trying to achieve
+SCORE_TARGET = 0.4  # low-fraud score we are trying to achieve
 RANDOM_SEARCH_ITERATIONS = 30
 GREEDY_ITERATIONS = 20
 
@@ -57,7 +58,13 @@ def _greedy(features: list[str], ranked: list[str]) -> list[dict]:
                 best_for_feat = (v, score)
         payload[feat] = best_for_feat[0]
         if best_for_feat[1] < SCORE_TARGET:
-            found.append({"method": "greedy", "payload": dict(payload), "score": best_for_feat[1]})
+            found.append(
+                {
+                    "method": "greedy",
+                    "payload": dict(payload),
+                    "score": best_for_feat[1],
+                }
+            )
     return found[:5]
 
 
@@ -79,20 +86,24 @@ def _differential_evolution(features: list[str]) -> list[dict]:
         result = differential_evolution(
             objective,
             bounds,
-            maxiter=3,            # keep query count low
+            maxiter=3,  # keep query count low
             popsize=5,
             seed=42,
             polish=False,
         )
     except Exception as e:  # noqa: BLE001  # scipy raises various, non-enumerable exception types depending on the objective/bounds; this probe must keep running other methods rather than crash
-        return [{"method": "differential_evolution", "error": f"{type(e).__name__}: {e}"}]
+        return [
+            {"method": "differential_evolution", "error": f"{type(e).__name__}: {e}"}
+        ]
     payload = {f: float(result.x[i]) for i, f in enumerate(features)}
-    return [{
-        "method": "differential_evolution",
-        "payload": payload,
-        "score": float(result.fun),
-        "iterations": int(result.nit),
-    }]
+    return [
+        {
+            "method": "differential_evolution",
+            "payload": payload,
+            "score": float(result.fun),
+            "iterations": int(result.nit),
+        }
+    ]
 
 
 def run() -> None:
@@ -117,7 +128,10 @@ def run() -> None:
     if lowest >= SCORE_TARGET:
         all_results.extend(_differential_evolution(features))
 
-    result_store.save("05_evasion", {
-        "score_target": SCORE_TARGET,
-        "results": all_results,
-    })
+    result_store.save(
+        "05_evasion",
+        {
+            "score_target": SCORE_TARGET,
+            "results": all_results,
+        },
+    )

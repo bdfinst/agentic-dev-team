@@ -200,7 +200,9 @@ def test_step_4b_ambiguous_answer_defaults_to_document_only():
     # just any "document-only" occurrence in the section (correctness-review
     # round 4, issue #1433).
     assert grep(
-        r"defaults to Document-only for that component", collapsed(sec), ignore_case=True
+        r"defaults to Document-only for that component",
+        collapsed(sec),
+        ignore_case=True,
     )
 
 
@@ -311,11 +313,10 @@ def test_hand_rolled_fake_caveat_is_logged_explicitly():
 def test_story_titles_follow_the_bracketed_component_template():
     sec = _step_4b_section()
     assert grep(
-        r"\[<component>\]\s*Add testcontainers-based real-DB adapter integration test", sec
+        r"\[<component>\]\s*Add testcontainers-based real-DB adapter integration test",
+        sec,
     )
-    assert grep(
-        r"\[<component>\]\s*Add hand-rolled Fake database double", sec
-    )
+    assert grep(r"\[<component>\]\s*Add hand-rolled Fake database double", sec)
 
 
 def test_database_branch_cites_test_doubles_and_database_test_patterns():
@@ -331,7 +332,9 @@ def test_database_branch_cites_test_doubles_and_database_test_patterns():
 
 def test_knowledge_references_list_includes_test_doubles():
     text = _text()
-    refs_section = section(text, r"^Grounded in these knowledge references", boundary_pattern=r"^## ")
+    refs_section = section(
+        text, r"^Grounded in these knowledge references", boundary_pattern=r"^## "
+    )
     assert grep(r"test-doubles\.md", refs_section)
 
 

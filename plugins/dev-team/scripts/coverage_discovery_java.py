@@ -334,7 +334,7 @@ def _gradle_module_paths(root: Path):
         return coverage_config.discovery_error(
             f"'{settings_path}' is present but declares no include(...) this "
             "parser recognizes (supported: Groovy and Kotlin DSL "
-            "include ':a', include(\":a\", \":b\") forms; includeBuild "
+            'include \':a\', include(":a", ":b") forms; includeBuild '
             "composite builds are out of scope). Treating it as "
             "single-project would silently exclude every subproject from "
             "coverage — the exact failure mode multi-project discovery "
@@ -603,9 +603,7 @@ def _classify_module(module_dir: Path, root: Path):
     if isinstance(declares_framework, dict):
         return declares_framework  # a discovery_error propagated up
     return (
-        TestClassification.TEST
-        if declares_framework
-        else TestClassification.AMBIGUOUS
+        TestClassification.TEST if declares_framework else TestClassification.AMBIGUOUS
     )
 
 

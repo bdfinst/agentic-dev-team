@@ -25,6 +25,7 @@ MODULE_PATH = LIB_DIR / "classify_ship_outcome.py"
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def write_jsonl(path: Path, records: list) -> None:
     with path.open("w") as fh:
         for r in records:
@@ -34,6 +35,7 @@ def write_jsonl(path: Path, records: list) -> None:
 # ---------------------------------------------------------------------------
 # (a) convergence_failure when escalated entry present
 # ---------------------------------------------------------------------------
+
 
 def test_convergence_failure_when_escalated(tmp_path):
     rv = tmp_path / "review-value.jsonl"
@@ -58,6 +60,7 @@ def test_convergence_failure_takes_priority_over_success(tmp_path):
 # (b) success when verify entry with outcome "ran" present
 # ---------------------------------------------------------------------------
 
+
 def test_success_when_ran(tmp_path):
     rv = tmp_path / "review-value.jsonl"
     vl = tmp_path / "verify-log.jsonl"
@@ -71,6 +74,7 @@ def test_success_when_ran(tmp_path):
 # (c) success when outcome is "failed-then-fixed"
 # ---------------------------------------------------------------------------
 
+
 def test_success_when_failed_then_fixed(tmp_path):
     rv = tmp_path / "review-value.jsonl"
     vl = tmp_path / "verify-log.jsonl"
@@ -83,6 +87,7 @@ def test_success_when_failed_then_fixed(tmp_path):
 # ---------------------------------------------------------------------------
 # (d) unrecognized when no matching entries
 # ---------------------------------------------------------------------------
+
 
 def test_unrecognized_when_no_matching_entries(tmp_path):
     rv = tmp_path / "review-value.jsonl"
@@ -105,6 +110,7 @@ def test_unrecognized_when_both_files_empty(tmp_path):
 # ---------------------------------------------------------------------------
 # (e) lines before since_iso are ignored
 # ---------------------------------------------------------------------------
+
 
 def test_lines_before_since_iso_ignored_for_escalated(tmp_path):
     """An 'escalated' entry timestamped before since_iso must not trigger failure."""
@@ -140,6 +146,7 @@ def test_records_at_since_iso_are_included(tmp_path):
 # (f) missing files treated as empty
 # ---------------------------------------------------------------------------
 
+
 def test_missing_review_value_treated_as_empty(tmp_path):
     vl = tmp_path / "verify-log.jsonl"
     write_jsonl(vl, [{"timestamp": AFTER, "outcome": "ran"}])
@@ -155,16 +162,20 @@ def test_missing_verify_log_treated_as_empty(tmp_path):
 
 
 def test_both_files_missing(tmp_path):
-    assert classify(
-        tmp_path / "no-rv.jsonl",
-        tmp_path / "no-vl.jsonl",
-        SINCE,
-    ) == "unrecognized"
+    assert (
+        classify(
+            tmp_path / "no-rv.jsonl",
+            tmp_path / "no-vl.jsonl",
+            SINCE,
+        )
+        == "unrecognized"
+    )
 
 
 # ---------------------------------------------------------------------------
 # Alternate timestamp field names
 # ---------------------------------------------------------------------------
+
 
 def test_logged_at_field_respected(tmp_path):
     rv = tmp_path / "review-value.jsonl"
@@ -189,6 +200,7 @@ def test_ts_field_respected(tmp_path):
 # CLI smoke test
 # ---------------------------------------------------------------------------
 
+
 def test_cli_prints_result(tmp_path):
     rv = tmp_path / "review-value.jsonl"
     vl = tmp_path / "verify-log.jsonl"
@@ -199,9 +211,12 @@ def test_cli_prints_result(tmp_path):
         [
             sys.executable,
             str(MODULE_PATH),
-            "--review-value", str(rv),
-            "--verify-log", str(vl),
-            "--since", SINCE,
+            "--review-value",
+            str(rv),
+            "--verify-log",
+            str(vl),
+            "--since",
+            SINCE,
         ],
         capture_output=True,
         text=True,

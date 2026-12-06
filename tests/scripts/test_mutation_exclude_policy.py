@@ -231,14 +231,18 @@ def test_main_draft_writes_output(tmp_path: Path, capsys) -> None:
 
 
 def test_main_draft_rejects_malformed_report_arg(tmp_path: Path, capsys) -> None:
-    rc = policy.main(["--draft", "--report", "not-a-kv-pair", "--out", str(tmp_path / "o.json")])
+    rc = policy.main(
+        ["--draft", "--report", "not-a-kv-pair", "--out", str(tmp_path / "o.json")]
+    )
     assert rc == 2
     assert "STACK=PATH" in capsys.readouterr().err
 
 
 def test_main_approve_writes_policy(tmp_path: Path, capsys) -> None:
     draft_path = tmp_path / "draft.json"
-    policy.write_json(draft_path, {"schema_version": 1, "always": [], "propose_and_ask": []})
+    policy.write_json(
+        draft_path, {"schema_version": 1, "always": [], "propose_and_ask": []}
+    )
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     rc = policy.main(["--approve", str(draft_path), "--repo-root", str(repo_root)])

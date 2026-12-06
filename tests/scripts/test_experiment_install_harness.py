@@ -82,8 +82,10 @@ def test_dry_run_prints_both_arms_and_writes_manifest(tmp_path: Path) -> None:
     checkout.mkdir()
     r = _run_cli(
         "--dry-run",
-        "--workdir", str(tmp_path / "work"),
-        "--experiment-checkout", str(checkout),
+        "--workdir",
+        str(tmp_path / "work"),
+        "--experiment-checkout",
+        str(checkout),
         cwd=tmp_path,
     )
     assert r.returncode == 0, r.stderr
@@ -93,9 +95,7 @@ def test_dry_run_prints_both_arms_and_writes_manifest(tmp_path: Path) -> None:
     assert f"claude plugin marketplace add {checkout.resolve()}" in out
     assert "claude plugin install --scope project dev-team@bfinster" in out
 
-    manifest = json.loads(
-        (tmp_path / "work" / "experiment-manifest.json").read_text()
-    )
+    manifest = json.loads((tmp_path / "work" / "experiment-manifest.json").read_text())
     assert manifest["dry_run"] is True
     assert set(manifest["arms"]) == {"control", "treatment"}
     for arm in manifest["arms"].values():
@@ -107,7 +107,10 @@ def test_dry_run_prints_both_arms_and_writes_manifest(tmp_path: Path) -> None:
 
 def test_dry_run_control_only_needs_no_checkout(tmp_path: Path) -> None:
     r = _run_cli(
-        "--dry-run", "--control-only", "--workdir", str(tmp_path / "w"),
+        "--dry-run",
+        "--control-only",
+        "--workdir",
+        str(tmp_path / "w"),
         cwd=tmp_path,
     )
     assert r.returncode == 0, r.stderr
@@ -176,11 +179,16 @@ def test_full_run_manifest_with_mocked_subprocess(tmp_path: Path, monkeypatch) -
     manifest_path = tmp_path / "m.json"
     code = H.main(
         [
-            "--workdir", str(tmp_path / "work"),
-            "--experiment-checkout", str(checkout),
-            "--control-plugin-dir", str(control_plug),
-            "--treatment-plugin-dir", str(treat_plug),
-            "--manifest", str(manifest_path),
+            "--workdir",
+            str(tmp_path / "work"),
+            "--experiment-checkout",
+            str(checkout),
+            "--control-plugin-dir",
+            str(control_plug),
+            "--treatment-plugin-dir",
+            str(treat_plug),
+            "--manifest",
+            str(manifest_path),
         ]
     )
     assert code == 0
@@ -229,7 +237,8 @@ def test_probe_failure_sets_exit_code_2(tmp_path: Path, monkeypatch) -> None:
     stale_plug = _installed_plugin(tmp_path / "trt", with_marker=False)
 
     monkeypatch.setattr(
-        H, "run_command",
+        H,
+        "run_command",
         lambda cmd, cwd, config_dir: subprocess.CompletedProcess(cmd, 0, "", ""),
     )
     monkeypatch.setattr(H, "git_head_sha", lambda _p: "abc123")
@@ -238,9 +247,12 @@ def test_probe_failure_sets_exit_code_2(tmp_path: Path, monkeypatch) -> None:
     code = H.main(
         [
             "--treatment-only",
-            "--workdir", str(tmp_path / "work"),
-            "--experiment-checkout", str(checkout),
-            "--treatment-plugin-dir", str(stale_plug),
+            "--workdir",
+            str(tmp_path / "work"),
+            "--experiment-checkout",
+            str(checkout),
+            "--treatment-plugin-dir",
+            str(stale_plug),
         ]
     )
     assert code == 2
@@ -259,9 +271,12 @@ def test_install_failure_propagates_exit_code_1(tmp_path: Path, monkeypatch) -> 
     code = H.main(
         [
             "--treatment-only",
-            "--workdir", str(tmp_path / "work"),
-            "--experiment-checkout", str(checkout),
-            "--treatment-plugin-dir", str(_installed_plugin(tmp_path, True)),
+            "--workdir",
+            str(tmp_path / "work"),
+            "--experiment-checkout",
+            str(checkout),
+            "--treatment-plugin-dir",
+            str(_installed_plugin(tmp_path, True)),
         ]
     )
     assert code >= 1
@@ -320,15 +335,20 @@ def test_resolve_plugin_dir_from_install_record(tmp_path: Path) -> None:
     (cfg / "plugins").mkdir(parents=True)
     (cfg / "plugins" / "installed_plugins.json").write_text(
         json.dumps(
-            {"plugins": {"dev-team@bfinster": [
-                {"scope": "project", "version": "10.11.0",
-                 "installPath": str(install)}
-            ]}}
+            {
+                "plugins": {
+                    "dev-team@bfinster": [
+                        {
+                            "scope": "project",
+                            "version": "10.11.0",
+                            "installPath": str(install),
+                        }
+                    ]
+                }
+            }
         )
     )
-    assert (
-        H.resolve_installed_plugin_dir(cfg, "dev-team@bfinster") == install
-    )
+    assert H.resolve_installed_plugin_dir(cfg, "dev-team@bfinster") == install
 
 
 def test_resolve_plugin_dir_falls_back_to_version_cache(tmp_path: Path) -> None:
@@ -343,9 +363,7 @@ def test_resolve_plugin_dir_ignores_similarly_named_plugin(tmp_path: Path) -> No
     (cfg / "plugins").mkdir(parents=True)
     (cfg / "plugins" / "installed_plugins.json").write_text(
         json.dumps(
-            {"plugins": {"aci-dev-team@other": [
-                {"installPath": str(tmp_path)}
-            ]}}
+            {"plugins": {"aci-dev-team@other": [{"installPath": str(tmp_path)}]}}
         )
     )
     assert H.resolve_installed_plugin_dir(cfg, "dev-team@bfinster") is None

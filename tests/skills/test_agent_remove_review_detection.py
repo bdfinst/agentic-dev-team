@@ -42,5 +42,12 @@ def test_skill_uses_the_registry_not_the_name_suffix():
 
 
 def test_registry_review_agents_include_names_the_suffix_rule_misses():
-    review = {a for a in (p.stem for p in (DEV_TEAM / "agents").glob("*.md")) if classify(a) == {"Review Agents"}}
-    assert {a for a in review if not a.endswith("-review")} >= {"spec-reviewer", "quality-reviewer"}
+    review = {
+        a
+        for a in (p.stem for p in (DEV_TEAM / "agents").glob("*.md"))
+        if classify(a) == {"Review Agents"}
+    }
+    assert {a for a in review if not a.endswith("-review")} >= {
+        "spec-reviewer",
+        "quality-reviewer",
+    }

@@ -179,9 +179,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             "--headless enables unattended generation via the Claude CLI."
         ),
     )
-    p.add_argument("--config", default="stryker-config.json", help="stryker-config.json path")
+    p.add_argument(
+        "--config", default="stryker-config.json", help="stryker-config.json path"
+    )
     p.add_argument("--file", help="Source file to target (basename or path)")
-    p.add_argument("--output", default="StrykerOutput/agent", help="Scoped-run output dir")
+    p.add_argument(
+        "--output", default="StrykerOutput/agent", help="Scoped-run output dir"
+    )
     p.add_argument("--max-rounds", type=int, default=5, help="Max rounds per file")
     p.add_argument(
         "--stryker-bin",
@@ -202,7 +206,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         ),
     )
     p.add_argument("--test-file", help="Test file to extend (required with --headless)")
-    p.add_argument("--source-path", help="Source file under test (required with --headless)")
+    p.add_argument(
+        "--source-path", help="Source file under test (required with --headless)"
+    )
     p.add_argument(
         "--target-honest-score",
         type=float,
@@ -226,7 +232,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
             "silently. Default off."
         ),
     )
-    p.add_argument("--report", help="Initial mutation report to seed round 1 (--headless)")
+    p.add_argument(
+        "--report", help="Initial mutation report to seed round 1 (--headless)"
+    )
     return p.parse_args(list(argv))
 
 

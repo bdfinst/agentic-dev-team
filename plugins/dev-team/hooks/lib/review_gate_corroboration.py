@@ -203,14 +203,18 @@ def _parse_ts(ts: str) -> datetime:
 
 
 def _since_bound(before_ts: str, window_seconds: int) -> str:
-    return (_parse_ts(before_ts) - timedelta(seconds=window_seconds)).strftime(_TS_FORMAT)
+    return (_parse_ts(before_ts) - timedelta(seconds=window_seconds)).strftime(
+        _TS_FORMAT
+    )
 
 
 def _ledger_path(cwd) -> Path:
     base = Path(cwd) if cwd else Path.cwd()
     # Read-only: migrate=False so a corroboration read never migrates a
     # legacy file or creates .claude/metrics/ as a side effect.
-    return artifact_paths.resolve_file("metrics", _LEDGER_STREAM_NAME, base, migrate=False)
+    return artifact_paths.resolve_file(
+        "metrics", _LEDGER_STREAM_NAME, base, migrate=False
+    )
 
 
 def _registered_agents() -> frozenset | None:
@@ -373,9 +377,12 @@ def _binding_evidence(
     agents = frozenset(
         e["matched_rule"]
         for e in in_window
-        if isinstance(e.get("matched_rule"), str) and e["matched_rule"] in registered_for_positive
+        if isinstance(e.get("matched_rule"), str)
+        and e["matched_rule"] in registered_for_positive
     )
-    dispatch_failure_agents = _agents_with_unsuperseded_failure(dispatches, failures, registered)
+    dispatch_failure_agents = _agents_with_unsuperseded_failure(
+        dispatches, failures, registered
+    )
     return agents, dispatch_failure_agents
 
 
@@ -399,17 +406,23 @@ def _load_ledger_pipeline(cwd, before_ts: str, window_seconds: int) -> tuple:
     since = _since_bound(before_ts, window_seconds)
     registered = _registered_agents()
     all_dispatches = list(
-        metrics_query.filter_entries(entries, event_type=_EVENT_TYPE, gate_outcome=_DECISION)
+        metrics_query.filter_entries(
+            entries, event_type=_EVENT_TYPE, gate_outcome=_DECISION
+        )
     )
     all_failures = list(
         metrics_query.filter_entries(
-            entries, event_type=_DISPATCH_FAILURE_HOOK, gate_outcome=_DISPATCH_FAILURE_DECISION
+            entries,
+            event_type=_DISPATCH_FAILURE_HOOK,
+            gate_outcome=_DISPATCH_FAILURE_DECISION,
         )
     )
     return None, since, registered, all_dispatches, all_failures
 
 
-def evaluate(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> LedgerEvidence:
+def evaluate(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str
+) -> LedgerEvidence:
     """Single-read-pass corroboration evaluation — the primary entry point.
 
     `before_ts` anchors the recency window (typically the gate file's own
@@ -460,15 +473,21 @@ def evaluate(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> Led
     # narrowed to THIS subject_hash and carries every qualifying "record"
     # regardless of age, so it doubles as the "records" side of the
     # supersession comparison with no extra filtering needed.
-    same_subject_failures = [e for e in all_failures if e.get("subject_hash") == subject_hash]
+    same_subject_failures = [
+        e for e in all_failures if e.get("subject_hash") == subject_hash
+    ]
     agents, dispatch_failure_agents = _binding_evidence(
         dispatches, same_subject_failures, since, before_ts, registered
     )
 
-    return LedgerEvidence(agents, any_ever, same_subject_ever, None, dispatch_failure_agents)
+    return LedgerEvidence(
+        agents, any_ever, same_subject_ever, None, dispatch_failure_agents
+    )
 
 
-def _has_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str, rule: str) -> bool:
+def _has_exemption(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str, rule: str
+) -> bool:
     entries, failure = _read_ledger(cwd)
     if failure is not None:
         return False
@@ -481,11 +500,14 @@ def _has_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str, 
         until=before_ts,
     )
     return any(
-        e.get("matched_rule") == rule and e.get("subject_hash") == subject_hash for e in matched
+        e.get("matched_rule") == rule and e.get("subject_hash") == subject_hash
+        for e in matched
     )
 
 
-def has_doc_only_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> bool:
+def has_doc_only_exemption(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str
+) -> bool:
     """True if the doc-only short-circuit's `"doc-only-review-exempt"`
     bypass event was recorded inside the recency window before `before_ts`,
     bound to `subject_hash` — the doc-only path's auditable alternative to
@@ -497,7 +519,9 @@ def has_doc_only_exemption(cwd, before_ts: str, window_seconds: int, subject_has
     return _has_exemption(cwd, before_ts, window_seconds, subject_hash, _DOC_ONLY_RULE)
 
 
-def has_single_agent_exemption(cwd, before_ts: str, window_seconds: int, subject_hash: str) -> bool:
+def has_single_agent_exemption(
+    cwd, before_ts: str, window_seconds: int, subject_hash: str
+) -> bool:
     """True if `--agent <name>`'s `"single-agent-review-exempt"` bypass
     event was recorded inside the recency window before `before_ts`, bound
     to `subject_hash` (#1461) — a sanctioned single-agent `/code-review`
@@ -509,7 +533,9 @@ def has_single_agent_exemption(cwd, before_ts: str, window_seconds: int, subject
     that case — kept as an explicit, auditable alternate path rather than
     removed. Fails CLOSED like every other read in this module.
     """
-    return _has_exemption(cwd, before_ts, window_seconds, subject_hash, _SINGLE_AGENT_RULE)
+    return _has_exemption(
+        cwd, before_ts, window_seconds, subject_hash, _SINGLE_AGENT_RULE
+    )
 
 
 __all__ = (

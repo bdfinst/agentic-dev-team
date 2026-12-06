@@ -48,7 +48,9 @@ class MalformedExpectedEntryError(RuntimeError):
     """The grader cannot grade even a well-formed answer against the expected entry."""
 
 
-def check_expected_entries(agent: str, stems: Iterable[str], expected_dir: Path) -> None:
+def check_expected_entries(
+    agent: str, stems: Iterable[str], expected_dir: Path
+) -> None:
     """Refuse an expected entry for `agent` that the grader raises on, before any trial is paid for.
 
     Raises:

@@ -64,11 +64,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 DOC = (
-    REPO_ROOT
-    / "plugins"
-    / "dev-team"
-    / "knowledge"
-    / "adversarial-review-protocol.md"
+    REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "adversarial-review-protocol.md"
 )
 
 SECTION_MARKER = "Missing Context Is Reported"
@@ -211,7 +207,9 @@ def test_missing_context_precheck_message_states_impact_and_falsifier(
     )
 
 
-def test_missing_context_precheck_requires_summary_stating_gap(flat_section: str) -> None:
+def test_missing_context_precheck_requires_summary_stating_gap(
+    flat_section: str,
+) -> None:
     assert re.search(
         r'`"summary"`\s*stating that the review did not examine the actual change',
         flat_section,
@@ -251,7 +249,9 @@ def test_missing_context_precheck_survives_loop_items_3_and_3a(
     # from them, so a literal reading of the challenger loop can't silently
     # unblock the gate.
     assert re.search(r"not from item 3/3a", flat_section)
-    assert re.search(r"do not\s*downgrade its `error` severity under either", flat_section)
+    assert re.search(
+        r"do not\s*downgrade its `error` severity under either", flat_section
+    )
 
 
 def test_loop_item_3_impact_list_names_review_gate_case(text: str) -> None:

@@ -105,9 +105,7 @@ def test_non_goals_out_of_diff_bullet_remains_unqualified() -> None:
     assert "## Non-Goals" in text
     section = text.split("## Non-Goals", 1)[1].split("\n## ", 1)[0]
     bullet_line = next(
-        line
-        for line in section.splitlines()
-        if "out-of-diff scope creep" in line
+        line for line in section.splitlines() if "out-of-diff scope creep" in line
     )
     assert bullet_line.strip() == (
         "- Flag pre-existing vulnerabilities outside the diff under review "

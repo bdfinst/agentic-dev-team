@@ -50,7 +50,9 @@ def _run(tmp_path, capsys, agent, rule, *extra):
 
 
 def test_full_coverage_with_no_false_positives_is_convertible():
-    report = compare([_f("no-var", 1), _f("no-var", 5)], [_f("no-var", 1), _f("no-var", 5)])
+    report = compare(
+        [_f("no-var", 1), _f("no-var", 5)], [_f("no-var", 1), _f("no-var", 5)]
+    )
 
     assert report["rules"]["no-var"] == {
         "agent_found": 2,
@@ -64,7 +66,11 @@ def test_full_coverage_with_no_false_positives_is_convertible():
 
 
 def test_partial_coverage_lists_the_missed_cases_and_is_not_convertible():
-    agent = [_f("no-param-reassign", 3), _f("no-param-reassign", 9), _f("no-param-reassign", 14)]
+    agent = [
+        _f("no-param-reassign", 3),
+        _f("no-param-reassign", 9),
+        _f("no-param-reassign", 14),
+    ]
     rule = [_f("no-param-reassign", 3), _f("no-param-reassign", 9)]
 
     entry = compare(agent, rule)["rules"]["no-param-reassign"]
@@ -145,7 +151,9 @@ def test_json_report_and_exit_zero_when_something_is_convertible(tmp_path, capsy
 
 
 def test_zero_convertible_prints_a_stop_report_and_exits_nonzero(tmp_path, capsys):
-    code, out = _run(tmp_path, capsys, [_f("no-var", 1)], [_f("no-var", 1), _f("no-var", 8)])
+    code, out = _run(
+        tmp_path, capsys, [_f("no-var", 1)], [_f("no-var", 1), _f("no-var", 8)]
+    )
 
     assert code == EXIT_NONE_CONVERTIBLE
     assert "gate: none convertible" in out.err
@@ -172,7 +180,9 @@ def test_text_format_marks_non_convertible_rules(tmp_path, capsys):
 def test_rules_file_adds_rules_with_no_findings(tmp_path, capsys):
     rules = _write(tmp_path, "rules.json", ["no-var", "no-plusplus"])
 
-    code, out = _run(tmp_path, capsys, [_f("no-var", 1)], [_f("no-var", 1)], "--rules", rules)
+    code, out = _run(
+        tmp_path, capsys, [_f("no-var", 1)], [_f("no-var", 1)], "--rules", rules
+    )
 
     assert code == 0
     assert json.loads(out.out)["rules"]["no-plusplus"]["convertible"] is False
@@ -182,46 +192,59 @@ def test_rules_file_adds_rules_with_no_findings(tmp_path, capsys):
     "agent, rule, fragment",
     [
         pytest.param(
-            {"nope": 1}, [], "expected a list or an object with 'findings'",
+            {"nope": 1},
+            [],
+            "expected a list or an object with 'findings'",
             id="object-without-findings",
         ),
         pytest.param(
-            [{"rule": "no-var", "file": "a.ts"}], [], "agent.json[0]: 'line' must be an integer",
+            [{"rule": "no-var", "file": "a.ts"}],
+            [],
+            "agent.json[0]: 'line' must be an integer",
             id="missing-line",
         ),
         pytest.param(
-            [{"rule": "no-var", "file": "a.ts", "line": True}], [],
+            [{"rule": "no-var", "file": "a.ts", "line": True}],
+            [],
             "agent.json[0]: 'line' must be an integer",
             id="boolean-line",
         ),
         pytest.param(
-            [], [{"rule": "no-var", "file": "a.ts", "line": "3"}],
+            [],
+            [{"rule": "no-var", "file": "a.ts", "line": "3"}],
             "rule.json[0]: 'line' must be an integer",
             id="string-line",
         ),
         pytest.param(
-            ["no-var:1"], [], "agent.json[0]: not an object", id="agent-item-not-an-object"
+            ["no-var:1"],
+            [],
+            "agent.json[0]: not an object",
+            id="agent-item-not-an-object",
         ),
         pytest.param(
             [], [[]], "rule.json[0]: not an object", id="rule-item-not-an-object"
         ),
         pytest.param(
-            [{"rule": "no-var", "file": 7, "line": 1}], [],
+            [{"rule": "no-var", "file": 7, "line": 1}],
+            [],
             "agent.json[0]: 'file' must be a string",
             id="non-string-file",
         ),
         pytest.param(
-            [{"rule": 7, "file": "a.ts", "line": 1}], [],
+            [{"rule": 7, "file": "a.ts", "line": 1}],
+            [],
             "agent.json[0]: 'rule' must be a string or null",
             id="non-string-agent-rule",
         ),
         pytest.param(
-            [], [{"rule": 7, "file": "a.ts", "line": 1}],
+            [],
+            [{"rule": 7, "file": "a.ts", "line": 1}],
             "rule.json[0]: 'rule' must be a string or null",
             id="non-string-rule-found-rule",
         ),
         pytest.param(
-            [], [{"rule": None, "file": "a.ts", "line": 1}],
+            [],
+            [{"rule": None, "file": "a.ts", "line": 1}],
             "rule.json[0]: 'rule' is required",
             id="rule-found-without-rule",
         ),
@@ -276,7 +299,9 @@ def test_a_file_that_is_not_utf8_exits_with_a_message(tmp_path, capsys, flag):
     assert "Traceback" not in err
 
 
-def test_rules_file_that_is_not_a_list_of_strings_exits_with_a_message(tmp_path, capsys):
+def test_rules_file_that_is_not_a_list_of_strings_exits_with_a_message(
+    tmp_path, capsys
+):
     rules = _write(tmp_path, "rules.json", {"no-var": True})
 
     code, out = _run(tmp_path, capsys, [], [], "--rules", rules)
@@ -286,8 +311,12 @@ def test_rules_file_that_is_not_a_list_of_strings_exits_with_a_message(tmp_path,
 
 
 def test_rule_ids_convertible_list_is_the_comparison_of_the_committed_corpus():
-    agent = load_findings(str(ESLINT_DEV / "corpus" / "agent-found.json"), rule_required=False)
-    rule = load_findings(str(ESLINT_DEV / "corpus" / "rule-found.json"), rule_required=True)
+    agent = load_findings(
+        str(ESLINT_DEV / "corpus" / "agent-found.json"), rule_required=False
+    )
+    rule = load_findings(
+        str(ESLINT_DEV / "corpus" / "rule-found.json"), rule_required=True
+    )
     ids = json.loads((ESLINT_TEMPLATE / "rule-ids.json").read_text(encoding="utf-8"))
 
     report = compare(agent, rule, rules=ids["enabled"])

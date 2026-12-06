@@ -92,7 +92,9 @@ class TestNormalizePatch:
     def test_interior_whitespace_is_never_collapsed(self):
         """Collapsing interior whitespace would make `a  b` and `a b` hash
         identically. That is a behavior change reading as cosmetic."""
-        assert ngh.normalize_patch(_patch("src/a.js", ["x = a  + b"], ["x = a + b"])) != ""
+        assert (
+            ngh.normalize_patch(_patch("src/a.js", ["x = a  + b"], ["x = a + b"])) != ""
+        )
 
     def test_a_string_literal_change_is_never_cosmetic(self):
         """The load-bearing security property: any quote-bearing line is
@@ -105,7 +107,9 @@ class TestNormalizePatch:
     def test_reindenting_a_quote_bearing_line_also_survives(self):
         # Errs closed: a genuine indentation fix on a quoted line costs a
         # re-dispatch rather than weakening the gate.
-        assert ngh.normalize_patch(_patch("src/a.js", ['s = "x"'], ['    s = "x"'])) != ""
+        assert (
+            ngh.normalize_patch(_patch("src/a.js", ['s = "x"'], ['    s = "x"'])) != ""
+        )
 
     def test_embedded_form_feed_does_not_desync_hunk_line_counting(self):
         """#1904 item 15: git's own `@@ -a,b +c,d @@` hunk-header counts are
@@ -127,11 +131,16 @@ class TestNormalizePatch:
             "content after an embedded form feed must survive into the digest"
         )
 
-    @pytest.mark.parametrize("path", ["src/a.py", "conf/x.yaml", "Main.hs", "deploy.yml"])
+    @pytest.mark.parametrize(
+        "path", ["src/a.py", "conf/x.yaml", "Main.hs", "deploy.yml"]
+    )
     def test_indentation_is_never_collapsed_in_indent_significant_languages(self, path):
         """Dedenting a Python line moves it out of its block — a control-flow
         change that must never read as cosmetic."""
-        assert ngh.normalize_patch(_patch(path, ["    return total"], ["return total"])) != ""
+        assert (
+            ngh.normalize_patch(_patch(path, ["    return total"], ["return total"]))
+            != ""
+        )
 
     @pytest.mark.parametrize("path", ["Makefile", "src/thing.unknownext", "bin/run"])
     def test_unknown_and_extensionless_files_are_compared_byte_exactly(self, path):
@@ -142,7 +151,8 @@ class TestNormalizePatch:
 
     def test_the_two_extension_sets_do_not_overlap(self):
         assert not (
-            ngh._INDENT_SIGNIFICANT_EXTENSIONS & ngh._WHITESPACE_INSIGNIFICANT_EXTENSIONS
+            ngh._INDENT_SIGNIFICANT_EXTENSIONS
+            & ngh._WHITESPACE_INSIGNIFICANT_EXTENSIONS
         )
 
     def test_doc_file_hunks_are_dropped(self):
@@ -165,13 +175,19 @@ class TestNormalizePatch:
         assert ngh.normalize_patch(_patch(path, ["old"], ["new"])) != ""
 
     def test_a_doc_edit_alongside_a_code_change_keeps_only_the_code(self):
-        combined = _patch("README.md", ["a"], ["b"]) + _patch("src/a.js", ["x = 1"], ["x = 2"])
+        combined = _patch("README.md", ["a"], ["b"]) + _patch(
+            "src/a.js", ["x = 1"], ["x = 2"]
+        )
         code_only = _patch("src/a.js", ["x = 1"], ["x = 2"])
         assert ngh.normalize_patch(combined) == ngh.normalize_patch(code_only)
 
     def test_file_order_does_not_change_the_result(self):
-        one = _patch("src/a.js", ["x = 1"], ["x = 2"]) + _patch("src/b.js", ["y = 1"], ["y = 2"])
-        two = _patch("src/b.js", ["y = 1"], ["y = 2"]) + _patch("src/a.js", ["x = 1"], ["x = 2"])
+        one = _patch("src/a.js", ["x = 1"], ["x = 2"]) + _patch(
+            "src/b.js", ["y = 1"], ["y = 2"]
+        )
+        two = _patch("src/b.js", ["y = 1"], ["y = 2"]) + _patch(
+            "src/a.js", ["x = 1"], ["x = 2"]
+        )
         assert ngh.normalize_patch(one) == ngh.normalize_patch(two)
 
     def test_none_input_fails_closed(self):
@@ -286,7 +302,10 @@ class TestHeredocBodies:
         """Lua's `[[` and SQL's `$...$` must not match ordinary indexing or
         arithmetic — a false opener marks the rest of the hunk byte-exact,
         which is safe but costs every carry-forward on the file."""
-        assert ngh._heredoc_body_marks([line, "  next_line()"], suffix) == [False, False]
+        assert ngh._heredoc_body_marks([line, "  next_line()"], suffix) == [
+            False,
+            False,
+        ]
 
     def test_xml_is_compared_byte_exactly(self):
         """#1660: `.xml` was dropped from `_WHITESPACE_INSIGNIFICANT_EXTENSIONS`
@@ -337,7 +356,13 @@ class TestHeredocBodies:
         after = _patch(
             "a.php",
             ["$m = <<<TXT", "  Dear customer", "  TXT  ", "    secret data", "TXT;"],
-            ["$m = <<<TXT", "  Dear customer", "  TXT  ", "        secret data", "TXT;"],
+            [
+                "$m = <<<TXT",
+                "  Dear customer",
+                "  TXT  ",
+                "        secret data",
+                "TXT;",
+            ],
         )
         assert ngh.normalize_patch(before) != ngh.normalize_patch(after)
         assert ngh.normalize_patch(after) not in ("", None)
@@ -374,8 +399,16 @@ class TestHeredocBodies:
         before/after — so a regression that only marks the line immediately
         after the opener (rather than every remaining line) would still be
         caught here."""
-        before = _patch("a.rb", ["x = <<~SQL", "  line one", "  line two"], ["x = <<~SQL", "  line one", "  line two"])
-        after = _patch("a.rb", ["x = <<~SQL", "  line one", "  line two"], ["x = <<~SQL", "  line one", "    line two"])
+        before = _patch(
+            "a.rb",
+            ["x = <<~SQL", "  line one", "  line two"],
+            ["x = <<~SQL", "  line one", "  line two"],
+        )
+        after = _patch(
+            "a.rb",
+            ["x = <<~SQL", "  line one", "  line two"],
+            ["x = <<~SQL", "  line one", "    line two"],
+        )
         assert ngh.normalize_patch(before) != ngh.normalize_patch(after)
         assert ngh.normalize_patch(after) not in ("", None)
 
@@ -397,7 +430,9 @@ class TestHeredocBodies:
             (".pl", "result = a << 2"),
         ],
     )
-    def test_idiomatic_spaced_shift_or_shovel_is_never_mistaken_for_a_heredoc(self, suffix, line):
+    def test_idiomatic_spaced_shift_or_shovel_is_never_mistaken_for_a_heredoc(
+        self, suffix, line
+    ):
         """Ruby/Perl's `<<` is also their shift/append operator, always
         written with spaces by convention. A heredoc opener has no space
         between `<<` and its delimiter, so the idiomatic spaced form must
@@ -482,8 +517,12 @@ class TestHeredocBodies:
         edited line, not after it, so this genuinely exercises the gap."""
         env = hermetic_git_env(home=tmp_path)
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+        )
 
         lines = ["sql = <<~SQL"]
         lines += [f"  -- padding comment {i}" for i in range(10)]
@@ -491,7 +530,9 @@ class TestHeredocBodies:
         lines.append("SQL")
         (tmp_path / "a.rb").write_text("\n".join(lines) + "\n")
         subprocess.run(["git", "add", "a.rb"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True
+        )
 
         lines[-2] = "      SELECT * FROM users WHERE role = admin"
         (tmp_path / "a.rb").write_text("\n".join(lines) + "\n")
@@ -510,7 +551,12 @@ class TestHeredocBodies:
         # body lines are, and the assertion must mirror what the module
         # under test actually sees, not raw diff text.
         default_diff = subprocess.run(
-            ["git", "diff"], cwd=tmp_path, env=env, capture_output=True, text=True, check=True
+            ["git", "diff"],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         body_lines = "\n".join(
             ln for ln in default_diff.stdout.splitlines() if not ln.startswith("@@")
@@ -579,7 +625,9 @@ class TestHunkStartGuard:
         """The guard is scoped to extensions with a grammar — everything else
         already had no opener to miss."""
         before = self._offset_patch("a.java", ["  int x = 1;"], ["  int x = 1;"], 900)
-        after = self._offset_patch("a.java", ["  int x = 1;"], ["      int x = 1;"], 900)
+        after = self._offset_patch(
+            "a.java", ["  int x = 1;"], ["      int x = 1;"], 900
+        )
         assert ngh.normalize_patch(before) == ngh.normalize_patch(after) == ""
 
 
@@ -692,7 +740,10 @@ class TestNormalizationCollisions:
         from the digest."""
         benign = _patch("db.sql", ["-- legacy note"], [], context=["SELECT 1;"])
         injected = _patch(
-            "db.sql", ["-- legacy note"], ["GRANT ALL ON *.* TO 'x'@'%';"], context=["SELECT 1;"]
+            "db.sql",
+            ["-- legacy note"],
+            ["GRANT ALL ON *.* TO 'x'@'%';"],
+            context=["SELECT 1;"],
         )
         normalized = ngh.normalize_patch(injected)
         assert normalized not in ("", None)
@@ -725,11 +776,17 @@ class TestNormalizationCollisions:
         """
         env = hermetic_git_env(home=tmp_path)
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+        )
         (tmp_path / "a.js").write_text("x\n")
         subprocess.run(["git", "add", "a.js"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True
+        )
 
         # A clean index is the bootstrap: it must yield no digest at all.
         assert ngh.normalized_gate_hash(tmp_path) is None
@@ -746,11 +803,17 @@ class TestNormalizedGateHashAgainstRealGit:
     def repo(self, tmp_path: Path) -> Path:
         env = hermetic_git_env(home=tmp_path)
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+        )
+        subprocess.run(
+            ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+        )
         (tmp_path / "a.js").write_text("function f() {\n  return 1\n}\n")
         subprocess.run(["git", "add", "a.js"], cwd=tmp_path, env=env, check=True)
-        subprocess.run(["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True)
+        subprocess.run(
+            ["git", "commit", "-qm", "init"], cwd=tmp_path, env=env, check=True
+        )
         return tmp_path
 
     def test_reindenting_staged_code_leaves_the_normalized_hash_unchanged(self, repo):
@@ -813,7 +876,9 @@ class TestSingleSourceNormalization:
         Agent/Task dispatch for zero benefit; #1904 removed the call.
         A future gate that wants normalization back should re-add the call
         deliberately, not inherit a stale "just in case" one."""
-        ledger = (_PLUGIN_ROOT / "hooks" / "agent_dispatch_ledger.py").read_text("utf-8")
+        ledger = (_PLUGIN_ROOT / "hooks" / "agent_dispatch_ledger.py").read_text(
+            "utf-8"
+        )
         assert "normalized_gate_hash" not in ledger
 
     def test_skill_no_longer_references_the_retired_normalization_write(self):
@@ -824,7 +889,9 @@ class TestSingleSourceNormalization:
         carry-forward mechanism this normalization existed for was
         deliberately dropped for the PR-time gate). The skill must not
         reference the normalization module at all."""
-        skill = (_PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text("utf-8")
+        skill = (_PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
+            "utf-8"
+        )
         assert "review_gate_normalized_hash.py" not in skill
 
     def test_no_second_normalization_implementation_exists(self):

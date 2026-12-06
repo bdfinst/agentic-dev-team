@@ -326,9 +326,7 @@ class TestFixtureEquivalence:
         ]
 
         # Path A: one call, simulating a single non-aborted dispatch.
-        path_a = checkpoint_abort.merge_findings(
-            [], cheap_findings + deferred_findings
-        )
+        path_a = checkpoint_abort.merge_findings([], cheap_findings + deferred_findings)
         # Path B: two calls, simulating cheap-tier-then-deferred-tier.
         path_b = checkpoint_abort.merge_findings(
             checkpoint_abort.merge_findings([], cheap_findings), deferred_findings
@@ -343,7 +341,12 @@ class TestFixtureEquivalence:
 class TestCli:
     def _run(self, cheap_results, lenses, check=False):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--lenses", *lenses],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--lenses",
+                *lenses,
+            ],
             input=json.dumps(cheap_results),
             capture_output=True,
             text=True,
@@ -370,7 +373,12 @@ class TestCli:
 
     def test_invalid_json_exits_nonzero_with_clear_error(self):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--lenses", "x"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--lenses",
+                "x",
+            ],
             input="not json",
             capture_output=True,
             text=True,
@@ -423,7 +431,12 @@ class TestCli:
 class TestCliModeOutcome:
     def _run(self, payload, check=False):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--mode", "outcome"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--mode",
+                "outcome",
+            ],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -494,7 +507,12 @@ class TestCliModeOutcome:
 
     def _run_raw(self, raw_input, check=False):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--mode", "outcome"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--mode",
+                "outcome",
+            ],
             input=raw_input,
             capture_output=True,
             text=True,
@@ -505,7 +523,12 @@ class TestCliModeOutcome:
 class TestCliModeMerge:
     def _run(self, payload, check=False):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--mode", "merge"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--mode",
+                "merge",
+            ],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -542,7 +565,9 @@ class TestCliModeMerge:
 
     def test_from_file_happy_path(self, tmp_path):
         payload_file = tmp_path / "merge-input.json"
-        payload_file.write_text(json.dumps({"existing": [], "new": []}), encoding="utf-8")
+        payload_file.write_text(
+            json.dumps({"existing": [], "new": []}), encoding="utf-8"
+        )
         result = subprocess.run(
             [
                 sys.executable,
@@ -585,7 +610,12 @@ class TestCliModeMerge:
         """Regression (backstop review, #2168) — same rationale as
         `test_from_nonexistent_file_exits_nonzero` above."""
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "checkpoint_abort.py"), "--mode", "merge"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "checkpoint_abort.py"),
+                "--mode",
+                "merge",
+            ],
             input="not json",
             capture_output=True,
             text=True,

@@ -41,10 +41,18 @@ def decide(files, root: Path, agents_dir: Path, registry: Path) -> dict:
     result = verdict_scope.resolve_for_root({n: files for n in lenses}, root)
     pending = {k: v for k, v in result["toDispatch"].items() if v}
     if pending:
-        return {"skip": False, "reason": "uncleared-lens-files", "pending": pending,
-                "warnings": warnings}
-    return {"skip": True, "reason": "all-lenses-cleared-at-current-content",
-            "lenses": sorted(lenses), "warnings": warnings}
+        return {
+            "skip": False,
+            "reason": "uncleared-lens-files",
+            "pending": pending,
+            "warnings": warnings,
+        }
+    return {
+        "skip": True,
+        "reason": "all-lenses-cleared-at-current-content",
+        "lenses": sorted(lenses),
+        "warnings": warnings,
+    }
 
 
 def main(argv=None) -> int:
@@ -52,8 +60,11 @@ def main(argv=None) -> int:
     p.add_argument("--root", type=Path, default=Path("."))
     p.add_argument("--files", nargs="*", default=[])
     p.add_argument("--agents-dir", type=Path, default=_HERE.parent / "agents")
-    p.add_argument("--registry", type=Path,
-                   default=_HERE.parent / "knowledge" / "agent-registry.md")
+    p.add_argument(
+        "--registry",
+        type=Path,
+        default=_HERE.parent / "knowledge" / "agent-registry.md",
+    )
     args = p.parse_args(argv)
     print(json.dumps(decide(args.files, args.root, args.agents_dir, args.registry)))
     return 0

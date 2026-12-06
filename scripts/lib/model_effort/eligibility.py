@@ -31,7 +31,5 @@ def tier_change_eligible(
     }
     stems = list(fixture_stems) or sorted({stem for _, stem in completed})
     labels = [arm_run.arm.label for arm_run in arm_runs]
-    fewest = min(
-        (completed.get(key, 0) for key in product(labels, stems)), default=0
-    )
+    fewest = min((completed.get(key, 0) for key in product(labels, stems)), default=0)
     return fewest > 0 and can_justify_tier_change(grading.kind, fewest)

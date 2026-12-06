@@ -26,16 +26,34 @@ def _in_order(text: str, terms: list[str]) -> bool:
 
 def test_entangled_workflows_has_three_kinds_with_all_parts() -> None:
     text = _read("entangled-workflows.md")
-    for kind in ("Shared table or schema", "Entangled value object", "Lockstep deployment"):
-        match = re.search(rf"^## {kind}\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
+    for kind in (
+        "Shared table or schema",
+        "Entangled value object",
+        "Lockstep deployment",
+    ):
+        match = re.search(
+            rf"^## {kind}\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE
+        )
         assert match, kind
-        for part in ("**Signs:**", "**What the guarding E2E asserts:**", "**Decoupling step:**"):
+        for part in (
+            "**Signs:**",
+            "**What the guarding E2E asserts:**",
+            "**Decoupling step:**",
+        ):
             assert part in match.group(1), f"{kind} missing {part}"
 
 
 def test_entangled_workflows_lists_value_object_examples_and_labels() -> None:
     text = _read("entangled-workflows.md")
-    for term in ("Money", "Identifier", "Status", "Date/time", "Measured quantity", "observed", "inferred"):
+    for term in (
+        "Money",
+        "Identifier",
+        "Status",
+        "Date/time",
+        "Measured quantity",
+        "observed",
+        "inferred",
+    ):
         assert term in text, term
 
 
@@ -46,7 +64,14 @@ def test_ownership_decision_has_six_questions_in_order() -> None:
     assert questions == ["1", "2", "3", "4", "5", "6"]
     assert _in_order(
         section.lower(),
-        ["static analysis", "unit test", "component test", "contract", "integration", "e2e"],
+        [
+            "static analysis",
+            "unit test",
+            "component test",
+            "contract",
+            "integration",
+            "e2e",
+        ],
     )
 
 
@@ -69,7 +94,9 @@ def test_ownership_lists_eleven_antipatterns() -> None:
     rows = [
         r
         for r in section.splitlines()
-        if r.startswith("|") and not r.startswith("| Antipattern") and not re.match(r"^\|[\s:|-]+$", r)
+        if r.startswith("|")
+        and not r.startswith("| Antipattern")
+        and not re.match(r"^\|[\s:|-]+$", r)
     ]
     assert len(rows) == 11
 

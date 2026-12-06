@@ -38,7 +38,9 @@ def test_locked_state_does_not_follow_a_symlinked_lock_file(tmp_path: Path) -> N
         pass
 
     assert not target.exists(), "symlinked lock file must not be followed"
-    assert os.path.islink(lock_path), "the planted symlink itself must be left untouched"
+    assert os.path.islink(lock_path), (
+        "the planted symlink itself must be left untouched"
+    )
 
 
 def test_locked_state_creates_lock_file_at_mode_0600(tmp_path: Path) -> None:
@@ -73,7 +75,9 @@ def test_locked_state_fixes_mode_on_a_pre_existing_lock_file(tmp_path: Path) -> 
     assert mode == 0o600
 
 
-def test_append_line_locked_does_not_follow_a_symlinked_data_file(tmp_path: Path) -> None:
+def test_append_line_locked_does_not_follow_a_symlinked_data_file(
+    tmp_path: Path,
+) -> None:
     if not hasattr(os, "O_NOFOLLOW"):
         pytest.skip("platform has no O_NOFOLLOW")
     target = tmp_path / "outside-target.txt"
@@ -224,9 +228,12 @@ def test_locked_state_strict_true_raises_when_acquire_budget_exhausts(
         assert acquired.wait(timeout=2), "holder thread never acquired the lock"
 
         monkeypatch.setenv("DEV_TEAM_LOCK_ACQUIRE_BUDGET_TEST_MS", str(budget_ms))
-        with pytest.raises(
-            atomic_state.LockAcquisitionError, match="budget exhausted"
-        ) as exc_info, atomic_state.locked_state(state_file, strict=True):
+        with (
+            pytest.raises(
+                atomic_state.LockAcquisitionError, match="budget exhausted"
+            ) as exc_info,
+            atomic_state.locked_state(state_file, strict=True),
+        ):
             ran_unlocked = True
     finally:
         holder.join(timeout=2)
@@ -255,9 +262,10 @@ def test_locked_state_strict_true_raises_when_fdopen_fails(
 
     monkeypatch.setattr(atomic_state.os, "fdopen", _boom)
 
-    with pytest.raises(
-        atomic_state.LockAcquisitionError, match="fdopen"
-    ) as exc_info, atomic_state.locked_state(log, strict=True):
+    with (
+        pytest.raises(atomic_state.LockAcquisitionError, match="fdopen") as exc_info,
+        atomic_state.locked_state(log, strict=True),
+    ):
         ran_unlocked = True
 
     assert not ran_unlocked, (
@@ -394,7 +402,9 @@ def test_atomic_write_fdopen_failure_fail_open_false_still_closes_and_raises(
 
 def test_purge_stale_removes_only_json_files_older_than_the_ttl(tmp_path: Path) -> None:
     old = time.time() - 120
-    stale, fresh, other = (tmp_path / n for n in ("stale.json", "fresh.json", "keep.txt"))
+    stale, fresh, other = (
+        tmp_path / n for n in ("stale.json", "fresh.json", "keep.txt")
+    )
     for path in (stale, fresh, other):
         path.write_text("{}")
     for path in (stale, other):

@@ -34,11 +34,7 @@ def _text() -> str:
 
 def _assert_each_bullet_has_exactly_one_tag(blocks: list[str]) -> None:
     untagged = [b.splitlines()[0] for b in blocks if not TAG_PATTERN.findall(b)]
-    both = [
-        b.splitlines()[0]
-        for b in blocks
-        if len(set(TAG_PATTERN.findall(b))) > 1
-    ]
+    both = [b.splitlines()[0] for b in blocks if len(set(TAG_PATTERN.findall(b))) > 1]
     assert not untagged, f"bullets missing [MECHANICAL]/[JUDGMENT] tag: {untagged}"
     assert not both, f"bullets carrying both tags: {both}"
 
@@ -82,11 +78,15 @@ def test_consolidation_rule_is_tagged_mechanical() -> None:
     )
 
 
-def test_testability_blockers_bullets_each_carry_exactly_one_tag(detect_section: str) -> None:
+def test_testability_blockers_bullets_each_carry_exactly_one_tag(
+    detect_section: str,
+) -> None:
     """Testability blockers is a named subsection under ## Detect (not its
     own ## heading) — covered by the ## Detect sweep above, but pinned here
     directly per the task's explicit call-out of this section."""
-    section = _section(detect_section, "Testability blockers:", "Internal-collaborator doubling")
+    section = _section(
+        detect_section, "Testability blockers:", "Internal-collaborator doubling"
+    )
     blocks = _bullet_blocks(section)
     assert len(blocks) == 3
     _assert_each_bullet_has_exactly_one_tag(blocks)
@@ -121,9 +121,7 @@ def test_reflection_bullet_is_mechanical_but_notes_non_gating_warning_severity(
     check and internal_double_detector.py's error-severity findings gate
     the qualitative pass."""
     blocks = _bullet_blocks(detect_section)
-    reflection_blocks = [
-        b for b in blocks if "reflection into private members" in b
-    ]
+    reflection_blocks = [b for b in blocks if "reflection into private members" in b]
     assert len(reflection_blocks) == 1
     block = reflection_blocks[0]
     assert "[MECHANICAL]" in block
@@ -178,11 +176,15 @@ def test_assert_each_bullet_has_exactly_one_tag_raises_on_untagged_bullet() -> N
     blocks = _bullet_blocks(
         "- Tagged bullet body. [MECHANICAL]\n- Untagged bullet body with no tag.\n"
     )
-    with pytest.raises(AssertionError, match=r"missing \[MECHANICAL\]/\[JUDGMENT\] tag"):
+    with pytest.raises(
+        AssertionError, match=r"missing \[MECHANICAL\]/\[JUDGMENT\] tag"
+    ):
         _assert_each_bullet_has_exactly_one_tag(blocks)
 
 
-def test_assert_each_bullet_has_exactly_one_tag_raises_on_double_tagged_bullet() -> None:
+def test_assert_each_bullet_has_exactly_one_tag_raises_on_double_tagged_bullet() -> (
+    None
+):
     """Synthetic fixture exercises the double-tagged-bullet failure branch,
     which the live (already-compliant) test-review.md never triggers."""
     blocks = _bullet_blocks("- Double tagged bullet body. [MECHANICAL] [JUDGMENT]\n")

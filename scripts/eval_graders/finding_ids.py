@@ -40,7 +40,9 @@ from ._common import check_status, mentions
 
 # The keys an `expectedFindingIds` entry may carry; `eval_grade.py --check-corpus`
 # rejects any other.
-ENTRY_KEYS = frozenset({"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"})
+ENTRY_KEYS = frozenset(
+    {"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"}
+)
 
 
 def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
@@ -49,7 +51,9 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     field_names = finding_field_names(spec)
     for field in spec.get("requiredFields", []):
         if actual.get(field) is None:
-            fails.append(f"requiredFields: the output lacks the {field!r} field its contract requires")
+            fails.append(
+                f"requiredFields: the output lacks the {field!r} field its contract requires"
+            )
         elif field in field_names and not isinstance(actual[field], list):
             fails.append(f"requiredFields: {field!r} must be a list of findings")
 

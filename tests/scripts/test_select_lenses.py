@@ -85,14 +85,14 @@ def test_test_files_scope_without_classification_is_include_biased_and_warns():
 @pytest.mark.parametrize(
     "path",
     [
-        "tests/test_pricing.py",       # Python prefix
-        "svc/pricing_test.py",         # Python suffix
-        "src/__tests__/cart.js",       # JS/TS directory
-        "src/cart.test.ts",            # JS/TS suffix
-        "src/cart.spec.tsx",           # JS/TS spec suffix
-        "features/checkout.feature",   # Gherkin
-        "e2e/checkout.steps.ts",       # step definitions
-        "src/OrderTest.java",          # Java class-name convention
+        "tests/test_pricing.py",  # Python prefix
+        "svc/pricing_test.py",  # Python suffix
+        "src/__tests__/cart.js",  # JS/TS directory
+        "src/cart.test.ts",  # JS/TS suffix
+        "src/cart.spec.tsx",  # JS/TS spec suffix
+        "features/checkout.feature",  # Gherkin
+        "e2e/checkout.steps.ts",  # step definitions
+        "src/OrderTest.java",  # Java class-name convention
     ],
 )
 def test_test_file_subset_covers_every_name_based_indicator(path, tmp_path):
@@ -116,7 +116,9 @@ def test_test_file_subset_classifies_the_relative_path_not_the_checkout_path(tmp
 
 
 def test_test_file_subset_excludes_ordinary_source(tmp_path):
-    assert SL.test_file_subset(["svc/pricing.py", "src/cart.ts"], root=tmp_path) == set()
+    assert (
+        SL.test_file_subset(["svc/pricing.py", "src/cart.ts"], root=tmp_path) == set()
+    )
 
 
 def test_test_file_subset_reads_content_for_csharp_on_disk(tmp_path):
@@ -142,12 +144,16 @@ def test_test_file_subset_include_biases_a_present_but_unreadable_file(tmp_path)
         unreadable.chmod(0o644)
 
 
-def test_test_file_subset_is_include_biased_for_unreadable_content_probed_files(tmp_path):
+def test_test_file_subset_is_include_biased_for_unreadable_content_probed_files(
+    tmp_path,
+):
     """A `.cs`/`.java` path not on disk (a deleted file, or a caller outside
     the checkout) cannot be classified by content. Counting it as a possible
     test keeps the lens — the same direction every other ambiguity in this
     module resolves toward — instead of silently dropping coverage."""
-    assert SL.test_file_subset(["gone/Deleted.cs"], root=tmp_path) == {"gone/Deleted.cs"}
+    assert SL.test_file_subset(["gone/Deleted.cs"], root=tmp_path) == {
+        "gone/Deleted.cs"
+    }
     # A name-classified language is unaffected: absence proves nothing is needed.
     assert SL.test_file_subset(["gone/deleted.py"], root=tmp_path) == set()
 
@@ -250,7 +256,9 @@ def test_extensionless_file_excludes_globbed_lens():
 def test_added_only_scope_with_no_added_files_arg_matches_like_plain_glob():
     # Fail-safe: a caller (e.g. /build) that never passes added_files gets the
     # pre-#1733 behavior — any matching changed file, modified or added.
-    roster = [("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)]
+    roster = [
+        ("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)
+    ]
     lenses, warnings = SL.applicable_lenses(["src/App.tsx"], roster)
     assert lenses == ["component-architecture-review"]
     # The fallback is silent widening, not silent dropping — it must be named
@@ -259,7 +267,9 @@ def test_added_only_scope_with_no_added_files_arg_matches_like_plain_glob():
 
 
 def test_added_only_scope_narrowed_by_caller_emits_no_warning():
-    roster = [("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)]
+    roster = [
+        ("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)
+    ]
     lenses, warnings = SL.applicable_lenses(
         ["src/App.tsx"], roster, added_files={"src/App.tsx"}
     )
@@ -268,13 +278,17 @@ def test_added_only_scope_narrowed_by_caller_emits_no_warning():
 
 
 def test_added_only_scope_excludes_merely_modified_file():
-    roster = [("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)]
+    roster = [
+        ("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)
+    ]
     lenses, _ = SL.applicable_lenses(["src/App.tsx"], roster, added_files=set())
     assert lenses == []
 
 
 def test_added_only_scope_includes_added_file():
-    roster = [("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)]
+    roster = [
+        ("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)
+    ]
     lenses, _ = SL.applicable_lenses(
         ["src/App.tsx", "src/Existing.tsx"], roster, added_files={"src/App.tsx"}
     )
@@ -282,15 +296,33 @@ def test_added_only_scope_includes_added_file():
 
 
 def test_added_only_scope_non_matching_added_file_excluded():
-    roster = [("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)]
-    lenses, _ = SL.applicable_lenses(["src/App.vue"], roster, added_files={"src/App.vue"})
+    roster = [
+        ("component-architecture-review", (SL.SCOPE_ADDED_ONLY, ["**/*.tsx"]), False)
+    ]
+    lenses, _ = SL.applicable_lenses(
+        ["src/App.vue"], roster, added_files={"src/App.vue"}
+    )
     assert lenses == []
 
 
 def test_non_executable_file_detects_docs_config_assets_and_lockfiles():
-    for f in ("README.md", "package.json", "logo.svg", "yarn.lock", "Cargo.lock",
-              "pnpm-lock.yaml", "LICENSE", ".gitignore", "notes.mdx", "guide.rst",
-              "pyproject.toml", "setup.cfg", "banner.png", "LICENSE.txt", ".editorconfig"):
+    for f in (
+        "README.md",
+        "package.json",
+        "logo.svg",
+        "yarn.lock",
+        "Cargo.lock",
+        "pnpm-lock.yaml",
+        "LICENSE",
+        ".gitignore",
+        "notes.mdx",
+        "guide.rst",
+        "pyproject.toml",
+        "setup.cfg",
+        "banner.png",
+        "LICENSE.txt",
+        ".editorconfig",
+    ):
         assert SL._is_non_executable_file(f), f"{f} should be non-executable"
     for f in ("app.py", "handler.ts", "Makefile", "config.yaml", "deploy.yml"):
         assert not SL._is_non_executable_file(f), f"{f} should NOT be non-executable"
@@ -309,7 +341,9 @@ def test_non_executable_file_never_true_for_functional_claude_config():
         "CLAUDE.md",
         "AGENTS.md",
     ):
-        assert not SL._is_non_executable_file(f), f"{f} is functional config, must stay executable"
+        assert not SL._is_non_executable_file(f), (
+            f"{f} is functional config, must stay executable"
+        )
 
 
 def test_non_executable_skip_eligible_justification_matches_agent_skip_clause():
@@ -346,7 +380,9 @@ def test_security_review_never_on_non_executable_skip_allowlist():
 def test_is_functional_config_matches_change_shape_py_semantics():
     assert SL.is_functional_config("plugins/dev-team/agents/foo.md") is True
     assert SL.is_functional_config(".claude/settings.json") is True
-    assert SL.is_functional_config("plugins/dev-team/templates/agents/python.md") is True
+    assert (
+        SL.is_functional_config("plugins/dev-team/templates/agents/python.md") is True
+    )
     assert SL.is_functional_config("CLAUDE.md") is True
     assert SL.is_functional_config("docs/x.md") is False
     assert SL.is_functional_config("README.md") is False
@@ -398,7 +434,9 @@ def test_missing_scope_lens_never_non_executable_filtered_even_if_allowlisted():
     roster = [("correctness-review", None, True)]
     lenses, warnings = SL.applicable_lenses(["docs/x.md"], roster)
     assert lenses == ["correctness-review"]
-    assert warnings == ["correctness-review"]  # missing-scope warning, not skipped-non-executable
+    assert warnings == [
+        "correctness-review"
+    ]  # missing-scope warning, not skipped-non-executable
 
 
 def test_lens_not_on_skip_allowlist_still_runs_on_non_executable_diff():
@@ -456,7 +494,11 @@ def test_cli_test_files_scope_resolves_against_the_real_working_directory(tmp_pa
     def lenses_for(*files):
         r = subprocess.run(
             [sys.executable, str(_SCRIPT), "--files", *files],
-            capture_output=True, text=True, check=False, env=env, cwd=str(tmp_path),
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+            cwd=str(tmp_path),
         )
         assert r.returncode == 0, r.stderr
         return set(json.loads(r.stdout)["lenses"])
@@ -493,8 +535,15 @@ def test_cli_docs_only_diff_skips_only_the_allowlisted_lens():
     # Regression pin (#1923 review round): security-review/arch-review/
     # domain-review were considered for this allowlist and rejected — their
     # own Skip clauses don't authorize it — so they must still run.
-    for still_runs in ("security-review", "arch-review", "domain-review", "spec-compliance-review"):
-        assert still_runs in out["lenses"], f"{still_runs} must NOT skip a docs-only diff"
+    for still_runs in (
+        "security-review",
+        "arch-review",
+        "domain-review",
+        "spec-compliance-review",
+    ):
+        assert still_runs in out["lenses"], (
+            f"{still_runs} must NOT skip a docs-only diff"
+        )
 
 
 def test_cli_agent_markdown_only_diff_keeps_every_always_lens():
@@ -519,7 +568,11 @@ def test_cli_tsx_diff_includes_frontend_but_not_reactivity():
     lenses = json.loads(r.stdout)["lenses"]
     for inc in ("component-architecture-review", "a11y-review", "js-fp-review"):
         assert inc in lenses
-    for exc in ("react-reactivity-review", "vue-reactivity-review", "angular-reactivity-review"):
+    for exc in (
+        "react-reactivity-review",
+        "vue-reactivity-review",
+        "angular-reactivity-review",
+    ):
         assert exc not in lenses
 
 
@@ -614,7 +667,9 @@ def test_cli_files_from_stdin():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files-from", "-"],
         input="src/App.tsx\n",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -625,7 +680,9 @@ def test_cli_files_from_combines_with_files():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files", "src/App.tsx", "--files-from", "-"],
         input="src/handler.ts\n",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -639,8 +696,17 @@ def test_cli_files_from_missing_file_fails_open_but_warns():
     # is NOT silent — an unreadable --files-from must not read the same as
     # "nothing changed" (security-review: a silently-empty review gate).
     r = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--files", "app.py", "--files-from", "/nonexistent/path.txt"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--files",
+            "app.py",
+            "--files-from",
+            "/nonexistent/path.txt",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -655,7 +721,9 @@ def test_cli_files_from_readable_empty_file_emits_no_warning():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files-from", "-"],
         input="",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -667,7 +735,9 @@ def test_cli_added_from_stdin_narrows_added_only_scope():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files", "src/App.tsx", "--added-from", "-"],
         input="src/App.tsx\n",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -678,7 +748,9 @@ def test_cli_added_from_stdin_empty_excludes_added_only_scope():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files", "src/App.tsx", "--added-from", "-"],
         input="",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -687,8 +759,17 @@ def test_cli_added_from_stdin_empty_excludes_added_only_scope():
 
 def test_cli_added_from_missing_file_warns():
     r = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--files", "src/App.tsx", "--added-from", "/nonexistent/added.txt"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--files",
+            "src/App.tsx",
+            "--added-from",
+            "/nonexistent/added.txt",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -699,11 +780,20 @@ def test_cli_added_from_missing_file_warns():
 def test_cli_added_and_added_from_combine():
     r = subprocess.run(
         [
-            sys.executable, str(_SCRIPT), "--files", "src/App.tsx", "src/Other.vue",
-            "--added", "src/App.tsx", "--added-from", "-",
+            sys.executable,
+            str(_SCRIPT),
+            "--files",
+            "src/App.tsx",
+            "src/Other.vue",
+            "--added",
+            "src/App.tsx",
+            "--added-from",
+            "-",
         ],
         input="src/Other.vue\n",
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode == 0
@@ -713,7 +803,9 @@ def test_cli_added_and_added_from_combine():
 def test_cli_rejects_both_flags_reading_stdin():
     r = subprocess.run(
         [sys.executable, str(_SCRIPT), "--files-from", "-", "--added-from", "-"],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"},
     )
     assert r.returncode != 0
@@ -757,18 +849,29 @@ def test_cli_rejects_both_flags_reading_stdin():
 # that add code *without* a matching test.
 ALWAYS_LENSES = {
     "arch-review",
-    "concurrency-review", "correctness-review", "doc-review", "domain-review",
-    "naming-review", "performance-review",
-    "security-review", "spec-compliance-review", "structure-review", "test-review",
+    "concurrency-review",
+    "correctness-review",
+    "doc-review",
+    "domain-review",
+    "naming-review",
+    "performance-review",
+    "security-review",
+    "spec-compliance-review",
+    "structure-review",
+    "test-review",
 }
 FILE_TYPE_LENSES = {
-    "a11y-review", "js-fp-review", "component-architecture-review",
+    "a11y-review",
+    "js-fp-review",
+    "component-architecture-review",
 }
 # Lenses gated on "the changeset touches a test file" (#1978). Resolved
 # against the shared encoding of knowledge/test-file-indicators.md, not a
 # glob list — the glob vocabulary cannot express `test_*.py`, `__tests__/`,
 # or the C#/Java annotation indicators.
 TEST_FILE_LENSES = {"test-smell-review"}
+
+
 # `component-architecture-review`'s Scope is now `(SCOPE_ADDED_ONLY, globs)`,
 # not a plain glob list (#1733) — it still belongs in FILE_TYPE_LENSES
 # conceptually (file-type-gated, not `Scope: always`), so this helper picks
@@ -778,13 +881,17 @@ def _is_file_type_scope(scope) -> bool:
     return isinstance(scope, list) or (
         isinstance(scope, tuple) and scope and scope[0] == SL.SCOPE_ADDED_ONLY
     )
+
+
 REACTIVITY_LENSES = {
-    "react-reactivity-review", "vue-reactivity-review", "angular-reactivity-review",
+    "react-reactivity-review",
+    "vue-reactivity-review",
+    "angular-reactivity-review",
 }
 
 _BASELINE = [
-    (["svc/foo.py"], set()),                                                    # backend — A only
-    (["svc/handler.ts"], {"js-fp-review"}),                                     # .ts→js-fp boundary
+    (["svc/foo.py"], set()),  # backend — A only
+    (["svc/handler.ts"], {"js-fp-review"}),  # .ts→js-fp boundary
     # docs/x.md alone is all-non-executable, so the allowlisted lens skips
     # (see test_allowlisted_always_lens_skipped_on_all_non_executable_diff
     # and test_cli_docs_only_diff_skips_only_the_allowlisted_lens below) —
@@ -793,22 +900,35 @@ _BASELINE = [
     # always lens stays included on a mixed diff (not all files
     # non-executable) AND exercises the file-type-lens union, rather than
     # duplicating svc/foo.py's expected output with no new signal.
-    (["docs/x.md", "src/App.tsx"], {"js-fp-review", "a11y-review", "component-architecture-review"}),
+    (
+        ["docs/x.md", "src/App.tsx"],
+        {"js-fp-review", "a11y-review", "component-architecture-review"},
+    ),
     (["src/App.tsx"], {"js-fp-review", "a11y-review", "component-architecture-review"}),
-    (["src/W.vue"], {"a11y-review", "component-architecture-review"}),          # NOT js-fp
-    (["src/W.svelte"], {"a11y-review", "component-architecture-review"}),        # the svelte lens is gone (#1524)
-    (["a/x.component.ts"], {"js-fp-review", "component-architecture-review"}),  # NOT a11y
-    (["tpl/p.html"], {"a11y-review"}),                                          # a11y only
+    (["src/W.vue"], {"a11y-review", "component-architecture-review"}),  # NOT js-fp
+    (
+        ["src/W.svelte"],
+        {"a11y-review", "component-architecture-review"},
+    ),  # the svelte lens is gone (#1524)
+    (
+        ["a/x.component.ts"],
+        {"js-fp-review", "component-architecture-review"},
+    ),  # NOT a11y
+    (["tpl/p.html"], {"a11y-review"}),  # a11y only
     # .component.html matches BOTH a11y (.html suffix) and component-architecture (.component.html).
     (["a/x.component.html"], {"a11y-review", "component-architecture-review"}),
     # multi-file union pulls file-type lenses from both members (.ts→js-fp; .svelte→a11y+comp-arch).
-    (["svc/handler.ts", "src/W.svelte"],
-     {"js-fp-review", "a11y-review", "component-architecture-review"}),
+    (
+        ["svc/handler.ts", "src/W.svelte"],
+        {"js-fp-review", "a11y-review", "component-architecture-review"},
+    ),
     # `test-files` scope (#1978), one row per indicator family the glob
     # vocabulary could NOT have expressed — the reason it is a sentinel.
-    (["tests/test_pricing.py"], {"test-smell-review"}),            # test_*.py prefix
-    (["src/__tests__/cart.js"],                                    # __tests__/ directory
-     {"test-smell-review", "js-fp-review"}),
+    (["tests/test_pricing.py"], {"test-smell-review"}),  # test_*.py prefix
+    (
+        ["src/__tests__/cart.js"],  # __tests__/ directory
+        {"test-smell-review", "js-fp-review"},
+    ),
     (["src/cart.test.ts"], {"test-smell-review", "js-fp-review"}),  # *.test.* suffix
     # A production file next to a test file still triggers it (any-match, not all-match).
     (["svc/foo.py", "tests/test_foo.py"], {"test-smell-review"}),
@@ -847,9 +967,7 @@ def test_file_type_lens_set_is_pinned_to_the_known_three():
     assert file_type == FILE_TYPE_LENSES
     always = {name for name, scope, _ in roster if scope == "always"}
     assert always == ALWAYS_LENSES
-    test_scoped = {
-        name for name, scope, _ in roster if scope == SL.SCOPE_TEST_FILES
-    }
+    test_scoped = {name for name, scope, _ in roster if scope == SL.SCOPE_TEST_FILES}
     assert test_scoped == TEST_FILE_LENSES
 
 

@@ -261,7 +261,9 @@ def test_malformed_rule_ids_file_exits_with_a_message(tmp_path, capsys, content)
 
 def test_pointer_on_a_judgment_bullet_fails(tmp_path, capsys):
     ids = _rule_ids(tmp_path, enabled=["no-var"], convertible=["no-var"])
-    path = _agent(tmp_path, _pointer().replace("[MECHANICAL] rule: no-var", "[JUDGMENT]"))
+    path = _agent(
+        tmp_path, _pointer().replace("[MECHANICAL] rule: no-var", "[JUDGMENT]")
+    )
 
     assert main([str(path), "--rule-ids", ids]) == EXIT_INVALID
     assert "a lint pointer needs a [MECHANICAL] tag" in capsys.readouterr().out
@@ -443,7 +445,10 @@ def test_pointer_to_a_rule_that_is_not_enabled_fails(tmp_path, capsys):
     code = main([str(path), "--rule-ids", ids])
 
     assert code == EXIT_INVALID
-    assert "pointer names max-depth, which is not an enabled rule" in capsys.readouterr().out
+    assert (
+        "pointer names max-depth, which is not an enabled rule"
+        in capsys.readouterr().out
+    )
 
 
 @pytest.mark.parametrize(

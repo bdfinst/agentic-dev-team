@@ -425,9 +425,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--dataset", choices=["defects4j", "bugsjs", "recorded-diff"]
-    )
+    parser.add_argument("--dataset", choices=["defects4j", "bugsjs", "recorded-diff"])
     parser.add_argument("--project", help="Filter to a single project.")
     parser.add_argument(
         "--sample", type=int, help="Random sample of N bugs per project."

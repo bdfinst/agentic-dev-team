@@ -381,7 +381,9 @@ class TestRedFlagCoverageCapture:
 
     def test_helper_matches_either_half_case_insensitively(self, tmp_path):
         first = tmp_path / "first.log"
-        first.write_text("[13:20:25 ERR] it looks like the TEST COVERAGE CAPTURE FAILED.\n")
+        first.write_text(
+            "[13:20:25 ERR] it looks like the TEST COVERAGE CAPTURE FAILED.\n"
+        )
         second = tmp_path / "second.log"
         second.write_text("[13:20:25 ERR] Disable Coverage Based Optimisation.\n")
         clean = tmp_path / "clean.log"
@@ -408,5 +410,6 @@ def test_coverage_capture_regex_matches_adapter_copy():
         == lib._COVERAGE_CAPTURE_FAILURE_RE.pattern
     )
     assert (
-        loop._COVERAGE_CAPTURE_FAILURE_RE.flags == lib._COVERAGE_CAPTURE_FAILURE_RE.flags
+        loop._COVERAGE_CAPTURE_FAILURE_RE.flags
+        == lib._COVERAGE_CAPTURE_FAILURE_RE.flags
     )

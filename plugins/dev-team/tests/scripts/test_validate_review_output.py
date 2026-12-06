@@ -25,7 +25,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import validate_review_output as vac
@@ -33,14 +35,23 @@ import validate_review_output as vac
 _SCRIPT_PATH = _SCRIPTS_DIR / "validate_review_output.py"
 
 _VALID_PAYLOAD = json.dumps(
-    {"status": "warn", "issues": [{"severity": "warning", "message": "x"}], "summary": "1 warning"}
+    {
+        "status": "warn",
+        "issues": [{"severity": "warning", "message": "x"}],
+        "summary": "1 warning",
+    }
 )
 
 
 class TestCleanValid:
     def test_well_formed_json_is_valid(self):
         result = vac.classify_and_validate(_VALID_PAYLOAD)
-        assert result == {"valid": True, "shape": vac.SHAPE_CLEAN, "extraction": vac.SHAPE_CLEAN, "error": None}
+        assert result == {
+            "valid": True,
+            "shape": vac.SHAPE_CLEAN,
+            "extraction": vac.SHAPE_CLEAN,
+            "error": None,
+        }
 
     def test_pass_status_with_empty_issues_is_valid(self):
         payload = json.dumps({"status": "pass", "issues": [], "summary": "clean"})
@@ -98,7 +109,9 @@ class TestProsePreamble:
         assert result["valid"] is True
         assert result["shape"] == vac.SHAPE_PROSE_PREAMBLE
 
-    def test_a_literal_brace_inside_a_json_string_value_does_not_corrupt_depth_counting(self):
+    def test_a_literal_brace_inside_a_json_string_value_does_not_corrupt_depth_counting(
+        self,
+    ):
         """`_find_first_json_object`'s in-string brace-balancing state machine
         must not mistake a `{`/`}` inside a quoted string value for a
         structural brace. Uses an UNBALANCED embedded brace (a single `}`
@@ -110,7 +123,12 @@ class TestProsePreamble:
         payload = json.dumps(
             {
                 "status": "warn",
-                "issues": [{"severity": "warning", "message": "found a stray } without partner"}],
+                "issues": [
+                    {
+                        "severity": "warning",
+                        "message": "found a stray } without partner",
+                    }
+                ],
                 "summary": "x",
             }
         )
@@ -119,7 +137,9 @@ class TestProsePreamble:
         assert result["valid"] is True
         assert result["shape"] == vac.SHAPE_PROSE_PREAMBLE
 
-    def test_a_backslash_escaped_quote_inside_a_string_value_does_not_desync_scanning(self):
+    def test_a_backslash_escaped_quote_inside_a_string_value_does_not_desync_scanning(
+        self,
+    ):
         """The `escape` half of the in-string state machine (a `\\"` must not
         be treated as the string's closing quote) had zero coverage — a
         message value containing an escaped quote adjacent to a brace is the
@@ -127,7 +147,12 @@ class TestProsePreamble:
         payload = json.dumps(
             {
                 "status": "warn",
-                "issues": [{"severity": "warning", "message": 'found "quoted" text with { a brace }'}],
+                "issues": [
+                    {
+                        "severity": "warning",
+                        "message": 'found "quoted" text with { a brace }',
+                    }
+                ],
                 "summary": "x",
             }
         )
@@ -136,7 +161,9 @@ class TestProsePreamble:
         assert result["valid"] is True
         assert result["shape"] == vac.SHAPE_PROSE_PREAMBLE
 
-    def test_an_unbalanced_brace_in_the_preamble_does_not_prevent_recovering_a_later_valid_object(self):
+    def test_an_unbalanced_brace_in_the_preamble_does_not_prevent_recovering_a_later_valid_object(
+        self,
+    ):
         """Regression test (#1998 second review round, correctness-review
         ERROR): `_find_first_json_object` used to scan only from the FIRST
         `{` in the text and never retry a later one. A preamble sentence
@@ -151,7 +178,9 @@ class TestProsePreamble:
         assert result["valid"] is True
         assert result["shape"] == vac.SHAPE_PROSE_PREAMBLE
 
-    def test_a_stray_quote_and_brace_together_in_the_preamble_still_recovers_the_real_object(self):
+    def test_a_stray_quote_and_brace_together_in_the_preamble_still_recovers_the_real_object(
+        self,
+    ):
         """A second manifestation of the same root cause: a stray `"` in the
         preamble can also desync in-string tracking for the rest of the scan.
         The retry-at-next-`{` loop recovers the real object regardless,
@@ -177,7 +206,10 @@ class TestTruncated:
         result = vac.classify_and_validate(raw)
         assert result["valid"] is False
         assert result["shape"] == vac.SHAPE_TRUNCATED
-        assert result["error"] == "unbalanced braces — output likely truncated at a token limit"
+        assert (
+            result["error"]
+            == "unbalanced braces — output likely truncated at a token limit"
+        )
 
     def test_equal_raw_brace_counts_can_still_be_truncated(self):
         """A naive `text.count('{') > text.count('}')` heuristic would miss
@@ -238,7 +270,9 @@ class TestSchemaDrift:
         assert result["valid"] is False
         assert result["shape"] == vac.SHAPE_SCHEMA_DRIFT
         assert result["extraction"] == vac.SHAPE_CLEAN
-        assert result["error"] == f"status='ok' not one of {sorted(vac._VALID_STATUSES)}"
+        assert (
+            result["error"] == f"status='ok' not one of {sorted(vac._VALID_STATUSES)}"
+        )
 
     def test_missing_issues_field_is_schema_drift(self):
         payload = json.dumps({"status": "pass", "summary": "x"})
@@ -254,7 +288,11 @@ class TestSchemaDrift:
 
     def test_invalid_severity_enum_is_schema_drift(self):
         payload = json.dumps(
-            {"status": "warn", "issues": [{"severity": "critical", "message": "x"}], "summary": "x"}
+            {
+                "status": "warn",
+                "issues": [{"severity": "critical", "message": "x"}],
+                "summary": "x",
+            }
         )
         result = vac.classify_and_validate(payload)
         assert result["valid"] is False
@@ -317,13 +355,18 @@ class TestFailureShapeInvariants:
             json.dumps({"status": "ok", "issues": [], "summary": "x"}),
         ):
             result = vac.classify_and_validate(raw)
-            assert result["shape"] in vac.FAILURE_SHAPES or result["shape"] in vac.SUCCESS_SHAPES
+            assert (
+                result["shape"] in vac.FAILURE_SHAPES
+                or result["shape"] in vac.SUCCESS_SHAPES
+            )
 
 
 class TestRedaction:
     def test_hardcoded_key_assignment_is_redacted(self):
         raw = 'not json, but found api_key: "sk-abcdefghijklmnopqrstuvwx" in config.py'
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert "sk-abcdefghijklmnopqrstuvwx" not in entry["raw_prefix"]
         assert "[REDACTED]" in entry["raw_prefix"]
 
@@ -332,12 +375,16 @@ class TestRedaction:
         # (gitleaks) does not itself flag this synthetic fixture as a real key.
         fake_key = "AKIA" + "ABCDEFGHIJKLMNOP"
         raw = f"found {fake_key} hardcoded in src/config.ts"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert fake_key not in entry["raw_prefix"]
 
     def test_github_token_is_redacted(self):
         raw = "ghp_" + "a" * 36 + " was hardcoded"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert ("ghp_" + "a" * 36) not in entry["raw_prefix"]
 
     def test_segmented_vendor_key_is_redacted(self):
@@ -347,19 +394,25 @@ class TestRedaction:
         an Anthropic- or OpenAI-project-style key unredacted."""
         fake_key = "sk-ant-api03-" + "A" * 40
         raw = f"found {fake_key} hardcoded in config.py"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert fake_key not in entry["raw_prefix"]
 
     def test_slack_token_is_redacted(self):
         fake_token = "xoxb-" + "1" * 10
         raw = f"found {fake_token} hardcoded"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert fake_token not in entry["raw_prefix"]
 
     def test_jwt_shaped_token_is_redacted(self):
         fake_jwt = "eyJ" + "a" * 10 + "." + "b" * 10 + "." + "c" * 10
         raw = f"found {fake_jwt} hardcoded"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert fake_jwt not in entry["raw_prefix"]
 
     def test_complete_pem_block_is_redacted(self):
@@ -369,7 +422,9 @@ class TestRedaction:
         end_marker = "-----END " + "PRIVATE KEY-----"
         fake_pem = f"{begin_marker}\n" + "A" * 40 + f"\n{end_marker}"
         raw = f"found:\n{fake_pem}\nin config"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert "A" * 40 not in entry["raw_prefix"]
         assert "PRIVATE KEY" not in entry["raw_prefix"]
 
@@ -381,7 +436,9 @@ class TestRedaction:
         begin_marker = "-----BEGIN " + "PRIVATE KEY-----"
         fake_pem_body = "A" * 40
         raw = f"{begin_marker}\n" + fake_pem_body
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert fake_pem_body not in entry["raw_prefix"]
 
     def test_truncated_hardcoded_key_with_no_closing_quote_is_still_redacted(self):
@@ -390,10 +447,14 @@ class TestRedaction:
         module exists to classify — output cut mid-string, before the
         closing quote ever arrives."""
         raw = 'not json, but found password: "S3cr3tP@ssw0rd'
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert "S3cr3tP@ssw0rd" not in entry["raw_prefix"]
 
-    def test_redaction_runs_before_truncation_so_a_boundary_straddling_secret_is_still_caught(self):
+    def test_redaction_runs_before_truncation_so_a_boundary_straddling_secret_is_still_caught(
+        self,
+    ):
         """A secret that would otherwise start right at the
         `_RAW_PREFIX_LEN` cut must still be redacted — redaction has to run
         on the full text first, not on the already-truncated slice."""
@@ -401,12 +462,16 @@ class TestRedaction:
         # Concatenated, not a single literal — see test_aws_style_key_is_redacted.
         secret = "AKIA" + "ABCDEFGHIJKLMNOP"
         raw = padding + " " + secret + " end"
-        entry = vac.build_failure_entry("security-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "security-review", raw, vac.classify_and_validate(raw)
+        )
         assert secret not in entry["raw_prefix"]
 
     def test_text_with_no_secret_shape_is_unchanged(self):
         raw = "Sure, here's my analysis: " + "x" * 100
-        entry = vac.build_failure_entry("doc-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "doc-review", raw, vac.classify_and_validate(raw)
+        )
         assert entry["raw_prefix"] == raw[: vac._RAW_PREFIX_LEN]
 
 
@@ -421,7 +486,9 @@ class TestErrorFieldRedactionAndCap:
 
     def test_secret_shaped_status_value_is_redacted_out_of_the_logged_error(self):
         secret = "AKIA" + "ABCDEFGHIJKLMNOP"
-        payload = json.dumps({"status": f"leaked {secret}", "issues": [], "summary": "x"})
+        payload = json.dumps(
+            {"status": f"leaked {secret}", "issues": [], "summary": "x"}
+        )
         diagnostic = vac.classify_and_validate(payload)
         entry = vac.build_failure_entry("doc-review", payload, diagnostic)
         assert secret not in entry["error"]
@@ -438,7 +505,9 @@ class TestErrorFieldRedactionAndCap:
 
     def test_cli_printed_error_is_also_redacted_and_capped(self, tmp_path):
         secret = "AKIA" + "ABCDEFGHIJKLMNOP"
-        payload = json.dumps({"status": f"leaked {secret}", "issues": [], "summary": "x"})
+        payload = json.dumps(
+            {"status": f"leaked {secret}", "issues": [], "summary": "x"}
+        )
         input_file = tmp_path / "raw.txt"
         input_file.write_text(payload, encoding="utf-8")
 
@@ -470,17 +539,23 @@ class TestAgentNameNormalization:
         phantom agent with 0 dispatches in `contract_failure_report.py`'s
         join, the same class of bug #1461 found in the ledger hook itself."""
         entry = vac.build_failure_entry(
-            "dev-team:concurrency-review", "not json", vac.classify_and_validate("not json")
+            "dev-team:concurrency-review",
+            "not json",
+            vac.classify_and_validate("not json"),
         )
         assert entry["agent"] == "concurrency-review"
 
     def test_bare_agent_name_is_unchanged(self):
-        entry = vac.build_failure_entry("concurrency-review", "not json", vac.classify_and_validate("not json"))
+        entry = vac.build_failure_entry(
+            "concurrency-review", "not json", vac.classify_and_validate("not json")
+        )
         assert entry["agent"] == "concurrency-review"
 
     def test_other_plugin_prefix_is_left_untouched(self):
         entry = vac.build_failure_entry(
-            "other-plugin:some-review", "not json", vac.classify_and_validate("not json")
+            "other-plugin:some-review",
+            "not json",
+            vac.classify_and_validate("not json"),
         )
         assert entry["agent"] == "other-plugin:some-review"
 
@@ -488,12 +563,16 @@ class TestAgentNameNormalization:
 class TestBuildFailureEntryInvariant:
     def test_raises_on_a_valid_diagnostic(self):
         with pytest.raises(ValueError):
-            vac.build_failure_entry("doc-review", _VALID_PAYLOAD, vac.classify_and_validate(_VALID_PAYLOAD))
+            vac.build_failure_entry(
+                "doc-review", _VALID_PAYLOAD, vac.classify_and_validate(_VALID_PAYLOAD)
+            )
 
     def test_entry_carries_the_extraction_field(self):
         payload = json.dumps({"status": "ok", "issues": [], "summary": "x"})
         raw = f"```json\n{payload}\n```"
-        entry = vac.build_failure_entry("doc-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "doc-review", raw, vac.classify_and_validate(raw)
+        )
         assert entry["extraction"] == vac.SHAPE_FENCED
         assert entry["shape"] == vac.SHAPE_SCHEMA_DRIFT
 
@@ -503,18 +582,27 @@ class TestFailureLogging:
         """The detector must PROVE it fires — per this repo's 'make it fail
         on purpose once before you trust it' rule — rather than being
         trusted on the strength of the classifier tests alone."""
-        entry = vac.build_failure_entry("concurrency-review", "not json at all", vac.classify_and_validate("not json at all"))
+        entry = vac.build_failure_entry(
+            "concurrency-review",
+            "not json at all",
+            vac.classify_and_validate("not json at all"),
+        )
         written = vac.log_failure(entry, cwd=tmp_path)
 
         assert written is not None
         assert written.exists()
-        rows = [json.loads(line) for line in written.read_text(encoding="utf-8").splitlines()]
+        rows = [
+            json.loads(line)
+            for line in written.read_text(encoding="utf-8").splitlines()
+        ]
         assert rows == [entry]
 
     def test_logged_entry_carries_agent_shape_error_and_raw_prefix(self):
         raw = "Sure, here's my analysis: " + "x" * 500
         diagnostic = vac.classify_and_validate(raw)
-        entry = vac.build_failure_entry("doc-review", raw, diagnostic, timestamp="2026-08-26T00:00:00Z")
+        entry = vac.build_failure_entry(
+            "doc-review", raw, diagnostic, timestamp="2026-08-26T00:00:00Z"
+        )
 
         assert entry["agent"] == "doc-review"
         assert entry["shape"] == diagnostic["shape"]
@@ -524,16 +612,24 @@ class TestFailureLogging:
 
     def test_raw_prefix_is_capped_at_the_configured_length(self):
         raw = "not json " * 100
-        entry = vac.build_failure_entry("doc-review", raw, vac.classify_and_validate(raw))
+        entry = vac.build_failure_entry(
+            "doc-review", raw, vac.classify_and_validate(raw)
+        )
         assert len(entry["raw_prefix"]) == vac._RAW_PREFIX_LEN
 
     def test_multiple_failures_append_rather_than_overwrite(self, tmp_path):
-        first = vac.build_failure_entry("a-review", "bad 1", vac.classify_and_validate("bad 1"))
-        second = vac.build_failure_entry("b-review", "bad 2", vac.classify_and_validate("bad 2"))
+        first = vac.build_failure_entry(
+            "a-review", "bad 1", vac.classify_and_validate("bad 1")
+        )
+        second = vac.build_failure_entry(
+            "b-review", "bad 2", vac.classify_and_validate("bad 2")
+        )
         vac.log_failure(first, cwd=tmp_path)
         path = vac.log_failure(second, cwd=tmp_path)
 
-        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        rows = [
+            json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+        ]
         assert rows == [first, second]
 
     def test_write_failure_fails_open_and_returns_none(self, tmp_path):
@@ -542,7 +638,9 @@ class TestFailureLogging:
         only the success path was covered."""
         blocking_file = tmp_path / ".claude"
         blocking_file.write_text("not a directory", encoding="utf-8")
-        entry = vac.build_failure_entry("doc-review", "bad", vac.classify_and_validate("bad"))
+        entry = vac.build_failure_entry(
+            "doc-review", "bad", vac.classify_and_validate("bad")
+        )
 
         result = vac.log_failure(entry, cwd=tmp_path)
 
@@ -571,10 +669,14 @@ class TestFailureLogging:
         log = metrics_dir / "contract-failures.jsonl"
         os.symlink(str(target), str(log))
 
-        entry = vac.build_failure_entry("doc-review", "bad", vac.classify_and_validate("bad"))
+        entry = vac.build_failure_entry(
+            "doc-review", "bad", vac.classify_and_validate("bad")
+        )
         written = vac.log_failure(entry, cwd=tmp_path)
 
-        assert written is None, "a rejected symlinked write must report failure, not the log path"
+        assert written is None, (
+            "a rejected symlinked write must report failure, not the log path"
+        )
         assert not target.exists(), "symlinked stream path must not be followed"
         assert os.path.islink(log), "the planted symlink itself must be left untouched"
 
@@ -603,7 +705,9 @@ class TestCli:
         assert result.returncode == 0
         payload = json.loads(result.stdout)
         assert payload["valid"] is True
-        assert not (tmp_path / ".claude" / "metrics" / "contract-failures.jsonl").exists()
+        assert not (
+            tmp_path / ".claude" / "metrics" / "contract-failures.jsonl"
+        ).exists()
 
     def test_invalid_output_exits_nonzero_and_logs_a_diagnostic(self, tmp_path):
         input_file = tmp_path / "raw.txt"
@@ -659,7 +763,9 @@ class TestCli:
         )
 
         assert result.returncode == 1
-        assert not (tmp_path / ".claude" / "metrics" / "contract-failures.jsonl").exists()
+        assert not (
+            tmp_path / ".claude" / "metrics" / "contract-failures.jsonl"
+        ).exists()
 
     def test_reads_from_stdin_when_file_is_a_dash(self, tmp_path):
         result = subprocess.run(
@@ -681,7 +787,9 @@ class TestCli:
         assert result.returncode == 0
         assert json.loads(result.stdout)["valid"] is True
 
-    def test_plugin_qualified_agent_name_is_normalized_in_output_and_log(self, tmp_path):
+    def test_plugin_qualified_agent_name_is_normalized_in_output_and_log(
+        self, tmp_path
+    ):
         input_file = tmp_path / "raw.txt"
         input_file.write_text("not json", encoding="utf-8")
 

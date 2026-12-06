@@ -4,7 +4,9 @@
 Usage:
   python3 scripts/analyze_tdd_pays.py --data docs/experiments/agentic-workflow-evidence/data/tdd-pays-*.jsonl
 """
+
 import argparse
+import contextlib
 import json
 import sys
 from collections import defaultdict
@@ -13,23 +15,22 @@ from statistics import mean, stdev
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
+
 def load_rows(paths: list[Path]) -> list[dict]:
     rows = []
     for p in paths:
         for line in p.read_text().splitlines():
             line = line.strip()
             if line:
-                try:
+                with contextlib.suppress(json.JSONDecodeError):
                     rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
     return rows
 
 
 def fmt_pct(v):
     if v is None:
         return "—"
-    return f"{v*100:.0f}%"
+    return f"{v * 100:.0f}%"
 
 
 def fmt_f(v, digits=1):
@@ -50,9 +51,11 @@ def _stdev_safe(vals):
 
 # ── stage-level aggregation ───────────────────────────────────────────────────
 
+
 def stage0_summary(rows: list[dict]) -> dict:
     """Summarise stage0 rows by (task, arm, clarity) cell."""
     from collections import defaultdict
+
     cells: dict[tuple, list] = defaultdict(list)
     for r in rows:
         if r.get("stage") != "stage0":
@@ -65,8 +68,11 @@ def stage0_summary(rows: list[dict]) -> dict:
         _task, _arm, _clarity = key
         core_passes = [r["core_passed"] for r in cell_rows]
         edge_passes = [r["edge_passed"] for r in cell_rows]
-        costs = [r.get("cost", {}).get("cost_usd") for r in cell_rows
-                 if isinstance(r.get("cost"), dict)]
+        costs = [
+            r.get("cost", {}).get("cost_usd")
+            for r in cell_rows
+            if isinstance(r.get("cost"), dict)
+        ]
         out[key] = {
             "n": len(cell_rows),
             "core_pass_rate": mean(core_passes) if core_passes else None,
@@ -91,18 +97,26 @@ def change_summary(rows: list[dict]) -> dict:
         _task, _arm, _clarity, stage = key
         passes = [r.get("core_passed", r.get("passed")) for r in cell_rows]
         passes = [p for p in passes if p is not None]
-        blast_files = [r.get("blast_radius", {}).get("files_changed")
-                       or r.get("blast_files")
-                       for r in cell_rows
-                       if r.get("blast_radius") or r.get("blast_files")]
-        blast_lines = [(r.get("blast_radius", {}).get("lines_added", 0)
-                        + r.get("blast_radius", {}).get("lines_deleted", 0))
-                       if r.get("blast_radius")
-                       else r.get("blast_lines")
-                       for r in cell_rows
-                       if r.get("blast_radius") or r.get("blast_lines")]
-        costs = [r.get("cost", {}).get("cost_usd") for r in cell_rows
-                 if isinstance(r.get("cost"), dict)]
+        blast_files = [
+            r.get("blast_radius", {}).get("files_changed") or r.get("blast_files")
+            for r in cell_rows
+            if r.get("blast_radius") or r.get("blast_files")
+        ]
+        blast_lines = [
+            (
+                r.get("blast_radius", {}).get("lines_added", 0)
+                + r.get("blast_radius", {}).get("lines_deleted", 0)
+            )
+            if r.get("blast_radius")
+            else r.get("blast_lines")
+            for r in cell_rows
+            if r.get("blast_radius") or r.get("blast_lines")
+        ]
+        costs = [
+            r.get("cost", {}).get("cost_usd")
+            for r in cell_rows
+            if isinstance(r.get("cost"), dict)
+        ]
         out[key] = {
             "n": len(cell_rows),
             "pass_rate": mean(passes) if passes else None,
@@ -185,6 +199,7 @@ def arm_clarity_grid(summary_fn, rows, metric_key, fmt_fn=fmt_f) -> str:
 
 # ── RQ verdicts ───────────────────────────────────────────────────────────────
 
+
 def rq_a_verdict(rows: list[dict]) -> str:
     """ambiguity-inference: EDGE pass-rate under vague spec (tdd-refactor vs test-after)."""
     cells: dict[tuple, list[bool]] = defaultdict(list)
@@ -206,22 +221,35 @@ def rq_a_verdict(rows: list[dict]) -> str:
         ta = cells.get((task, "test-after"), [])
         tdd_rate = mean(tdd) if tdd else None
         ta_rate = mean(ta) if ta else None
-        delta = (tdd_rate - ta_rate) if (tdd_rate is not None and ta_rate is not None) else None
+        delta = (
+            (tdd_rate - ta_rate)
+            if (tdd_rate is not None and ta_rate is not None)
+            else None
+        )
         if tdd_rate is not None:
             tdd_rates.append(tdd_rate)
         if ta_rate is not None:
             ta_rates.append(ta_rate)
-        lines.append(f"| {task} | {fmt_pct(tdd_rate)} (n={len(tdd)}) | "
-                     f"{fmt_pct(ta_rate)} (n={len(ta)}) | "
-                     f"{fmt_pct(delta) if delta is not None else '—'} |")
+        lines.append(
+            f"| {task} | {fmt_pct(tdd_rate)} (n={len(tdd)}) | "
+            f"{fmt_pct(ta_rate)} (n={len(ta)}) | "
+            f"{fmt_pct(delta) if delta is not None else '—'} |"
+        )
 
     if tdd_rates and ta_rates:
         avg_tdd = mean(tdd_rates)
         avg_ta = mean(ta_rates)
         delta = avg_tdd - avg_ta
-        verdict = "tdd-refactor > test-after" if delta > 0.05 else (
-            "test-after > tdd-refactor" if delta < -0.05 else "no clear difference")
-        lines.append(f"\n**Pooled**: tdd-refactor {fmt_pct(avg_tdd)} vs test-after {fmt_pct(avg_ta)} → **{verdict}**")
+        verdict = (
+            "tdd-refactor > test-after"
+            if delta > 0.05
+            else (
+                "test-after > tdd-refactor" if delta < -0.05 else "no clear difference"
+            )
+        )
+        lines.append(
+            f"\n**Pooled**: tdd-refactor {fmt_pct(avg_tdd)} vs test-after {fmt_pct(avg_ta)} → **{verdict}**"
+        )
     else:
         lines.append("\n_Insufficient data for verdict._")
 
@@ -236,7 +264,7 @@ def rq_b_verdict(rows: list[dict]) -> str:
 
     # Pool across tasks, compare arms
     arm_cum: dict[str, list[float]] = defaultdict(list)
-    for (task, arm, clarity), v in cum.items():
+    for (_task, arm, _clarity), v in cum.items():
         if v["mean"] is not None:
             arm_cum[arm].append(v["mean"])
 
@@ -251,18 +279,26 @@ def rq_b_verdict(rows: list[dict]) -> str:
     if len(arms_sorted) >= 2:
         best = arms_sorted[0]
         worst = arms_sorted[-1]
-        lines.append(f"\n**Verdict**: {best} has least churn ({fmt_f(mean(arm_cum[best]),0)} lines); "
-                     f"{worst} has most ({fmt_f(mean(arm_cum[worst]),0)} lines).")
+        lines.append(
+            f"\n**Verdict**: {best} has least churn ({fmt_f(mean(arm_cum[best]), 0)} lines); "
+            f"{worst} has most ({fmt_f(mean(arm_cum[worst]), 0)} lines)."
+        )
     return "\n".join(lines)
 
 
 def rq_b2_verdict(rows: list[dict]) -> str:
     """refactoring-vs-ordering: tdd-no-refactor vs test-after isolation."""
     cum = cumulative_changeability(rows)
-    tdd_nr = [v["mean"] for (t, a, c), v in cum.items()
-              if a == "tdd-no-refactor" and v["mean"] is not None]
-    ta = [v["mean"] for (t, a, c), v in cum.items()
-          if a == "test-after" and v["mean"] is not None]
+    tdd_nr = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "tdd-no-refactor" and v["mean"] is not None
+    ]
+    ta = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "test-after" and v["mean"] is not None
+    ]
 
     if not tdd_nr or not ta:
         return "_Insufficient data for refactoring-vs-ordering verdict._"
@@ -270,12 +306,18 @@ def rq_b2_verdict(rows: list[dict]) -> str:
     m_nr = mean(tdd_nr)
     m_ta = mean(ta)
     delta = m_ta - m_nr
-    direction = ("test-after costs more churn" if delta > 10 else
-                 "tdd-no-refactor costs more churn" if delta < -10 else
-                 "no clear difference")
-    return (f"**refactoring-vs-ordering (TDD vs tests-after, no refactor)**:\n"
-            f"tdd-no-refactor mean Δlines={fmt_f(m_nr,0)} (n={len(tdd_nr)}), "
-            f"test-after mean Δlines={fmt_f(m_ta,0)} (n={len(ta)}) → **{direction}** (Δ={fmt_f(delta,0)} lines)")
+    direction = (
+        "test-after costs more churn"
+        if delta > 10
+        else "tdd-no-refactor costs more churn"
+        if delta < -10
+        else "no clear difference"
+    )
+    return (
+        f"**refactoring-vs-ordering (TDD vs tests-after, no refactor)**:\n"
+        f"tdd-no-refactor mean Δlines={fmt_f(m_nr, 0)} (n={len(tdd_nr)}), "
+        f"test-after mean Δlines={fmt_f(m_ta, 0)} (n={len(ta)}) → **{direction}** (Δ={fmt_f(delta, 0)} lines)"
+    )
 
 
 def rq_c_verdict(rows: list[dict]) -> str:
@@ -283,32 +325,54 @@ def rq_c_verdict(rows: list[dict]) -> str:
     cum = cumulative_changeability(rows)
 
     # Split by clarity
-    tdd_vague = [v["mean"] for (t, a, c), v in cum.items()
-                 if a == "tdd-refactor" and c == "vague" and v["mean"] is not None]
-    ta_vague = [v["mean"] for (t, a, c), v in cum.items()
-                if a == "test-after" and c == "vague" and v["mean"] is not None]
-    tdd_clear = [v["mean"] for (t, a, c), v in cum.items()
-                 if a == "tdd-refactor" and c == "clear" and v["mean"] is not None]
-    ta_clear = [v["mean"] for (t, a, c), v in cum.items()
-                if a == "test-after" and c == "clear" and v["mean"] is not None]
+    tdd_vague = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "tdd-refactor" and c == "vague" and v["mean"] is not None
+    ]
+    ta_vague = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "test-after" and c == "vague" and v["mean"] is not None
+    ]
+    tdd_clear = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "tdd-refactor" and c == "clear" and v["mean"] is not None
+    ]
+    ta_clear = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "test-after" and c == "clear" and v["mean"] is not None
+    ]
 
     lines = ["**clarity-interaction (interaction: clarity × workflow)**"]
     if tdd_vague and ta_vague:
         d_vague = mean(ta_vague) - mean(tdd_vague)
-        lines.append(f"- vague spec Δ (test-after − tdd-refactor): {fmt_f(d_vague,0)} lines")
+        lines.append(
+            f"- vague spec Δ (test-after − tdd-refactor): {fmt_f(d_vague, 0)} lines"
+        )
     if tdd_clear and ta_clear:
         d_clear = mean(ta_clear) - mean(tdd_clear)
-        lines.append(f"- clear spec Δ (test-after − tdd-refactor): {fmt_f(d_clear,0)} lines")
+        lines.append(
+            f"- clear spec Δ (test-after − tdd-refactor): {fmt_f(d_clear, 0)} lines"
+        )
 
     if tdd_vague and ta_vague and tdd_clear and ta_clear:
         d_v = mean(ta_vague) - mean(tdd_vague)
         d_c = mean(ta_clear) - mean(tdd_clear)
         if d_v > d_c + 5:
-            lines.append("→ **Interaction confirmed**: tdd-refactor advantage is larger under vague spec.")
+            lines.append(
+                "→ **Interaction confirmed**: tdd-refactor advantage is larger under vague spec."
+            )
         elif d_c > d_v + 5:
-            lines.append("→ **Reversed**: tdd-refactor advantage is larger under clear spec.")
+            lines.append(
+                "→ **Reversed**: tdd-refactor advantage is larger under clear spec."
+            )
         else:
-            lines.append("→ **No clear interaction**: advantage similar across clarity levels.")
+            lines.append(
+                "→ **No clear interaction**: advantage similar across clarity levels."
+            )
     else:
         lines.append("→ _Insufficient data for interaction verdict._")
 
@@ -326,7 +390,9 @@ def rq_d_verdict(rows: list[dict]) -> str:
             continue
         edge_cells[(r["task"], arm)].append(r.get("edge_passed", False))
 
-    lines = ["#### spec-synthesis: ship vs tdd-refactor EDGE pass rate (stage0, vague)\n"]
+    lines = [
+        "#### spec-synthesis: ship vs tdd-refactor EDGE pass rate (stage0, vague)\n"
+    ]
     lines.append("| task | ship | tdd-refactor | bduf | ship−tdd Δ |")
     lines.append("|------|------|-------------|------|-----------|")
     tasks = sorted({k[0] for k in edge_cells})
@@ -355,9 +421,11 @@ def rq_d_verdict(rows: list[dict]) -> str:
         avg_tdd = mean(tdd_rates)
         delta = avg_ship - avg_tdd
         verdict = (
-            "ship > tdd-refactor (spec-synthesis hypothesis supported)" if delta > 0.05 else
-            "ship ≈ tdd-refactor" if abs(delta) <= 0.05 else
-            "ship < tdd-refactor (spec-synthesis hypothesis rejected)"
+            "ship > tdd-refactor (spec-synthesis hypothesis supported)"
+            if delta > 0.05
+            else "ship ≈ tdd-refactor"
+            if abs(delta) <= 0.05
+            else "ship < tdd-refactor (spec-synthesis hypothesis rejected)"
         )
         lines.append(
             f"\n**Pooled EDGE**: ship {fmt_pct(avg_ship)} vs "
@@ -370,16 +438,22 @@ def rq_d_verdict(rows: list[dict]) -> str:
 
     # Changeability comparison
     cum = cumulative_changeability(rows)
-    ship_cum = [v["mean"] for (t, a, c), v in cum.items()
-                if a == "ship" and c == "vague" and v["mean"] is not None]
-    tdd_cum = [v["mean"] for (t, a, c), v in cum.items()
-               if a == "tdd-refactor" and c == "vague" and v["mean"] is not None]
+    ship_cum = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "ship" and c == "vague" and v["mean"] is not None
+    ]
+    tdd_cum = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "tdd-refactor" and c == "vague" and v["mean"] is not None
+    ]
     if ship_cum and tdd_cum:
         delta_lines = mean(ship_cum) - mean(tdd_cum)
         verdict2 = (
-            f"ship blast radius {fmt_f(mean(ship_cum),0)} vs "
-            f"tdd-refactor {fmt_f(mean(tdd_cum),0)} "
-            f"(Δ={fmt_f(delta_lines,0)} lines, "
+            f"ship blast radius {fmt_f(mean(ship_cum), 0)} vs "
+            f"tdd-refactor {fmt_f(mean(tdd_cum), 0)} "
+            f"(Δ={fmt_f(delta_lines, 0)} lines, "
             f"{'spec-synthesis-changeability hypothesis supported: ship ≤ tdd-refactor' if delta_lines <= 10 else 'ship > tdd-refactor'})"
         )
         lines.append(f"\n**spec-synthesis2 (changeability)**: {verdict2}")
@@ -399,8 +473,12 @@ def rq_e_verdict(rows: list[dict]) -> str:
             continue
         edge_cells[(r["task"], arm)].append(r.get("edge_passed", False))
 
-    lines = ["#### test-after-refactor: test-after-refactor dominance (dominance hypothesis)\n"]
-    lines.append("All three conditions must hold to declare dominance hypothesis supported.\n")
+    lines = [
+        "#### test-after-refactor: test-after-refactor dominance (dominance hypothesis)\n"
+    ]
+    lines.append(
+        "All three conditions must hold to declare dominance hypothesis supported.\n"
+    )
 
     lines.append("**Condition 1: EDGE pass rate (stage0, vague)**\n")
     lines.append("| task | test-after-refactor | test-after | tdd-refactor | tar≥ta? |")
@@ -415,7 +493,7 @@ def rq_e_verdict(rows: list[dict]) -> str:
         tar_r = mean(tar) if tar else None
         ta_r = mean(ta) if ta else None
         tdd_r = mean(tdd) if tdd else None
-        holds = (tar_r is not None and ta_r is not None and tar_r >= ta_r - 0.05)
+        holds = tar_r is not None and ta_r is not None and tar_r >= ta_r - 0.05
         if tar_r is not None:
             tar_rates.append(tar_r)
         if ta_r is not None:
@@ -441,17 +519,28 @@ def rq_e_verdict(rows: list[dict]) -> str:
             f"**Condition 1 {'HOLDS' if c1 else 'FAILS'}**"
         )
     else:
-        lines.append("\n_No test-after-refactor data for Condition 1 — run second pass._")
+        lines.append(
+            "\n_No test-after-refactor data for Condition 1 — run second pass._"
+        )
         c1 = None
 
     # Condition 2: blast radius ≈ tdd-refactor
     cum = cumulative_changeability(rows)
-    tar_cum = [v["mean"] for (t, a, c), v in cum.items()
-               if a == "test-after-refactor" and v["mean"] is not None]
-    tdd_cum_all = [v["mean"] for (t, a, c), v in cum.items()
-                   if a == "tdd-refactor" and v["mean"] is not None]
-    ta_cum = [v["mean"] for (t, a, c), v in cum.items()
-              if a == "test-after" and v["mean"] is not None]
+    tar_cum = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "test-after-refactor" and v["mean"] is not None
+    ]
+    tdd_cum_all = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "tdd-refactor" and v["mean"] is not None
+    ]
+    ta_cum = [
+        v["mean"]
+        for (t, a, c), v in cum.items()
+        if a == "test-after" and v["mean"] is not None
+    ]
 
     lines.append("\n**Condition 2: blast radius ≈ tdd-refactor**\n")
     if tar_cum and tdd_cum_all:
@@ -460,15 +549,13 @@ def rq_e_verdict(rows: list[dict]) -> str:
         pct_diff = (avg_tar_bl - avg_tdd_bl) / avg_tdd_bl * 100 if avg_tdd_bl else 0
         c2 = abs(pct_diff) < 10  # within 10%
         lines.append(
-            f"test-after-refactor {fmt_f(avg_tar_bl,0)} lines vs "
-            f"tdd-refactor {fmt_f(avg_tdd_bl,0)} lines "
-            f"(Δ={fmt_f(pct_diff,1)}%) → "
+            f"test-after-refactor {fmt_f(avg_tar_bl, 0)} lines vs "
+            f"tdd-refactor {fmt_f(avg_tdd_bl, 0)} lines "
+            f"(Δ={fmt_f(pct_diff, 1)}%) → "
             f"**Condition 2 {'HOLDS' if c2 else 'FAILS'}**"
         )
         if ta_cum:
-            lines.append(
-                f"(test-after for reference: {fmt_f(mean(ta_cum),0)} lines)"
-            )
+            lines.append(f"(test-after for reference: {fmt_f(mean(ta_cum), 0)} lines)")
     else:
         lines.append("_No test-after-refactor blast-radius data — run second pass._")
         c2 = None
@@ -488,8 +575,8 @@ def rq_e_verdict(rows: list[dict]) -> str:
         avg_tdd_cost = mean(tdd_costs)
         c3 = avg_tar_cost < avg_tdd_cost
         lines.append(
-            f"test-after-refactor ${fmt_f(avg_tar_cost,3)}/stage vs "
-            f"tdd-refactor ${fmt_f(avg_tdd_cost,3)}/stage → "
+            f"test-after-refactor ${fmt_f(avg_tar_cost, 3)}/stage vs "
+            f"tdd-refactor ${fmt_f(avg_tdd_cost, 3)}/stage → "
             f"**Condition 3 {'HOLDS' if c3 else 'FAILS'}**"
         )
     else:
@@ -500,22 +587,28 @@ def rq_e_verdict(rows: list[dict]) -> str:
     lines.append("\n**test-after-refactor overall verdict:**")
     if c1 is not None and c2 is not None and c3 is not None:
         if c1 and c2 and c3:
-            lines.append("**dominance hypothesis SUPPORTED** — test-after-refactor dominates all existing arms simultaneously.")
+            lines.append(
+                "**dominance hypothesis SUPPORTED** — test-after-refactor dominates all existing arms simultaneously."
+            )
         else:
-            failed = [f"Condition {i+1}" for i, c in enumerate([c1, c2, c3]) if not c]
+            failed = [f"Condition {i + 1}" for i, c in enumerate([c1, c2, c3]) if not c]
             lines.append(
                 f"**dominance hypothesis NOT SUPPORTED** — {', '.join(failed)} fail. "
                 "test-after-refactor does not dominate all existing arms."
             )
     else:
-        lines.append("_Incomplete data — run --clarity=second to collect test-after-refactor and ship arms._")
+        lines.append(
+            "_Incomplete data — run --clarity=second to collect test-after-refactor and ship arms._"
+        )
 
     return "\n".join(lines)
 
 
 def review_summary(rows: list[dict]) -> str:
     """Summarise multi-rater review scores at last change stage."""
-    arm_scores: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    arm_scores: dict[str, dict[str, list[float]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for r in rows:
         stage = r.get("stage", "")
         if not stage.startswith("change"):
@@ -590,9 +683,15 @@ def quality_summary(rows: list[dict]) -> str:
         lines.append(f"| {arm} | {cov_str} | {ratio_str} | {tq_str} | {cx_str} |")
 
     lines.append("")
-    lines.append("*Coverage = branch coverage of production code by agent's own tests (before grade files injected).*")
-    lines.append("*test:code ratio = test LOC / production LOC (non-blank, non-comment lines).*")
-    lines.append("*test_quality and complexity are K=3 multi-rater review scores (0–10).*")
+    lines.append(
+        "*Coverage = branch coverage of production code by agent's own tests (before grade files injected).*"
+    )
+    lines.append(
+        "*test:code ratio = test LOC / production LOC (non-blank, non-comment lines).*"
+    )
+    lines.append(
+        "*test_quality and complexity are K=3 multi-rater review scores (0–10).*"
+    )
     return "\n".join(lines)
 
 
@@ -626,8 +725,10 @@ def radon_summary(rows: list[dict]) -> str:
         ccs = arm_cc.get(arm, [])
         mis = arm_mi.get(arm, [])
         n = max(len(ccs), len(mis))
-        lines.append(f"| {arm} | {fmt_f(mean(ccs),2) if ccs else '—'} | "
-                     f"{fmt_f(mean(mis),1) if mis else '—'} | {n} |")
+        lines.append(
+            f"| {arm} | {fmt_f(mean(ccs), 2) if ccs else '—'} | "
+            f"{fmt_f(mean(mis), 1) if mis else '—'} | {n} |"
+        )
     return "\n".join(lines)
 
 
@@ -649,7 +750,9 @@ def cost_summary(rows: list[dict]) -> str:
     lines.append("|-----|------------|------------|----------|")
     for arm in arms:
         costs = arm_costs[arm]
-        lines.append(f"| {arm} | ${sum(costs):.2f} | ${mean(costs):.2f} | {len(costs)} |")
+        lines.append(
+            f"| {arm} | ${sum(costs):.2f} | ${mean(costs):.2f} | {len(costs)} |"
+        )
     return "\n".join(lines)
 
 
@@ -669,6 +772,7 @@ def data_coverage(rows: list[dict]) -> str:
 
 
 # ── main ─────────────────────────────────────────────────────────────────────
+
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -710,34 +814,47 @@ def main(argv: list[str]) -> int:
         for key in sorted(s0):
             task, arm, clarity = key
             v = s0[key]
-            out_lines.append(f"| {task} | {arm} | {clarity} | "
-                             f"{fmt_pct(v[metric])} | {v['n']} |")
+            out_lines.append(
+                f"| {task} | {arm} | {clarity} | {fmt_pct(v[metric])} | {v['n']} |"
+            )
 
     out_lines.append("\n\n## Change-stage pass rates\n")
     cs = change_summary(rows)
-    out_lines.append("| task | arm | clarity | stage | pass rate | files | Δlines | n |")
-    out_lines.append("|------|-----|---------|-------|-----------|-------|--------|---|")
+    out_lines.append(
+        "| task | arm | clarity | stage | pass rate | files | Δlines | n |"
+    )
+    out_lines.append(
+        "|------|-----|---------|-------|-----------|-------|--------|---|"
+    )
     for key in sorted(cs):
         task, arm, clarity, stage = key
         v = cs[key]
-        out_lines.append(f"| {task} | {arm} | {clarity} | {stage} | "
-                         f"{fmt_pct(v['pass_rate'])} | "
-                         f"{fmt_f(v['mean_files_changed'],1)} | "
-                         f"{fmt_f(v['mean_lines_changed'],0)} | {v['n']} |")
+        out_lines.append(
+            f"| {task} | {arm} | {clarity} | {stage} | "
+            f"{fmt_pct(v['pass_rate'])} | "
+            f"{fmt_f(v['mean_files_changed'], 1)} | "
+            f"{fmt_f(v['mean_lines_changed'], 0)} | {v['n']} |"
+        )
 
-    out_lines.append("\n\n## ambiguity-inference: Contract inference under vague spec\n")
+    out_lines.append(
+        "\n\n## ambiguity-inference: Contract inference under vague spec\n"
+    )
     out_lines.append(rq_a_verdict(rows))
 
     out_lines.append("\n\n## changeability: Cumulative changeability\n")
     out_lines.append(rq_b_verdict(rows))
 
-    out_lines.append("\n\n## refactoring-vs-ordering: TDD-no-refactor vs test-after isolation\n")
+    out_lines.append(
+        "\n\n## refactoring-vs-ordering: TDD-no-refactor vs test-after isolation\n"
+    )
     out_lines.append(rq_b2_verdict(rows))
 
     out_lines.append("\n\n## clarity-interaction: Clarity × workflow interaction\n")
     out_lines.append(rq_c_verdict(rows))
 
-    out_lines.append("\n\n## spec-synthesis: Ship arm vs tdd-refactor (spec synthesis vs failing-test-as-spec)\n")
+    out_lines.append(
+        "\n\n## spec-synthesis: Ship arm vs tdd-refactor (spec synthesis vs failing-test-as-spec)\n"
+    )
     out_lines.append(rq_d_verdict(rows))
 
     out_lines.append("\n\n## test-after-refactor: test-after-refactor dominance\n")

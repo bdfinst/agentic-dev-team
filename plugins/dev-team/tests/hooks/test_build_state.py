@@ -153,10 +153,14 @@ def test_staleness_threshold_matches_the_refactor_guards():
 
 def test_stale_record_is_ignored_and_fresh_one_is_kept(repo):
     now = time.time()
-    written = datetime.fromtimestamp(now - STALE_AFTER_SECONDS - 60, timezone.utc).isoformat()
+    written = datetime.fromtimestamp(
+        now - STALE_AFTER_SECONDS - 60, timezone.utc
+    ).isoformat()
     _write_state(repo, _record(written_at=written))
     assert read_active_build_state(repo, now=now) is None
-    fresh = datetime.fromtimestamp(now - STALE_AFTER_SECONDS + 60, timezone.utc).isoformat()
+    fresh = datetime.fromtimestamp(
+        now - STALE_AFTER_SECONDS + 60, timezone.utc
+    ).isoformat()
     _write_state(repo, _record(written_at=fresh))
     assert read_active_build_state(repo, now=now) is not None
 

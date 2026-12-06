@@ -39,7 +39,9 @@ def test_find_review_agent_files_matches_only_review_suffix(tmp_path: Path) -> N
     agents_dir.mkdir()
     _agent(agents_dir, "security-review")
     _agent(agents_dir, "structure-review")
-    (agents_dir / "orchestrator.md").write_text("---\nname: orchestrator\n---\n", encoding="utf-8")
+    (agents_dir / "orchestrator.md").write_text(
+        "---\nname: orchestrator\n---\n", encoding="utf-8"
+    )
     found = review_agent_registry.find_review_agent_files(agents_dir)
     assert [p.stem for p in found] == ["security-review", "structure-review"]
 
@@ -64,7 +66,9 @@ def test_find_review_agent_files_empty_dir_is_empty(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_registered_review_agent_names_returns_frozenset_of_stems(tmp_path: Path) -> None:
+def test_registered_review_agent_names_returns_frozenset_of_stems(
+    tmp_path: Path,
+) -> None:
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
     _agent(agents_dir, "security-review")
@@ -74,11 +78,15 @@ def test_registered_review_agent_names_returns_frozenset_of_stems(tmp_path: Path
     assert names == frozenset({"security-review", "structure-review"})
 
 
-def test_registered_review_agent_names_excludes_non_review_agents(tmp_path: Path) -> None:
+def test_registered_review_agent_names_excludes_non_review_agents(
+    tmp_path: Path,
+) -> None:
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
     _agent(agents_dir, "security-review")
-    (agents_dir / "orchestrator.md").write_text("---\nname: orchestrator\n---\n", encoding="utf-8")
+    (agents_dir / "orchestrator.md").write_text(
+        "---\nname: orchestrator\n---\n", encoding="utf-8"
+    )
     names = review_agent_registry.registered_review_agent_names(agents_dir)
     assert "orchestrator" not in names
     assert names == frozenset({"security-review"})
@@ -128,7 +136,9 @@ def test_read_registered_review_agent_names_distinguishes_empty_from_missing(
 ) -> None:
     empty_dir = tmp_path / "agents"
     empty_dir.mkdir()
-    empty_but_successful = review_agent_registry.read_registered_review_agent_names(empty_dir)
+    empty_but_successful = review_agent_registry.read_registered_review_agent_names(
+        empty_dir
+    )
     missing = tmp_path / "no-such-agents-dir"
     read_failure = review_agent_registry.read_registered_review_agent_names(missing)
 
@@ -160,7 +170,9 @@ def test_real_repo_registry_excludes_non_review_agents() -> None:
 
 
 def test_strip_plugin_prefix_removes_dev_team_qualifier() -> None:
-    assert review_agent_registry.strip_plugin_prefix("dev-team:doc-review") == "doc-review"
+    assert (
+        review_agent_registry.strip_plugin_prefix("dev-team:doc-review") == "doc-review"
+    )
 
 
 def test_strip_plugin_prefix_leaves_bare_name_unchanged() -> None:
@@ -188,7 +200,10 @@ def test_is_registered_review_lens_true_for_a_bare_registered_name() -> None:
 
 
 def test_is_registered_review_lens_true_for_a_plugin_qualified_name() -> None:
-    assert review_agent_registry.is_registered_review_lens("dev-team:security-review") is True
+    assert (
+        review_agent_registry.is_registered_review_lens("dev-team:security-review")
+        is True
+    )
 
 
 def test_is_registered_review_lens_false_for_an_unregistered_name() -> None:

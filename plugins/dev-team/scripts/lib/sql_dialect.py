@@ -187,4 +187,4 @@ def infer_dialect(path: str, text: str) -> str:
 
 def rule_applies(rule_dialect: str, file_dialect: str) -> bool:
     """True when a rule tagged ``rule_dialect`` runs on a ``file_dialect`` file."""
-    return rule_dialect == ANSI or rule_dialect == file_dialect
+    return rule_dialect in (ANSI, file_dialect)

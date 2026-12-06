@@ -22,6 +22,7 @@ verifies them and launches; it does not need to relocate anything.
 Python (not bash) per ADR 0014 (docs/adr/0014-python-for-cross-os-scripts.md):
 new scripts in this repo are stdlib-only Python.
 """
+
 from __future__ import annotations
 
 import json
@@ -40,7 +41,9 @@ def repo_root() -> Path:
     try:
         out = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, check=False,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if out.returncode == 0 and out.stdout.strip():
             return Path(out.stdout.strip())
@@ -54,11 +57,14 @@ def main() -> int:
     os.chdir(root)
 
     if not (root / "scripts" / "agent_calibrate.py").is_file():
-        sys.exit("ERROR: scripts/agent_calibrate.py missing — is this the repo "
-                 "root, on branch claude/setup-0dkgat?")
+        sys.exit(
+            "ERROR: scripts/agent_calibrate.py missing — is this the repo "
+            "root, on branch claude/setup-0dkgat?"
+        )
     if not DRIVER_REL.is_file():
-        sys.exit(f"ERROR: driver missing at {DRIVER_REL} — did the branch pull "
-                 "cleanly?")
+        sys.exit(
+            f"ERROR: driver missing at {DRIVER_REL} — did the branch pull cleanly?"
+        )
 
     banked = 0
     if CKPT_REL.is_file():
@@ -68,10 +74,11 @@ def main() -> int:
             banked = 0
 
     print(f"Repo:     {root}")
-    print(f"Resuming: {banked}/360 cells already banked; the driver runs only "
-          "what's left.")
-    print("Mode:     foreground — the #1184 verdict table prints on completion "
-          "(DONE).")
+    print(
+        f"Resuming: {banked}/360 cells already banked; the driver runs only "
+        "what's left."
+    )
+    print("Mode:     foreground — the #1184 verdict table prints on completion (DONE).")
     print()
 
     # Hand off to the driver. PYTHONPATH is belt-and-suspenders — the driver also

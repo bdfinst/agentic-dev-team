@@ -124,5 +124,5 @@ def test_help_text_asks_for_plain_text_even_when_colour_is_forced(monkeypatch):
 def test_help_text_fails_for_a_script_without_help():
     script = "scripts/does_not_exist.py"
     assert not (PLUGIN_ROOT / script).exists()
-    with pytest.raises(AssertionError, match="does_not_exist.py"):
+    with pytest.raises(AssertionError, match=r"does_not_exist\.py"):
         help_text(script)

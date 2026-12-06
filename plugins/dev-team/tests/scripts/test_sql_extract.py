@@ -134,8 +134,8 @@ def test_keyword_leading_prose_is_not_sql(tmp_path, text):
 
 @pytest.mark.parametrize(
     "text",
-    PROSE
-    + [
+    [
+        *PROSE,
         "Select options from the list",
         "Delete from the cart now",
         "Create table of contents",

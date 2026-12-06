@@ -21,14 +21,30 @@ from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = (
-    PLUGIN_ROOT / "skills" / "static-analysis-integration" / "adapters" / "lizard-adapter.py"
+    PLUGIN_ROOT
+    / "skills"
+    / "static-analysis-integration"
+    / "adapters"
+    / "lizard-adapter.py"
 )
 SCHEMA = PLUGIN_ROOT / "knowledge" / "schemas" / "unified-finding-v1.json"
 
 #: nloc,ccn,token,param,length,location,file,name,long_name,start,end[,ns]
 #: Verbatim shape of `lizard -Ens --csv` output on lizard 1.24.0.
-COLUMNS = ["18", "9", "79", "6", "18", "tangled@1-18@sample.py",
-           "svc/sample.py", "tangled", "tangled( a, b )", "1", "18", "9"]
+COLUMNS = [
+    "18",
+    "9",
+    "79",
+    "6",
+    "18",
+    "tangled@1-18@sample.py",
+    "svc/sample.py",
+    "tangled",
+    "tangled( a, b )",
+    "1",
+    "18",
+    "9",
+]
 
 
 def row(**overrides) -> str:
@@ -40,8 +56,20 @@ def row(**overrides) -> str:
     column after it — making the fixture disagree with the tool it claims to
     reproduce.
     """
-    names = ["nloc", "ccn", "token", "param", "length", "location",
-             "file", "name", "long_name", "start", "end", "ns"]
+    names = [
+        "nloc",
+        "ccn",
+        "token",
+        "param",
+        "length",
+        "location",
+        "file",
+        "name",
+        "long_name",
+        "start",
+        "end",
+        "ns",
+    ]
     cols = list(COLUMNS)
     for key, value in overrides.items():
         cols[names.index(key)] = str(value)
@@ -112,8 +140,11 @@ def test_the_finding_carries_location_name_and_the_measurement():
     assert finding["severity"] == "warning"
     assert "tangled" in finding["message"]
     assert finding["metadata"] == {
-        "source": "lizard", "confidence": "high",
-        "metric": "parameter-count", "value": 9, "threshold": 5,
+        "source": "lizard",
+        "confidence": "high",
+        "metric": "parameter-count",
+        "value": 9,
+        "threshold": 5,
     }
 
 
@@ -139,7 +170,9 @@ def test_output_without_the_ns_extension_still_yields_the_other_metrics():
 
 def test_absolute_paths_are_relativized_because_the_envelope_forbids_them():
     result = run_adapter(row(file=str(Path.cwd() / "svc" / "sample.py"), param=9))
-    (finding,) = [f for f in findings_from(result) if f["rule_id"].endswith("parameter-count")]
+    (finding,) = [
+        f for f in findings_from(result) if f["rule_id"].endswith("parameter-count")
+    ]
     assert finding["file"] == "svc/sample.py"
 
 

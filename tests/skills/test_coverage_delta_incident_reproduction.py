@@ -54,7 +54,9 @@ def test_incident_shape_exclusion_and_reason_stay_visible_across_both_timepoints
 ):
     sln(tmp_path)
     project_a = "tests/ProjectA/ProjectA.csproj"  # real, accounted-for test project
-    project_stubs = "tests/ProjectStubs/ProjectStubs.csproj"  # excluded, all-pending-stubs
+    project_stubs = (
+        "tests/ProjectStubs/ProjectStubs.csproj"  # excluded, all-pending-stubs
+    )
 
     write(tmp_path / project_a, TEST_CSPROJ)
     write(tmp_path / project_stubs, TEST_CSPROJ)
@@ -111,10 +113,13 @@ def test_incident_shape_exclusion_and_reason_stay_visible_across_both_timepoints
     # test never rewrites config_path between T1 and T2) — the mutation
     # that actually matters is project_stubs's coverage report gaining a
     # real, nonzero value at T2, representing its 81 new real assertions.
-    write(tmp_path / project_stubs, TEST_CSPROJ.replace(
-        "</Project>",
-        "  <!-- real assertions now exist in this project's test files -->\n</Project>",
-    ))
+    write(
+        tmp_path / project_stubs,
+        TEST_CSPROJ.replace(
+            "</Project>",
+            "  <!-- real assertions now exist in this project's test files -->\n</Project>",
+        ),
+    )
 
     with stub_dotnet([project_a, project_stubs]):
         discovered_t2 = cdd.discover_dotnet_projects(tmp_path)

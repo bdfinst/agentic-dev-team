@@ -150,7 +150,9 @@ def test_compute_dwell_times_empty_is_empty_dict() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_concurrent_emits_never_interleave_into_a_corrupted_line(tmp_path: Path) -> None:
+def test_concurrent_emits_never_interleave_into_a_corrupted_line(
+    tmp_path: Path,
+) -> None:
     """#1889: N concurrent CLI `record` invocations must each land one intact
     JSONL line, never a torn/interleaved one.
     `DEV_TEAM_WORKFLOW_STATE_TEST_DELAY_MS` forces `atomic_state.append_line_locked`

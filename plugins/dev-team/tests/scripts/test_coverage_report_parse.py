@@ -320,7 +320,9 @@ def test_detect_istanbul_final(tmp_path):
 
 
 def test_detect_coverage_py(tmp_path):
-    assert detect_format(_write(tmp_path, "coverage.json", COVERAGE_PY)) == "coverage-py"
+    assert (
+        detect_format(_write(tmp_path, "coverage.json", COVERAGE_PY)) == "coverage-py"
+    )
 
 
 def test_detect_coverlet(tmp_path):
@@ -373,7 +375,9 @@ def test_parse_cobertura_rejects_a_doctype_entity_declaration(tmp_path):
         parse_report(path, "cobertura")
 
 
-def test_parse_report_raises_on_a_recognized_format_that_parses_to_zero_records(tmp_path):
+def test_parse_report_raises_on_a_recognized_format_that_parses_to_zero_records(
+    tmp_path,
+):
     """A report that detects cleanly as a known format but yields no
     records is indistinguishable, at this layer, from a project that
     genuinely has zero statements — treat it as a parse failure rather than

@@ -110,7 +110,9 @@ class SleepInhibitor:
         import platform
         import shutil
 
-        self._system_name = system_name if system_name is not None else platform.system()
+        self._system_name = (
+            system_name if system_name is not None else platform.system()
+        )
         self._which = which if which is not None else shutil.which
         self._popen = popen
         self.method: str | None = None
@@ -190,7 +192,12 @@ def write_reports(
         "survivors": [s for r in results for s in r.survivors],
     }
 
-    lines = ["# Mutation Night-Watch — Morning Summary", "", f"Run started: {started_at}", ""]
+    lines = [
+        "# Mutation Night-Watch — Morning Summary",
+        "",
+        f"Run started: {started_at}",
+        "",
+    ]
     if notes:
         lines.append("## Notes")
         lines.extend(f"- {note}" for note in notes)
@@ -228,7 +235,9 @@ def write_reports(
 
     for target_dir in (run_dir, latest_dir):
         target_dir.mkdir(parents=True, exist_ok=True)
-        (target_dir / "MORNING-SUMMARY.md").write_text("\n".join(lines), encoding="utf-8")
+        (target_dir / "MORNING-SUMMARY.md").write_text(
+            "\n".join(lines), encoding="utf-8"
+        )
         (target_dir / "SURVIVORS.json").write_text(
             json.dumps(survivors_payload, indent=2) + "\n", encoding="utf-8"
         )
@@ -270,8 +279,10 @@ def run_nightwatch(
     run_dir.mkdir(parents=True, exist_ok=True)
 
     detected = stacks_lib.detect_stacks(repo_root)
-    targets = stacks if stacks is not None else sorted(
-        name for name, found in detected.items() if found
+    targets = (
+        stacks
+        if stacks is not None
+        else sorted(name for name, found in detected.items() if found)
     )
 
     notes: list[str] = []
@@ -309,7 +320,9 @@ def run_nightwatch(
                 repair_note = stacks_lib.mechanical_repair(name, repo_root, run_dir)
                 if repair_note:
                     notes.append(repair_note)
-            results.append(stacks_lib.MEASURERS[name](repo_root, run_dir, timeout=timeout))
+            results.append(
+                stacks_lib.MEASURERS[name](repo_root, run_dir, timeout=timeout)
+            )
             write_reports(run_dir, latest_dir, results, started_at, notes)
 
         _draft_exclude_policy_if_missing(repo_root, run_dir, latest_dir, results, notes)
@@ -334,7 +347,9 @@ def _draft_exclude_policy_if_missing(
     """
     if (repo_root / mutation_exclude_policy.POLICY_FILENAME).exists():
         return
-    report_paths = {r.stack: r.report_path for r in results if r.report_path is not None}
+    report_paths = {
+        r.stack: r.report_path for r in results if r.report_path is not None
+    }
     if not report_paths:
         return
     policy = mutation_exclude_policy.draft_policy(report_paths)
@@ -360,7 +375,11 @@ def _draft_exclude_policy_if_missing(
 
 
 def _detach_popen_kwargs(log_file) -> dict:
-    kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": log_file, "stderr": subprocess.STDOUT}
+    kwargs: dict = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": log_file,
+        "stderr": subprocess.STDOUT,
+    }
     if os.name == "posix":
         kwargs["start_new_session"] = True
     else:
@@ -368,11 +387,17 @@ def _detach_popen_kwargs(log_file) -> dict:
     return kwargs
 
 
-def relaunch_detached(argv: list[str], log_path: Path, *, popen=subprocess.Popen) -> int:
+def relaunch_detached(
+    argv: list[str], log_path: Path, *, popen=subprocess.Popen
+) -> int:
     """Re-exec this script without ``--detach``, backgrounded so the run
     outlives the launching terminal/session. Returns the child's PID."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, str(Path(__file__).resolve()), *[a for a in argv if a != "--detach"]]
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        *[a for a in argv if a != "--detach"],
+    ]
     log_file = open(log_path, "ab")  # noqa: SIM115 — deliberately kept open past return, owned by the child
     proc = popen(cmd, **_detach_popen_kwargs(log_file))
     log_file.close()

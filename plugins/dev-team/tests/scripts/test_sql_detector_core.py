@@ -468,7 +468,7 @@ def test_discovery_rejects_a_duplicate_rule_id(tmp_path, monkeypatch):
     (tmp_path / "sql_rules_dup_one.py").write_text(body)
     (tmp_path / "sql_rules_dup_two.py").write_text(body)
     monkeypatch.syspath_prepend(str(tmp_path))
-    with pytest.raises(ValueError, match="duplicate rule id sql.dup.same"):
+    with pytest.raises(ValueError, match=r"duplicate rule id sql\.dup\.same"):
         sql_rules.discover_rules(tmp_path)
 
 

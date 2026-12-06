@@ -125,7 +125,9 @@ def test_phase_8_whole_repo_splice_no_longer_describes_a_separate_phase_9_copy()
     tracked file Phase 2 wrote directly IS the only copy, so this paragraph
     no longer describes a deferred Phase-9 copy."""
     s = _phase_8_section()
-    assert not grep(r"Phase 9 produces|produces later|Phase 9.*copy", s, ignore_case=True)
+    assert not grep(
+        r"Phase 9 produces|produces later|Phase 9.*copy", s, ignore_case=True
+    )
 
 
 def test_phase_9_makes_no_memory_copy_present_or_absent_distinction():
@@ -147,7 +149,11 @@ def test_phase_9_mutation_row_shape_covers_all_three_modes():
     # mapping — not just token presence — is enforced.
     assert grep_multiline(r"`off`.{0,80}mutation disabled", s, ignore_case=True)
     assert grep_multiline(r"`kill-loop`.{0,120}final surviv", s, ignore_case=True)
-    assert grep_multiline(r"`baseline\+kill-loop`.{0,120}(honest|baseline-to-achieved)", s, ignore_case=True)
+    assert grep_multiline(
+        r"`baseline\+kill-loop`.{0,120}(honest|baseline-to-achieved)",
+        s,
+        ignore_case=True,
+    )
 
 
 # --- Post-Phase-9 re-run-with-refactor close-out prompt (issue #968) ----------
@@ -219,5 +225,3 @@ def test_close_out_prompt_suppressed_when_run_was_already_refactor_allowed():
 def test_close_out_prompt_fires_only_when_run_was_no_refactor():
     s = _close_out_section()
     assert grep(r"refactor-mode:[[:space:]]+no-refactor", s)
-
-

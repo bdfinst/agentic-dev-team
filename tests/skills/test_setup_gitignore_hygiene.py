@@ -57,7 +57,10 @@ def test_dev_team_reports_marker_is_bumped_so_already_provisioned_repos_self_hea
     # Bumping MARKER forces the idempotency check to miss on a repo
     # provisioned under the old (v1) marker, so the self-heal branch below
     # actually runs instead of short-circuiting to "already-covered".
-    assert 'MARKER="# dev-team workflow runtime artifacts (.claude/-scoped + .dev-team-reports/, #1406) v2"' in SETUP
+    assert (
+        'MARKER="# dev-team workflow runtime artifacts (.claude/-scoped + .dev-team-reports/, #1406) v2"'
+        in SETUP
+    )
     assert "Self-heal" in SETUP
     assert "grep -vxF '.dev-team-reports/'" in SETUP
 
@@ -75,7 +78,9 @@ def test_mcp_json_gets_its_own_idempotent_gitignore_block():
 
 def test_mcp_json_block_is_downstream_only_like_the_runtime_artifacts_block():
     body = collapsed(SETUP)
-    mcp_section = body[body.index("machine-specific-path hygiene (issues #1376, #1416)"):]
+    mcp_section = body[
+        body.index("machine-specific-path hygiene (issues #1376, #1416)") :
+    ]
     assert "downstream-projects-only" in mcp_section[:400]
 
 
@@ -93,7 +98,9 @@ def test_step_12_report_mentions_both_new_gitignore_entries():
     # a fenced sample report that itself contains ### -level headers
     # (e.g. "### Prerequisites") which would otherwise trip the boundary
     # check and truncate the section before reaching the real content.
-    step_12 = section_outside_code(SETUP, r"^### 12\. Report", boundary_pattern=r"^### ")
+    step_12 = section_outside_code(
+        SETUP, r"^### 12\. Report", boundary_pattern=r"^### "
+    )
     assert ".pr-review-passed" in step_12
     assert ".mcp.json" in step_12
     assert "#1376" in step_12

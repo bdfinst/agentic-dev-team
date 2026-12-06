@@ -41,15 +41,23 @@ def test_init_records_all_slices_pending_with_cap(tmp_path):
 
 
 def test_raw_dir_resolves_under_consolidated_root(tmp_path):
-    assert ledger.raw_dir(str(tmp_path)) == tmp_path / ".dev-team-reports" / "code-review" / "raw"
-    assert ledger.section_path(str(tmp_path), "0001").parent == ledger.raw_dir(str(tmp_path))
+    assert (
+        ledger.raw_dir(str(tmp_path))
+        == tmp_path / ".dev-team-reports" / "code-review" / "raw"
+    )
+    assert ledger.section_path(str(tmp_path), "0001").parent == ledger.raw_dir(
+        str(tmp_path)
+    )
 
 
 def test_write_section_creates_artifact_and_flips_status(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
     findings = [{"severity": "warning", "file": "src/a.ts", "line": 3, "message": "x"}]
     path = ledger.write_section(
-        _slices()[0], findings, panel=["correctness-review", "structure-review"], root=str(tmp_path)
+        _slices()[0],
+        findings,
+        panel=["correctness-review", "structure-review"],
+        root=str(tmp_path),
     )
     assert path == ledger.section_path(str(tmp_path), "0001")
     artifact = json.loads(path.read_text())
@@ -102,7 +110,9 @@ def test_write_section_cli_persists_dispatch_failures(tmp_path):
     )
     assert rc == 0
     artifact = json.loads(ledger.section_path(root, "0001").read_text())
-    assert artifact["dispatchFailures"] == [{"agentName": "structure-review", "attempts": 2}]
+    assert artifact["dispatchFailures"] == [
+        {"agentName": "structure-review", "attempts": 2}
+    ]
 
 
 def test_write_section_cli_without_dispatch_failures_writes_empty_list(tmp_path):
@@ -135,11 +145,16 @@ def test_reinit_is_idempotent(tmp_path):
 
 def test_partial_state_is_valid_json(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
-    ledger.write_section(_slices()[0], [], panel=["correctness-review"], root=str(tmp_path))
+    ledger.write_section(
+        _slices()[0], [], panel=["correctness-review"], root=str(tmp_path)
+    )
     # Interrupted here (0002 never written) — ledger + written section stay valid.
     data = json.loads(ledger.ledger_path(str(tmp_path)).read_text())
     assert len(data["slices"]) == 2
-    assert json.loads(ledger.section_path(str(tmp_path), "0001").read_text())["id"] == "0001"
+    assert (
+        json.loads(ledger.section_path(str(tmp_path), "0001").read_text())["id"]
+        == "0001"
+    )
 
 
 def test_read_ledger_none_when_absent(tmp_path):
@@ -164,7 +179,10 @@ def test_mark_done_survives_concurrent_calls_for_different_slices(tmp_path):
     import threading
 
     n = 8
-    slices = [{"id": f"{i:04d}", "files": [f"src/{i}.ts"], "is_declarative": False} for i in range(n)]
+    slices = [
+        {"id": f"{i:04d}", "files": [f"src/{i}.ts"], "is_declarative": False}
+        for i in range(n)
+    ]
     ledger.init_ledger(slices, cap=50, root=str(tmp_path))
 
     barrier = threading.Barrier(n)
@@ -193,7 +211,9 @@ def _ids(slices):
 
 def test_pending_returns_only_slices_without_artifacts(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
-    ledger.write_section(_slices()[0], [], panel=["correctness-review"], root=str(tmp_path))
+    ledger.write_section(
+        _slices()[0], [], panel=["correctness-review"], root=str(tmp_path)
+    )
     pending = ledger.pending_slices(_slices(), str(tmp_path))
     assert _ids(pending) == ["0002"]
 
@@ -229,8 +249,12 @@ def test_resume_cap_mismatch_raises(tmp_path):
 def test_resume_cap_match_or_absent_ok(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
     ledger.check_resume_cap(str(tmp_path), requested_cap=50)  # matches -> no raise
-    ledger.check_resume_cap(str(tmp_path), requested_cap=None)  # no explicit cap -> no raise
-    ledger.check_resume_cap(str(tmp_path) + "-absent", requested_cap=25)  # no ledger -> no raise
+    ledger.check_resume_cap(
+        str(tmp_path), requested_cap=None
+    )  # no explicit cap -> no raise
+    ledger.check_resume_cap(
+        str(tmp_path) + "-absent", requested_cap=25
+    )  # no ledger -> no raise
 
 
 # --- Slice 2, Step 2.1: pending on non-empty dispatchFailures -----------------
@@ -245,7 +269,9 @@ def test_pending_treats_nonempty_dispatch_failures_as_pending(tmp_path):
         root=str(tmp_path),
         dispatch_failures=[{"agentName": "structure-review", "attempts": 2}],
     )
-    ledger.write_section(_slices()[1], [], panel=["correctness-review"], root=str(tmp_path))
+    ledger.write_section(
+        _slices()[1], [], panel=["correctness-review"], root=str(tmp_path)
+    )
     # 0001 recorded a dispatch failure -> still pending despite its artifact
     # existing; 0002 has no failures -> done.
     assert _ids(ledger.pending_slices(_slices(), str(tmp_path))) == ["0001"]
@@ -260,14 +286,18 @@ def test_pending_treats_empty_dispatch_failures_as_done(tmp_path):
         root=str(tmp_path),
         dispatch_failures=[],
     )
-    ledger.write_section(_slices()[1], [], panel=["correctness-review"], root=str(tmp_path))
+    ledger.write_section(
+        _slices()[1], [], panel=["correctness-review"], root=str(tmp_path)
+    )
     # Findings present but no dispatch failures -> both slices done.
     assert ledger.pending_slices(_slices(), str(tmp_path)) == []
 
 
 def test_pending_treats_malformed_artifact_as_pending_not_a_crash(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
-    ledger.write_section(_slices()[1], [], panel=["correctness-review"], root=str(tmp_path))
+    ledger.write_section(
+        _slices()[1], [], panel=["correctness-review"], root=str(tmp_path)
+    )
     ledger.section_path(str(tmp_path), "0001").write_text("not valid json{")
     # A corrupt artifact must not abort --resume for every slice -- only
     # the one slice with the bad artifact is re-reviewed, matching
@@ -277,6 +307,10 @@ def test_pending_treats_malformed_artifact_as_pending_not_a_crash(tmp_path):
 
 def test_pending_treats_wrong_shape_artifact_as_pending_not_a_crash(tmp_path):
     ledger.init_ledger(_slices(), cap=50, root=str(tmp_path))
-    ledger.write_section(_slices()[1], [], panel=["correctness-review"], root=str(tmp_path))
-    ledger.section_path(str(tmp_path), "0001").write_text(json.dumps(["not", "a", "dict"]))
+    ledger.write_section(
+        _slices()[1], [], panel=["correctness-review"], root=str(tmp_path)
+    )
+    ledger.section_path(str(tmp_path), "0001").write_text(
+        json.dumps(["not", "a", "dict"])
+    )
     assert _ids(ledger.pending_slices(_slices(), str(tmp_path))) == ["0001"]

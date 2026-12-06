@@ -171,7 +171,10 @@ LOW_YIELD_LENSES = ["performance-review", "correctness-review"]
 # a pure-markdown ADR update, or a functional-config skill/agent file, is
 # exactly the content their own `## Detect` sections exist to review.
 PROSE_ONLY_SKIP_LENSES = [
-    "security-review", "domain-review", "test-review", "performance-review",
+    "security-review",
+    "domain-review",
+    "test-review",
+    "performance-review",
 ]
 
 # Extensions provably incapable of holding anything but prose (lower-cased).
@@ -196,15 +199,29 @@ _DOC_ROOT_PREFIXES = DOC_ROOT_WORDS
 # Unique to this gate — `pre_commit_review.py` has no equivalent "config"
 # concept, so this stays local (nothing to extract against).
 _CONFIG_EXTENSIONS = {
-    ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf",
-    ".properties", ".lock", ".csv", ".tsv",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".conf",
+    ".properties",
+    ".lock",
+    ".csv",
+    ".tsv",
 }
 
 # Config dotfiles carry no suffix (``PurePosixPath(".gitignore").suffix == ""``),
 # so they are matched by full name instead (lower-cased).
 _CONFIG_NAMES = {
-    ".gitignore", ".gitattributes", ".editorconfig", ".env", ".dockerignore",
-    ".npmignore", ".prettierignore",
+    ".gitignore",
+    ".gitattributes",
+    ".editorconfig",
+    ".env",
+    ".dockerignore",
+    ".npmignore",
+    ".prettierignore",
 }
 
 # Functional-config classification (markdown/paths that drive agent/skill/
@@ -227,8 +244,7 @@ def _is_documentation(path: PurePosixPath) -> bool:
 
 def _is_config(path: PurePosixPath) -> bool:
     return (
-        path.suffix.lower() in _CONFIG_EXTENSIONS
-        or path.name.lower() in _CONFIG_NAMES
+        path.suffix.lower() in _CONFIG_EXTENSIONS or path.name.lower() in _CONFIG_NAMES
     )
 
 
@@ -342,11 +358,14 @@ def lenses_to_skip(files: Iterable[str]) -> list[str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--files", nargs="*", default=[],
+        "--files",
+        nargs="*",
+        default=[],
         help="changed file paths (space-separated)",
     )
     parser.add_argument(
-        "--files-from", default=None,
+        "--files-from",
+        default=None,
         help="read newline-separated file paths from this file ('-' for stdin)",
     )
     args = parser.parse_args(argv)

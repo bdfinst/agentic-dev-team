@@ -48,7 +48,10 @@ class TestSkillScriptsDocumented:
         skills onto one id would make a code-review gap indistinguishable
         from a mutation-testing one in any report that groups by it."""
         ids = {entry[2] for entry in repo_invariants._DOCUMENTED_SCRIPT_SKILLS}
-        assert ids == {"mutation-kill-scripts-documented", "code-review-scripts-documented"}
+        assert ids == {
+            "mutation-kill-scripts-documented",
+            "code-review-scripts-documented",
+        }
 
 
 class TestMutationKillScriptsDocumented:
@@ -89,7 +92,9 @@ class TestMutationKillScriptsDocumented:
         monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", tmp_path / "empty")
         assert repo_invariants.check_skill_scripts_documented() == []
 
-    def test_flags_a_non_python_script_absent_from_the_doc_set(self, tmp_path, monkeypatch):
+    def test_flags_a_non_python_script_absent_from_the_doc_set(
+        self, tmp_path, monkeypatch
+    ):
         # The check is not Python-specific: it must catch an undocumented
         # module regardless of extension, not just `.py` files.
         plugin_root = tmp_path / "plugin"
@@ -118,7 +123,9 @@ class TestMutationKillScriptsDocumented:
         plugin_root = tmp_path / "plugin"
         scripts_dir = plugin_root / "skills" / "mutation-testing" / "scripts"
         (scripts_dir / "__pycache__").mkdir(parents=True)
-        (scripts_dir / "__pycache__" / "mutation_report.cpython-311.pyc").write_text("x")
+        (scripts_dir / "__pycache__" / "mutation_report.cpython-311.pyc").write_text(
+            "x"
+        )
         (scripts_dir / "__init__.py").write_text("")
 
         agent_dir = plugin_root / "agents"
@@ -154,7 +161,9 @@ class TestChangesetScoping:
 
     def test_pre_pass_with_no_changeset_is_silent(self):
         assert repo_invariants.check_eval_calibration_blocks(None) == []
-        assert repo_invariants.check_must_not_mention_terms_appear_in_fixture(None) == []
+        assert (
+            repo_invariants.check_must_not_mention_terms_appear_in_fixture(None) == []
+        )
         assert repo_invariants.check_scope_glob_matches_skip_prose(None) == []
 
     def test_every_registered_check_accepts_the_changed_files_argument(self):
@@ -174,7 +183,9 @@ class TestEvalCalibrationBlocks:
         monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
         return f"evals/expected/{name}"
 
-    def test_bounded_expectation_without_calibration_is_flagged(self, tmp_path, monkeypatch):
+    def test_bounded_expectation_without_calibration_is_flagged(
+        self, tmp_path, monkeypatch
+    ):
         rel = self._write(
             tmp_path,
             monkeypatch,
@@ -199,31 +210,43 @@ class TestEvalCalibrationBlocks:
                 "agents": {
                     "structure-review": {
                         "issueCount": {"min": 1, "max": 3},
-                        "_calibration": {"source": "measured", "note": "3 runs at HEAD"},
+                        "_calibration": {
+                            "source": "measured",
+                            "note": "3 runs at HEAD",
+                        },
                     }
                 },
             },
         )
         assert repo_invariants.check_eval_calibration_blocks([rel]) == []
 
-    def test_severity_bounds_alone_also_require_calibration(self, tmp_path, monkeypatch):
+    def test_severity_bounds_alone_also_require_calibration(
+        self, tmp_path, monkeypatch
+    ):
         rel = self._write(
             tmp_path,
             monkeypatch,
             "sev.json",
             {
                 "fixture": "sev.ts",
-                "agents": {"doc-review": {"severities": {"warning": {"min": 1, "max": 2}}}},
+                "agents": {
+                    "doc-review": {"severities": {"warning": {"min": 1, "max": 2}}}
+                },
             },
         )
         assert len(repo_invariants.check_eval_calibration_blocks([rel])) == 1
 
-    def test_expectation_without_bounds_needs_no_calibration(self, tmp_path, monkeypatch):
+    def test_expectation_without_bounds_needs_no_calibration(
+        self, tmp_path, monkeypatch
+    ):
         rel = self._write(
             tmp_path,
             monkeypatch,
             "plain.json",
-            {"fixture": "plain.ts", "agents": {"doc-review": {"expectedStatus": "pass"}}},
+            {
+                "fixture": "plain.ts",
+                "agents": {"doc-review": {"expectedStatus": "pass"}},
+            },
         )
         assert repo_invariants.check_eval_calibration_blocks([rel]) == []
 
@@ -234,7 +257,10 @@ class TestEvalCalibrationBlocks:
             tmp_path,
             monkeypatch,
             "legacy.json",
-            {"fixture": "legacy.ts", "agents": {"doc-review": {"issueCount": {"min": 1}}}},
+            {
+                "fixture": "legacy.ts",
+                "agents": {"doc-review": {"issueCount": {"min": 1}}},
+            },
         )
         assert repo_invariants.check_eval_calibration_blocks(["src/unrelated.ts"]) == []
 
@@ -243,7 +269,9 @@ class TestMustNotMentionTermsAppearInFixture:
     def _setup(self, tmp_path, monkeypatch, fixture_text, terms):
         (tmp_path / "evals" / "fixtures").mkdir(parents=True, exist_ok=True)
         (tmp_path / "evals" / "expected").mkdir(parents=True, exist_ok=True)
-        (tmp_path / "evals" / "fixtures" / "f.ts").write_text(fixture_text, encoding="utf-8")
+        (tmp_path / "evals" / "fixtures" / "f.ts").write_text(
+            fixture_text, encoding="utf-8"
+        )
         (tmp_path / "evals" / "expected" / "f.json").write_text(
             json.dumps(
                 {"fixture": "f.ts", "agents": {"doc-review": {"mustNotMention": terms}}}
@@ -253,31 +281,53 @@ class TestMustNotMentionTermsAppearInFixture:
         monkeypatch.setattr(repo_invariants, "_REPO_ROOT", tmp_path)
         return ["evals/expected/f.json"]
 
-    def test_term_absent_from_the_fixture_is_flagged_as_vacuous(self, tmp_path, monkeypatch):
+    def test_term_absent_from_the_fixture_is_flagged_as_vacuous(
+        self, tmp_path, monkeypatch
+    ):
         changed = self._setup(tmp_path, monkeypatch, "const a = 1\n", ["useMemo"])
-        findings = repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed)
+        findings = repo_invariants.check_must_not_mention_terms_appear_in_fixture(
+            changed
+        )
         assert len(findings) == 1
         assert findings[0]["invariant"] == "must-not-mention-term-absent-from-fixture"
 
-    def test_term_present_in_the_fixture_is_a_meaningful_guard(self, tmp_path, monkeypatch):
-        changed = self._setup(tmp_path, monkeypatch, "useMemo(() => 1, [])\n", ["useMemo"])
-        assert repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed) == []
+    def test_term_present_in_the_fixture_is_a_meaningful_guard(
+        self, tmp_path, monkeypatch
+    ):
+        changed = self._setup(
+            tmp_path, monkeypatch, "useMemo(() => 1, [])\n", ["useMemo"]
+        )
+        assert (
+            repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed)
+            == []
+        )
 
     def test_matching_is_case_insensitive(self, tmp_path, monkeypatch):
         changed = self._setup(tmp_path, monkeypatch, "UseMemo()\n", ["usememo"])
-        assert repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed) == []
+        assert (
+            repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed)
+            == []
+        )
 
     def test_each_alternative_in_a_list_entry_is_checked(self, tmp_path, monkeypatch):
         changed = self._setup(
-            tmp_path, monkeypatch, "useMemo(() => 1, [])\n", [["useMemo", "useCallback"]]
+            tmp_path,
+            monkeypatch,
+            "useMemo(() => 1, [])\n",
+            [["useMemo", "useCallback"]],
         )
-        findings = repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed)
+        findings = repo_invariants.check_must_not_mention_terms_appear_in_fixture(
+            changed
+        )
         assert len(findings) == 1
         assert "useCallback" in findings[0]["message"]
 
     def test_empty_must_not_mention_produces_nothing(self, tmp_path, monkeypatch):
         changed = self._setup(tmp_path, monkeypatch, "const a = 1\n", [])
-        assert repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed) == []
+        assert (
+            repo_invariants.check_must_not_mention_terms_appear_in_fixture(changed)
+            == []
+        )
 
 
 class TestScopeGlobSkipProseDrift:
@@ -301,7 +351,10 @@ class TestScopeGlobSkipProseDrift:
         """The original #1622 case: Scope routes .mjs/.cjs but the Skip prose
         only names .js/.ts, so the agent self-skips files the resolver sent."""
         changed = self._agent(
-            tmp_path, monkeypatch, "**/*.{js,mjs,cjs,ts}", "Skip when no .js or .ts files."
+            tmp_path,
+            monkeypatch,
+            "**/*.{js,mjs,cjs,ts}",
+            "Skip when no .js or .ts files.",
         )
         findings = repo_invariants.check_scope_glob_matches_skip_prose(changed)
         assert len(findings) == 1
@@ -317,14 +370,18 @@ class TestScopeGlobSkipProseDrift:
         )
         assert repo_invariants.check_scope_glob_matches_skip_prose(changed) == []
 
-    def test_skip_section_naming_no_extensions_makes_no_claim(self, tmp_path, monkeypatch):
+    def test_skip_section_naming_no_extensions_makes_no_claim(
+        self, tmp_path, monkeypatch
+    ):
         changed = self._agent(
             tmp_path, monkeypatch, "**/*.{js,ts}", "Skip when the target has no code."
         )
         assert repo_invariants.check_scope_glob_matches_skip_prose(changed) == []
 
     def test_scope_always_has_no_extension_claim_to_check(self, tmp_path, monkeypatch):
-        changed = self._agent(tmp_path, monkeypatch, "always", "Skip when no .md files.")
+        changed = self._agent(
+            tmp_path, monkeypatch, "always", "Skip when no .md files."
+        )
         assert repo_invariants.check_scope_glob_matches_skip_prose(changed) == []
 
 
@@ -393,7 +450,9 @@ class TestContractFailureShapesDocumented:
         plugin_root = tmp_path / "plugin"
         knowledge = plugin_root / "knowledge"
         knowledge.mkdir(parents=True)
-        (knowledge / "telemetry-schema.md").write_text("no such row here\n", encoding="utf-8")
+        (knowledge / "telemetry-schema.md").write_text(
+            "no such row here\n", encoding="utf-8"
+        )
         monkeypatch.setattr(repo_invariants, "_PLUGIN_ROOT", plugin_root)
 
         findings = repo_invariants.check_contract_failure_shapes_documented(None)
@@ -416,7 +475,9 @@ class TestTranscriptParsingConfinedToSessionLog:
         usage-dict consumer needs an allowlist entry with a reason."""
         assert repo_invariants.check_transcript_parsing_confined_to_session_log() == []
 
-    def test_flags_a_new_transcript_parser_outside_session_log(self, tmp_path, monkeypatch):
+    def test_flags_a_new_transcript_parser_outside_session_log(
+        self, tmp_path, monkeypatch
+    ):
         """Proves the check can actually fail (CLAUDE.md: 'make it fail on
         purpose once before you trust it') -- a throwaway module parsing
         isSidechain/attributionAgent outside session_log/, not on the
@@ -468,16 +529,17 @@ class TestTranscriptParsingConfinedToSessionLog:
             for path, reason in repo_invariants._TRANSCRIPT_PARSING_ALLOWLIST.items()
             if not reason.strip()
         ]
-        assert not empty, f"_TRANSCRIPT_PARSING_ALLOWLIST entries with no reason: {empty}"
+        assert not empty, (
+            f"_TRANSCRIPT_PARSING_ALLOWLIST entries with no reason: {empty}"
+        )
 
     def test_allowlist_is_ignored_regardless_of_changed_files(self):
         """Corpus-wide by design, like check_skill_scripts_documented: a
         stray transcript parser is a standing gap whether or not this
         changeset touched it."""
-        assert (
-            repo_invariants.check_transcript_parsing_confined_to_session_log(["some/file.py"])
-            == repo_invariants.check_transcript_parsing_confined_to_session_log(None)
-        )
+        assert repo_invariants.check_transcript_parsing_confined_to_session_log(
+            ["some/file.py"]
+        ) == repo_invariants.check_transcript_parsing_confined_to_session_log(None)
 
 
 class TestNormativeContentSingleSourced:
@@ -493,7 +555,7 @@ class TestNormativeContentSingleSourced:
         home.write_text(
             "Out-of-process handle\nProhibitive real cost\n"
             "the project's own first-party source stays real\n"
-            '"It\'s an injected interface" — and the type\'s name\n',
+            "\"It's an injected interface\" — and the type's name\n",
             encoding="utf-8",
         )
         return repo_root, plugin_root
@@ -563,7 +625,7 @@ class TestNormativeContentSingleSourced:
         repo_root, plugin_root = self._make_tree(tmp_path)
         citing = plugin_root / "knowledge" / "test-pyramid.md"
         citing.write_text(
-            "Per internal-collaborator-doubling.md, \"Out-of-process handle\" is a blocker.\n",
+            'Per internal-collaborator-doubling.md, "Out-of-process handle" is a blocker.\n',
             encoding="utf-8",
         )
         monkeypatch.setattr(repo_invariants, "_REPO_ROOT", repo_root)
@@ -584,10 +646,9 @@ class TestNormativeContentSingleSourced:
         assert repo_invariants.check_normative_content_single_sourced() == []
 
     def test_corpus_wide_regardless_of_changed_files(self):
-        assert (
-            repo_invariants.check_normative_content_single_sourced(["some/file.py"])
-            == repo_invariants.check_normative_content_single_sourced(None)
-        )
+        assert repo_invariants.check_normative_content_single_sourced(
+            ["some/file.py"]
+        ) == repo_invariants.check_normative_content_single_sourced(None)
 
     def test_ignores_non_markdown_files(self, tmp_path, monkeypatch):
         repo_root, plugin_root = self._make_tree(tmp_path)
@@ -619,7 +680,9 @@ class TestNormativeContentSingleSourced:
             / "internal-collaborator-doubling.md"
         )
         text = home.read_text(encoding="utf-8")
-        stale = [f for f in repo_invariants._NORMATIVE_CONTENT_FRAGMENTS if f not in text]
+        stale = [
+            f for f in repo_invariants._NORMATIVE_CONTENT_FRAGMENTS if f not in text
+        ]
         assert not stale, f"Fragment(s) no longer found in the home file: {stale}"
 
 
@@ -639,9 +702,9 @@ class TestChurnReportWindowKeySafeAccess:
         repo_root = tmp_path / "repo"
         (repo_root / "scripts" / "lib").mkdir(parents=True)
         (repo_root / "scripts" / "lib" / "churn_recurrence.py").write_text(
-            'def render_text(report, top):\n'
+            "def render_text(report, top):\n"
             '    window = report["window"]\n'
-            '    return window\n',
+            "    return window\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(repo_invariants, "_REPO_ROOT", repo_root)
@@ -669,9 +732,9 @@ class TestChurnReportWindowKeySafeAccess:
         repo_root = tmp_path / "repo"
         (repo_root / "scripts" / "lib").mkdir(parents=True)
         (repo_root / "scripts" / "lib" / "churn_recurrence.py").write_text(
-            'def render_text(report, top):\n'
+            "def render_text(report, top):\n"
             '    window = report.get("window", "unknown")\n'
-            '    return window\n',
+            "    return window\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(repo_invariants, "_REPO_ROOT", repo_root)
@@ -691,10 +754,9 @@ class TestChurnReportWindowKeySafeAccess:
     def test_corpus_wide_regardless_of_changed_files(self):
         """Corpus-wide by design: a regression on either file is a standing
         gap whether or not this changeset touched it."""
-        assert (
-            repo_invariants.check_churn_report_window_key_safe_access(["some/file.py"])
-            == repo_invariants.check_churn_report_window_key_safe_access(None)
-        )
+        assert repo_invariants.check_churn_report_window_key_safe_access(
+            ["some/file.py"]
+        ) == repo_invariants.check_churn_report_window_key_safe_access(None)
 
 
 class TestLedgerFilenameSingleSourced:
@@ -709,8 +771,12 @@ class TestLedgerFilenameSingleSourced:
         # Round-tripped through bytes (not a literal) so it is guaranteed to
         # be a distinct object from boundary_events.LOG_NAME, even though
         # the value is equal — the check asserts identity, not equality.
-        drifted = repo_invariants.boundary_events.LOG_NAME.encode("utf-8").decode("utf-8")
-        monkeypatch.setattr(repo_invariants.review_dispatch_ledger, "LEDGER_STREAM", drifted)
+        drifted = repo_invariants.boundary_events.LOG_NAME.encode("utf-8").decode(
+            "utf-8"
+        )
+        monkeypatch.setattr(
+            repo_invariants.review_dispatch_ledger, "LEDGER_STREAM", drifted
+        )
 
         findings = repo_invariants.check_ledger_filename_single_sourced()
 
@@ -718,17 +784,19 @@ class TestLedgerFilenameSingleSourced:
         assert findings[0]["invariant"] == "ledger-filename-single-sourced"
 
     def test_corpus_wide_regardless_of_changed_files(self):
-        assert (
-            repo_invariants.check_ledger_filename_single_sourced(["some/file.py"])
-            == repo_invariants.check_ledger_filename_single_sourced(None)
-        )
+        assert repo_invariants.check_ledger_filename_single_sourced(
+            ["some/file.py"]
+        ) == repo_invariants.check_ledger_filename_single_sourced(None)
 
 
 class TestTestSkillSharedCoreInSync:
     def _skills(self, tmp_path, monkeypatch, cd_files, sys_files):
         (tmp_path / ".claude-plugin").mkdir()
         (tmp_path / ".claude-plugin" / "marketplace.json").write_text("{}")
-        for skill, files in (("cd-test-architecture", cd_files), ("system-test-design", sys_files)):
+        for skill, files in (
+            ("cd-test-architecture", cd_files),
+            ("system-test-design", sys_files),
+        ):
             d = tmp_path / "plugins" / "dev-team" / "skills" / skill
             d.mkdir(parents=True)
             body = "\n".join(f"- `knowledge/{f}.md` — x" for f in files)
@@ -785,7 +853,9 @@ class TestNoBareStdinReadInShippedScripts:
 
     def test_flags_a_bare_read_outside_hooks(self, tmp_path, monkeypatch):
         self._plugin(
-            tmp_path, monkeypatch, {"scripts/a.py": "import sys\ntext = sys.stdin.read()\n"}
+            tmp_path,
+            monkeypatch,
+            {"scripts/a.py": "import sys\ntext = sys.stdin.read()\n"},
         )
 
         findings = repo_invariants.check_no_bare_stdin_read_in_shipped_scripts()
@@ -1108,7 +1178,9 @@ class TestEveryHookRegistered:
         assert len(findings) == 1
         assert "hooks/hooks.json" in findings[0]["message"]
 
-    def test_a_longer_similar_name_does_not_register_a_hook(self, tmp_path, monkeypatch):
+    def test_a_longer_similar_name_does_not_register_a_hook(
+        self, tmp_path, monkeypatch
+    ):
         self._plugin(
             tmp_path, monkeypatch, ["a.py"], "hooks/a.py.bak", "hooks/a.py.bak"
         )
@@ -1150,7 +1222,11 @@ class TestEveryHookRegistered:
 
     def test_a_hyphenated_hook_name_registers(self, tmp_path, monkeypatch):
         self._plugin(
-            tmp_path, monkeypatch, ["my-hook.py"], "hooks/my-hook.py", "hooks/my-hook.py"
+            tmp_path,
+            monkeypatch,
+            ["my-hook.py"],
+            "hooks/my-hook.py",
+            "hooks/my-hook.py",
         )
 
         assert repo_invariants.check_every_hook_registered() == []
@@ -1183,7 +1259,9 @@ class TestBlockingHooksWriteReasonToStderr:
         )
 
     def test_surfaces_through_run_all(self, tmp_path, monkeypatch):
-        self._hooks(tmp_path, monkeypatch, {"g.py": "print('no')\nraise SystemExit(2)\n"})
+        self._hooks(
+            tmp_path, monkeypatch, {"g.py": "print('no')\nraise SystemExit(2)\n"}
+        )
 
         invariants = {f["invariant"] for f in repo_invariants.run_all()}
 
@@ -1203,7 +1281,9 @@ class TestBlockingHooksWriteReasonToStderr:
             "# exit code 2 blocks",
         ],
     )
-    def test_flags_each_way_of_exiting_2_without_stderr(self, tmp_path, monkeypatch, marker):
+    def test_flags_each_way_of_exiting_2_without_stderr(
+        self, tmp_path, monkeypatch, marker
+    ):
         self._hooks(
             tmp_path,
             monkeypatch,
@@ -1215,7 +1295,9 @@ class TestBlockingHooksWriteReasonToStderr:
     def test_a_doc_only_mention_of_exit_2_is_enough_to_require_stderr(
         self, tmp_path, monkeypatch
     ):
-        self._hooks(tmp_path, monkeypatch, {"g.py": '"""Exit 2 blocks."""\nprint("no")\n'})
+        self._hooks(
+            tmp_path, monkeypatch, {"g.py": '"""Exit 2 blocks."""\nprint("no")\n'}
+        )
 
         assert self._flagged() == [("g.py", "blocking-hooks-write-reason-to-stderr")]
 
@@ -1225,8 +1307,10 @@ class TestBlockingHooksWriteReasonToStderr:
         self._hooks(
             tmp_path,
             monkeypatch,
-            {"g.py": "# exits 2 on a block\nfrom hook_output import block\n\n"
-             "def main():\n    return block(['no'])\n"},
+            {
+                "g.py": "# exits 2 on a block\nfrom hook_output import block\n\n"
+                "def main():\n    return block(['no'])\n"
+            },
         )
 
         assert self._flagged() == []
@@ -1235,7 +1319,9 @@ class TestBlockingHooksWriteReasonToStderr:
         self._hooks(
             tmp_path,
             monkeypatch,
-            {"g.py": "import sys\n\ndef main():\n    sys.stderr.write('no')\n    return 2\n"},
+            {
+                "g.py": "import sys\n\ndef main():\n    sys.stderr.write('no')\n    return 2\n"
+            },
         )
 
         assert self._flagged() == []

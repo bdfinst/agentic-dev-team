@@ -88,7 +88,9 @@ def emit_state_transition(
             payload["session_id"] = session_id
 
         append_line_locked(
-            log, json.dumps(payload, separators=(",", ":")) + "\n", delay_env_var=_DELAY_ENV_VAR
+            log,
+            json.dumps(payload, separators=(",", ":")) + "\n",
+            delay_env_var=_DELAY_ENV_VAR,
         )
     except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
         pass
@@ -145,10 +147,7 @@ def compute_dwell_times(entries: list, now=None) -> dict:
         if not state:
             continue
         start = _parse_ts(event["ts"])
-        if idx + 1 < len(entries):
-            end = _parse_ts(entries[idx + 1]["ts"])
-        else:
-            end = now
+        end = _parse_ts(entries[idx + 1]["ts"]) if idx + 1 < len(entries) else now
         dwell[state] = dwell.get(state, 0.0) + max(0.0, (end - start).total_seconds())
 
     return dwell

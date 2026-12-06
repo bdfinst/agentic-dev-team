@@ -69,7 +69,9 @@ def test_check_body_with_an_unknown_function_name_stops_at_the_first_chk_anyway(
 
 
 def test_check_registry_splits_at_the_closing_paren_line():
-    text = 'CHECKS=(\n  "chk_a (label)"\n  "chk_b"\n)\nOPTIONAL_CHECKS=(\n  "chk_c"\n)\n'
+    text = (
+        'CHECKS=(\n  "chk_a (label)"\n  "chk_b"\n)\nOPTIONAL_CHECKS=(\n  "chk_c"\n)\n'
+    )
     assert check_registry(text, "CHECKS") == '\n  "chk_a (label)"\n  "chk_b"'
     assert check_registry(text, "OPTIONAL_CHECKS") == '\n  "chk_c"'
 
@@ -129,20 +131,28 @@ def test_invocation_reads_prefix_args_and_tail():
         "  FOO= uv run -m pytest \\\n    tests/a \\\n    -q || return 1",
     )
     result = pytest_invocation(body, NEUTRAL_FN)
-    assert result == PytestInvocation(["FOO=", "uv", "run"], ["tests/a", "-q"], ["return", "1"])
+    assert result == PytestInvocation(
+        ["FOO=", "uv", "run"], ["tests/a", "-q"], ["return", "1"]
+    )
     # PytestInvocation is tuple-compatible: unpacking and plain-tuple equality
     # both still work, which is the whole point of it being a NamedTuple —
     # but named-field access is the one thing a plain tuple couldn't do, so
     # that needs its own assertion rather than riding along on the others.
     prefix, args, tail = result
-    assert (prefix, args, tail) == (["FOO=", "uv", "run"], ["tests/a", "-q"], ["return", "1"])
+    assert (prefix, args, tail) == (
+        ["FOO=", "uv", "run"],
+        ["tests/a", "-q"],
+        ["return", "1"],
+    )
     assert result.prefix == ["FOO=", "uv", "run"]
     assert result.args == ["tests/a", "-q"]
     assert result.tail == ["return", "1"]
 
 
 def test_invocation_is_unparseable_without_a_single_marker():
-    assert pytest_invocation(synthetic_check(NEUTRAL_FN, "  echo hi"), NEUTRAL_FN) is None
+    assert (
+        pytest_invocation(synthetic_check(NEUTRAL_FN, "  echo hi"), NEUTRAL_FN) is None
+    )
     two_markers = "  uv run -m pytest a -q\n  uv run -m pytest b -q"
     assert (
         pytest_invocation(synthetic_check(NEUTRAL_FN, two_markers), NEUTRAL_FN) is None
@@ -214,12 +224,16 @@ SHARED_PARSER_EDGE_CASES = (
             "    tests/b \\\n"
             "    -q"
         ),
-        PytestInvocation(["uv", "run", "--python", '"$py"'], ["tests/a", "tests/b", "-q"], []),
+        PytestInvocation(
+            ["uv", "run", "--python", '"$py"'], ["tests/a", "tests/b", "-q"], []
+        ),
         id="continuation-reflow-is-invariant",
     ),
     pytest.param(
         '  uv run --python "$py" -m pytest tests/a tests/b -q',
-        PytestInvocation(["uv", "run", "--python", '"$py"'], ["tests/a", "tests/b", "-q"], []),
+        PytestInvocation(
+            ["uv", "run", "--python", '"$py"'], ["tests/a", "tests/b", "-q"], []
+        ),
         id="one-line-form-matches-the-continued-form",
     ),
     pytest.param(
@@ -244,12 +258,7 @@ SHARED_PARSER_EDGE_CASES = (
         id="a-truncating-comment-survives-into-args",
     ),
     pytest.param(
-        (
-            "  uv run -m pytest \\\n"
-            "    tests/a \\ \n"
-            "    tests/b \\\n"
-            "    -q"
-        ),
+        ("  uv run -m pytest \\\n    tests/a \\ \n    tests/b \\\n    -q"),
         PytestInvocation(["uv", "run"], ["tests/a", "\\"], []),
         id="a-backslash-with-a-trailing-space-ends-the-command",
     ),

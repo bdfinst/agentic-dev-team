@@ -22,7 +22,9 @@ if str(_HOOK_DIR) not in sys.path:
 from subagent_completion_guard import classify_stop
 
 
-def _write_transcript(tmp_path: Path, rows: list[dict], name: str = "transcript.jsonl") -> str:
+def _write_transcript(
+    tmp_path: Path, rows: list[dict], name: str = "transcript.jsonl"
+) -> str:
     path = tmp_path / name
     with path.open("w", encoding="utf-8") as fh:
         for row in rows:
@@ -45,7 +47,8 @@ def _assistant_row(content, stop_reason=None) -> dict:
 def test_clean_completion_with_null_stop_reason(tmp_path):
     """Finding 2: null stop_reason is the common (87%) clean case, not an edge case."""
     path = _write_transcript(
-        tmp_path, [_assistant_row([{"type": "text", "text": "Report delivered."}], None)]
+        tmp_path,
+        [_assistant_row([{"type": "text", "text": "Report delivered."}], None)],
     )
     assert classify_stop(path) == "clean"
 
@@ -158,7 +161,8 @@ def _run_main(tmp_path, transcript_path: str) -> int:
 
 def test_main_emits_nothing_for_clean_transcript(tmp_path):
     transcript = _write_transcript(
-        tmp_path, [_assistant_row([{"type": "text", "text": "Report delivered."}], None)]
+        tmp_path,
+        [_assistant_row([{"type": "text", "text": "Report delivered."}], None)],
     )
     assert _run_main(tmp_path, transcript) == 0
     assert not _events_path(tmp_path).exists()

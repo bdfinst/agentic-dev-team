@@ -267,7 +267,9 @@ def _non_negative_seconds(text: str) -> float:
     try:
         seconds = float(text)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"invalid number of seconds: {text!r}")
+        raise argparse.ArgumentTypeError(
+            f"invalid number of seconds: {text!r}"
+        ) from None
     if not seconds >= 0:  # also rejects NaN
         raise argparse.ArgumentTypeError(f"must be 0 or more: {text!r}")
     return seconds

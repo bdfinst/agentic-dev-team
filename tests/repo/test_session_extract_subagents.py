@@ -55,7 +55,12 @@ def _assistant(blocks, *, agent=None, sidechain=False, usage=True):
 
 
 def _bash(command, tool_id):
-    return {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+    return {
+        "type": "tool_use",
+        "id": tool_id,
+        "name": "Bash",
+        "input": {"command": command},
+    }
 
 
 def _write(path: Path, records) -> None:
@@ -76,8 +81,19 @@ def _subagent(root: Path, agent_id: str, records, *, workflow=None) -> None:
 
 def _digest(root: Path) -> dict:
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     return json.loads(proc.stdout)
@@ -87,18 +103,34 @@ def _digest(root: Path) -> dict:
 def tree(tmp_path):
     """A main session plus two review agents — a `/code-review` panel's shape."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([
-            {"type": "tool_use", "id": "t1", "name": "Agent",
-             "input": {"subagent_type": "dev-team:correctness-review"}},
-        ]),
-    ])
-    for agent_id, agent in (("aaa1", "dev-team:correctness-review"),
-                            ("bbb2", "dev-team:angular-reactivity-review")):
-        _subagent(root, agent_id, [
-            _assistant([{"type": "text", "text": "reviewing"}],
-                       agent=agent, sidechain=True),
-        ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Agent",
+                        "input": {"subagent_type": "dev-team:correctness-review"},
+                    },
+                ]
+            ),
+        ],
+    )
+    for agent_id, agent in (
+        ("aaa1", "dev-team:correctness-review"),
+        ("bbb2", "dev-team:angular-reactivity-review"),
+    ):
+        _subagent(
+            root,
+            agent_id,
+            [
+                _assistant(
+                    [{"type": "text", "text": "reviewing"}], agent=agent, sidechain=True
+                ),
+            ],
+        )
     return root
 
 
@@ -127,7 +159,9 @@ def test_by_agent_type_is_keyed_by_agent_name(tree):
     # direct equivalent.
     by_agent_type = _digest(tree)["token"]["by_agent_type"]
     assert {k: v["messages"] for k, v in by_agent_type.items()} == {
-        "main": 1, "correctness-review": 1, "angular-reactivity-review": 1,
+        "main": 1,
+        "correctness-review": 1,
+        "angular-reactivity-review": 1,
     }
 
 
@@ -141,7 +175,8 @@ def test_runs_and_dispatches_are_reported_separately(tree):
     util = _digest(tree)["utilization"]
     assert util["agent_dispatches"] == {"correctness-review": 1}
     assert util["agents_invoked"] == {
-        "correctness-review": 1, "angular-reactivity-review": 1,
+        "correctness-review": 1,
+        "angular-reactivity-review": 1,
     }
 
 
@@ -151,10 +186,18 @@ def test_workflow_agents_nest_deeper_and_do_not_invent_an_agent(tmp_path):
     ran stays in never_observed_agents."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent(root, "ccc3", [
-        _assistant([{"type": "text", "text": "wf"}],
-                   agent="workflow-subagent", sidechain=True),
-    ], workflow="wf_deadbeef")
+    _subagent(
+        root,
+        "ccc3",
+        [
+            _assistant(
+                [{"type": "text", "text": "wf"}],
+                agent="workflow-subagent",
+                sidechain=True,
+            ),
+        ],
+        workflow="wf_deadbeef",
+    )
     d = _digest(root)
     assert d["subagent_transcripts"] == 1
     assert sum(d["token"]["totals"].values()) == 2 * USAGE_SUM
@@ -167,15 +210,29 @@ def test_a_workflow_journal_is_not_a_transcript(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
     _write(
-        root / PROJECT_SLUG / SESSION_ID / "subagents" / "workflows" / "wf_x" / "journal.jsonl",
+        root
+        / PROJECT_SLUG
+        / SESSION_ID
+        / "subagents"
+        / "workflows"
+        / "wf_x"
+        / "journal.jsonl",
         [{"type": "started", "key": "v2:abc", "agentId": "a1"}],
     )
     # A REAL agent transcript beside it, so the assertion proves the journal is
     # filtered out rather than the whole subagents/ tree being skipped.
-    _subagent(root, "real1", [
-        _assistant([{"type": "text", "text": "real"}],
-                   agent="dev-team:doc-review", sidechain=True),
-    ], workflow="wf_x")
+    _subagent(
+        root,
+        "real1",
+        [
+            _assistant(
+                [{"type": "text", "text": "real"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+        ],
+        workflow="wf_x",
+    )
     d = _digest(root)
     assert d["subagent_transcripts"] == 1
     assert d["utilization"]["agents_invoked"] == {"doc-review": 1}
@@ -189,7 +246,10 @@ def test_a_session_transcript_keeps_any_filename(tmp_path):
     than the one it prevents.
     """
     root = tmp_path / "projects"
-    _write(root / PROJECT_SLUG / "not-a-uuid.jsonl", [_assistant([{"type": "text", "text": "x"}])])
+    _write(
+        root / PROJECT_SLUG / "not-a-uuid.jsonl",
+        [_assistant([{"type": "text", "text": "x"}])],
+    )
     d = _digest(root)
     assert d["transcripts"] == 1
     assert sum(d["token"]["totals"].values()) == USAGE_SUM
@@ -201,10 +261,17 @@ def test_sibling_agents_running_one_command_are_not_retries(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "go"}])])
     for i, agent_id in enumerate(("aaa1", "bbb2", "ccc3")):
-        _subagent(root, agent_id, [
-            _assistant([_bash("git diff --cached", f"t{i}")],
-                       agent="dev-team:correctness-review", sidechain=True),
-        ])
+        _subagent(
+            root,
+            agent_id,
+            [
+                _assistant(
+                    [_bash("git diff --cached", f"t{i}")],
+                    agent="dev-team:correctness-review",
+                    sidechain=True,
+                ),
+            ],
+        )
     d = _digest(root)
     assert d["subagent_transcripts"] == 3, "guard: the files were actually read"
     assert d["rework"]["retried_bash_commands"] == 0
@@ -212,10 +279,13 @@ def test_sibling_agents_running_one_command_are_not_retries(tmp_path):
 
 def test_a_real_retry_within_one_thread_is_still_counted(tmp_path):
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([_bash("npm test", "t1")]),
-        _assistant([_bash("npm test", "t2")]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant([_bash("npm test", "t1")]),
+            _assistant([_bash("npm test", "t2")]),
+        ],
+    )
     assert _digest(root)["rework"]["retried_bash_commands"] == 1
 
 
@@ -224,17 +294,21 @@ def test_an_inlined_sidechain_record_does_not_retitle_the_main_thread(tmp_path):
     where `isSidechain` is their only attribution. That signal is kept per
     record — but one attributed record must not relabel the whole session."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([{"type": "text", "text": "main"}]),
-        _assistant([{"type": "text", "text": "inlined"}], sidechain=True),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant([{"type": "text", "text": "main"}]),
+            _assistant([{"type": "text", "text": "inlined"}], sidechain=True),
+        ],
+    )
     d = _digest(root)
     # #2044: by_agent_type entries are now signals.new_agent_bucket() dicts,
     # not bare message-count ints — "messages" is the old int's direct
     # equivalent.
     by_agent_type = d["token"]["by_agent_type"]
     assert {k: v["messages"] for k, v in by_agent_type.items()} == {
-        "main": 1, "sidechain": 1,
+        "main": 1,
+        "sidechain": 1,
     }
     assert d["transcripts"] == 1
 
@@ -242,13 +316,31 @@ def test_an_inlined_sidechain_record_does_not_retitle_the_main_thread(tmp_path):
 def test_a_hostile_attribution_name_cannot_become_a_digest_key(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent(root, "aaa1", [
-        _assistant([{"type": "text", "text": "x"}],
-                   agent="/Users/alice/secret leaked", sidechain=True),
-    ])
+    _subagent(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "x"}],
+                agent="/Users/alice/secret leaked",
+                sidechain=True,
+            ),
+        ],
+    )
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert "/Users/alice" not in proc.stdout
     assert json.loads(proc.stdout)["utilization"]["agents_invoked"] == {"other": 1}
@@ -263,8 +355,19 @@ def test_the_schema_marks_the_post_1994_era(tree):
 
 def test_the_digest_emits_no_absolute_paths(tree, tmp_path):
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(tree)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(tree),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert PROJECT_CWD not in proc.stdout
     assert str(tree) not in proc.stdout
@@ -275,10 +378,24 @@ def test_the_digest_emits_no_absolute_paths(tree, tmp_path):
 
 def _sync(root: Path, out_dir: Path, host="testhost"):
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--sync-out", str(out_dir / "session-digest.jsonl"),
-         "--watermark", str(out_dir / "wm.json"), "--projects-root", str(root),
-         "--host", host],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--sync-out",
+            str(out_dir / "session-digest.jsonl"),
+            "--watermark",
+            str(out_dir / "wm.json"),
+            "--projects-root",
+            str(root),
+            "--host",
+            host,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     f = out_dir / "session-digest.jsonl"
@@ -311,8 +428,18 @@ def test_sync_carries_agent_dispatches_through_to_rollup(tree, tmp_path):
     assert records[0]["utilization"]["agent_dispatches"] == {"correctness-review": 1}
 
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--rollup", str(out.parent)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--rollup",
+            str(out.parent),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     rolled = json.loads(proc.stdout)
@@ -327,9 +454,21 @@ def test_the_trend_record_carries_the_same_era_as_its_digest(tmp_path):
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
     log = tmp_path / "trend.jsonl"
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root),
-         "--append", str(log)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+            "--append",
+            str(log),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     trend = json.loads(log.read_text().splitlines()[0])
@@ -340,31 +479,85 @@ def test_a_windows_file_path_is_reduced_to_its_basename(tmp_path):
     """os.path.basename splits on '/' only, so a Windows-form path came back
     whole — an absolute path with a username, in a cross-machine stream."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([{"type": "tool_use", "id": "t1", "name": "Edit",
-                     "input": {"file_path": r"C:\Users\alice\proj\secrets.env"}}]),
-        _assistant([{"type": "tool_use", "id": "t2", "name": "Edit",
-                     "input": {"file_path": r"C:\Users\alice\proj\secrets.env"}}]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Edit",
+                        "input": {"file_path": r"C:\Users\alice\proj\secrets.env"},
+                    }
+                ]
+            ),
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t2",
+                        "name": "Edit",
+                        "input": {"file_path": r"C:\Users\alice\proj\secrets.env"},
+                    }
+                ]
+            ),
+        ],
+    )
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert "alice" not in proc.stdout
-    assert json.loads(proc.stdout)["rework"]["repeated_file_edits"] == {"secrets.env": 2}
+    assert json.loads(proc.stdout)["rework"]["repeated_file_edits"] == {
+        "secrets.env": 2
+    }
 
 
 def test_a_hostile_skill_name_cannot_become_a_digest_key(tmp_path):
     """`skills_invoked` and the correction-attribution maps reach the synced
     stream. They were ungated one line from a gated sibling."""
     root = tmp_path / "projects"
-    _main_transcript(root, [
-        _assistant([{"type": "tool_use", "id": "t1", "name": "Skill",
-                     "input": {"skill": "/Users/alice/secret skill"}}]),
-    ])
+    _main_transcript(
+        root,
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": "t1",
+                        "name": "Skill",
+                        "input": {"skill": "/Users/alice/secret skill"},
+                    }
+                ]
+            ),
+        ],
+    )
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert "/Users/alice" not in proc.stdout
     assert json.loads(proc.stdout)["utilization"]["skills_invoked"] == {"other": 1}
@@ -386,7 +579,9 @@ def test_an_undecodable_transcript_is_skipped_not_fatal(tmp_path):
     --sync-out that loses the watermark and re-emits every session on retry."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "ok"}])])
-    (root / PROJECT_SLUG / "broken.jsonl").write_bytes(b'{"type":"assistant"}\n\xff\xfe bad\n')
+    (root / PROJECT_SLUG / "broken.jsonl").write_bytes(
+        b'{"type":"assistant"}\n\xff\xfe bad\n'
+    )
     assert sum(_digest(root)["token"]["totals"].values()) == USAGE_SUM
 
 
@@ -400,14 +595,29 @@ def test_a_dispatch_prompt_is_not_a_human_correction(tmp_path):
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "go"}])])
     prompt = {
-        "type": "user", "sessionId": SESSION_ID, "cwd": PROJECT_CWD,
-        "isSidechain": True, "attributionAgent": "dev-team:doc-review",
+        "type": "user",
+        "sessionId": SESSION_ID,
+        "cwd": PROJECT_CWD,
+        "isSidechain": True,
+        "attributionAgent": "dev-team:doc-review",
         "timestamp": "2026-08-20T12:00:00Z",
-        "message": {"role": "user",
-                    "content": "Review this diff. Do not re-report what static analysis found."},
+        "message": {
+            "role": "user",
+            "content": "Review this diff. Do not re-report what static analysis found.",
+        },
     }
-    _subagent(root, "aaa1", [prompt, _assistant(
-        [{"type": "text", "text": "ok"}], agent="dev-team:doc-review", sidechain=True)])
+    _subagent(
+        root,
+        "aaa1",
+        [
+            prompt,
+            _assistant(
+                [{"type": "text", "text": "ok"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+        ],
+    )
     d = _digest(root)
     assert d["subagent_transcripts"] == 1, "guard: the file was read"
     assert d["accuracy"]["user_correction_turns"] == 0
@@ -417,12 +627,19 @@ def test_a_dispatch_prompt_is_not_a_human_correction(tmp_path):
 def test_a_real_user_correction_in_the_main_thread_still_counts(tmp_path):
     """The guard above must not silence the signal it protects."""
     root = tmp_path / "projects"
-    _write(root / PROJECT_SLUG / f"{SESSION_ID}.jsonl", [
-        _assistant([{"type": "text", "text": "done"}]),
-        {"type": "user", "sessionId": SESSION_ID, "cwd": PROJECT_CWD,
-         "timestamp": "2026-08-20T12:00:00Z",
-         "message": {"role": "user", "content": "no, that's wrong — revert it"}},
-    ])
+    _write(
+        root / PROJECT_SLUG / f"{SESSION_ID}.jsonl",
+        [
+            _assistant([{"type": "text", "text": "done"}]),
+            {
+                "type": "user",
+                "sessionId": SESSION_ID,
+                "cwd": PROJECT_CWD,
+                "timestamp": "2026-08-20T12:00:00Z",
+                "message": {"role": "user", "content": "no, that's wrong — revert it"},
+            },
+        ],
+    )
     assert _digest(root)["accuracy"]["user_correction_turns"] == 1
 
 
@@ -431,10 +648,18 @@ def test_sync_groups_workflow_nested_agents_under_their_session(tmp_path):
     on the same session — untested until the closing pass asked."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent(root, "wf1", [
-        _assistant([{"type": "text", "text": "wf"}],
-                   agent="dev-team:doc-review", sidechain=True),
-    ], workflow="wf_deadbeef")
+    _subagent(
+        root,
+        "wf1",
+        [
+            _assistant(
+                [{"type": "text", "text": "wf"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+        ],
+        workflow="wf_deadbeef",
+    )
     out = tmp_path / "digests" / "testhost"
     out.mkdir(parents=True)
     records = _sync(root, out)
@@ -448,22 +673,39 @@ def test_sync_re_emits_a_session_when_only_an_agent_transcript_grows(tmp_path):
     Watermarking the main file alone would miss an agent that kept working."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "hi"}])])
-    _subagent(root, "aaa1", [
-        _assistant([{"type": "text", "text": "x"}],
-                   agent="dev-team:doc-review", sidechain=True),
-    ])
+    _subagent(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "x"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+        ],
+    )
     out = tmp_path / "digests" / "testhost"
     out.mkdir(parents=True)
     assert len(_sync(root, out)) == 1
     assert len(_sync(root, out)) == 1, "unchanged: no new record"
 
     # Only the AGENT transcript grows; the main transcript is untouched.
-    _subagent(root, "aaa1", [
-        _assistant([{"type": "text", "text": "x"}],
-                   agent="dev-team:doc-review", sidechain=True),
-        _assistant([{"type": "text", "text": "more"}],
-                   agent="dev-team:doc-review", sidechain=True),
-    ])
+    _subagent(
+        root,
+        "aaa1",
+        [
+            _assistant(
+                [{"type": "text", "text": "x"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+            _assistant(
+                [{"type": "text", "text": "more"}],
+                agent="dev-team:doc-review",
+                sidechain=True,
+            ),
+        ],
+    )
     records = _sync(root, out)
     assert len(records) == 2, "the session re-syncs when any of its files grows"
 
@@ -488,16 +730,37 @@ def test_the_raw_model_id_still_reaches_the_pricing_table(tmp_path):
     rec["message"]["model"] = "claude-3-5-sonnet-v2@20241022"
     _write(root / PROJECT_SLUG / f"{SESSION_ID}.jsonl", [rec])
     pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps({
-        "models": {"claude-3-5-sonnet-v2@20241022": {
-            "input": 3.0, "output": 15.0,
-            "cache_write": 3.75, "cache_read": 0.3}},
-        "units": "per_million_tokens",
-    }))
+    pricing.write_text(
+        json.dumps(
+            {
+                "models": {
+                    "claude-3-5-sonnet-v2@20241022": {
+                        "input": 3.0,
+                        "output": 15.0,
+                        "cache_write": 3.75,
+                        "cache_read": 0.3,
+                    }
+                },
+                "units": "per_million_tokens",
+            }
+        )
+    )
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--all-projects", "--projects-root", str(root),
-         "--pricing", str(pricing)],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--all-projects",
+            "--projects-root",
+            str(root),
+            "--pricing",
+            str(pricing),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr
     d = json.loads(proc.stdout)
@@ -512,8 +775,10 @@ def test_two_unsafe_session_ids_do_not_collide(tmp_path):
     rollup()'s session count."""
     root = tmp_path / "projects"
     for name in ("bad name one", "bad name two"):
-        _write(root / PROJECT_SLUG / f"{name}.jsonl",
-               [_assistant([{"type": "text", "text": "x"}])])
+        _write(
+            root / PROJECT_SLUG / f"{name}.jsonl",
+            [_assistant([{"type": "text", "text": "x"}])],
+        )
     out = tmp_path / "digests" / "testhost"
     out.mkdir(parents=True)
     records = _sync(root, out)
@@ -525,10 +790,21 @@ def test_two_unsafe_session_ids_do_not_collide(tmp_path):
 def test_an_unhashable_tool_use_id_does_not_abort_the_run(tmp_path):
     """`pending_tool[bid]` with a dict id raises TypeError: unhashable type."""
     root = tmp_path / "projects"
-    _write(root / PROJECT_SLUG / f"{SESSION_ID}.jsonl", [
-        _assistant([{"type": "tool_use", "id": {"not": "a string"},
-                     "name": "Bash", "input": {"command": "ls"}}]),
-    ])
+    _write(
+        root / PROJECT_SLUG / f"{SESSION_ID}.jsonl",
+        [
+            _assistant(
+                [
+                    {
+                        "type": "tool_use",
+                        "id": {"not": "a string"},
+                        "name": "Bash",
+                        "input": {"command": "ls"},
+                    }
+                ]
+            ),
+        ],
+    )
     assert sum(_digest(root)["token"]["totals"].values()) == USAGE_SUM
 
 
@@ -537,10 +813,24 @@ def test_the_default_resolution_path_survives_an_undecodable_transcript(tmp_path
     reach `resolve_transcripts` — the path most invocations actually take."""
     root = tmp_path / "projects"
     _main_transcript(root, [_assistant([{"type": "text", "text": "ok"}])])
-    (root / PROJECT_SLUG / "broken.jsonl").write_bytes(b'{"type":"assistant"}\n\xff\xfe bad\n')
+    (root / PROJECT_SLUG / "broken.jsonl").write_bytes(
+        b'{"type":"assistant"}\n\xff\xfe bad\n'
+    )
     proc = subprocess.run(
-        [sys.executable, str(EXTRACT), "--profile", "maintainer", "--projects-root", str(root), "--cwd", PROJECT_CWD],
-        capture_output=True, text=True, timeout=120, check=False,
+        [
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--projects-root",
+            str(root),
+            "--cwd",
+            PROJECT_CWD,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert sum(json.loads(proc.stdout)["token"]["totals"].values()) == USAGE_SUM

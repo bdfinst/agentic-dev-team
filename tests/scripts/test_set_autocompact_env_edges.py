@@ -26,7 +26,9 @@ def _settings(project: Path) -> Path:
 def _put(project: Path, content) -> bytes:
     path = _settings(project)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content if isinstance(content, bytes) else json.dumps(content).encode())
+    path.write_bytes(
+        content if isinstance(content, bytes) else json.dumps(content).encode()
+    )
     return path.read_bytes()
 
 
@@ -49,7 +51,9 @@ def _value(project: Path):
     return json.loads(_settings(project).read_text(encoding="utf-8"))["env"][KEY]
 
 
-@pytest.mark.parametrize("pct,warns", [("83", False), ("84", True), ("100", True), ("1", False)])
+@pytest.mark.parametrize(
+    "pct,warns", [("83", False), ("84", True), ("100", True), ("1", False)]
+)
 def test_harness_default_boundary_warning(tmp_path, pct, warns):
     lines = _run(tmp_path, pct, True, False, interactive=False)
     assert any("exceeds the harness default" in line for line in lines) is warns
@@ -80,7 +84,9 @@ def test_existing_equal_to_flag_reports_already_set_and_changes_nothing(tmp_path
     assert _settings(tmp_path).read_bytes() == before
 
 
-@pytest.mark.parametrize("answer,final", [("1", "1"), ("100", "100"), (" 55 ", "55"), ("", "40")])
+@pytest.mark.parametrize(
+    "answer,final", [("1", "1"), ("100", "100"), (" 55 ", "55"), ("", "40")]
+)
 def test_prompt_accepts_valid_answers(tmp_path, answer, final):
     _run(tmp_path, None, False, False, interactive=True, input_fn=lambda _p: answer)
     assert _value(tmp_path) == final
@@ -123,7 +129,9 @@ def test_eof_on_prompt_exits_2(tmp_path, monkeypatch, capsys):
 def test_empty_settings_file_is_treated_as_an_empty_object(tmp_path):
     _put(tmp_path, b"")
     _run(tmp_path, None, True, False, interactive=False)
-    assert json.loads(_settings(tmp_path).read_text(encoding="utf-8")) == {"env": {KEY: "40"}}
+    assert json.loads(_settings(tmp_path).read_text(encoding="utf-8")) == {
+        "env": {KEY: "40"}
+    }
 
 
 @pytest.mark.parametrize(

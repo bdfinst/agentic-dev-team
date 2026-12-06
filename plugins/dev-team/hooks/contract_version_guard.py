@@ -26,6 +26,7 @@ Refs: #572 (bash → Python migration epic).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -41,6 +42,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -52,6 +54,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
                 raise
             return on_error
 
+
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import block
@@ -61,10 +64,10 @@ from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
+
 
 # Matches the .sh's SCRIPT_DIR / REPO_ROOT resolution.
 _SCRIPT_DIR = Path(__file__).resolve().parent

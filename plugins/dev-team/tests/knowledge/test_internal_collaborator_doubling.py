@@ -16,7 +16,13 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
-DOC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "internal-collaborator-doubling.md"
+DOC = (
+    REPO_ROOT
+    / "plugins"
+    / "dev-team"
+    / "knowledge"
+    / "internal-collaborator-doubling.md"
+)
 
 TREE_ROOTS = ("knowledge", "agents", "skills")
 

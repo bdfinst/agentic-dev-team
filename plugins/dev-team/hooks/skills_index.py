@@ -31,6 +31,7 @@ Env (TEST-ONLY injection seams):
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -46,6 +47,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -53,6 +55,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from hook_output import advise, emit_advice  # type: ignore[import-not-found]
@@ -142,10 +145,8 @@ def main() -> int:
             advise("PostToolUse", [f"[skills-index] rebuild failed: {first_line}"])
             emit_advice()
     finally:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(stderr_path)
-        except OSError:
-            pass
 
     return 0
 

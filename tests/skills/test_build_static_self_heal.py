@@ -250,7 +250,9 @@ def test_csharp_sarif_is_filtered_post_hoc_to_the_changed_file_set():
 
 def test_csharp_stale_sarif_triggers_a_rebuild_before_filtering():
     text = _mechanism_text()
-    assert grep(r"re-run `dotnet build`", text) or grep(r"regenerate", text, ignore_case=True)
+    assert grep(r"re-run `dotnet build`", text) or grep(
+        r"regenerate", text, ignore_case=True
+    )
 
 
 # --- ordering and context injection

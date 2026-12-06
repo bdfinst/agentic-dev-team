@@ -109,4 +109,3 @@ def test_an_effort_off_the_ladder_steps_on_the_model_only(axis):
 
 def test_off_both_ladders_has_no_step_either_way():
     assert set(_arms("fable", "turbo", Axis.EFFORT)) == {BASELINE_LABEL}
-

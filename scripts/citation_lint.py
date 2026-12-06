@@ -74,7 +74,7 @@ def parse_cites(body: str) -> list[str] | None:
             return [rest.strip().strip("'\"")]
         # Block list: collect following indented "- item" lines.
         items = []
-        for nxt in lines[i + 1:]:
+        for nxt in lines[i + 1 :]:
             bm = re.match(r"\s*-\s*(.+)$", nxt)
             if bm:
                 items.append(bm.group(1).strip().strip("'\""))
@@ -94,7 +94,7 @@ def strip_frontmatter(text: str) -> tuple[str, int]:
             after = text.find("\n", end + 1)
             if after != -1:
                 before = text[: after + 1]
-                return text[after + 1:], before.count("\n") + 1
+                return text[after + 1 :], before.count("\n") + 1
     return text, 1
 
 
@@ -142,7 +142,7 @@ def resolve_cite(name: str, plugin_root: Path) -> Path | None:
     knowledge = plugin_root / "knowledge" / f"{name}.md"
     if knowledge.exists():
         return knowledge
-    direct = (plugin_root / name)
+    direct = plugin_root / name
     if direct.exists():
         return direct
     literal = Path(name)
@@ -205,10 +205,16 @@ def discover_agents(plugin_root: Path) -> list[Path]:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("files", nargs="*", help="agent .md files to lint")
-    ap.add_argument("--all", action="store_true",
-                    help="lint every agent under <plugin-root>/agents/")
-    ap.add_argument("--plugin-root", default="plugins/dev-team",
-                    help="plugin root holding agents/, skills/, knowledge/")
+    ap.add_argument(
+        "--all",
+        action="store_true",
+        help="lint every agent under <plugin-root>/agents/",
+    )
+    ap.add_argument(
+        "--plugin-root",
+        default="plugins/dev-team",
+        help="plugin root holding agents/, skills/, knowledge/",
+    )
     args = ap.parse_args(argv)
 
     plugin_root = Path(args.plugin_root)
@@ -225,8 +231,10 @@ def main(argv: list[str]) -> int:
         all_warnings.extend(lint_agent(t, plugin_root))
 
     if all_warnings:
-        print(f"Citation lint — {len(all_warnings)} warning(s) "
-              f"(Phase 1: advisory, non-blocking):")
+        print(
+            f"Citation lint — {len(all_warnings)} warning(s) "
+            f"(Phase 1: advisory, non-blocking):"
+        )
         for w in all_warnings:
             print(f"  ⚠ {w}")
     else:

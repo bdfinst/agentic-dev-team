@@ -135,7 +135,12 @@ def _headings(text: str) -> list[str]:
     return found
 
 
-_ASSERTION_KEYS = ("sections_present", "sections_absent", "regex_present", "regex_absent")
+_ASSERTION_KEYS = (
+    "sections_present",
+    "sections_absent",
+    "regex_present",
+    "regex_absent",
+)
 
 
 def validate_expected(expected: dict) -> str | None:

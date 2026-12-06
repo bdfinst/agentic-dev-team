@@ -31,6 +31,7 @@ for _dir in (_LIB_DIR, _SCRIPTS_DIR):
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -38,6 +39,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from instrument_log import append_row  # type: ignore[import-not-found]
 from review_agent_registry import (  # type: ignore[import-not-found]

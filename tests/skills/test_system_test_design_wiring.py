@@ -13,7 +13,10 @@ def _read(rel: str) -> str:
 def test_test_health_accepts_repos_and_invokes_system_test_design() -> None:
     text = _read("skills/test-health/SKILL.md")
     assert "--repos <path>..." in text.split("---", 2)[1]
-    assert "`system-test-design`" in text.split("### 4. Delegate architecture")[1].split("### 5.")[0]
+    assert (
+        "`system-test-design`"
+        in text.split("### 4. Delegate architecture")[1].split("### 5.")[0]
+    )
     assert "System-level test design (via system-test-design)" in text
 
 

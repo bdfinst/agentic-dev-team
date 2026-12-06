@@ -71,7 +71,7 @@ def _load_mapping(path: str) -> dict[str, str]:
     from minimal_yaml import YamlError, parse_yaml  # local import; cheap, stdlib-only
 
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             data = parse_yaml(fh.read())
     except FileNotFoundError:
         _fail_mapping(path)
@@ -161,7 +161,7 @@ def _load_validator():
             file=sys.stderr,
         )
         sys.exit(1)
-    with open(_SCHEMA_PATH, "r", encoding="utf-8") as fh:
+    with open(_SCHEMA_PATH, encoding="utf-8") as fh:
         schema = json.load(fh)
     return Draft202012Validator(schema)
 
@@ -169,7 +169,7 @@ def _load_validator():
 def main(argv=None) -> int:
     args = _parse_args(argv)
     try:
-        with open(args.input, "r", encoding="utf-8") as fh:
+        with open(args.input, encoding="utf-8") as fh:
             agent = json.load(fh)
     except (FileNotFoundError, json.JSONDecodeError) as exc:
         print(f"ERROR: cannot read agent input {args.input!r}: {exc}", file=sys.stderr)

@@ -354,16 +354,19 @@ def test_pre_sweep_estimate_skipped_when_resume_leaves_zero_pending(
     pre-seeding results.jsonl with every case _fake_list_bugs_full produces."""
     results_dir = tmp_path
     with open(results_dir / "results.jsonl", "w", encoding="utf-8") as fh:
-        fh.writelines(json.dumps(
-                    {
-                        "dataset": "defects4j",
-                        "project": "Lang",
-                        "bug_id": str(n),
-                        "skipped": False,
-                        "hit": True,
-                    }
-                )
-                + "\n" for n in range(1, 6))
+        fh.writelines(
+            json.dumps(
+                {
+                    "dataset": "defects4j",
+                    "project": "Lang",
+                    "bug_id": str(n),
+                    "skipped": False,
+                    "hit": True,
+                }
+            )
+            + "\n"
+            for n in range(1, 6)
+        )
 
     called = []
     monkeypatch.setattr(
@@ -449,7 +452,7 @@ def test_recorded_diff_dispatches_via_run_recorded_diff_case(
 
     monkeypatch.setattr(cli.scheduler, "run_pending", fake_run_pending)
     monkeypatch.setattr(
-        cli.runner, "make_isolated_dispatch_fn", lambda **k: (lambda p, c: {})
+        cli.runner, "make_isolated_dispatch_fn", lambda **k: lambda p, c: {}
     )
 
     args = cli._build_parser().parse_args(

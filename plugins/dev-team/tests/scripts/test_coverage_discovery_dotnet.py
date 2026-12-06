@@ -250,7 +250,10 @@ def test_malformed_directory_build_props_is_discovery_error_not_crash(tmp_path):
 </Project>
 """,
     )
-    write(tmp_path / "tests" / "Directory.Build.props", "<Project><PropertyGroup></Project>")
+    write(
+        tmp_path / "tests" / "Directory.Build.props",
+        "<Project><PropertyGroup></Project>",
+    )
     with stub_dotnet([csproj_rel]):
         result = cdd.discover_dotnet_projects(tmp_path)
 

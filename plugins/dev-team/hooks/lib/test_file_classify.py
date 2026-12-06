@@ -40,7 +40,7 @@ _CONTENT_PROBE_BYTES = 256 * 1024
 
 def _read_probe(path: Path) -> str:
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        with open(path, encoding="utf-8", errors="replace") as handle:
             return handle.read(_CONTENT_PROBE_BYTES)
     except OSError:
         return ""

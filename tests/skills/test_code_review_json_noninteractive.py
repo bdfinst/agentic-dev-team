@@ -10,9 +10,9 @@ from __future__ import annotations
 
 from skill_doc_helpers import PLUGIN_ROOT, section
 
-CODE_REVIEW = (
-    PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md"
-).read_text(encoding="utf-8")
+CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 
 
 def _step6() -> str:

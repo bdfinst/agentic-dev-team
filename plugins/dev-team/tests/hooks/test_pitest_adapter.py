@@ -54,7 +54,9 @@ def test_detect_true_when_build_gradle_declares_pitest(tmp_path, monkeypatch) ->
     assert pt.pitest_detect() is True
 
 
-def test_detect_true_when_build_gradle_kts_declares_pitest(tmp_path, monkeypatch) -> None:
+def test_detect_true_when_build_gradle_kts_declares_pitest(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "build.gradle.kts").write_text('id("info.solidsoft.pitest")')
     assert pt.pitest_detect() is True
@@ -66,7 +68,9 @@ def test_detect_false_when_pom_lacks_pitest(tmp_path, monkeypatch) -> None:
     assert pt.pitest_detect() is False
 
 
-def test_detect_false_advisory_names_setup_and_plugins(tmp_path, monkeypatch, capsys) -> None:
+def test_detect_false_advisory_names_setup_and_plugins(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     assert pt.pitest_detect() is False
     out = capsys.readouterr().out
@@ -202,7 +206,9 @@ def test_extract_test_class_empty_when_absent() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_parse_missing_report_writes_empty_and_advises(tmp_path, monkeypatch, capsys) -> None:
+def test_parse_missing_report_writes_empty_and_advises(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.delenv("ADAPTER_RUNNER_STDOUT", raising=False)
     out = tmp_path / "zk.json"
     pt.pitest_parse(tmp_path / "nope.xml", out)
@@ -210,15 +216,17 @@ def test_parse_missing_report_writes_empty_and_advises(tmp_path, monkeypatch, ca
     assert "pitest report not found" in capsys.readouterr().out
 
 
-def test_parse_no_runner_stdout_advises_with_kill_count(tmp_path, monkeypatch, capsys) -> None:
+def test_parse_no_runner_stdout_advises_with_kill_count(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.delenv("ADAPTER_RUNNER_STDOUT", raising=False)
     xml = tmp_path / "mutations.xml"
     xml.write_text(
-        '<mutations>'
+        "<mutations>"
         '<mutation status="KILLED"/>'
         '<mutation status="KILLED"/>'
         '<mutation status="SURVIVED"/>'
-        '</mutations>'
+        "</mutations>"
     )
     out = tmp_path / "zk.json"
     pt.pitest_parse(xml, out)
@@ -226,7 +234,9 @@ def test_parse_no_runner_stdout_advises_with_kill_count(tmp_path, monkeypatch, c
     assert "(2/3 mutants killed)" in capsys.readouterr().out
 
 
-def test_parse_derives_zero_kill_from_surefire_and_killing_tests(tmp_path, monkeypatch) -> None:
+def test_parse_derives_zero_kill_from_surefire_and_killing_tests(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.setenv(
         "ADAPTER_RUNNER_STDOUT",
         "com.example.CalcTest.testAdd\ncom.example.CalcTest.testSub\n",
@@ -332,7 +342,9 @@ def test_run_timeout_writes_empty_and_advises(tmp_path, monkeypatch, capsys) -> 
     assert "No source file detected for scoping" in text
 
 
-def test_run_timeout_omits_scope_hint_when_source_detected(tmp_path, monkeypatch, capsys) -> None:
+def test_run_timeout_omits_scope_hint_when_source_detected(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "pom.xml").write_text("<project/>")
     monkeypatch.setenv("ADAPTER_COMMAND", "mvn test")
@@ -359,7 +371,9 @@ def test_run_honors_custom_timeout_env(tmp_path, monkeypatch, capsys) -> None:
     assert "pitest timed out after 42s." in capsys.readouterr().out
 
 
-def test_run_nonzero_exit_without_report_writes_empty_and_advises(tmp_path, monkeypatch, capsys) -> None:
+def test_run_nonzero_exit_without_report_writes_empty_and_advises(
+    tmp_path, monkeypatch, capsys
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "pom.xml").write_text("<project/>")
     monkeypatch.setenv("ADAPTER_COMMAND", "mvn test")
@@ -619,7 +633,9 @@ def test_run_gradle_uses_default_report_path(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PITEST_REPORT", raising=False)
     monkeypatch.delenv("ADAPTER_RUNNER_STDOUT", raising=False)
     monkeypatch.setenv("ADAPTER_COMMAND", "gradle test")
-    monkeypatch.setattr(pt, "_changed_source_file", lambda: "src/main/java/com/x/A.java")
+    monkeypatch.setattr(
+        pt, "_changed_source_file", lambda: "src/main/java/com/x/A.java"
+    )
     report = tmp_path / "build" / "reports" / "pitest"
     report.mkdir(parents=True)
     (report / "mutations.xml").write_text('<m><x status="KILLED"/></m>')
@@ -641,7 +657,9 @@ def test_run_gradle_honors_pitest_report_env(tmp_path, monkeypatch, capsys):
     (tmp_path / "build.gradle").write_text("")
     monkeypatch.delenv("ADAPTER_RUNNER_STDOUT", raising=False)
     monkeypatch.setenv("ADAPTER_COMMAND", "gradle test")
-    monkeypatch.setattr(pt, "_changed_source_file", lambda: "src/main/java/com/x/A.java")
+    monkeypatch.setattr(
+        pt, "_changed_source_file", lambda: "src/main/java/com/x/A.java"
+    )
     custom = tmp_path / "custom" / "pit.xml"
     custom.parent.mkdir(parents=True)
     custom.write_text('<m><x status="KILLED"/></m>')
