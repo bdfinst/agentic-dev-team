@@ -250,8 +250,8 @@ def finding_id_problems(label: str, espec: dict) -> list[str]:
 
     A misspelled scoping key would otherwise be ignored, and the entry would fall
     back to searching every string of every finding, the echo match the scoping
-    keys exist to prevent. An empty list is rejected for the same reason: the
-    grader can never match it.
+    keys exist to prevent. An empty anyOf, allOf, fields, textFields or
+    severityAnyOf list is rejected for the same reason: the grader can never match it.
     """
     problems = _finding_fields_problems(label, espec)
     if problems:

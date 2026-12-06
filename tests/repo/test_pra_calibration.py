@@ -598,7 +598,7 @@ def test_a_finding_on_the_sibling_precedence_defect_does_not_satisfy_the_length_
         "criteria_issues": [
             {
                 "criterion": AC_TEXT[USERNAME_STEM]["AC4"],
-                "issue": "Which rule wins when a legacy invalid name is also taken, both rules apply",
+                "issue": "Which rule wins when a legacy invalid name is also taken: uniqueness against charset is undefined",
                 "severity": "blocker",
             }
         ],
@@ -668,8 +668,10 @@ def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(st
     assert _grade_single_finding(stem, finding_id, field, finding) == []
     text_keys = _entry_of(stem, finding_id).get("textFields")
     assert text_keys, f"{finding_id} must scope its keywords with textFields"
+    # The keyword text moves to a key no id names in textFields, so only the
+    # scoping can make the entry ignore it.
     echoed = {k: v for k, v in finding.items() if k not in text_keys}
-    echoed["criterion"] = " ".join(str(finding[k]) for k in text_keys if k in finding)
+    echoed["echo"] = " ".join(str(finding[k]) for k in text_keys if k in finding)
     echoed.update({k: "unrelated" for k in text_keys})
     assert _misses(_grade_single_finding(stem, finding_id, field, echoed), finding_id)
 
