@@ -199,6 +199,10 @@ SLICE_EXCLUSIONS = {
     "build_candidates_model.py": "stdlib collections.abc/dataclasses/json/math/pathlib/re/typing only; no floor-sensitive runtime API",
     "plan_summary_record.py": "stdlib argparse/dataclasses/os/pathlib/re/stat/sys/tempfile/typing only (plus build_candidates_model and plan_markdown); no floor-sensitive runtime API",
     "plan_markdown.py": "stdlib dataclasses/re only; no floor-sensitive runtime API",
+    "web_prototype_server.py": (
+        "stdlib argparse/dataclasses/enum/json/os/re/shlex/signal/socket/subprocess/"
+        "sys/time/urllib/pathlib only; no floor-sensitive runtime API"
+    ),
     "build_jobs.py": "stdlib os/sys only; no floor-sensitive runtime API",
     "build_rollback_point.py": (
         "stdlib argparse/json/subprocess/pathlib only; its datetime usage is "
