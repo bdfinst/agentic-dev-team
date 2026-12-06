@@ -1,12 +1,15 @@
 """Tests for scripts/test_audit.py: classify tests by the shape of their asserts.
 
-Each test runs the audit as a subprocess over a fixture module under
+Most tests run the audit as a subprocess over a fixture module under
 tests/scripts/fixtures/test_audit/ (named sample_*.py so pytest never
-collects them) and reads the JSON report from stdout.
+collects them) and read the JSON report from stdout. Tests that need a temp
+git repo as REPO_ROOT, or a different default scope, call the audit in
+process.
 """
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 import os
@@ -21,6 +24,16 @@ from _repo_root import REPO_ROOT
 SCRIPT = REPO_ROOT / "scripts" / "test_audit.py"
 FIXTURES = REPO_ROOT / "tests" / "scripts" / "fixtures" / "test_audit"
 SUBPROCESS_TIMEOUT_SECONDS = 60
+
+PROSE_FIXTURE = str(FIXTURES / "sample_prose.py")
+HELPER_FIXTURE = str(FIXTURES / "sample_helper.py")
+NEAR_MISS_FIXTURE = str(FIXTURES / "sample_near_miss.py")
+TRIVIAL_FIXTURE = str(FIXTURES / "sample_trivial.py")
+MARKED_FIXTURE = str(FIXTURES / "sample_marked.py")
+TAINT_FIXTURE = str(FIXTURES / "sample_taint.py")
+DISCOVERY_FIXTURE = str(FIXTURES / "sample_discovery.py")
+REPEATED_GLOB = str(FIXTURES / "rep_*" / "sample_rep.py")
+REPEATED_NAME = "test_phrase_is_in_skill_text"
 
 
 def load_audit_module():
@@ -47,32 +60,55 @@ def run_audit(*args: str) -> subprocess.CompletedProcess:
     )
 
 
-def classes_by_name(*args: str) -> dict[str, str]:
+def audited_tests(*args: str) -> list[dict]:
     result = run_audit(*args)
     assert result.returncode == 0, result.stderr
-    return {t["name"]: t["class"] for t in json.loads(result.stdout)["tests"]}
+    return json.loads(result.stdout)["tests"]
 
 
-@pytest.mark.parametrize(
-    "test_name",
-    [
-        "test_phrase_is_in_skill_text",
-        "test_phrase_is_not_in_skill_text",
-        "test_formatted_name_is_in_skill_text",
-        "test_phrase_matches_regex_in_skill_text",
-        "test_phrase_is_absent_by_negated_regex_search",
-        "test_both_phrases_are_in_skill_text",
-        "test_regex_match_is_not_none",
-    ],
-)
+def classes_by_name(*args: str) -> dict[str, str]:
+    return {t["name"]: t["class"] for t in audited_tests(*args)}
+
+
+@functools.cache
+def fixture_rows(glob_pattern: str) -> tuple[dict, ...]:
+    """The audit of a fixture file or glob, run once per test session."""
+    return tuple(audited_tests("--glob", glob_pattern))
+
+
+def fixture_classes(glob_pattern: str) -> dict[str, str]:
+    return {row["name"]: row["class"] for row in fixture_rows(glob_pattern)}
+
+
+def write_tests(directory: Path, name: str, source: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    path.write_text(source, encoding="utf-8")
+    return path
+
+
+# --- classification of prose pins -------------------------------------------
+
+PROSE_PIN_NAMES = [
+    "test_phrase_is_in_skill_text",
+    "test_phrase_is_not_in_skill_text",
+    "test_formatted_name_is_in_skill_text",
+    "test_phrase_matches_regex_in_skill_text",
+    "test_phrase_is_absent_by_negated_regex_search",
+    "test_both_phrases_are_in_skill_text",
+    "test_regex_match_is_not_none",
+]
+
+
+@pytest.mark.parametrize("test_name", PROSE_PIN_NAMES)
 def test_presence_check_on_directly_read_markdown_is_a_prose_pin(test_name):
-    classes = classes_by_name("--glob", str(FIXTURES / "sample_prose.py"))
-    assert classes[test_name] == "prose-pin"
+    assert fixture_classes(PROSE_FIXTURE)[test_name] == "prose-pin"
 
 
 def test_count_prints_the_number_of_audited_tests():
-    result = run_audit("--glob", str(FIXTURES / "sample_prose.py"), "--count")
-    assert result.stdout == "7\n"
+    # sample_prose.py holds exactly the tests named in PROSE_PIN_NAMES.
+    result = run_audit("--glob", PROSE_FIXTURE, "--count")
+    assert result.stdout == f"{len(PROSE_PIN_NAMES)}\n"
 
 
 @pytest.mark.parametrize(
@@ -84,15 +120,59 @@ def test_count_prints_the_number_of_audited_tests():
     ],
 )
 def test_presence_check_on_text_from_a_loader_helper_is_a_prose_pin(test_name):
-    classes = classes_by_name("--glob", str(FIXTURES / "sample_helper.py"))
-    assert classes[test_name] == "prose-pin"
+    assert fixture_classes(HELPER_FIXTURE)[test_name] == "prose-pin"
 
 
 def test_one_parsed_field_assert_makes_the_test_a_behavior_test():
-    classes = classes_by_name("--glob", str(FIXTURES / "sample_near_miss.py"))
-    assert classes == {
+    assert fixture_classes(NEAR_MISS_FIXTURE) == {
         "test_name_label_is_in_text": "prose-pin",
         "test_parsed_frontmatter_name_equals_plan": "behavior",
+    }
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_yaml_safe_load_field_is_present",
+        "test_json_load_key_is_present",
+        "test_yaml_safe_load_all_document_is_present",
+    ],
+)
+def test_a_presence_check_on_parsed_data_is_a_behavior_test(test_name):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_phrase_is_in_text_read_through_a_wrapped_path_name",
+        "test_phrase_is_in_text_read_through_a_joined_path_name",
+    ],
+)
+def test_a_name_bound_to_a_markdown_path_counts_anywhere_in_the_path_expression(
+    test_name,
+):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_every_line_assert_is_a_presence_check",
+        "test_unpacked_body_contains_phrase",
+        "test_starred_unpacking_binds_every_name",
+    ],
+)
+def test_loop_variables_and_unpacked_names_of_markdown_text_are_markdown_text(
+    test_name,
+):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+
+
+def test_test_methods_of_a_test_class_and_async_tests_are_audited_other_classes_are_not():
+    assert fixture_classes(DISCOVERY_FIXTURE) == {
+        "test_method_phrase_is_in_text": "prose-pin",
+        "test_async_phrase_is_in_text": "prose-pin",
     }
 
 
@@ -120,46 +200,59 @@ def test_phrase_is_in_guide():
 def test_loader_defined_in_conftest_or_sibling_helpers_is_recognised(
     tmp_path, helper_name, import_line
 ):
-    (tmp_path / helper_name).write_text(LOADER_MODULE, encoding="utf-8")
-    (tmp_path / "test_guide.py").write_text(
-        import_line + TEST_USING_LOADER, encoding="utf-8"
-    )
+    write_tests(tmp_path, helper_name, LOADER_MODULE)
+    write_tests(tmp_path, "test_guide.py", import_line + TEST_USING_LOADER)
     assert classes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_guide": "prose-pin"
     }
 
 
 def test_seeded_skill_doc_helper_loader_is_recognised(tmp_path):
-    (tmp_path / "test_arch.py").write_text(
+    write_tests(
+        tmp_path,
+        "test_arch.py",
         "import skill_doc_helpers\n\n\n"
         "def test_phrase_is_in_full_text():\n"
         "    assert 'phrase' in skill_doc_helpers.cd_test_architecture_full_text()\n",
-        encoding="utf-8",
     )
     assert classes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_full_text": "prose-pin"
     }
 
 
+# --- discovery ----------------------------------------------------------------
+
+
 def test_fixture_directories_are_not_audited_when_walking_a_parent(tmp_path):
     for fixtures_dir in ("fixtures/a", "fixtures/b", "fixtures/c"):
-        target = tmp_path / fixtures_dir
-        target.mkdir(parents=True)
-        (target / "test_x.py").write_text(
-            "def test_x():\n    assert 1\n", encoding="utf-8"
+        write_tests(
+            tmp_path / fixtures_dir, "test_x.py", "def test_x():\n    assert 1\n"
         )
-    (tmp_path / "test_real.py").write_text(
-        "def test_real():\n    assert 1\n", encoding="utf-8"
-    )
-    result = run_audit("--dir", str(tmp_path))
-    assert [t["name"] for t in json.loads(result.stdout)["tests"]] == ["test_real"]
+    write_tests(tmp_path, "test_real.py", "def test_real():\n    assert 1\n")
+    assert list(classes_by_name("--dir", str(tmp_path))) == ["test_real"]
 
 
-def test_a_syntax_error_exits_2_and_names_the_file(tmp_path):
+def test_a_file_named_with_a_test_suffix_is_audited_and_a_plain_module_is_not(
+    tmp_path,
+):
+    source = "def test_it():\n    assert 1 == 1\n"
+    write_tests(tmp_path, "guide_test.py", source)
+    write_tests(tmp_path, "helper.py", source.replace("test_it", "test_ignored"))
+    assert classes_by_name("--dir", str(tmp_path)) == {"test_it": "behavior"}
+
+
+BROKEN_SOURCE = "def test_never_closes(:\n    assert 1\n"
+
+
+@pytest.mark.parametrize(
+    "extra_args", [(), ("--count",)], ids=["json-output", "count-output"]
+)
+def test_a_syntax_error_exits_2_names_the_file_and_prints_nothing_on_stdout(
+    tmp_path, extra_args
+):
     # Written at run time: a committed broken file fails the repo's ruff hook.
-    broken = tmp_path / "sample_broken.py"
-    broken.write_text("def test_never_closes(:\n    assert 1\n", encoding="utf-8")
-    result = run_audit("--glob", str(broken))
+    broken = write_tests(tmp_path, "sample_broken.py", BROKEN_SOURCE)
+    result = run_audit("--glob", str(broken), *extra_args)
     assert (result.returncode, "sample_broken.py" in result.stderr, result.stdout) == (
         2,
         True,
@@ -181,30 +274,27 @@ def test_a_syntax_error_exits_2_and_names_the_file(tmp_path):
     ],
 )
 def test_assert_shape_decides_trivial_assert_or_behavior(test_name, expected_class):
-    classes = classes_by_name("--glob", str(FIXTURES / "sample_trivial.py"))
-    assert classes[test_name] == expected_class
+    assert fixture_classes(TRIVIAL_FIXTURE)[test_name] == expected_class
 
 
-REPEATED_GLOB = str(FIXTURES / "rep_*" / "sample_rep.py")
-REPEATED_NAME = "test_phrase_is_in_skill_text"
+def test_a_report_row_has_exactly_the_documented_keys():
+    row = fixture_rows(NEAR_MISS_FIXTURE)[0]
+    assert sorted(row) == sorted(
+        ["path", "name", "line", "class", "repeated_name", "marked", "marker_error"]
+    )
 
 
-def audited_tests(*args: str) -> list[dict]:
-    result = run_audit(*args)
-    assert result.returncode == 0, result.stderr
-    return json.loads(result.stdout)["tests"]
+# --- repeated names -----------------------------------------------------------
 
 
 def test_prose_pin_repeated_in_three_modules_is_listed_once_per_module_and_flagged():
-    rows = [
-        t for t in audited_tests("--glob", REPEATED_GLOB) if t["name"] == REPEATED_NAME
-    ]
+    rows = [t for t in fixture_rows(REPEATED_GLOB) if t["name"] == REPEATED_NAME]
     assert [(t["class"], t["repeated_name"]) for t in rows] == [("prose-pin", True)] * 3
 
 
 def test_name_in_exactly_two_modules_is_not_repeated():
-    rows = audited_tests("--glob", REPEATED_GLOB)
     two_module_name = "test_name_that_repeats_in_only_two_modules"
+    rows = fixture_rows(REPEATED_GLOB)
     assert [t["repeated_name"] for t in rows if t["name"] == two_module_name] == [
         False,
         False,
@@ -212,8 +302,24 @@ def test_name_in_exactly_two_modules_is_not_repeated():
 
 
 def test_prose_pin_outranks_trivial_assert_when_both_match():
-    classes = {t["name"]: t["class"] for t in audited_tests("--glob", REPEATED_GLOB)}
-    assert classes["test_phrase_search_is_not_none"] == "prose-pin"
+    assert fixture_classes(REPEATED_GLOB)["test_phrase_search_is_not_none"] == (
+        "prose-pin"
+    )
+
+
+def test_repeated_names_lists_names_defined_in_three_or_more_modules(tmp_path):
+    rows = []
+    for module, source in {
+        "a": "def test_everywhere():\n    assert 1\n\n\ndef test_in_two():\n    assert 1\n",
+        "b": "def test_everywhere():\n    assert 1\n\n\ndef test_in_two():\n    assert 1\n",
+        "c": "def test_everywhere():\n    assert 1\n",
+    }.items():
+        path = write_tests(tmp_path, f"test_{module}.py", source)
+        rows += audit.classify_source(path, source)
+    assert audit.repeated_names(rows) == {"test_everywhere"}
+
+
+# --- the allowlist ------------------------------------------------------------
 
 
 def write_allowlist(tmp_path, entries) -> str:
@@ -235,44 +341,104 @@ def test_allowlisted_repeated_name_stays_flagged_as_repeated(tmp_path):
 GLOB_ENTRY = {"name": "test_phrase_*", "reason": "all of them"}
 NO_REASON_ENTRY = {"name": REPEATED_NAME, "reason": ""}
 STALE_ENTRY = {"name": "test_matches_nothing", "reason": "left over"}
+GLOB_REJECTION = "glob pattern"
+NO_REASON_REJECTION = "empty reason"
+STALE_REJECTION = "matches no repeated name"
 
 
-@pytest.mark.parametrize("entry", [GLOB_ENTRY, NO_REASON_ENTRY, STALE_ENTRY])
-def test_a_loose_allowlist_entry_exits_2_and_names_the_entry(tmp_path, entry):
+@pytest.fixture
+def default_scope(tmp_path, monkeypatch):
+    """The default scope swapped for three modules that each define REPEATED_NAME."""
+    scope = tmp_path / "default_scope"
+    for module in "abc":
+        write_tests(
+            scope / module, "test_m.py", f"def {REPEATED_NAME}():\n    assert 1 == 1\n"
+        )
+    # double-waiver: B3 — the real default scope is the ten-directory repo walk
+    monkeypatch.setattr(audit, "default_dirs", lambda: [str(scope)])
+    return scope
+
+
+def full_scope_errors(allowlist: str) -> str:
+    with pytest.raises(audit.AuditError) as raised:
+        audit.run(["--allowlist", allowlist])
+    return "\n".join(raised.value.args)
+
+
+def test_neither_dir_nor_glob_audits_the_default_directories(default_scope):
+    assert audit.run(["--count"]) == "3\n"
+
+
+@pytest.mark.parametrize(
+    ("entry", "rejection"),
+    [(GLOB_ENTRY, GLOB_REJECTION), (NO_REASON_ENTRY, NO_REASON_REJECTION)],
+    ids=["glob-entry", "empty-reason-entry"],
+)
+def test_a_glob_or_empty_reason_entry_exits_2_names_the_entry_and_the_reason(
+    tmp_path, entry, rejection
+):
     allowlist = write_allowlist(tmp_path, [entry])
     result = run_audit("--glob", REPEATED_GLOB, "--allowlist", allowlist)
-    assert (result.returncode, entry["name"] in result.stderr, result.stdout) == (
-        2,
-        True,
-        "",
-    )
+    assert (
+        result.returncode,
+        entry["name"] in result.stderr,
+        rejection in result.stderr,
+        result.stdout,
+    ) == (2, True, True, "")
 
 
-def test_every_bad_entry_is_named_in_one_run(tmp_path):
+def test_a_stale_entry_exits_2_on_a_full_scope_run(tmp_path, default_scope):
+    message = full_scope_errors(write_allowlist(tmp_path, [STALE_ENTRY]))
+    assert (STALE_ENTRY["name"] in message, STALE_REJECTION in message) == (True, True)
+
+
+def test_every_bad_entry_is_named_in_one_full_scope_run(tmp_path, default_scope):
     entries = [GLOB_ENTRY, NO_REASON_ENTRY, STALE_ENTRY]
-    allowlist = write_allowlist(tmp_path, entries)
+    message = full_scope_errors(write_allowlist(tmp_path, entries))
+    named = [e["name"] for e in entries if e["name"] in message]
+    assert named == [e["name"] for e in entries]
+
+
+def test_a_valid_entry_for_a_repeated_name_passes_a_full_scope_run(
+    tmp_path, default_scope
+):
+    allowlist = write_allowlist(
+        tmp_path, [{"name": REPEATED_NAME, "reason": "one per module"}]
+    )
+    assert audit.run(["--allowlist", allowlist, "--count"]) == "3\n"
+
+
+def test_a_glob_run_is_a_subset_and_ignores_a_stale_entry(tmp_path):
+    allowlist = write_allowlist(tmp_path, [STALE_ENTRY])
     result = run_audit("--glob", REPEATED_GLOB, "--allowlist", allowlist)
-    named = [e["name"] for e in entries if e["name"] in result.stderr]
-    assert (result.returncode, named) == (2, [e["name"] for e in entries])
+    assert (result.returncode, result.stderr) == (0, "")
 
 
-def test_a_glob_or_empty_reason_is_rejected_on_a_subset_run(tmp_path):
+@pytest.mark.parametrize(
+    ("entry", "rejection"),
+    [(GLOB_ENTRY, GLOB_REJECTION), (NO_REASON_ENTRY, NO_REASON_REJECTION)],
+    ids=["glob-entry", "empty-reason-entry"],
+)
+def test_a_glob_or_empty_reason_entry_is_rejected_on_a_dir_subset_run(
+    tmp_path, entry, rejection
+):
     subset = tmp_path / "subset"
-    subset.mkdir()
-    (subset / "test_one.py").write_text("def test_one():\n    assert 1 == 1\n")
-    allowlist = write_allowlist(tmp_path, [GLOB_ENTRY])
+    write_tests(subset, "test_one.py", "def test_one():\n    assert 1 == 1\n")
+    allowlist = write_allowlist(tmp_path, [entry])
     result = run_audit("--dir", str(subset), "--allowlist", allowlist)
-    assert (result.returncode, GLOB_ENTRY["name"] in result.stderr) == (2, True)
+    assert (result.returncode, entry["name"] in result.stderr) == (2, True)
+    assert rejection in result.stderr
 
 
 def test_a_subset_run_ignores_an_entry_for_a_name_repeated_outside_it(tmp_path):
     for module in ("a", "b", "c"):
-        outside = tmp_path / "outside" / module
-        outside.mkdir(parents=True)
-        (outside / "test_dup.py").write_text("def test_dup():\n    assert 1 == 1\n")
+        write_tests(
+            tmp_path / "outside" / module,
+            "test_dup.py",
+            "def test_dup():\n    assert 1 == 1\n",
+        )
     subset = tmp_path / "subset"
-    subset.mkdir()
-    (subset / "test_one.py").write_text("def test_one():\n    assert 1 == 1\n")
+    write_tests(subset, "test_one.py", "def test_one():\n    assert 1 == 1\n")
     allowlist = write_allowlist(
         tmp_path, [{"name": "test_dup", "reason": "per module"}]
     )
@@ -282,7 +448,12 @@ def test_a_subset_run_ignores_an_entry_for_a_name_repeated_outside_it(tmp_path):
 
 @pytest.mark.parametrize(
     "contents",
-    ["not json", '{"entries": "x"}', "[]", '{"entries": [{"name": "t"}]}'],
+    [
+        pytest.param("not json", id="not-json"),
+        pytest.param('{"entries": "x"}', id="entries-not-a-list"),
+        pytest.param("[]", id="top-level-list"),
+        pytest.param('{"entries": [{"name": "t"}]}', id="entry-without-reason"),
+    ],
 )
 def test_a_malformed_allowlist_exits_2_and_names_the_file(tmp_path, contents):
     allowlist = tmp_path / "allowlist.json"
@@ -298,13 +469,17 @@ def test_a_missing_allowlist_exits_2_and_names_the_file(tmp_path):
     assert (result.returncode, "absent.json" in result.stderr) == (2, True)
 
 
-def test_the_shipped_allowlist_passes_validation_on_a_full_scope_run():
-    result = run_audit("--glob", str(FIXTURES / "sample_trivial.py"), "--count")
-    assert (result.returncode, result.stderr) == (0, "")
+def test_the_shipped_allowlist_loads_and_has_no_glob_or_empty_reason_entries():
+    # A glob run is a subset run, so this does not walk the ten directories.
+    expected_count = f"{len(fixture_rows(TRIVIAL_FIXTURE))}\n"
+    assert audit.run(["--glob", TRIVIAL_FIXTURE, "--count"]) == expected_count
 
 
-def marker_rows(*args: str) -> dict[str, tuple[bool, str | None]]:
-    return {t["name"]: (t["marked"], t["marker_error"]) for t in audited_tests(*args)}
+# --- contract-pin markers -----------------------------------------------------
+
+
+def marker_rows(rows) -> dict[str, tuple[bool, str | None]]:
+    return {t["name"]: (t["marked"], t["marker_error"]) for t in rows}
 
 
 @pytest.mark.parametrize(
@@ -322,7 +497,7 @@ def marker_rows(*args: str) -> dict[str, tuple[bool, str | None]]:
 def test_contract_pin_marker_marks_only_a_valid_category_with_detail_above_the_def(
     test_name, marked
 ):
-    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    rows = marker_rows(fixture_rows(MARKED_FIXTURE))
     assert rows[test_name][0] is marked
 
 
@@ -335,16 +510,39 @@ def test_contract_pin_marker_marks_only_a_valid_category_with_detail_above_the_d
     ],
 )
 def test_a_rejected_marker_names_the_reason_in_marker_error(test_name, error_fragment):
-    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    rows = marker_rows(fixture_rows(MARKED_FIXTURE))
     assert error_fragment in rows[test_name][1]
 
 
 def test_a_valid_marker_or_no_marker_leaves_marker_error_empty():
-    rows = marker_rows("--glob", str(FIXTURES / "sample_marked.py"))
+    rows = marker_rows(fixture_rows(MARKED_FIXTURE))
     assert [rows[n][1] for n in ("test_marker_above_the_def", "test_no_marker")] == [
         None,
         None,
     ]
+
+
+def test_a_marker_on_line_one_marks_a_def_on_line_two():
+    source = "# contract-pin: path: hooks/py.sh\ndef test_pin():\n    assert 1\n"
+    (row,) = audit.audit_source(Path("test_line_one.py"), source)
+    assert (row.marked, row.marker_error) == (True, None)
+
+
+def test_a_def_on_line_one_has_no_marker_above_it():
+    (row,) = audit.audit_source(
+        Path("test_line_one.py"), "def test_pin():\n    assert 1\n"
+    )
+    assert (row.marked, row.marker_error) == (False, None)
+
+
+def test_classifying_a_source_does_not_check_fix_markers_against_git():
+    source = "# contract-pin: fix:abc1234\ndef test_pin():\n    assert 1\n"
+    audit.fix_commit_error.cache_clear()
+    (row,) = audit.classify_source(Path("test_classify_only.py"), source)
+    assert (row.test_class, audit.fix_commit_error.cache_info().misses) == (
+        "behavior",
+        0,
+    )
 
 
 MARKED_TEST_TEMPLATE = """from pathlib import Path
@@ -390,10 +588,24 @@ def make_repo(tmp_path):
     return repo
 
 
-def audit_marked_test(repo, sha: str) -> dict:
-    test_file = repo / "test_marked_by_sha.py"
-    test_file.write_text(MARKED_TEST_TEMPLATE.format(sha=sha), encoding="utf-8")
-    (row,) = audited_tests("--glob", str(test_file))
+@pytest.fixture
+def fix_repo(tmp_path, monkeypatch, no_inherited_git_env):
+    """A temp repo standing in for REPO_ROOT, where fix shas are checked."""
+    repo = make_repo(tmp_path)
+    monkeypatch.setattr(audit, "REPO_ROOT", repo)
+    audit.fix_commit_error.cache_clear()
+    yield repo
+    audit.fix_commit_error.cache_clear()
+
+
+def audit_marked_test(tmp_path, sha: str) -> dict:
+    """Audit a marked test file that lives outside any git repo."""
+    test_file = write_tests(
+        tmp_path / "suite",
+        "test_marked_by_sha.py",
+        MARKED_TEST_TEMPLATE.format(sha=sha),
+    )
+    (row,) = json.loads(audit.run(["--glob", str(test_file)]))["tests"]
     return row
 
 
@@ -406,53 +618,88 @@ def audit_marked_test(repo, sha: str) -> dict:
     ],
 )
 def test_fix_marker_is_valid_only_for_a_fix_subject_on_origin_main(
-    tmp_path, no_inherited_git_env, subject, marked
+    tmp_path, fix_repo, subject, marked
 ):
-    repo = make_repo(tmp_path)
-    commit(repo, "chore: base")
-    sha = commit(repo, subject)
-    tip = commit(repo, "chore: later work")
-    git(repo, "update-ref", "refs/remotes/origin/main", tip)
-    assert audit_marked_test(repo, sha)["marked"] is marked
+    commit(fix_repo, "chore: base")
+    sha = commit(fix_repo, subject)
+    tip = commit(fix_repo, "chore: later work")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", tip)
+    assert audit_marked_test(tmp_path, sha)["marked"] is marked
 
 
 def test_fix_marker_for_a_commit_that_does_not_exist_is_unmarked_and_names_the_sha(
-    tmp_path, no_inherited_git_env
+    tmp_path, fix_repo
 ):
-    repo = make_repo(tmp_path)
-    tip = commit(repo, "chore: base")
-    git(repo, "update-ref", "refs/remotes/origin/main", tip)
-    row = audit_marked_test(repo, "0123456789abcdef")
+    tip = commit(fix_repo, "chore: base")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", tip)
+    row = audit_marked_test(tmp_path, "0123456789abcdef")
     assert (row["marked"], "0123456789abcdef" in row["marker_error"]) == (False, True)
 
 
 def test_fix_marker_for_a_commit_only_on_a_side_branch_is_unmarked_and_names_the_sha(
-    tmp_path, no_inherited_git_env
+    tmp_path, fix_repo
 ):
-    repo = make_repo(tmp_path)
-    base = commit(repo, "chore: base")
-    git(repo, "update-ref", "refs/remotes/origin/main", base)
-    git(repo, "checkout", "-q", "-b", "side")
-    sha = commit(repo, "fix: only on the side branch")
-    row = audit_marked_test(repo, sha)
+    base = commit(fix_repo, "chore: base")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", base)
+    git(fix_repo, "checkout", "-q", "-b", "side")
+    sha = commit(fix_repo, "fix: only on the side branch")
+    row = audit_marked_test(tmp_path, sha)
     assert (row["marked"], sha in row["marker_error"]) == (False, True)
 
 
-def test_fix_marker_with_a_non_hex_sha_is_unmarked_and_names_the_sha(tmp_path):
-    row = audit_marked_test(tmp_path, "--output=x")
-    assert (row["marked"], "--output=x" in row["marker_error"]) == (False, True)
+@pytest.mark.parametrize(
+    "sha", ["--output=x", "abc123", "ABCDEF1"], ids=["option-like", "short", "upper"]
+)
+def test_fix_marker_with_a_malformed_sha_is_unmarked_and_names_the_sha(
+    tmp_path, no_inherited_git_env, sha
+):
+    row = audit_marked_test(tmp_path, sha)
+    assert (
+        row["marked"],
+        sha in row["marker_error"],
+        "hex" in row["marker_error"],
+    ) == (
+        False,
+        True,
+        True,
+    )
 
 
 def test_fix_marker_without_an_origin_main_ref_is_unmarked_and_names_the_sha(
-    tmp_path, no_inherited_git_env
+    tmp_path, fix_repo
 ):
-    repo = make_repo(tmp_path)
-    sha = commit(repo, "fix: guard branch")
-    row = audit_marked_test(repo, sha)
+    sha = commit(fix_repo, "fix: guard branch")
+    row = audit_marked_test(tmp_path, sha)
     assert (row["marked"], sha in row["marker_error"]) == (False, True)
 
 
-# --- CLI contract -----------------------------------------------------------
+def test_a_git_timeout_is_reported_apart_from_a_missing_commit(
+    tmp_path, fix_repo, monkeypatch
+):
+    sha = commit(fix_repo, "fix: guard branch")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", sha)
+    monkeypatch.setattr(audit, "GIT_TIMEOUT_SECONDS", 0)
+    error = audit_marked_test(tmp_path, sha)["marker_error"]
+    assert ("timed out" in error, "not found" in error) == (True, False)
+
+
+def test_one_sha_cited_by_two_tests_is_checked_against_git_once(tmp_path, fix_repo):
+    sha = commit(fix_repo, "fix: guard branch")
+    git(fix_repo, "update-ref", "refs/remotes/origin/main", sha)
+    marked = MARKED_TEST_TEMPLATE.format(sha=sha)
+    second = marked.split("\n\n\n", 1)[1].replace("test_guard", "test_other_guard")
+    write_tests(tmp_path / "suite", "test_twice.py", marked + "\n\n" + second)
+    rows = json.loads(audit.run(["--dir", str(tmp_path / "suite")]))["tests"]
+    assert (
+        [row["marked"] for row in rows],
+        audit.fix_commit_error.cache_info().misses,
+    ) == (
+        [True, True],
+        1,
+    )
+
+
+# --- CLI contract -------------------------------------------------------------
 
 TEN_DIRECTORIES = [
     "plugins/dev-team/tests",
@@ -466,23 +713,12 @@ TEN_DIRECTORIES = [
     "tests/scripts",
     "tests/hooks",
 ]
-NEAR_MISS = str(FIXTURES / "sample_near_miss.py")
-MARKED = str(FIXTURES / "sample_marked.py")
-
-
-def test_syntax_error_with_count_exits_2_and_prints_nothing_on_stdout(tmp_path):
-    broken = tmp_path / "sample_broken.py"
-    broken.write_text("def test_never_closes(:\n    assert 1\n", encoding="utf-8")
-    result = run_audit("--glob", str(broken), "--count")
-    assert (result.returncode, "sample_broken.py" in result.stderr, result.stdout) == (
-        2,
-        True,
-        "",
-    )
 
 
 def test_unknown_class_exits_2_and_names_the_class_with_nothing_on_stdout():
-    result = run_audit("--glob", NEAR_MISS, "--class", "no-such-class", "--count")
+    result = run_audit(
+        "--glob", NEAR_MISS_FIXTURE, "--class", "no-such-class", "--count"
+    )
     assert (result.returncode, "no-such-class" in result.stderr, result.stdout) == (
         2,
         True,
@@ -501,19 +737,19 @@ def test_missing_dir_exits_2_and_names_the_dir_with_nothing_on_stdout(tmp_path):
 
 
 def test_class_filter_keeps_only_tests_of_that_class():
-    assert classes_by_name("--glob", NEAR_MISS, "--class", "behavior") == {
+    assert classes_by_name("--glob", NEAR_MISS_FIXTURE, "--class", "behavior") == {
         "test_parsed_frontmatter_name_equals_plan": "behavior"
     }
 
 
 def test_count_respects_the_class_filter():
-    result = run_audit("--glob", NEAR_MISS, "--class", "prose-pin", "--count")
+    result = run_audit("--glob", NEAR_MISS_FIXTURE, "--class", "prose-pin", "--count")
     assert result.stdout == "1\n"
 
 
 def test_unmarked_keeps_only_tests_without_a_valid_marker():
-    every_row = marker_rows("--glob", MARKED)
-    unmarked_rows = marker_rows("--glob", MARKED, "--unmarked")
+    every_row = marker_rows(fixture_rows(MARKED_FIXTURE))
+    unmarked_rows = marker_rows(audited_tests("--glob", MARKED_FIXTURE, "--unmarked"))
     assert sorted(unmarked_rows) == sorted(
         name for name, (marked, _) in every_row.items() if not marked
     )
@@ -524,19 +760,14 @@ def test_the_default_scope_is_the_ten_directories():
     assert defaults == TEN_DIRECTORIES
 
 
-def test_neither_dir_nor_glob_audits_the_default_directories(tmp_path, monkeypatch):
-    (tmp_path / "test_only.py").write_text("def test_only():\n    assert 1 == 1\n")
-    monkeypatch.setattr(audit, "default_dirs", lambda: [str(tmp_path)])
-    assert audit.run(["--count"]) == "1\n"
-
-
 def test_directories_in_a_different_order_with_trailing_slashes_give_identical_output(
     tmp_path,
 ):
     for name in ("alpha", "beta"):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / f"test_{name}.py").write_text(
-            f"def test_{name}():\n    assert 1 == 1\n", encoding="utf-8"
+        write_tests(
+            tmp_path / name,
+            f"test_{name}.py",
+            f"def test_{name}():\n    assert 1 == 1\n",
         )
     first = run_audit("--dir", str(tmp_path / "alpha"), "--dir", str(tmp_path / "beta"))
     second = run_audit(
@@ -553,7 +784,7 @@ def table_cells(*args: str) -> list[list[str]]:
 
 def test_text_format_prints_a_per_file_table_of_class_counts_and_unmarked():
     path = "tests/scripts/fixtures/test_audit/sample_near_miss.py"
-    assert table_cells("--glob", NEAR_MISS) == [
+    assert table_cells("--glob", NEAR_MISS_FIXTURE) == [
         ["path", "prose-pin", "trivial-assert", "behavior", "unmarked"],
         [path, "1", "0", "1", "2"],
     ]
@@ -568,12 +799,12 @@ def test_text_format_lists_files_in_path_order():
 
 
 def test_text_format_counts_only_the_tests_that_pass_the_filter():
-    (_, row) = table_cells("--glob", NEAR_MISS, "--class", "prose-pin")
+    (_, row) = table_cells("--glob", NEAR_MISS_FIXTURE, "--class", "prose-pin")
     assert row[1:] == ["1", "0", "0", "1"]
 
 
 def test_count_wins_over_the_text_format():
-    result = run_audit("--glob", NEAR_MISS, "--format", "text", "--count")
+    result = run_audit("--glob", NEAR_MISS_FIXTURE, "--format", "text", "--count")
     assert result.stdout == "2\n"
 
 
@@ -581,6 +812,8 @@ def test_count_wins_over_the_text_format():
 
 SUITE_AT_BASE = {
     "test_a.py": "def test_kept():\n    assert 1\n\n\ndef test_removed():\n    assert 1\n",
+    # Non-ASCII source: the blobs of a ref are read as bytes, sized in bytes.
+    "test_a_unicode.py": 'def test_unicode_kept():\n    """héllo – wörld ✓"""\n    assert 1\n',
     "test_b.py": "def test_in_a_deleted_file():\n    assert 1\n",
     "fixtures/test_c.py": "def test_in_fixtures():\n    assert 1\n",
     "helper.py": "def test_not_in_a_test_file():\n    assert 1\n",
@@ -589,9 +822,7 @@ SUITE_AT_BASE = {
 
 def write_suite(suite, files: dict[str, str]) -> None:
     for relative, source in files.items():
-        target = suite / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(source, encoding="utf-8")
+        write_tests(suite / Path(relative).parent, Path(relative).name, source)
 
 
 def commit_all(repo, subject: str) -> str:
@@ -666,38 +897,40 @@ def test_deleted_since_with_an_invalid_ref_exits_2_and_names_the_ref(
     assert (result.returncode, ref in result.stderr, result.stdout) == (2, True, "")
 
 
-# --- --measure --------------------------------------------------------------
+def test_deleted_since_with_only_a_glob_exits_2_and_asks_for_a_dir():
+    result = run_audit("--glob", NEAR_MISS_FIXTURE, "--deleted-since", "HEAD")
+    assert (result.returncode, "--deleted-since needs --dir" in result.stderr) == (
+        2,
+        True,
+    )
+    assert result.stdout == ""
+
+
+# --- --measure ----------------------------------------------------------------
+
+REPORT_HEADING = "Test-shape baseline"
+REPORT_COUNT = 100
+REPORT_TIMES = [10, 12, 11]
+REPORT_CHURN = 4
+REPORT_LINES = audit.format_measurement_report(
+    REPORT_HEADING, REPORT_COUNT, REPORT_TIMES, REPORT_CHURN
+).splitlines()
 
 
 def test_measurement_report_shows_the_heading_first():
-    report = audit.format_measurement_report(
-        "Test-shape baseline", 100, [10, 12, 11], 4
-    )
-    assert report.splitlines()[0] == "## Test-shape baseline"
+    assert REPORT_LINES[0] == f"## {REPORT_HEADING}"
 
 
 def test_measurement_report_shows_the_collected_test_count():
-    report = audit.format_measurement_report(
-        "Test-shape baseline", 100, [10, 12, 11], 4
-    )
-    assert "- Tests collected: 100" in report.splitlines()
+    assert f"- Tests collected: {REPORT_COUNT}" in REPORT_LINES
 
 
 def test_measurement_report_shows_the_median_of_the_timed_runs():
-    report = audit.format_measurement_report(
-        "Test-shape baseline", 100, [10, 12, 11], 4
-    )
-    assert (
-        "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)"
-        in report.splitlines()
-    )
+    assert "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)" in REPORT_LINES
 
 
 def test_measurement_report_shows_the_churn_count():
-    report = audit.format_measurement_report(
-        "Test-shape baseline", 100, [10, 12, 11], 4
-    )
-    assert "- Prose-pin churn (last 90 days): 4" in report.splitlines()
+    assert f"- Prose-pin churn (last 90 days): {REPORT_CHURN}" in REPORT_LINES
 
 
 @pytest.mark.parametrize(
@@ -714,6 +947,48 @@ def test_collected_count_is_read_from_the_pytest_summary_line(output, expected):
 def test_collected_count_without_a_summary_line_is_an_error():
     with pytest.raises(audit.AuditError):
         audit.parse_collected_count("no summary here\n")
+
+
+@pytest.fixture
+def measure_inputs(monkeypatch):
+    """--measure with its git reads and pytest runs doubled; the pytest targets seen."""
+    # double-waiver: B2 — the prose-pin files at origin/main depend on the checkout's remote refs
+    monkeypatch.setattr(audit, "prose_pin_files_at_ref", lambda ref, dirs: set())
+    # double-waiver: B2 — the origin/main git log depends on the checkout's remote refs
+    monkeypatch.setattr(audit, "churn_log", lambda: "")
+    targets_seen: list[list[str]] = []
+
+    def run_pytest_collecting_five(pytest_args, pytest_targets):
+        targets_seen.append(list(pytest_targets))
+        return "5 tests collected in 0.1s\n"
+
+    # double-waiver: B3 — pytest over the ten directories, four times, takes minutes
+    monkeypatch.setattr(audit, "run_pytest", run_pytest_collecting_five)
+    return targets_seen
+
+
+def test_measure_ignores_the_filter_flags_and_runs_over_the_ten_directories(
+    measure_inputs,
+):
+    report = audit.run(
+        ["--measure", REPORT_HEADING, "--dir", "/no/such/dir", "--glob", "nothing*"]
+    )
+    assert (
+        report.splitlines()[0],
+        "- Tests collected: 5" in report.splitlines(),
+        set(map(tuple, measure_inputs)),
+    ) == (f"## {REPORT_HEADING}", True, {tuple(TEN_DIRECTORIES)})
+
+
+def test_measure_exits_2_when_pytest_fails(measure_inputs, monkeypatch, capsys):
+    def run_pytest_failing(pytest_args, pytest_targets):
+        raise audit.AuditError("pytest exited 1")
+
+    # double-waiver: B3 — a real failing pytest run over the ten directories takes minutes
+    monkeypatch.setattr(audit, "run_pytest", run_pytest_failing)
+    code = audit.main(["--measure", REPORT_HEADING])
+    captured = capsys.readouterr()
+    assert (code, captured.out, "pytest exited 1" in captured.err) == (2, "", True)
 
 
 def log_entry(sha: str, *files: str) -> str:

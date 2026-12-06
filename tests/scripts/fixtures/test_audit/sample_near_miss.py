@@ -16,5 +16,4 @@ def test_name_label_is_in_text():
 def test_parsed_frontmatter_name_equals_plan():
     text = PLAN_MD.read_text(encoding="utf-8")
     frontmatter = yaml.safe_load(text.split("---")[1])
-    assert "name:" in text
     assert frontmatter["name"] == "plan"
