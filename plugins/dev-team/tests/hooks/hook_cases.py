@@ -1235,7 +1235,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             message=_pr_block(
                 "BLOCKED: Code review required before opening a PR.\n"
                 "\n"
-                "Run /code-review scoped to this branch's diff vs. its base, then\n"
+                "Run /dev-team:code-review scoped to this branch's diff vs. its base, then\n"
                 "retry `gh pr create` — the PR will be allowed once review passes."
             ),
         ),
@@ -1274,7 +1274,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             message=_pr_block(
                 "BLOCKED: Dispatch failure recorded for security-review — this is a dispatch/infra failure, not a code-review finding.\n"
                 "\n"
-                "Run /code-review again against this same, unchanged branch diff — a clean rerun clears this block."
+                "Run /dev-team:code-review again against this same, unchanged branch diff — a clean rerun clears this block."
             ),
         ),
         BlockCase(
@@ -1283,7 +1283,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             user_remedy=True,
             arrange=_pr_with_ledger("record", age=timedelta(hours=2)),
             message=_pr_block(
-                "BLOCKED: Review-agent dispatch evidence found but outside the 1800s window — run /code-review again before opening a PR."
+                "BLOCKED: Review-agent dispatch evidence found but outside the 1800s window — run /dev-team:code-review again before opening a PR."
             ),
         ),
         BlockCase(
@@ -1292,7 +1292,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             user_remedy=True,
             arrange=_pr_with_ledger("record", subject_hash="other-content"),
             message=_pr_block(
-                "BLOCKED: Review-agent dispatch evidence found, but for different branch-diff content (the branch changed since that review) — run /code-review again before opening a PR."
+                "BLOCKED: Review-agent dispatch evidence found, but for different branch-diff content (the branch changed since that review) — run /dev-team:code-review again before opening a PR."
             ),
         ),
         BlockCase(
@@ -1301,7 +1301,7 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             user_remedy=True,
             arrange=_pr_with_ledger("warn"),
             message=_pr_block(
-                "BLOCKED: No genuine review-agent dispatch found in the last 1800s — run /code-review (scoped to this branch's diff vs. its base) before opening a PR."
+                "BLOCKED: No genuine review-agent dispatch found in the last 1800s — run /dev-team:code-review (scoped to this branch's diff vs. its base) before opening a PR."
             ),
         ),
     ),

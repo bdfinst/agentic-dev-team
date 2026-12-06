@@ -58,4 +58,4 @@ def test_ship_points_at_delegated_skills_own_gates_without_duplicating() -> None
     # Ship's note references the same three skills' own dispatch points.
     assert "`/plan` (Step 5b)" in SHIP
     assert "`/build` (Steps 3, 4, 6)" in SHIP
-    assert "`/code-review` (Step 4)" in SHIP
+    assert "`/dev-team:code-review` (Step 4)" in SHIP

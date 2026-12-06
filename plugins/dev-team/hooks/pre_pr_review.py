@@ -39,7 +39,7 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   `gh pr create` invocation, not a gate file's own mtime (design decision,
   #1886: "anchor to before PR creation"). A multi-commit branch may have been
   reviewed well before its final commit; anchoring on "now" rather than on
-  when some earlier `/code-review` run happened to write the gate file means
+  when some earlier `/dev-team:code-review` run happened to write the gate file means
   the window's only real question is "did genuine, distinct review-agent
   dispatches occur recently, for THIS exact branch-diff content" — not "did
   they happen within `WINDOW_SECONDS` of an arbitrary earlier file write".
@@ -65,7 +65,7 @@ See that module's own docstring for the full account of why this raises the
 bar without cryptographically closing #1461's self-certification gap.
 
 `_MIN_DISTINCT_DISPATCHES` was lowered from 2 to 1 (#2147): a single
-`/code-review` invocation already dispatches a full multi-agent panel
+`/dev-team:code-review` invocation already dispatches a full multi-agent panel
 internally, so requiring a SECOND, separate top-level dispatch on top of
 that bought no additional corroboration — it only produced false blocks on
 a legitimately-reviewed branch (e.g. a single `--agent <name>` review, or a
@@ -98,7 +98,7 @@ step 9 WRITES `.claude/memory/.pr-review-passed` with a hash bound to the
 branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
 module's own `review_gate_hash.py --branch-diff` CLI mode), for an
 auto-scoped uncommitted-changes review OR a `--since <base>`-scoped one
-that passed — the latter is the shape `/pr`'s own `/code-review --since
+that passed — the latter is the shape `/pr`'s own `/dev-team:code-review --since
 "$BASE" --json` call actually takes, the only real path to `gh pr create`.
 `review_gate_hash.py`'s sibling `review_gate_hash()` (the staged-diff hash)
 is no longer written to any gate file at all — `.review-passed` is retired.
@@ -119,7 +119,7 @@ staged, committed, then a PR opened immediately). On a branch with multiple
 separate review-and-commit cycles in THAT mode, the branch-diff hash written
 at step 9 won't match an earlier cycle's dispatch `subject_hash`, and this
 gate correctly falls through to the "no dispatch found" block on a real
-`gh pr create`, requiring a fresh `/code-review` run — a `--since <base>`
+`gh pr create`, requiring a fresh `/dev-team:code-review` run — a `--since <base>`
 re-review now closes cleanly per the paragraph above, or the audited
 `PR_GATE_BYPASS_REASON` escape hatch remains available — before it opens.
 
@@ -306,7 +306,7 @@ _BYPASS_HINT = (
 _BLOCK_MESSAGE = (
     "BLOCKED: Code review required before opening a PR.\n"
     "\n"
-    "Run /code-review scoped to this branch's diff vs. its base, then\n"
+    "Run /dev-team:code-review scoped to this branch's diff vs. its base, then\n"
     "retry `gh pr create` — the PR will be allowed once review passes.\n"
     "\n" + _BYPASS_HINT
 )
@@ -317,7 +317,7 @@ _BLOCK_MESSAGE = (
 # "Recency window anchor" bullet), not a gate file's mtime.
 WINDOW_SECONDS = 1800
 
-# #2147: lowered from 2 to 1 — a single `/code-review` invocation already
+# #2147: lowered from 2 to 1 — a single `/dev-team:code-review` invocation already
 # dispatches a full multi-agent panel internally, so a second, separate
 # top-level dispatch was never additional corroboration. See the module
 # docstring's "`_MIN_DISTINCT_DISPATCHES` was lowered..." paragraph.
@@ -325,14 +325,14 @@ _MIN_DISTINCT_DISPATCHES = 1
 
 _NO_DISPATCH_MESSAGE = (
     f"BLOCKED: No genuine review-agent dispatch found in the last "
-    f"{WINDOW_SECONDS}s — run /code-review (scoped to this branch's diff "
+    f"{WINDOW_SECONDS}s — run /dev-team:code-review (scoped to this branch's diff "
     f"vs. its base) before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
 _STALE_MESSAGE = (
     f"BLOCKED: Review-agent dispatch evidence found but outside the "
-    f"{WINDOW_SECONDS}s window — run /code-review again before opening a "
+    f"{WINDOW_SECONDS}s window — run /dev-team:code-review again before opening a "
     "PR.\n"
     "\n" + _BYPASS_HINT
 )
@@ -340,7 +340,7 @@ _STALE_MESSAGE = (
 _DIFFERENT_CONTENT_MESSAGE = (
     "BLOCKED: Review-agent dispatch evidence found, but for different "
     "branch-diff content (the branch changed since that review) — run "
-    "/code-review again before opening a PR.\n"
+    "/dev-team:code-review again before opening a PR.\n"
     "\n" + _BYPASS_HINT
 )
 
@@ -371,7 +371,7 @@ _REGISTRY_READ_FAILURE_MESSAGE = (
 def _insufficient_message(n: int) -> str:
     return (
         f"BLOCKED: Only {n} distinct review agent(s) dispatched (need >= "
-        f"{_MIN_DISTINCT_DISPATCHES}) — run /code-review before opening a "
+        f"{_MIN_DISTINCT_DISPATCHES}) — run /dev-team:code-review before opening a "
         "PR.\n"
         "\n" + _BYPASS_HINT
     )
@@ -383,7 +383,7 @@ def _dispatch_failure_message(agents: frozenset) -> str:
         f"BLOCKED: Dispatch failure recorded for {names} — this is a "
         "dispatch/infra failure, not a code-review finding.\n"
         "\n"
-        "Run /code-review again against this same, unchanged branch diff — "
+        "Run /dev-team:code-review again against this same, unchanged branch diff — "
         "a clean rerun clears this block.\n"
         "\n" + _BYPASS_HINT
     )

@@ -10,13 +10,13 @@
 ## trivial bullet
 
 ~~~~
-   - **trivial**: Skip inline review. The final `/code-review` (step 6) covers all modified files.
+   - **trivial**: Skip inline review. The final `/dev-team:code-review` (step 6) covers all modified files.
 ~~~~
 
 ## standard bullet
 
 ~~~~
-   - **standard**: **Defer** review to the slice boundary (sub-step 6) — do not review now. Track the step's changed files so the slice checkpoint reviews them in one batch. Per-step review on standard steps is N near-identical passes where one at slice end largely does the same work, and the final `/code-review` (step 6) remains the backstop. This is the batching win — fewer review dispatches per multi-step slice at bounded quality risk.
+   - **standard**: **Defer** review to the slice boundary (sub-step 6) — do not review now. Track the step's changed files so the slice checkpoint reviews them in one batch. Per-step review on standard steps is N near-identical passes where one at slice end largely does the same work, and the final `/dev-team:code-review` (step 6) remains the backstop. This is the batching win — fewer review dispatches per multi-step slice at bounded quality risk.
 ~~~~
 
 ## single-dispatch paragraph
