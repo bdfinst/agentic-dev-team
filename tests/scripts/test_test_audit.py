@@ -479,6 +479,7 @@ def test_a_call_through_an_imported_helper_module_matches_its_loaders_and_transf
         "test_match_over_text_that_was_rebound_has_no_error_phrase",
         "test_module_list_rebound_to_a_lint_result_has_no_error_phrase",
         "test_module_list_shadowed_by_a_parameter_has_no_error_phrase",
+        "test_local_empty_list_shadowing_the_module_list_contains_phrase",
         "test_module_path_rebound_to_a_build_result_has_no_error_phrase",
         "test_module_path_shadowed_by_a_parameter_has_no_error_phrase",
         "test_module_pattern_shadowed_by_a_parameter_has_no_error_phrase",

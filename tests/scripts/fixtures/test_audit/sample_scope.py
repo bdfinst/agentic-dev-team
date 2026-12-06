@@ -61,6 +61,11 @@ def test_module_list_shadowed_by_a_parameter_has_no_error_phrase(LINES):
     assert "bad" not in "\n".join(LINES)
 
 
+def test_local_empty_list_shadowing_the_module_list_contains_phrase():
+    LINES = []
+    assert "phrase" in "\n".join(LINES)
+
+
 def test_module_path_read_contains_phrase():
     assert "phrase" in DOC.read_text(encoding="utf-8")
 

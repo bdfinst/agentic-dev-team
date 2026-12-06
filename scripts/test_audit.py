@@ -868,8 +868,18 @@ def build_scope(
     text_parameters: set[str] = frozenset(),
 ) -> Scope:
     """`base` plus the names `nodes` bind. `parameters` are bound on entry; the
-    `text_parameters` among them hold markdown text."""
+    `text_parameters` among them hold markdown text.
+
+    A list name `nodes` rebinds is not inherited: it qualifies again through
+    its own fills, as a local `LINES = []` beside a module-level `LINES` must.
+    """
     scope = base.copy()
+    scope.list_names -= {
+        name
+        for node in bindings_in(nodes)
+        for names, _ in binding_parts(node)
+        for name in names
+    }
     while True:
         for node in bindings_in(nodes):
             apply_binding(node, scope)
