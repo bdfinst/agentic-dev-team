@@ -48,3 +48,26 @@ def test_not_none_with_an_assert_helper_call(x):
 
 def assert_valid(value):
     return value
+
+
+def test_without_any_assert(x):
+    x.run()
+
+
+def test_value_is_none(x):
+    assert x is None
+
+
+def test_callable_with_two_arguments(fn, x):
+    assert callable(fn, x)
+
+
+def test_function_is_not_callable(fn):
+    assert not callable(fn)
+
+
+def test_assert_only_inside_a_nested_def(fn):
+    def check():
+        assert callable(fn)
+
+    check()

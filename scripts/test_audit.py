@@ -49,10 +49,11 @@ import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from fnmatch import fnmatch
 from functools import cache
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -177,7 +178,10 @@ class Scope:
     is a call through a `helper_modules` name (`guide_helpers.section(text)`).
     `pattern_names` hold compiled regexes, `match_names` hold match objects
     over text, and `list_names` hold lists whose items are all markdown text
-    (only `join` reads them as text).
+    (only `join` reads them as text). A path rooted at a `fixture_names` name
+    is not committed markdown. `prose_checks` are `assert_*` helpers that only
+    check presence on text, and `needle_names` may stand for a literal needle
+    inside such a helper.
     """
 
     text_names: set[str] = field(default_factory=set)
@@ -188,18 +192,12 @@ class Scope:
     match_names: set[str] = field(default_factory=set)
     list_names: set[str] = field(default_factory=set)
     helper_modules: set[str] = field(default_factory=set)
+    fixture_names: set[str] = field(default_factory=set)
+    prose_checks: set[str] = field(default_factory=set)
+    needle_names: set[str] = field(default_factory=set)
 
     def copy(self) -> Scope:
-        return Scope(
-            set(self.text_names),
-            set(self.path_names),
-            set(self.loaders),
-            set(self.transforms),
-            set(self.pattern_names),
-            set(self.match_names),
-            set(self.list_names),
-            set(self.helper_modules),
-        )
+        return Scope(**{f.name: set(getattr(self, f.name)) for f in fields(self)})
 
 
 @dataclass(frozen=True)
@@ -254,9 +252,34 @@ def is_markdown_path_part(node: ast.AST, scope: Scope) -> bool:
     return is_path_name or is_markdown_literal(node)
 
 
+def path_root(node: ast.AST) -> ast.AST:
+    """The leftmost operand of a path: `a` in `a / "b"`, `a.parent`, `a.joinpath(b)`, `Path(a, b)`."""
+    while True:
+        if isinstance(node, ast.BinOp):
+            node = node.left
+        elif isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            node = node.func.value
+        elif isinstance(node, ast.Call) and node.args:
+            node = node.args[0]
+        elif isinstance(node, ast.Call):
+            node = node.func
+        else:
+            return node
+
+
+def is_fixture_rooted(node: ast.AST, scope: Scope) -> bool:
+    """A path under a fixture parameter (`tmp_path / "x.md"`) is no committed file."""
+    root = path_root(node)
+    return isinstance(root, ast.Name) and root.id in scope.fixture_names
+
+
 def is_markdown_path(node: ast.AST, scope: Scope) -> bool:
     """A path expression with a .md literal or a markdown-path name anywhere in it."""
-    return any(is_markdown_path_part(child, scope) for child in ast.walk(node))
+    return not is_fixture_rooted(node, scope) and any(
+        is_markdown_path_part(child, scope) for child in ast.walk(node)
+    )
 
 
 def is_markdown_read(node: ast.AST, scope: Scope) -> bool:
@@ -296,11 +319,18 @@ def is_loader_call(node: ast.AST, scope: Scope) -> bool:
     return is_helper_call(node, scope.loaders, scope)
 
 
+def passes_markdown_text(call: ast.Call, scope: Scope) -> bool:
+    """Some positional or keyword argument of `call` is markdown text."""
+    return any(
+        is_markdown_text(arg, scope)
+        for arg in (*call.args, *(kw.value for kw in call.keywords))
+    )
+
+
 def is_transform_call(node: ast.AST, scope: Scope) -> bool:
     """A call to a text-transform helper that is passed markdown text."""
-    return is_helper_call(node, scope.transforms, scope) and any(
-        is_markdown_text(arg, scope)
-        for arg in (*node.args, *(kw.value for kw in node.keywords))
+    return is_helper_call(node, scope.transforms, scope) and passes_markdown_text(
+        node, scope
     )
 
 
@@ -328,10 +358,7 @@ def is_regex_call(node: ast.AST, methods: frozenset[str], scope: Scope) -> bool:
         and isinstance(node.func, ast.Attribute)
         and node.func.attr in methods
         and is_regex_receiver(node.func.value, scope)
-        and any(
-            is_markdown_text(arg, scope)
-            for arg in (*node.args, *(kw.value for kw in node.keywords))
-        )
+        and passes_markdown_text(node, scope)
     )
 
 
@@ -405,25 +432,27 @@ def is_literal_needle(node: ast.AST) -> bool:
     return is_string or isinstance(node, ast.JoinedStr)
 
 
+def is_needle(node: ast.AST, scope: Scope) -> bool:
+    """A literal, or a name that stands for one inside a prose-check helper."""
+    return is_literal_needle(node) or (
+        isinstance(node, ast.Name) and node.id in scope.needle_names
+    )
+
+
 def is_membership_presence(node: ast.AST, scope: Scope) -> bool:
     """`"lit" in text`, `"lit" not in text`, or the f-string forms."""
     return (
         isinstance(node, ast.Compare)
         and len(node.ops) == 1
         and isinstance(node.ops[0], (ast.In, ast.NotIn))
-        and is_literal_needle(node.left)
+        and is_needle(node.left, scope)
         and is_markdown_text(node.comparators[0], scope)
     )
 
 
 def is_regex_presence(node: ast.AST, scope: Scope) -> bool:
     """`re.search|match|fullmatch(pattern, text)` on markdown text."""
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in REGEX_PRESENCE_FUNCTIONS
-        and any(is_markdown_text(arg, scope) for arg in node.args)
-    )
+    return is_regex_call(node, REGEX_PRESENCE_FUNCTIONS, scope)
 
 
 def is_negation(node: ast.AST) -> bool:
@@ -464,15 +493,19 @@ def is_trivial_check(node: ast.AST) -> bool:
     return is_none_comparison(node) and isinstance(node.ops[0], ast.IsNot)
 
 
-def calls_in(func: ast.AST) -> list[str]:
-    return [callee_name(n) for n in ast.walk(func) if isinstance(n, ast.Call)]
+def uses_behavior_helper(func: ast.AST, prose_checks: list[ast.Call] = ()) -> bool:
+    """A `pytest.raises`, `mock.assert_*`, or `assert_*` helper call.
 
-
-def uses_behavior_helper(func: ast.AST) -> bool:
-    """A `pytest.raises`, `mock.assert_*`, or `assert_*` helper call."""
+    A call in `prose_checks` is a presence check, not a behavior helper.
+    """
+    checks = {id(call) for call in prose_checks}
+    names = (
+        callee_name(n)
+        for n in ast.walk(func)
+        if isinstance(n, ast.Call) and id(n) not in checks
+    )
     return any(
-        name == RAISES_NAME or name.startswith(ASSERT_HELPER_PREFIX)
-        for name in calls_in(func)
+        name == RAISES_NAME or name.startswith(ASSERT_HELPER_PREFIX) for name in names
     )
 
 
@@ -490,18 +523,46 @@ def bound_names(target: ast.AST) -> list[str]:
     return []
 
 
-def binding_parts(node: ast.AST) -> tuple[list[str], ast.AST] | None:
-    """(names bound, expression they take their value from) for a binding statement."""
+BINDING_NODES = (
+    ast.Assign,
+    ast.AnnAssign,
+    ast.For,
+    ast.AsyncFor,
+    ast.NamedExpr,
+    ast.With,
+    ast.AsyncWith,
+    ast.ExceptHandler,
+)
+
+
+def binding_parts(node: ast.AST) -> list[tuple[list[str], ast.AST | None]]:
+    """(names bound, expression they take their value from) per binding.
+
+    The value is None for an `except ... as` target: nothing derives it.
+    """
     if isinstance(node, ast.Assign):
-        return [n for target in node.targets for n in bound_names(target)], node.value
+        names = [n for target in node.targets for n in bound_names(target)]
+        return [(names, node.value)]
     if isinstance(node, ast.AnnAssign) and node.value is not None:
-        return bound_names(node.target), node.value
-    if isinstance(node, ast.For):
-        return bound_names(node.target), node.iter
-    return None
+        return [(bound_names(node.target), node.value)]
+    if isinstance(node, (ast.For, ast.AsyncFor)):
+        return [(bound_names(node.target), node.iter)]
+    if isinstance(node, ast.NamedExpr):
+        return [(bound_names(node.target), node.value)]
+    if isinstance(node, (ast.With, ast.AsyncWith)):
+        return [
+            (bound_names(item.optional_vars), item.context_expr)
+            for item in node.items
+            if item.optional_vars is not None
+        ]
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        return [([node.name], None)]
+    return []
 
 
-def record_binding(names: list[str], value: ast.AST, scope: Scope) -> None:
+def record_binding(names: list[str], value: ast.AST | None, scope: Scope) -> None:
+    if value is None:
+        return
     if is_markdown_text(value, scope):
         scope.text_names.update(names)
     elif is_compile_call(value):
@@ -512,51 +573,30 @@ def record_binding(names: list[str], value: ast.AST, scope: Scope) -> None:
         scope.path_names.update(names)
 
 
-def walk_shallow(nodes: list[ast.AST]):
-    """Every node under `nodes`, not descending into nested definitions."""
+def walk_shallow(nodes: list[ast.AST], with_definitions: bool = False):
+    """Every node under `nodes`, not descending into nested definitions.
+
+    With `with_definitions`, the nested definitions themselves are yielded too.
+    """
     pending = list(nodes)
     while pending:
         node = pending.pop()
         if isinstance(node, DEFINITION_NODES):
+            if with_definitions:
+                yield node
             continue
         yield node
         pending.extend(ast.iter_child_nodes(node))
 
 
 def bindings_in(nodes: list[ast.AST]) -> list[ast.AST]:
-    found = [
-        node
-        for node in walk_shallow(nodes)
-        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.For))
-    ]
+    found = [node for node in walk_shallow(nodes) if isinstance(node, BINDING_NODES)]
     return sorted(found, key=lambda n: (n.lineno, n.col_offset))
 
 
 def apply_binding(node: ast.AST, scope: Scope) -> None:
-    if parts := binding_parts(node):
-        record_binding(*parts, scope)
-
-
-def drop_mixed_text_names(
-    nodes: list[ast.AST], scope: Scope, non_text_parameters: set[str]
-) -> None:
-    """Keep a text name only when every binding of it in `nodes` is text.
-
-    A non-text parameter counts as a binding. Dropping a name can make a
-    name derived from it non-text, so repeat until nothing more drops.
-    """
-    bindings = [parts for node in bindings_in(nodes) if (parts := binding_parts(node))]
-    while True:
-        non_text_bound = {
-            name
-            for names, value in bindings
-            if not is_markdown_text(value, scope)
-            for name in names
-        }
-        dropped = scope.text_names & (non_text_parameters | non_text_bound)
-        if not dropped:
-            return
-        scope.text_names -= dropped
+    for names, value in binding_parts(node):
+        record_binding(names, value, scope)
 
 
 def is_empty_list(node: ast.AST) -> bool:
@@ -570,16 +610,68 @@ def is_empty_list(node: ast.AST) -> bool:
     return is_literal or is_call
 
 
+def is_compiled_pattern(value: ast.AST, scope: Scope) -> bool:
+    return is_compile_call(value)
+
+
+def is_list_start(value: ast.AST, scope: Scope) -> bool:
+    return is_empty_list(value)
+
+
+TEXT_NAMES = "text_names"
+# (Scope field, whether a binding to `value` makes a name of that kind)
+NAME_KINDS = (
+    (TEXT_NAMES, is_markdown_text),
+    ("path_names", is_markdown_path),
+    ("pattern_names", is_compiled_pattern),
+    ("match_names", is_match_over_text),
+    ("list_names", is_list_start),
+)
+NAME_FIELDS = tuple(field_name for field_name, _ in NAME_KINDS)
+
+
+def drop_mixed_names(
+    nodes: list[ast.AST],
+    scope: Scope,
+    parameters: set[str],
+    text_parameters: set[str],
+) -> None:
+    """Keep a name of each kind only when every binding of it in `nodes` is of that kind.
+
+    A parameter counts as a binding that is not of the kind; a text parameter
+    counts as one that is text. Dropping a name can make a name derived from
+    it drop too, so repeat until nothing more drops.
+    """
+    bindings = [part for node in bindings_in(nodes) for part in binding_parts(node)]
+    while True:
+        dropped = False
+        for field_name, derives in NAME_KINDS:
+            names = getattr(scope, field_name)
+            foreign = {
+                name
+                for bound, value in bindings
+                if value is None or not derives(value, scope)
+                for name in bound
+            }
+            is_text = field_name == TEXT_NAMES
+            foreign |= parameters - text_parameters if is_text else parameters
+            mixed = names & foreign
+            if mixed:
+                names -= mixed
+                dropped = True
+        if not dropped:
+            return
+
+
 def single_empty_list_names(nodes: list[ast.AST]) -> set[str]:
-    """Names bound once, to an empty list, by an assignment."""
+    """Names bound once, to an empty list."""
     bound: list[str] = []
     empty: set[str] = set()
     for node in bindings_in(nodes):
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        names = [n for target in targets for n in bound_names(target)]
-        bound.extend(names)
-        if getattr(node, "value", None) is not None and is_empty_list(node.value):
-            empty.update(names)
+        for names, value in binding_parts(node):
+            bound.extend(names)
+            if value is not None and is_empty_list(value):
+                empty.update(names)
     return {name for name in empty if bound.count(name) == 1}
 
 
@@ -645,36 +737,88 @@ def is_text_fill(fill: tuple[str, ast.AST], scope: Scope) -> bool:
     return is_text_items(value, scope)
 
 
+def is_join_call(node: ast.AST) -> bool:
+    """`"sep".join(...)`: the one call that reads a list without keeping it."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == JOIN_METHOD
+        and is_literal_needle(node.func.value)
+    )
+
+
+def is_name(node: ast.AST, name: str) -> bool:
+    return isinstance(node, ast.Name) and node.id == name
+
+
+def list_escapes(nodes: list[ast.AST], name: str) -> bool:
+    """`name` is aliased, passed to a call other than a join, or changed from a nested definition.
+
+    Any of these lets code the fill check cannot see put a non-text item in.
+    """
+    every = [n for root in nodes for n in ast.walk(root)]
+    passed = any(
+        isinstance(n, ast.Call)
+        and not is_join_call(n)
+        and any(is_name(a, name) for a in (*n.args, *(k.value for k in n.keywords)))
+        for n in every
+    )
+    aliased = any(
+        is_name(n.value, name)
+        for n in every
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
+    )
+    nested = [
+        n
+        for n in walk_shallow(nodes, with_definitions=True)
+        if isinstance(n, DEFINITION_NODES)
+    ]
+    changed = any(
+        list_fill(inner, name) or changes_list_otherwise(inner, name)
+        for definition in nested
+        for inner in ast.walk(definition)
+    )
+    return passed or aliased or changed
+
+
 def is_text_list_name(nodes: list[ast.AST], name: str, scope: Scope) -> bool:
-    """`name` is only ever filled, and only with markdown text."""
+    """`name` is only ever filled, and only with markdown text, and never escapes."""
     walked = list(walk_shallow(nodes))
     if any(changes_list_otherwise(node, name) for node in walked):
         return False
     fills = [fill for node in walked if (fill := list_fill(node, name))]
-    return bool(fills) and all(is_text_fill(fill, scope) for fill in fills)
+    return (
+        bool(fills)
+        and all(is_text_fill(fill, scope) for fill in fills)
+        and not list_escapes(nodes, name)
+    )
 
 
-def add_text_lists(nodes: list[ast.AST], scope: Scope) -> bool:
-    """Record lists filled only with markdown text; True if any was new."""
-    found = {
-        name
-        for name in single_empty_list_names(nodes) - scope.list_names
-        if is_text_list_name(nodes, name, scope)
-    }
+def add_text_lists(nodes: list[ast.AST], scope: Scope, parameters: set[str]) -> bool:
+    """Record lists filled only with markdown text; True if any was new.
+
+    A parameter is never a list of text: it is bound before the body runs.
+    """
+    candidates = single_empty_list_names(nodes) - scope.list_names - parameters
+    found = {name for name in candidates if is_text_list_name(nodes, name, scope)}
     scope.list_names |= found
     return bool(found)
 
 
 def build_scope(
-    nodes: list[ast.AST], base: Scope, non_text_parameters: set[str] | None = None
+    nodes: list[ast.AST],
+    base: Scope,
+    parameters: set[str] = frozenset(),
+    text_parameters: set[str] = frozenset(),
 ) -> Scope:
+    """`base` plus the names `nodes` bind. `parameters` are bound on entry; the
+    `text_parameters` among them hold markdown text."""
     scope = base.copy()
-    blocked = non_text_parameters or set()
     while True:
         for node in bindings_in(nodes):
             apply_binding(node, scope)
-        drop_mixed_text_names(nodes, scope, blocked)
-        if not add_text_lists(nodes, scope):
+        drop_mixed_names(nodes, scope, parameters, text_parameters)
+        if not add_text_lists(nodes, scope, parameters):
             return scope
 
 
@@ -715,23 +859,42 @@ def scope_with_parameters(
     """
     parameters = set(parameter_names(func))
     base = outer.copy()
-    base.text_names = (base.text_names - parameters) | text_parameters
-    return build_scope(func.body, base, parameters - text_parameters)
+    for field_name in NAME_FIELDS:
+        getattr(base, field_name).difference_update(parameters)
+    base.text_names |= text_parameters
+    return build_scope(func.body, base, parameters, text_parameters)
 
 
 def function_scope(func: ast.AST, module_scope: Scope) -> Scope:
-    """Module scope plus fixture parameters that resolve to a loader."""
-    fixtures = set(parameter_names(func)) & module_scope.loaders
-    return scope_with_parameters(func, module_scope, fixtures)
+    """Module scope plus fixture parameters that resolve to a loader.
+
+    Every other parameter is a fixture, and no path under one is committed markdown.
+    """
+    parameters = set(parameter_names(func))
+    loaders = parameters & module_scope.loaders
+    outer = module_scope.copy()
+    outer.fixture_names = parameters - loaders
+    return scope_with_parameters(func, outer, loaders)
+
+
+def prose_check_calls(func: ast.AST, scope: Scope) -> list[ast.Call]:
+    """Calls to a prose-check helper that pass it markdown text."""
+    return [
+        node
+        for node in walk_shallow(func.body)
+        if is_helper_call(node, scope.prose_checks, scope)
+        and passes_markdown_text(node, scope)
+    ]
 
 
 def is_prose_pin(func: ast.AST, module_scope: Scope) -> bool:
-    asserts = collect_asserts(func)
     scope = function_scope(func, module_scope)
+    asserts = collect_asserts(func)
+    checks = prose_check_calls(func, scope)
     return (
-        bool(asserts)
+        bool(asserts or checks)
         and all(is_presence_check(a.test, scope) for a in asserts)
-        and not uses_behavior_helper(func)
+        and not uses_behavior_helper(func, checks)
     )
 
 
@@ -810,15 +973,48 @@ def seeded_module_path(name: str, repo_root: Path) -> Path | None:
     return next(iter(sorted((repo_root / "tests").rglob(f"{name}.py"))), None)
 
 
+def is_prose_check_helper(func: ast.AST, module_scope: Scope) -> bool:
+    """An `assert_*` function whose every assert is a presence check on text.
+
+    Its parameters count as markdown text, and as needles, so `assert phrase in
+    text` is a presence check; text from its own loaders counts too.
+    """
+    parameters = set(parameter_names(func))
+    outer = module_scope.copy()
+    outer.needle_names = set(parameters)
+    scope = scope_with_parameters(func, outer, parameters)
+    asserts = collect_asserts(func)
+    return (
+        func.name.startswith(ASSERT_HELPER_PREFIX)
+        and bool(asserts)
+        and all(is_presence_check(a.test, scope) for a in asserts)
+        and not uses_behavior_helper(func)
+    )
+
+
+class HelperNames(NamedTuple):
+    loaders: frozenset[str] = frozenset()
+    transforms: frozenset[str] = frozenset()
+    prose_checks: frozenset[str] = frozenset()
+
+
 @cache
-def file_text_helpers(path: Path) -> tuple[frozenset[str], frozenset[str]]:
-    """(loaders, transforms) defined in a helper file."""
+def file_text_helpers(path: Path) -> HelperNames:
+    """The loaders, transforms and prose checks defined in a helper file."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError):
-        return frozenset(), frozenset()
+        return HelperNames()
     loaders, transforms = find_text_helpers(tree, set(), set())
-    return frozenset(loaders), frozenset(transforms)
+    scope = build_scope(tree.body, Scope(loaders=loaders, transforms=transforms))
+    prose_checks = {
+        f.name
+        for f in tree.body
+        if isinstance(f, FUNCTION_NODES) and is_prose_check_helper(f, scope)
+    }
+    return HelperNames(
+        frozenset(loaders), frozenset(transforms), frozenset(prose_checks)
+    )
 
 
 @cache
@@ -853,18 +1049,25 @@ def imported_helper_modules(tree: ast.Module, helpers: list[Path]) -> set[str]:
 def module_scope_for(path: Path, tree: ast.Module, repo_root: Path) -> Scope:
     known_loaders: set[str] = set()
     known_transforms: set[str] = set()
+    prose_checks: set[str] = set()
     helpers = helper_files(path, tree, repo_root)
     for helper in helpers:
-        loaders, transforms = file_text_helpers(helper)
-        known_loaders |= loaders
-        known_transforms |= transforms
+        names = file_text_helpers(helper)
+        known_loaders |= names.loaders
+        known_transforms |= names.transforms
+        prose_checks |= names.prose_checks
     modules = imported_helper_modules(tree, helpers)
     loaders, transforms = find_text_helpers(
         tree, known_loaders, known_transforms, modules
     )
     return build_scope(
         tree.body,
-        Scope(loaders=loaders, transforms=transforms, helper_modules=modules),
+        Scope(
+            loaders=loaders,
+            transforms=transforms,
+            helper_modules=modules,
+            prose_checks=prose_checks,
+        ),
     )
 
 

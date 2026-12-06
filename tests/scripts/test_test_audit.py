@@ -9,6 +9,7 @@ process.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import importlib.util
 import json
@@ -34,6 +35,7 @@ PROSE_NEAR_MISS_FIXTURE = str(FIXTURES / "sample_prose_near_miss.py")
 TRIVIAL_FIXTURE = str(FIXTURES / "sample_trivial.py")
 MARKED_FIXTURE = str(FIXTURES / "sample_marked.py")
 TAINT_FIXTURE = str(FIXTURES / "sample_taint.py")
+SCOPE_FIXTURE = str(FIXTURES / "sample_scope.py")
 DISCOVERY_FIXTURE = str(FIXTURES / "sample_discovery.py")
 REPEATED_GLOB = str(FIXTURES / "rep_*" / "sample_rep.py")
 REPEATED_NAME = "test_phrase_is_in_skill_text"
@@ -138,6 +140,7 @@ def test_one_parsed_field_assert_makes_the_test_a_behavior_test():
     [
         "test_phrase_is_in_text_with_an_assert_helper_call",
         "test_phrase_is_in_text_inside_a_raises_block",
+        "test_phrase_in_text_and_a_length_check_in_one_assert",
     ],
 )
 def test_a_presence_check_beside_a_behavior_helper_is_a_behavior_test(test_name):
@@ -449,6 +452,200 @@ def test_a_call_through_an_imported_helper_module_matches_its_loaders_and_transf
     }
 
 
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_match_over_text_that_was_rebound_has_no_error_phrase",
+        "test_module_list_rebound_to_a_lint_result_has_no_error_phrase",
+        "test_module_list_shadowed_by_a_parameter_has_no_error_phrase",
+        "test_module_path_rebound_to_a_build_result_has_no_error_phrase",
+        "test_module_path_shadowed_by_a_parameter_has_no_error_phrase",
+        "test_module_pattern_shadowed_by_a_parameter_has_no_error_phrase",
+    ],
+)
+def test_a_match_list_path_or_pattern_name_is_derived_only_when_every_binding_is(
+    test_name,
+):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_walrus_rebinding_to_a_lint_result_has_no_error_phrase",
+        "test_with_target_rebinding_the_text_name_has_no_error_phrase",
+        "test_except_target_rebinding_the_text_name_has_no_error_phrase",
+    ],
+)
+def test_a_walrus_with_or_except_target_is_a_binding_of_the_text_name(test_name):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_aliased_list_that_gets_a_built_item_has_no_error_phrase",
+        "test_list_passed_to_a_call_has_no_error_phrase",
+        "test_list_appended_to_from_a_nested_function_has_no_error_phrase",
+    ],
+)
+def test_a_list_that_escapes_is_not_text(test_name):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_markdown_written_under_tmp_path_and_read_back",
+        "test_markdown_read_inline_from_under_tmp_path",
+        "test_markdown_written_under_a_tmp_path_factory_directory",
+        "test_markdown_read_through_a_path_constructor_of_another_fixture",
+    ],
+)
+def test_markdown_rooted_at_a_fixture_parameter_is_not_committed_markdown(test_name):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_search_method_of_a_checker_object_on_text_is_present",
+        "test_match_method_of_a_checker_object_on_text_with_a_keyword_is_present",
+    ],
+)
+def test_a_search_method_of_a_non_regex_object_is_not_a_presence_check(test_name):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_module_list_joined_contains_phrase",
+        "test_module_path_read_contains_phrase",
+        "test_list_of_lines_joined_contains_phrase",
+        "test_committed_markdown_read_beside_an_unrelated_fixture_contains_phrase",
+        "test_committed_markdown_path_with_a_fixture_in_the_middle_contains_phrase",
+        "test_regex_search_of_text_is_present",
+        "test_regex_search_with_keyword_arguments_is_present",
+        "test_compiled_pattern_search_of_text_is_present",
+    ],
+)
+def test_the_precise_forms_beside_the_rejected_ones_stay_prose_pins(test_name):
+    assert fixture_shapes(SCOPE_FIXTURE)[test_name] == "prose-pin"
+
+
+def test_copying_a_scope_copies_every_field_into_a_new_set():
+    fields = dataclasses.fields(audit.Scope)
+    scope = audit.Scope(**{f.name: {f.name} for f in fields})
+    copied = scope.copy()
+    assert [
+        (
+            getattr(copied, f.name) == {f.name},
+            getattr(copied, f.name) is not getattr(scope, f.name),
+        )
+        for f in fields
+    ] == [(True, True)] * len(fields)
+
+
+HELPER_WITH_ASSERTS = """
+from pathlib import Path
+
+
+def assert_fact(text, phrase):
+    assert phrase in text
+
+
+def assert_valid(value):
+    assert validate(value)
+
+
+def assert_guide_has(phrase):
+    assert phrase in load_guide()
+
+
+def load_guide():
+    return Path("docs/guide.md").read_text(encoding="utf-8")
+"""
+
+ASSERT_HELPER_TESTS = module_source(
+    "from unittest import mock",
+    "",
+    "",
+    "def test_fact_checked_on_loaded_markdown():",
+    f"    text = {READ_GUIDE}",
+    '    assert_fact(text, "phrase")',
+    "",
+    "",
+    "def test_fact_checked_on_a_built_value():",
+    '    assert_fact(build(), "phrase")',
+    "",
+    "",
+    "def test_validity_checked_on_loaded_markdown():",
+    f"    text = {READ_GUIDE}",
+    "    assert_valid(text)",
+    "",
+    "",
+    "def test_fact_and_a_raises_block():",
+    f"    text = {READ_GUIDE}",
+    "    with pytest.raises(ValueError):",
+    '        assert_fact(text, "phrase")',
+    "",
+    "",
+    "def test_mock_assert_beside_a_presence_check():",
+    f"    text = {READ_GUIDE}",
+    "    callback = mock.Mock()",
+    "    callback.assert_called_once()",
+    '    assert "phrase" in text',
+)
+
+ASSERT_HELPER_SHAPES = {
+    "test_fact_checked_on_loaded_markdown": "prose-pin",
+    "test_fact_checked_on_a_built_value": "behavior",
+    "test_validity_checked_on_loaded_markdown": "behavior",
+    "test_fact_and_a_raises_block": "behavior",
+    "test_mock_assert_beside_a_presence_check": "behavior",
+}
+
+
+@pytest.mark.parametrize(
+    ("helper_name", "import_line"),
+    [
+        ("conftest.py", ""),
+        ("guide_helpers.py", "from guide_helpers import assert_fact, assert_valid\n"),
+    ],
+)
+def test_an_assert_helper_that_only_checks_presence_on_its_parameters_is_a_prose_check(
+    tmp_path, helper_name, import_line
+):
+    write_tests(tmp_path, helper_name, HELPER_WITH_ASSERTS)
+    write_tests(
+        tmp_path,
+        "test_guide.py",
+        import_line
+        + "from pathlib import Path\nimport pytest\n\n\n"
+        + ASSERT_HELPER_TESTS,
+    )
+    assert shapes_by_name("--dir", str(tmp_path)) == ASSERT_HELPER_SHAPES
+
+
+def test_an_assert_helper_defined_in_the_test_module_itself_stays_a_behavior_helper(
+    tmp_path,
+):
+    write_tests(
+        tmp_path,
+        "test_guide.py",
+        "from pathlib import Path\n\n\n"
+        "def assert_fact(text, phrase):\n"
+        "    assert phrase in text\n\n\n"
+        "def test_fact_checked_on_loaded_markdown():\n"
+        f"    text = {READ_GUIDE}\n"
+        '    assert_fact(text, "phrase")\n',
+    )
+    assert shapes_by_name("--dir", str(tmp_path)) == {
+        "test_fact_checked_on_loaded_markdown": "behavior"
+    }
+
+
 def test_rows_are_relative_to_the_repo_root_the_caller_passes(tmp_path):
     source = "def test_x():\n    assert 1\n"
     path = tmp_path / "test_x.py"
@@ -583,6 +780,11 @@ def test_a_syntax_error_exits_2_names_the_file_and_prints_nothing_on_stdout(
         ("test_callable_inside_a_raises_block", "behavior"),
         ("test_not_none_with_a_mock_assert_call", "behavior"),
         ("test_not_none_with_an_assert_helper_call", "behavior"),
+        ("test_without_any_assert", "behavior"),
+        ("test_value_is_none", "behavior"),
+        ("test_callable_with_two_arguments", "behavior"),
+        ("test_function_is_not_callable", "behavior"),
+        ("test_assert_only_inside_a_nested_def", "behavior"),
     ],
 )
 def test_assert_shape_decides_trivial_assert_or_behavior(test_name, expected_shape):
