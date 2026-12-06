@@ -364,3 +364,22 @@ def test_ansi_c_string_after_a_pid_expansion_is_still_read():
 def test_quoted_glob_in_a_shell_script_stays_parseable():
     assert _argvs("bash -c 'ls *.py'") == [["ls", "*.py"]]
     assert _argvs("eval 'ls *.py'") == [["ls", "*.py"]]
+    assert _argvs('bash -c "find . -name \\*.py"') == [["find", ".", "-name", "*.py"]]
+
+
+@pytest.mark.parametrize("command", ["[ -f x ]", "[[ -f x ]]"])
+def test_test_brackets_are_a_command_not_a_glob(command):
+    assert not bs.parse(command)[0].opaque_reason
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("nice -- git status", ["git", "status"]),
+        ("timeout -- 30 npm test", ["npm", "test"]),
+        ("sudo -- git push", ["git", "push"]),
+    ],
+)
+def test_wrapper_end_of_options_marker_is_not_an_unknown_option(command, expected):
+    segment = bs.parse(command)[0]
+    assert segment.argv == expected and not segment.opaque_reason

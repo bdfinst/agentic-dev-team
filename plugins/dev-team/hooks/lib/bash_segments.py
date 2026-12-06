@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass, field
 
 _OPERATORS = ("&&", "||", "|&", ";", "|", "&")
-_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
 _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{\d+\.\.\d+\}")
@@ -44,12 +44,27 @@ _MAX_DEPTH = 8
 # checks see only live ones.
 _LITERALS = {"$": "\ue001", "{": "\ue002", "*": "\ue003", "?": "\ue004", "[": "\ue005"}
 _LITERAL_DOLLAR, _LITERAL_BRACE = _LITERALS["$"], _LITERALS["{"]
-_LIVE_GLOB_RE = re.compile(r"[*?\[]")
+# A `[` globs only when a `]` closes it in the same word; `[` alone is `test`.
+_LIVE_GLOB_RE = re.compile(r"[*?]|\[[^\]]*\]")
 # A compound command after `coproc NAME`.
 _COMPOUND_OPENERS = {"{", "if", "while", "until", "for", "case", "select", "[["}
 
 _RESERVED_WORDS = {"!", "{", "if", "then", "elif", "else", "while", "until", "do"}
-_SHELLS = {"bash", "sh", "zsh", "dash"}
+_SHELLS = {
+    "bash",
+    "sh",
+    "zsh",
+    "dash",
+    "ksh",
+    "mksh",
+    "ash",
+    "csh",
+    "tcsh",
+    "fish",
+    "yash",
+    "rbash",
+    "posh",
+}
 _SOURCE_COMMANDS = {"source", "."}
 # Shell options that source a file before the script runs.
 _SHELL_RC_OPTIONS = {"--rcfile", "--init-file"}
@@ -60,6 +75,7 @@ _SHELL_RC_OPTIONS = {"--rcfile", "--init-file"}
 _WRAPPERS = {
     "time": ({"-o", "-f", "--output", "--format"}, {"-p", "-v", "-l", "-a"}),
     "nohup": (set(), set()),
+    "busybox": (set(), set()),
     "command": (set(), {"-p"}),
     "exec": ({"-a"}, {"-c", "-l"}),
     "builtin": (set(), set()),
@@ -190,6 +206,8 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
     """All segments of `command`, nested ones included, in source order."""
     if _depth > _MAX_DEPTH:
         raise Unparseable("command nests too deeply")
+    if _depth == 0 and any(private in command for private in _LITERALS.values()):
+        raise Unparseable("the command holds a reserved private-use character")
     segments: list[Segment] = []
     for words, redirects, nested in _scan(command):
         for sub in nested:
@@ -224,16 +242,21 @@ def _inherit_wrapper_context(inner: Segment, wrapper: Segment) -> Segment:
 
 
 def _inner_script(segment: Segment) -> tuple[str | None, str]:
-    """(script an `eval` or `bash -c` segment runs, opaque reason).
+    """(script an `eval`, `trap`, or `bash -c` segment runs, opaque reason).
 
     The reason is set when the segment runs a script the scan cannot see:
     a shell reading a file or stdin, `source`, or `.`.
     """
     if segment.opaque_reason:
         return None, ""
-    if segment.cmd == "eval":
+    if segment.cmd in ("eval", "trap"):
         args = segment.argv[1:]
-        return " ".join(args[1:] if args[:1] == ["--"] else args), ""
+        args = args[1:] if args[:1] == ["--"] else args
+        if segment.cmd == "trap":
+            # `trap -p`/`-l` list traps; otherwise the first word is the action.
+            is_listing = not args or args[0].startswith("-")
+            return (None if is_listing else args[0]), ""
+        return " ".join(args), ""
     if segment.cmd in _SOURCE_COMMANDS:
         return None, f"{segment.cmd} runs a script file"
     if segment.cmd not in _SHELLS:
@@ -324,8 +347,8 @@ def _heredoc_delimiter(command: str, i: int) -> tuple[str, bool, bool, int]:
     strip_tabs = command.startswith("-", i)
     start = _skip_blanks(command, i + 1 if strip_tabs else i)
     end, word = _read_word(command, start, [])
-    if "$'" in command[start:end] or '$"' in command[start:end]:
-        raise Unparseable("a $'...' or $\"...\" heredoc delimiter")
+    if "$" in command[start:end] or "`" in command[start:end]:
+        raise Unparseable("a heredoc delimiter with `$` or a backtick")
     delimiter = _restore(word)
     if not delimiter:
         raise Unparseable("empty heredoc delimiter")
@@ -563,7 +586,7 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             return i + 1, "".join(out)
         if ch == "\\" and i + 1 < n:
             nxt = command[i + 1]
-            out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + nxt)
+            out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + _literal(nxt))
             i += 2
             continue
         if command.startswith("$$", i):  # the PID: `"$$("` opens nothing
@@ -614,6 +637,17 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         if command.startswith("<<<", i):
             i += 3
             continue
+        if not arith and ch == "#" and (i == start or command[i - 1] in " \t\n;&|("):
+            raise Unparseable("a comment inside $(...)")
+        if not arith and command.startswith("${", i):
+            i = _matching_brace(command, i + 2) + 1
+            continue
+        if (
+            not arith
+            and re.match(r"case\b", command[i:])
+            and (i == start or command[i - 1] in " \t\n;&|(")
+        ):
+            raise Unparseable("case inside $(...)")
         if not arith and command.startswith("<<", i):
             delimiter, strip_tabs, quoted, end = _heredoc_delimiter(command, i + 2)
             newline = command.find("\n", end)
@@ -630,6 +664,24 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
                 return i
         i += 1
     raise Unparseable("unbalanced $(")
+
+
+def _matching_brace(command: str, start: int) -> int:
+    """Index of the `}` closing a `${` whose body begins at `start`."""
+    depth, i = 1, start
+    while i < len(command):
+        ch = command[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Unparseable("unbalanced ${")
 
 
 def _skip_heredocs(
@@ -652,6 +704,8 @@ def _skip_heredocs(
             i = end + 1 if end >= 0 else len(command)
             if (line.lstrip("\t") if strip_tabs else line) == delim:
                 break
+            if not quoted and line.endswith("\\"):
+                raise Unparseable("a backslash-newline in an unquoted heredoc")
             body.append(line)
         if not quoted:
             bodies.append("\n".join(body))
@@ -686,15 +740,21 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
     added: list[str] = []
     while rest and not opaque:
         head = rest[0]
+        if head == "--":
+            rest.pop(0)
+            if name == "timeout" and rest:
+                rest.pop(0)  # the duration
+            break
         flag, inline = head.split("=", 1)[0], "=" in head
         if not inline and head[:2] in value_flags and not head.startswith("--"):
             flag, inline = head[:2], len(head) > 2  # `-oL`, `-n5`: value attached
-        if (
-            (name == "timeout" and re.fullmatch(r"[\d.]+[smhd]?", head))
-            or (name == "env" and _ASSIGNMENT_RE.match(head))
-            or (name == "nice" and re.fullmatch(r"-\d+", head))
-        ):
+        if name == "env" and "=" in head and not head.startswith("-"):
+            rest.pop(0)  # env takes any `x=y` word as an assignment
+        elif name == "nice" and re.fullmatch(r"-\d+", head):
             rest.pop(0)
+        elif name == "timeout" and not head.startswith("-"):
+            rest.pop(0)  # the duration (strtod: `1e3`, `inf`, `0x10`, ...)
+            break
         elif flag in value_flags:
             if name == "time" and flag in _TIME_OUTPUT_FLAGS:
                 untrusted = untrusted or "time -o writes a file"
@@ -730,7 +790,7 @@ def _finish(segment: Segment) -> Segment:
 def _builds_script_dynamically(argv: list[str]) -> bool:
     """True when `eval` or a shell gets a live expansion or glob: what it
     runs is known only after expansion, so the scan cannot see it."""
-    if os.path.basename(argv[0]) not in _SHELLS | {"eval"}:
+    if os.path.basename(argv[0]) not in _SHELLS | {"eval", "trap"}:
         return False
     return any(
         _DYNAMIC_WORD_RE.search(word) or _LIVE_GLOB_RE.search(word) for word in argv[1:]
@@ -753,6 +813,9 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             continue
         if argv[0] in _RESERVED_WORDS:
             argv.pop(0)
+            continue
+        if argv[0] == "function":
+            del argv[:2]  # `function NAME`; its `{` body follows
             continue
         if argv[0] == "coproc":
             # `coproc NAME <compound>` names the coprocess; `coproc cmd` does not.

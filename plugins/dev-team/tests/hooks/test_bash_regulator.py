@@ -841,6 +841,17 @@ def test_reviewer_cannot_write_a_file_through_a_wrapper(command):
         'echo "$$(" ; git push ; echo ")"',
         "coproc X if git push; then :; fi",
         "coproc X while git push; do :; done",
+        "timeout 1e3 git push",
+        "timeout -- inf git push",
+        "x+=1 git push",
+        "a[0]=1 git push",
+        "env A-B=1 git push",
+        "ksh -c 'git push'",
+        "csh -c 'git push'",
+        "busybox sh -c 'git push'",
+        "function p { git push; }; p",
+        "trap 'git push' EXIT",
+        "trap -- 'git push' EXIT",
     ],
 )
 def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
@@ -862,6 +873,15 @@ def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
         "/usr/bin/g?t push",
         "/usr/bin/gi[t] push",
         "{g,}it push",
+        "cat <<\nhi\n\ngit push\n",
+        "eval \"echo '\\\\'; git push; #'\"",
+        "cat <<$(true)\n$(true)\ngit push",
+        "cat <<`true`\n`true`\ngit push",
+        'cat < "$(true #)\ngit push\n)"',
+        "cat <<E\n$(true #)\ngit push\n)\nE",
+        'echo "$(echo ${x:-)}\ngit push\n)"',
+        'echo "$(case x in x) true;; esac; git push)"',
+        "cat <<EOF\nEO\\\nF\ngit push",
     ],
 )
 def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
