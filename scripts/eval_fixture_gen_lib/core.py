@@ -119,8 +119,8 @@ def generate(
     if not seed_dir.is_dir() or not seed_file.is_file():
         raise MutationError(f"{seed}: the seed fixture or its expected file is missing")
     seed_entry = json.loads(seed_file.read_text(encoding="utf-8"))
-    tree = load_tree(seed_dir)
     try:
+        tree = load_tree(seed_dir)
         for edit in target.edits:
             edit.apply(tree)
     except MutationError as error:
@@ -148,7 +148,7 @@ def build_entry(
     block["expectedFindingIds"] = (
         [{"id": target.finding_id, "anyOf": list(target.keywords)}] if planted else []
     )
-    seed_cap = _seed_cap(seed_block)
+    seed_cap = _seed_cap(seed_block, profile)
     allowance = PLANTED_FINDING_ALLOWANCE if planted else 0
     block["maxFindings"] = seed_cap + allowance
     cap_note = f"the seed's cap of {seed_cap}" + (
@@ -170,27 +170,54 @@ def build_entry(
     }
 
 
-def _seed_cap(block: dict) -> int:
+def _seed_cap(block: dict, profile: SeedProfile) -> int:
     if "maxFindings" in block:
         return block["maxFindings"]
-    return block.get("issueCount", {}).get("max", 0)
+    issue_max = block.get("issueCount", {}).get("max")
+    if issue_max is None:
+        raise MutationError(
+            f"{profile.stem}: the {profile.agent} block sets neither maxFindings nor "
+            "issueCount.max, so no finding cap can be derived"
+        )
+    return issue_max
 
 
 def write_generated(
     generated: Generated, fixtures_dir: Path, expected_dir: Path
 ) -> list[Path]:
-    """Write the derived fixture and entry; replace only earlier generator output."""
-    target_dir = fixtures_dir / generated.stem
-    target_file = expected_dir / f"{generated.stem}.json"
-    if target_file.exists() or target_dir.exists():
-        previous = _calibration_source(target_file)
-        if previous != "generated":
-            raise MutationError(
-                f"{generated.stem}: exists and was not generated; refusing to overwrite it"
-            )
-        shutil.rmtree(target_dir, ignore_errors=True)
-    write_tree(target_dir, generated.tree)
-    target_file.write_text(entry_text(generated.entry), encoding="utf-8")
+    """Write the derived fixture and entry; replace only earlier generator output.
+
+    Both are staged beside their final paths and renamed into place, so a write
+    that fails part-way leaves no half-written fixture for a later run to take
+    for hand-written work.
+    """
+    stem = generated.stem
+    target_dir = fixtures_dir / stem
+    target_file = expected_dir / f"{stem}.json"
+    exists = target_file.exists() or target_dir.exists()
+    if exists and _calibration_source(target_file) != "generated":
+        raise MutationError(
+            f"{stem}: exists and was not generated; refusing to overwrite it"
+        )
+    staged_dir = fixtures_dir / f".{stem}.staging"
+    staged_file = expected_dir / f".{stem}.json.staging"
+    try:
+        if staged_dir.exists():  # left by a run that was killed
+            shutil.rmtree(staged_dir)
+        write_tree(staged_dir, generated.tree)
+        staged_file.write_text(
+            entry_text(generated.entry), encoding="utf-8", newline="\n"
+        )
+        if target_dir.exists():
+            shutil.rmtree(target_dir)
+        staged_dir.rename(target_dir)
+        staged_file.replace(target_file)
+    except OSError as error:
+        raise MutationError(f"{stem}: cannot write the fixture: {error}") from error
+    finally:
+        # Whatever is still staged is a failed write; the original error matters more.
+        shutil.rmtree(staged_dir, ignore_errors=True)
+        staged_file.unlink(missing_ok=True)
     return [target_dir, target_file]
 
 
@@ -208,12 +235,25 @@ def _calibration_source(entry_file: Path) -> str | None:
 
 
 def load_tree(root: Path) -> dict[str, str]:
-    """Every text file under `root` by relative posix path, skipping bytecode caches."""
-    return {
-        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
-        for path in sorted(root.rglob("*"))
-        if path.is_file() and "__pycache__" not in path.parts
-    }
+    """Every UTF-8 text file under `root` by relative posix path.
+
+    Hidden files and directories (`.DS_Store`) and `__pycache__` are skipped;
+    any other file that is not UTF-8 text raises MutationError naming it.
+    """
+    tree: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        if not path.is_file() or any(
+            part.startswith(".") or part == "__pycache__" for part in relative.parts
+        ):
+            continue
+        try:
+            tree[relative.as_posix()] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            raise MutationError(
+                f"{relative.as_posix()}: not UTF-8 text, so it cannot be mutated"
+            ) from error
+    return tree
 
 
 def write_tree(root: Path, tree: dict[str, str]) -> None:
@@ -241,8 +281,9 @@ class RemoveBlock:
     `style` "indent" ends the block before the next line at or above the start
     line's indent (after any decorators and the `def` line); "braces" ends it at
     the first later line at the start indent that begins with `}`. `prefix` is a
-    unified-diff column ("+") stripped before matching; the hunk header's new
-    line count is corrected for the lines removed.
+    unified-diff column ("+") stripped before matching; a line without it (a
+    `diff --git` or `@@` line, a context line) ends the embedded file and so the
+    block, and the hunk header's new line count is corrected for the lines removed.
     """
 
     path: str
@@ -254,6 +295,9 @@ class RemoveBlock:
         text = _read(tree, self.path)
         lines = text.splitlines()
         body = [self._body(line) for line in lines]
+        outside = [
+            bool(self.prefix) and not line.startswith(self.prefix) for line in lines
+        ]
         starts = [
             i for i, line in enumerate(body) if line.strip().startswith(self.start)
         ]
@@ -262,8 +306,8 @@ class RemoveBlock:
                 f"{self.path}: expected one line starting {self.start!r}, found {len(starts)}"
             )
         first = starts[0]
-        last = self._block_end(body, first)
-        removed, start = self._splice(lines, body, first, last)
+        last = self._block_end(body, outside, first)
+        removed, start = self._splice(lines, body, outside, first, last)
         if self.prefix:
             self._fix_hunk_header(lines, start, removed)
         tree[self.path] = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
@@ -275,10 +319,12 @@ class RemoveBlock:
             else line
         )
 
-    def _block_end(self, body: list[str], first: int) -> int:
+    def _block_end(self, body: list[str], outside: list[bool], first: int) -> int:
         indent = _indent(body[first])
         if self.style == "braces":
             for i in range(first + 1, len(body)):
+                if outside[i]:
+                    break
                 if _indent(body[i]) == indent and body[i].strip().startswith("}"):
                     return i + 1
             raise MutationError(
@@ -286,7 +332,7 @@ class RemoveBlock:
             )
         seen_def = not body[first].lstrip().startswith("@")
         end = first + 1
-        while end < len(body):
+        while end < len(body) and not outside[end]:
             line = body[end]
             if line.strip():
                 if not seen_def:
@@ -299,15 +345,24 @@ class RemoveBlock:
         return end
 
     def _splice(
-        self, lines: list[str], body: list[str], first: int, last: int
+        self,
+        lines: list[str],
+        body: list[str],
+        outside: list[bool],
+        first: int,
+        last: int,
     ) -> tuple[int, int]:
         """Delete lines[first:last] plus the blank run that would be left doubled."""
         before = len(lines)
-        blank = [not line.strip() for line in body]
+        blank = [not out and not line.strip() for line, out in zip(body, outside)]
         after = last
         while after < len(lines) and blank[after]:
             after += 1
-        closes = after >= len(lines) or body[after].lstrip().startswith("}")
+        closes = (
+            after >= len(lines)
+            or outside[after]
+            or body[after].lstrip().startswith("}")
+        )
         start = first
         if closes:
             while start > 0 and blank[start - 1]:
