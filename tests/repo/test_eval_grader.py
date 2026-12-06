@@ -781,6 +781,90 @@ def test_check_corpus_rejects_invalid_calibration_source(case: Path) -> None:
     assert "_calibration.source" in out
 
 
+def _check_corpus_with_calibration(case: Path, calibration: dict):
+    """Run --check-corpus on an `ar-demo` entry carrying `calibration`."""
+    (case / "expected" / "ar-demo.json").write_text(
+        json.dumps(
+            {
+                "fixture": "ar-demo.ts",
+                "applicableAgents": ["arch-review"],
+                "agents": {
+                    "arch-review": {
+                        "expectedStatus": "fail",
+                        "_calibration": calibration,
+                    }
+                },
+            }
+        )
+    )
+    return _grade(
+        case,
+        "--check-corpus",
+        "--expected-dir",
+        str(case / "expected"),
+        "--fixtures-dir",
+        str(case / "fixtures"),
+    )
+
+
+_GENERATED = {
+    "source": "generated",
+    "generator": "eval_fixture_gen",
+    "mutation": "remove-criterion-test",
+    "seed": "spec-clean-01",
+}
+
+
+def test_check_corpus_accepts_generated_calibration_with_provenance(
+    case: Path,
+) -> None:
+    res = _check_corpus_with_calibration(case, _GENERATED)
+    out = res.stdout + res.stderr
+    assert res.returncode == 0, out
+    assert "Eval corpus OK" in out
+
+
+@pytest.mark.parametrize("missing", ["generator", "mutation", "seed"])
+def test_check_corpus_rejects_generated_calibration_missing_a_key(
+    case: Path, missing: str
+) -> None:
+    calibration = {k: v for k, v in _GENERATED.items() if k != missing}
+    res = _check_corpus_with_calibration(case, calibration)
+    out = res.stdout + res.stderr
+    assert res.returncode == 2, out
+    assert "ar-demo.json: agents.arch-review._calibration" in out
+    assert f"{missing!r}" in out
+
+
+@pytest.mark.parametrize("blank", ["", "   ", None, 7])
+def test_check_corpus_rejects_generated_calibration_with_a_blank_key(
+    case: Path, blank
+) -> None:
+    res = _check_corpus_with_calibration(case, {**_GENERATED, "mutation": blank})
+    out = res.stdout + res.stderr
+    assert res.returncode == 2, out
+    assert "'mutation'" in out
+
+
+def test_check_corpus_rejects_an_unknown_calibration_source_naming_the_entry(
+    case: Path,
+) -> None:
+    res = _check_corpus_with_calibration(case, {"source": "guess"})
+    out = res.stdout + res.stderr
+    assert res.returncode == 2, out
+    assert "ar-demo.json: agents.arch-review._calibration.source" in out
+    assert "'guess'" in out
+
+
+@pytest.mark.parametrize("source", ["measured", "estimated-by-analogy"])
+def test_check_corpus_does_not_require_provenance_keys_for_other_sources(
+    case: Path, source: str
+) -> None:
+    res = _check_corpus_with_calibration(case, {"source": source})
+    out = res.stdout + res.stderr
+    assert res.returncode == 0, out
+
+
 def test_calibration_field_does_not_affect_grading(case: Path) -> None:
     """The field is ignored by the verdict grader -- a fixture that passes
     without it must still pass identically with it present."""

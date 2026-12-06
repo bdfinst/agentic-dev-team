@@ -157,8 +157,15 @@ def _entry_grader(block: str, espec: dict) -> str:
 # Corpus integrity (model-free CI gate).
 # --------------------------------------------------------------------------
 
-# Allowed `_calibration.source` values (#1466: calibration provenance).
-CALIBRATION_SOURCES = {"measured", "estimated-by-analogy"}
+# Allowed `_calibration.source` values, each mapped to the non-empty string
+# keys that source must also record. A `generated` label is only trustworthy
+# when it can be traced back to the generator, mutation and seed that made it.
+CALIBRATION_SOURCE_KEYS: dict[str, tuple[str, ...]] = {
+    "measured": (),
+    "estimated-by-analogy": (),
+    "generated": ("generator", "mutation", "seed"),
+}
+CALIBRATION_SOURCES = set(CALIBRATION_SOURCE_KEYS)
 
 def _is_keyword(kw) -> bool:
     return isinstance(kw, str) and bool(kw.strip())
@@ -395,6 +402,14 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                             f"must be one of {sorted(CALIBRATION_SOURCES)}, "
                             f"got {calib.get('source')!r}"
                         )
+                    else:
+                        for key in CALIBRATION_SOURCE_KEYS[calib["source"]]:
+                            if not _is_keyword(calib.get(key)):
+                                problems.append(
+                                    f"{ef.name}: {block}.{name}._calibration "
+                                    f"with source {calib['source']!r} needs a "
+                                    f"non-empty {key!r}"
+                                )
                 problems.extend(
                     hard_problems(f"{ef.name}: {block}.{name}", espec.get("hard"))
                 )
