@@ -108,6 +108,17 @@ def test_a_push_that_could_send_a_prototype_ref_is_blocked(
     _assert_blocks_proto_push(command, _repo(tmp_path, current))
 
 
+@pytest.mark.parametrize(("current", "command"), _BLOCKED_ROWS)
+def test_the_blocked_row_assertions_fail_when_the_decision_is_forced_to_allow(
+    current: str, command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path, current)
+    monkeypatch.setattr(guard, "decide", lambda *_args, **_kwargs: None)
+
+    with pytest.raises(AssertionError, match="not blocked"):
+        _assert_blocks_proto_push(command, repo)
+
+
 @pytest.mark.parametrize(
     "command",
     [
