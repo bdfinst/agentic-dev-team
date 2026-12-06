@@ -15,16 +15,11 @@ import re
 from _repo_root import REPO_ROOT
 
 CLAUDE_MD = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-PLUGIN_CLAUDE_MD = (
-    REPO_ROOT / "plugins" / "dev-team" / "CLAUDE.md"
-).read_text(encoding="utf-8")
+PLUGIN_CLAUDE_MD = (REPO_ROOT / "plugins" / "dev-team" / "CLAUDE.md").read_text(
+    encoding="utf-8"
+)
 PERF_METRICS = (
-    REPO_ROOT
-    / "plugins"
-    / "dev-team"
-    / "skills"
-    / "performance-metrics"
-    / "SKILL.md"
+    REPO_ROOT / "plugins" / "dev-team" / "skills" / "performance-metrics" / "SKILL.md"
 ).read_text(encoding="utf-8")
 
 _BARE_METRICS_RE = re.compile(r"(?<!\.claude/)metrics/")

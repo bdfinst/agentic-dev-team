@@ -26,7 +26,10 @@ def test_solo_closed_issue_is_shipped():
 
 
 def test_solo_open_pr_monitors():
-    assert g.verdict(1, OPEN, [pr(9, "OPEN", head="issue-1")], False)["verdict"] == "monitor"
+    assert (
+        g.verdict(1, OPEN, [pr(9, "OPEN", head="issue-1")], False)["verdict"]
+        == "monitor"
+    )
 
 
 def test_passing_mention_is_not_a_signal():

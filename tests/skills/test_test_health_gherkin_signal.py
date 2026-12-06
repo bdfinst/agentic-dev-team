@@ -18,7 +18,9 @@ TEST_HEALTH = PLUGIN_ROOT / "skills" / "test-health" / "SKILL.md"
 
 def _step_3(text: str) -> str:
     step_3 = section(text, r"^### 3\. Quadrant coverage")
-    assert step_3, "Step 3 (Quadrant coverage) section not found in test-health/SKILL.md"
+    assert step_3, (
+        "Step 3 (Quadrant coverage) section not found in test-health/SKILL.md"
+    )
     return step_3
 
 
@@ -51,7 +53,9 @@ def test_step_3_documents_the_documented_but_not_yet_bound_distinction():
     # A documented scenario counts toward Q2 strength whether or not it is
     # yet bound to a runnable test — binding status is Step 7's concern.
     step_3 = _step_3(TEST_HEALTH.read_text(encoding="utf-8"))
-    assert grep(r"not yet bound|whether or not it is yet bound", step_3, ignore_case=True)
+    assert grep(
+        r"not yet bound|whether or not it is yet bound", step_3, ignore_case=True
+    )
 
 
 def test_step_3_documents_the_no_signal_fallback():

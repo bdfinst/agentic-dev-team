@@ -76,7 +76,9 @@ def stub_dotnet(project_paths):
     test_coverage_baseline_no_regression_single_project.py, and inline in
     test_coverage_baseline_discovery_boundaries.py."""
     stdout = "Project(s)\n----------\n" + "\n".join(project_paths) + "\n"
-    completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+    completed = subprocess.CompletedProcess(
+        args=[], returncode=0, stdout=stdout, stderr=""
+    )
     with (
         patch.object(cdd.shutil, "which", return_value="/usr/bin/dotnet"),
         patch.object(cdd.subprocess, "run", return_value=completed),
@@ -132,9 +134,7 @@ def run_baseline_flow(
         )
 
     if not any(needs_accounting(entry["classification"]) for entry in discovered):
-        return BaselineFlowResult(
-            stopped=True, message=zero_real_test_message(kind)
-        )
+        return BaselineFlowResult(stopped=True, message=zero_real_test_message(kind))
 
     config, notice = load_or_bootstrap(config_path, discovered, now_iso)
 

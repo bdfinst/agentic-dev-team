@@ -78,7 +78,15 @@ def update_one(directory: Path, dry_run: bool) -> bool:
     # ceiling (<6.1.0, per its published peerDependencies) every run, so it
     # never stays pinned. --cooldown: skip versions published too recently to
     # have seen any real-world scrutiny.
-    ncu_cmd = ["npx", "--yes", f"npm-check-updates@{NCU_VERSION}", "-u", "--peer", "--cooldown", "3d"]
+    ncu_cmd = [
+        "npx",
+        "--yes",
+        f"npm-check-updates@{NCU_VERSION}",
+        "-u",
+        "--peer",
+        "--cooldown",
+        "3d",
+    ]
     if not _run(ncu_cmd, directory):
         return False
     return _run(["npm", "install"], directory)
@@ -87,7 +95,9 @@ def update_one(directory: Path, dry_run: bool) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--dry-run", action="store_true", help="List target directories without updating"
+        "--dry-run",
+        action="store_true",
+        help="List target directories without updating",
     )
     args = parser.parse_args()
 

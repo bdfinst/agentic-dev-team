@@ -202,8 +202,11 @@ def test_fail_open_rows_do_not_change_denial_counts(tmp_path: Path) -> None:
 
     _write_events(
         tmp_path,
-        verdict_events
-        + [_fail_open("destructive_guard"), _fail_open("destructive_guard", None)],
+        [
+            *verdict_events,
+            _fail_open("destructive_guard"),
+            _fail_open("destructive_guard", None),
+        ],
     )
     with_rows = run_report.build_report(tmp_path, _SESSION)
 

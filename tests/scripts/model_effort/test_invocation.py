@@ -141,7 +141,10 @@ class TestFixturePrompt:
     def test_a_staged_prompt_names_the_copy_it_is_given(self, tmp_path):
         staged = tmp_path / "0123456789.md"
 
-        assert invocation.staged_prompt(staged, "Check `{fixture}` now.") == "Check `0123456789.md` now."
+        assert (
+            invocation.staged_prompt(staged, "Check `{fixture}` now.")
+            == "Check `0123456789.md` now."
+        )
         assert "Review `0123456789.md`" in invocation.staged_prompt(staged)
 
     def test_no_other_harness_module_builds_a_user_prompt_from_a_raw_name(self):

@@ -125,7 +125,9 @@ def test_strip_entry_removes_only_repowise_preserves_others(tmp_path: Path) -> N
     assert data["mcpServers"]["codegraph"] == _CODEGRAPH_ENTRY
 
 
-def test_strip_entry_drops_mcpServers_key_when_empty_after_strip(tmp_path: Path) -> None:
+def test_strip_entry_drops_mcpServers_key_when_empty_after_strip(
+    tmp_path: Path,
+) -> None:
     path = _write_mcp_json(tmp_path, {"mcpServers": {"repowise": _REPOWISE_ENTRY}})
     mcp_json_repowise.strip_entry(path)
     data = json.loads(path.read_text(encoding="utf-8"))

@@ -116,7 +116,10 @@ _SECRET_PATTERNS = (
     re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     # Complete PEM block, bounded by its own END marker.
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL),
+    re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----",
+        re.DOTALL,
+    ),
     # A BEGIN marker with no matching END left in the text — the truncated
     # shape again: redact from BEGIN to EOF rather than leave the key body
     # unredacted because the block never closed.
@@ -143,7 +146,13 @@ SHAPE_NOT_JSON = "not-json"
 #: `telemetry-schema.md` can be checked against one source of truth
 #: (`repo_invariants.py::check_contract_failure_shapes_documented`).
 FAILURE_SHAPES = frozenset(
-    {SHAPE_EMPTY, SHAPE_TRUNCATED, SHAPE_MALFORMED_JSON, SHAPE_SCHEMA_DRIFT, SHAPE_NOT_JSON}
+    {
+        SHAPE_EMPTY,
+        SHAPE_TRUNCATED,
+        SHAPE_MALFORMED_JSON,
+        SHAPE_SCHEMA_DRIFT,
+        SHAPE_NOT_JSON,
+    }
 )
 
 #: The closed set of `extraction` values a *successful* validation can carry.
@@ -265,7 +274,12 @@ def _success(shape: str) -> dict:
 
 
 def _schema_drift(extraction: str, error: str) -> dict:
-    return {"valid": False, "shape": SHAPE_SCHEMA_DRIFT, "extraction": extraction, "error": error}
+    return {
+        "valid": False,
+        "shape": SHAPE_SCHEMA_DRIFT,
+        "extraction": extraction,
+        "error": error,
+    }
 
 
 def _failure(shape: str, extraction: str | None, error: str) -> dict:
@@ -317,7 +331,11 @@ def classify_and_validate(raw_text: str) -> dict:
         pass
     else:
         error = _validate_schema(parsed)
-        return _success(SHAPE_CLEAN) if error is None else _schema_drift(SHAPE_CLEAN, error)
+        return (
+            _success(SHAPE_CLEAN)
+            if error is None
+            else _schema_drift(SHAPE_CLEAN, error)
+        )
 
     fenced = _extract_fenced_json(stripped)
     if fenced is not None:
@@ -329,14 +347,20 @@ def classify_and_validate(raw_text: str) -> dict:
         return _try_parse(candidate, extraction)
 
     if unbalanced:
-        return _failure(SHAPE_TRUNCATED, None, "unbalanced braces — output likely truncated at a token limit")
+        return _failure(
+            SHAPE_TRUNCATED,
+            None,
+            "unbalanced braces — output likely truncated at a token limit",
+        )
 
     return _failure(SHAPE_NOT_JSON, None, "no JSON object found in output")
 
 
 def _resolve_stream(cwd: Path, *, migrate: bool = True) -> Path:
     if artifact_paths is not None:
-        return artifact_paths.resolve_file("metrics", _STREAM_NAME, cwd, migrate=migrate)
+        return artifact_paths.resolve_file(
+            "metrics", _STREAM_NAME, cwd, migrate=migrate
+        )
     return cwd / ".claude" / "metrics" / _STREAM_NAME
 
 
@@ -363,7 +387,9 @@ def _safe_error(error: str) -> str:
     return _redact(str(error))[:_ERROR_MAX_LEN]
 
 
-def build_failure_entry(agent: str, raw_text: str, diagnostic: dict, timestamp: str | None = None) -> dict:
+def build_failure_entry(
+    agent: str, raw_text: str, diagnostic: dict, timestamp: str | None = None
+) -> dict:
     """Assemble one `contract-failures.jsonl` row. ``diagnostic`` must be a
     non-valid result from `classify_and_validate`."""
     if diagnostic.get("valid") or diagnostic.get("shape") not in FAILURE_SHAPES:
@@ -415,7 +441,11 @@ def log_failure(entry: dict, cwd: Path | None = None) -> Path | None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--agent", required=True, help="Name of the review agent whose output is being validated")
+    parser.add_argument(
+        "--agent",
+        required=True,
+        help="Name of the review agent whose output is being validated",
+    )
     parser.add_argument(
         "--file",
         required=True,
@@ -429,7 +459,11 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    raw_text = read_stdin_or_exit("--file") if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    raw_text = (
+        read_stdin_or_exit("--file")
+        if args.file == "-"
+        else Path(args.file).read_text(encoding="utf-8")
+    )
     result = classify_and_validate(raw_text)
 
     if not result["valid"] and not args.dry_run:

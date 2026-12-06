@@ -143,7 +143,7 @@ def test_long_texts_with_a_shared_prefix_still_differ() -> None:
 
 
 def test_slug_has_no_path_characters() -> None:
-    slug = report_slug.slugify("../../etc/passwd; `rm -rf /` $(x) \"q\"\n")
+    slug = report_slug.slugify('../../etc/passwd; `rm -rf /` $(x) "q"\n')
     assert re.fullmatch(r"[a-z0-9-]+", slug)
 
 
@@ -160,10 +160,13 @@ def test_main_survives_a_malformed_url(capsys: pytest.CaptureFixture[str]) -> No
 def test_main_reads_hostile_target_file_unchanged(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    payload = "`$(x)` \"q\"\nTARGET\n" + ALPHA_URL + "\n"
+    payload = '`$(x)` "q"\nTARGET\n' + ALPHA_URL + "\n"
     target_file = tmp_path / "target.txt"
     target_file.write_text(payload, encoding="utf-8")
-    assert report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE]) == 0
+    assert (
+        report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE])
+        == 0
+    )
     assert capsys.readouterr().out == _filename_for(payload) + "\n"
 
 
@@ -172,7 +175,10 @@ def test_main_decodes_the_target_file_as_utf8(
 ) -> None:
     target_file = tmp_path / "target.txt"
     target_file.write_bytes("café notes\n".encode())
-    assert report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE]) == 0
+    assert (
+        report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE])
+        == 0
+    )
     assert capsys.readouterr().out == _filename_for("café notes\n") + "\n"
 
 
@@ -181,7 +187,10 @@ def test_main_replaces_invalid_utf8_instead_of_failing(
 ) -> None:
     target_file = tmp_path / "target.txt"
     target_file.write_bytes(b"\xff\xfe ok")
-    assert report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE]) == 0
+    assert (
+        report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE])
+        == 0
+    )
     assert capsys.readouterr().out == _filename_for("\ufffd\ufffd ok") + "\n"
 
 
@@ -190,7 +199,10 @@ def test_main_accepts_a_target_file_of_exactly_the_limit(
 ) -> None:
     target_file = tmp_path / "limit.txt"
     target_file.write_bytes(b"x" * MAX_TARGET_BYTES)
-    assert report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE]) == 0
+    assert (
+        report_slug.main(["--target-file", str(target_file), "--date", REPORT_DATE])
+        == 0
+    )
     assert capsys.readouterr().out == _filename_for("x" * MAX_TARGET_BYTES) + "\n"
 
 

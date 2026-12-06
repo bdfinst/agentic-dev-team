@@ -41,8 +41,10 @@ def test_staged_names_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     gsd.run_safe_git_diff(["--name-only"], cwd="/tmp/repo", text=True)
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "--cached",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "--cached",
         "--name-only",
         "--ignore-submodules=none",
     ]
@@ -64,9 +66,13 @@ def test_review_gate_hash_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "--cached",
-        "--no-color", "--no-ext-diff", "--no-textconv",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "--cached",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
         "--ignore-submodules=none",
     ]
 
@@ -101,9 +107,13 @@ def test_target_head_shaped_argv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
-        "diff", "HEAD",
-        "--no-color", "--no-ext-diff", "--no-textconv",
+        "-c",
+        "diff.relative=false",
+        "diff",
+        "HEAD",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
         "--ignore-submodules=none",
     ]
 
@@ -122,7 +132,8 @@ def test_target_none_omits_target_argument(monkeypatch: pytest.MonkeyPatch) -> N
     gsd.run_safe_git_diff(["--name-only"], cwd="/tmp/repo", text=True, target=None)
     assert captured["argv"] == [
         "git",
-        "-c", "diff.relative=false",
+        "-c",
+        "diff.relative=false",
         "diff",
         "--name-only",
         "--ignore-submodules=none",
@@ -157,7 +168,9 @@ def test_pathspec_is_appended_last_after_ignore_submodules(
 
     monkeypatch.setattr(subprocess, "run", _fake_run)
     gsd.run_safe_git_diff(
-        ["--no-color"], target="main...HEAD", pathspec=[":(top,exclude,literal)plans/x.md"]
+        ["--no-color"],
+        target="main...HEAD",
+        pathspec=[":(top,exclude,literal)plans/x.md"],
     )
     assert captured["argv"] == [
         "git",

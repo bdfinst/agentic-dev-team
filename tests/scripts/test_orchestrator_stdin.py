@@ -55,7 +55,7 @@ def _pipe_holding_a_request(stack: contextlib.ExitStack):
 
 
 def _null_device(stack: contextlib.ExitStack):
-    return stack.enter_context(open(os.devnull, "r"))
+    return stack.enter_context(open(os.devnull))
 
 
 def _regular_file_holding_a_request(stack: contextlib.ExitStack):
@@ -63,7 +63,7 @@ def _regular_file_holding_a_request(stack: contextlib.ExitStack):
     stack.callback(os.unlink, name)
     with os.fdopen(fd, "w") as writer:
         writer.write(f"{PIPED_REQUEST}\n")
-    return stack.enter_context(open(name, "r"))
+    return stack.enter_context(open(name))
 
 
 def _terminal_stream(stack: contextlib.ExitStack):
@@ -89,7 +89,7 @@ def _socket_request_then_eof(stack: contextlib.ExitStack):
 
 
 def _closed_stream(stack: contextlib.ExitStack):
-    with open(os.devnull, "r") as stream:
+    with open(os.devnull) as stream:
         pass
     return stream
 

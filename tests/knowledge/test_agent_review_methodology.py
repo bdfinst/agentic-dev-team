@@ -16,13 +16,7 @@ import pytest
 
 from _repo_root import REPO_ROOT
 
-DOC = (
-    REPO_ROOT
-    / "plugins"
-    / "dev-team"
-    / "knowledge"
-    / "agent-review-methodology.md"
-)
+DOC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "agent-review-methodology.md"
 
 
 @pytest.fixture(scope="module")
@@ -66,11 +60,7 @@ def test_correctness_review_protocol_has_no_duplicated_methodology_prose() -> No
     paragraph into the citing agent would defeat the whole extraction.
     """
     agent = (
-        REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "agents"
-        / "correctness-review.md"
+        REPO_ROOT / "plugins" / "dev-team" / "agents" / "correctness-review.md"
     ).read_text(encoding="utf-8")
     assert "the finding count proportional to" not in agent
 

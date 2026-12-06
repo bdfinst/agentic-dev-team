@@ -476,9 +476,18 @@ def _nested_project(tmp_path: Path) -> tuple[Path, Path]:
 def test_project_root_arg_scans_project_dot_claude_agents(tmp_path: Path) -> None:
     project, plugin = _nested_project(tmp_path)
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
-         "--project-root", str(project), "--skip-llm"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--plugin-root",
+            str(plugin),
+            "--project-root",
+            str(project),
+            "--skip-llm",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     data = json.loads(result.stdout)
     dups = [i for i in data["issues"] if "Duplicate agent name" in i["message"]]
@@ -527,7 +536,10 @@ def test_no_git_toplevel_skips_project_scan(tmp_path: Path) -> None:
     (elsewhere / "twin.md").write_text("---\nname: twin\ndescription: b\n---\n\nB.\n")
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--plugin-root", str(plugin), "--skip-llm"],
-        capture_output=True, text=True, check=False, cwd=tmp_path / "cwd",
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path / "cwd",
         env={**os.environ, "GIT_CEILING_DIRECTORIES": str(tmp_path)},
     )
     data = json.loads(result.stdout)
@@ -553,11 +565,22 @@ def test_project_scan_requires_project_root_outside_the_plugins_own_repo(
     data = json.loads(run_review(plugin, "--skip-llm").stdout)
     assert not any("Duplicate" in i["message"] for i in data["issues"]), data
     explicit = subprocess.run(
-        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
-         "--project-root", str(home), "--skip-llm"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--plugin-root",
+            str(plugin),
+            "--project-root",
+            str(home),
+            "--skip-llm",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
-    assert any("Duplicate" in i["message"] for i in json.loads(explicit.stdout)["issues"])
+    assert any(
+        "Duplicate" in i["message"] for i in json.loads(explicit.stdout)["issues"]
+    )
 
 
 def test_same_dir_twins_stay_an_error_even_with_a_cross_dir_third(
@@ -573,7 +596,9 @@ def test_same_dir_twins_stay_an_error_even_with_a_cross_dir_third(
     (user_dir / "twin.md").write_text("---\nname: twin\ndescription: y\n---\n\nB.\n")
     result = run_review(plugin_root, "--skip-llm")
     assert result.returncode == 1
-    dups = [i for i in json.loads(result.stdout)["issues"] if "Duplicate" in i["message"]]
+    dups = [
+        i for i in json.loads(result.stdout)["issues"] if "Duplicate" in i["message"]
+    ]
     assert any(i["severity"] == "error" for i in dups)
 
 
@@ -581,15 +606,28 @@ def test_auto_discovered_project_agent_findings_are_warnings_not_failures(
     tmp_path: Path,
 ) -> None:
     project, plugin = _nested_project(tmp_path)
-    (project / ".claude" / "agents" / "twin.md").write_text("---\nname: solo\n---\n\nB.\n")
+    (project / ".claude" / "agents" / "twin.md").write_text(
+        "---\nname: solo\n---\n\nB.\n"
+    )
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     result = run_review(plugin, "--skip-llm")
     assert result.returncode != 1, result.stdout
     issues = json.loads(result.stdout)["issues"]
-    assert any("description" in i["message"] and i["severity"] == "warning" for i in issues)
+    assert any(
+        "description" in i["message"] and i["severity"] == "warning" for i in issues
+    )
     explicit = subprocess.run(
-        [sys.executable, str(SCRIPT), "--plugin-root", str(plugin),
-         "--project-root", str(project), "--skip-llm"],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--plugin-root",
+            str(plugin),
+            "--project-root",
+            str(project),
+            "--skip-llm",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert explicit.returncode == 1

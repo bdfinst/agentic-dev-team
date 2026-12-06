@@ -242,9 +242,7 @@ class TestMalformedExpectedEntry:
                 expected_dir=expected_dir,
             )
 
-    def test_an_answer_the_grader_cannot_read_still_fails_the_trial(
-        self, expected_dir
-    ):
+    def test_an_answer_the_grader_cannot_read_still_fails_the_trial(self, expected_dir):
         _write_entry(
             expected_dir, GRADED_STEM, {GRADED_AGENT: {"issueCount": {"max": 0}}}
         )
@@ -262,7 +260,9 @@ class TestMalformedExpectedEntry:
     def test_every_shipped_entry_passes_the_check(self):
         default = paths.EvalPaths.default()
         for entry_file in sorted(default.expected_dir.glob("*.json")):
-            agents = json.loads(entry_file.read_text(encoding="utf-8")).get("agents", {})
+            agents = json.loads(entry_file.read_text(encoding="utf-8")).get(
+                "agents", {}
+            )
             for agent in agents:
                 grading.check_expected_entries(
                     agent, [entry_file.stem], default.expected_dir

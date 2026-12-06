@@ -45,7 +45,9 @@ def _git_commit() -> str:
     try:
         out = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         return out.stdout.strip()
     except (subprocess.SubprocessError, OSError):
@@ -93,13 +95,18 @@ def scan_inputs(suite_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
     return {"fixtures": fixtures, "subjects": subjects}
 
 
-def write_manifest(suite_dir: Path, manifest_path: Path, trials_per_pair: int,
-                   repo_root: Path = REPO_ROOT) -> dict:
+def write_manifest(
+    suite_dir: Path,
+    manifest_path: Path,
+    trials_per_pair: int,
+    repo_root: Path = REPO_ROOT,
+) -> dict:
     snap = scan_inputs(suite_dir, repo_root)
     manifest = {
         "scored_at": subprocess.run(
             ["date", "+%Y-%m-%d"], capture_output=True, text=True, check=False
-        ).stdout.strip() or "unknown",
+        ).stdout.strip()
+        or "unknown",
         "scored_commit": _git_commit(),
         "trials_per_pair": trials_per_pair,
         **snap,
@@ -138,7 +145,9 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
         subs = cur["subjects"]
         if fid not in m_fix:
             for s in subs:
-                new.append({"pair": f"{fid}::{s}", "reason": "new fixture (never scored)"})
+                new.append(
+                    {"pair": f"{fid}::{s}", "reason": "new fixture (never scored)"}
+                )
             continue
         prev = m_fix[fid]
         fixture_moved = prev.get("fixture_sha") != cur["fixture_sha"]
@@ -147,7 +156,12 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
         for s in subs:
             reasons = []
             if s not in prev_subs:
-                new.append({"pair": f"{fid}::{s}", "reason": "new subject on this fixture (never scored)"})
+                new.append(
+                    {
+                        "pair": f"{fid}::{s}",
+                        "reason": "new subject on this fixture (never scored)",
+                    }
+                )
                 continue
             if fixture_moved:
                 reasons.append("fixture scenario changed")
@@ -156,7 +170,9 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
             if s in subject_new:
                 reasons.append(f"subject '{s}' not in manifest")
             elif s in subject_changed:
-                reasons.append("subject prose changed: " + ", ".join(subject_changed[s]))
+                reasons.append(
+                    "subject prose changed: " + ", ".join(subject_changed[s])
+                )
             if reasons:
                 stale.append({"pair": f"{fid}::{s}", "reason": "; ".join(reasons)})
 
@@ -166,26 +182,36 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
 
     ok = not stale and not new and not removed
     return {
-        "ok": ok, "no_manifest": False,
-        "scored_at": manifest.get("scored_at"), "scored_commit": manifest.get("scored_commit"),
-        "stale": stale, "new": new, "removed": removed,
+        "ok": ok,
+        "no_manifest": False,
+        "scored_at": manifest.get("scored_at"),
+        "scored_commit": manifest.get("scored_commit"),
+        "stale": stale,
+        "new": new,
+        "removed": removed,
     }
 
 
 def _print_report(rep: dict) -> None:
     if rep.get("no_manifest"):
-        print("OE scoring staleness: NO MANIFEST — run "
-              "`python3 scripts/oe_scoring_staleness.py --write` after scoring.")
+        print(
+            "OE scoring staleness: NO MANIFEST — run "
+            "`python3 scripts/oe_scoring_staleness.py --write` after scoring."
+        )
         return
     head = f"OE scoring staleness (scored_at={rep['scored_at']}, commit={rep['scored_commit']})"
     if rep["ok"]:
         print(head)
-        print("OK — all scored fixture×subject pairs are current "
-              "(no subject/fixture/expected changes since they were scored).")
+        print(
+            "OK — all scored fixture×subject pairs are current "
+            "(no subject/fixture/expected changes since they were scored)."
+        )
         return
     print(head)
     if rep["stale"]:
-        print(f"STALE — {len(rep['stale'])} pair(s) may be out of date and should be re-scored:")
+        print(
+            f"STALE — {len(rep['stale'])} pair(s) may be out of date and should be re-scored:"
+        )
         for item in rep["stale"]:
             print(f"  - {item['pair']}  ({item['reason']})")
     if rep["new"]:
@@ -196,23 +222,41 @@ def _print_report(rep: dict) -> None:
         print(f"REMOVED — {len(rep['removed'])} scored fixture(s) no longer present:")
         for fid in rep["removed"]:
             print(f"  - {fid}")
-    print("Re-run the OE judge procedure for the pairs above (see HANDOFF.md), then "
-          "`python3 scripts/oe_scoring_staleness.py --write` to refresh the manifest.")
+    print(
+        "Re-run the OE judge procedure for the pairs above (see HANDOFF.md), then "
+        "`python3 scripts/oe_scoring_staleness.py --write` to refresh the manifest."
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="OE scoring staleness alert")
-    ap.add_argument("--write", action="store_true",
-                    help="snapshot current inputs into the manifest")
-    ap.add_argument("--trials-per-pair", type=int, default=5,
-                    help="N recorded in the manifest on --write (default 5)")
+    ap.add_argument(
+        "--write", action="store_true", help="snapshot current inputs into the manifest"
+    )
+    ap.add_argument(
+        "--trials-per-pair",
+        type=int,
+        default=5,
+        help="N recorded in the manifest on --write (default 5)",
+    )
     ap.add_argument("--suite-dir", type=Path, default=SUITE_DIR)
-    ap.add_argument("--repo-root", type=Path, default=REPO_ROOT,
-                    help="root the subject spec paths resolve against (default: repo root)")
-    ap.add_argument("--manifest", type=Path, default=None,
-                    help="manifest path (default: <suite-dir>/scoring-manifest.json)")
-    ap.add_argument("--warn-only", action="store_true",
-                    help="always exit 0 (print the alert but do not fail); for advisory CI use")
+    ap.add_argument(
+        "--repo-root",
+        type=Path,
+        default=REPO_ROOT,
+        help="root the subject spec paths resolve against (default: repo root)",
+    )
+    ap.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="manifest path (default: <suite-dir>/scoring-manifest.json)",
+    )
+    ap.add_argument(
+        "--warn-only",
+        action="store_true",
+        help="always exit 0 (print the alert but do not fail); for advisory CI use",
+    )
     ap.add_argument("--json", action="store_true", help="emit the check report as JSON")
     args = ap.parse_args(argv)
 
@@ -220,17 +264,22 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = args.manifest or (suite_dir / "scoring-manifest.json")
 
     if args.write:
-        m = write_manifest(suite_dir, manifest_path,
-                           trials_per_pair=args.trials_per_pair,
-                           repo_root=args.repo_root)
+        m = write_manifest(
+            suite_dir,
+            manifest_path,
+            trials_per_pair=args.trials_per_pair,
+            repo_root=args.repo_root,
+        )
         npairs = sum(len(f["subjects"]) for f in m["fixtures"].values())
         try:
             shown = manifest_path.relative_to(REPO_ROOT)
         except ValueError:
             shown = manifest_path
-        print(f"Wrote {shown} — "
-              f"{len(m['fixtures'])} fixtures, {len(m['subjects'])} subjects, "
-              f"{npairs} pairs @ scored_commit={m['scored_commit']}.")
+        print(
+            f"Wrote {shown} — "
+            f"{len(m['fixtures'])} fixtures, {len(m['subjects'])} subjects, "
+            f"{npairs} pairs @ scored_commit={m['scored_commit']}."
+        )
         return 0
 
     rep = check(suite_dir, manifest_path, repo_root=args.repo_root)

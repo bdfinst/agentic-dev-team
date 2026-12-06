@@ -86,7 +86,9 @@ def test_bare_cli_no_generator_fails_fast_at_startup(
     monkeypatch.setattr(headless, "run_for_file", explode)
     monkeypatch.setattr(shared.subprocess, "run", explode)
 
-    rc = headless.main(["--config", "stryker-config.json", "--file", "PaymentService.cs"])
+    rc = headless.main(
+        ["--config", "stryker-config.json", "--file", "PaymentService.cs"]
+    )
 
     assert rc != 0
     err = capsys.readouterr().err
@@ -195,15 +197,20 @@ def test_missing_claude_cli_under_headless_names_remediation(
     monkeypatch.setattr(headless, "claude_cli_available", lambda: False)
     # No file may be mutated: run_for_file must never be reached.
     monkeypatch.setattr(
-        headless, "run_for_file", lambda *a, **k: pytest.fail("must not run — CLI missing")
+        headless,
+        "run_for_file",
+        lambda *a, **k: pytest.fail("must not run — CLI missing"),
     )
 
     rc = headless.main(
         [
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -224,17 +231,24 @@ def test_headless_main_records_resolved_model_in_generator_label(
 ):
     monkeypatch.setattr(headless, "claude_cli_available", lambda: True)
     captured: dict = {}
-    monkeypatch.setattr(headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__))
+    monkeypatch.setattr(
+        headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__)
+    )
     config_path = _write_config(tmp_path)
 
     headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--model", "some-model",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--model",
+            "some-model",
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -247,16 +261,22 @@ def test_headless_main_uses_default_label_when_model_unresolved(
     monkeypatch.setattr(headless, "claude_cli_available", lambda: True)
     monkeypatch.delenv("DEV_TEAM_MUTATION_MODEL", raising=False)
     captured: dict = {}
-    monkeypatch.setattr(headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__))
+    monkeypatch.setattr(
+        headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__)
+    )
     config_path = _write_config(tmp_path)
 
     headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -281,11 +301,15 @@ def test_main_exits_non_zero_when_run_for_file_raises(
 
     rc = headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -316,11 +340,15 @@ def test_main_maps_non_revert_runtime_error_to_exit_5_with_honest_wording(
 
     rc = headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -353,11 +381,15 @@ def test_main_returns_exit_code_5_when_generation_exhausted_propagates(
 
     rc = headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -408,7 +440,8 @@ def test_make_headless_generator_propagates_generation_exhausted(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         *([gateway_error()] * 8),
     )
     generate = headless.make_headless_generator(
@@ -424,12 +457,18 @@ def test_make_headless_generator_closures_do_not_share_downgrade_state(
 ):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     seen = sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     generate_a = headless.make_headless_generator("opus", sleep=lambda _s: None)
-    generate_a("FileA.cs", [_mutant("Survived")], "src", "tests")  # downgrades A to sonnet
+    generate_a(
+        "FileA.cs", [_mutant("Survived")], "src", "tests"
+    )  # downgrades A to sonnet
     assert seen[-1][1] == "sonnet"
 
     seen = sequenced_run_claude_headless(monkeypatch, shared, "ok-on-opus")
@@ -450,27 +489,35 @@ def test_main_wires_label_override_provider_into_runcontext(
     main() actually wires make_downgrade_audit_hook()'s result into
     RunContext had zero coverage."""
     monkeypatch.setattr(headless, "claude_cli_available", lambda: True)
+
     def sentinel_on_downgrade(event):
         return None
 
     def sentinel_get_label_override():
         return "sentinel-label"
+
     monkeypatch.setattr(
         headless,
         "make_downgrade_audit_hook",
         lambda: (sentinel_on_downgrade, sentinel_get_label_override),
     )
     captured: dict = {}
-    monkeypatch.setattr(headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__))
+    monkeypatch.setattr(
+        headless, "run_for_file", lambda *a, **k: captured.update(a[1].__dict__)
+    )
     config_path = _write_config(tmp_path)
 
     headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--file", "Foo.cs",
-            "--test-file", str(tmp_path / "FooTests.cs"),
-            "--source-path", str(tmp_path / "Foo.cs"),
+            "--file",
+            "Foo.cs",
+            "--test-file",
+            str(tmp_path / "FooTests.cs"),
+            "--source-path",
+            str(tmp_path / "Foo.cs"),
         ]
     )
 
@@ -517,20 +564,32 @@ def test_main_returns_exit_code_5_via_real_retry_downgrade_chain_unmocked(
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(
         json.dumps(
-            {"files": {"src/Widget.WebApi/PaymentService.cs": {"mutants": [_mutant("Survived")]}}}
+            {
+                "files": {
+                    "src/Widget.WebApi/PaymentService.cs": {
+                        "mutants": [_mutant("Survived")]
+                    }
+                }
+            }
         ),
         encoding="utf-8",
     )
 
     rc = headless.main(
         [
-            "--config", str(config_path),
+            "--config",
+            str(config_path),
             "--headless",
-            "--model", "opus",
-            "--report", str(report_path),
-            "--file", "PaymentService.cs",
-            "--test-file", str(test_file),
-            "--source-path", str(source_path),
+            "--model",
+            "opus",
+            "--report",
+            str(report_path),
+            "--file",
+            "PaymentService.cs",
+            "--test-file",
+            str(test_file),
+            "--source-path",
+            str(source_path),
         ]
     )
 
@@ -549,8 +608,12 @@ def test_make_headless_generator_label_override_reflects_a_downgrade(
     review)."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
-        gateway_error(), gateway_error(), gateway_error(), gateway_error(),
+        monkeypatch,
+        shared,
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
+        gateway_error(),
         "ok-on-sonnet",
     )
     on_downgrade, get_label_override = retry.make_downgrade_audit_hook()

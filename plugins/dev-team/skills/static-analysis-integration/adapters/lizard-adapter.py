@@ -43,9 +43,8 @@ from _envelope import rel as _rel
 _CHECKS = (
     (1, 10, "cyclomatic", "cyclomatic complexity"),
     (4, 60, "function-length", "function length in lines"),
-    (3, 5, "parameter-count", "parameter count"))
-
-
+    (3, 5, "parameter-count", "parameter count"),
+)
 
 
 def main(stdin=sys.stdin, stdout=sys.stdout) -> int:
@@ -62,6 +61,8 @@ def main(stdin=sys.stdin, stdout=sys.stdout) -> int:
                 continue
             if value <= limit:
                 continue
+            # Compact on purpose: this adapter has a 40-LOC budget.
+            # fmt: off
             stdout.write(json.dumps({
                 "rule_id": f"lizard.complexity.{rule}",
                 "file": _rel(row[6]),
@@ -74,6 +75,7 @@ def main(stdin=sys.stdin, stdout=sys.stdout) -> int:
                 "metadata": {"source": "lizard", "confidence": "high",
                              "metric": rule, "value": value, "threshold": limit},
             }, ensure_ascii=False) + "\n")
+            # fmt: on
     return 0
 
 

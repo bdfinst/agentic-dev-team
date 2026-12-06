@@ -29,9 +29,7 @@ from _repo_root import REPO_ROOT
 # (command, expect_attempt, expect_bypass)
 CASES = [
     pytest.param('git commit -m "fix"', True, False, id="plain-commit"),
-    pytest.param(
-        "git commit --no-verify -m x", True, True, id="explicit-no-verify"
-    ),
+    pytest.param("git commit --no-verify -m x", True, True, id="explicit-no-verify"),
     pytest.param(
         'git commit -m "fix" && grep -n TODO src/',
         True,
@@ -104,7 +102,7 @@ def test_two_real_commits_in_one_bash_call_count_as_two_attempts(
     signals = _session_log_signals(monkeypatch)
     block = {
         "name": "Bash",
-        "input": {"command": 'git commit -m a && git commit -m b --no-verify'},
+        "input": {"command": "git commit -m a && git commit -m b --no-verify"},
     }
     counts = Counter()
     signals.track_bash(block, counts, signals.new_thread())

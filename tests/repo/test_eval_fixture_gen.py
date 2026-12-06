@@ -1193,7 +1193,7 @@ def test_load_tree_names_a_file_that_is_not_text(tmp_path: Path) -> None:
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "blob.bin").write_bytes(b"\xff\xfe\x00")
 
-    with pytest.raises(MutationError, match="sub/blob.bin"):
+    with pytest.raises(MutationError, match=r"sub/blob\.bin"):
         load_tree(tmp_path)
 
 

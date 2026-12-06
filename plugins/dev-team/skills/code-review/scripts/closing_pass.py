@@ -164,12 +164,24 @@ def _load_list(value: str | None) -> list:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Compose the /code-review closing pass.")
-    parser.add_argument("--fixed-by", default="", help="Agents whose findings were fixed")
-    parser.add_argument("--roster", default="", help="Eligible roster, cheap-first (or @file.json)")
-    parser.add_argument("--panel", default="", help="The full round-1 panel (or @file.json)")
-    parser.add_argument("--panel-files", default="", help="Files the round-1 panel targeted")
-    parser.add_argument("--fix-delta-files", default="", help="Files the cumulative fix touched")
+    parser = argparse.ArgumentParser(
+        description="Compose the /code-review closing pass."
+    )
+    parser.add_argument(
+        "--fixed-by", default="", help="Agents whose findings were fixed"
+    )
+    parser.add_argument(
+        "--roster", default="", help="Eligible roster, cheap-first (or @file.json)"
+    )
+    parser.add_argument(
+        "--panel", default="", help="The full round-1 panel (or @file.json)"
+    )
+    parser.add_argument(
+        "--panel-files", default="", help="Files the round-1 panel targeted"
+    )
+    parser.add_argument(
+        "--fix-delta-files", default="", help="Files the cumulative fix touched"
+    )
     args = parser.parse_args(argv)
 
     plan = compose(

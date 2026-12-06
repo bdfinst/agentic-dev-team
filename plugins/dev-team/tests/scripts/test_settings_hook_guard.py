@@ -91,7 +91,9 @@ def test_find_absolute_graphify_entries_ignores_path_relative_command():
             "PreToolUse": [
                 {
                     "matcher": "Bash",
-                    "hooks": [{"type": "command", "command": "graphify hook-guard search"}],
+                    "hooks": [
+                        {"type": "command", "command": "graphify hook-guard search"}
+                    ],
                 }
             ]
         }
@@ -106,7 +108,9 @@ def test_find_absolute_graphify_entries_ignores_unrelated_absolute_command():
             "PreToolUse": [
                 {
                     "matcher": "Write",
-                    "hooks": [{"type": "command", "command": "/usr/bin/env echo preexisting"}],
+                    "hooks": [
+                        {"type": "command", "command": "/usr/bin/env echo preexisting"}
+                    ],
                 }
             ]
         }
@@ -122,7 +126,10 @@ def test_find_absolute_graphify_entries_detects_windows_path():
                 {
                     "matcher": "Bash",
                     "hooks": [
-                        {"type": "command", "command": f"{WINDOWS_EXE} hook-guard search"}
+                        {
+                            "type": "command",
+                            "command": f"{WINDOWS_EXE} hook-guard search",
+                        }
                     ],
                 }
             ]
@@ -141,7 +148,10 @@ def test_find_absolute_graphify_entries_detects_forward_slash_windows_path():
                 {
                     "matcher": "Bash",
                     "hooks": [
-                        {"type": "command", "command": "c:/Users/alice/.local/bin/graphify.exe hook-guard search"}
+                        {
+                            "type": "command",
+                            "command": "c:/Users/alice/.local/bin/graphify.exe hook-guard search",
+                        }
                     ],
                 }
             ]
@@ -158,7 +168,10 @@ def test_find_absolute_graphify_entries_detects_unc_path():
                 {
                     "matcher": "Bash",
                     "hooks": [
-                        {"type": "command", "command": r"\\server\share\graphify hook-guard search"}
+                        {
+                            "type": "command",
+                            "command": r"\\server\share\graphify hook-guard search",
+                        }
                     ],
                 }
             ]
@@ -174,11 +187,21 @@ def test_find_absolute_graphify_entries_detects_case_insensitive_basename():
             "PreToolUse": [
                 {
                     "matcher": "Bash",
-                    "hooks": [{"type": "command", "command": "/usr/local/bin/Graphify hook-guard search"}],
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "/usr/local/bin/Graphify hook-guard search",
+                        }
+                    ],
                 },
                 {
                     "matcher": "Read|Glob",
-                    "hooks": [{"type": "command", "command": "/usr/local/bin/GRAPHIFY.EXE hook-guard read"}],
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": "/usr/local/bin/GRAPHIFY.EXE hook-guard read",
+                        }
+                    ],
                 },
             ]
         }
@@ -196,7 +219,10 @@ def test_find_absolute_graphify_entries_relocates_whole_entry_even_with_one_clea
                 {
                     "matcher": "Bash",
                     "hooks": [
-                        {"type": "command", "command": f"{ALICE_EXE} hook-guard search"},
+                        {
+                            "type": "command",
+                            "command": f"{ALICE_EXE} hook-guard search",
+                        },
                         {"type": "command", "command": "echo also-runs-here"},
                     ],
                 }
@@ -231,11 +257,21 @@ def test_fix_settings_relocates_two_different_prior_installs(tmp_path: Path):
                 "PreToolUse": [
                     {
                         "matcher": "Bash",
-                        "hooks": [{"type": "command", "command": f"{ALICE_EXE} hook-guard search"}],
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"{ALICE_EXE} hook-guard search",
+                            }
+                        ],
                     },
                     {
                         "matcher": "Bash",
-                        "hooks": [{"type": "command", "command": f"{BOB_EXE} hook-guard search"}],
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"{BOB_EXE} hook-guard search",
+                            }
+                        ],
                     },
                 ]
             }
@@ -284,7 +320,9 @@ def test_guard_relocates_polluting_hook_from_live_install(tmp_path: Path):
         settings_path,
         {
             "hooks": {
-                "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}],
+                "SessionStart": [
+                    {"hooks": [{"type": "command", "command": "echo hi"}]}
+                ],
                 "PreToolUse": [
                     {
                         "matcher": "Write",
@@ -345,7 +383,9 @@ def test_guard_relocates_polluting_hook_even_when_installer_raises(tmp_path: Pat
         settings_path,
         {
             "hooks": {
-                "SessionStart": [{"hooks": [{"type": "command", "command": "echo hi"}]}],
+                "SessionStart": [
+                    {"hooks": [{"type": "command", "command": "echo hi"}]}
+                ],
                 "PreToolUse": [
                     {
                         "matcher": "Write",
@@ -421,7 +461,9 @@ def test_guard_merges_into_existing_local_settings(tmp_path: Path):
                 "PreToolUse": [
                     {
                         "matcher": "Edit",
-                        "hooks": [{"type": "command", "command": "echo local-preexisting"}],
+                        "hooks": [
+                            {"type": "command", "command": "echo local-preexisting"}
+                        ],
                     }
                 ]
             }
@@ -447,7 +489,9 @@ def test_guard_merges_into_existing_local_settings(tmp_path: Path):
     ]
 
 
-def test_fix_settings_audits_pollution_left_by_a_teammates_prior_install(tmp_path: Path):
+def test_fix_settings_audits_pollution_left_by_a_teammates_prior_install(
+    tmp_path: Path,
+):
     """The core regression scenario (#1367): a repo already carries a
     hardcoded path from *someone else's* machine — a fresh /setup run (no
     live installer call) must still detect and relocate it."""
@@ -460,11 +504,18 @@ def test_fix_settings_audits_pollution_left_by_a_teammates_prior_install(tmp_pat
                 "PreToolUse": [
                     {
                         "matcher": "Bash",
-                        "hooks": [{"type": "command", "command": f"{BOB_EXE} hook-guard search"}],
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": f"{BOB_EXE} hook-guard search",
+                            }
+                        ],
                     },
                     {
                         "matcher": "Read|Glob",
-                        "hooks": [{"type": "command", "command": f"{BOB_EXE} hook-guard read"}],
+                        "hooks": [
+                            {"type": "command", "command": f"{BOB_EXE} hook-guard read"}
+                        ],
                     },
                 ]
             }
@@ -481,7 +532,10 @@ def test_fix_settings_audits_pollution_left_by_a_teammates_prior_install(tmp_pat
     local_commands = [
         h["command"] for entry in local["hooks"]["PreToolUse"] for h in entry["hooks"]
     ]
-    assert local_commands == [f"{BOB_EXE} hook-guard search", f"{BOB_EXE} hook-guard read"]
+    assert local_commands == [
+        f"{BOB_EXE} hook-guard search",
+        f"{BOB_EXE} hook-guard read",
+    ]
 
 
 def test_fix_settings_noop_when_settings_file_absent(tmp_path: Path):

@@ -28,7 +28,9 @@ import pytest
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
-_LEDGER_HOOK = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "agent_dispatch_ledger.py"
+_LEDGER_HOOK = (
+    _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "agent_dispatch_ledger.py"
+)
 _REVIEW_GATE_HASH_CLI = (
     _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_hash.py"
 )
@@ -47,7 +49,9 @@ _ppr = _importlib_util.module_from_spec(_ppr_spec)
 _ppr_spec.loader.exec_module(_ppr)
 
 
-def _run(payload: dict, cwd: Path, extra_env: dict | None = None) -> subprocess.CompletedProcess[str]:
+def _run(
+    payload: dict, cwd: Path, extra_env: dict | None = None
+) -> subprocess.CompletedProcess[str]:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -74,13 +78,23 @@ def _bare_repo_on_feature_branch(tmp_path: Path) -> Path:
     branch checked out from it with NO commits of its own yet — the caller
     adds whatever commit(s) the test needs."""
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path
 
 
@@ -93,7 +107,9 @@ def repo(tmp_path: Path) -> Path:
     env = hermetic_git_env(home=tmp_path)
     (tmp_path / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "feature work"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "feature work"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path
 
 
@@ -118,7 +134,9 @@ def _iso(dt) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _write_dispatch_events(repo: Path, agents: list[str], subject_hash: str, ts=None) -> None:
+def _write_dispatch_events(
+    repo: Path, agents: list[str], subject_hash: str, ts=None
+) -> None:
     when = ts or datetime.now(timezone.utc)
     log = repo / ".claude" / "metrics" / "boundary-events.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -264,7 +282,9 @@ def test_unresolvable_base_ref_hard_blocks_not_passes(tmp_path: Path) -> None:
     gate must hard-block with the setup-failure message — NOT fall back to
     `"HEAD"`, hash `HEAD...HEAD` to `EMPTY_DIGEST`, and silently treat that
     as an ordinary (passable) empty diff."""
-    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)}, tmp_path)
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)}, tmp_path
+    )
     assert result.returncode == 2
     assert "Could not determine the review-gate's own state" in result.stdout
     assert not (tmp_path / ".claude" / "memory" / ".pr-review-passed").is_file()
@@ -273,7 +293,9 @@ def test_unresolvable_base_ref_hard_blocks_not_passes(tmp_path: Path) -> None:
 # --- issue #1904 Bug 2a: bypass reachable even on gate-setup failure -------
 
 
-def test_genuinely_empty_branch_diff_hard_blocks_as_setup_failure(tmp_path: Path) -> None:
+def test_genuinely_empty_branch_diff_hard_blocks_as_setup_failure(
+    tmp_path: Path,
+) -> None:
     """Issue #1904 Bug 1: even when `default_base_ref()` DOES resolve (here,
     `feature` has no commits of its own yet, so `main`...`feature` diffs to
     nothing), `_prepare_gate()` must refuse to hand out the resulting
@@ -281,7 +303,9 @@ def test_genuinely_empty_branch_diff_hard_blocks_as_setup_failure(tmp_path: Path
     comparable evidence. Must fail with the setup-failure message, not the
     ordinary "gate file missing" message."""
     _bare_repo_on_feature_branch(tmp_path)
-    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)}, tmp_path)
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(tmp_path)}, tmp_path
+    )
     assert result.returncode == 2
     assert "Could not determine the review-gate's own state" in result.stdout
 
@@ -308,8 +332,12 @@ def test_empty_digest_gate_file_with_matching_empty_digest_dispatches_never_pass
     empty_digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     doc_repo = _bare_repo_on_feature_branch(tmp_path)
     _write_gate_file(doc_repo, content=empty_digest)
-    _write_dispatch_events(doc_repo, ["security-review", "structure-review"], empty_digest)
-    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(doc_repo)}, doc_repo)
+    _write_dispatch_events(
+        doc_repo, ["security-review", "structure-review"], empty_digest
+    )
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(doc_repo)}, doc_repo
+    )
     assert result.returncode == 2
     assert "Could not determine the review-gate's own state" in result.stdout
 
@@ -363,7 +391,9 @@ def test_hash_mismatch_rejects_even_with_ample_dispatch_evidence(repo: Path) -> 
     assert result.returncode == 2
 
 
-def test_matching_gate_file_with_two_dispatches_passes_and_is_consumed(repo: Path) -> None:
+def test_matching_gate_file_with_two_dispatches_passes_and_is_consumed(
+    repo: Path,
+) -> None:
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, ["security-review", "structure-review"], h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
@@ -434,13 +464,17 @@ def test_stale_dispatch_evidence_blocks_distinctly(repo: Path) -> None:
 
 def test_dispatch_for_different_content_reports_different_content(repo: Path) -> None:
     _write_gate_file(repo)
-    _write_dispatch_events(repo, ["security-review", "structure-review"], "unrelated-hash")
+    _write_dispatch_events(
+        repo, ["security-review", "structure-review"], "unrelated-hash"
+    )
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
     assert "different" in result.stdout.lower()
 
 
-def test_missing_ledger_file_is_a_read_failure_not_no_dispatch_evidence(repo: Path) -> None:
+def test_missing_ledger_file_is_a_read_failure_not_no_dispatch_evidence(
+    repo: Path,
+) -> None:
     _write_gate_file(repo)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
@@ -451,15 +485,21 @@ def test_missing_ledger_file_is_a_read_failure_not_no_dispatch_evidence(repo: Pa
 # --- exemptions ---------------------------------------------------------------
 
 
-def test_doc_only_exemption_satisfies_the_gate_without_dispatch_evidence(tmp_path: Path) -> None:
+def test_doc_only_exemption_satisfies_the_gate_without_dispatch_evidence(
+    tmp_path: Path,
+) -> None:
     doc_repo = _bare_repo_on_feature_branch(tmp_path)
     (doc_repo / "README.md").write_text("docs only\n")
     env = hermetic_git_env(home=doc_repo)
     subprocess.run(["git", "add", "README.md"], cwd=doc_repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "docs"], cwd=doc_repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "docs"], cwd=doc_repo, env=env, check=True
+    )
     h = _write_gate_file(doc_repo)
     _write_doc_only_exemption(doc_repo, h)
-    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(doc_repo)}, doc_repo)
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(doc_repo)}, doc_repo
+    )
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -480,7 +520,9 @@ def test_single_agent_exemption_with_one_real_dispatch_passes(repo: Path) -> Non
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_single_agent_exemption_without_any_dispatch_evidence_blocks(repo: Path) -> None:
+def test_single_agent_exemption_without_any_dispatch_evidence_blocks(
+    repo: Path,
+) -> None:
     h = _write_gate_file(repo)
     _write_single_agent_exemption(repo, h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
@@ -553,7 +595,11 @@ def _run_ledger_dispatch(repo: Path, agent: str) -> None:
     result = subprocess.run(
         ["python3", str(_LEDGER_HOOK)],
         input=json.dumps(
-            {"tool_name": "Agent", "tool_input": {"subagent_type": agent}, "cwd": str(repo)}
+            {
+                "tool_name": "Agent",
+                "tool_input": {"subagent_type": agent},
+                "cwd": str(repo),
+            }
         ),
         env=proc_env,
         cwd=str(repo),

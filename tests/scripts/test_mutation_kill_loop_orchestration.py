@@ -32,10 +32,14 @@ from _mutation_test_helpers import git_hermetic, hermetic_git_env
 def test_build_failure_after_insertion_is_reverted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    source_file, ctx, kwargs, events = _loop_fixture(tmp_path, monkeypatch, [_mutant("Survived")])
+    source_file, ctx, kwargs, events = _loop_fixture(
+        tmp_path, monkeypatch, [_mutant("Survived")]
+    )
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: False)
     monkeypatch.setattr(
-        loop, "dotnet_test", lambda *a, **k: pytest.fail("test must not run after build fail")
+        loop,
+        "dotnet_test",
+        lambda *a, **k: pytest.fail("test must not run after build fail"),
     )
 
     loop.run_for_file(source_file, ctx, **kwargs)
@@ -51,7 +55,9 @@ def test_build_failure_after_insertion_is_reverted(
 def test_test_failure_after_insertion_is_reverted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    source_file, ctx, kwargs, events = _loop_fixture(tmp_path, monkeypatch, [_mutant("Survived")])
+    source_file, ctx, kwargs, events = _loop_fixture(
+        tmp_path, monkeypatch, [_mutant("Survived")]
+    )
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: True)
     monkeypatch.setattr(loop, "dotnet_test", lambda targets, flt, **k: False)
 
@@ -66,7 +72,9 @@ def test_test_failure_after_insertion_is_reverted(
 # Green round commits (baseline for the revert scenarios above)
 # =============================================================================
 def test_green_round_commits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    source_file, ctx, kwargs, events = _loop_fixture(tmp_path, monkeypatch, [_mutant("Survived")])
+    source_file, ctx, kwargs, events = _loop_fixture(
+        tmp_path, monkeypatch, [_mutant("Survived")]
+    )
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: True)
     monkeypatch.setattr(loop, "dotnet_test", lambda targets, flt, **k: True)
     # Second round: scoped run returns a clean report so the loop stops "done".
@@ -98,7 +106,11 @@ def test_commit_message_omits_generator_trailer_by_default():
 
 def test_commit_message_includes_generator_trailer_when_labeled():
     message = loop._commit_message(
-        1, "Foo.cs", 2, "public async Task X() {}\n", generator_label="headless (some-model)"
+        1,
+        "Foo.cs",
+        2,
+        "public async Task X() {}\n",
+        generator_label="headless (some-model)",
     )
     assert "Generator: headless (some-model)" in message
 
@@ -171,14 +183,19 @@ def test_commit_message_override_replaces_the_frozen_label():
         generator_label="headless (opus)",
         label_override="headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)",
     )
-    assert "Generator: headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)" in message
+    assert (
+        "Generator: headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+        in message
+    )
     assert "headless (opus)" not in message
 
 
 def test_headless_commit_records_generator_label_via_run_context(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    source_file, ctx, kwargs, events = _loop_fixture(tmp_path, monkeypatch, [_mutant("Survived")])
+    source_file, ctx, kwargs, events = _loop_fixture(
+        tmp_path, monkeypatch, [_mutant("Survived")]
+    )
     ctx = dataclasses.replace(ctx, generator_label="headless (some-model)")
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: True)
     monkeypatch.setattr(loop, "dotnet_test", lambda targets, flt, **k: True)
@@ -204,8 +221,12 @@ def test_headless_commit_uses_label_override_provider_over_the_frozen_label(
     """A model-downgrade event's per-round dynamic content, surfaced through
     RunContext.label_override_provider, replaces the frozen generator_label
     in that round's commit trailer (#1908 Step 3.2b)."""
-    source_file, ctx, kwargs, events = _loop_fixture(tmp_path, monkeypatch, [_mutant("Survived")])
-    override_label = "headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+    source_file, ctx, kwargs, events = _loop_fixture(
+        tmp_path, monkeypatch, [_mutant("Survived")]
+    )
+    override_label = (
+        "headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+    )
     ctx = dataclasses.replace(
         ctx,
         generator_label="headless (opus)",
@@ -235,7 +256,9 @@ def test_non_improving_round_ends_the_file(
     # Round 1 (initial report) has 2 survivors; the scoped run for round 2
     # returns a report that still has 2 survivors — no improvement.
     source_file, ctx, kwargs, events = _loop_fixture(
-        tmp_path, monkeypatch, [_mutant("Survived", line=1), _mutant("Survived", line=2)]
+        tmp_path,
+        monkeypatch,
+        [_mutant("Survived", line=1), _mutant("Survived", line=2)],
     )
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: True)
     monkeypatch.setattr(loop, "dotnet_test", lambda targets, flt, **k: True)
@@ -332,7 +355,9 @@ def test_round_log_line_scopes_to_target_file_in_multi_file_baseline_report(
     loop.run_for_file(source_file, ctx, **kwargs)
 
     round_logs = [m for m in logs if m.startswith("  round")]
-    assert len(round_logs) == 2, "expected both round 1 (baseline) and round 2 (scoped) to log"
+    assert len(round_logs) == 2, (
+        "expected both round 1 (baseline) and round 2 (scoped) to log"
+    )
     for msg in round_logs:
         assert "honest=50.0%" in msg
         assert "survivors=1" in msg
@@ -363,7 +388,9 @@ def test_max_rounds_exhausted_while_survivors_keep_improving(
     # real improvement, so stop_reason returns None and a round 3 would run
     # if max_rounds allowed it.
     round2_report = _write_report(
-        tmp_path / "r2", "src/Widget.WebApi/PaymentService.cs", [_mutant("Survived", line=1)]
+        tmp_path / "r2",
+        "src/Widget.WebApi/PaymentService.cs",
+        [_mutant("Survived", line=1)],
     )
     monkeypatch.setattr(loop, "run_scoped_stryker", lambda *a, **k: round2_report)
 
@@ -446,7 +473,9 @@ def test_baseline_seeded_zero_survivors_never_calls_scoped_stryker(
 def test_baseline_zero_total_mutants_is_not_treated_as_convergence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    report_override = {"files": {"src/Widget.WebApi/PaymentService.cs": {"mutants": []}}}
+    report_override = {
+        "files": {"src/Widget.WebApi/PaymentService.cs": {"mutants": []}}
+    }
     logs: list[str] = []
     source_file, ctx, kwargs, events = _loop_fixture(
         tmp_path, monkeypatch, report_override=report_override, log=logs.append
@@ -473,7 +502,9 @@ def test_scoped_run_zero_total_mutants_is_not_treated_as_convergence(
     monkeypatch.setattr(loop, "dotnet_build", lambda targets, **k: True)
     monkeypatch.setattr(loop, "dotnet_test", lambda targets, flt, **k: True)
 
-    crashed = _write_report(tmp_path / "crashed", "src/Widget.WebApi/PaymentService.cs", [])
+    crashed = _write_report(
+        tmp_path / "crashed", "src/Widget.WebApi/PaymentService.cs", []
+    )
     monkeypatch.setattr(loop, "run_scoped_stryker", lambda *a, **k: crashed)
 
     loop.run_for_file(source_file, ctx, **kwargs)
@@ -656,7 +687,9 @@ def test_refused_insertion_stops_the_round_without_verify_or_commit(
         tmp_path, monkeypatch, [_mutant("Survived")]
     )
     monkeypatch.setattr(
-        loop, "dotnet_build", lambda *a, **k: pytest.fail("must not build after a refused insert")
+        loop,
+        "dotnet_build",
+        lambda *a, **k: pytest.fail("must not build after a refused insert"),
     )
     monkeypatch.setattr(
         loop,

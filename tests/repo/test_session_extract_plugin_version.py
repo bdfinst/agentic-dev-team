@@ -57,9 +57,7 @@ def test_extract_tags_digest_with_plugin_version_from_manifest(
     tmp_path: Path,
 ) -> None:
     plugin_root = _fake_plugin_root(tmp_path, "9.1.2")
-    result = _run(
-        "--transcript", str(FIX), "--plugin-root", str(plugin_root)
-    )
+    result = _run("--transcript", str(FIX), "--plugin-root", str(plugin_root))
     assert result.returncode == 0, result.stdout + result.stderr
     digest = json.loads(result.stdout)
     assert digest["plugin_version"] == "9.1.2"
@@ -70,9 +68,7 @@ def test_extract_falls_back_to_unknown_when_manifest_missing(
 ) -> None:
     empty_root = tmp_path / "no-manifest"
     empty_root.mkdir()
-    result = _run(
-        "--transcript", str(FIX), "--plugin-root", str(empty_root)
-    )
+    result = _run("--transcript", str(FIX), "--plugin-root", str(empty_root))
     assert result.returncode == 0, result.stdout + result.stderr
     digest = json.loads(result.stdout)
     assert digest["plugin_version"] == "unknown"
@@ -1133,9 +1129,21 @@ def test_resolve_session_plugin_version_picks_the_earliest_matching_event(
         "\n".join(
             json.dumps(r)
             for r in (
-                {"ts": "2026-01-01T00:10:00Z", "plugin_version": "2.0.0", "session_id": "s1"},
-                {"ts": "2026-01-01T00:00:00Z", "plugin_version": "1.0.0", "session_id": "s1"},
-                {"ts": "2026-01-01T00:20:00Z", "plugin_version": "3.0.0", "session_id": "s1"},
+                {
+                    "ts": "2026-01-01T00:10:00Z",
+                    "plugin_version": "2.0.0",
+                    "session_id": "s1",
+                },
+                {
+                    "ts": "2026-01-01T00:00:00Z",
+                    "plugin_version": "1.0.0",
+                    "session_id": "s1",
+                },
+                {
+                    "ts": "2026-01-01T00:20:00Z",
+                    "plugin_version": "3.0.0",
+                    "session_id": "s1",
+                },
             )
         )
         + "\n"
@@ -1156,8 +1164,16 @@ def test_resolve_session_plugin_version_ignores_a_malformed_version_string(
         "\n".join(
             json.dumps(r)
             for r in (
-                {"ts": "2026-01-01T00:00:00Z", "plugin_version": "x" * 500, "session_id": "s1"},
-                {"ts": "2026-01-01T00:10:00Z", "plugin_version": "5.0.0", "session_id": "s1"},
+                {
+                    "ts": "2026-01-01T00:00:00Z",
+                    "plugin_version": "x" * 500,
+                    "session_id": "s1",
+                },
+                {
+                    "ts": "2026-01-01T00:10:00Z",
+                    "plugin_version": "5.0.0",
+                    "session_id": "s1",
+                },
             )
         )
         + "\n"
@@ -1175,7 +1191,11 @@ def test_resolve_session_plugin_version_ignores_events_missing_a_timestamp(
             json.dumps(r)
             for r in (
                 {"plugin_version": "9.9.9", "session_id": "s1"},  # no ts
-                {"ts": "2026-01-01T00:00:00Z", "plugin_version": "1.0.0", "session_id": "s1"},
+                {
+                    "ts": "2026-01-01T00:00:00Z",
+                    "plugin_version": "1.0.0",
+                    "session_id": "s1",
+                },
             )
         )
         + "\n"

@@ -9,14 +9,26 @@ the 4 tasks. Prints a readable summary and writes a JSON summary.
 
 Usage: python3 scripts/analyze_refactor_experiment.py
 """
+
 import json
 import statistics as st
 from collections import defaultdict
 
-MERGED = "docs/experiments/agentic-workflow-evidence/data/refactor-granularity-merged.jsonl"
-OUT = "docs/experiments/agentic-workflow-evidence/data/refactor-granularity-summary.json"
-ARMS = ["tdd-refactor", "no-refactor-single", "one-shot-single", "continuous-single",
-        "no-refactor-split", "one-shot-split", "continuous-split"]
+MERGED = (
+    "docs/experiments/agentic-workflow-evidence/data/refactor-granularity-merged.jsonl"
+)
+OUT = (
+    "docs/experiments/agentic-workflow-evidence/data/refactor-granularity-summary.json"
+)
+ARMS = [
+    "tdd-refactor",
+    "no-refactor-single",
+    "one-shot-single",
+    "continuous-single",
+    "no-refactor-split",
+    "one-shot-split",
+    "continuous-split",
+]
 
 
 def load():
@@ -43,8 +55,10 @@ def cell_metrics(stages):
     if not all(changes):
         return None
     cum_blast = sum((c.get("blast_radius") or {}).get("churned", 0) for c in changes)
-    cost = sum((stages.get(s, {}).get("cost") or {}).get("cost_usd") or 0
-               for s in ("build", "change1", "change2", "change3"))
+    cost = sum(
+        (stages.get(s, {}).get("cost") or {}).get("cost_usd") or 0
+        for s in ("build", "change1", "change2", "change3")
+    )
     return {
         "cum_blast": cum_blast,
         "cost": cost,
@@ -81,16 +95,32 @@ def main():
     # task-level medians: (arm, task) -> metric medians across trials
     by_arm_task = defaultdict(lambda: defaultdict(list))
     by_arm = defaultdict(lambda: defaultdict(list))
-    for (task, arm, trial), m in per_cell.items():
-        for key in ("cum_blast", "cost", "mutation", "coverage", "mi", "cc", "ccn",
-                    "test_loc", "core", "edge", "change_pass", "violation"):
+    for (task, arm, _trial), m in per_cell.items():
+        for key in (
+            "cum_blast",
+            "cost",
+            "mutation",
+            "coverage",
+            "mi",
+            "cc",
+            "ccn",
+            "test_loc",
+            "core",
+            "edge",
+            "change_pass",
+            "violation",
+        ):
             by_arm_task[(arm, task)][key].append(m[key])
             by_arm[arm][key].append(m[key])
 
     summary = {"n_cells": len(per_cell), "arms": {}}
-    print(f"\n{'='*92}\nrefactor-granularity results — {len(per_cell)} complete cells\n{'='*92}")
-    hdr = (f"{'arm':22s}{'cum_blast':>10s}{'cost$':>8s}{'blast/$':>9s}"
-           f"{'mut':>6s}{'cov%':>6s}{'MI':>7s}{'CCN':>6s}{'CORE':>6s}{'EDGE':>6s}{'viol':>5s}")
+    print(
+        f"\n{'=' * 92}\nrefactor-granularity results — {len(per_cell)} complete cells\n{'=' * 92}"
+    )
+    hdr = (
+        f"{'arm':22s}{'cum_blast':>10s}{'cost$':>8s}{'blast/$':>9s}"
+        f"{'mut':>6s}{'cov%':>6s}{'MI':>7s}{'CCN':>6s}{'CORE':>6s}{'EDGE':>6s}{'viol':>5s}"
+    )
     print(hdr)
     print("-" * 92)
     for arm in ARMS:
@@ -109,28 +139,53 @@ def main():
         edge = round(100 * st.mean(d["edge"]))
         viol = sum(d["violation"])
         bpd = round(cb / co, 1) if cb and co else None
-        summary["arms"][arm] = {"cum_blast": cb, "cost": co, "blast_per_dollar": bpd,
-                                    "mutation": mut, "coverage": cov, "mi": mi, "ccn": ccn,
-                                    "core_pass": core, "edge_pass": edge, "violations": viol,
-                                    "blast_by_task": blast_taskmed}
-        print(f"{arm:22s}{cb:>10.1f}{co:>8.2f}{(bpd or 0):>9.1f}"
-              f"{(mut or 0):>6.2f}{(cov or 0):>6.0f}{(mi or 0):>7.1f}{(ccn or 0):>6.1f}"
-              f"{core:>5d}%{edge:>5d}%{viol:>5d}")
+        summary["arms"][arm] = {
+            "cum_blast": cb,
+            "cost": co,
+            "blast_per_dollar": bpd,
+            "mutation": mut,
+            "coverage": cov,
+            "mi": mi,
+            "ccn": ccn,
+            "core_pass": core,
+            "edge_pass": edge,
+            "violations": viol,
+            "blast_by_task": blast_taskmed,
+        }
+        print(
+            f"{arm:22s}{cb:>10.1f}{co:>8.2f}{(bpd or 0):>9.1f}"
+            f"{(mut or 0):>6.2f}{(cov or 0):>6.0f}{(mi or 0):>7.1f}{(ccn or 0):>6.1f}"
+            f"{core:>5d}%{edge:>5d}%{viol:>5d}"
+        )
 
     # factor main effects (median of arm cum_blast within each level)
     def factor(level_key, level):
-        arms = [a for a in ARMS if a != "tdd-refactor"
-                and per_arm_factor(a, level_key) == level]
+        arms = [
+            a
+            for a in ARMS
+            if a != "tdd-refactor" and per_arm_factor(a, level_key) == level
+        ]
         blasts = [summary["arms"][a]["cum_blast"] for a in arms]
         costs = [summary["arms"][a]["cost"] for a in arms]
         return med(blasts), med(costs), arms
 
-    print(f"\n{'-'*60}\nFactor main effects (test-after grid, tdd-refactor excluded)\n{'-'*60}")
+    print(
+        f"\n{'-' * 60}\nFactor main effects (test-after grid, tdd-refactor excluded)\n{'-' * 60}"
+    )
     gran_eff = {}
     for g in ("none", "one-shot", "continuous"):
-        arms = [a for a in ("no-refactor-single", "one-shot-single", "continuous-single",
-                            "no-refactor-split", "one-shot-split", "continuous-split")
-                if summary_gran(a) == g]
+        arms = [
+            a
+            for a in (
+                "no-refactor-single",
+                "one-shot-single",
+                "continuous-single",
+                "no-refactor-split",
+                "one-shot-split",
+                "continuous-split",
+            )
+            if summary_gran(a) == g
+        ]
         b = med([summary["arms"][a]["cum_blast"] for a in arms])
         c = med([summary["arms"][a]["cost"] for a in arms])
         mi = med([summary["arms"][a]["mi"] for a in arms])
@@ -144,7 +199,9 @@ def main():
         mut = med([summary["arms"][a]["mutation"] for a in arms])
         edge = med([summary["arms"][a]["edge_pass"] for a in arms])
         auth_eff[au] = {"cum_blast": b, "cost": c, "mutation": mut, "edge_pass": edge}
-        print(f"  authorship={au:8s} cum_blast={b}  cost=${c}  mutation={mut}  EDGE={edge}%")
+        print(
+            f"  authorship={au:8s} cum_blast={b}  cost=${c}  mutation={mut}  EDGE={edge}%"
+        )
     summary["granularity_effect"] = gran_eff
     summary["authorship_effect"] = auth_eff
 
@@ -154,9 +211,14 @@ def main():
 
 
 def summary_gran(arm):
-    return {"no-refactor-single": "none", "one-shot-single": "one-shot",
-            "continuous-single": "continuous", "no-refactor-split": "none",
-            "one-shot-split": "one-shot", "continuous-split": "continuous"}[arm]
+    return {
+        "no-refactor-single": "none",
+        "one-shot-single": "one-shot",
+        "continuous-single": "continuous",
+        "no-refactor-split": "none",
+        "one-shot-split": "one-shot",
+        "continuous-split": "continuous",
+    }[arm]
 
 
 def per_arm_factor(arm, key):

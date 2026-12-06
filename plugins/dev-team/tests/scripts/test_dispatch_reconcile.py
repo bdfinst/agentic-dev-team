@@ -14,7 +14,9 @@ import sys
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import dispatch_reconcile
@@ -31,7 +33,9 @@ class TestReconcileDispatch:
     def test_some_missing_preserves_roster_order(self):
         dispatched = ["correctness-review", "structure-review", "security-review"]
         returned = {"correctness-review", "security-review"}
-        assert dispatch_reconcile.reconcile_dispatch(dispatched, returned) == ["structure-review"]
+        assert dispatch_reconcile.reconcile_dispatch(dispatched, returned) == [
+            "structure-review"
+        ]
 
     def test_empty_dispatched_roster_yields_empty_missing_list(self):
         assert dispatch_reconcile.reconcile_dispatch([], {"correctness-review"}) == []

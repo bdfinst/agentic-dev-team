@@ -96,9 +96,7 @@ def test_java_manifest_rows_link_to_step_1a():
     lines = _baseline_text().splitlines()
 
     pom_line = next(line for line in lines if line.startswith("| `pom.xml` |"))
-    gradle_line = next(
-        line for line in lines if line.startswith("| `build.gradle*` |")
-    )
+    gradle_line = next(line for line in lines if line.startswith("| `build.gradle*` |"))
 
     assert grep(anchor, pom_line)
     assert grep(anchor, gradle_line)

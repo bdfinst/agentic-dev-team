@@ -80,7 +80,9 @@ def parse(text: str, markers: tuple) -> ParseResult:
         if call_end is None:
             return ParseResult(bindings=None, error=ERROR_UNBALANCED_BRACES)
 
-        pattern, pattern_end = extract_first_string(text, call_open + 1, call_end, _LANGUAGE)
+        pattern, pattern_end = extract_first_string(
+            text, call_open + 1, call_end, _LANGUAGE
+        )
 
         # Locate the callback's own parameter list first (its opening '(')
         # and skip past it via paren balance before searching for the
@@ -120,7 +122,9 @@ def parse(text: str, markers: tuple) -> ParseResult:
         # which already carries the call's own closing ')' and any trailing
         # ';' along with it for the common single-line-close convention
         # (`});`) — no separate call-tail handling needed.
-        binding, pos = build_binding(text, start, pattern, brace_open, brace_close, markers)
+        binding, pos = build_binding(
+            text, start, pattern, brace_open, brace_close, markers
+        )
         bindings.append(binding)
 
     return ParseResult(bindings=bindings, error=None)

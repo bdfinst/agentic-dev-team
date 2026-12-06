@@ -76,8 +76,12 @@ def test_is_vendored_dir_recognizes_every_named_dir_and_virtualenv_marker(tmp_pa
 def test_iter_files_prunes_vendored_trees_and_skips_symlinked_files(tmp_path):
     fixture, symlink_created = _make_fixture(tmp_path)
     if not symlink_created:
-        pytest.skip("this platform/account can't create file symlinks without elevation")
-    found = {p.relative_to(fixture).as_posix() for p in _vendored_tree.iter_files(fixture)}
+        pytest.skip(
+            "this platform/account can't create file symlinks without elevation"
+        )
+    found = {
+        p.relative_to(fixture).as_posix() for p in _vendored_tree.iter_files(fixture)
+    }
     assert found == {"src/app.py"}
 
 

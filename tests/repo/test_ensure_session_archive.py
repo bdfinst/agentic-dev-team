@@ -58,12 +58,7 @@ def _scaffold_repo(root: Path, *, in_repo: bool = True) -> None:
         # that real dependency too, not just the script itself.
         session_log_dir = scripts_dir / "lib" / "session_log"
         shutil.copytree(
-            REPO_ROOT
-            / "plugins"
-            / "dev-team"
-            / "scripts"
-            / "lib"
-            / "session_log",
+            REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib" / "session_log",
             session_log_dir,
             ignore=shutil.ignore_patterns("__pycache__"),
         )

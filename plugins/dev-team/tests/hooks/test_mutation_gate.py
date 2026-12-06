@@ -239,9 +239,7 @@ def test_jq_missing_emits_exact_advisory(monkeypatch, capsys):
     monkeypatch.setattr(mutation_gate.shutil, "which", lambda name: None)
     _feed(monkeypatch, '{"tool_input":{"command":"npm test"}}')
     assert mutation_gate.main() == 0
-    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert "jq is required but not installed" in ctx
     assert "brew install jq" in ctx
     assert "apt install jq" in ctx
@@ -292,9 +290,7 @@ def test_no_adapter_advisory_names_supported_tools(monkeypatch, capsys):
         ),
     )
     assert mutation_gate.main() == 0
-    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert "Run /setup to install one" in ctx
     assert "Stryker" in ctx
     assert "pitest" in ctx
@@ -466,9 +462,7 @@ def test_stryker_net_dispatch_emits_block_on_zero_kills(monkeypatch, capsys):
     from mutation_adapters import lib as adapter_lib
 
     _seed_red(adapter_lib)
-    monkeypatch.setattr(
-        mutation_gate.stryker_net, "stryker_net_detect", lambda: True
-    )
+    monkeypatch.setattr(mutation_gate.stryker_net, "stryker_net_detect", lambda: True)
     monkeypatch.setattr(
         mutation_gate.stryker_net,
         "stryker_net_run",
@@ -533,9 +527,7 @@ def test_jq_missing_advisory_is_verbatim(monkeypatch, capsys):
     monkeypatch.setattr(mutation_gate.shutil, "which", lambda name: None)
     _feed(monkeypatch, '{"tool_input":{"command":"npm test"}}')
     assert mutation_gate.main() == 0
-    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert ctx == (
         "MUTATION GATE ADVISORY: jq is required but not installed. Run "
         "/setup to install it, or: brew install jq (macOS) / apt install jq "
@@ -549,9 +541,7 @@ def test_no_adapter_advisory_is_verbatim(monkeypatch, capsys):
     _seed_red(adapter_lib)
     _feed(monkeypatch, _green("go test ./..."))
     assert mutation_gate.main() == 0
-    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
-        "additionalContext"
-    ]
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert ctx == (
         "MUTATION GATE ADVISORY: no mutation testing adapter for this "
         "language. Run /setup to install one (supports JS/TS via "

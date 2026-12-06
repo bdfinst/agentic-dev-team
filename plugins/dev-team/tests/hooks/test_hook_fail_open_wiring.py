@@ -369,9 +369,7 @@ _CRASH_ROWS: dict[str, CrashRow] = {
         payload={"tool_input": {"command": "pytest"}},
     ),
     "verify_guard_edit_marker": CrashRow(patch=_STATE_KEY_CRASH),
-    "version_check": CrashRow(
-        env={"DEV_TEAM_VERSION_CHECK_CACHE_DIR": "<home>"}
-    ),
+    "version_check": CrashRow(env={"DEV_TEAM_VERSION_CHECK_CACHE_DIR": "<home>"}),
 }
 
 
@@ -421,7 +419,11 @@ def test_a_crash_is_recorded_and_the_run_is_unchanged(
     # Pinned apart from the baseline: a crash the hook lets escape ends in the
     # forced exception's line; one it swallows leaves no trace on stderr.
     crashed = row.returncode == 1
-    expected = (row.returncode, row.stdout, b"ZeroDivisionError: forced" if crashed else b"")
+    expected = (
+        row.returncode,
+        row.stdout,
+        b"ZeroDivisionError: forced" if crashed else b"",
+    )
     assert (wrapped.returncode, wrapped.stdout, wrapped.stderr_last) == expected
     assert (bare.returncode, bare.stdout, bare.stderr_last) == expected
     (event,) = wrapped.events
@@ -431,8 +433,6 @@ def test_a_crash_is_recorded_and_the_run_is_unchanged(
         _SESSION,
     )
     assert event["matched_rule"] == row.rule
-
-
 
 
 # --- a healthy run is the same with and without the runner -------------------------
@@ -963,9 +963,7 @@ _INNER_ROWS: dict[str, InnerRow] = {
         env={"DEV_TEAM_REGULATOR": "on", "DEV_TEAM_REGULATOR_MODE": "enforce"},
         **_UNREADABLE,
     ),
-    "mutation_gate-payload": InnerRow(
-        "mutation_gate", needs=("jq",), **_OWN_PARSE
-    ),
+    "mutation_gate-payload": InnerRow("mutation_gate", needs=("jq",), **_OWN_PARSE),
     "pre_tool_guard-payload": InnerRow("pre_tool_guard", **_OWN_PARSE),
     "verify_guard-payload-not-json": InnerRow(
         "verify_guard",
@@ -1015,7 +1013,10 @@ def _queue_sites() -> Counter[str]:
             visit(child, inner, owner)
 
     files = [(path, path.stem) for path in sorted(_HOOKS.glob("*.py"))]
-    files += [(_LIB_DIR / f"{name}.py", f"lib/{name}") for name in ("stdin_json", "verify_guard_state")]
+    files += [
+        (_LIB_DIR / f"{name}.py", f"lib/{name}")
+        for name in ("stdin_json", "verify_guard_state")
+    ]
     for path, owner in files:
         visit(ast.parse(path.read_text()), "<module>", owner)
     return sites
@@ -1035,7 +1036,9 @@ def test_every_queue_site_has_an_inner_row() -> None:
     )
 
     assert set(covered) - set(expected) == set()
-    assert {site: n - covered[site] for site, n in expected.items() if covered[site] < n} == {}
+    assert {
+        site: n - covered[site] for site, n in expected.items() if covered[site] < n
+    } == {}
 
 
 def _run_inner(hook_row: InnerRow, project: Path, *, recording: bool) -> Run:

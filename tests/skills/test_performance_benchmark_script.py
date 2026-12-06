@@ -85,7 +85,9 @@ def _node(snippet: str) -> dict:
         lib.write_text(_js(), encoding="utf-8")
         out = subprocess.run(
             [node, "-e", f"const b=require({json.dumps(str(lib))});{snippet}"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
     return json.loads(out.stdout)
 
@@ -188,8 +190,14 @@ def test_all_interfered_runs_are_reported_as_such_not_as_not_measured():
 
 def test_try_finally_body_is_indented_one_level():
     js = _js()
-    body = js.split("try { // always close the browser", 1)[1].split("} finally {", 1)[0]
-    lines = [ln for ln in body.splitlines() if ln.strip() and not ln.lstrip().startswith("//")]
+    body = js.split("try { // always close the browser", 1)[1].split("} finally {", 1)[
+        0
+    ]
+    lines = [
+        ln
+        for ln in body.splitlines()
+        if ln.strip() and not ln.lstrip().startswith("//")
+    ]
     assert all(ln.startswith("      ") for ln in lines[1:]), "try body not re-indented"
 
 
@@ -245,7 +253,10 @@ def test_all_failed_runs_are_reported_as_failed_not_as_not_measured():
         "console.log(JSON.stringify({f:s.failedRuns,b:b.checkBudget(s,{LCP:2500})}))"
     )
     assert result["f"] == 2
-    assert result["b"]["violations"][0]["status"] == "all runs failed (navigation timed out)"
+    assert (
+        result["b"]["violations"][0]["status"]
+        == "all runs failed (navigation timed out)"
+    )
 
 
 def test_unevaluated_inp_is_listed_beside_a_pass():

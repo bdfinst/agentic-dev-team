@@ -291,7 +291,10 @@ def test_step_states_dispatch_conditions_per_status_outcome() -> None:
 
 def test_clean_tree_check_exempts_the_plan_file() -> None:
     step = _step_76()
-    assert "no tracked changes and no non-ignored untracked files outside the plan file" in step
+    assert (
+        "no tracked changes and no non-ignored untracked files outside the plan file"
+        in step
+    )
     assert "commit first" in step
     assert "lists the dirty paths" in step
 
@@ -309,7 +312,12 @@ def test_clean_tree_check_sees_untracked_files() -> None:
 def test_clean_tree_check_and_capability_gate_come_before_dispatch() -> None:
     step = _step_76()
     dispatch = step.index("subagent_type")
-    assert step.index("no tracked changes and no non-ignored untracked files outside the plan file") < dispatch
+    assert (
+        step.index(
+            "no tracked changes and no non-ignored untracked files outside the plan file"
+        )
+        < dispatch
+    )
     assert step.index("Dispatch-capability gate") < dispatch
 
 

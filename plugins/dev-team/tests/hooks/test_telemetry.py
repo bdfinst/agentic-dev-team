@@ -168,7 +168,9 @@ def test_emit_logs_diagnostic_on_write_failure(tmp_path, monkeypatch, capsys):
 def test_upsert_creates_entry(monkeypatch, tmp_path):
     home = _isolate_home(monkeypatch, tmp_path)
     telemetry._upsert_artifact_usage("plan")
-    data = json.loads((home / ".claude" / "metrics" / "artifact-usage.json").read_text())
+    data = json.loads(
+        (home / ".claude" / "metrics" / "artifact-usage.json").read_text()
+    )
     assert data["plan"]["use_count"] == 1
     assert data["plan"]["lifecycle"] == "active"
 
@@ -178,7 +180,9 @@ def test_upsert_bumps_existing_count(monkeypatch, tmp_path):
     telemetry._upsert_artifact_usage("plan")
     telemetry._upsert_artifact_usage("plan")
     telemetry._upsert_artifact_usage("plan")
-    data = json.loads((home / ".claude" / "metrics" / "artifact-usage.json").read_text())
+    data = json.loads(
+        (home / ".claude" / "metrics" / "artifact-usage.json").read_text()
+    )
     assert data["plan"]["use_count"] == 3
 
 
@@ -189,7 +193,9 @@ def test_upsert_recovers_from_malformed_file(monkeypatch, tmp_path, capsys):
     telemetry._upsert_artifact_usage("plan")
     warn = capsys.readouterr().err
     assert "malformed JSON" in warn
-    data = json.loads((home / ".claude" / "metrics" / "artifact-usage.json").read_text())
+    data = json.loads(
+        (home / ".claude" / "metrics" / "artifact-usage.json").read_text()
+    )
     assert data["plan"]["use_count"] == 1
 
 
@@ -197,7 +203,9 @@ def test_upsert_trailing_newline_matches_bash(monkeypatch, tmp_path):
     home = _isolate_home(monkeypatch, tmp_path)
     telemetry._upsert_artifact_usage("plan")
     assert (
-        (home / ".claude" / "metrics" / "artifact-usage.json").read_text().endswith("\n")
+        (home / ".claude" / "metrics" / "artifact-usage.json")
+        .read_text()
+        .endswith("\n")
     )
 
 
@@ -440,7 +448,9 @@ def test_notice_fires_for_project_level_config_signal(monkeypatch, tmp_path, cap
     assert "~/.claude/telemetry.json" in err
 
 
-def test_notice_fires_once_per_session_not_per_invocation(monkeypatch, tmp_path, capsys):
+def test_notice_fires_once_per_session_not_per_invocation(
+    monkeypatch, tmp_path, capsys
+):
     _isolate_home(monkeypatch, tmp_path)
     monkeypatch.setenv("DEV_TEAM_TELEMETRY", "on")
 
@@ -470,7 +480,9 @@ def test_notice_is_per_session_not_global(monkeypatch, tmp_path, capsys):
     assert "~/.claude/telemetry.json" in err
 
 
-def test_notice_refuses_to_follow_a_symlinked_marker_path(monkeypatch, tmp_path, capsys):
+def test_notice_refuses_to_follow_a_symlinked_marker_path(
+    monkeypatch, tmp_path, capsys
+):
     """A pre-created dangling symlink at the marker path must not be
     written through (O_NOFOLLOW) — the notice is skipped, fail-open, and
     the symlink target is left untouched."""

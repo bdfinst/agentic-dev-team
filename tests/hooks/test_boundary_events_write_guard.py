@@ -25,7 +25,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_HOOK_PY = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "boundary_events_write_guard.py"
+_HOOK_PY = (
+    _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "boundary_events_write_guard.py"
+)
 
 # Test-file-local constant (not `boundary_events_write_guard._LEDGER_NAME` —
 # importing the code under test's own constant would make the test oracle

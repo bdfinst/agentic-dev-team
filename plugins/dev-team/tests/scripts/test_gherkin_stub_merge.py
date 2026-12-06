@@ -48,7 +48,9 @@ def test_mixed_pending_implemented_and_new_only_appends_the_new_one():
     existing_text = _IMPLEMENTED_JS + _PENDING_JS
     candidates = [
         gsm.StepCandidate(pattern="a thing", text=_js_candidate("a thing").text),
-        gsm.StepCandidate(pattern="a pending thing", text=_js_candidate("a pending thing").text),
+        gsm.StepCandidate(
+            pattern="a pending thing", text=_js_candidate("a pending thing").text
+        ),
         _js_candidate("a genuinely new thing"),
     ]
     result = gsm.merge_steps(existing_text, ".js", candidates)
@@ -61,7 +63,9 @@ def test_mixed_pending_implemented_and_new_only_appends_the_new_one():
 
 
 def test_duplicate_pattern_against_existing_is_skipped_not_appended():
-    candidates = [gsm.StepCandidate(pattern="a thing", text=_js_candidate("a thing").text)]
+    candidates = [
+        gsm.StepCandidate(pattern="a thing", text=_js_candidate("a thing").text)
+    ]
     result = gsm.merge_steps(_IMPLEMENTED_JS, ".js", candidates)
     assert result.error is None
     assert result.added_patterns == []
@@ -70,7 +74,10 @@ def test_duplicate_pattern_against_existing_is_skipped_not_appended():
 
 
 def test_two_candidates_sharing_a_pattern_the_second_is_skipped_not_both_appended():
-    candidates = [_js_candidate("Duplicate pattern"), _js_candidate("Duplicate pattern")]
+    candidates = [
+        _js_candidate("Duplicate pattern"),
+        _js_candidate("Duplicate pattern"),
+    ]
     result = gsm.merge_steps("", ".js", candidates)
     assert result.error is None
     assert result.added_patterns == ["Duplicate pattern"]
@@ -79,7 +86,9 @@ def test_two_candidates_sharing_a_pattern_the_second_is_skipped_not_both_appende
 
 
 def test_malformed_existing_file_relays_the_structural_error_unchanged():
-    malformed = "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    malformed = (
+        "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    )
     candidates = [_js_candidate("a new thing")]
     result = gsm.merge_steps(malformed, ".js", candidates)
     assert result.error == gsm.ERROR_UNBALANCED_BRACES
@@ -146,15 +155,15 @@ def test_splice_preserves_no_blank_line_convention_when_existing_bindings_have_n
 
 
 _IMPLEMENTED_JAVA_NO_BLANK_LINE = (
-    'public class ASteps {\n'
+    "public class ASteps {\n"
     '  @Given("first thing")\n'
-    '  public void firstThing() {\n'
-    '    assertEquals(1, 1);\n'
-    '  }\n'
+    "  public void firstThing() {\n"
+    "    assertEquals(1, 1);\n"
+    "  }\n"
     '  @When("second thing")\n'
-    '  public void secondThing() {\n'
-    '    assertEquals(2, 2);\n'
-    '  }\n'
+    "  public void secondThing() {\n"
+    "    assertEquals(2, 2);\n"
+    "  }\n"
     "}\n"
 )
 
@@ -294,7 +303,10 @@ def test_go_appending_a_new_step_does_not_duplicate_or_corrupt_existing_registra
     result = gsm.merge_steps(_EXISTING_GO, ".go", candidates)
     assert result.error is None
     assert result.text.count("sc.Step(`^an order exists$`, anOrderExists)") == 1
-    assert result.text.count("sc.Step(`^the order is cancelled$`, theOrderIsCancelled)") == 1
+    assert (
+        result.text.count("sc.Step(`^the order is cancelled$`, theOrderIsCancelled)")
+        == 1
+    )
     assert result.text.count("sc.Step(`^a refund is issued$`, aRefundIsIssued)") == 1
 
 
@@ -326,7 +338,10 @@ def test_parse_candidate_steps_malformed_text_reports_error_not_silent_empty():
 
 def _run_cli(*args):
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
@@ -343,7 +358,14 @@ def test_cli_merge_creates_a_brand_new_file_with_all_pending_stubs(tmp_path):
     )
 
     proc = _run_cli(
-        "merge", "--existing", str(target), "--candidates", str(candidates), "--ext", ".js", "--json"
+        "merge",
+        "--existing",
+        str(target),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
+        "--json",
     )
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
@@ -403,10 +425,19 @@ def test_cli_merge_malformed_candidates_exits_2_and_leaves_file_unchanged(tmp_pa
     existing.write_text(_IMPLEMENTED_JS, encoding="utf-8")
     before = existing.read_text(encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
-    candidates.write_text("Given('unterminated', function () {\n  return this.pending();\n", encoding="utf-8")
+    candidates.write_text(
+        "Given('unterminated', function () {\n  return this.pending();\n",
+        encoding="utf-8",
+    )
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".js"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
     )
     assert proc.returncode == 2
     assert existing.read_text(encoding="utf-8") == before
@@ -417,7 +448,9 @@ def test_cli_merge_malformed_candidates_exits_2_and_leaves_file_unchanged(tmp_pa
     sys.platform.startswith("win"),
     reason="NTFS rejects raw control-byte filenames; POSIX-only fixture",
 )
-def test_cli_merge_malformed_candidates_strips_control_characters_from_candidates_path(tmp_path):
+def test_cli_merge_malformed_candidates_strips_control_characters_from_candidates_path(
+    tmp_path,
+):
     """Security regression (issue #1529): --candidates is composed by
     gherkin-derive from a probe of the target repository, the same
     untrusted-path class as --existing in the sibling gherkin_feature_merge.py
@@ -428,10 +461,19 @@ def test_cli_merge_malformed_candidates_strips_control_characters_from_candidate
     hostile_dir = tmp_path / "cand\x1b[31m"
     hostile_dir.mkdir()
     candidates = hostile_dir / "candidates.txt"
-    candidates.write_text("Given('unterminated', function () {\n  return this.pending();\n", encoding="utf-8")
+    candidates.write_text(
+        "Given('unterminated', function () {\n  return this.pending();\n",
+        encoding="utf-8",
+    )
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".js"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
     )
     assert proc.returncode == 2
     assert "\x1b" not in proc.stderr
@@ -473,7 +515,10 @@ def test_cli_merge_malformed_candidates_json_error_is_distinct_from_existing_str
     existing = tmp_path / "a_steps.js"
     existing.write_text(_IMPLEMENTED_JS, encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
-    candidates.write_text("Given('unterminated', function () {\n  return this.pending();\n", encoding="utf-8")
+    candidates.write_text(
+        "Given('unterminated', function () {\n  return this.pending();\n",
+        encoding="utf-8",
+    )
 
     proc = _run_cli(
         "merge",
@@ -491,7 +536,9 @@ def test_cli_merge_malformed_candidates_json_error_is_distinct_from_existing_str
     assert payload["error"] != gsm.ERROR_UNBALANCED_BRACES
 
 
-def test_cli_merge_missing_candidates_file_exits_2_with_json_sentinel_not_a_traceback(tmp_path):
+def test_cli_merge_missing_candidates_file_exits_2_with_json_sentinel_not_a_traceback(
+    tmp_path,
+):
     """Regression test (bug 6): a --candidates path that doesn't exist must
     report the unreadable-candidates sentinel through the same --json exit-2
     contract every other structural problem uses, not escape as a raw
@@ -517,7 +564,9 @@ def test_cli_merge_missing_candidates_file_exits_2_with_json_sentinel_not_a_trac
     assert existing.read_text(encoding="utf-8") == _IMPLEMENTED_JS
 
 
-def test_cli_merge_missing_candidates_file_non_json_reports_error_not_a_traceback(tmp_path):
+def test_cli_merge_missing_candidates_file_non_json_reports_error_not_a_traceback(
+    tmp_path,
+):
     existing = tmp_path / "a_steps.js"
     existing.write_text(_IMPLEMENTED_JS, encoding="utf-8")
 
@@ -536,7 +585,9 @@ def test_cli_merge_missing_candidates_file_non_json_reports_error_not_a_tracebac
     assert existing.read_text(encoding="utf-8") == _IMPLEMENTED_JS
 
 
-def test_cli_merge_unsupported_extension_exits_2_with_json_sentinel_not_a_traceback(tmp_path):
+def test_cli_merge_unsupported_extension_exits_2_with_json_sentinel_not_a_traceback(
+    tmp_path,
+):
     """Regression test (bug 6): an --ext naming no known step-definition
     language (argparse has no choices= for it) must report the
     unsupported-extension sentinel, not escape parse_existing_steps's
@@ -563,14 +614,22 @@ def test_cli_merge_unsupported_extension_exits_2_with_json_sentinel_not_a_traceb
     assert payload["error"] == gsm.ERROR_UNSUPPORTED_EXTENSION
 
 
-def test_cli_merge_unsupported_extension_non_json_reports_error_not_a_traceback(tmp_path):
+def test_cli_merge_unsupported_extension_non_json_reports_error_not_a_traceback(
+    tmp_path,
+):
     existing = tmp_path / "a_steps.rb"
     existing.write_text("Given('a thing') { assert true }\n", encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
     candidates.write_text("Given('a new thing') { assert true }\n", encoding="utf-8")
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".rb"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".rb",
     )
     assert proc.returncode == 2
     assert "Traceback" not in proc.stderr
@@ -579,13 +638,21 @@ def test_cli_merge_unsupported_extension_non_json_reports_error_not_a_traceback(
 
 def test_cli_merge_malformed_existing_file_exits_2_and_leaves_file_unchanged(tmp_path):
     existing = tmp_path / "a_steps.js"
-    malformed = "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    malformed = (
+        "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    )
     existing.write_text(malformed, encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
     candidates.write_text(_js_candidate("a new thing").text, encoding="utf-8")
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".js"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
     )
     assert proc.returncode == 2
     assert existing.read_text(encoding="utf-8") == malformed
@@ -607,13 +674,21 @@ def test_cli_merge_malformed_existing_file_strips_control_characters_from_existi
     hostile_dir = tmp_path / "exist\x1b[31m"
     hostile_dir.mkdir()
     existing = hostile_dir / "a_steps.js"
-    malformed = "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    malformed = (
+        "Given('a thing', function () {\n  return this.pending();\n"  # never closes
+    )
     existing.write_text(malformed, encoding="utf-8")
     candidates = tmp_path / "candidates.txt"
     candidates.write_text(_js_candidate("a new thing").text, encoding="utf-8")
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".js"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
     )
     assert proc.returncode == 2
     assert "\x1b" not in proc.stderr
@@ -638,7 +713,13 @@ def test_cli_merge_writes_file_strips_control_characters_from_existing_path_in_t
     candidates.write_text(_js_candidate("a new thing").text, encoding="utf-8")
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".js"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".js",
     )
     assert proc.returncode == 0, proc.stderr
     assert "\x1b" not in proc.stdout
@@ -659,7 +740,14 @@ def test_cli_merge_dangling_annotation_java_exits_2_and_leaves_file_unchanged(tm
     )
 
     proc = _run_cli(
-        "merge", "--existing", str(existing), "--candidates", str(candidates), "--ext", ".java", "--json"
+        "merge",
+        "--existing",
+        str(existing),
+        "--candidates",
+        str(candidates),
+        "--ext",
+        ".java",
+        "--json",
     )
     assert proc.returncode == 2
     payload = json.loads(proc.stdout)
@@ -722,7 +810,9 @@ def test_write_atomic_leaves_no_temp_file_on_success(tmp_path):
     assert list(tmp_path.iterdir()) == [target]
 
 
-def test_write_atomic_leaves_original_untouched_on_replace_failure(tmp_path, monkeypatch):
+def test_write_atomic_leaves_original_untouched_on_replace_failure(
+    tmp_path, monkeypatch
+):
     target = tmp_path / "a_steps.js"
     target.write_text("original content", encoding="utf-8")
 

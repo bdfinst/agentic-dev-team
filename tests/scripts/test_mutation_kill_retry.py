@@ -76,7 +76,9 @@ def test_is_gateway_class_error_is_false_for_a_bare_numeral_with_no_status_conte
     """A bare digit run with no status-context word (status/http/code) does
     not anchor — "request id 502391" must not false-positive on the "502"
     substring it happens to contain (#1938)."""
-    assert retry.is_gateway_class_error(gateway_error("request id 502391 failed")) is False
+    assert (
+        retry.is_gateway_class_error(gateway_error("request id 502391 failed")) is False
+    )
 
 
 def test_is_gateway_class_error_detects_a_marker_past_byte_500_of_stderr():
@@ -223,13 +225,16 @@ def test_third_consecutive_gateway_failure_triggers_exactly_one_same_model_retry
 ):
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("503 Service Unavailable"),
         gateway_error("504 Gateway Timeout"),
         "generated-test",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     result = call("prompt", "foo.py", 1)
 
@@ -242,13 +247,16 @@ def test_third_consecutive_gateway_failure_triggers_exactly_one_same_model_retry
 def test_successful_retry_avoids_downgrade_entirely(monkeypatch: pytest.MonkeyPatch):
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         "ok",  # the 3rd-failure retry succeeds
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     assert call("prompt", "foo.py", 1) == "ok"
     assert len(calls) == 4
@@ -263,7 +271,8 @@ def test_gateway_failure_after_a_success_counts_as_the_first_not_the_third(
     gateway failures are needed before the retry fires again."""
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         "ok-1",  # success resets the streak to 0
@@ -272,7 +281,9 @@ def test_gateway_failure_after_a_success_counts_as_the_first_not_the_third(
         gateway_error("502 Bad Gateway"),  # 3rd — now the retry fires
         "ok-after-retry",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     assert call("prompt", "foo.py", 1) == "ok-1"
     assert call("prompt", "foo.py", 2) == "ok-after-retry"
@@ -288,12 +299,15 @@ def test_non_gateway_failures_never_count_toward_the_threshold(
     downgrade mechanism ever fires for them."""
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("validation error"),
         gateway_error("validation error"),
         gateway_error("validation error"),
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     for _ in range(3):
         with pytest.raises(RuntimeError, match="validation error"):
@@ -308,7 +322,8 @@ def test_non_gateway_failure_resets_an_in_progress_gateway_streak(
 ):
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("503 Service Unavailable"),
         gateway_error("validation error"),  # non-gateway — resets the streak, raises
@@ -317,7 +332,9 @@ def test_non_gateway_failure_resets_an_in_progress_gateway_streak(
         gateway_error("502 Bad Gateway"),  # 3rd — now the retry fires
         "ok-after-retry",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     with pytest.raises(RuntimeError, match="validation error"):
         call("prompt", "foo.py", 1)
@@ -327,12 +344,15 @@ def test_non_gateway_failure_resets_an_in_progress_gateway_streak(
     assert downgrades == []
 
 
-def test_failed_retry_downgrades_one_step_down_the_ladder(monkeypatch: pytest.MonkeyPatch):
+def test_failed_retry_downgrades_one_step_down_the_ladder(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     logged: list[str] = []
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
@@ -410,14 +430,17 @@ def test_retry_failure_triggers_downgrade_even_when_non_gateway_class(
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     downgrades: list = []
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("validation error"),  # the retry — non-gateway-class failure
         "ok-on-sonnet",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     result = call("prompt", "foo.py", 2)
 
@@ -430,18 +453,23 @@ def test_retry_failure_triggers_downgrade_even_when_non_gateway_class(
 def test_downgrade_does_not_persist_to_the_next_file(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         "ok-on-sonnet",
     )
-    call_a = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus")
+    call_a = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus"
+    )
     call_a("prompt", "file-a.py", 1)  # file A downgrades to sonnet
 
     calls_b = sequenced_run_claude_headless(monkeypatch, shared, "ok-on-opus")
-    call_b = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus")
+    call_b = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus"
+    )
     call_b("prompt", "file-b.py", 1)
 
     assert calls_b == [("prompt", "opus")]  # file B starts fresh, not on sonnet
@@ -475,8 +503,12 @@ def test_concurrent_closures_for_different_files_do_not_leak_downgrade_state(
 
         return fake
 
-    call_a = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus")
-    call_b = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus")
+    call_a = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus"
+    )
+    call_b = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus"
+    )
 
     monkeypatch.setattr(shared, "run_claude_headless", make_fake("file-a.py"))
     call_a("prompt-a", "file-a.py", 1)  # downgrades A to sonnet
@@ -496,14 +528,17 @@ def test_downgrade_uses_the_fallback_model_env_override_unordered(
     monkeypatch.setenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", "opus")
     downgrades: list = []
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         "ok",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="haiku", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="haiku", on_downgrade=downgrades.append
+    )
 
     call("prompt", "foo.py", 1)
 
@@ -516,14 +551,17 @@ def test_invalid_fallback_override_falls_back_to_the_ladder_default_and_is_repor
     monkeypatch.setenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", "not-a-model")
     downgrades: list = []
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         gateway_error("502 Bad Gateway"),
         "ok",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     call("prompt", "foo.py", 1)
 
@@ -541,11 +579,18 @@ def test_fallback_tier_exhaustion_surfaces_no_second_downgrade_mid_ladder(
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     downgrades: list = []
     calls = sequenced_run_claude_headless(
-        monkeypatch, shared,
-        *([gateway_error("502 Bad Gateway")] * 4),  # opus: 3 fail + failed retry -> downgrade
-        *([gateway_error("502 Bad Gateway")] * 4),  # sonnet: 3 fail + failed retry -> exhaustion
+        monkeypatch,
+        shared,
+        *(
+            [gateway_error("502 Bad Gateway")] * 4
+        ),  # opus: 3 fail + failed retry -> downgrade
+        *(
+            [gateway_error("502 Bad Gateway")] * 4
+        ),  # sonnet: 3 fail + failed retry -> exhaustion
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=downgrades.append
+    )
 
     with pytest.raises(retry.GenerationExhausted) as exc_info:
         call("prompt", "foo.py", 5)
@@ -573,8 +618,12 @@ def test_exhaustion_when_already_at_the_floor_with_no_fallback_tier(
     attempting a "downgrade" to nowhere."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     downgrades: list = []
-    sequenced_run_claude_headless(monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4))
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="haiku", on_downgrade=downgrades.append)
+    sequenced_run_claude_headless(
+        monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4)
+    )
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="haiku", on_downgrade=downgrades.append
+    )
 
     with pytest.raises(retry.GenerationExhausted):
         call("prompt", "foo.py", 1)
@@ -596,7 +645,9 @@ def test_exhaustion_when_initial_model_is_unresolved_none(
     (no downgrade was ever attempted in the first place)."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     downgrades: list = []
-    sequenced_run_claude_headless(monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4))
+    sequenced_run_claude_headless(
+        monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4)
+    )
     call = retry.make_retrying_headless_call(
         sleep=lambda _s: None, initial_model=None, on_downgrade=downgrades.append
     )
@@ -622,7 +673,9 @@ def test_exhaustion_when_initial_model_is_unrecognized(
     case above, not the floor-specific wording (#1908 review)."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     downgrades: list = []
-    sequenced_run_claude_headless(monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4))
+    sequenced_run_claude_headless(
+        monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 4)
+    )
     call = retry.make_retrying_headless_call(
         sleep=lambda _s: None,
         initial_model="claude-sonnet-4-5",
@@ -649,8 +702,12 @@ def test_generation_exhausted_never_aborts_the_whole_process_uncaught(
     main()) sees a normal, catchable RuntimeError — never an uncaught
     traceback — and can continue on to the next file."""
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
-    sequenced_run_claude_headless(monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 8))
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus")
+    sequenced_run_claude_headless(
+        monkeypatch, shared, *([gateway_error("502 Bad Gateway")] * 8)
+    )
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus"
+    )
 
     outer_loop_continued = False
     try:
@@ -829,11 +886,14 @@ def test_make_downgrade_audit_hook_wired_end_to_end_with_make_retrying_headless_
     monkeypatch.delenv("DEV_TEAM_MUTATION_FALLBACK_MODEL", raising=False)
     on_downgrade, get_label_override = retry.make_downgrade_audit_hook()
     sequenced_run_claude_headless(
-        monkeypatch, shared,
+        monkeypatch,
+        shared,
         *([gateway_error("502 Bad Gateway")] * 4),  # 3 fail + failed retry -> downgrade
         "ok-on-sonnet",
     )
-    call = retry.make_retrying_headless_call(sleep=lambda _s: None, initial_model="opus", on_downgrade=on_downgrade)
+    call = retry.make_retrying_headless_call(
+        sleep=lambda _s: None, initial_model="opus", on_downgrade=on_downgrade
+    )
 
     assert get_label_override() is None  # nothing before the call
 
@@ -843,7 +903,6 @@ def test_make_downgrade_audit_hook_wired_end_to_end_with_make_retrying_headless_
     label = get_label_override()
     assert label is not None
     assert "opus" in label and "sonnet" in label and "foo.py" in label
-
 
 
 # =============================================================================
@@ -897,9 +956,7 @@ def test_gateway_classifier_reads_stdout_not_only_stderr():
     stderr carries only a generic non-zero-exit line. A stderr-only classifier
     calls a genuinely retryable overload non-gateway-class and burns the
     file's whole budget on it."""
-    exc = shared.HeadlessCallFailed(
-        1, "claude CLI failed", "API Error: 529 Overloaded"
-    )
+    exc = shared.HeadlessCallFailed(1, "claude CLI failed", "API Error: 529 Overloaded")
     assert retry.is_gateway_class_error(exc) is True
 
 
@@ -970,6 +1027,7 @@ def test_exhaustion_without_a_prior_downgrade_reports_the_absent_ladder_slot():
 def test_exhaustion_reason_no_longer_depends_on_the_model_name():
     """Same model, opposite reasons — the two messages must differ. Under the
     old proxy both took the same branch, since the branch read only the name."""
+
     def _event(already):
         return retry.DowngradeEvent(
             source_file="calc.py",

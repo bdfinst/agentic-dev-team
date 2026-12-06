@@ -32,13 +32,17 @@ if str(_TESTS_LIB) not in sys.path:
 
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
-_gate_spec = _importlib_util.spec_from_file_location("internal_double_gate_direct", _HOOK)
+_gate_spec = _importlib_util.spec_from_file_location(
+    "internal_double_gate_direct", _HOOK
+)
 assert _gate_spec is not None and _gate_spec.loader is not None
 _gate = _importlib_util.module_from_spec(_gate_spec)
 _gate_spec.loader.exec_module(_gate)
 
 
-def _run(payload: dict, cwd: Path, extra_env: dict | None = None) -> subprocess.CompletedProcess[str]:
+def _run(
+    payload: dict, cwd: Path, extra_env: dict | None = None
+) -> subprocess.CompletedProcess[str]:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -64,16 +68,26 @@ def _base_repo(tmp_path: Path) -> Path:
     """`main` with one commit: a first-party class + an inert test file.
     The caller checks out `feature` and adds whatever the test needs."""
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "gateway.py").write_text("class SmtpGateway:\n    pass\n")
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_old.py").write_text("# nothing doubled here\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "base"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path
 
 
@@ -100,7 +114,9 @@ def test_silent_pass_no_doubles_at_all(tmp_path):
     env = hermetic_git_env(home=repo)
     (repo / "tests" / "test_new.py").write_text("assert 1 == 1\n")
     subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "add a clean test"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "add a clean test"], cwd=repo, env=env, check=True
+    )
 
     result = _run(_pr_create_payload(str(repo)), repo)
 
@@ -112,11 +128,15 @@ def test_silent_pass_every_double_waived(tmp_path):
     repo = _base_repo(tmp_path)
     env = hermetic_git_env(home=repo)
     (repo / "tests" / "test_new.py").write_text(
-        "# double-waiver: B1 — holds the socket\n"
-        "m = MagicMock(spec=SmtpGateway)\n"
+        "# double-waiver: B1 — holds the socket\nm = MagicMock(spec=SmtpGateway)\n"
     )
     subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "add a waived double"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "add a waived double"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
 
     result = _run(_pr_create_payload(str(repo)), repo)
 
@@ -146,7 +166,12 @@ def test_block_on_unwaived_high_finding_in_the_diff(tmp_path):
     env = hermetic_git_env(home=repo)
     (repo / "tests" / "test_new.py").write_text("m = MagicMock(spec=SmtpGateway)\n")
     subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "add an unwaived double"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "add an unwaived double"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
 
     result = _run(_pr_create_payload(str(repo)), repo)
 
@@ -165,12 +190,16 @@ def test_multi_finding_message_enumeration(tmp_path):
     env = hermetic_git_env(home=repo)
     (repo / "src" / "sms.py").write_text("class SmsGateway:\n    pass\n")
     (repo / "tests" / "test_new.py").write_text(
-        "m1 = MagicMock(spec=SmtpGateway)\n"
-        "m2 = MagicMock(spec=SmtpGateway)\n"
+        "m1 = MagicMock(spec=SmtpGateway)\nm2 = MagicMock(spec=SmtpGateway)\n"
     )
     (repo / "tests" / "test_other.py").write_text("m3 = MagicMock(spec=SmsGateway)\n")
     subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "add three doubles"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "add three doubles"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
 
     result = _run(_pr_create_payload(str(repo)), repo)
 
@@ -186,12 +215,20 @@ def test_base_ref_resolution_failure_is_advisory_and_passes(tmp_path):
     """No `main`/`master` branch exists at all, so `default_base_ref`
     returns None — the gate must never block on its own setup failure."""
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "solo"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "solo"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "a.txt").write_text("a\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "solo commit"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "solo commit"], cwd=tmp_path, env=env, check=True
+    )
 
     result = _run(_pr_create_payload(str(tmp_path)), tmp_path)
 
@@ -200,27 +237,47 @@ def test_base_ref_resolution_failure_is_advisory_and_passes(tmp_path):
     assert "base ref" in result.stdout
 
 
-def test_git_diff_failure_after_base_ref_resolves_never_falls_back_to_blocking(tmp_path):
+def test_git_diff_failure_after_base_ref_resolves_never_falls_back_to_blocking(
+    tmp_path,
+):
     """`main` exists (so `default_base_ref` resolves it), but `feature` is
     an orphan branch sharing no history with `main` — `git diff
     main...HEAD` has no merge-base and fails. Even though the unscoped
     findings would include a real unwaived double, the hook must NOT block
     on them: it fails open, exactly like the base-ref-failure case."""
     env = hermetic_git_env(home=tmp_path)
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@t"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=tmp_path, env=env, check=True
+    )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
 
-    subprocess.run(["git", "checkout", "-q", "--orphan", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "checkout", "-q", "--orphan", "feature"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "gateway.py").write_text("class SmtpGateway:\n    pass\n")
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_new.py").write_text("m = MagicMock(spec=SmtpGateway)\n")
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "orphan root with an unwaived double"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "orphan root with an unwaived double"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
 
     result = _run(_pr_create_payload(str(tmp_path)), tmp_path)
 
@@ -293,12 +350,19 @@ def test_bypass_allows_and_logs_audit(tmp_path):
     env = hermetic_git_env(home=repo)
     (repo / "tests" / "test_new.py").write_text("m = MagicMock(spec=SmtpGateway)\n")
     subprocess.run(["git", "add", "-A"], cwd=repo, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "add an unwaived double"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "add an unwaived double"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
 
     result = _run(
         _pr_create_payload(str(repo)),
         repo,
-        extra_env={"INTERNAL_DOUBLE_GATE_BYPASS_REASON": "legitimate exception, tracked in #9999"},
+        extra_env={
+            "INTERNAL_DOUBLE_GATE_BYPASS_REASON": "legitimate exception, tracked in #9999"
+        },
     )
 
     assert result.returncode == 0

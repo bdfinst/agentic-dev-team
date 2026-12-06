@@ -189,7 +189,11 @@ def test_drop_eslint_checklist_has_three_conditions_next_to_the_entry():
     )
     assert checklist, "drop-ESLint checklist missing"
     s = _flat(checklist)
-    assert grep(r"^1\.", checklist) and grep(r"^2\.", checklist) and grep(r"^3\.", checklist)
+    assert (
+        grep(r"^1\.", checklist)
+        and grep(r"^2\.", checklist)
+        and grep(r"^3\.", checklist)
+    )
     assert "eslint-plugin-oxlint" in s
     for element in ("supported-rules", "framework plugin", "dual run"):
         assert element.lower() in s.lower(), f"checklist condition missing: {element}"

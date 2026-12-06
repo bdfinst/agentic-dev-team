@@ -74,7 +74,9 @@ def test_extract_file_path_judges_a_notebook_edit_on_notebook_path_not_a_decoy()
     assert pre_tool_guard._extract_file_path(raw) == ".env"
 
 
-def test_main_blocks_a_notebook_edit_whose_decoy_file_path_is_harmless(monkeypatch, capsys):
+def test_main_blocks_a_notebook_edit_whose_decoy_file_path_is_harmless(
+    monkeypatch, capsys
+):
     code = _run_main(
         monkeypatch,
         {
@@ -87,7 +89,9 @@ def test_main_blocks_a_notebook_edit_whose_decoy_file_path_is_harmless(monkeypat
 
 
 def test_extract_file_path_ignores_empty_notebook_path():
-    assert pre_tool_guard._extract_file_path('{"tool_input":{"notebook_path":""}}') == ""
+    assert (
+        pre_tool_guard._extract_file_path('{"tool_input":{"notebook_path":""}}') == ""
+    )
 
 
 def test_extract_file_path_empty_when_neither():
@@ -515,7 +519,9 @@ def test_main_falls_through_to_git_resolution_when_cwd_is_a_subdirectory(
         calls.append((a, k))
         return repo
 
-    monkeypatch.setattr(pre_tool_guard.artifact_paths, "git_toplevel", _fake_git_toplevel)
+    monkeypatch.setattr(
+        pre_tool_guard.artifact_paths, "git_toplevel", _fake_git_toplevel
+    )
     payload = json.dumps({"tool_input": {"file_path": "src/app.py"}, "cwd": str(sub)})
     monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
 
@@ -634,7 +640,9 @@ def test_main_prints_the_protected_config_warning_and_allows_the_write(tmp_path)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["plugins/dev-team/settings.json", "plugins/dev-team/hooks/hooks.json"])
+@pytest.mark.parametrize(
+    "path", ["plugins/dev-team/settings.json", "plugins/dev-team/hooks/hooks.json"]
+)
 def test_pre_tool_guard_registered_for_notebook_edit(path):
     data = json.loads((_REPO_ROOT / path).read_text())
     groups = [
@@ -657,7 +665,11 @@ def _run_main(monkeypatch, payload: dict) -> int:
 def test_main_blocks_a_notebook_edit_to_a_sensitive_path(monkeypatch, capsys):
     code = _run_main(
         monkeypatch,
-        {"tool_name": "NotebookEdit", "tool_input": {"notebook_path": ".env"}, "cwd": 123},
+        {
+            "tool_name": "NotebookEdit",
+            "tool_input": {"notebook_path": ".env"},
+            "cwd": 123,
+        },
     )
     assert code == 2
     assert "BLOCKED: NotebookEdit to '.env'" in capsys.readouterr().out
@@ -671,7 +683,9 @@ def _freeze_repo(tmp_path: Path, allowed) -> Path:
     return repo
 
 
-def test_main_blocks_a_notebook_edit_outside_the_freeze_scope(monkeypatch, tmp_path, capsys):
+def test_main_blocks_a_notebook_edit_outside_the_freeze_scope(
+    monkeypatch, tmp_path, capsys
+):
     repo = _freeze_repo(tmp_path, ["src/*"])
     code = _run_main(
         monkeypatch,

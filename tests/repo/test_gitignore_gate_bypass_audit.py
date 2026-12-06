@@ -38,8 +38,7 @@ def _is_ignored(env: dict[str, str], relpath: str) -> bool:
         check=False,
     )
     assert result.returncode in (0, 1), (
-        f"git check-ignore errored on {relpath}: "
-        f"exit={result.returncode}"
+        f"git check-ignore errored on {relpath}: exit={result.returncode}"
     )
     return result.returncode == 0
 

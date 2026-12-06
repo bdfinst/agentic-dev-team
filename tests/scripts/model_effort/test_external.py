@@ -69,9 +69,18 @@ class TestContractDrift:
             {"fields": {"model": {"enum": "haiku"}, "effort": {"enum": ["low"]}}},
             {"fields": {"model": {"enum": ["haiku"]}, "effort": {"enum": [3]}}},
         ],
-        ids=["list", "no-fields", "no-model", "no-effort", "enum-not-list", "enum-not-str"],
+        ids=[
+            "list",
+            "no-fields",
+            "no-model",
+            "no-effort",
+            "enum-not-list",
+            "enum-not-str",
+        ],
     )
-    def test_a_contract_of_another_shape_is_a_contract_error(self, monkeypatch, contract):
+    def test_a_contract_of_another_shape_is_a_contract_error(
+        self, monkeypatch, contract
+    ):
         monkeypatch.setattr(
             external.agent_contract_validator(), "load_contract", lambda: contract
         )

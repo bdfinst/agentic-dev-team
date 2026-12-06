@@ -28,9 +28,7 @@ def _batch_deps(world, **overrides):
 
 def _batch(world, *args, yes=True, **overrides):
     deps, calls = _batch_deps(world, **overrides)
-    code = cli_canned(
-        world, deps, "--batch", "sonnet", "--trials", "1", *args, yes=yes
-    )
+    code = cli_canned(world, deps, "--batch", "sonnet", "--trials", "1", *args, yes=yes)
     return code, calls
 
 
@@ -230,7 +228,9 @@ def test_batch_on_the_effort_axis_steps_effort_for_every_agent(world):
 
     assert code == 0
     for data in _artifacts(world).values():
-        assert {arm["label"]: (arm["model"], arm["effort"]) for arm in data["arms"]} == {
+        assert {
+            arm["label"]: (arm["model"], arm["effort"]) for arm in data["arms"]
+        } == {
             BASELINE_LABEL: ("sonnet", "high"),
             STEP_DOWN_LABEL: ("sonnet", "medium"),
             STEP_UP_LABEL: ("sonnet", "xhigh"),

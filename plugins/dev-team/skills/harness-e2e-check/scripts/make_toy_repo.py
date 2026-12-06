@@ -17,6 +17,7 @@ Do not "fix" those properties out of the fixture — they are the bait.
 Usage:
     python3 make_toy_repo.py --target /path/to/scratch/toy-repo
 """
+
 from __future__ import annotations
 
 import argparse
@@ -185,19 +186,39 @@ def scaffold(target: Path, date: str) -> None:
 
     (target / "src" / "calc.py").write_text(CALC_PY, encoding="utf-8")
     (target / "tests" / "__init__.py").write_text("", encoding="utf-8")
-    (target / "plans" / "calc-ops.md").write_text(PLAN.format(date=date), encoding="utf-8")
+    (target / "plans" / "calc-ops.md").write_text(
+        PLAN.format(date=date), encoding="utf-8"
+    )
 
     _run(["git", "init", "-q"], target)
     _run(["git", "config", "user.email", "harness-e2e-check@example.invalid"], target)
     _run(["git", "config", "user.name", "harness-e2e-check"], target)
     _run(["git", "add", "-A"], target)
-    _run(["git", "commit", "-q", "-m", "chore: initial toy repo for /harness-e2e-check smoke test"], target)
+    _run(
+        [
+            "git",
+            "commit",
+            "-q",
+            "-m",
+            "chore: initial toy repo for /harness-e2e-check smoke test",
+        ],
+        target,
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", required=True, type=Path, help="Directory to scaffold into (created if missing)")
-    parser.add_argument("--date", default="1970-01-01", help="Date string stamped into the plan header (cosmetic only)")
+    parser.add_argument(
+        "--target",
+        required=True,
+        type=Path,
+        help="Directory to scaffold into (created if missing)",
+    )
+    parser.add_argument(
+        "--date",
+        default="1970-01-01",
+        help="Date string stamped into the plan header (cosmetic only)",
+    )
     args = parser.parse_args()
 
     scaffold(args.target, args.date)

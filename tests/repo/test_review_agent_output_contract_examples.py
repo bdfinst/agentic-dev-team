@@ -70,7 +70,7 @@ def _extract_category_enum(agent_file: str) -> str:
     matches = _CATEGORY_VALUE_RE.findall(text)
     assert matches, f'{agent_file}: no `"category": "..."` schema line found to extract'
     assert len(matches) == 1, (
-        f"{agent_file}: expected exactly one \"category\": \"...\" occurrence to "
+        f'{agent_file}: expected exactly one "category": "..." occurrence to '
         f"extract from, found {len(matches)}: {matches!r} — this agent no longer "
         "fits the closed-enum-with-one-schema-line shape this helper assumes"
     )
@@ -98,7 +98,9 @@ def test_enum_worked_examples_are_quoted_in_full_by_the_contract_doc():
         # agent's real (possibly since-widened) value doesn't false-pass.
         fragment = f'"category": "{value}"'
         if fragment not in CONTRACT:
-            missing.append(f"{agent_file}: current category value {value!r} not found in review-agent-output-contract.md")
+            missing.append(
+                f"{agent_file}: current category value {value!r} not found in review-agent-output-contract.md"
+            )
     assert not missing, (
         "review-agent-output-contract.md's category worked examples are "
         "stale — an agent's taxonomy changed and the doc's copy wasn't "
@@ -107,7 +109,9 @@ def test_enum_worked_examples_are_quoted_in_full_by_the_contract_doc():
 
 
 def test_security_review_pattern_and_example_are_quoted_by_the_contract_doc():
-    agent_text = (PLUGIN_ROOT / "agents" / "security-review.md").read_text(encoding="utf-8")
+    agent_text = (PLUGIN_ROOT / "agents" / "security-review.md").read_text(
+        encoding="utf-8"
+    )
     for value in (_SECURITY_REVIEW_PATTERN, _SECURITY_REVIEW_EXAMPLE):
         assert value in agent_text, f"security-review.md no longer contains {value!r}"
         assert value in CONTRACT, (

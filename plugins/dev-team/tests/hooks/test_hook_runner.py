@@ -361,7 +361,9 @@ def test_recording_problem_changes_no_output_or_exit_code(
     assert len(_events(ok_project)) == 1
     assert len(_events(bad_project)) == (1 if still_recorded else 0)
     # Pinned independently of the run it is compared with.
-    returncode, stdout, last_line = _EXPECTED_FAILURE_OUTPUT[(mode, bool(mode_env.get("ON_ERROR")))]
+    returncode, stdout, last_line = _EXPECTED_FAILURE_OUTPUT[
+        (mode, bool(mode_env.get("ON_ERROR")))
+    ]
     assert problem.returncode == returncode
     assert problem.stdout == stdout
     assert _final_line_or_empty(problem.stderr) == last_line

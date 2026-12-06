@@ -31,7 +31,12 @@ GATEHASH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_h
 
 @pytest.fixture
 def work(tmp_path: Path, hermetic_env: dict[str, str]) -> Path:
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=str(tmp_path), env=hermetic_env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
+    )
     subprocess.run(
         ["git", "config", "user.email", "t@t.dev"],
         cwd=str(tmp_path),
@@ -45,12 +50,20 @@ def work(tmp_path: Path, hermetic_env: dict[str, str]) -> Path:
         check=True,
     )
     (tmp_path / "base.txt").write_text("base\n")
-    subprocess.run(["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "initial"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "add", "base.txt"], cwd=str(tmp_path), env=hermetic_env, check=True
     )
     subprocess.run(
-        ["git", "checkout", "-q", "-b", "feature"], cwd=str(tmp_path), env=hermetic_env, check=True
+        ["git", "commit", "-q", "-m", "initial"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"],
+        cwd=str(tmp_path),
+        env=hermetic_env,
+        check=True,
     )
     return tmp_path
 
@@ -88,7 +101,9 @@ def test_commit_hook_is_now_a_no_op(work: Path, hermetic_env: dict[str, str]) ->
     unconditionally, with no gate file and no dispatch evidence needed."""
     (work / "a.ts").write_text("v1\n")
     _git(work, hermetic_env, "add", "a.ts")
-    payload = json.dumps({"tool_input": {"command": "git commit -m x"}, "cwd": str(work)})
+    payload = json.dumps(
+        {"tool_input": {"command": "git commit -m x"}, "cwd": str(work)}
+    )
     result = subprocess.run(
         [sys.executable, str(COMMIT_HOOK)],
         cwd=str(work),

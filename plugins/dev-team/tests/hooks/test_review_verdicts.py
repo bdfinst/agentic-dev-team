@@ -359,7 +359,9 @@ def test_parse_scope_marker_accepts_marker_mid_line() -> None:
     ) == ["a.py", "b.py"]
 
 
-def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose() -> None:
+def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose() -> (
+    None
+):
     assert review_verdicts.parse_scope_marker(
         review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py."
     ) == ["a.py", "b.py"]
@@ -367,15 +369,19 @@ def test_parse_scope_marker_drops_period_after_last_file_with_no_trailing_prose(
 
 def test_parse_scope_marker_stops_at_comma_inside_trailing_prose() -> None:
     text = (
-        review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py, then report JSON per contract."
+        review_verdicts.SCOPE_MARKER_PREFIX
+        + "a.py, b.py, then report JSON per contract."
     )
     assert review_verdicts.parse_scope_marker(text) == ["a.py", "b.py"]
 
 
 def test_parse_scope_marker_skips_a_line_that_only_quotes_the_marker() -> None:
     text = (
-        "Append `" + review_verdicts.SCOPE_MARKER_PREFIX + "` to each prompt.\n"
-        + review_verdicts.SCOPE_MARKER_PREFIX + "a.py, b.py"
+        "Append `"
+        + review_verdicts.SCOPE_MARKER_PREFIX
+        + "` to each prompt.\n"
+        + review_verdicts.SCOPE_MARKER_PREFIX
+        + "a.py, b.py"
     )
     assert review_verdicts.parse_scope_marker(text) == ["a.py", "b.py"]
 
@@ -388,12 +394,21 @@ def test_parse_scope_marker_skips_a_line_that_only_quotes_the_marker() -> None:
         (review_verdicts.SCOPE_MARKER_PREFIX + "Makefile, a.py", None),
         (review_verdicts.SCOPE_MARKER_PREFIX + "a.py b.py", ["a.py"]),
         (
-            "intro\n" + review_verdicts.SCOPE_MARKER_PREFIX + "a.py\n"
-            + review_verdicts.SCOPE_MARKER_PREFIX + "z.py",
+            "intro\n"
+            + review_verdicts.SCOPE_MARKER_PREFIX
+            + "a.py\n"
+            + review_verdicts.SCOPE_MARKER_PREFIX
+            + "z.py",
             ["a.py"],
         ),
     ],
-    ids=["no-marker", "empty-list", "extensionless-first", "space-separated", "first-marker-wins"],
+    ids=[
+        "no-marker",
+        "empty-list",
+        "extensionless-first",
+        "space-separated",
+        "first-marker-wins",
+    ],
 )
 def test_parse_scope_marker_edge_cases(text: str, expected: list[str] | None) -> None:
     assert review_verdicts.parse_scope_marker(text) == expected

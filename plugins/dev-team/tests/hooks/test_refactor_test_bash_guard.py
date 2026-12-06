@@ -69,7 +69,9 @@ _TRUE_POSITIVE_COMMANDS = [
 def test_each_recognized_shape_blocks_a_staged_test_file(tmp_path):
     for rule_id, command in _TRUE_POSITIVE_COMMANDS:
         _write_state(tmp_path)
-        (tmp_path / ".claude" / "metrics" / "refactor-freeze.jsonl").unlink(missing_ok=True)
+        (tmp_path / ".claude" / "metrics" / "refactor-freeze.jsonl").unlink(
+            missing_ok=True
+        )
         code, lines, matched_rule = guard.evaluate(command, tmp_path, now=_NOW)
         assert code == 2, command
         assert lines[0].startswith("[BLOCK]"), command

@@ -50,6 +50,7 @@ JUDGE_SYSTEM_PROMPT = (
     '"reason": "<one sentence>"}]}, with one entry for every criterion id listed.'
 )
 
+
 class ProcessRunner(Protocol):
     """Runs one CLI process with `stdin_text` on its stdin; `runner.run_cli_process` in production."""
 
@@ -109,8 +110,14 @@ def fixture_material(fixture: Path, max_chars: int = MATERIAL_MAX_CHARS) -> str:
             continue
         if "\x00" in text:
             continue
-        name = staged_name(fixture) if path == fixture else path.relative_to(fixture).as_posix()
-        sections.append(f"### {name}\n\n{MATERIAL_FENCE}\n{text.rstrip()}\n{MATERIAL_FENCE}")
+        name = (
+            staged_name(fixture)
+            if path == fixture
+            else path.relative_to(fixture).as_posix()
+        )
+        sections.append(
+            f"### {name}\n\n{MATERIAL_FENCE}\n{text.rstrip()}\n{MATERIAL_FENCE}"
+        )
     material = "\n\n".join(sections)
     if len(material) > max_chars:
         material = material[:max_chars] + f"\n\n{MATERIAL_TRUNCATED_NOTE}"
@@ -298,4 +305,3 @@ def judgement_actual(judge: Judge, judgement: Judgement) -> dict:
         "criterionIds": list(judge.criterion_ids),
         "judgement": {"criteria": judgement.criteria},
     }
-

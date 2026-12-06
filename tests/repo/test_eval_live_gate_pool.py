@@ -5,6 +5,7 @@ Same stub-claude setup as `test_eval_live_gate.py`; the shared builders live in 
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -192,10 +193,8 @@ def _wait_for_published_pair(out: Path) -> dict:
 def _kill_gate_and_stubs(gate: subprocess.Popen, stub) -> None:
     """Kill the gate's process group and each stub's own group (a trial starts a new session)."""
     for pgid in (gate.pid, *(call["pid"] for call in stub.calls)):
-        try:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(pgid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
     gate.wait(timeout=GATE_EXIT_SECONDS)
 
 

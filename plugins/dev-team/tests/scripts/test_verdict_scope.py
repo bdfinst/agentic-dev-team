@@ -36,7 +36,14 @@ _SCRIPT = _SCRIPTS_DIR / "verdict_scope.py"
 
 def _run_cli(root: Path, lens_files: dict) -> dict:
     result = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--root", str(root), "--lens-files", json.dumps(lens_files)],
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--root",
+            str(root),
+            "--lens-files",
+            json.dumps(lens_files),
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -61,7 +68,12 @@ def test_no_verdicts_dispatches_everything() -> None:
 
 
 def test_exact_pass_match_is_skipped() -> None:
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"}
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "pass",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py"]}, [row], {"a.py": "h1"}
     )
@@ -71,7 +83,12 @@ def test_exact_pass_match_is_skipped() -> None:
 
 
 def test_findings_outcome_is_not_skipped() -> None:
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "findings"}
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "findings",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py"]}, [row], {"a.py": "h1"}
     )
@@ -83,7 +100,12 @@ def test_findings_outcome_is_not_skipped() -> None:
 def test_changed_content_hash_is_not_skipped() -> None:
     """A `pass` row for the file's OLD content must never suppress a
     dispatch against its current, different content."""
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "old-hash", "outcome": "pass"}
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "old-hash",
+        "outcome": "pass",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py"]}, [row], {"a.py": "new-hash"}
     )
@@ -91,7 +113,12 @@ def test_changed_content_hash_is_not_skipped() -> None:
 
 
 def test_pass_row_for_a_different_lens_does_not_cross_apply() -> None:
-    row = {"lens": "correctness-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"}
+    row = {
+        "lens": "correctness-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "pass",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py"]}, [row], {"a.py": "h1"}
     )
@@ -102,7 +129,12 @@ def test_unhashable_file_is_never_skipped_even_with_a_pass_row() -> None:
     """Fail-closed: a file this run couldn't hash (deleted, unreadable) must
     always dispatch, regardless of what the ledger says about its (now
     unverifiable) prior content."""
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"}
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "pass",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py"]}, [row], {"a.py": None}
     )
@@ -112,25 +144,54 @@ def test_unhashable_file_is_never_skipped_even_with_a_pass_row() -> None:
 
 def test_most_recent_row_wins_pass_then_later_findings() -> None:
     rows = [
-        {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"},
-        {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "findings"},
+        {
+            "lens": "security-review",
+            "file_path": "a.py",
+            "file_content_hash": "h1",
+            "outcome": "pass",
+        },
+        {
+            "lens": "security-review",
+            "file_path": "a.py",
+            "file_content_hash": "h1",
+            "outcome": "findings",
+        },
     ]
-    result = verdict_scope.resolve_dispatch({"security-review": ["a.py"]}, rows, {"a.py": "h1"})
+    result = verdict_scope.resolve_dispatch(
+        {"security-review": ["a.py"]}, rows, {"a.py": "h1"}
+    )
     assert result["toDispatch"] == {"security-review": ["a.py"]}
 
 
 def test_most_recent_row_wins_findings_then_later_pass() -> None:
     rows = [
-        {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "findings"},
-        {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"},
+        {
+            "lens": "security-review",
+            "file_path": "a.py",
+            "file_content_hash": "h1",
+            "outcome": "findings",
+        },
+        {
+            "lens": "security-review",
+            "file_path": "a.py",
+            "file_content_hash": "h1",
+            "outcome": "pass",
+        },
     ]
-    result = verdict_scope.resolve_dispatch({"security-review": ["a.py"]}, rows, {"a.py": "h1"})
+    result = verdict_scope.resolve_dispatch(
+        {"security-review": ["a.py"]}, rows, {"a.py": "h1"}
+    )
     assert result["toDispatch"] == {}
     assert result["fullySkippedLenses"] == ["security-review"]
 
 
 def test_partial_skip_keeps_lens_in_todispatch_with_only_the_remaining_files() -> None:
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "pass"}
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "pass",
+    }
     result = verdict_scope.resolve_dispatch(
         {"security-review": ["a.py", "b.py"]}, [row], {"a.py": "h1", "b.py": "h2"}
     )
@@ -149,7 +210,9 @@ def test_a_stale_version_row_already_excluded_upstream_is_not_skipped() -> None:
     own docstring) -- this module never sees them. Simulate that by simply
     not including a stale row in `verdicts`, proving the resolver dispatches
     when no usable row survives that upstream filter."""
-    result = verdict_scope.resolve_dispatch({"security-review": ["a.py"]}, [], {"a.py": "h1"})
+    result = verdict_scope.resolve_dispatch(
+        {"security-review": ["a.py"]}, [], {"a.py": "h1"}
+    )
     assert result["toDispatch"] == {"security-review": ["a.py"]}
 
 
@@ -214,7 +277,14 @@ def test_cli_accepts_lens_files_from_a_file_path(tmp_path: Path) -> None:
     path = tmp_path / "lens-files.json"
     path.write_text(json.dumps({"security-review": ["a.py"]}))
     result = subprocess.run(
-        [sys.executable, str(_SCRIPT), "--root", str(tmp_path), "--lens-files", str(path)],
+        [
+            sys.executable,
+            str(_SCRIPT),
+            "--root",
+            str(tmp_path),
+            "--lens-files",
+            str(path),
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -230,7 +300,9 @@ def test_cli_accepts_lens_files_from_a_file_path(tmp_path: Path) -> None:
 
 def test_canonicalize_lens_files_normalizes_a_dot_slash_prefix(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("a\n")
-    result = verdict_scope._canonicalize_lens_files({"security-review": ["./a.py"]}, tmp_path)
+    result = verdict_scope._canonicalize_lens_files(
+        {"security-review": ["./a.py"]}, tmp_path
+    )
     assert result == {"security-review": ["a.py"]}
 
 
@@ -242,7 +314,9 @@ def test_canonicalize_lens_files_keeps_an_unresolvable_path_as_an_unmatchable_pl
     root = tmp_path / "repo"
     root.mkdir()
     traversal = os.path.relpath(outside, root)
-    result = verdict_scope._canonicalize_lens_files({"security-review": [traversal]}, root)
+    result = verdict_scope._canonicalize_lens_files(
+        {"security-review": [traversal]}, root
+    )
     assert result == {"security-review": [traversal]}
 
 
@@ -270,7 +344,9 @@ def test_cli_matches_a_ledger_row_when_caller_passes_a_dot_slash_prefixed_path(
 def test_cli_cold_run_dispatches_every_candidate(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text("a\n")
     (tmp_path / "b.py").write_text("b\n")
-    out = _run_cli(tmp_path, {"security-review": ["a.py", "b.py"], "doc-review": ["a.py"]})
+    out = _run_cli(
+        tmp_path, {"security-review": ["a.py", "b.py"], "doc-review": ["a.py"]}
+    )
     assert set(out["toDispatch"]["security-review"]) == {"a.py", "b.py"}
     assert out["toDispatch"]["doc-review"] == ["a.py"]
     assert out["fullySkippedLenses"] == []
@@ -300,21 +376,34 @@ def test_gate_built_to_fail_a_saboteur_always_pass_check_fails_this_suite() -> N
                     None,
                 )
                 if match is not None:
-                    skipped.setdefault(lens, []).append({"file": file_path, "verdict": match})
+                    skipped.setdefault(lens, []).append(
+                        {"file": file_path, "verdict": match}
+                    )
                 else:
                     to_dispatch.setdefault(lens, []).append(file_path)
         return {"toDispatch": to_dispatch, "skipped": skipped, "fullySkippedLenses": []}
 
-    row = {"lens": "security-review", "file_path": "a.py", "file_content_hash": "h1", "outcome": "findings"}
-    correct = verdict_scope.resolve_dispatch({"security-review": ["a.py"]}, [row], {"a.py": "h1"})
-    saboteur = _saboteur_always_skip_on_any_match({"security-review": ["a.py"]}, [row], {"a.py": "h1"})
+    row = {
+        "lens": "security-review",
+        "file_path": "a.py",
+        "file_content_hash": "h1",
+        "outcome": "findings",
+    }
+    correct = verdict_scope.resolve_dispatch(
+        {"security-review": ["a.py"]}, [row], {"a.py": "h1"}
+    )
+    saboteur = _saboteur_always_skip_on_any_match(
+        {"security-review": ["a.py"]}, [row], {"a.py": "h1"}
+    )
 
     assert correct["toDispatch"] == {"security-review": ["a.py"]}
     assert saboteur["toDispatch"] == {}
     assert correct != saboteur
 
 
-def test_cli_warm_run_after_real_pass_verdicts_skips_unchanged_files_only(tmp_path: Path) -> None:
+def test_cli_warm_run_after_real_pass_verdicts_skips_unchanged_files_only(
+    tmp_path: Path,
+) -> None:
     """The full proof this slice's acceptance criteria demand: a fixture
     reviewed with the ledger cold (everything dispatches), then warm after
     ONE file changes, dispatches only the lenses/files touching that one

@@ -166,9 +166,7 @@ DEFAULT_COV_TARGETS = (
 )
 
 
-def build(
-    out: Path, pytest_args: list[str], root: Path, cov_targets: list[str]
-) -> int:
+def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str]) -> int:
     """Run the suite once under per-test coverage contexts and store the map."""
     env = dict(os.environ)
     data_file = out.parent / ".impact-coverage"
@@ -219,7 +217,9 @@ def build(
         ),
         encoding="utf-8",
     )
-    print(f"impact_tests: mapped {len(mapping)} source file(s) -> tests", file=sys.stderr)
+    print(
+        f"impact_tests: mapped {len(mapping)} source file(s) -> tests", file=sys.stderr
+    )
     return EXIT_OK
 
 

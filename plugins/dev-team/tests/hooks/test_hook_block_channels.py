@@ -155,7 +155,7 @@ def _assigned_codes(target: ast.expr, value: ast.expr) -> Iterator[ast.expr]:
     """The values assigned to exit-code names, pairing tuples item by item."""
     for branch in _branches(value):
         if isinstance(target, ast.Tuple) and isinstance(branch, ast.Tuple):
-            for item_target, item in zip(target.elts, branch.elts):
+            for item_target, item in zip(target.elts, branch.elts, strict=False):
                 yield from _assigned_codes(item_target, item)
         elif _names_an_exit_code(target):
             yield branch

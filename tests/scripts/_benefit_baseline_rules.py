@@ -10,6 +10,7 @@ does not collect it; the tests are in ``test_benefit_baseline_status.py``.
 
 from __future__ import annotations
 
+import contextlib
 import getpass
 import json
 import re
@@ -611,10 +612,8 @@ def current_usernames(
     Names under three characters and generic account names are left out, so the result does not depend on
     which shared account runs the test."""
     names = []
-    try:
+    with contextlib.suppress(KeyError, OSError):
         names.append(getuser())
-    except (KeyError, OSError):
-        pass
     names.append(git_name())
     return [
         name
@@ -691,7 +690,9 @@ def check_thresholds(ctx: Context, findings: Findings) -> None:
                 f"{metric_id}: metric is missing, so its thresholds cannot be compared"
             )
             continue
-        for field_name, expected in zip(THRESHOLD_FIELDS, PINNED_THRESHOLDS[metric_id]):
+        for field_name, expected in zip(
+            THRESHOLD_FIELDS, PINNED_THRESHOLDS[metric_id], strict=False
+        ):
             actual = ctx.entries[metric_id].get(field_name)
             if actual != expected:
                 findings.problems.append(

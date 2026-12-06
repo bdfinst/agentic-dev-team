@@ -178,7 +178,7 @@ def test_run_scoped_mutmut_raises_revert_failed_when_source_file_revert_fails(
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="src/a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"src/a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",
@@ -202,7 +202,7 @@ def test_run_scoped_mutmut_raises_revert_failed_when_test_file_revert_fails(
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="tests/test_a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"tests/test_a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",
@@ -294,7 +294,7 @@ def test_run_scoped_mutmut_treats_an_unexpected_git_revert_exception_as_a_failed
 
     monkeypatch.setattr(loop, "git_revert", fake_revert)
 
-    with pytest.raises(shared.RevertFailed, match="src/a.py"):
+    with pytest.raises(shared.RevertFailed, match=r"src/a\.py"):
         loop.run_scoped_mutmut(
             "src/a.py",
             test_command="pytest",
@@ -435,7 +435,9 @@ def test_run_scoped_mutmut_passes_a_timeout_to_the_mutmut_run_call(
     assert junitxml_call[1]["timeout"] == loop._MUTMUT_JUNITXML_TIMEOUT_S
 
 
-def test_run_scoped_mutmut_run_timeout_raises_a_named_error(tmp_path: Path, monkeypatch):
+def test_run_scoped_mutmut_run_timeout_raises_a_named_error(
+    tmp_path: Path, monkeypatch
+):
     monkeypatch.setattr(loop, "_mutmut_argv", lambda: ["mutmut"])
 
     def fake_run(argv, **kwargs):
@@ -450,7 +452,9 @@ def test_run_scoped_mutmut_run_timeout_raises_a_named_error(tmp_path: Path, monk
     assert "DEV_TEAM_MUTATION_MUTMUT_TIMEOUT_S" in str(exc_info.value)
 
 
-def test_run_scoped_mutmut_junitxml_timeout_raises_a_named_error(tmp_path: Path, monkeypatch):
+def test_run_scoped_mutmut_junitxml_timeout_raises_a_named_error(
+    tmp_path: Path, monkeypatch
+):
     monkeypatch.setattr(loop, "_mutmut_argv", lambda: ["mutmut"])
 
     class _FakeCompleted:
@@ -522,7 +526,9 @@ def test_release_mutmut_cache_lock_swallows_a_missing_directory(tmp_path: Path):
 # bare magic number (#1584 review, item 9) — mirrors mutation_kill_loop.py's
 # _timeout_from_env pattern.
 # =============================================================================
-def test_mutmut_cache_lock_timeout_is_overridable_via_env(monkeypatch: pytest.MonkeyPatch):
+def test_mutmut_cache_lock_timeout_is_overridable_via_env(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("DEV_TEAM_MUTATION_MUTMUT_LOCK_TIMEOUT_S", "77")
     import importlib
 

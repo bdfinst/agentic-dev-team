@@ -37,7 +37,9 @@ def _text() -> str:
 
 
 def _step_1a_section() -> str:
-    return section(_text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### ")
+    return section(
+        _text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### "
+    )
 
 
 def _step_5_section() -> str:
@@ -67,9 +69,7 @@ def test_step_1a_names_dotnet_discovery_script():
 
 
 def test_step_1a_links_to_multi_project_discovery_reference():
-    assert grep(
-        r"references/multi-project-discovery\.md", _step_1a_section()
-    )
+    assert grep(r"references/multi-project-discovery\.md", _step_1a_section())
 
 
 def test_multi_project_discovery_reference_file_exists():
@@ -99,7 +99,9 @@ def test_generic_coverage_run_failure_banner_is_unchanged():
     block depends on these two phrases never having been edited. This
     checks phrase presence, not a full byte-for-byte comparison of Step 3's
     text."""
-    step_3 = collapsed(section(_text(), r"^### 3\. Run coverage", boundary_pattern=r"^### "))
+    step_3 = collapsed(
+        section(_text(), r"^### 3\. Run coverage", boundary_pattern=r"^### ")
+    )
     for phrase in GENERIC_COVERAGE_RUN_FAILURE_PHRASES:
         assert phrase in step_3
 
@@ -242,12 +244,14 @@ def test_dotnet_bootstrap_scenario_prints_notice_and_writes_fresh_baseline(tmp_p
         config_path,
         "2026-08-04T12:00:00Z",
         "solution",
-        {project_a: {
-            "covered_statements": 5,
-            "total_statements": 10,
-            "covered_branches": 0,
-            "total_branches": 0,
-        }},
+        {
+            project_a: {
+                "covered_statements": 5,
+                "total_statements": 10,
+                "covered_branches": 0,
+                "total_branches": 0,
+            }
+        },
         baseline_path=baseline_path,
     )
 

@@ -40,7 +40,11 @@ def test_small_siblings_coalesce_under_large_cap():
     result = partition.partition_files(files, cap=50)
     # Small siblings coalesce into a single slice under the cap.
     assert len(result) == 1
-    assert sorted(result[0]["files"]) == ["src/api/c.ts", "src/auth/a.ts", "src/auth/b.ts"]
+    assert sorted(result[0]["files"]) == [
+        "src/api/c.ts",
+        "src/auth/a.ts",
+        "src/auth/b.ts",
+    ]
 
 
 def test_oversized_directory_splits_across_slices():
@@ -51,8 +55,16 @@ def test_oversized_directory_splits_across_slices():
     assert all(len(s["files"]) <= 3 for s in result)
     # Assert exact file MEMBERSHIP per slice, not just counts — a chunking bug
     # that swaps or duplicates files while preserving lengths must be caught.
-    assert result[0]["files"] == ["src/big/f000.ts", "src/big/f001.ts", "src/big/f002.ts"]
-    assert result[1]["files"] == ["src/big/f003.ts", "src/big/f004.ts", "src/big/f005.ts"]
+    assert result[0]["files"] == [
+        "src/big/f000.ts",
+        "src/big/f001.ts",
+        "src/big/f002.ts",
+    ]
+    assert result[1]["files"] == [
+        "src/big/f003.ts",
+        "src/big/f004.ts",
+        "src/big/f005.ts",
+    ]
     assert result[2]["files"] == ["src/big/f006.ts"]
     # No file lost or duplicated across the split.
     flat = [f for s in result for f in s["files"]]

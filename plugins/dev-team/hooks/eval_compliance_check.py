@@ -32,6 +32,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -39,6 +40,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from hook_output import advise, emit_advice  # type: ignore[import-not-found]
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -201,9 +203,7 @@ def _agent_checks(
     # every token is one of the four valid values (e.g. "artifact-stream,
     # full-file").  A declaration containing any unknown token still warns.
     _VALID_CTX = {"diff-only", "full-file", "project-structure", "artifact-stream"}
-    _ctx_match = re.search(
-        r"context needs:\s*(.+)", content, re.IGNORECASE
-    )
+    _ctx_match = re.search(r"context needs:\s*(.+)", content, re.IGNORECASE)
     if _ctx_match:
         _tokens = [t.strip() for t in _ctx_match.group(1).split(",")]
         _invalid = [t for t in _tokens if t not in _VALID_CTX]

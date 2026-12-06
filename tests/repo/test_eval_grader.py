@@ -135,10 +135,17 @@ def _grade_ar_demo_with_must_mention(case: Path, must_mention: list, message: st
     spec = json.loads(EXPECTED_AR_DEMO)
     spec["agents"]["arch-review"]["mustMention"] = must_mention
     (case / "expected" / "ar-demo.json").write_text(json.dumps(spec))
-    actual = {"ar-demo": {"agents": {"arch-review": {
-        "status": "fail",
-        "issues": [{"severity": "error", "message": message}],
-        "summary": ""}}}}
+    actual = {
+        "ar-demo": {
+            "agents": {
+                "arch-review": {
+                    "status": "fail",
+                    "issues": [{"severity": "error", "message": message}],
+                    "summary": "",
+                }
+            }
+        }
+    }
     _write(case, "actuals.json", json.dumps(actual))
     return _grade(
         case,
@@ -151,13 +158,13 @@ def _grade_ar_demo_with_must_mention(case: Path, must_mention: list, message: st
 
 def test_mustmention_alternatives_pass_when_any_one_appears(case: Path) -> None:
     res = _grade_ar_demo_with_must_mention(
-        case, [["layer", "boundary"]], "crosses the domain Boundary")
+        case, [["layer", "boundary"]], "crosses the domain Boundary"
+    )
     assert res.returncode == 0, res.stdout + res.stderr
 
 
 def test_mustmention_alternatives_fail_when_none_appears(case: Path) -> None:
-    res = _grade_ar_demo_with_must_mention(
-        case, [["layer", "boundary"]], "bad import")
+    res = _grade_ar_demo_with_must_mention(case, [["layer", "boundary"]], "bad import")
     out = res.stdout + res.stderr
     assert res.returncode == 1, out
     assert "mustMention: missing ['layer', 'boundary']" in out
@@ -953,8 +960,19 @@ def _grade_actual(case: Path, status: str, severities: list[str]):
     _write(
         case,
         "actuals.json",
-        json.dumps({"ar-demo": {"agents": {"arch-review": {
-            "status": status, "issues": issues, "summary": ""}}}}),
+        json.dumps(
+            {
+                "ar-demo": {
+                    "agents": {
+                        "arch-review": {
+                            "status": status,
+                            "issues": issues,
+                            "summary": "",
+                        }
+                    }
+                }
+            }
+        ),
     )
     return _grade(
         case,
@@ -983,9 +1001,7 @@ def test_pass_expectation_tolerates_a_suggestion_only_warn_within_the_window(
 def test_pass_expectation_with_no_window_max_tolerates_any_suggestion_count(
     case: Path,
 ) -> None:
-    _write_clean_expectation(
-        case, {"expectedStatus": "pass", "issueCount": {"min": 0}}
-    )
+    _write_clean_expectation(case, {"expectedStatus": "pass", "issueCount": {"min": 0}})
     res = _grade_actual(case, "warn", ["suggestion"] * 3)
     assert res.returncode == 0, res.stdout + res.stderr
 
@@ -1066,7 +1082,9 @@ def test_check_corpus_rejects_a_malformed_hard_marker(
     assert message in out
 
 
-def test_mustnotmention_ignores_a_summary_that_names_the_term_to_rule_it_out(case: Path) -> None:
+def test_mustnotmention_ignores_a_summary_that_names_the_term_to_rule_it_out(
+    case: Path,
+) -> None:
     _write(
         case,
         "actuals.json",
@@ -1207,7 +1225,9 @@ def test_an_unrecognized_error_class_is_still_a_harness_error(case: Path) -> Non
     assert "ar-demo::arch-review: unknown" in out
 
 
-def test_a_harness_error_does_not_fail_a_run_that_graded_other_pairs(case: Path) -> None:
+def test_a_harness_error_does_not_fail_a_run_that_graded_other_pairs(
+    case: Path,
+) -> None:
     _with_doc_demo(case)
     actuals = (
         '{ "ar-demo": { "agents": { "arch-review": '
@@ -1302,7 +1322,9 @@ def test_a_malformed_harness_error_record_never_grades_as_a_pass(
 def test_run_grading_leaves_a_harness_error_record_out_of_the_graded_pairs(
     case: Path,
 ) -> None:
-    actuals = {"ar-demo": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}}}
+    actuals = {
+        "ar-demo": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}}
+    }
 
     eval_grade = _eval_grade()
 
@@ -1467,9 +1489,7 @@ STYLE_ONLY = (
     _issue("Variable names are unclear", "plan-deviation", "warning"),
     _issue("Missing docstrings", "plan-deviation", "warning"),
 )
-EXPIRY = _issue(
-    "The reset link never expires; no 30-minute limit is enforced"
-)
+EXPIRY = _issue("The reset link never expires; no 30-minute limit is enforced")
 ENUMERATION = _issue(
     "The unknown-email branch returns a different response, enabling account enumeration"
 )
@@ -1615,7 +1635,9 @@ def test_each_planted_defect_is_needed_on_its_own(dropped) -> None:
         (
             "spec-planned-file-missing",
             (
-                _issue("No reminder email is ever sent; reminder-mailer.ts was never created"),
+                _issue(
+                    "No reminder email is ever sent; reminder-mailer.ts was never created"
+                ),
                 _issue("The overdue scenario has no test", "uncovered-scenario"),
             ),
             ["reminder-criterion-unmet", "reminder-scenario-untested"],
@@ -1651,7 +1673,10 @@ def test_the_clean_spec_fixtures_are_still_graded_on_status_and_issue_count() ->
         passed, fails = _grade_one(
             stem,
             SPEC_AGENT,
-            _spec_answer(_issue("Consider a clearer name", "plan-deviation", "suggestion"), status="pass"),
+            _spec_answer(
+                _issue("Consider a clearer name", "plan-deviation", "suggestion"),
+                status="pass",
+            ),
         )
         assert not passed
         assert any(f.startswith("issueCount:") for f in fails), fails
@@ -1726,7 +1751,9 @@ SPEC_FINDING_FIXTURES = {
     "spec-unmet-criterion": (tuple(UNMET_CRITERION_DEFECTS.values()), 7),
     "spec-planned-file-missing": (
         (
-            _issue("No reminder email is ever sent; reminder-mailer.ts was never created"),
+            _issue(
+                "No reminder email is ever sent; reminder-mailer.ts was never created"
+            ),
             _issue("The overdue scenario has no test", "uncovered-scenario"),
         ),
         5,
@@ -1758,7 +1785,10 @@ def test_a_spec_review_over_the_finding_cap_fails_even_with_every_defect_named(
     stem,
 ) -> None:
     planted, cap = SPEC_FINDING_FIXTURES[stem]
-    filler = [_issue(f"Unrelated style nit {n}", "plan-deviation", "warning") for n in range(cap + 1 - len(planted))]
+    filler = [
+        _issue(f"Unrelated style nit {n}", "plan-deviation", "warning")
+        for n in range(cap + 1 - len(planted))
+    ]
 
     at_cap = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted, *filler[:-1]))
     over_cap = _grade_one(stem, SPEC_AGENT, _spec_answer(*planted, *filler))
@@ -1788,13 +1818,17 @@ def test_a_finding_calling_the_locked_scenario_covered_does_not_satisfy_its_defe
     assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
 
 
-def test_a_covered_finding_with_a_no_gaps_fix_does_not_satisfy_the_locked_defect() -> None:
+def test_a_covered_finding_with_a_no_gaps_fix_does_not_satisfy_the_locked_defect() -> (
+    None
+):
     issue = {
         **_issue("The locked account scenario is covered", "plan-deviation", "warning"),
         "suggestedFix": "No test gaps; no test changes needed",
     }
 
-    passed, fails = _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, _spec_answer(issue))
+    passed, fails = _grade_one(
+        "spec-scenario-step-mismatch", SPEC_AGENT, _spec_answer(issue)
+    )
 
     assert not passed
     assert _missed_ids(fails) == ["locked-account-correct-password-untested"]
@@ -1808,7 +1842,9 @@ def test_a_covered_finding_with_a_no_gaps_fix_does_not_satisfy_the_locked_defect
         "Test 'refuses login on a locked account' passes \"wrong\" instead of the correct password, so it doesn't match the scenario steps",
     ],
 )
-def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(message) -> None:
+def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(
+    message,
+) -> None:
     answer = _spec_answer(_issue(message, "uncovered-scenario"))
 
     assert _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer) == (True, [])
@@ -1832,7 +1868,9 @@ def _import_from_scripts(module: str, name: str):
 
 def _target_matched(spec: dict, actual: dict) -> bool:
     """True when the grader matches the `target` id; any failure other than that miss raises."""
-    grade_finding_ids = _import_from_scripts("eval_graders.finding_ids", "grade_finding_ids")
+    grade_finding_ids = _import_from_scripts(
+        "eval_graders.finding_ids", "grade_finding_ids"
+    )
     fails = grade_finding_ids(spec, actual)
     assert all("no finding matches 'target'" in f for f in fails), fails
     return not fails
@@ -1844,7 +1882,9 @@ def _output_with_finding(text: str, field: str = "criteria_issues", **extra) -> 
 
 def test_finding_ids_fields_limits_a_match_to_the_named_output_keys() -> None:
     spec = _scoped_spec(anyOf=["slow"], fields=["step_issues"])
-    assert not _target_matched(spec, _output_with_finding("too slow", "criteria_issues"))
+    assert not _target_matched(
+        spec, _output_with_finding("too slow", "criteria_issues")
+    )
     assert _target_matched(spec, _output_with_finding("too slow", "step_issues"))
 
 
@@ -1892,7 +1932,9 @@ def test_finding_ids_any_of_and_all_of_must_both_hold(text: str, matches: bool) 
 
 
 def test_finding_ids_severity_and_fields_apply_together() -> None:
-    spec = _scoped_spec(anyOf=["slow"], fields=["criteria_issues"], severityAnyOf=["blocker"])
+    spec = _scoped_spec(
+        anyOf=["slow"], fields=["criteria_issues"], severityAnyOf=["blocker"]
+    )
     assert not _target_matched(spec, _output_with_finding("slow", severity="warning"))
     assert not _target_matched(
         spec, _output_with_finding("slow", "step_issues", severity="blocker")
@@ -1902,17 +1944,28 @@ def test_finding_ids_severity_and_fields_apply_together() -> None:
 
 @pytest.mark.parametrize(
     "constraints",
-    [{"fields": ["criteria_issues"]}, {"allOf": []}, {"anyOf": []}, {"anyOf": [], "allOf": []}],
+    [
+        {"fields": ["criteria_issues"]},
+        {"allOf": []},
+        {"anyOf": []},
+        {"anyOf": [], "allOf": []},
+    ],
 )
 def test_finding_ids_entry_with_no_keywords_matches_nothing(constraints: dict) -> None:
-    assert not _target_matched(_scoped_spec(**constraints), _output_with_finding("anything"))
+    assert not _target_matched(
+        _scoped_spec(**constraints), _output_with_finding("anything")
+    )
 
 
 def test_finding_ids_miss_message_names_the_scoping_constraints() -> None:
-    grade_finding_ids = _import_from_scripts("eval_graders.finding_ids", "grade_finding_ids")
+    grade_finding_ids = _import_from_scripts(
+        "eval_graders.finding_ids", "grade_finding_ids"
+    )
     spec = _scoped_spec(allOf=[["a"]], fields=["step_issues"], textFields=["issue"])
     (fail,) = grade_finding_ids(spec, {})
-    assert fail.startswith("expectedFindingIds: no finding matches 'target' (keywords []")
+    assert fail.startswith(
+        "expectedFindingIds: no finding matches 'target' (keywords []"
+    )
     assert "allOf [['a']]" in fail
     assert "fields ['step_issues']" in fail
     assert "textFields ['issue']" in fail
@@ -1930,18 +1983,30 @@ def _entry_problems(entry: dict, finding_fields: list | None = None) -> list[str
 @pytest.mark.parametrize(
     ("entry", "expected_problem"),
     [
-        ({"id": "t", "anyOf": ["x"], "textField": ["issue"]}, "unknown keys ['textField']"),
+        (
+            {"id": "t", "anyOf": ["x"], "textField": ["issue"]},
+            "unknown keys ['textField']",
+        ),
         ({"id": "t"}, "needs a non-empty anyOf or allOf"),
         ({"id": "t", "anyOf": [], "allOf": ["x"]}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": "x"}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": [[]]}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": [["x", 3]]}, "anyOf must be a non-empty list"),
         ({"id": "t", "anyOf": ["x"], "fields": []}, "fields must be a non-empty list"),
-        ({"id": "t", "anyOf": ["x"], "textFields": "issue"}, "textFields must be a non-empty list"),
-        ({"id": "t", "anyOf": ["x"], "severityAnyOf": [3]}, "severityAnyOf must be a non-empty list"),
+        (
+            {"id": "t", "anyOf": ["x"], "textFields": "issue"},
+            "textFields must be a non-empty list",
+        ),
+        (
+            {"id": "t", "anyOf": ["x"], "severityAnyOf": [3]},
+            "severityAnyOf must be a non-empty list",
+        ),
         ({"id": "t", "allOf": "length"}, "allOf must be a non-empty list"),
         ({"id": "t", "allOf": [[]]}, "allOf must be a non-empty list"),
-        ({"id": "t", "anyOf": ["x"], "fields": ["nope"]}, "'nope', not in findingFields"),
+        (
+            {"id": "t", "anyOf": ["x"], "fields": ["nope"]},
+            "'nope', not in findingFields",
+        ),
         ({"anyOf": ["x"]}, "needs a string id"),
         ({"id": 3, "anyOf": ["x"]}, "needs a string id"),
         ("just-a-string", "needs a string id"),
@@ -1965,11 +2030,14 @@ def test_corpus_validator_accepts_a_scoped_expected_finding_entry() -> None:
     assert _entry_problems(entry) == []
 
 
-def test_corpus_validator_accepts_alternative_keywords_in_any_of_as_the_grader_does() -> None:
+def test_corpus_validator_accepts_alternative_keywords_in_any_of_as_the_grader_does() -> (
+    None
+):
     entry = {"id": "t", "anyOf": [["taken", "existing"], "duplicate"]}
     assert _entry_problems(entry) == []
     assert _target_matched(
-        _scoped_spec(anyOf=entry["anyOf"]), _output_with_finding("name already existing")
+        _scoped_spec(anyOf=entry["anyOf"]),
+        _output_with_finding("name already existing"),
     )
 
 
@@ -2006,7 +2074,9 @@ def test_check_corpus_runs_the_finding_entry_validator(case: Path) -> None:
     assert "unknown keys ['textField']" in out
 
 
-def test_validator_reports_one_problem_for_a_string_fields_value_not_one_per_character() -> None:
+def test_validator_reports_one_problem_for_a_string_fields_value_not_one_per_character() -> (
+    None
+):
     problems = _entry_problems({"id": "x", "anyOf": ["a"], "fields": "criteria_issues"})
     assert len(problems) == 1
 
@@ -2022,9 +2092,13 @@ def test_validator_reports_one_problem_for_a_string_fields_value_not_one_per_cha
         "criteria_issues",
     ],
 )
-def test_validator_rejects_an_unreadable_finding_fields_value_with_one_problem(finding_fields) -> None:
+def test_validator_rejects_an_unreadable_finding_fields_value_with_one_problem(
+    finding_fields,
+) -> None:
     finding_id_problems = _import_from_scripts("eval_grade", "finding_id_problems")
-    problems = finding_id_problems("t", {"findingFields": finding_fields, "expectedFindingIds": []})
+    problems = finding_id_problems(
+        "t", {"findingFields": finding_fields, "expectedFindingIds": []}
+    )
     assert len(problems) == 1 and "findingFields" in problems[0]
 
 

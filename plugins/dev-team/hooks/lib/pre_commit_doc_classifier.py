@@ -76,7 +76,9 @@ _DOC_ROOT_NAMES = frozenset(DOC_ROOT_WORDS)
 # supply-chain surface, not documentation (#1461 fourth security re-review) —
 # denylisted by exact name regardless of matching a doc extension above.
 _NON_DOC_NAMES_DESPITE_EXTENSION = {
-    "requirements.txt", "requirements-dev.txt", "constraints.txt",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "constraints.txt",
     "cmakelists.txt",
 }
 # Same denylist, by directory instead of exact basename (#1461 fifth

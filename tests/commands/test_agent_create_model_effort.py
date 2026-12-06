@@ -79,7 +79,9 @@ def test_agent_create_rejection_validates_against_contract(create_text: str) -> 
 
 def test_agent_create_never_silently_defaults_model_or_effort(create_text: str) -> None:
     # model/effort are suggested, then confirmed — never applied silently.
-    assert re.search(r"never.*silently default|not.*silently default", create_text, re.IGNORECASE)
+    assert re.search(
+        r"never.*silently default|not.*silently default", create_text, re.IGNORECASE
+    )
     assert re.search(r"Suggested model.*effort", create_text)
     assert re.search(r"accept\? *\(yes/change\)", create_text)
 

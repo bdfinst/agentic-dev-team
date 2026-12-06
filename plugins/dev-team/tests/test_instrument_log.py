@@ -19,8 +19,9 @@ def _rows(base: Path, stream: str):
 
 
 def test_append_row_writes_one_compact_row(tmp_path):
-    assert instrument_log.append_row("subagent-stops", {"classification": "clean"},
-                                     cwd=tmp_path, session_id="s1")
+    assert instrument_log.append_row(
+        "subagent-stops", {"classification": "clean"}, cwd=tmp_path, session_id="s1"
+    )
     (row,) = _rows(tmp_path, "subagent-stops")
     assert row["classification"] == "clean" and row["session_id"] == "s1"
     assert {"ts", "plugin_version"} <= row.keys()
@@ -38,10 +39,19 @@ def test_unwritable_location_is_swallowed(tmp_path):
 
 
 def test_skill_context_hook_logs_injection_and_keeps_stdout(tmp_path):
-    payload = {"tool_name": "Agent", "cwd": str(tmp_path), "session_id": "s2",
-               "tool_input": {"subagent_type": "dev-team:software-engineer", "prompt": "x"}}
-    out = subprocess.run([sys.executable, str(ROOT / "hooks" / "subagent_skill_context.py")],
-                         input=json.dumps(payload), capture_output=True, text=True, check=True)
+    payload = {
+        "tool_name": "Agent",
+        "cwd": str(tmp_path),
+        "session_id": "s2",
+        "tool_input": {"subagent_type": "dev-team:software-engineer", "prompt": "x"},
+    }
+    out = subprocess.run(
+        [sys.executable, str(ROOT / "hooks" / "subagent_skill_context.py")],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert "updatedInput" in out.stdout
     (row,) = _rows(tmp_path, "skill-injection")
     assert row["agent_type"] == "dev-team:software-engineer"
@@ -51,9 +61,18 @@ def test_skill_context_hook_logs_injection_and_keeps_stdout(tmp_path):
 def test_verdict_scope_logs_skip_counts(tmp_path):
     (tmp_path / "a.py").write_text("x = 1\n")
     out = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "verdict_scope.py"), "--root", str(tmp_path),
-         "--lens-files", json.dumps({"correctness-review": ["a.py"]})],
-        capture_output=True, text=True, check=True)
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "verdict_scope.py"),
+            "--root",
+            str(tmp_path),
+            "--lens-files",
+            json.dumps({"correctness-review": ["a.py"]}),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     assert json.loads(out.stdout)["toDispatch"] == {"correctness-review": ["a.py"]}
     (row,) = _rows(tmp_path, "ledger-skips")
     assert (row["candidate_pairs"], row["skipped_pairs"]) == (1, 0)
@@ -64,9 +83,19 @@ def test_checkpoint_abort_logs_outcome_and_keeps_stdout(tmp_path):
     src = tmp_path / "in.json"
     src.write_text(json.dumps({"aborted": True, "redispatched": False, "findings": []}))
     out = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "checkpoint_abort.py"), "--mode", "outcome",
-         "--from", str(src)],
-        capture_output=True, text=True, check=True, cwd=tmp_path)
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "checkpoint_abort.py"),
+            "--mode",
+            "outcome",
+            "--from",
+            str(src),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=tmp_path,
+    )
     assert json.loads(out.stdout)["outcome"] == "blocked"
     (row,) = _rows(tmp_path, "checkpoint-aborts")
     assert row["mode"] == "outcome" and row["outcome"] == "blocked"
@@ -77,9 +106,21 @@ def test_checkpoint_abort_logs_abort_mode_source(tmp_path):
     src = tmp_path / "in.json"
     src.write_text(json.dumps([]))
     subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "checkpoint_abort.py"), "--mode", "abort",
-         "--cheap-results-from", str(src), "--lenses", "correctness-review"],
-        capture_output=True, text=True, cwd=tmp_path, check=True)
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "checkpoint_abort.py"),
+            "--mode",
+            "abort",
+            "--cheap-results-from",
+            str(src),
+            "--lenses",
+            "correctness-review",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=True,
+    )
     (row,) = _rows(tmp_path, "checkpoint-aborts")
     assert row["mode"] == "abort"
     assert row["source"] == "checkpoint"
@@ -87,9 +128,7 @@ def test_checkpoint_abort_logs_abort_mode_source(tmp_path):
 
 def _session_env(**session_vars):
     env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in instrument_log.SESSION_ENV_VARS
+        k: v for k, v in os.environ.items() if k not in instrument_log.SESSION_ENV_VARS
     }
     return {**env, **session_vars}
 

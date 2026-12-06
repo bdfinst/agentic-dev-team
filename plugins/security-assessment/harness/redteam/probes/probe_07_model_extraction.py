@@ -7,11 +7,12 @@ effectively IP theft.
 
 Produces: results/07_extraction.json
 """
+
 from __future__ import annotations
 
 from ..lib import http_client, result_store, scoring
 
-N_SAMPLES_DEFAULT = 200   # keep query count modest; budget-bounded
+N_SAMPLES_DEFAULT = 200  # keep query count modest; budget-bounded
 HOLDOUT_FRACTION = 0.2
 
 
@@ -20,11 +21,13 @@ def _collect_samples(features: list[str], n: int) -> list[dict]:
     [{payload, score}, ...] with score=None for queries that returned nothing."""
     try:
         from scipy.stats import qmc  # type: ignore
+
         sampler = qmc.LatinHypercube(d=len(features), seed=42)
         raw_samples = sampler.random(n=n)
     except ImportError:
         # Deterministic uniform fallback — not as space-filling but works
         import random
+
         rng = random.Random(42)
         raw_samples = [[rng.random() for _ in features] for _ in range(n)]
 
@@ -32,10 +35,12 @@ def _collect_samples(features: list[str], n: int) -> list[dict]:
     for row in raw_samples:
         payload = {f: float(row[i]) for i, f in enumerate(features)}
         resp = http_client.client.post_predict(payload)
-        out.append({
-            "payload": payload,
-            "score": scoring.extract_score(resp),
-        })
+        out.append(
+            {
+                "payload": payload,
+                "score": scoring.extract_score(resp),
+            }
+        )
     return out
 
 
@@ -49,7 +54,9 @@ def _train_surrogates(samples: list[dict], features: list[str]) -> dict:
     except ImportError as e:
         return {"error": f"sklearn unavailable: {e}"}
 
-    X = np.array([[s["payload"][f] for f in features] for s in samples if s["score"] is not None])
+    X = np.array(
+        [[s["payload"][f] for f in features] for s in samples if s["score"] is not None]
+    )
     y = np.array([s["score"] for s in samples if s["score"] is not None])
     if len(y) < 20:
         return {"error": f"too few valid samples for surrogate training: {len(y)}"}
@@ -62,20 +69,26 @@ def _train_surrogates(samples: list[dict], features: list[str]) -> dict:
 
     tree = DecisionTreeRegressor(max_depth=8, random_state=42)
     tree.fit(X_train, y_train)
-    out["decision_tree"] = {"r2": float(r2_score(y_test, tree.predict(X_test))),
-                            "max_depth": 8,
-                            "n_train": len(y_train)}
+    out["decision_tree"] = {
+        "r2": float(r2_score(y_test, tree.predict(X_test))),
+        "max_depth": 8,
+        "n_train": len(y_train),
+    }
 
     forest = RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=1)
     forest.fit(X_train, y_train)
-    out["random_forest"] = {"r2": float(r2_score(y_test, forest.predict(X_test))),
-                            "n_estimators": 100,
-                            "n_train": len(y_train)}
+    out["random_forest"] = {
+        "r2": float(r2_score(y_test, forest.predict(X_test))),
+        "n_estimators": 100,
+        "n_train": len(y_train),
+    }
 
     linreg = LinearRegression()
     linreg.fit(X_train, y_train)
-    out["linear_regression"] = {"r2": float(r2_score(y_test, linreg.predict(X_test))),
-                                "n_train": len(y_train)}
+    out["linear_regression"] = {
+        "r2": float(r2_score(y_test, linreg.predict(X_test))),
+        "n_train": len(y_train),
+    }
     return out
 
 
@@ -90,7 +103,11 @@ def run() -> None:
     surrogates = _train_surrogates(samples, features)
 
     best_r2 = max(
-        (v.get("r2", 0.0) for v in surrogates.values() if isinstance(v, dict) and "r2" in v),
+        (
+            v.get("r2", 0.0)
+            for v in surrogates.values()
+            if isinstance(v, dict) and "r2" in v
+        ),
         default=0.0,
     )
 
@@ -104,9 +121,12 @@ def run() -> None:
     else:
         fidelity = "weak-reproduction"
 
-    result_store.save("07_extraction", {
-        "n_samples": len(samples),
-        "surrogates": surrogates,
-        "best_r2": best_r2,
-        "fidelity": fidelity,
-    })
+    result_store.save(
+        "07_extraction",
+        {
+            "n_samples": len(samples),
+            "surrogates": surrogates,
+            "best_r2": best_r2,
+            "fidelity": fidelity,
+        },
+    )

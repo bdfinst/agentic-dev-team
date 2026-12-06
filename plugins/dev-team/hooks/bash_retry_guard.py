@@ -22,6 +22,7 @@ Stdlib-only. See #591 / #572 Phase 3.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -40,6 +41,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -47,6 +49,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from atomic_state import (  # type: ignore[import-not-found]
@@ -60,7 +63,6 @@ try:
     from hook_output import advise, emit_advice  # type: ignore[import-not-found]
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
-    import contextlib as _contextlib
 
     def advise(*_args, **_kwargs) -> bool:  # type: ignore[misc]
         return False
@@ -75,12 +77,10 @@ except ImportError:  # pragma: no cover
         return None
 
     def atomic_write(path: Path, text: str) -> None:  # type: ignore[misc]
-        try:
+        with contextlib.suppress(OSError):
             path.write_text(text, encoding="utf-8")
-        except OSError:
-            pass
 
-    @_contextlib.contextmanager
+    @contextlib.contextmanager
     def locked_state(_path: Path):  # type: ignore[misc]
         yield
 
@@ -91,10 +91,9 @@ except ImportError:  # pragma: no cover
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design
-        pass
 
 
 # Verify-family commands — the verify-guard hook handles retry-nudging for
@@ -228,10 +227,7 @@ def main() -> int:
     # increment (#1501). Fail-open: an unlockable environment runs unlocked.
     with locked_state(state_path):
         prev = _read_state(state_path)
-        if cur_hash == prev["hash"]:
-            count = prev["count"] + 1
-        else:
-            count = 1
+        count = prev["count"] + 1 if cur_hash == prev["hash"] else 1
         race_window_delay("DEV_TEAM_BASH_RETRY_TEST_DELAY_MS")
         _write_state(state_path, {"hash": cur_hash, "count": count})
 
@@ -247,7 +243,9 @@ def main() -> int:
             payload=payload,
         )
         emit_advice()
-        emit_boundary_event(cwd, "bash_retry_guard", "Bash", "warn", "bash-retry-threshold", session_id)
+        emit_boundary_event(
+            cwd, "bash_retry_guard", "Bash", "warn", "bash-retry-threshold", session_id
+        )
 
     return 0
 

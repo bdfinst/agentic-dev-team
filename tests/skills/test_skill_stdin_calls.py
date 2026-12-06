@@ -132,7 +132,9 @@ def test_launcher_form_without_pipe_or_flag_is_rejected():
 
 
 def test_bash_launcher_form_is_rejected():
-    text = fenced(f'bash "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "{CHANGE_IMPACT}" --files a.py')
+    text = fenced(
+        f'bash "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "{CHANGE_IMPACT}" --files a.py'
+    )
     assert [o.script for o in offenders(text)] == ["change_impact.py"]
 
 
@@ -213,12 +215,12 @@ def test_a_here_string_passes_and_does_not_start_a_heredoc_body():
 
 
 def test_an_unbalanced_quote_falls_back_to_a_plain_split_and_still_finds_the_call():
-    text = fenced(f"echo don't && python3 \"{CHANGE_IMPACT}\" --files a.py")
+    text = fenced(f'echo don\'t && python3 "{CHANGE_IMPACT}" --files a.py')
     assert offending_scripts(text) == ["change_impact.py"]
 
 
 def test_an_unbalanced_quote_does_not_hide_the_input_flag():
-    text = fenced(f"echo don't && python3 \"{CHANGE_IMPACT}\" --diff-from d.patch")
+    text = fenced(f'echo don\'t && python3 "{CHANGE_IMPACT}" --diff-from d.patch')
     assert offenders(text) == []
 
 
@@ -418,10 +420,14 @@ def test_scan_finds_the_calls_the_shipped_skills_make():
     calls = [
         call
         for path in SKILL_FILES
-        for call, _safe in find_calls(str(path), path.read_text(encoding="utf-8"), INPUT_FLAGS)
+        for call, _safe in find_calls(
+            str(path), path.read_text(encoding="utf-8"), INPUT_FLAGS
+        )
     ]
     assert len(calls) >= MIN_SHIPPED_CALLS
-    assert {"review_context_pack.py", "checkpoint_abort.py"} <= {c.script for c in calls}
+    assert {"review_context_pack.py", "checkpoint_abort.py"} <= {
+        c.script for c in calls
+    }
 
 
 def _gate_section() -> list[str]:

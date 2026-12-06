@@ -58,38 +58,40 @@ import re
 SCOPE_LINE_PATTERN = r"^\s*Scope\s*:\s*(.*)$"
 SCOPE_LINE_RE = re.compile(SCOPE_LINE_PATTERN)
 
-NON_REVIEW_AGENTS = frozenset({
-    "acceptance-examiner",  # /build Step 7.6 verification gate, Bash-only — not a lens
-    "adr-author",
-    "architect",
-    "codebase-recon",
-    "data-flow-tracer",
-    "mutation-kill",
-    "orchestrator",
-    "platform-engineer",
-    "product-manager",
-    "progress-guardian",
-    "qa-engineer",
-    "quality-reviewer",  # Stage-2 coordinator, orchestrator-dispatched — not a lens
-    "security-engineer",
-    "session-analysis",
-    "software-engineer",
-    "spec-reviewer",  # Stage-1 spec gate, orchestrator-dispatched — not a lens
-    "tech-writer",
-    "ui-ux-designer",
-    # `claude-setup-review`, `token-efficiency-review`, and `ai-provenance-review`
-    # are deliberately NOT here — they are genuine review agents that declare
-    # `Scope: on-demand` directly in their own body, which select_lenses.py's
-    # resolver reads and excludes on its own. See this module's docstring.
-    # Plan/Gherkin critics dispatched by /plan and /gherkin-derive — not code-review
-    # lenses, so no per-file Scope (closes #1525: check_agent_scope was red for these).
-    "gherkin-quality-critic",
-    "plan-review-acceptance",
-    "plan-review-design",
-    "plan-review-parallelization",
-    "plan-review-strategic",
-    "plan-review-ux",
-})
+NON_REVIEW_AGENTS = frozenset(
+    {
+        "acceptance-examiner",  # /build Step 7.6 verification gate, Bash-only — not a lens
+        "adr-author",
+        "architect",
+        "codebase-recon",
+        "data-flow-tracer",
+        "mutation-kill",
+        "orchestrator",
+        "platform-engineer",
+        "product-manager",
+        "progress-guardian",
+        "qa-engineer",
+        "quality-reviewer",  # Stage-2 coordinator, orchestrator-dispatched — not a lens
+        "security-engineer",
+        "session-analysis",
+        "software-engineer",
+        "spec-reviewer",  # Stage-1 spec gate, orchestrator-dispatched — not a lens
+        "tech-writer",
+        "ui-ux-designer",
+        # `claude-setup-review`, `token-efficiency-review`, and `ai-provenance-review`
+        # are deliberately NOT here — they are genuine review agents that declare
+        # `Scope: on-demand` directly in their own body, which select_lenses.py's
+        # resolver reads and excludes on its own. See this module's docstring.
+        # Plan/Gherkin critics dispatched by /plan and /gherkin-derive — not code-review
+        # lenses, so no per-file Scope (closes #1525: check_agent_scope was red for these).
+        "gherkin-quality-critic",
+        "plan-review-acceptance",
+        "plan-review-design",
+        "plan-review-parallelization",
+        "plan-review-strategic",
+        "plan-review-ux",
+    }
+)
 
 
 SQL_REVIEW = "sql-review"
@@ -135,7 +137,9 @@ def sql_review_decision(returncode: int, stdout: str) -> dict:
     if not isinstance(payload, dict):
         return _sql_gate_error("sql detector failed: output is not a JSON object")
     if payload.get("status") == "error":
-        return _sql_gate_error(f"sql detector failed: {payload.get('message', 'unknown error')}")
+        return _sql_gate_error(
+            f"sql detector failed: {payload.get('message', 'unknown error')}"
+        )
     hits = payload.get("hits")
     errors = payload.get("errors")
     skipped = payload.get("skipped_fragments")

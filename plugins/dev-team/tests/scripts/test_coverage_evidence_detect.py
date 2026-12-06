@@ -303,7 +303,9 @@ def test_mixed_json_and_other_js_formats_are_unrecognised(tmp_path, files):
 
 
 def test_truncated_json_in_a_js_directory_is_malformed(tmp_path):
-    r = detect.classify("coverage", _dir(tmp_path, {"a.json": ISTANBUL, "b.json": '{"x": '}))
+    r = detect.classify(
+        "coverage", _dir(tmp_path, {"a.json": ISTANBUL, "b.json": '{"x": '})
+    )
     assert r["format"] is None and r["reason"].startswith("malformed: ")
 
 
@@ -314,11 +316,17 @@ def test_truncated_json_in_a_js_directory_is_malformed(tmp_path):
         ("t.json", {"/a.js": {"statementMap": {}, "s": [1]}}, "unrecognised format"),
         ("t.json", {"result": []}, "unrecognised format"),
         ("t.json", {"result": [{"functions": None}]}, "no contexts"),
-        ("t.json", {"result": [{"functions": [{"ranges": [{"count": "x"}]}]}]}, "no contexts"),
+        (
+            "t.json",
+            {"result": [{"functions": [{"ranges": [{"count": "x"}]}]}]},
+            "no contexts",
+        ),
         ("t.info", "TN:\nSF:a.js\nDA:1,\u00b2\nend_of_record\n", "no contexts"),
     ],
 )
-def test_wrong_typed_js_report_values_are_unusable_not_a_crash(tmp_path, name, content, reason):
+def test_wrong_typed_js_report_values_are_unusable_not_a_crash(
+    tmp_path, name, content, reason
+):
     r = detect.classify("coverage", _dir(tmp_path, {name: content}))
     assert (r["format"], r["reason"]) == (None, reason)
 
@@ -330,7 +338,9 @@ def test_lcov_like_text_without_end_of_record_is_unrecognised(tmp_path):
 
 @pytest.mark.parametrize("value", ["²", "x", "", "-1"])
 @pytest.mark.parametrize("template,attribute", [(JACOCO, "ci"), (COBERTURA, "hits")])
-def test_wrong_typed_xml_hit_attribute_is_no_hits_not_a_crash(tmp_path, template, attribute, value):
+def test_wrong_typed_xml_hit_attribute_is_no_hits_not_a_crash(
+    tmp_path, template, attribute, value
+):
     xml = template.replace(f'{attribute}="1"', f'{attribute}="{value}"')
     r = detect.classify("coverage", _dir(tmp_path, {"t.xml": xml}))
     assert (r["format"], r["reason"]) == (None, "no contexts")
@@ -412,7 +422,9 @@ def test_each_report_is_read_from_disk_once(tmp_path, monkeypatch, name, body):
     )
     real_read_text = Path.read_text
     monkeypatch.setattr(
-        Path, "read_text", lambda self, *a, **k: reads.append(self) or real_read_text(self, *a, **k)
+        Path,
+        "read_text",
+        lambda self, *a, **k: reads.append(self) or real_read_text(self, *a, **k),
     )
     detect.classify("coverage", str(tmp_path / name))
     detect.classify("coverage", str(tmp_path))

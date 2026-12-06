@@ -30,6 +30,7 @@ See plugins/dev-team/knowledge/semgrep-rules/ml-patterns.yaml for
 analogous detection patterns shipped as semgrep rules in Step 3b's ruleset
 work.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,8 +47,15 @@ SENSITIVE_KEY_PATTERN = re.compile(
     r"^(?P<key>[A-Z_][A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|CREDENTIAL|KEY))\s*=\s*(?P<value>.+?)\s*$",
     re.IGNORECASE,
 )
-ENV_FILE_PATTERNS = (".env", ".env.local", ".env.development", ".env.staging",
-                     ".env.production", ".env.test", ".env.example")
+ENV_FILE_PATTERNS = (
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.staging",
+    ".env.production",
+    ".env.test",
+    ".env.example",
+)
 MIN_LEN = 12
 LOW_ENTROPY_BITS_PER_CHAR = 2.5
 
@@ -95,35 +103,41 @@ def scan_file(path: Path) -> tuple[list[Finding], dict[str, list[tuple[Path, int
         value = m.group("value").strip().strip('"').strip("'")
         if not value or value.lower() in {"changeme", "replace-me", "fixme", "xxx", ""}:
             # Placeholders — flag separately as weak-placeholder
-            findings.append(Finding(
-                rule_id="weak-placeholder",
-                severity="warning",
-                file=str(path),
-                line=lineno,
-                message=f"Sensitive key {m.group('key')!r} uses placeholder value; likely unset in production.",
-            ))
+            findings.append(
+                Finding(
+                    rule_id="weak-placeholder",
+                    severity="warning",
+                    file=str(path),
+                    line=lineno,
+                    message=f"Sensitive key {m.group('key')!r} uses placeholder value; likely unset in production.",
+                )
+            )
             continue
 
         # Low-entropy check
         if len(value) < MIN_LEN:
-            findings.append(Finding(
-                rule_id="short-secret",
-                severity="warning",
-                file=str(path),
-                line=lineno,
-                message=f"Sensitive key {m.group('key')!r} has a value shorter than {MIN_LEN} chars.",
-            ))
+            findings.append(
+                Finding(
+                    rule_id="short-secret",
+                    severity="warning",
+                    file=str(path),
+                    line=lineno,
+                    message=f"Sensitive key {m.group('key')!r} has a value shorter than {MIN_LEN} chars.",
+                )
+            )
         elif shannon_entropy(value) < LOW_ENTROPY_BITS_PER_CHAR:
-            findings.append(Finding(
-                rule_id="low-entropy-secret",
-                severity="warning",
-                file=str(path),
-                line=lineno,
-                message=(
-                    f"Sensitive key {m.group('key')!r} has Shannon entropy "
-                    f"{shannon_entropy(value):.2f} bits/char (< {LOW_ENTROPY_BITS_PER_CHAR})."
-                ),
-            ))
+            findings.append(
+                Finding(
+                    rule_id="low-entropy-secret",
+                    severity="warning",
+                    file=str(path),
+                    line=lineno,
+                    message=(
+                        f"Sensitive key {m.group('key')!r} has Shannon entropy "
+                        f"{shannon_entropy(value):.2f} bits/char (< {LOW_ENTROPY_BITS_PER_CHAR})."
+                    ),
+                )
+            )
 
         h = hashlib.sha256(value.encode("utf-8")).hexdigest()
         hash_map.setdefault(h, []).append((path, lineno))
@@ -131,7 +145,9 @@ def scan_file(path: Path) -> tuple[list[Finding], dict[str, list[tuple[Path, int
     return findings, hash_map
 
 
-def cross_file_findings(hash_map_global: dict[str, list[tuple[Path, int]]]) -> list[Finding]:
+def cross_file_findings(
+    hash_map_global: dict[str, list[tuple[Path, int]]],
+) -> list[Finding]:
     findings: list[Finding] = []
     for h, locations in hash_map_global.items():
         if len(locations) < 2:
@@ -139,16 +155,18 @@ def cross_file_findings(hash_map_global: dict[str, list[tuple[Path, int]]]) -> l
         # One finding per duplicate, on the second-and-later locations.
         for path, line in locations[1:]:
             first_path, first_line = locations[0]
-            findings.append(Finding(
-                rule_id="cross-env-reuse",
-                severity="error",
-                file=str(path),
-                line=line,
-                message=(
-                    f"Secret value (SHA-256 {h[:12]}...) also appears at "
-                    f"{first_path}:{first_line} — credential reused across files."
-                ),
-            ))
+            findings.append(
+                Finding(
+                    rule_id="cross-env-reuse",
+                    severity="error",
+                    file=str(path),
+                    line=line,
+                    message=(
+                        f"Secret value (SHA-256 {h[:12]}...) also appears at "
+                        f"{first_path}:{first_line} — credential reused across files."
+                    ),
+                )
+            )
     return findings
 
 
@@ -220,7 +238,9 @@ def walk_targets(targets: list[str]) -> list[Path]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("paths", nargs="+", help="Files or directories to scan.")
     args = parser.parse_args()
 

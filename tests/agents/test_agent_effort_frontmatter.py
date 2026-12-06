@@ -46,7 +46,12 @@ AGENTS_DIRS = [
     REPO_ROOT / "plugins" / "security-assessment" / "agents",
 ]
 ALLOWED_BANDS = ("low", "medium", "high")
-ALLOWED_CONTEXT_NEEDS = ("diff-only", "full-file", "project-structure", "artifact-stream")
+ALLOWED_CONTEXT_NEEDS = (
+    "diff-only",
+    "full-file",
+    "project-structure",
+    "artifact-stream",
+)
 
 
 def _agent_files_to_check(agent_files: str | None = None) -> list[Path]:
@@ -132,7 +137,7 @@ def _context_needs_value(agent_file: Path) -> str:
 
 
 def test_agent_files_typo_guard_unknown_filename_fails_loudly() -> None:
-    with pytest.raises(ValueError, match="unknown agent: does-not-exist.md"):
+    with pytest.raises(ValueError, match=r"unknown agent: does-not-exist\.md"):
         _agent_files_to_check("does-not-exist.md")
 
 

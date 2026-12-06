@@ -200,7 +200,7 @@ def test_manifest_that_is_not_json_is_refused_without_a_position(tmp_path):
 
 
 def test_missing_manifest_is_refused(tmp_path):
-    with pytest.raises(WorkDirError, match="sources.json.*is missing"):
+    with pytest.raises(WorkDirError, match=r"sources\.json.*is missing"):
         workdir.load_sources(tmp_path)
 
 

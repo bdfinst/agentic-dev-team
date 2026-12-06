@@ -350,10 +350,8 @@ def _kill_leftovers(pids_file: Path) -> None:
     if not pids_file.exists():
         return
     for pid in json.loads(pids_file.read_text()):
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, signal.SIGKILL)
-        except OSError:
-            pass
 
 
 @posix_only
@@ -1364,11 +1362,15 @@ def test_main_formats_the_file_before_linting_it(monkeypatch):
     monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
     monkeypatch.setattr(post_lint, "will_lint", lambda payload: True)
     monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input":{"file_path":"a.ts"}}'))
-    monkeypatch.setattr(post_format, "format_payload", lambda payload: order.append("format"))
+    monkeypatch.setattr(
+        post_format, "format_payload", lambda payload: order.append("format")
+    )
     monkeypatch.setattr(
         post_lint,
         "evaluate",
-        lambda payload, env: order.append("lint") or post_lint.Result(post_lint.SKIPPED, None),
+        lambda payload, env: (
+            order.append("lint") or post_lint.Result(post_lint.SKIPPED, None)
+        ),
     )
 
     assert post_lint.main() == 0
@@ -1384,8 +1386,12 @@ def test_main_does_not_format_a_file_it_will_not_lint(monkeypatch):
     monkeypatch.setenv("DEVTEAM_POST_LINT", "1")
     monkeypatch.setattr(post_lint, "will_lint", lambda payload: False)
     monkeypatch.setattr("sys.stdin", io.StringIO('{"tool_input":{"file_path":"a.py"}}'))
-    monkeypatch.setattr(post_format, "format_payload", lambda payload: formatted.append(1))
-    monkeypatch.setattr(post_lint, "evaluate", lambda payload, env: post_lint.Result(post_lint.SKIPPED))
+    monkeypatch.setattr(
+        post_format, "format_payload", lambda payload: formatted.append(1)
+    )
+    monkeypatch.setattr(
+        post_lint, "evaluate", lambda payload, env: post_lint.Result(post_lint.SKIPPED)
+    )
 
     assert post_lint.main() == 0
     assert formatted == []
@@ -1414,14 +1420,22 @@ def test_post_format_imports_as_a_sibling_when_post_lint_runs_as_a_script(tmp_pa
         input=payload,
         capture_output=True,
         text=True,
-        env={"PATH": os.environ.get("PATH", ""), "DEVTEAM_POST_LINT": "1", "HOME": str(tmp_path)},
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "DEVTEAM_POST_LINT": "1",
+            "HOME": str(tmp_path),
+        },
         timeout=30,
         check=False,
     )
     assert result.returncode == 0
     assert "ModuleNotFoundError" not in result.stderr
     probe = subprocess.run(
-        [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HOOK.parent)!r}); import post_lint, post_format"],
+        [
+            sys.executable,
+            "-c",
+            f"import sys; sys.path.insert(0, {str(HOOK.parent)!r}); import post_lint, post_format",
+        ],
         capture_output=True,
         text=True,
         check=False,

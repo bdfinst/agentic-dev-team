@@ -29,7 +29,9 @@ from __future__ import annotations
 import re
 
 
-def scan_for_unsafe_patterns(text: str, patterns: dict[str, re.Pattern[str]]) -> list[str]:
+def scan_for_unsafe_patterns(
+    text: str, patterns: dict[str, re.Pattern[str]]
+) -> list[str]:
     """Return the category names of any unsafe pattern found in ``text``.
 
     A non-empty result refuses insertion outright — the caller's deny-list

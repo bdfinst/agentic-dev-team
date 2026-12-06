@@ -32,7 +32,9 @@ def test_agent_audit_states_the_repo_convention_of_model_and_effort_high() -> No
 def test_agent_audit_no_longer_treats_model_tier_as_deprecated() -> None:
     # model: haiku|sonnet|opus is the native contract now, not a legacy tier.
     text = AUDIT.read_text(encoding="utf-8")
-    assert not re.search(r"deprecat.*model:.*(haiku|sonnet|opus)", text, re.IGNORECASE | re.DOTALL)
+    assert not re.search(
+        r"deprecat.*model:.*(haiku|sonnet|opus)", text, re.IGNORECASE | re.DOTALL
+    )
 
 
 def test_agent_audit_no_longer_keys_on_retired_model_tier_body_line() -> None:

@@ -13,6 +13,7 @@ so telling the model to write the test first would contradict it.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -28,6 +29,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -36,6 +38,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
                 raise
             return on_error
 
+
 from boundary_events import emit_boundary_event as _emit_boundary_event
 
 try:
@@ -43,20 +46,16 @@ try:
 except ImportError:  # pragma: no cover
 
     def atomic_write(path: Path, text: str) -> None:  # type: ignore[misc]
-        try:
+        with contextlib.suppress(OSError):
             path.write_text(text)
-        except OSError:
-            pass
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
     """Local safety net (#859): even a misbehaving helper must never affect
     this hook's exit code, stdout, or stderr."""
-    try:
+    # fail-open by design
+    with contextlib.suppress(Exception):
         _emit_boundary_event(*args, **kwargs)
-    except Exception:  # noqa: BLE001, S110 - fail-open by design; this
-        # helper must never affect the hook's exit code, stdout, or stderr.
-        pass
 
 
 _SOURCE_SUFFIXES = {
@@ -127,7 +126,7 @@ def is_test_file(path: str) -> bool:
     if lowered.endswith(".feature"):
         return True
     try:
-        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        with open(path, encoding="utf-8", errors="replace") as handle:
             for _ in range(30):
                 line = handle.readline()
                 if not line:

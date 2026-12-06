@@ -235,12 +235,12 @@ def test_validate_flags_accepts_a_leading_zero_candidates_count() -> None:
 
 
 def test_validate_flags_checks_candidates_syntax_before_cap_syntax() -> None:
-    with pytest.raises(build_candidates.FlagError, match="^--candidates must be"):
+    with pytest.raises(build_candidates.FlagError, match=r"^--candidates must be"):
         build_candidates.validate_flags("x", "y", None)
 
 
 def test_validate_flags_checks_cap_syntax_before_pairing() -> None:
-    with pytest.raises(build_candidates.FlagError, match="^--max-cost-usd must be a"):
+    with pytest.raises(build_candidates.FlagError, match=r"^--max-cost-usd must be a"):
         build_candidates.validate_flags("1", "y", None)
 
 

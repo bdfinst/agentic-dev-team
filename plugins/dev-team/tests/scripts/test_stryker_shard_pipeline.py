@@ -18,12 +18,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(
     0,
     str(
-        _REPO_ROOT
-        / "plugins"
-        / "dev-team"
-        / "skills"
-        / "mutation-testing"
-        / "scripts"
+        _REPO_ROOT / "plugins" / "dev-team" / "skills" / "mutation-testing" / "scripts"
     ),
 )
 

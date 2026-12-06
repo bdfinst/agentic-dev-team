@@ -166,7 +166,11 @@ def build_argv(config: TrialConfig, user_prompt: str) -> list[str]:
 BASE_ENV_NAMES = ("PATH", "LANG", "TMPDIR", "USER", "LOGNAME")
 LOCALE_PREFIX = "LC_"
 # The CLI's credential variables, in its own precedence order; a trial gets only the first set.
-AUTH_ENV_NAMES = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+AUTH_ENV_NAMES = (
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+)
 
 
 def _base_env(parent_env: Mapping[str, str]) -> dict[str, str]:

@@ -48,9 +48,7 @@ class TestTestHealthFlagSurface:
         """The standalone strategic audit still measures mutation ROI — the
         flag is opt-in for a caller that has already scoped mutation out."""
         args = section(health, r"^## Parse Arguments")
-        assert grep_multiline(
-            r"--no-mutation.{0,600}[Dd]efault\s+\*\*off\*\*", args
-        )
+        assert grep_multiline(r"--no-mutation.{0,600}[Dd]efault\s+\*\*off\*\*", args)
 
     def test_a_skip_is_distinguished_from_a_waiver(self, health):
         args = section(health, r"^## Parse Arguments")
@@ -77,9 +75,7 @@ class TestTestHealthStep5Honors:
     def test_step_5_keeps_test_design_running_under_the_flag(self, health):
         """Only the mutation sub-run is gated; `/test-design` is unaffected."""
         step_5 = section(health, r"^### 5\. Test-design \+ mutation health")
-        assert grep_multiline(
-            r"--no-mutation.{0,600}/test-design`? still runs", step_5
-        )
+        assert grep_multiline(r"--no-mutation.{0,600}/test-design`? still runs", step_5)
 
 
 class TestTestImprovePhase1ThreadsIt:

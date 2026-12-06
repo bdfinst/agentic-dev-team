@@ -9,6 +9,7 @@ Progress manifest (owned by this module, per the plan's handoff contract):
     record_completion(name)
     resume_message(failed_phase) -> str    "Resume with --start <phase>"
 """
+
 from __future__ import annotations
 
 import json
@@ -46,6 +47,7 @@ def exists(name: str) -> bool:
 
 # ── Typed helpers for common artefacts ────────────────────────────────────────
 
+
 def get_discovered_features() -> list[str]:
     """Return the feature list produced by probe_02_schema_discovery."""
     data = load("02_schema")
@@ -65,6 +67,7 @@ def get_boundary_data() -> dict:
 
 
 # ── Progress manifest ────────────────────────────────────────────────────────
+
 
 def _read_manifest() -> dict:
     if not config.PROGRESS_MANIFEST.exists():

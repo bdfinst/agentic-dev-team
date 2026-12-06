@@ -17,7 +17,10 @@ from model_effort.run_status import AbortReason
 def _run_with_one_trial_each(abort_reason: AbortReason | None) -> run_types.RunResult:
     passed = [trial_result(Outcome.PASS)]
     return run_types.RunResult(
-        arm_runs=[arm_run_of(BASELINE_LABEL, passed), arm_run_of(CANDIDATE_LABEL, passed)],
+        arm_runs=[
+            arm_run_of(BASELINE_LABEL, passed),
+            arm_run_of(CANDIDATE_LABEL, passed),
+        ],
         abort_reason=abort_reason,
         started_trials=ARM_COUNT,
         stopping_trial=None,

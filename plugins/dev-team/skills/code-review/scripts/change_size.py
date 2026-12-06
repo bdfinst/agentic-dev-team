@@ -181,11 +181,14 @@ def evaluate(lines: Iterable[str]) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--numstat", nargs="*", default=[],
+        "--numstat",
+        nargs="*",
+        default=[],
         help="git diff --numstat lines, one per arg (space-separated)",
     )
     parser.add_argument(
-        "--numstat-from", default=None,
+        "--numstat-from",
+        default=None,
         help="read newline-separated numstat lines from this file ('-' for stdin)",
     )
     args = parser.parse_args(argv)

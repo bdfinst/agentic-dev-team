@@ -39,7 +39,9 @@ def _text() -> str:
 
 
 def _step_1a_section() -> str:
-    return section(_text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### ")
+    return section(
+        _text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### "
+    )
 
 
 TEST_PKG = {
@@ -219,12 +221,14 @@ def test_js_bootstrap_scenario_prints_notice_and_writes_fresh_baseline(tmp_path)
         config_path,
         "2026-08-04T12:00:00Z",
         "workspace",
-        {"packages/a": {
-            "covered_statements": 5,
-            "total_statements": 10,
-            "covered_branches": 0,
-            "total_branches": 0,
-        }},
+        {
+            "packages/a": {
+                "covered_statements": 5,
+                "total_statements": 10,
+                "covered_branches": 0,
+                "total_branches": 0,
+            }
+        },
         baseline_path=baseline_path,
     )
 

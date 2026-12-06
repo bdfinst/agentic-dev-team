@@ -127,9 +127,7 @@ def test_url_with_no_host_is_refused() -> None:
 
 
 def test_hostname_resolving_to_public_ip_is_refused(monkeypatch) -> None:
-    monkeypatch.setattr(
-        scope_check, "_resolve_host_ips", lambda host: ["8.8.8.8"]
-    )
+    monkeypatch.setattr(scope_check, "_resolve_host_ips", lambda host: ["8.8.8.8"])
     accepted, reason = scope_check.is_self_owned("http://public-mirror.example")
     assert accepted is False
     assert reason == (

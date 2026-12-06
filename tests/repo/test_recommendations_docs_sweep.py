@@ -57,9 +57,7 @@ def test_no_shipped_doc_makes_an_unconditional_tdd_default_claim() -> None:
         content = path.read_text(encoding="utf-8")
         for claim in _BANNED_UNCONDITIONAL_CLAIMS:
             if claim in content:
-                offenders.append(
-                    f"{path.relative_to(REPO_ROOT)}: {claim!r}"
-                )
+                offenders.append(f"{path.relative_to(REPO_ROOT)}: {claim!r}")
     assert offenders == [], (
         "unconditional-TDD-default claims remain in shipped docs:\n"
         + "\n".join(offenders)

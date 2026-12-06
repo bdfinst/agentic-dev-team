@@ -30,6 +30,7 @@ CLI contract (``report_pdf.py <md> [--out <path>]``):
     exit 1 : source file not found, or an engine was present but failed
     exit 2 : usage error (no path given)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -308,7 +309,9 @@ def render(
         engine = detect_engine()
     if engine is None:
         return RenderResult(
-            rendered=False, reason="no PDF engine available", install_hint=install_hint()
+            rendered=False,
+            reason="no PDF engine available",
+            install_hint=install_hint(),
         )
 
     out = Path(out_path) if out_path else src.with_suffix(".pdf")
@@ -330,7 +333,9 @@ def render(
         return _fail(engine.name, str(exc))
 
     if not out.is_file():
-        return _fail(engine.name, f"{engine.name} reported success but no PDF was produced")
+        return _fail(
+            engine.name, f"{engine.name} reported success but no PDF was produced"
+        )
     return RenderResult(rendered=True, engine=engine.name, out_path=str(out))
 
 
@@ -341,7 +346,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("path", help="path to the Markdown report (.md)")
     parser.add_argument(
-        "--out", dest="out", default=None, help="output PDF path (default: next to source)"
+        "--out",
+        dest="out",
+        default=None,
+        help="output PDF path (default: next to source)",
     )
     return parser
 

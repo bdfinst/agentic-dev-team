@@ -45,7 +45,7 @@ def run_git(args: list[str], cwd: str) -> str:
     """Run a git command in cwd, return stdout. Returns '' on failure."""
     try:
         result = subprocess.run(
-            ["git"] + args,
+            ["git", *args],
             capture_output=True,
             text=True,
             cwd=cwd,
@@ -79,10 +79,8 @@ def is_path_declared(file_path: str, declared_paths) -> bool:
         if declared.endswith("/"):
             if file_path.startswith(declared):
                 return True
-        elif (
-            file_path == declared
-            or any(ch in declared for ch in "*?[")
-            and fnmatch.fnmatch(file_path, declared)
+        elif file_path == declared or (
+            any(ch in declared for ch in "*?[") and fnmatch.fnmatch(file_path, declared)
         ):
             return True
     return False
@@ -167,7 +165,7 @@ def _git_succeeds(args: list[str], cwd: str) -> tuple[str, bool]:
     missing git or a missing directory is reported, not folded into ''."""
     try:
         result = subprocess.run(
-            ["git"] + args, capture_output=True, text=True, cwd=cwd, check=False
+            ["git", *args], capture_output=True, text=True, cwd=cwd, check=False
         )
     except (FileNotFoundError, OSError):
         return "", False

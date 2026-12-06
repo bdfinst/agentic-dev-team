@@ -54,9 +54,7 @@ def test_coverage_gap_ranking_script_ships():
 
 
 def test_ranking_script_is_invoked_via_plugin_root():
-    assert grep(
-        r"\$\{CLAUDE_PLUGIN_ROOT\}/scripts/coverage_gap_ranking\.py", _text()
-    )
+    assert grep(r"\$\{CLAUDE_PLUGIN_ROOT\}/scripts/coverage_gap_ranking\.py", _text())
 
 
 # ---------------------------------------------------------------------------
@@ -158,9 +156,7 @@ def test_phase_0_conflict_prompt_names_the_scripts_own_numbers():
 
 def test_phase_0_conflict_is_resolved_before_work_starts_not_waived_later():
     s = _flat(0)
-    assert grep(r"before\*\* any work starts", s) or grep(
-        r"before any work starts", s
-    )
+    assert grep(r"before\*\* any work starts", s) or grep(r"before any work starts", s)
     assert grep(r"never by waiving a gate later", s, ignore_case=True)
 
 
@@ -229,9 +225,7 @@ def test_phase_2_deferred_switch_answer_respects_phase_0_immutability():
 
 def test_phase_1_orders_the_plan_by_the_ranking_when_a_coverage_target_is_stated():
     assert grep(RANKING_ARTIFACT, _phase(1))
-    assert grep(
-        r"coverage percentage is a stated goal", _flat(1), ignore_case=True
-    )
+    assert grep(r"coverage percentage is a stated goal", _flat(1), ignore_case=True)
 
 
 def test_phase_1_does_not_order_by_mutation_survivor_count():
@@ -267,9 +261,7 @@ def test_phase_4_story_order_follows_the_ranking():
 
 
 def test_phase_4_does_not_let_issues_from_assessment_rederive_the_order():
-    assert grep(
-        r"does not re-derive an order of its own", _flat(4), ignore_case=True
-    )
+    assert grep(r"does not re-derive an order of its own", _flat(4), ignore_case=True)
 
 
 # ---------------------------------------------------------------------------

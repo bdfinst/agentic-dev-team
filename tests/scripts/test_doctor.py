@@ -52,7 +52,8 @@ INSTALL_SIDE_IDS = (
     "required-tools",
     "optional-tools",
 )
-CHECK_IDS = INSTALL_SIDE_IDS + (
+CHECK_IDS = (
+    *INSTALL_SIDE_IDS,
     "metrics-writable",
     "project-settings",
     "managed-sections",

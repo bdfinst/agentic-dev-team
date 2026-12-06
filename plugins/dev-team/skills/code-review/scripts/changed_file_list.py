@@ -109,11 +109,14 @@ def evaluate(lines: Iterable[str]) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--name-status", nargs="*", default=[],
+        "--name-status",
+        nargs="*",
+        default=[],
         help="git diff --name-status lines, one per arg (space-separated)",
     )
     parser.add_argument(
-        "--name-status-from", default=None,
+        "--name-status-from",
+        default=None,
         help="read newline-separated name-status lines from this file ('-' for stdin)",
     )
     args = parser.parse_args(argv)

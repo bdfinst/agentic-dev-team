@@ -23,12 +23,13 @@ CLOSE_KEYWORDS = r"(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)"
 
 def _closes(pr: dict, n: int) -> bool:
     body = pr.get("body") or ""
-    return bool(re.search(rf"(?i)\b{CLOSE_KEYWORDS}\s+#{n}\b", body)) or \
-        pr.get("headRefName") == f"issue-{n}"
+    return (
+        bool(re.search(rf"(?i)\b{CLOSE_KEYWORDS}\s+#{n}\b", body))
+        or pr.get("headRefName") == f"issue-{n}"
+    )
 
 
-def verdict(issue: int, issue_state: dict, prs: list[dict],
-            artifacts: bool) -> dict:
+def verdict(issue: int, issue_state: dict, prs: list[dict], artifacts: bool) -> dict:
     """``issue_state``: {n: "OPEN"|"CLOSED"}; ``prs``: gh pr rows (all states)."""
     if issue_state.get(issue) == "CLOSED":
         return {"verdict": "shipped", "signal": "issue-closed"}

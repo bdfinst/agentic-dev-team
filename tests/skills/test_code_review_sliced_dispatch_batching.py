@@ -19,9 +19,7 @@ SLICED_MODE = (PLUGIN_ROOT / "skills" / "code-review" / "sliced-mode.md").read_t
     encoding="utf-8"
 )
 
-_PANEL = section(
-    SLICED_MODE, r"^## Per-slice review panel", boundary_pattern=r"^## "
-)
+_PANEL = section(SLICED_MODE, r"^## Per-slice review panel", boundary_pattern=r"^## ")
 _PERSIST_AND_DROP = section(
     SLICED_MODE,
     r"^## Persist-and-drop and the progress ledger",
@@ -45,9 +43,8 @@ def test_persist_and_drop_uses_dispatch_reconcile_for_coverage_check():
 
 def test_persist_and_drop_cross_references_skill_md_step_4_retry_once_policy():
     # Cross-reference, not restatement — the exact prose Step 2.3 mandates.
-    assert (
-        "same policy as `SKILL.md` Step 4, see there for rationale"
-        in collapsed(_PERSIST_AND_DROP)
+    assert "same policy as `SKILL.md` Step 4, see there for rationale" in collapsed(
+        _PERSIST_AND_DROP
     )
 
 
@@ -85,8 +82,7 @@ def test_resuming_re_dispatches_a_slice_carrying_dispatch_failures():
     assert "dispatchfailures" in lowered
     assert (
         "it is **not** treated as done on `--resume`; its panel is "
-        "re-dispatched, same as a slice with no artifact at all"
-        in collapsed(_RESUMING)
+        "re-dispatched, same as a slice with no artifact at all" in collapsed(_RESUMING)
     )
 
 

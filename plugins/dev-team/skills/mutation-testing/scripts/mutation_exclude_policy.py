@@ -65,6 +65,7 @@ class ExclusionTier(str, Enum):
     ALWAYS = "always"
     PROPOSE_AND_ASK = "propose_and_ask"
 
+
 # Ported verbatim from agents/mutation-kill.md's "Infrastructure exclusion
 # detection" section — the single source of truth for these two numbers.
 SCORE_THRESHOLD_PCT = 15.0
@@ -168,7 +169,9 @@ def draft_entries(report_path: Path, stack: str) -> list[dict]:
                 f"signal-only: score {summary.honest_score:.1f}%, NoCoverage "
                 f"{no_coverage_pct:.1f}% (no filename match)"
             )
-        entries.append({"file": file_key, "stack": stack, "tier": tier, "reason": reason})
+        entries.append(
+            {"file": file_key, "stack": stack, "tier": tier, "reason": reason}
+        )
     return entries
 
 
@@ -184,7 +187,9 @@ def draft_policy(report_paths: dict[str, Path]) -> dict:
     propose_and_ask: list[dict] = []
     for stack, report_path in sorted(report_paths.items()):
         for entry in draft_entries(report_path, stack):
-            (always if entry["tier"] == ExclusionTier.ALWAYS else propose_and_ask).append(entry)
+            (
+                always if entry["tier"] == ExclusionTier.ALWAYS else propose_and_ask
+            ).append(entry)
     return {
         "schema_version": 1,
         ExclusionTier.ALWAYS.value: always,
@@ -227,7 +232,9 @@ def parse_args(argv) -> argparse.Namespace:
     p.add_argument("--draft", action="store_true", help="Draft mode.")
     p.add_argument("--out", help="Where to write the draft (--draft mode).")
     p.add_argument(
-        "--approve", metavar="DRAFT_PATH", help="Approve a draft, writing the committed policy file."
+        "--approve",
+        metavar="DRAFT_PATH",
+        help="Approve a draft, writing the committed policy file.",
     )
     p.add_argument(
         "--repo-root", default=".", help="Repo root (--approve mode; default: cwd)"

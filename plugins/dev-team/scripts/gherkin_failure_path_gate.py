@@ -79,11 +79,15 @@ def parse_features(text: str, path) -> list:
     lines = text.splitlines(keepends=True)
     features = []
     header_indices = [
-        i for i, line in enumerate(lines) if _stripped(line).strip().startswith(_FEATURE_PREFIX)
+        i
+        for i, line in enumerate(lines)
+        if _stripped(line).strip().startswith(_FEATURE_PREFIX)
     ]
     for idx, header_index in enumerate(header_indices):
         title = _stripped(lines[header_index]).strip()[len(_FEATURE_PREFIX) :].strip()
-        end_index = header_indices[idx + 1] if idx + 1 < len(header_indices) else len(lines)
+        end_index = (
+            header_indices[idx + 1] if idx + 1 < len(header_indices) else len(lines)
+        )
         # A `@tag`/blank-line run immediately preceding the next Feature:
         # header belongs to that next block, not this one. Without this, a
         # tag like `@error-handling` on the *following* Feature block leaks
@@ -96,7 +100,9 @@ def parse_features(text: str, path) -> list:
         for line in body:
             stripped = _stripped(line).strip()
             if stripped.startswith(_SCENARIO_OUTLINE_PREFIX):
-                scenario_titles.append(stripped[len(_SCENARIO_OUTLINE_PREFIX) :].strip())
+                scenario_titles.append(
+                    stripped[len(_SCENARIO_OUTLINE_PREFIX) :].strip()
+                )
             elif stripped.startswith(_SCENARIO_PREFIX):
                 scenario_titles.append(stripped[len(_SCENARIO_PREFIX) :].strip())
         features.append(
@@ -117,7 +123,9 @@ def find_missing_failure_path(features: list, keywords) -> list:
     findings = []
     lowered_keywords = [k.lower() for k in keywords]
     for feature in features:
-        haystack = (feature["scenario_text"] + " " + " ".join(feature["scenario_titles"])).lower()
+        haystack = (
+            feature["scenario_text"] + " " + " ".join(feature["scenario_titles"])
+        ).lower()
         if not any(keyword in haystack for keyword in lowered_keywords):
             findings.append(
                 {
@@ -171,12 +179,18 @@ def main(argv: list | None = None) -> int:
         dirs_display = ", ".join(str(d) for d in args.dirs)
         message = f"no .feature files found under {dirs_display} — gate did not run"
         if args.json:
-            print(json.dumps({"scanned": [], "findings": [], "warning": message}, indent=2))
+            print(
+                json.dumps(
+                    {"scanned": [], "findings": [], "warning": message}, indent=2
+                )
+            )
         else:
             # --dir is composed by gherkin-derive from a probe of the target
             # repo, not always typed by a human — the same untrusted-path
             # class as a scanned file's path, sanitized the same way.
-            print(f"WARN: no .feature files found under {_safe_for_terminal(dirs_display)} — gate did not run")
+            print(
+                f"WARN: no .feature files found under {_safe_for_terminal(dirs_display)} — gate did not run"
+            )
         return 2
 
     all_features = []
@@ -187,18 +201,26 @@ def main(argv: list | None = None) -> int:
     findings = find_missing_failure_path(all_features, keywords)
 
     if args.json:
-        print(json.dumps({"scanned": [str(f) for f in files], "findings": findings}, indent=2))
+        print(
+            json.dumps(
+                {"scanned": [str(f) for f in files], "findings": findings}, indent=2
+            )
+        )
         return 1 if findings else 0
 
     if findings:
-        print(f"FAIL: {len(findings)} Feature block(s) missing a failure-path scenario:")
+        print(
+            f"FAIL: {len(findings)} Feature block(s) missing a failure-path scenario:"
+        )
         for entry in findings:
             path = _safe_for_terminal(entry["file"])
             title = _safe_for_terminal(entry["feature_title"])
             print(f"  - {path}:{entry['line']} — {title}")
         return 1
 
-    print(f"OK: {len(all_features)} Feature block(s) scanned, all have a failure-path scenario.")
+    print(
+        f"OK: {len(all_features)} Feature block(s) scanned, all have a failure-path scenario."
+    )
     return 0
 
 

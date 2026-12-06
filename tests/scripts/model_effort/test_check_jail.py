@@ -39,7 +39,6 @@ class TestProfile:
         ):
             assert f'"{service}"' not in profile
 
-
     def test_the_profile_denies_signals_outside_the_jail(self, tmp_path):
         profile = check_jail.sandbox_exec_profile([tmp_path])
 
@@ -88,7 +87,9 @@ class TestProbe:
             domains.append(real_new_domain())
             return domains[-1]
 
-        monkeypatch.setattr(check_jail, "new_preference_probe_domain", recording_new_domain)
+        monkeypatch.setattr(
+            check_jail, "new_preference_probe_domain", recording_new_domain
+        )
 
         check_jail.probe(jail)
 

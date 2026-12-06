@@ -289,7 +289,9 @@ def test_python_formatter_decision_table(mocked, tmp_path, config, installed, ex
         (tmp_path / "ruff.toml").write_text("line-length = 120\n")
     target = str(tmp_path / "app.py")
     post_format.format_file(target)
-    assert calls == ([] if expected is None else [[*expected[:1], *expected[1:], target]])
+    assert calls == (
+        [] if expected is None else [[*expected[:1], *expected[1:], target]]
+    )
 
 
 def test_pyproject_without_formatter_config_does_not_stop_the_search(mocked, tmp_path):
@@ -305,7 +307,9 @@ def test_pyproject_without_formatter_config_does_not_stop_the_search(mocked, tmp
     assert calls == [["black", target]]
 
 
-def test_main_leaves_formatting_to_post_lint_when_lint_is_enabled(monkeypatch, tmp_path):
+def test_main_leaves_formatting_to_post_lint_when_lint_is_enabled(
+    monkeypatch, tmp_path
+):
     """Both hooks are registered for one event and run concurrently, so when
     lint is on and will lint this file, post_lint formats first and
     post_format stays out of the way."""

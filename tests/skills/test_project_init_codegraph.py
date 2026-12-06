@@ -98,9 +98,7 @@ def test_init_failure_message_present(text: str) -> None:
 
 
 def test_mcp_registration_heading_present(text: str) -> None:
-    assert (
-        "Register the MCP server at user scope (never a repo file)" in text
-    )
+    assert "Register the MCP server at user scope (never a repo file)" in text
 
 
 def test_mcp_registration_command_documented(text: str) -> None:
@@ -110,8 +108,7 @@ def test_mcp_registration_command_documented(text: str) -> None:
 def test_mcp_registration_is_not_committed(text: str) -> None:
     assert (
         "Do not attempt to write `.mcp.json` in the project root, and do\n"
-        "not run `git add`/`git commit` for anything under `.codegraph/`."
-        in text
+        "not run `git add`/`git commit` for anything under `.codegraph/`." in text
     )
 
 

@@ -97,9 +97,11 @@ def run_pending(
         processed += 1
         if "dispatched" in record:
             # Recorded-diff record shape — no hit/skipped recall semantics.
-            status = "DONE" if record.get("dispatched") and not record.get(
-                "reason"
-            ) else "FAIL"
+            status = (
+                "DONE"
+                if record.get("dispatched") and not record.get("reason")
+                else "FAIL"
+            )
         else:
             status = (
                 "HIT"

@@ -342,9 +342,7 @@ def _refuse_or_warn(
     section unlocked.
     """
     if strict:
-        message = (
-            f"{reason}; refusing to run the critical section unlocked for {path}"
-        )
+        message = f"{reason}; refusing to run the critical section unlocked for {path}"
         if exc is not None:
             raise LockAcquisitionError(message) from exc
         raise LockAcquisitionError(message)
@@ -467,10 +465,8 @@ def locked_state(path: Path, *, strict: bool = False) -> Iterator[None]:
             yield
         finally:
             if locked:
-                try:
+                with contextlib.suppress(OSError):
                     _release(handle)
-                except OSError:
-                    pass
 
 
 def _write_maybe_delayed(handle, line: str, delay_env_var: str | None) -> None:
@@ -598,7 +594,5 @@ def race_window_delay(env_var: str) -> None:
     raw = os.environ.get(env_var)
     if not raw:
         return
-    try:
+    with contextlib.suppress(ValueError, OSError):
         time.sleep(min(int(raw), _MAX_RACE_WINDOW_DELAY_MS) / 1000)
-    except (ValueError, OSError):
-        pass

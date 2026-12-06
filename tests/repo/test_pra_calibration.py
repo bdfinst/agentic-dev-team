@@ -499,7 +499,9 @@ def test_calibration_matches_the_branch_the_committed_run_selects(stem):
 
 
 def _run_of(*trials, label="a", stem="s"):
-    return {"arms": [{"label": label, "fixtures": [{"stem": stem, "trials": list(trials)}]}]}
+    return {
+        "arms": [{"label": label, "fixtures": [{"stem": stem, "trials": list(trials)}]}]
+    }
 
 
 _RUN_WITH_VERDICT_CORRECT_ARM = _run_of(_make_trial(True, 5))
@@ -629,7 +631,9 @@ def test_echoed_scenario_and_step_names_match_the_fixture_plan(stem):
 
 def test_cap_bound_checks_skip_when_every_arm_stays_at_zero(monkeypatch):
     monkeypatch.setattr(
-        sys.modules[__name__], "_load_run_artifact", lambda: _RUN_WITHOUT_VERDICT_CORRECT_ARM
+        sys.modules[__name__],
+        "_load_run_artifact",
+        lambda: _RUN_WITHOUT_VERDICT_CORRECT_ARM,
     )
     with pytest.raises(pytest.skip.Exception):
         _measured_max_or_skip(STEMS[0])
@@ -640,9 +644,14 @@ def _entry_of(stem: str, finding_id: str) -> dict:
     return next(entry for entry in entries if entry["id"] == finding_id)
 
 
-def _grade_single_finding(stem: str, finding_id: str, field: str, finding: dict) -> list[str]:
+def _grade_single_finding(
+    stem: str, finding_id: str, field: str, finding: dict
+) -> list[str]:
     """Grade an output holding only `finding` against only the `finding_id` entry."""
-    spec = {**_load_expected_entry(stem), "expectedFindingIds": [_entry_of(stem, finding_id)]}
+    spec = {
+        **_load_expected_entry(stem),
+        "expectedFindingIds": [_entry_of(stem, finding_id)],
+    }
     # Always blocker, so a severityAnyOf constraint can never cause a miss on its own.
     actual = {"verdict": "needs-revision", field: [{**finding, "severity": "blocker"}]}
     return grade_finding_ids(spec, actual)
@@ -663,7 +672,9 @@ SCOPED_IDS = [
 
 
 @pytest.mark.parametrize(("stem", "finding_id"), SCOPED_IDS)
-def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(stem, finding_id):
+def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(
+    stem, finding_id
+):
     field, finding = CRITIC_FINDINGS[finding_id]
     assert _grade_single_finding(stem, finding_id, field, finding) == []
     text_keys = _entry_of(stem, finding_id).get("textFields")
@@ -677,11 +688,15 @@ def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(st
 
 
 @pytest.mark.parametrize(("stem", "finding_id"), SCOPED_IDS)
-def test_each_field_scoped_id_ignores_a_finding_under_another_output_key(stem, finding_id):
+def test_each_field_scoped_id_ignores_a_finding_under_another_output_key(
+    stem, finding_id
+):
     _field, finding = CRITIC_FINDINGS[finding_id]
     scoped_to = _entry_of(stem, finding_id).get("fields")
     assert scoped_to, f"{finding_id} must scope its match with fields"
-    other = next(f for f in _load_expected_entry(stem)["findingFields"] if f not in scoped_to)
+    other = next(
+        f for f in _load_expected_entry(stem)["findingFields"] if f not in scoped_to
+    )
     assert _grade_single_finding(stem, finding_id, scoped_to[0], finding) == []
     assert _misses(_grade_single_finding(stem, finding_id, other, finding), finding_id)
 

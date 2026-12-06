@@ -36,7 +36,9 @@ def test_prompt_text_sentinel_collapses_to_other():
 
 
 def test_source_code_sentinel_collapses_to_other():
-    assert redact.redact("def foo():\n    return 'SENTINEL_CODE_DO_NOT_LEAK'\n") == "other"
+    assert (
+        redact.redact("def foo():\n    return 'SENTINEL_CODE_DO_NOT_LEAK'\n") == "other"
+    )
 
 
 def test_full_command_string_collapses_to_other():
@@ -75,9 +77,12 @@ def test_posix_path_username_does_not_leak():
     assert "SENTINEL_POSIX_USER" not in redact.redact(
         "/home/SENTINEL_POSIX_USER/workspace/secret_file.py", from_path=True
     )
-    assert redact.redact(
-        "/home/SENTINEL_POSIX_USER/workspace/secret_file.py", from_path=True
-    ) == "secret_file.py"
+    assert (
+        redact.redact(
+            "/home/SENTINEL_POSIX_USER/workspace/secret_file.py", from_path=True
+        )
+        == "secret_file.py"
+    )
 
 
 def test_bare_filename_is_unaffected_by_from_path():

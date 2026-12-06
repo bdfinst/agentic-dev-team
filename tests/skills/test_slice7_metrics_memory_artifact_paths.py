@@ -25,9 +25,9 @@ AGENT_EVAL = (PLUGIN_ROOT / "skills" / "agent-eval" / "SKILL.md").read_text(
 CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
     encoding="utf-8"
 )
-OUTPUT_FORMAT = (
-    PLUGIN_ROOT / "skills" / "code-review" / "output-format.md"
-).read_text(encoding="utf-8")
+OUTPUT_FORMAT = (PLUGIN_ROOT / "skills" / "code-review" / "output-format.md").read_text(
+    encoding="utf-8"
+)
 CONTEXT_LOADING = (
     PLUGIN_ROOT / "skills" / "context-loading-protocol" / "SKILL.md"
 ).read_text(encoding="utf-8")
@@ -35,9 +35,7 @@ CONTINUE_SKILL = (PLUGIN_ROOT / "skills" / "continue" / "SKILL.md").read_text(
     encoding="utf-8"
 )
 
-_BARE_METRICS_RE = re.compile(
-    r"(?<!\.claude/)metrics/(?!eval-ablation\.jsonl)"
-)
+_BARE_METRICS_RE = re.compile(r"(?<!\.claude/)metrics/(?!eval-ablation\.jsonl)")
 _BARE_MEMORY_RE = re.compile(r"(?<!\.claude/)memory/")
 
 
@@ -71,6 +69,6 @@ def test_context_loading_protocol_has_no_bare_memory_reference() -> None:
 
 def test_continue_skill_has_no_bare_memory_reference() -> None:
     assert not _BARE_MEMORY_RE.search(CONTINUE_SKILL)
-    assert '.claude/memory/decisions.md' in CONTINUE_SKILL
+    assert ".claude/memory/decisions.md" in CONTINUE_SKILL
     # the /plan-domain reference stays bare — a different concept
-    assert '`plans/` directory for active plan files' in CONTINUE_SKILL
+    assert "`plans/` directory for active plan files" in CONTINUE_SKILL

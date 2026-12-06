@@ -75,7 +75,9 @@ def test_harness_audit_report_path_relocated() -> None:
 
 
 def test_orchestration_benchmark_report_path_relocated() -> None:
-    assert ".dev-team-reports/orchestration-benchmark-<date>.md" in ORCHESTRATION_BENCHMARK
+    assert (
+        ".dev-team-reports/orchestration-benchmark-<date>.md" in ORCHESTRATION_BENCHMARK
+    )
     assert not _BARE_REPORTS_RE.search(ORCHESTRATION_BENCHMARK)
 
 
@@ -85,7 +87,10 @@ def test_frontend_architecture_report_path_relocated() -> None:
 
 
 def test_competitive_analysis_report_path_relocated() -> None:
-    assert ".dev-team-reports/competitive-analysis-<target-slug>-<date>.md" in COMPETITIVE_ANALYSIS
+    assert (
+        ".dev-team-reports/competitive-analysis-<target-slug>-<date>.md"
+        in COMPETITIVE_ANALYSIS
+    )
     assert not _BARE_REPORTS_RE.search(COMPETITIVE_ANALYSIS)
 
 

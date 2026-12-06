@@ -38,7 +38,9 @@ OLD_CD_ARCH_PHRASE = "Both are deterministic and pre-merge."
 # continuation ("pre-merge, but..."), which satisfies both — a future
 # edit changing punctuation only needs to keep the qualifier in the same
 # sentence, not necessarily comma-joined.
-OLD_CD_ARCH_STANDALONE_RE = re.compile(r"Both are deterministic and pre-merge\.\s*(\n|$)")
+OLD_CD_ARCH_STANDALONE_RE = re.compile(
+    r"Both are deterministic and pre-merge\.\s*(\n|$)"
+)
 
 
 @pytest.fixture(scope="module")
@@ -136,7 +138,9 @@ def test_component_patterns_core_principle_distinguishes_internal(
         component_patterns_text,
         re.DOTALL,
     )
-    assert match, "Core principle paragraph doesn't distinguish internal collaborators or cite the rule file"
+    assert match, (
+        "Core principle paragraph doesn't distinguish internal collaborators or cite the rule file"
+    )
 
 
 # --- Tree-wide non-duplication (AC3: "anywhere in the tree") ---

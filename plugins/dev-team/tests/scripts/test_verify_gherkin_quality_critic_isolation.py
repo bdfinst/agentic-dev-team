@@ -198,7 +198,10 @@ def test_dispatch_returns_stdout_on_success(monkeypatch):
         returncode = 0
 
     monkeypatch.setattr(vgi.subprocess, "run", lambda *a, **k: _Proc())
-    assert vgi.dispatch("prompt", "some-model", 5) == '{"reviewer": "gherkin-quality-critic"}'
+    assert (
+        vgi.dispatch("prompt", "some-model", 5)
+        == '{"reviewer": "gherkin-quality-critic"}'
+    )
 
 
 def test_dispatch_omits_model_flag_when_none(monkeypatch):
@@ -244,7 +247,9 @@ def test_dispatch_includes_model_flag_when_given(monkeypatch):
 
 
 def test_main_fails_open_when_prerequisites_missing(monkeypatch, capsys):
-    monkeypatch.setattr(vgi, "check_prerequisites", lambda: ["the `claude` CLI is missing"])
+    monkeypatch.setattr(
+        vgi, "check_prerequisites", lambda: ["the `claude` CLI is missing"]
+    )
     rc = vgi.main([])
     out = capsys.readouterr().out
     assert rc == 0
@@ -254,7 +259,9 @@ def test_main_fails_open_when_prerequisites_missing(monkeypatch, capsys):
 
 def test_main_exits_zero_when_no_contamination(monkeypatch, capsys):
     monkeypatch.setattr(vgi, "check_prerequisites", list)
-    monkeypatch.setattr(vgi, "dispatch", lambda prompt, model, timeout: "clean transcript, no canaries")
+    monkeypatch.setattr(
+        vgi, "dispatch", lambda prompt, model, timeout: "clean transcript, no canaries"
+    )
     rc = vgi.main([])
     out = capsys.readouterr().out
     assert rc == 0
@@ -266,7 +273,9 @@ def test_main_skips_when_a_dispatch_returns_none(monkeypatch, capsys):
     # even though the other succeeded.
     monkeypatch.setattr(vgi, "check_prerequisites", list)
     transcripts = iter(["A-side output", None])
-    monkeypatch.setattr(vgi, "dispatch", lambda prompt, model, timeout: next(transcripts))
+    monkeypatch.setattr(
+        vgi, "dispatch", lambda prompt, model, timeout: next(transcripts)
+    )
     rc = vgi.main([])
     out = capsys.readouterr().out
     assert rc == 0
@@ -281,7 +290,11 @@ def test_main_exits_one_when_contamination_detected(monkeypatch, capsys):
     canaries: list[str] = []
 
     def _fake_dispatch(prompt, model, timeout):
-        canary = prompt.split("Context marker for this dispatch only: ")[1].splitlines()[0].strip()
+        canary = (
+            prompt.split("Context marker for this dispatch only: ")[1]
+            .splitlines()[0]
+            .strip()
+        )
         canaries.append(canary)
         if len(canaries) == 1:
             return "clean transcript A"

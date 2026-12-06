@@ -44,7 +44,9 @@ def test_plan_hard_fails_on_missing_dispatch_capability_before_step_5b() -> None
     assert "STOP." in PLAN
 
 
-def test_build_hard_fails_on_missing_dispatch_capability_for_review_checkpoints() -> None:
+def test_build_hard_fails_on_missing_dispatch_capability_for_review_checkpoints() -> (
+    None
+):
     assert "issue #1461" in BUILD
     assert "`Agent` (or `Task`) tool is actually present" in BUILD
     assert "STOP" in BUILD

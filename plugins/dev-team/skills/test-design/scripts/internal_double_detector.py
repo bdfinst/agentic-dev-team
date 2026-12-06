@@ -101,11 +101,35 @@ _TEST_DIR_NAMES = frozenset({"test", "tests"})
 #: row, never a new branch.
 _TYPE_DECLARATION_TABLE: tuple[tuple[str, re.Pattern, int], ...] = (
     ("python", re.compile(r"^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)"), 1),
-    ("csharp", re.compile(r"^\s*(?:public|internal|private)?\s*(?:class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)"), 1),
-    ("java", re.compile(r"^\s*(?:public|private|protected)?\s*(?:class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)"), 1),
-    ("js_ts_class", re.compile(r"^\s*(?:export\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)"), 1),
-    ("js_ts_interface", re.compile(r"^\s*(?:export\s+)?interface\s+([A-Za-z_][A-Za-z0-9_]*)"), 1),
-    ("js_ts_type_alias", re.compile(r"^\s*(?:export\s+)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*="), 1),
+    (
+        "csharp",
+        re.compile(
+            r"^\s*(?:public|internal|private)?\s*(?:class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)"
+        ),
+        1,
+    ),
+    (
+        "java",
+        re.compile(
+            r"^\s*(?:public|private|protected)?\s*(?:class|interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)"
+        ),
+        1,
+    ),
+    (
+        "js_ts_class",
+        re.compile(r"^\s*(?:export\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)"),
+        1,
+    ),
+    (
+        "js_ts_interface",
+        re.compile(r"^\s*(?:export\s+)?interface\s+([A-Za-z_][A-Za-z0-9_]*)"),
+        1,
+    ),
+    (
+        "js_ts_type_alias",
+        re.compile(r"^\s*(?:export\s+)?type\s+([A-Za-z_][A-Za-z0-9_]*)\s*="),
+        1,
+    ),
 )
 
 
@@ -174,6 +198,7 @@ def resolve_first_party_types(root: Path) -> dict[str, Path]:
 
 # --- Extraction tables (doubling constructs, hand-rolled, DI-override) -----
 
+
 def _identity(name: str) -> str:
     return name
 
@@ -202,36 +227,134 @@ def _last_dotted_segment(dotted: str) -> str:
 #: first-party lookup (identity for rows that already capture a bare type
 #: name). `extract_by_table` is the single iteration helper every vector
 #: uses — no vector gets its own bespoke loop (design-review fix).
-_EXTRACTION_TABLES: dict[str, tuple[tuple[str, re.Pattern, int, Callable[[str], str]], ...]] = {
+_EXTRACTION_TABLES: dict[
+    str, tuple[tuple[str, re.Pattern, int, Callable[[str], str]], ...]
+] = {
     "mock_construct": (
         ("csharp", re.compile(r"\bMock<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
         ("csharp", re.compile(r"\bMock\.Of<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
-        ("csharp", re.compile(r"\bSubstitute\.For<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
+        (
+            "csharp",
+            re.compile(r"\bSubstitute\.For<([A-Za-z_][A-Za-z0-9_]*)>"),
+            1,
+            _identity,
+        ),
         ("csharp", re.compile(r"\bA\.Fake<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
-        ("java", re.compile(r"\bmock\(([A-Za-z_][A-Za-z0-9_]*)\.class\)"), 1, _identity),
-        ("java", re.compile(r"@Mock(?:Bean)?\s*\n?\s*(?:private|public)?\s*([A-Za-z_][A-Za-z0-9_]*)\s+\w+;"), 1, _identity),
-        ("js_ts", re.compile(r"\bvi\.mock\(\s*['\"]([^'\"]+)['\"]"), 1, _last_path_segment),
-        ("js_ts", re.compile(r"\bjest\.mock\(\s*['\"]([^'\"]+)['\"]"), 1, _last_path_segment),
-        ("js_ts", re.compile(r"\bvi\.spyOn\(\s*([A-Za-z_][A-Za-z0-9_.]*)"), 1, _last_dotted_segment),
-        ("python", re.compile(r"\bpatch\(\s*['\"][\w.]*\.([A-Za-z_][A-Za-z0-9_]*)['\"]"), 1, _identity),
-        ("python", re.compile(r"\bMagicMock\(\s*spec\s*=\s*([A-Za-z_][A-Za-z0-9_]*)"), 1, _identity),
+        (
+            "java",
+            re.compile(r"\bmock\(([A-Za-z_][A-Za-z0-9_]*)\.class\)"),
+            1,
+            _identity,
+        ),
+        (
+            "java",
+            re.compile(
+                r"@Mock(?:Bean)?\s*\n?\s*(?:private|public)?\s*([A-Za-z_][A-Za-z0-9_]*)\s+\w+;"
+            ),
+            1,
+            _identity,
+        ),
+        (
+            "js_ts",
+            re.compile(r"\bvi\.mock\(\s*['\"]([^'\"]+)['\"]"),
+            1,
+            _last_path_segment,
+        ),
+        (
+            "js_ts",
+            re.compile(r"\bjest\.mock\(\s*['\"]([^'\"]+)['\"]"),
+            1,
+            _last_path_segment,
+        ),
+        (
+            "js_ts",
+            re.compile(r"\bvi\.spyOn\(\s*([A-Za-z_][A-Za-z0-9_.]*)"),
+            1,
+            _last_dotted_segment,
+        ),
+        (
+            "python",
+            re.compile(r"\bpatch\(\s*['\"][\w.]*\.([A-Za-z_][A-Za-z0-9_]*)['\"]"),
+            1,
+            _identity,
+        ),
+        (
+            "python",
+            re.compile(r"\bMagicMock\(\s*spec\s*=\s*([A-Za-z_][A-Za-z0-9_]*)"),
+            1,
+            _identity,
+        ),
     ),
     "hand_rolled": (
         # re.MULTILINE is required (correctness-review fix): extract_by_table
         # runs finditer over the WHOLE file, not line-by-line, so a bare `^`
         # only anchors to offset 0 without it — silently matching nothing
         # in any file with content before the fake class.
-        ("python", re.compile(r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\(([A-Za-z_][A-Za-z0-9_]*)\)", re.MULTILINE), 1, _identity),
-        ("java", re.compile(r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s+implements\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE), 1, _identity),
-        ("js_ts", re.compile(r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s+implements\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE), 1, _identity),
-        ("csharp", re.compile(r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE), 1, _identity),
+        (
+            "python",
+            re.compile(
+                r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\(([A-Za-z_][A-Za-z0-9_]*)\)",
+                re.MULTILINE,
+            ),
+            1,
+            _identity,
+        ),
+        (
+            "java",
+            re.compile(
+                r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s+implements\s+([A-Za-z_][A-Za-z0-9_]*)",
+                re.MULTILINE,
+            ),
+            1,
+            _identity,
+        ),
+        (
+            "js_ts",
+            re.compile(
+                r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s+implements\s+([A-Za-z_][A-Za-z0-9_]*)",
+                re.MULTILINE,
+            ),
+            1,
+            _identity,
+        ),
+        (
+            "csharp",
+            re.compile(
+                r"^\s*class\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*([A-Za-z_][A-Za-z0-9_]*)",
+                re.MULTILINE,
+            ),
+            1,
+            _identity,
+        ),
     ),
     "di_override": (
         ("csharp", re.compile(r"\bRemoveAll<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
-        ("csharp", re.compile(r"\bAddSingleton<([A-Za-z_][A-Za-z0-9_]*)>"), 1, _identity),
-        ("java", re.compile(r"@Bean\s*\n?\s*(?:public|private)?\s*([A-Za-z_][A-Za-z0-9_]*)\s+\w+\("), 1, _identity),
-        ("python", re.compile(r"\bdependency_overrides\[([A-Za-z_][A-Za-z0-9_]*)\]"), 1, _identity),
-        ("js_ts", re.compile(r"\boverrideProvider\(([A-Za-z_][A-Za-z0-9_]*)\)"), 1, _identity),
+        (
+            "csharp",
+            re.compile(r"\bAddSingleton<([A-Za-z_][A-Za-z0-9_]*)>"),
+            1,
+            _identity,
+        ),
+        (
+            "java",
+            re.compile(
+                r"@Bean\s*\n?\s*(?:public|private)?\s*([A-Za-z_][A-Za-z0-9_]*)\s+\w+\("
+            ),
+            1,
+            _identity,
+        ),
+        (
+            "python",
+            re.compile(r"\bdependency_overrides\[([A-Za-z_][A-Za-z0-9_]*)\]"),
+            1,
+            _identity,
+        ),
+        (
+            "js_ts",
+            re.compile(r"\boverrideProvider\(([A-Za-z_][A-Za-z0-9_]*)\)"),
+            1,
+            _identity,
+        ),
     ),
 }
 
@@ -298,7 +421,16 @@ def valid_blocker(code: str) -> bool:
 #: proof. B1 and B3 have no equivalent table: the epic states both are
 #: undecidable/not-statically-detectable, so this asymmetry is deliberate.
 _AMBIENT_API_MARKERS: dict[str, tuple[str, ...]] = {
-    "python": ("time.", "datetime.", "random.", "uuid.", "os.environ", "socket.gethostname", "os.getcwd", "locale."),
+    "python": (
+        "time.",
+        "datetime.",
+        "random.",
+        "uuid.",
+        "os.environ",
+        "socket.gethostname",
+        "os.getcwd",
+        "locale.",
+    ),
     "csharp": ("DateTime.Now", "Guid.NewGuid", "Environment."),
     "java": ("System.currentTimeMillis", "UUID.randomUUID", "System.getenv"),
     "js_ts": ("Date.now", "Math.random", "process.env"),
@@ -463,7 +595,9 @@ def changed_files_since(ref: str, root: Path) -> set[Path] | None:
         return None
     if completed.returncode != 0:
         return None
-    return {(toplevel / part).resolve() for part in completed.stdout.split("\0") if part}
+    return {
+        (toplevel / part).resolve() for part in completed.stdout.split("\0") if part
+    }
 
 
 def _findings_matching_paths(
@@ -489,13 +623,17 @@ def _findings_matching_paths(
     ]
 
 
-def filter_since(findings: list[Finding], changed: set[Path], root: Path) -> list[Finding]:
+def filter_since(
+    findings: list[Finding], changed: set[Path], root: Path
+) -> list[Finding]:
     """Keep only findings whose file is in `changed`. See
     `_findings_matching_paths` for the matching contract."""
     return _findings_matching_paths(findings, changed, root)
 
 
-def filter_by_files(findings: list[Finding], files: list[str], root: Path) -> list[Finding]:
+def filter_by_files(
+    findings: list[Finding], files: list[str], root: Path
+) -> list[Finding]:
     """Keep only findings whose file is in `files` (repo-relative or
     absolute paths, e.g. from `/code-review`'s own changed-file list —
     the same list `repo_invariants.py --files` already receives). Both a
@@ -572,7 +710,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", help="Directory to scan")
     parser.add_argument(
-        "--strict", action="store_true", help="Exit nonzero if any 'high' finding exists"
+        "--strict",
+        action="store_true",
+        help="Exit nonzero if any 'high' finding exists",
     )
     parser.add_argument("--json", action="store_true", help="Emit findings as JSON")
     scope_group = parser.add_mutually_exclusive_group()
@@ -608,7 +748,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.changed_since:
         findings, advisory_reason = analyze_since(root, args.changed_since)
         if advisory_reason:
-            print(f"ADVISORY: internal_double_detector: {advisory_reason} — falling back to an unscoped full-tree scan")
+            print(
+                f"ADVISORY: internal_double_detector: {advisory_reason} — falling back to an unscoped full-tree scan"
+            )
     elif args.files is not None:
         findings = analyze_files(root, args.files)
     else:

@@ -136,7 +136,9 @@ def test_a_valid_anchor_reference_passes(tmp_path: Path) -> None:
     (fix / "plugins" / "dev-team" / "knowledge" / "aa" / "bb.md").write_text(
         "# Overview\n\n## Getting Started\n\nSome content here.\n"
     )
-    _write_skill(fix, "See [Getting Started](../../knowledge/aa/bb.md#getting-started).\n")
+    _write_skill(
+        fix, "See [Getting Started](../../knowledge/aa/bb.md#getting-started).\n"
+    )
     result = _run("--root", str(fix))
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -146,9 +148,7 @@ def test_a_broken_anchor_reference_fails(tmp_path: Path) -> None:
     (fix / "plugins" / "dev-team" / "knowledge" / "aa" / "bb.md").write_text(
         "# Overview\n\n## Getting Started\n\nSome content here.\n"
     )
-    _write_skill(
-        fix, "See [Configuration](../../knowledge/aa/bb.md#configuration).\n"
-    )
+    _write_skill(fix, "See [Configuration](../../knowledge/aa/bb.md#configuration).\n")
     result = _run("--root", str(fix))
     assert result.returncode == 1
     assert "anchor does not exist" in result.stdout + result.stderr
@@ -197,8 +197,6 @@ def test_multiple_headings_with_similar_names(tmp_path: Path) -> None:
     (fix / "plugins" / "dev-team" / "knowledge" / "aa" / "bb.md").write_text(
         "# Overview\n\n## Configuration\n\n## Configure Logs\n\nContent.\n"
     )
-    _write_skill(
-        fix, "See [Logs](../../knowledge/aa/bb.md#configure-logs).\n"
-    )
+    _write_skill(fix, "See [Logs](../../knowledge/aa/bb.md#configure-logs).\n")
     result = _run("--root", str(fix))
     assert result.returncode == 0, result.stdout + result.stderr

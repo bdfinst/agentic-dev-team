@@ -65,20 +65,28 @@ def test_observe_assistant_turn_edit_tool_use_is_code_edit():
 
 
 def test_observe_assistant_turn_plan_skill_dispatch_is_plan():
-    content = [{"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}]
+    content = [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:plan"}}
+    ]
     turn = corrections.observe_assistant_turn({"type": "assistant"}, content)
     assert turn == {"what": "plan"}
 
 
 def test_observe_assistant_turn_non_plan_skill_dispatch_is_other():
-    content = [{"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:triage"}}]
+    content = [
+        {"type": "tool_use", "name": "Skill", "input": {"skill": "dev-team:triage"}}
+    ]
     turn = corrections.observe_assistant_turn({"type": "assistant"}, content)
     assert turn == {"what": "other"}
 
 
 def test_observe_assistant_turn_review_agent_dispatch_is_review_finding():
     content = [
-        {"type": "tool_use", "name": "Agent", "input": {"subagent_type": "dev-team:doc-review"}}
+        {
+            "type": "tool_use",
+            "name": "Agent",
+            "input": {"subagent_type": "dev-team:doc-review"},
+        }
     ]
     turn = corrections.observe_assistant_turn({"type": "assistant"}, content)
     assert turn == {"what": "review-finding"}
@@ -139,7 +147,10 @@ def test_observe_assistant_turn_code_edit_wins_over_other_candidates_in_same_tur
 
 
 def test_classify_shape_reverted():
-    assert corrections.classify_shape("please revert that change") == ("reverted", "high")
+    assert corrections.classify_shape("please revert that change") == (
+        "reverted",
+        "high",
+    )
 
 
 def test_classify_shape_not_what_asked():
@@ -175,7 +186,10 @@ def test_classify_shape_bare_no_is_ambiguous_low_confidence():
 
 
 def test_classify_shape_reverted_wins_over_flagged_wrong_priority():
-    assert corrections.classify_shape("no, that's wrong, revert it") == ("reverted", "high")
+    assert corrections.classify_shape("no, that's wrong, revert it") == (
+        "reverted",
+        "high",
+    )
 
 
 # ---------------------------------------------------------------------------

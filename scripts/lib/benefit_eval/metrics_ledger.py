@@ -29,7 +29,9 @@ def _count(row: streams.Row, name: str) -> int:
 
 
 def _lens_list(row: streams.Row) -> list[str]:
-    return streams.row_field(row, "deferred_lenses", list, items=str, noun="a list of names")
+    return streams.row_field(
+        row, "deferred_lenses", list, items=str, noun="a list of names"
+    )
 
 
 def skip_rate(metric: Metric, ctx: ReportContext) -> ReportLine:
@@ -68,14 +70,18 @@ def skip_rate(metric: Metric, ctx: ReportContext) -> ReportLine:
     )
 
 
-def _split_first_and_repeat(consults: list[streams.Row], ts_field: str) -> tuple[list, list]:
+def _split_first_and_repeat(
+    consults: list[streams.Row], ts_field: str
+) -> tuple[list, list]:
     """A session's first consult in the window is a first run; each later one is a repeat run.
 
     Only windowed rows are seen, so a session whose first consult predates the window start has its
     first in-window consult counted as a first run."""
     seen: set[str] = set()
     first, repeat = [], []
-    for row in sorted(consults, key=lambda r: (streams.row_time(r, ts_field), str(r.file), r.line)):
+    for row in sorted(
+        consults, key=lambda r: (streams.row_time(r, ts_field), str(r.file), r.line)
+    ):
         session = row.data["session_id"]
         (repeat if session in seen else first).append(row)
         seen.add(session)
@@ -117,9 +123,7 @@ def abort_yield(metric: Metric, ctx: ReportContext) -> ReportLine:
         for lens in map(session_classify.strip_ns, _lens_list(row)):
             deferred += 1
             found += any(
-                session == row.data["session_id"]
-                and ts >= aborted_at
-                and agent == lens
+                session == row.data["session_id"] and ts >= aborted_at and agent == lens
                 for session, ts, agent in tripped
             )
     return formatting.rate_line(
@@ -150,7 +154,11 @@ def abort_frequency(metric: Metric, ctx: ReportContext) -> ReportNote:
         aborted = sum(row.data.get("aborted") is True for row in of_source)
         lines.append(
             f"  {source}: "
-            + (formatting.rate_text(aborted, len(of_source)) if of_source else "no abort-mode rows")
+            + (
+                formatting.rate_text(aborted, len(of_source))
+                if of_source
+                else "no abort-mode rows"
+            )
         )
         data[source] = {"aborted": aborted, "total": len(of_source)}
     lines.append(f"  unverified: {unverified}")

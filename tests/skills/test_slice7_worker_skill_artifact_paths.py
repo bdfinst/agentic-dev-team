@@ -35,9 +35,9 @@ GHERKIN_DERIVE = (PLUGIN_ROOT / "skills" / "gherkin-derive" / "SKILL.md").read_t
 GHERKIN_PUBLIC = (PLUGIN_ROOT / "skills" / "gherkin-public" / "SKILL.md").read_text(
     encoding="utf-8"
 )
-GOVERNANCE = (
-    PLUGIN_ROOT / "skills" / "governance-compliance" / "SKILL.md"
-).read_text(encoding="utf-8")
+GOVERNANCE = (PLUGIN_ROOT / "skills" / "governance-compliance" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 FEEDBACK_LEARNING = (
     PLUGIN_ROOT / "skills" / "feedback-learning" / "SKILL.md"
 ).read_text(encoding="utf-8")

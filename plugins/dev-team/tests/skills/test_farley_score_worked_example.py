@@ -52,9 +52,9 @@ def test_worked_example_section_present() -> None:
     assert "### Correct scoring output" in text, (
         "Worked Example must contain a correct scoring output subsection"
     )
-    assert (
-        "### Incorrect / ambiguous scoring output (avoid this)" in text
-    ), "Worked Example must contrast a correct output against an incorrect/ambiguous one"
+    assert "### Incorrect / ambiguous scoring output (avoid this)" in text, (
+        "Worked Example must contrast a correct output against an incorrect/ambiguous one"
+    )
 
 
 def test_worked_example_shows_verifiable_arithmetic() -> None:

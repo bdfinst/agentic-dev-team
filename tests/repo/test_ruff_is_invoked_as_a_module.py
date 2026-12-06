@@ -82,7 +82,8 @@ def test_lint_staged_lints_python_through_the_pinned_module():
     ]
     assert python_entries, "lint-staged no longer lints *.py at all"
     flat = " ".join(
-        " ".join(entry) if isinstance(entry, list) else entry for entry in python_entries
+        " ".join(entry) if isinstance(entry, list) else entry
+        for entry in python_entries
     )
     assert "-m ruff" in flat, f"lint-staged must run `python3 -m ruff`, got: {flat}"
 

@@ -257,11 +257,7 @@ def test_score_report_for_file_absent_file_returns_zeroed_summary(tmp_path: Path
 def test_score_report_for_file_matches_by_basename(tmp_path: Path):
     report = _write_report(
         tmp_path / "mutation-report.json",
-        {
-            "/abs/src/Widget.cs": {
-                "mutants": [_mutant("Killed"), _mutant("Survived")]
-            }
-        },
+        {"/abs/src/Widget.cs": {"mutants": [_mutant("Killed"), _mutant("Survived")]}},
     )
 
     summary = mutation_report.score_report_for_file(report, "Widget.cs")
@@ -577,7 +573,9 @@ def test_survivors_by_line_unmatched_file_returns_empty_result(tmp_path: Path):
 # flag, since it's still evidence of that line's mutation density. Only
 # generation (a decision made downstream) narrows by the flag.
 # =============================================================================
-def _mutant_at_line_static(status: str, line, static: bool, mutator: str = "StringLiteral") -> dict:
+def _mutant_at_line_static(
+    status: str, line, static: bool, mutator: str = "StringLiteral"
+) -> dict:
     return {
         "id": f"{mutator}-{status}-{line}-{static}",
         "mutatorName": mutator,
@@ -821,21 +819,25 @@ def test_is_file_in_report_false_when_file_does_not_match(tmp_path: Path):
 # mutmut-parsing functions (structural proof, not just behavioral)
 # =============================================================================
 def test_score_report_has_no_skip_static_parameter():
-    assert "skip_static" not in inspect.signature(
-        mutation_report.score_report
-    ).parameters
+    assert (
+        "skip_static" not in inspect.signature(mutation_report.score_report).parameters
+    )
 
 
 def test_score_report_for_file_has_no_skip_static_parameter():
-    assert "skip_static" not in inspect.signature(
-        mutation_report.score_report_for_file
-    ).parameters
+    assert (
+        "skip_static"
+        not in inspect.signature(mutation_report.score_report_for_file).parameters
+    )
 
 
 def test_survivors_from_mutmut_junitxml_has_no_skip_static_parameter():
-    assert "skip_static" not in inspect.signature(
-        mutation_report.survivors_from_mutmut_junitxml
-    ).parameters
+    assert (
+        "skip_static"
+        not in inspect.signature(
+            mutation_report.survivors_from_mutmut_junitxml
+        ).parameters
+    )
 
 
 # =============================================================================
@@ -900,9 +902,7 @@ def test_accepted_static_survivors_one_static_survivor_amid_others(tmp_path: Pat
             "src/Widget.cs": {
                 "mutants": [
                     _mutant_static("Survived", True, mutator="StringLiteral"),
-                    _mutant_static(
-                        "Survived", False, mutator="ArithmeticOperator"
-                    ),
+                    _mutant_static("Survived", False, mutator="ArithmeticOperator"),
                     _mutant_static("Killed", True, mutator="EqualityOperator"),
                 ]
             }
@@ -987,9 +987,7 @@ def test_accepted_static_survivors_file_absent_from_report_returns_empty(
     )
 
 
-@pytest.mark.parametrize(
-    "status", ["Killed", "Timeout", "NoCoverage", "CompileError"]
-)
+@pytest.mark.parametrize("status", ["Killed", "Timeout", "NoCoverage", "CompileError"])
 def test_accepted_static_survivors_excludes_non_survived_statuses(
     tmp_path: Path, status: str
 ):
@@ -1043,9 +1041,7 @@ def test_accepted_static_survivors_from_data_matches_accepted_static_survivors(
             "src/Widget.cs": {
                 "mutants": [
                     _mutant_static("Survived", True, mutator="StringLiteral"),
-                    _mutant_static(
-                        "Survived", False, mutator="ArithmeticOperator"
-                    ),
+                    _mutant_static("Survived", False, mutator="ArithmeticOperator"),
                 ]
             }
         },

@@ -397,7 +397,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             # Defense in depth against a hostile project name: never write a
             # shard config outside the repo root even if a slug slipped past
             # sanitization.
-            if not coverage_config.is_within(config_path.resolve(), repo_root.resolve()):
+            if not coverage_config.is_within(
+                config_path.resolve(), repo_root.resolve()
+            ):
                 print(
                     f"ERROR: refusing to write shard config outside repo root: "
                     f"{config_path.resolve()}",
@@ -409,9 +411,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     stryker_sln_content = generate_stryker_sln(sources, tests, repo_root, sln_path)
     print(f"\nStryker.sln: {len(sources)} source + {len(tests)} test projects")
     if not dry:
-        (repo_root / STRYKER_SLN_NAME).write_text(
-            stryker_sln_content, encoding="utf-8"
-        )
+        (repo_root / STRYKER_SLN_NAME).write_text(stryker_sln_content, encoding="utf-8")
 
     pipeline_config = repo_root / PIPELINE_CONFIG_NAME
     if not pipeline_config.exists() or args.update:
