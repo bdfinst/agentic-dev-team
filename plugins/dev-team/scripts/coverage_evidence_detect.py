@@ -39,16 +39,18 @@ Accepted formats (v1):
 A directory whose reports record no covered line or statement is `no contexts`
 (Cobertura `<line hits>`, JaCoCo `<line ci>`, Istanbul `s`, lcov `DA`, V8 range
 `count`, coverprofile block count), as is a single Istanbul, lcov, V8, or
-coverprofile file (an aggregate has no per-test data). A coverprofile line that
-is not `file:L.C,L.C statements count` is `malformed: line <n>: <text>`. A single Cobertura or JaCoCo XML file is `unrecognised format`: only a
-directory of per-test XML is accepted. A report whose values have the wrong
+coverprofile file (an aggregate has no per-test data). A single Cobertura or
+JaCoCo XML file is `unrecognised format`: only a directory of per-test XML is
+accepted. A report whose values have the wrong
 type is unusable, not a crash.
 
 Reasons when `format` is null (verbatim in the report):
 
     missing                 the path does not exist
     unrecognised format     readable, but none of the formats above
-    malformed: <error>      a parser error (truncated JSON, invalid XML)
+    malformed: <error>      a parser error (truncated JSON, invalid XML), or
+                            `line <n>: <text>` for the first coverprofile line
+                            that is neither the mode header nor a block
     no contexts             a recognised format with no per-test data (for
                             example coverage.py JSON written without
                             --show-contexts)
@@ -188,34 +190,6 @@ LCOV_LINE_DATA = "DA:"
 LCOV_END_OF_RECORD = "end_of_record"
 
 
-GO_MODE_PREFIX = "mode:"
-GO_MODES = frozenset({"set", "count", "atomic"})
-# One coverprofile block: `<file>:<line>.<col>,<line>.<col> <statements> <count>`.
-GO_BLOCK = re.compile(r"\S+:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ (?P<count>[0-9]+)")
-
-
-def _is_coverprofile(text: str) -> bool:
-    return text.lstrip().startswith(GO_MODE_PREFIX)
-
-
-def _coverprofile_has_hits(text: str) -> bool:
-    """True when some block has a count above zero. Raises `_Malformed` naming
-    the first line that is neither a valid mode header nor a block."""
-    lines = text.strip().splitlines()
-    mode = lines[0].removeprefix(GO_MODE_PREFIX).strip()
-    if mode not in GO_MODES:
-        raise _Malformed(f"malformed: line 1: {lines[0]!r}")
-    has_hits = False
-    for number, line in enumerate(lines[1:], start=2):
-        if not line.strip():
-            continue
-        block = GO_BLOCK.fullmatch(line.strip())
-        if block is None:
-            raise _Malformed(f"malformed: line {number}: {line!r}")
-        has_hits = has_hits or _is_positive_int(block["count"])
-    return has_hits
-
-
 def _is_v8(data) -> bool:
     result = data.get("result") if isinstance(data, dict) else None
     return (
@@ -276,6 +250,47 @@ def _lcov_has_hits(text: str) -> bool:
     return False
 
 
+COVERPROFILE_MODE_PREFIX = "mode:"
+COVERPROFILE_MODES = frozenset({"set", "count", "atomic"})
+# One coverprofile block: `<file>:<line>.<col>,<line>.<col> <statements> <count>`.
+COVERPROFILE_BLOCK_LINE = re.compile(
+    r"\S+:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ (?P<count>[0-9]+)"
+)
+MAX_QUOTED_LINE = 120
+
+
+def _is_coverprofile(text: str) -> bool:
+    return text.lstrip().startswith(COVERPROFILE_MODE_PREFIX)
+
+
+def _malformed_line(number: int, line: str) -> _Malformed:
+    quoted = line if len(line) <= MAX_QUOTED_LINE else line[:MAX_QUOTED_LINE] + "..."
+    return _Malformed(f"malformed: line {number}: {quoted!r}")
+
+
+def _coverprofile_has_hits(text: str) -> bool:
+    """True when some block has a count above zero. Validates every line on the
+    way: raises `_Malformed` naming the first line (numbered as in the file)
+    that is neither the mode header nor a block."""
+    has_hits = False
+    seen_header = False
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if not seen_header:
+            mode = stripped.removeprefix(COVERPROFILE_MODE_PREFIX).strip()
+            if mode not in COVERPROFILE_MODES:
+                raise _malformed_line(number, line)
+            seen_header = True
+            continue
+        block = COVERPROFILE_BLOCK_LINE.fullmatch(stripped)
+        if block is None:
+            raise _malformed_line(number, line)
+        has_hits = has_hits or _is_positive_int(block["count"])
+    return has_hits
+
+
 def _xml_line_has_hits(root, attribute: str) -> bool:
     """True when some `<line>` element carries `attribute` (Cobertura `hits`,
     JaCoCo `ci`) as an integer above zero."""
@@ -307,7 +322,8 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
         report, has_hits = _js_json_report(data)
         return (f"{report}-dir" if report else None), has_hits
     if _is_coverprofile(text):
-        return "coverprofile-dir", _coverprofile_has_hits(text)
+        full_text = raw.decode("utf-8", errors="replace")
+        return "coverprofile-dir", _coverprofile_has_hits(full_text)
     if _is_lcov(text):
         return "lcov-dir", _lcov_has_hits(text)
     return None, False

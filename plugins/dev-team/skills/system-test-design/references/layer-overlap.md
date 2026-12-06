@@ -38,10 +38,11 @@ Every report in the directory must be the same format. A directory where no line
 
 `go test -coverprofile` writes one aggregate profile per run, so run each test alone and keep each profile as its own file in one directory.
 
-1. Run one test per invocation, in the package that declares it: `go test -run '^<TestName>$' -coverpkg=./... -coverprofile=cov-per-test/<pkg>__<TestName>.out ./<pkg>`. Without `-coverpkg=./...`, a test in one package records no lines in the packages it calls, so a component test never shares lines with a unit test.
-2. Pass the directory: `--coverage <repo>=cov-per-test`.
+1. Create the output directory: `mkdir -p cov-per-test`. `go test` does not create it.
+2. Run one test per invocation, in the package that declares it: `go test -run '^<TestName>$' -coverpkg=./... -coverprofile=cov-per-test/<pkg>__<TestName>.out ./<pkg>`. Replace each `/` in `<pkg>` with `_`, so every profile lands directly in `cov-per-test`. Without `-coverpkg=./...`, a test in one package records no lines in the packages it calls, so a component test never shares lines with a unit test.
+3. Pass the directory: `--coverage <repo>=cov-per-test`.
 
-The file name is the test id. A block is covered when its last field (the count) is greater than 0. A single aggregate profile (`coverage.out` from `./...`) is `no contexts`. A profile line that is neither the `mode: set|count|atomic` header nor a `file:L.C,L.C statements count` block makes the directory `malformed: line <n>: <text>`, and the repo falls back to `static-judgment`.
+The file name is the test id. A block `file:L1.C1,L2.C2 statements count` covers lines L1 to L2 of `file` when `count` is greater than 0. A single aggregate profile (`coverage.out` from `./...`) is `no contexts`. A profile line that is neither the `mode: set|count|atomic` header nor a `file:L.C,L.C statements count` block makes the directory `malformed: line <n>: <text>`, and the repo falls back to `static-judgment`.
 
 ### Per-test JaCoCo capture (Java)
 

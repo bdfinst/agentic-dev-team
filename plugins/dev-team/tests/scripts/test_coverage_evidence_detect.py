@@ -466,8 +466,32 @@ def test_coverprofile_directory_without_a_hit_reports_no_contexts(tmp_path):
             "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 ²\n",
             "malformed: line 2: 'example.com/orders/pricing.go:3.40,4.20 1 ²'",
         ),
+        (
+            "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 1 junk\n",
+            "malformed: line 2: 'example.com/orders/pricing.go:3.40,4.20 1 1 junk'",
+        ),
+        (
+            "\n\nmode: set\nbad block\n",
+            "malformed: line 4: 'bad block'",
+        ),
+        (
+            "mode: set\nfirst bad\nsecond bad\n",
+            "malformed: line 2: 'first bad'",
+        ),
+        (
+            "mode: set\n" + "x" * 200 + "\n",
+            "malformed: line 2: '" + "x" * 120 + "...'",
+        ),
     ],
-    ids=["truncated-block", "unknown-mode", "non-ascii-count"],
+    ids=[
+        "truncated-block",
+        "unknown-mode",
+        "non-ascii-count",
+        "trailing-text",
+        "leading-blank-lines-keep-file-numbering",
+        "first-bad-line-wins",
+        "long-line-is-cut",
+    ],
 )
 def test_malformed_coverprofile_names_the_line(tmp_path, body, reason):
     r = detect.classify(
@@ -477,10 +501,16 @@ def test_malformed_coverprofile_names_the_line(tmp_path, body, reason):
 
 
 @pytest.mark.parametrize(
-    "kind,reason", [("coverage", "no contexts"), ("mutation", "unrecognised format")]
+    "kind,body,reason",
+    [
+        ("coverage", GO_HIT, "no contexts"),
+        ("coverage", "mode: set\nbad block\n", "no contexts"),
+        ("mutation", GO_HIT, "unrecognised format"),
+    ],
+    ids=["aggregate", "aggregate-is-not-validated", "mutation-kind"],
 )
-def test_single_coverprofile_file_has_no_per_test_data(tmp_path, kind, reason):
-    r = detect.classify(kind, _file(tmp_path, "coverage.out", GO_HIT))
+def test_single_coverprofile_file_has_no_per_test_data(tmp_path, kind, body, reason):
+    r = detect.classify(kind, _file(tmp_path, "coverage.out", body))
     assert (r["format"], r["reason"]) == (None, reason)
 
 
