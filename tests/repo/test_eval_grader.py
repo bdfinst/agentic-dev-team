@@ -1665,12 +1665,12 @@ def _import_from_scripts(module: str, name: str):
         sys.path.remove(str(GRADER.parent))
 
 
-def _target_missed(spec: dict, actual: dict) -> bool:
-    """True when the grader reports the `target` id as unmatched; any other failure raises."""
+def _target_matched(spec: dict, actual: dict) -> bool:
+    """True when the grader matches the `target` id; any failure other than that miss raises."""
     grade_finding_ids = _import_from_scripts("eval_graders.finding_ids", "grade_finding_ids")
     fails = grade_finding_ids(spec, actual)
     assert all("no finding matches 'target'" in f for f in fails), fails
-    return bool(fails)
+    return not fails
 
 
 def _output_with_finding(text: str, field: str = "criteria_issues", **extra) -> dict:
@@ -1679,21 +1679,26 @@ def _output_with_finding(text: str, field: str = "criteria_issues", **extra) -> 
 
 def test_finding_ids_fields_limits_a_match_to_the_named_output_keys() -> None:
     spec = _scoped_spec(anyOf=["slow"], fields=["step_issues"])
-    assert _target_missed(spec, _output_with_finding("too slow", "criteria_issues"))
-    assert not _target_missed(spec, _output_with_finding("too slow", "step_issues"))
+    assert not _target_matched(spec, _output_with_finding("too slow", "criteria_issues"))
+    assert _target_matched(spec, _output_with_finding("too slow", "step_issues"))
 
 
 def test_finding_ids_text_fields_ignore_echoed_plan_text() -> None:
     spec = _scoped_spec(anyOf=["Step 2.1"], textFields=["issue"])
     echoed = {"step_issues": [{"step": "Step 2.1: Filter", "issue": "unclear"}]}
     stated = {"step_issues": [{"step": "Step 9", "issue": "Step 2.1 is unclear"}]}
-    assert _target_missed(spec, echoed)
-    assert not _target_missed(spec, stated)
+    assert not _target_matched(spec, echoed)
+    assert _target_matched(spec, stated)
 
 
 def test_finding_ids_text_fields_naming_an_absent_key_is_a_miss_not_an_error() -> None:
     spec = _scoped_spec(anyOf=["slow"], textFields=["description"])
-    assert _target_missed(spec, _output_with_finding("too slow"))
+    assert not _target_matched(spec, _output_with_finding("too slow"))
+
+
+def test_finding_ids_text_fields_cannot_match_a_plain_string_finding() -> None:
+    spec = _scoped_spec(anyOf=["slow"], textFields=["issue"])
+    assert not _target_matched(spec, {"criteria_issues": ["too slow"]})
 
 
 @pytest.mark.parametrize(
@@ -1709,7 +1714,7 @@ def test_finding_ids_all_of_needs_every_entry_and_accepts_alternatives(
     text: str, matches: bool
 ) -> None:
     spec = _scoped_spec(allOf=["length", ["charset", "alphabet"]])
-    assert _target_missed(spec, _output_with_finding(text)) is (not matches)
+    assert _target_matched(spec, _output_with_finding(text)) is matches
 
 
 @pytest.mark.parametrize(
@@ -1718,13 +1723,16 @@ def test_finding_ids_all_of_needs_every_entry_and_accepts_alternatives(
 )
 def test_finding_ids_any_of_and_all_of_must_both_hold(text: str, matches: bool) -> None:
     spec = _scoped_spec(anyOf=["x"], allOf=[["y"]])
-    assert _target_missed(spec, _output_with_finding(text)) is (not matches)
+    assert _target_matched(spec, _output_with_finding(text)) is matches
 
 
 def test_finding_ids_severity_and_fields_apply_together() -> None:
     spec = _scoped_spec(anyOf=["slow"], fields=["criteria_issues"], severityAnyOf=["blocker"])
-    assert _target_missed(spec, _output_with_finding("slow", severity="warning"))
-    assert not _target_missed(spec, _output_with_finding("slow", severity="blocker"))
+    assert not _target_matched(spec, _output_with_finding("slow", severity="warning"))
+    assert not _target_matched(
+        spec, _output_with_finding("slow", "step_issues", severity="blocker")
+    )
+    assert _target_matched(spec, _output_with_finding("slow", severity="blocker"))
 
 
 @pytest.mark.parametrize(
@@ -1732,7 +1740,7 @@ def test_finding_ids_severity_and_fields_apply_together() -> None:
     [{"fields": ["criteria_issues"]}, {"allOf": []}, {"anyOf": []}, {"anyOf": [], "allOf": []}],
 )
 def test_finding_ids_entry_with_no_keywords_matches_nothing(constraints: dict) -> None:
-    assert _target_missed(_scoped_spec(**constraints), _output_with_finding("anything"))
+    assert not _target_matched(_scoped_spec(**constraints), _output_with_finding("anything"))
 
 
 def test_finding_ids_miss_message_names_the_scoping_constraints() -> None:
@@ -1819,3 +1827,15 @@ def test_check_corpus_runs_the_finding_entry_validator(case: Path) -> None:
     out = res.stdout + res.stderr
     assert res.returncode == 2, out
     assert "unknown keys ['textField']" in out
+
+
+def test_validator_reports_one_problem_for_a_string_fields_value_not_one_per_character() -> None:
+    problems = _entry_problems({"id": "x", "anyOf": ["a"], "fields": "criteria_issues"})
+    assert len(problems) == 1
+
+
+def test_validator_rejects_a_finding_fields_object_without_a_field_key() -> None:
+    problems = _entry_problems(
+        {"id": "x", "anyOf": ["a"]}, finding_fields=[{"where": {"severity": ["blocker"]}}]
+    )
+    assert len(problems) == 1 and "findingFields" in problems[0]

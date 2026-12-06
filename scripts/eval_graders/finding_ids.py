@@ -46,11 +46,11 @@ ENTRY_KEYS = frozenset({"id", "anyOf", "allOf", "fields", "textFields", "severit
 def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     """Return a list of check-failure strings; empty list == PASS."""
     fails = check_status(spec, actual)
-    finding_field_names = {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}
+    field_names = finding_field_names(spec)
     for field in spec.get("requiredFields", []):
         if actual.get(field) is None:
             fails.append(f"requiredFields: the output lacks the {field!r} field its contract requires")
-        elif field in finding_field_names and not isinstance(actual[field], list):
+        elif field in field_names and not isinstance(actual[field], list):
             fails.append(f"requiredFields: {field!r} must be a list of findings")
 
     located = _collect(actual, spec.get("findingFields", []))
@@ -72,6 +72,11 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
                 f"maxBySeverity.{severity}: expected at most {severity_cap}, got {count}"
             )
     return fails
+
+
+def finding_field_names(spec: dict) -> set[str]:
+    """The output keys a spec's `findingFields` names."""
+    return {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}
 
 
 def _collect(actual: dict, finding_fields: list) -> list[tuple[str, dict]]:

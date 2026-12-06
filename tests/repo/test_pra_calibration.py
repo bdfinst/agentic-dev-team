@@ -472,15 +472,7 @@ def test_measured_max_ignores_a_trial_with_no_finding_count():
 
 
 def test_measured_max_is_none_when_no_trial_has_the_expected_verdict():
-    run = {
-        "arms": [
-            {
-                "label": "a",
-                "fixtures": [{"stem": "s", "trials": [_make_trial(False, 5)]}],
-            }
-        ]
-    }
-    assert _measured_max(run, "s") is None
+    assert _measured_max(_RUN_WITHOUT_VERDICT_CORRECT_ARM, "s") is None
 
 
 def test_measured_run_artifact_is_complete():
@@ -506,16 +498,12 @@ def test_calibration_matches_the_branch_the_committed_run_selects(stem):
     assert _calibration_matches_run(_load_run_artifact(), calibration)
 
 
-_RUN_WITH_VERDICT_CORRECT_ARM = {
-    "arms": [
-        {"label": "a", "fixtures": [{"stem": "s", "trials": [_make_trial(True, 5)]}]}
-    ]
-}
-_RUN_WITHOUT_VERDICT_CORRECT_ARM = {
-    "arms": [
-        {"label": "a", "fixtures": [{"stem": "s", "trials": [_make_trial(False, 5)]}]}
-    ]
-}
+def _run_of(*trials, label="a", stem="s"):
+    return {"arms": [{"label": label, "fixtures": [{"stem": stem, "trials": list(trials)}]}]}
+
+
+_RUN_WITH_VERDICT_CORRECT_ARM = _run_of(_make_trial(True, 5))
+_RUN_WITHOUT_VERDICT_CORRECT_ARM = _run_of(_make_trial(False, 5))
 
 
 @pytest.mark.parametrize(
@@ -539,7 +527,10 @@ def test_the_calibration_branch_rule_accepts_exactly_one_branch(
 
 
 def _measured_max_or_fail(stem):
-    measured_max = _measured_max(_load_run_artifact(), stem)
+    run = _load_run_artifact()
+    if not _run_has_verdict_correct_arm(run):
+        pytest.skip("no arm reached the expected verdict: the caps stay seed-derived")
+    measured_max = _measured_max(run, stem)
     assert measured_max is not None, (
         f"no finding count read for {stem}: the grader message wording or the run schema drifted"
     )
@@ -623,7 +614,8 @@ def _echo_values(stem):
     for output in outputs:
         for field in ("scenario_issues", "step_issues"):
             for finding in output.get(field, []):
-                yield finding.get("scenario") or finding.get("step")
+                if name := finding.get("scenario") or finding.get("step"):
+                    yield name
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -633,13 +625,53 @@ def test_echoed_scenario_and_step_names_match_the_fixture_plan(stem):
         assert name in plan, name
 
 
-def test_a_run_whose_every_trial_has_the_wrong_verdict_has_no_verdict_correct_arm():
-    run = {
-        "arms": [
-            {
-                "label": "a",
-                "fixtures": [{"stem": "s", "trials": [_make_trial(False, 5)]}],
-            }
-        ]
-    }
-    assert not _run_has_verdict_correct_arm(run)
+def test_cap_bound_checks_skip_when_every_arm_stays_at_zero(monkeypatch):
+    monkeypatch.setattr(
+        sys.modules[__name__], "_load_run_artifact", lambda: _RUN_WITHOUT_VERDICT_CORRECT_ARM
+    )
+    with pytest.raises(pytest.skip.Exception):
+        _measured_max_or_fail(STEMS[0])
+
+
+def _entry_of(stem: str, finding_id: str) -> dict:
+    entries = _load_expected_entry(stem)["expectedFindingIds"]
+    return next(entry for entry in entries if entry["id"] == finding_id)
+
+
+def _grade_single_finding(stem: str, finding_id: str, field: str, finding: dict) -> list[str]:
+    """Grade an output holding only `finding` against only the `finding_id` entry."""
+    spec = {**_load_expected_entry(stem), "expectedFindingIds": [_entry_of(stem, finding_id)]}
+    if field in ("criteria_issues", "scenario_issues"):
+        finding = {**finding, "severity": "blocker"}
+    actual = {"verdict": "needs-revision", field: [finding]}
+    return grade_finding_ids(spec, actual)
+
+
+# Pinned here, not read from the label files: a parametrization built from the
+# labels would drop the case the moment its scoping key were deleted.
+SCOPED_IDS = [
+    (stem, finding_id)
+    for stem in (USERNAME_STEM, WEASEL_STEM)
+    for finding_id in FINDING_IDS[stem]
+]
+
+
+@pytest.mark.parametrize(("stem", "finding_id"), SCOPED_IDS)
+def test_each_text_scoped_id_ignores_its_keywords_outside_the_named_text_keys(stem, finding_id):
+    field, finding = CRITIC_FINDINGS[finding_id]
+    assert _grade_single_finding(stem, finding_id, field, finding) == []
+    text_keys = _entry_of(stem, finding_id).get("textFields")
+    assert text_keys, f"{finding_id} must scope its keywords with textFields"
+    echoed = {k: v for k, v in finding.items() if k not in text_keys}
+    echoed["criterion"] = " ".join(str(finding[k]) for k in text_keys if k in finding)
+    echoed.update({k: "unrelated" for k in text_keys})
+    assert _grade_single_finding(stem, finding_id, field, echoed) != []
+
+
+@pytest.mark.parametrize(("stem", "finding_id"), SCOPED_IDS)
+def test_each_field_scoped_id_ignores_a_finding_under_another_output_key(stem, finding_id):
+    _field, finding = CRITIC_FINDINGS[finding_id]
+    scoped_to = _entry_of(stem, finding_id).get("fields")
+    assert scoped_to, f"{finding_id} must scope its match with fields"
+    other = next(f for f in _load_expected_entry(stem)["findingFields"] if f not in scoped_to)
+    assert _grade_single_finding(stem, finding_id, other, finding) != []
