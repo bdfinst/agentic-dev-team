@@ -143,7 +143,7 @@ def _load_json(path: Path):
 # --------------------------------------------------------------------------
 
 
-def _entry_grader(block: str, espec: dict) -> str:
+def entry_grader(block: str, espec: dict) -> str:
     """Resolve the grader name for one expected entry.
 
     An explicit ``grader`` field wins; otherwise fall back to the block default
@@ -446,7 +446,7 @@ def _pair_harness_error(pair: str, got) -> HarnessError | None:
 
 def _grade_pair(block: str, espec: dict, got) -> tuple[bool, list]:
     """Grade one pair's real output through its registered grader; return (passed, fails)."""
-    grader_name = _entry_grader(block, espec)
+    grader_name = entry_grader(block, espec)
     grader = get_grader(grader_name)
     if grader is None:
         return False, [
@@ -457,6 +457,38 @@ def _grade_pair(block: str, espec: dict, got) -> tuple[bool, list]:
         ]
     fails = grader(espec, got)
     return not fails, fails
+
+
+class Pair(NamedTuple):
+    """One corpus pair: an agent, skill or integration entry on one fixture stem."""
+
+    stem: str
+    block: str
+    name: str
+    espec: dict
+
+    @property
+    def key(self) -> str:
+        """The `<stem>::<name>` label every report and plan file uses."""
+        return f"{self.stem}::{self.name}"
+
+
+def iter_pairs(expected_dir: Path, only: set | None, blocks: set | None):
+    """Yield every corpus pair in grading order, limited by `only` and `blocks`.
+
+    Blocks come in registry order (agents, skills, integration), one expected
+    file at a time in name order. `only` limits the names; `blocks` limits the
+    block types. Each entry's grader is resolved later, by the caller.
+    """
+    for ef in sorted(expected_dir.glob("*.json")):
+        spec = json.loads(ef.read_text())
+        for block in DEFAULT_GRADERS:
+            if blocks and block not in blocks:
+                continue
+            for name, espec in spec.get(block, {}).items():
+                if only and name not in only:
+                    continue  # diff-scoped run: this target did not change
+                yield Pair(ef.stem, block, name, espec)
 
 
 def grade_run(
@@ -476,29 +508,17 @@ def grade_run(
     baseline_pass = set(baseline.get("passing", [])) if baseline else None
     results = []  # (pair, passed, fails)
     harness_errors = []
-    for ef in sorted(expected_dir.glob("*.json")):
-        spec = json.loads(ef.read_text())
-        stem = ef.stem  # canonical stem (matches --check-corpus pairing)
-        actual_entry = actuals.get(stem, {})
-
-        # Grade each block in registry order (agents, skills, integration).
+    for pair in iter_pairs(expected_dir, only, blocks):
         # Each entry's grader is resolved from the registry; an explicit
         # `grader` field overrides the per-block default. Adding a block type is
         # a DEFAULT_GRADERS entry — no new branch here.
-        for block in DEFAULT_GRADERS:
-            if blocks and block not in blocks:
-                continue
-            for name, espec in spec.get(block, {}).items():
-                if only and name not in only:
-                    continue  # diff-scoped run: this target did not change
-                pair = f"{stem}::{name}"
-                got = actual_entry.get(block, {}).get(name)
-                error = _pair_harness_error(pair, got)
-                if error is not None:
-                    harness_errors.append(error)
-                    continue
-                passed, fails = _grade_pair(block, espec, got)
-                results.append((pair, passed, fails))
+        got = actuals.get(pair.stem, {}).get(pair.block, {}).get(pair.name)
+        error = _pair_harness_error(pair.key, got)
+        if error is not None:
+            harness_errors.append(error)
+            continue
+        passed, fails = _grade_pair(pair.block, pair.espec, got)
+        results.append((pair.key, passed, fails))
 
     return GradeRun(results, baseline_pass, harness_errors)
 

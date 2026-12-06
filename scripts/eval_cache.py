@@ -22,7 +22,10 @@ For a pair ``<stem>::<target>`` the SHA-256 is computed over, in order:
      `/agent-eval` follow-up),
   4. the fixture file(s) for the stem,
   5. the expected JSON,
-  6. the grader version (hash of the eval_graders package sources).
+  6. the grader version (hash of the eval_graders package sources),
+  7. the dispatcher version (hash of ``eval_live_gate.py``, ``eval_grade.py``,
+     the ``lib/model_effort`` package sources that run each agent pair, and the
+     scripts that package loads by path).
 
 Any change to any contributing input changes the SHA, which busts the cache and
 forces a live dispatch. An unchanged SHA with a stored PASS replays.
@@ -64,14 +67,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent / "lib"))
 from datetime import UTC
 
 from eval_grade import run_grading
+from model_effort import paths as model_effort_paths
 
 CACHE_VERSION = 1
 # References we follow when walking an agent/skill/knowledge file for deps.
@@ -104,7 +110,19 @@ class Dirs:
         self.scripts = self.plugin / "scripts"
         self.skills = self.plugin / "skills"
         self.knowledge = self.plugin / "knowledge"
-        self.graders = Path(__file__).resolve().parent / "eval_graders"
+        scripts_dir = Path(__file__).resolve().parent
+        self.graders = scripts_dir / "eval_graders"
+        # What dispatches an agent pair: the live gate script, the grader module it
+        # selects pairs and reads harness errors with, the harness it calls and the scripts that harness loads by path (agent file parsing, environment
+        # scrubbing, model validation).
+        self.dispatcher = (
+            scripts_dir / "eval_live_gate.py",
+            scripts_dir / "eval_grade.py",
+            scripts_dir / "lib" / "model_effort",
+            model_effort_paths.MINIMAL_YAML,
+            model_effort_paths.ISOLATED_DISPATCH,
+            model_effort_paths.AGENT_CONTRACT_VALIDATOR,
+        )
 
 
 def grader_version(graders_dir: Path) -> str:
@@ -115,6 +133,26 @@ def grader_version(graders_dir: Path) -> str:
         h.update(b"\0")
         h.update(src.read_bytes())
         h.update(b"\0")
+    return h.hexdigest()
+
+
+def dispatcher_version(sources) -> str:
+    """SHA-256 over the dispatcher sources: files, and the ``*.py`` files of directories.
+
+    Bumps when the code that runs a pair moves, so a replayed pass cannot outlive an
+    edit to the dispatcher.
+    """
+    h = hashlib.sha256()
+    for source in sources:
+        files = sorted(source.glob("*.py")) if source.is_dir() else [source]
+        for src in files:
+            h.update(src.name.encode())
+            h.update(b"\0")
+            try:
+                h.update(src.read_bytes())
+            except OSError:
+                h.update(b"<unreadable>")
+            h.update(b"\0")
     return h.hexdigest()
 
 
@@ -261,6 +299,7 @@ def compute_fingerprint(pair: str, dirs: Dirs, model: str = DEFAULT_MODEL):
     h = hashlib.sha256()
     h.update(f"model:{model}\0".encode())
     h.update(f"grader:{grader_version(dirs.graders)}\0".encode())
+    h.update(f"dispatcher:{dispatcher_version(dirs.dispatcher)}\0".encode())
     rels: list[str] = []
     for f in files:
         try:
@@ -296,7 +335,9 @@ def load_cache(path: Path) -> dict:
 
 def save_cache(path: Path, cache: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
+    partial = path.with_name(f".{path.name}.partial")
+    partial.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
+    os.replace(partial, path)
 
 
 def cache_get(cache: dict, pair: str, sha: str):
@@ -343,10 +384,6 @@ def corpus_pairs(dirs: Dirs, only: set | None):
                 if only and name not in only:
                     continue
                 yield f"{stem}::{name}", block
-
-
-def _split_actual(actuals_entry_block: dict, block: str, name: str):
-    return actuals_entry_block.get(block, {}).get(name)
 
 
 # --------------------------------------------------------------------------
@@ -413,6 +450,7 @@ def main(argv: list[str]) -> int:
         print(f"model:       {args.model}")
         print(f"fingerprint: {sha}")
         print(f"grader:      {grader_version(dirs.graders)[:16]}…")
+        print(f"dispatcher:  {dispatcher_version(dirs.dispatcher)[:16]}…")
         print("contributing files:")
         for f in files:
             print(f"  - {f}")
