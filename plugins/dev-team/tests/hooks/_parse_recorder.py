@@ -22,11 +22,11 @@ def pytest_configure(config):
     import bash_segments
 
     original = bash_segments.parse
-    record = Path(os.environ["PARSE_RECORD"])
+    record_path = Path(os.environ["PARSE_RECORD"])
 
     def parse(command, _depth=0):
         if _depth == 0:
-            with record.open("a", encoding="utf-8") as out:
+            with record_path.open("a", encoding="utf-8") as out:
                 out.write(json.dumps(command) + "\n")
         return original(command, _depth)
 

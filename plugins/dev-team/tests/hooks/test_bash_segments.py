@@ -438,6 +438,12 @@ def test_substitution_inside_parameter_expansion_is_lifted():
         "[[ -n a && x -eq 1 ]]",
         "[[ ( x -eq 1 ) ]]",
         "[[ -n a && -v a[x] ]]",
+        "y=$(( ((1))+x ))",
+        'cat <<< "$(( ((1))+x ))"',
+        "y=${$:x}",
+        "y=${?:x}",
+        "[[ 1 && -v x && 1 ]]",
+        "[[ 1 && test -eq 1 ]]",
     ],
 )
 def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
@@ -449,6 +455,7 @@ def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
     [
         "echo $((1+2))",
         "echo $(( (1) + (2) ))",
+        "echo $(( ((1))+2 ))",
         "echo ${a[0]}",
         "echo ${#a[@]}",
         "[[ -f x ]]",
@@ -488,10 +495,20 @@ def test_double_quoted_parameter_expansion_nests_its_quotes():
     assert ["git", "push"] in _argvs('x="${y:-"\'"}"; git push #\'')
 
 
-def test_single_quote_in_a_double_quoted_parameter_is_unparseable():
+@pytest.mark.parametrize(
+    "command", ["x=\"${y:-'}\"; git push #'", 'x="${y:-$\'}"; git push #\'}"']
+)
+def test_single_quote_in_a_double_quoted_parameter_is_unparseable(command):
     """bash reads the `'` as a quote; zsh and POSIX sh read it as text."""
     with pytest.raises(bs.Unparseable):
-        bs.parse("x=\"${y:-'}\"; git push #'")
+        bs.parse(command)
+
+
+def test_bare_brace_in_a_parameter_is_unparseable():
+    """zsh pairs the `{` with the next `}`, so `git push` runs there; bash
+    ends the expansion at the first `}` and reads the rest as a comment."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse("echo ${y:-{} #}; git push")
 
 
 def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():

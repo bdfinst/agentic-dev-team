@@ -39,11 +39,14 @@ Not covered:
   logged.
 * Wrappers neither the parser nor the stub knows (`chpst -u x cmd`): the stub
   logs them as one command, which the parser reports as one segment.
+* Assignments that change lookup (`PATH=`, `LD_PRELOAD=`): PATH is read-only
+  in the sandbox, so what runs after one is never compared.
 """
 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import json
 import os
@@ -55,6 +58,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 import pytest
@@ -86,6 +90,11 @@ _MIN_SEEDS = 400
 # unsafe to run. A parser that rejected everything would otherwise pass.
 _MIN_SEED_COMPARED_SHARE = 0.9
 _MIN_GENERATED_COMPARED_SHARE = 0.65
+# Shares of each corpus part where bash ran at least one external command:
+# 74% of seeds and 46% of generated commands did when this was
+# written. A command that dies on a syntax error logs nothing and proves nothing.
+_MIN_SEED_RAN_SHARE = 0.65
+_MIN_GENERATED_RAN_SHARE = 0.4
 
 # The stub. A wrapper followed by a shell or `eval` runs the rest as real
 # bash, so `sudo bash -c 'x'` logs `x`, not the wrapper. The real bash path
@@ -124,9 +133,11 @@ _ABSOLUTE_PATH_RE = re.compile(r"(?<![\w.~/\\])/(?!dev/null\b)")
 # PATH` (bash then searches a default PATH) reach real programs; `..`
 # outside a brace range and `~user` leave the sandbox; an escaped `/` or an
 # octal or hex escape builds a path the move does not see; `/dev/tcp` opens
-# a socket.
+# a socket; `kill` can signal a process outside the sandbox; `$BASH` names
+# the real bash, which runs without the stub.
 _UNSAFE_RE = re.compile(
-    r"\bcommand\s+-\w*p|\bhash\b|\benable\b|\bunset\b[^;&|\n]*PATH"
+    r"\bcommand\s+-\w*p|\bhash\b|\benable\b|\bunset\b[^;&|\n]*PATH|\bkill\b"
+    r"|\$\{?BASH\b"
     r"|\.\.(?![^{}\s]*\})|~\w|\\/|\\[0-7]{1,3}|\\[xuUc]|/dev/(tcp|udp)"
 )
 
@@ -254,19 +265,27 @@ _FRAGMENTS = [
     "trap",
 ]
 _PAYLOADS = ["rm -rf q", "git push", "'rm' q"]
-_GENERATED = 400
+_JOINTS = [" ", "; ", " && ", "\n", " | "]
+_GENERATED_COMMAND_COUNT = 400
+_MAX_FRAGMENTS_PER_COMMAND = 4
 
 
 @functools.cache
 def _generated_commands() -> tuple[str, ...]:
     rng = random.Random(_CORPUS_RNG_SEED)
     commands = []
-    for _ in range(_GENERATED):
-        parts = rng.choices(_FRAGMENTS, k=rng.randint(1, 4))
+    for _ in range(_GENERATED_COMMAND_COUNT):
+        parts = rng.choices(_FRAGMENTS, k=rng.randint(1, _MAX_FRAGMENTS_PER_COMMAND))
         payload = rng.choice(_PAYLOADS)
-        joint = rng.choice([" ", "; ", " && ", "\n", " | "])
+        joint = rng.choice(_JOINTS)
         commands.append(" ".join(parts) + joint + payload)
     return tuple(dict.fromkeys(commands))
+
+
+def _generated_only() -> tuple[str, ...]:
+    """Generated commands that are not also seeds."""
+    seeds = set(_seed_commands())
+    return tuple(c for c in _generated_commands() if c not in seeds)
 
 
 def _corpus() -> list[str]:
@@ -323,15 +342,24 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(child.pid, signal.SIGKILL)
         child.wait()
-    records = log.read_bytes().decode("utf-8", "replace").split(_RECORD_END)
-    ran = [record.split("\0")[:-1] for record in records if record]
+    chunks = log.read_bytes().decode("utf-8", "replace").split(_RECORD_END)
+    ran = [chunk.split("\0")[:-1] for chunk in chunks if chunk]
     return [*ran, _TIMED_OUT] if timed_out else ran
 
 
 # Every bash reserved word, apart from the parser's own smaller table. Out of
 # command position (`2>&1 if x`) bash runs one as a program name; no such
 # program exists, so the parser may drop it.
-_BASH_RESERVED_WORDS = {"!", "{", "}", "if", "then", "elif", "else", "fi", "do"} | {
+_BASH_RESERVED_WORDS = {
+    "!",
+    "{",
+    "}",
+    "if",
+    "then",
+    "elif",
+    "else",
+    "fi",
+    "do",
     "while",
     "until",
     "done",
@@ -348,6 +376,9 @@ def _parser_accounts_for(
     segments: list[bs.Segment], argv: list[str], home: str
 ) -> bool:
     """True when the parser's segments account for a logged argv."""
+    if argv is _TIMED_OUT:
+        return False
+    # A reserved word logged first is the program bash ran; nothing it names runs.
     if argv[0] in _BASH_RESERVED_WORDS or any(
         s.opaque_reason or s.evaluated_reason for s in segments
     ):
@@ -362,15 +393,23 @@ def _parser_accounts_for(
         expanded = [re.sub(r"^~(?=/|$)", home, word) for word in segment.argv]
         # The argv itself, or a wrapper's argv that ends with it.
         prefix = argv[: -len(expanded)]
-        wrapped = not prefix or os.path.basename(prefix[0]) in _PREFIX_COMMANDS
-        if argv[-len(expanded) :] == expanded and wrapped:
+        is_wrapper_prefix = (
+            not prefix or os.path.basename(prefix[0]) in _PREFIX_COMMANDS
+        )
+        if argv[-len(expanded) :] == expanded and is_wrapper_prefix:
             return True
     return False
 
 
-def _missed(command: str, sandbox: Path) -> list[list[str]] | None:
-    """Logged argvs the parser misses, or None when nothing was compared:
-    the command is unsafe to run, or the parser rejects it."""
+@dataclasses.dataclass
+class _Comparison:
+    unaccounted: list[list[str]]  # logged argvs the parser misses
+    ran: int  # how many external commands bash tried to run
+
+
+def _compare(command: str, sandbox: Path) -> _Comparison | None:
+    """Run one command and compare, or None when nothing was compared: the
+    command is unsafe to run, or the parser rejects it."""
     if _UNSAFE_RE.search(command):
         return None
     command = _confine(command, sandbox / "home" / "root")
@@ -380,18 +419,30 @@ def _missed(command: str, sandbox: Path) -> list[list[str]] | None:
         return None
     home = str(sandbox / "home")
     ran_argvs = _run_in_bash(command, sandbox)
-    return [a for a in ran_argvs if not _parser_accounts_for(segments, a, home)]
+    return _Comparison(
+        [a for a in ran_argvs if not _parser_accounts_for(segments, a, home)],
+        len(ran_argvs),
+    )
 
 
-def _misses(commands, sandbox: Path) -> tuple[dict[str, list[list[str]]], int]:
-    """(misses by command, how many of `commands` were compared)."""
-    misses, compared = {}, 0
+@dataclasses.dataclass
+class _CorpusResult:
+    unaccounted_by_command: dict[str, list[list[str]]]
+    compared: int  # commands the parser accepted and bash ran
+    ran: int  # compared commands that ran at least one external command
+
+
+def _compare_all(commands, sandbox: Path) -> _CorpusResult:
+    result = _CorpusResult({}, 0, 0)
     for command in commands:
-        missed = _missed(command, sandbox)
-        compared += missed is not None
-        if missed:
-            misses[command] = missed
-    return misses, compared
+        comparison = _compare(command, sandbox)
+        if comparison is None:
+            continue
+        result.compared += 1
+        result.ran += comparison.ran > 0
+        if comparison.unaccounted:
+            result.unaccounted_by_command[command] = comparison.unaccounted
+    return result
 
 
 @pytest.fixture(scope="module")
@@ -430,26 +481,86 @@ def test_stub_logs_what_bash_runs(sandbox):
     ]
 
 
-def test_a_reintroduced_bypass_fails_the_corpus(sandbox, monkeypatch):
+def test_a_reintroduced_bypass_fails_the_comparison(sandbox, monkeypatch):
     """The gate can fail. Before the fix, `$'...'` read as `$` and a plain
     single-quoted string, so `\\'` ended it and hid the `git push`."""
+    assert _compare(_ANSI_C_BYPASS, sandbox).unaccounted == []
     monkeypatch.setattr(bs, "_dollar_quote", lambda command, i: None)
-    misses, _ = _misses(_seed_commands(), sandbox)
-    assert misses.get(_ANSI_C_BYPASS) == [["git", "push"]]
+    assert _compare(_ANSI_C_BYPASS, sandbox).unaccounted == [["git", "push"]]
+
+
+def test_a_timeout_fails_even_beside_an_opaque_segment(sandbox, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "_COMMAND_TIMEOUT_SECONDS", 1)
+    comparison = _compare("source x; while :; do :; done", sandbox)
+    assert comparison.unaccounted == [_TIMED_OUT]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "command -p ls",
+        "hash -p /bin/ls ls",
+        "unset PATH; ls",
+        "ls ~root",
+        "kill -9 1",
+        "cat < /dev/tcp/h/1",
+        "cd ..; ls",
+        "ls \\/etc",
+        "enable -n echo",
+        "$BASH -c id",
+        "${BASH} -c id",
+    ],
+)
+def test_commands_the_sandbox_cannot_confine_are_not_run(command):
+    assert _UNSAFE_RE.search(command)
+
+
+@pytest.mark.parametrize("command", ["git branch --list", "echo {a..c}", "ls -l"])
+def test_ordinary_commands_are_run(command):
+    assert not _UNSAFE_RE.search(command)
+
+
+def test_absolute_paths_are_moved_into_the_sandbox(sandbox):
+    root = sandbox / "home" / "root"
+    name = f"bash-differential-{uuid.uuid4().hex}"
+    assert _compare(f"echo x > /{name}", sandbox) is not None
+    assert not Path("/", name).exists()
+    assert (root / name).exists()
+    assert _run_in_bash(f"{_confine('/bin/echo hi', root)}", sandbox) == []
 
 
 def test_parser_reports_every_command_bash_runs(sandbox):
-    seed_misses, seeds_compared = _misses(_seed_commands(), sandbox)
-    generated_misses, generated_compared = _misses(
-        [c for c in _generated_commands() if c not in set(_seed_commands())], sandbox
-    )
-    misses = {**seed_misses, **generated_misses}
+    seeds, generated = _seed_commands(), _generated_only()
+    seed_result = _compare_all(seeds, sandbox)
+    generated_result = _compare_all(generated, sandbox)
+    misses = {
+        **seed_result.unaccounted_by_command,
+        **generated_result.unaccounted_by_command,
+    }
     bash = subprocess.run(
         [_BASH_PATH, "--version"], capture_output=True, text=True, check=False
     )
     detail = "\n".join(f"{c!r}: {m}" for c, m in misses.items())
     assert not misses, f"{bash.stdout.splitlines()[0]}\n{detail}"
-    seed_share = seeds_compared / len(_seed_commands())
-    generated_share = generated_compared / len(_generated_commands())
-    assert seed_share >= _MIN_SEED_COMPARED_SHARE, seed_share
-    assert generated_share >= _MIN_GENERATED_COMPARED_SHARE, generated_share
+    for name, result, total, compared_floor, ran_floor in (
+        (
+            "seeds",
+            seed_result,
+            len(seeds),
+            _MIN_SEED_COMPARED_SHARE,
+            _MIN_SEED_RAN_SHARE,
+        ),
+        (
+            "generated commands",
+            generated_result,
+            len(generated),
+            _MIN_GENERATED_COMPARED_SHARE,
+            _MIN_GENERATED_RAN_SHARE,
+        ),
+    ):
+        assert result.compared / total >= compared_floor, (
+            f"only {result.compared}/{total} {name} reached bash; floor {compared_floor}"
+        )
+        assert result.ran / total >= ran_floor, (
+            f"only {result.ran}/{total} {name} ran a command; floor {ran_floor}"
+        )
