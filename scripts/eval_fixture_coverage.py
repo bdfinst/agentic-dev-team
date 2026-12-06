@@ -10,9 +10,9 @@ exists in `evals/fixtures`. A fixture is:
   finding, so any finding is a false positive. The rule is
   `is_expected_clean` in scripts/lib/model_effort/fixtures.py, which the
   model/effort harness uses too.
-- hard when the agent's entry carries a `hard` marker (for a target agent, only on a
-  finding fixture; a hard-marked clean fixture counts as clean) (a subtle defect,
-  distractor code or a long file; see evals/README.md).
+- hard when the agent's entry carries a `hard` marker (a subtle defect,
+  distractor code or a long file; see evals/README.md). For a target agent a
+  hard-marked clean fixture counts as clean only, so hard stays a subset of finding.
 
 The review agents are `plugins/dev-team/agents/*-review.md`, plus the
 TARGET_AGENTS. A `finding` fixture is any non-clean one (hard included). Its

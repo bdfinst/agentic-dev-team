@@ -753,7 +753,10 @@ def test_a_bad_request_is_refused_cleanly_and_writes_nothing(
         assert seed in result.stderr
 
 
-@pytest.mark.parametrize("damage", ["missing-dir", "missing-entry", "invalid-json"])
+@pytest.mark.parametrize(
+    "damage",
+    ["missing-dir", "missing-entry", "invalid-json", "list", "null-agent-block"],
+)
 def test_a_damaged_seed_is_refused_cleanly_and_writes_nothing(
     corpus: Path, damage: str
 ) -> None:
@@ -761,8 +764,14 @@ def test_a_damaged_seed_is_refused_cleanly_and_writes_nothing(
         shutil.rmtree(corpus / "fixtures" / PAGINATION)
     elif damage == "missing-entry":
         (corpus / "expected" / f"{PAGINATION}.json").unlink()
-    else:
+    elif damage == "invalid-json":
         (corpus / "expected" / f"{PAGINATION}.json").write_text("{not json")
+    elif damage == "list":
+        (corpus / "expected" / f"{PAGINATION}.json").write_text("[]")
+    else:
+        (corpus / "expected" / f"{PAGINATION}.json").write_text(
+            '{"agents": {"spec-reviewer": null}}'
+        )
 
     expect_failure(corpus, PAGINATION, "remove-test", 1, PAGINATION)
 

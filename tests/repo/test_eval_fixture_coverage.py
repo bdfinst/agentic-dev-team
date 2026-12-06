@@ -401,3 +401,9 @@ def test_an_unusable_seed_value_makes_the_fixture_its_own_seed(
     (corpus / "fixtures" / "odd.ts").write_text("export {};\n")
     (corpus / "expected" / "odd.json").write_text(json.dumps(entry))
     assert _target_row(_run_on(corpus)).split()[5] == "4"
+
+
+@pytest.mark.parametrize("agent", TARGET_AGENTS)
+def test_every_target_agent_has_an_agent_file(agent: str) -> None:
+    """A renamed agent file would otherwise drop out of the gate unnoticed."""
+    assert (REPO_ROOT / "plugins" / "dev-team" / "agents" / f"{agent}.md").is_file()

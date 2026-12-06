@@ -141,6 +141,11 @@ def generate(
         raise MutationError(
             f"{seed}: the seed's expected file is unreadable: {error}"
         ) from error
+    agents = seed_entry.get("agents") if isinstance(seed_entry, dict) else None
+    if not isinstance(agents, dict) or not isinstance(agents.get(profile.agent), dict):
+        raise MutationError(
+            f"{seed}: the seed's expected file has no `agents.{profile.agent}` object"
+        )
     try:
         tree = load_tree(seed_dir)
         for edit in target.edits:
