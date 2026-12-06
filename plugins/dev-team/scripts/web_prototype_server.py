@@ -9,6 +9,7 @@ Usage:
     web_prototype_server.py detect [--repo DIR]
     web_prototype_server.py config set [--cmd COMMAND] [--timeout SECONDS] [--repo DIR]
     web_prototype_server.py start  [--repo DIR]
+    web_prototype_server.py install [--repo DIR]
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import enum
 import json
 import os
 import re
@@ -336,6 +338,22 @@ def pick_free_port() -> int:
         return probe.getsockname()[1]
 
 
+def run_shell(command: str, cwd: Path) -> tuple[int, str]:
+    """Run a shell command to completion; return its exit code and combined output."""
+    result = subprocess.run(
+        command,
+        shell=True,  # the command comes from a lockfile table, never from user input
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    return result.returncode, result.stdout
+
+
 @dataclass(frozen=True)
 class Runtime:
     """Everything `start` needs from the outside world, so tests can replace it."""
@@ -346,6 +364,7 @@ class Runtime:
     pick_port: Callable[[], int] = pick_free_port
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
+    run_install: Callable[[str, Path], tuple[int, str]] = run_shell
 
 
 def _timeout_s(config: dict) -> int:
@@ -452,6 +471,49 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
     return EXIT_FAILED
 
 
+class InstallState(enum.Enum):
+    """What the install marker file says about a worktree's dependencies."""
+
+    INCOMPLETE = "incomplete"
+    COMPLETE = "complete"
+
+
+def install_state(where: Paths) -> InstallState | None:
+    """The marker's state, or None when install never ran."""
+    try:
+        return InstallState(where.install_marker.read_text(encoding="utf-8").strip())
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def _set_install_state(where: Paths, state: InstallState) -> None:
+    _write_atomic(where.install_marker, state.value + "\n")
+
+
+def install_dependencies(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
+    """Install with the lockfile's package manager. The marker reads `incomplete`
+    from the start and `complete` only after an install that exited 0."""
+    where = paths(repo)
+    command = detect(DiskFiles(repo)).install_command
+    if command is None:
+        _set_install_state(where, InstallState.COMPLETE)
+        print("nothing to install: no lockfile found", file=out)
+        return EXIT_OK
+    _set_install_state(where, InstallState.INCOMPLETE)
+    print(f"installing dependencies: {command}", file=out, flush=True)
+    code, output = rt.run_install(command, repo)
+    if code != 0:
+        print(
+            f"install failed with exit code {code}. Last {LOG_TAIL_LINES} output lines:",
+            file=err,
+        )
+        print("\n".join(output.splitlines()[-LOG_TAIL_LINES:]), file=err)
+        return EXIT_FAILED
+    _set_install_state(where, InstallState.COMPLETE)
+    print("dependencies installed", file=out)
+    return EXIT_OK
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="web_prototype_server.py", description=__doc__
@@ -474,6 +536,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "start", help="start the dev server and print its URL once it answers"
     )
     start_cmd.add_argument("--repo", type=Path, default=None)
+    install_cmd = commands.add_parser(
+        "install", help="install dependencies and record the result in a marker"
+    )
+    install_cmd.add_argument("--repo", type=Path, default=None)
     return parser
 
 
@@ -485,6 +551,8 @@ def _run(args: argparse.Namespace, runtime: Runtime) -> int:
         return EXIT_OK
     if args.command == "start":
         return start_server(repo, runtime, sys.stdout, sys.stderr)
+    if args.command == "install":
+        return install_dependencies(repo, runtime, sys.stdout, sys.stderr)
     set_config(paths(repo), command=args.cmd, timeout_s=args.timeout)
     print("saved")
     return EXIT_OK

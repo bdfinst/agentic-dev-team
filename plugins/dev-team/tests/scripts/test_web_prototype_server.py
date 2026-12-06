@@ -713,3 +713,130 @@ class TestServersCoexist:
         assert str(SERVE) in state["command"]
         for checkout in (main_repo, one, two):
             assert _git(checkout, "status", "--porcelain") == ""
+
+
+# --- installing dependencies --------------------------------------------------
+
+
+class FakeInstaller:
+    """A stand-in for the install runner: returns scripted (exit code, output)
+    results and records what it was asked to run and what the marker said then."""
+
+    def __init__(self, repo: Path, *results: tuple[int, str]):
+        self.repo = repo
+        self.results = list(results)
+        self.commands: list[str] = []
+        self.marker_during_run: list[str | None] = []
+
+    def runtime(self) -> wps.Runtime:
+        return wps.Runtime(run_install=self._run)
+
+    def _run(self, command: str, cwd: Path) -> tuple[int, str]:
+        self.commands.append(command)
+        marker = wps.paths(self.repo).install_marker
+        self.marker_during_run.append(
+            marker.read_text().strip() if marker.exists() else None
+        )
+        return self.results.pop(0)
+
+
+def _with_lockfile(repo: Path, lockfile: str = "package-lock.json") -> None:
+    (repo / lockfile).write_text("{}\n")
+
+
+class TestInstall:
+    def test_the_marker_follows_the_install_result(self, main_repo, capsys):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(
+            main_repo, (1, "npm ERR! it broke\n"), (0, "added 3 packages\n")
+        )
+        repo = str(main_repo)
+
+        first = wps.main(["install", "--repo", repo], runtime=installer.runtime())
+        after_first = wps.install_state(wps.paths(main_repo))
+        second = wps.main(["install", "--repo", repo], runtime=installer.runtime())
+        after_second = wps.install_state(wps.paths(main_repo))
+
+        assert first != 0
+        assert after_first is wps.InstallState.INCOMPLETE
+        assert second == 0
+        assert after_second is wps.InstallState.COMPLETE
+        assert installer.commands == ["npm ci", "npm ci"]
+
+    def test_the_marker_reads_incomplete_while_the_install_runs(self, main_repo):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo, (0, ""))
+
+        wps.main(["install", "--repo", str(main_repo)], runtime=installer.runtime())
+
+        assert installer.marker_during_run == ["incomplete"]
+
+    def test_a_failed_install_shows_the_output_tail_and_a_progress_line(
+        self, main_repo, capsys
+    ):
+        _with_lockfile(main_repo, "yarn.lock")
+        output = "".join(f"out {n}\n" for n in range(1, 101))
+        installer = FakeInstaller(main_repo, (2, output))
+
+        code = wps.main(
+            ["install", "--repo", str(main_repo)], runtime=installer.runtime()
+        )
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "installing dependencies: yarn install --frozen-lockfile" in captured.out
+        assert "out 100" in captured.err
+        assert "out 61" in captured.err
+        assert "out 60\n" not in captured.err
+        assert "exit code 2" in captured.err
+
+    def test_a_successful_install_stays_quiet_about_the_output(self, main_repo, capsys):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo, (0, "lots of noise\n"))
+
+        code = wps.main(
+            ["install", "--repo", str(main_repo)], runtime=installer.runtime()
+        )
+
+        captured = capsys.readouterr()
+        assert code == 0
+        assert "lots of noise" not in captured.out + captured.err
+
+    def test_no_lockfile_means_nothing_to_install_and_a_complete_marker(
+        self, main_repo, capsys
+    ):
+        installer = FakeInstaller(main_repo)
+
+        code = wps.main(
+            ["install", "--repo", str(main_repo)], runtime=installer.runtime()
+        )
+
+        assert code == 0
+        assert installer.commands == []
+        assert "nothing to install" in capsys.readouterr().out
+        assert wps.install_state(wps.paths(main_repo)) is wps.InstallState.COMPLETE
+
+    def test_no_marker_means_install_never_ran(self, main_repo):
+        assert wps.install_state(wps.paths(main_repo)) is None
+
+    def test_the_default_runner_reports_the_exit_code_and_both_output_streams(
+        self, tmp_path
+    ):
+        code, output = wps.run_shell("echo to-out; echo to-err >&2; exit 7", tmp_path)
+
+        assert code == 7
+        assert "to-out" in output
+        assert "to-err" in output
+
+    def test_install_writes_nothing_a_checkout_shows(self, main_repo, worktrees):
+        one, _ = worktrees
+        _with_lockfile(one)
+        installer = FakeInstaller(one, (0, ""))
+
+        wps.main(["install", "--repo", str(one)], runtime=installer.runtime())
+
+        assert _git(main_repo, "status", "--porcelain") == ""
+        assert (
+            _git(one, "status", "--porcelain") == "?? package-lock.json"
+        )  # the test's own input
+        assert wps.install_state(wps.paths(one)) is wps.InstallState.COMPLETE
