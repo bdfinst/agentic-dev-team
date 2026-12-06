@@ -330,6 +330,7 @@ _CRASH_ROWS: dict[str, CrashRow] = {
     "pre_commit_knowledge_index": CrashRow(**_FAILS_OPEN),
     "pre_pr_review": CrashRow(**_FAILS_OPEN),
     "pre_tool_guard": CrashRow(patch=_JSON_TEXT_CRASH),
+    "proto_push_guard": CrashRow(),
     "refactor_test_bash_guard": CrashRow(**_CAUGHT),
     "refactor_test_freeze_guard": CrashRow(**_CAUGHT),
     "refactor_test_revert_guard": CrashRow(

@@ -1331,6 +1331,14 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             ),
         ),
     ),
+    "proto_push_guard.py": (
+        BlockCase(
+            rule="placeholder",
+            arrange=lambda _sandbox: _bash_call("proto_push_guard_placeholder"),
+            on_stdout=False,
+            message="[BLOCK] proto_push_guard: placeholder block. Replace it with the real reason.\n",
+        ),
+    ),
     "refactor_test_bash_guard.py": (
         BlockCase(
             rule="redirect",
@@ -1537,6 +1545,7 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "pre_commit_knowledge_index.py": _fresh_knowledge_index,
     "pre_pr_review.py": _pr_with_ledger("record"),
     "pre_tool_guard.py": _source_write,
+    "proto_push_guard.py": _plain_command,
     "refactor_test_bash_guard.py": _source_redirect_during_refactor,
     "refactor_test_freeze_guard.py": _source_write_during_refactor,
     "scan_bash_command_for_banned_scripts.py": _redirect_to_python_module,
