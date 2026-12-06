@@ -183,6 +183,129 @@ def test_loop_variables_and_unpacked_names_of_markdown_text_are_markdown_text(
     assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_linter_result_has_no_error_phrase",
+        "test_validator_result_has_no_error_phrase",
+    ],
+)
+def test_a_presence_check_on_a_validator_result_is_a_behavior_test(test_name):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_stripped_lowercased_text_contains_phrase",
+        "test_replaced_and_trimmed_text_contains_phrase",
+        "test_joined_lines_contain_phrase",
+        "test_partitioned_text_contains_phrase",
+    ],
+)
+def test_a_presence_check_on_text_through_str_methods_is_a_prose_pin(test_name):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_slicing_helper_result_contains_phrase",
+        "test_no_arg_helper_that_reads_markdown_contains_phrase",
+    ],
+)
+def test_a_presence_check_on_the_result_of_a_text_transform_helper_is_a_prose_pin(
+    test_name,
+):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_collapsed_whitespace_text_contains_phrase",
+        "test_compiled_pattern_sub_result_contains_phrase",
+        "test_match_group_helper_result_contains_phrase",
+        "test_findall_result_contains_phrase",
+        "test_finditer_match_group_contains_phrase",
+        "test_joined_text_list_helper_contains_phrase",
+        "test_module_constant_from_a_transform_call_contains_phrase",
+        "test_module_constant_from_a_loader_call_contains_phrase",
+    ],
+)
+def test_a_presence_check_on_regex_derived_or_joined_text_is_a_prose_pin(test_name):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_list_of_offending_lines_has_no_error_phrase",
+        "test_joined_list_of_built_messages_has_no_error_phrase",
+        "test_module_constant_from_a_linter_call_has_no_error_phrase",
+    ],
+)
+def test_a_presence_check_on_a_list_or_constant_that_is_not_text_is_a_behavior_test(
+    test_name,
+):
+    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+
+
+LIST_JOIN_MODULE = """
+def body(text):
+    out = []
+    for line in text.splitlines():
+        out.append(line)
+    return "\\n".join(out)
+"""
+
+TEST_USING_LIST_JOIN = """
+from pathlib import Path
+
+SECTION = body(Path("docs/guide.md").read_text(encoding="utf-8"))
+
+
+def test_phrase_is_in_constant_section():
+    assert "phrase" in SECTION
+"""
+
+
+def test_list_join_transform_defined_in_conftest_reaches_a_module_constant(tmp_path):
+    write_tests(tmp_path, "conftest.py", LIST_JOIN_MODULE)
+    write_tests(tmp_path, "test_guide.py", TEST_USING_LIST_JOIN)
+    assert classes_by_name("--dir", str(tmp_path)) == {
+        "test_phrase_is_in_constant_section": "prose-pin"
+    }
+
+
+def test_a_helper_that_returns_a_linter_result_is_not_a_text_transform():
+    name = "test_helper_that_returns_a_linter_result_has_no_error_phrase"
+    assert fixture_classes(TAINT_FIXTURE)[name] == "behavior"
+
+
+TRANSFORM_MODULE = """
+def section(text):
+    return text[1:]
+"""
+
+TEST_USING_TRANSFORM = """
+from pathlib import Path
+
+
+def test_phrase_is_in_section():
+    text = Path("docs/guide.md").read_text(encoding="utf-8")
+    assert "phrase" in section(text)
+"""
+
+
+def test_text_transform_defined_in_conftest_is_recognised(tmp_path):
+    write_tests(tmp_path, "conftest.py", TRANSFORM_MODULE)
+    write_tests(tmp_path, "test_guide.py", TEST_USING_TRANSFORM)
+    assert classes_by_name("--dir", str(tmp_path)) == {
+        "test_phrase_is_in_section": "prose-pin"
+    }
+
+
 def test_test_methods_of_a_test_class_and_async_tests_are_audited_other_classes_are_not():
     assert fixture_classes(DISCOVERY_FIXTURE) == {
         "test_method_phrase_is_in_text": "prose-pin",
@@ -1025,14 +1148,14 @@ def measure_inputs(monkeypatch):
         audit, "prose_pin_files_at_ref", lambda ref, dirs, repo_root: PROSE_FILES
     )
     # double-waiver: B2 — the origin/main git log depends on the checkout's remote refs
-    monkeypatch.setattr(audit, "churn_log", lambda: MEASURED_CHURN_LOG)
+    monkeypatch.setattr(audit, "churn_log", lambda repo_root: MEASURED_CHURN_LOG)
     # double-waiver: B2 — wall-clock timing is ambient state
     monkeypatch.setattr(
         audit, "time", SimpleNamespace(perf_counter=clock_ticking(MEASURED_RUN_SECONDS))
     )
     targets_seen: list[list[str]] = []
 
-    def run_pytest_collecting_five(pytest_args, pytest_targets):
+    def run_pytest_collecting_five(pytest_args, pytest_targets, repo_root):
         targets_seen.append(list(pytest_targets))
         return "5 tests collected in 0.1s\n"
 
@@ -1067,8 +1190,32 @@ def test_measure_reports_the_median_and_each_timed_run(measure_inputs):
     )
 
 
+def test_measure_uses_the_given_repo_root_for_churn_pytest_and_target_paths(
+    measure_inputs, monkeypatch, tmp_path
+):
+    root = (tmp_path / "other-repo").resolve()
+    (root / "suite").mkdir(parents=True)
+    roots_seen = []
+
+    def churn_log_recording(repo_root):
+        roots_seen.append(repo_root)
+        return MEASURED_CHURN_LOG
+
+    def run_pytest_recording(pytest_args, pytest_targets, repo_root):
+        roots_seen.append(repo_root)
+        measure_inputs.append(list(pytest_targets))
+        return "5 tests collected in 0.1s\n"
+
+    # double-waiver: B2 — the git log of origin/main depends on the checkout's remote refs
+    monkeypatch.setattr(audit, "churn_log", churn_log_recording)
+    # double-waiver: B3 — pytest over a suite, four times, takes minutes
+    monkeypatch.setattr(audit, "run_pytest", run_pytest_recording)
+    audit.measure(REPORT_HEADING, [str(root / "suite")], root)
+    assert (set(roots_seen), measure_inputs[-1][0]) == ({root}, "suite")
+
+
 def test_measure_exits_2_when_pytest_fails(measure_inputs, monkeypatch, capsys):
-    def run_pytest_failing(pytest_args, pytest_targets):
+    def run_pytest_failing(pytest_args, pytest_targets, repo_root):
         raise audit.AuditError("pytest exited 1")
 
     # double-waiver: B3 — a real failing pytest run over the ten directories takes minutes
@@ -1130,14 +1277,14 @@ def repo_at_origin_main(tmp_path, monkeypatch, no_inherited_git_env):
 def test_churn_log_and_count_churn_count_prose_pin_commits_in_a_real_history(
     repo_at_origin_main,
 ):
-    _, commit_files = repo_at_origin_main
+    repo, commit_files = repo_at_origin_main
     commit_files("test: add pin", {"tests/repo/test_x.py": PROSE_PIN_SOURCE})
     commit_files("docs: unrelated", {"README.md": "readme\n"})
     commit_files(
         "feat: tool and pin edit",
         {"tests/repo/test_x.py": PROSE_PIN_SOURCE + "\n", "scripts/tool.py": "x = 1\n"},
     )
-    assert audit.count_churn(audit.churn_log(), PROSE_FILES, CHURN_DIRS) == 1
+    assert audit.count_churn(audit.churn_log(repo), PROSE_FILES, CHURN_DIRS) == 1
 
 
 def test_prose_pin_files_at_ref_lists_only_files_holding_a_prose_pin(
@@ -1157,5 +1304,5 @@ def test_run_pytest_exits_nonzero_as_an_audit_error(tmp_path):
         tmp_path / "failing", "test_fails.py", "def test_fails():\n    assert False\n"
     )
     with pytest.raises(audit.AuditError) as raised:
-        audit.run_pytest(["-q"], [str(failing.parent)])
+        audit.run_pytest(["-q"], [str(failing.parent)], tmp_path)
     assert "exited 1" in raised.value.args[0]

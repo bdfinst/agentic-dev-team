@@ -106,21 +106,36 @@ SEEDED_HELPER_MODULES = ("skill_doc_helpers", "_agent_text_helpers")
 TRIVIAL_CALL_ARITY = {"callable": 1, "isinstance": 2}
 ASSERT_HELPER_PREFIX = "assert_"
 RAISES_NAME = "raises"
-# A call whose name is one of these, or contains a fragment, returns parsed
-# data, not text.
-PARSING_NAME_FRAGMENTS = ("parse", "loads", "fields", "json", "yaml")
-PARSING_CALL_NAMES = frozenset(
+# `str` methods that return text when called on text.
+TEXT_STR_METHODS = frozenset(
     {
-        "load",
-        "safe_load",
-        "full_load",
-        "unsafe_load",
-        "load_all",
-        "safe_load_all",
-        "full_load_all",
-        "unsafe_load_all",
+        "strip",
+        "lstrip",
+        "rstrip",
+        "lower",
+        "upper",
+        "casefold",
+        "title",
+        "capitalize",
+        "swapcase",
+        "splitlines",
+        "split",
+        "rsplit",
+        "partition",
+        "rpartition",
+        "replace",
+        "removeprefix",
+        "removesuffix",
+        "expandtabs",
+        "join",
     }
 )
+JOIN_METHOD = "join"
+RE_MODULE = "re"
+REGEX_TEXT_METHODS = frozenset({"sub", "subn", "findall"})
+REGEX_MATCH_METHODS = frozenset({"search", "match", "fullmatch", "finditer"})
+MATCH_TEXT_METHODS = frozenset({"group", "groups"})
+LIST_FILL_METHODS = frozenset({"append", "extend"})
 
 MARKER_PATTERN = re.compile(r"^#\s*contract-pin:(.*)$")
 FIX_CATEGORY = "fix"
@@ -155,14 +170,32 @@ class CommandError(AuditError):
 
 @dataclass
 class Scope:
-    """Names known to hold markdown text or a markdown path."""
+    """Names known to hold markdown text or a markdown path.
+
+    `loaders` return markdown text when called; `transforms` return it when
+    called with markdown text. `pattern_names` hold compiled regexes,
+    `match_names` hold match objects over text, and `list_names` hold lists
+    whose items are all markdown text (only `join` reads them as text).
+    """
 
     text_names: set[str] = field(default_factory=set)
     path_names: set[str] = field(default_factory=set)
     loaders: set[str] = field(default_factory=set)
+    transforms: set[str] = field(default_factory=set)
+    pattern_names: set[str] = field(default_factory=set)
+    match_names: set[str] = field(default_factory=set)
+    list_names: set[str] = field(default_factory=set)
 
     def copy(self) -> Scope:
-        return Scope(set(self.text_names), set(self.path_names), set(self.loaders))
+        return Scope(
+            set(self.text_names),
+            set(self.path_names),
+            set(self.loaders),
+            set(self.transforms),
+            set(self.pattern_names),
+            set(self.match_names),
+            set(self.list_names),
+        )
 
 
 @dataclass(frozen=True)
@@ -241,21 +274,92 @@ def is_loader_call(node: ast.AST, scope: Scope) -> bool:
     return isinstance(node, ast.Call) and callee_name(node) in scope.loaders
 
 
-def is_parsing_call(call: ast.Call) -> bool:
-    name = callee_name(call).lower()
-    return name in PARSING_CALL_NAMES or any(
-        fragment in name for fragment in PARSING_NAME_FRAGMENTS
+def is_transform_call(node: ast.AST, scope: Scope) -> bool:
+    """A call to a text-transform helper that is passed markdown text."""
+    return (
+        isinstance(node, ast.Call)
+        and callee_name(node) in scope.transforms
+        and any(
+            is_markdown_text(arg, scope)
+            for arg in (*node.args, *(kw.value for kw in node.keywords))
+        )
+    )
+
+
+def is_compile_call(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "compile"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == RE_MODULE
+    )
+
+
+def is_regex_receiver(node: ast.AST, scope: Scope) -> bool:
+    """The `re` module, a name bound to `re.compile(...)`, or that call itself."""
+    if isinstance(node, ast.Name):
+        return node.id == RE_MODULE or node.id in scope.pattern_names
+    return is_compile_call(node)
+
+
+def is_regex_call(node: ast.AST, methods: frozenset[str], scope: Scope) -> bool:
+    """A `re` or compiled-pattern call, in `methods`, that is passed markdown text."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in methods
+        and is_regex_receiver(node.func.value, scope)
+        and any(
+            is_markdown_text(arg, scope)
+            for arg in (*node.args, *(kw.value for kw in node.keywords))
+        )
+    )
+
+
+def is_match_over_text(node: ast.AST, scope: Scope) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id in scope.match_names
+    return is_regex_call(node, REGEX_MATCH_METHODS, scope)
+
+
+def is_match_group_call(node: ast.AST, scope: Scope) -> bool:
+    """`m.group(...)` or `m.groups()` on a match object over markdown text."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in MATCH_TEXT_METHODS
+        and is_match_over_text(node.func.value, scope)
     )
 
 
 def is_text_derivation_call(node: ast.AST, scope: Scope) -> bool:
-    """A call that carries markdown text through: `section(text)`, `text.strip()`."""
-    if not isinstance(node, ast.Call) or is_parsing_call(node):
+    """A `str` method that keeps markdown text as text: `text.strip()`.
+
+    Any other call on text (`validate(text)`, `yaml.safe_load(text)`) returns
+    something else, so its result is not text. `"\n".join(lines)` is text when
+    `lines` is.
+    """
+    if not (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in TEXT_STR_METHODS
+    ):
         return False
-    inputs = [*node.args, *(kw.value for kw in node.keywords)]
-    if isinstance(node.func, ast.Attribute):
-        inputs.append(node.func.value)
-    return any(is_markdown_text(item, scope) for item in inputs)
+    if is_markdown_text(node.func.value, scope):
+        return True
+    return (
+        node.func.attr == JOIN_METHOD
+        and is_literal_needle(node.func.value)
+        and any(
+            is_markdown_text(arg, scope) or is_text_list(arg, scope)
+            for arg in node.args
+        )
+    )
+
+
+def is_text_list(node: ast.AST, scope: Scope) -> bool:
+    return isinstance(node, ast.Name) and node.id in scope.list_names
 
 
 def is_markdown_text(node: ast.AST, scope: Scope) -> bool:
@@ -268,6 +372,9 @@ def is_markdown_text(node: ast.AST, scope: Scope) -> bool:
     return (
         is_markdown_read(node, scope)
         or is_loader_call(node, scope)
+        or is_transform_call(node, scope)
+        or is_regex_call(node, REGEX_TEXT_METHODS, scope)
+        or is_match_group_call(node, scope)
         or is_text_derivation_call(node, scope)
     )
 
@@ -368,6 +475,10 @@ def bound_names(target: ast.AST) -> list[str]:
 def record_binding(names: list[str], value: ast.AST, scope: Scope) -> None:
     if is_markdown_text(value, scope):
         scope.text_names.update(names)
+    elif is_compile_call(value):
+        scope.pattern_names.update(names)
+    elif is_match_over_text(value, scope):
+        scope.match_names.update(names)
     elif is_markdown_path(value, scope):
         scope.path_names.update(names)
 
@@ -402,11 +513,119 @@ def apply_binding(node: ast.AST, scope: Scope) -> None:
         record_binding(bound_names(node.target), node.iter, scope)
 
 
+def is_empty_list(node: ast.AST) -> bool:
+    is_literal = isinstance(node, ast.List) and not node.elts
+    is_call = (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "list"
+        and not node.args
+    )
+    return is_literal or is_call
+
+
+def single_empty_list_names(nodes: list[ast.AST]) -> set[str]:
+    """Names bound once, to an empty list, by an assignment."""
+    bound: list[str] = []
+    empty: set[str] = set()
+    for node in bindings_in(nodes):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        names = [n for target in targets for n in bound_names(target)]
+        bound.extend(names)
+        if getattr(node, "value", None) is not None and is_empty_list(node.value):
+            empty.update(names)
+    return {name for name in empty if bound.count(name) == 1}
+
+
+def is_text_items(node: ast.AST, scope: Scope) -> bool:
+    """Markdown text, or a non-empty list/tuple/set literal of it."""
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return bool(node.elts) and all(is_markdown_text(e, scope) for e in node.elts)
+    return is_markdown_text(node, scope)
+
+
+def is_item_store(node: ast.AST, name: str) -> bool:
+    """An assignment to `name[...]`."""
+    if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+        return False
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    return any(
+        isinstance(t, ast.Subscript)
+        and isinstance(t.value, ast.Name)
+        and t.value.id == name
+        for t in targets
+    )
+
+
+def list_fill(node: ast.AST, name: str) -> tuple[str, ast.AST] | None:
+    """(method, value) when `node` is `name.append(x)`, `name.extend(x)` or `name += x`."""
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == name
+        and node.func.attr in LIST_FILL_METHODS
+        and len(node.args) == 1
+    ):
+        return node.func.attr, node.args[0]
+    is_add = isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add)
+    if is_add and isinstance(node.target, ast.Name) and node.target.id == name:
+        return "extend", node.value
+    return None
+
+
+def changes_list_otherwise(node: ast.AST, name: str) -> bool:
+    """`name.insert(...)`, `name[i] = ...`, or `name -= ...`."""
+    is_insert = (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == name
+        and node.func.attr == "insert"
+    )
+    is_other_augment = (
+        isinstance(node, ast.AugAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == name
+        and not isinstance(node.op, ast.Add)
+    )
+    return is_insert or is_other_augment or is_item_store(node, name)
+
+
+def is_text_fill(fill: tuple[str, ast.AST], scope: Scope) -> bool:
+    method, value = fill
+    if method == "append":
+        return is_markdown_text(value, scope)
+    return is_text_items(value, scope)
+
+
+def is_text_list_name(nodes: list[ast.AST], name: str, scope: Scope) -> bool:
+    """`name` is only ever filled, and only with markdown text."""
+    walked = list(walk_shallow(nodes))
+    if any(changes_list_otherwise(node, name) for node in walked):
+        return False
+    fills = [fill for node in walked if (fill := list_fill(node, name))]
+    return bool(fills) and all(is_text_fill(fill, scope) for fill in fills)
+
+
+def add_text_lists(nodes: list[ast.AST], scope: Scope) -> bool:
+    """Record lists filled only with markdown text; True if any was new."""
+    found = {
+        name
+        for name in single_empty_list_names(nodes) - scope.list_names
+        if is_text_list_name(nodes, name, scope)
+    }
+    scope.list_names |= found
+    return bool(found)
+
+
 def build_scope(nodes: list[ast.AST], base: Scope) -> Scope:
     scope = base.copy()
-    for node in bindings_in(nodes):
-        apply_binding(node, scope)
-    return scope
+    while True:
+        for node in bindings_in(nodes):
+            apply_binding(node, scope)
+        if not add_text_lists(nodes, scope):
+            return scope
 
 
 # --- test discovery and classification ------------------------------------
@@ -468,24 +687,45 @@ def returns_markdown_text(func: ast.AST, module_scope: Scope) -> bool:
     )
 
 
-def find_loaders(tree: ast.Module, known: set[str]) -> set[str]:
-    """Names of functions that return markdown text, resolved to a fixpoint."""
+def with_text_parameters(func: ast.AST, scope: Scope) -> Scope:
+    """`scope` with every parameter of `func` taken to hold markdown text."""
+    base = scope.copy()
+    base.text_names.update(parameter_names(func))
+    return base
+
+
+def find_text_helpers(
+    tree: ast.Module, known_loaders: set[str], known_transforms: set[str]
+) -> tuple[set[str], set[str]]:
+    """Module functions that return markdown text: (loaders, transforms).
+
+    A loader returns text on its own. A transform returns text when its
+    parameters are text, so only a call that passes text counts. Both sets
+    only grow, so the loop ends; a function calling itself needs no guard.
+    """
     functions = [
         n
         for n in tree.body
         if isinstance(n, FUNCTION_NODES) and not is_test_function(n)
     ]
-    loaders = set(known)
+    loaders, transforms = set(known_loaders), set(known_transforms)
     while True:
-        scope = build_scope(tree.body, Scope(loaders=loaders))
-        found = {
+        scope = build_scope(tree.body, Scope(loaders=loaders, transforms=transforms))
+        found_loaders = {
             f.name
             for f in functions
             if f.name not in loaders and returns_markdown_text(f, scope)
         }
-        if not found:
-            return loaders
-        loaders |= found
+        found_transforms = {
+            f.name
+            for f in functions
+            if f.name not in transforms
+            and returns_markdown_text(f, with_text_parameters(f, scope))
+        }
+        if not (found_loaders or found_transforms):
+            return loaders, transforms
+        loaders |= found_loaders
+        transforms |= found_transforms
 
 
 def imported_module_names(tree: ast.Module) -> set[str]:
@@ -504,12 +744,14 @@ def seeded_module_path(name: str, repo_root: Path) -> Path | None:
 
 
 @cache
-def file_loaders(path: Path) -> frozenset[str]:
+def file_text_helpers(path: Path) -> tuple[frozenset[str], frozenset[str]]:
+    """(loaders, transforms) defined in a helper file."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, SyntaxError, UnicodeDecodeError):
-        return frozenset()
-    return frozenset(find_loaders(tree, set()))
+        return frozenset(), frozenset()
+    loaders, transforms = find_text_helpers(tree, set(), set())
+    return frozenset(loaders), frozenset(transforms)
 
 
 @cache
@@ -530,13 +772,14 @@ def helper_files(path: Path, tree: ast.Module, repo_root: Path) -> list[Path]:
 
 
 def module_scope_for(path: Path, tree: ast.Module, repo_root: Path) -> Scope:
-    known = {
-        name
-        for helper in helper_files(path, tree, repo_root)
-        for name in file_loaders(helper)
-    }
-    loaders = find_loaders(tree, known)
-    return build_scope(tree.body, Scope(loaders=loaders))
+    known_loaders: set[str] = set()
+    known_transforms: set[str] = set()
+    for helper in helper_files(path, tree, repo_root):
+        loaders, transforms = file_text_helpers(helper)
+        known_loaders |= loaders
+        known_transforms |= transforms
+    loaders, transforms = find_text_helpers(tree, known_loaders, known_transforms)
+    return build_scope(tree.body, Scope(loaders=loaders, transforms=transforms))
 
 
 def is_trivial_assert(func: ast.AST) -> bool:
@@ -772,9 +1015,9 @@ def allowlist_errors(
 # --- file discovery -------------------------------------------------------
 
 
-def display_path(path: Path) -> str:
+def display_path(path: Path, repo_root: Path | None = None) -> str:
     try:
-        return path.relative_to(REPO_ROOT).as_posix()
+        return path.relative_to(repo_root or REPO_ROOT).as_posix()
     except ValueError:
         return path.as_posix()
 
@@ -1011,7 +1254,7 @@ def prose_pin_files_at_ref(ref: str, dirs: list[str], repo_root: Path) -> set[st
     the working tree under `repo_root`.
     """
     return {
-        display_path(path)
+        display_path(path, repo_root)
         for path, source in sources_at_ref(ref, dirs).items()
         if any(
             row.shape == SHAPE_PROSE_PIN
@@ -1020,36 +1263,40 @@ def prose_pin_files_at_ref(ref: str, dirs: list[str], repo_root: Path) -> set[st
     }
 
 
-def churn_log() -> str:
+def churn_log(repo_root: Path) -> str:
     log_args = ["log", BASE_REF, f"--since={CHURN_DAYS}.days", "--format=%x00%H"]
-    log = run_git(REPO_ROOT, [*log_args, "--name-only"], GIT_BULK_TIMEOUT_SECONDS)
+    log = run_git(repo_root, [*log_args, "--name-only"], GIT_BULK_TIMEOUT_SECONDS)
     if log.returncode != 0:
         raise AuditError(f"cannot read the git log of {BASE_REF}")
     return log.stdout
 
 
-def run_pytest(pytest_args: list[str], pytest_targets: list[str]) -> str:
-    """Run pytest over `pytest_targets` from the repo root; its stdout, or AuditError."""
+def run_pytest(
+    pytest_args: list[str], pytest_targets: list[str], repo_root: Path
+) -> str:
+    """Run pytest over `pytest_targets` from `repo_root`; its stdout, or AuditError."""
     command = [sys.executable, "-m", "pytest", *pytest_args, *pytest_targets]
-    result = run_command(command, REPO_ROOT, MEASURE_TIMEOUT_SECONDS)
+    result = run_command(command, repo_root, MEASURE_TIMEOUT_SECONDS)
     if result.returncode != 0:
         raise AuditError(f"{' '.join(command)} exited {result.returncode}")
     return result.stdout
 
 
-def timed_run(pytest_targets: list[str]) -> float:
+def timed_run(pytest_targets: list[str], repo_root: Path) -> float:
     started = time.perf_counter()
-    run_pytest(["-q"], pytest_targets)
+    run_pytest(["-q"], pytest_targets, repo_root)
     return time.perf_counter() - started
 
 
 def measure(heading: str, dirs: list[str], repo_root: Path) -> str:
-    test_dirs = [display_path(Path(d).resolve()) for d in dirs]
+    test_dirs = [display_path(Path(d).resolve(), repo_root) for d in dirs]
     pytest_targets = [*test_dirs, *(f"--ignore={path}" for path in DEFAULT_IGNORES)]
     pins = prose_pin_files_at_ref(BASE_REF, dirs, repo_root)
-    churn = count_churn(churn_log(), pins, test_dirs)
-    count = parse_collected_count(run_pytest(["--collect-only", "-q"], pytest_targets))
-    times = [timed_run(pytest_targets) for _ in range(MEASURE_RUNS)]
+    churn = count_churn(churn_log(repo_root), pins, test_dirs)
+    count = parse_collected_count(
+        run_pytest(["--collect-only", "-q"], pytest_targets, repo_root)
+    )
+    times = [timed_run(pytest_targets, repo_root) for _ in range(MEASURE_RUNS)]
     return format_measurement_report(heading, count, times, churn)
 
 
