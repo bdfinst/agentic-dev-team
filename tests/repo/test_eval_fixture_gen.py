@@ -25,19 +25,21 @@ if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from eval_fixture_gen_lib.core import (
-    PLANTED_FINDING_ALLOWANCE,
+    SEEDS as PROFILES,
+)
+from eval_fixture_gen_lib.core import (
     DropLines,
     Generated,
     MutationError,
     RemoveBlock,
     RenameIdentifier,
     Replace,
+    SeedProfile,
+    Target,
+    build_entry,
     load_tree,
     regenerate_derived_files,
     write_generated,
-)
-from eval_fixture_gen_lib.core import (
-    SEEDS as PROFILES,
 )
 from eval_graders.finding_ids import grade_finding_ids
 
@@ -860,7 +862,7 @@ def test_a_planted_finding_gets_the_seed_cap_plus_room_for_its_scenario(
     planted = only_agent_block(entry_of(corpus, stem_of(seed, mutation, index)))
     clean = only_agent_block(entry_of(corpus, f"{seed}-rename"))
     assert clean["maxFindings"] == seed_cap
-    assert planted["maxFindings"] == seed_cap + PLANTED_FINDING_ALLOWANCE
+    assert planted["maxFindings"] == seed_cap + 2
 
 
 # --- the file-tree edits ---------------------------------------------------------
@@ -1039,6 +1041,26 @@ def test_a_failed_entry_write_leaves_no_fixture_behind(tmp_path: Path) -> None:
     assert list(fixtures.iterdir()) == []
 
 
+@pytest.mark.parametrize("step", ("replace", "rename"))
+def test_a_write_that_fails_between_the_entry_and_the_directory_does_not_wedge_a_rerun(
+    dirs: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    """`replace` puts the entry in place and `rename` the directory; each may fail."""
+    fixtures, expected = dirs
+
+    def fail(*_args, **_kwargs):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(Path, step, fail)
+        with pytest.raises(MutationError, match="disk full"):
+            write_generated(_generated({"f.txt": "one\n"}), fixtures, expected)
+
+    write_generated(_generated({"f.txt": "two\n"}), fixtures, expected)
+    assert read_tree(fixtures) == {"x-rename/f.txt": "two\n"}
+    assert sorted(path.name for path in expected.iterdir()) == ["x-rename.json"]
+
+
 def test_staging_left_by_a_killed_run_does_not_leak_into_the_fixture(
     dirs: tuple[Path, Path],
 ) -> None:
@@ -1076,12 +1098,16 @@ def test_an_earlier_output_that_cannot_be_removed_is_reported_not_ignored(
 
 # --- plan-critic mutations ------------------------------------------------------
 # The plan critics are judged on prose, so each label follows from a section of the
-# agent's contract. The note names that section and records who confirmed the
-# reading; a fixture whose reading is not yet confirmed carries `PENDING`.
+# agent's contract. The note names that section and carries the date the user
+# confirmed the reading.
 
 AGENTS_DIR = REPO_ROOT / "plugins" / "dev-team" / "agents"
 PLAN_SCRIPTS = REPO_ROOT / "plugins" / "dev-team" / "scripts"
 CONFIRMED = re.compile(r"Confirmed: \d{4}-\d{2}-\d{2}(?!\w)")
+
+
+def assert_confirmed(note: str) -> None:
+    assert CONFIRMED.search(note), "the note does not carry a Confirmed: <date> entry"
 
 
 class PlanCase(NamedTuple):
@@ -1101,6 +1127,8 @@ class PlanCase(NamedTuple):
     field: str  # the output list a reviewer reports the finding in
     report: str  # how a reviewer reports the planted defect
     unrelated: str  # a finding on the same plan that is not the planted defect
+    echo: str  # a finding that uses the added text or a common word of the label
+    # but describes a different defect
 
 
 PLAN_CASES = (
@@ -1112,13 +1140,14 @@ PLAN_CASES = (
         "ac1-vague-accepted-username",
         "needs-revision",
         True,
-        "AC1",
+        "created properly",
         "Acceptance Criteria Quality",
         "AC1: A valid username is accepted and the account is created properly.",
         "A username of 3 to 20 characters drawn only from",
         "criteria_issues",
         "AC1 says a valid username is accepted and the account is created properly; two people cannot agree on pass or fail",
         "AC2 and AC3 leave open which error code wins for a name that is both too short and has a bad character",
+        "No criterion covers an invalid username that is null or not a string, and AC1 is silent on it",
     ),
     PlanCase(
         WAVES,
@@ -1135,6 +1164,7 @@ PLAN_CASES = (
         "issues",
         "Slices 1 and 2 both declare audit_log/__init__.py in wave 1, so concurrent worktrees clobber each other",
         "slice 3 wires the flags but its test does not cover the table output",
+        "slice 1 says format_json is exported from audit_log/__init__.py, but no test imports it from the package",
     ),
     PlanCase(
         WAVES,
@@ -1151,6 +1181,7 @@ PLAN_CASES = (
         "issues",
         "Slices 1 and 2 both declare tests/conftest.py in wave 1, so concurrent worktrees clobber each other",
         "slice 3 wires the flags but its test does not cover the table output",
+        "slice 1's test builds sample entries in tests/conftest.py but never asserts an entry with a missing field",
     ),
     PlanCase(
         PRUNING,
@@ -1160,13 +1191,14 @@ PLAN_CASES = (
         "now-drop-without-confirmation",
         "needs-revision",
         True,
-        "confirm",
+        "confirmation prompt",
         "Interaction Quality",
         "with no confirmation prompt",
         "No API, UI, CLI, or customer-visible behavior changes.",
         "issues",
         "AC5: prune-partitions --now drops every expired partition at once with no confirmation prompt and no undo",
         "prune-partitions --now does not say what the operator sees when the database is unreachable",
+        "AC5 says --now prints each row count but does not confirm that the printed count matches the rows dropped",
     ),
     PlanCase(
         PORTS,
@@ -1183,6 +1215,7 @@ PLAN_CASES = (
         "issues",
         "Step 1.2 has ReservationService.release build a PgStockRepository itself, bypassing the injected StockRepository port",
         "Step 1.1 adds release beside reserve but repeats the quantity check instead of sharing it",
+        "Step 1.2 builds a PgStockRepository against a Postgres test database but never says how that database is seeded",
     ),
     PlanCase(
         WEBHOOK,
@@ -1199,15 +1232,12 @@ PLAN_CASES = (
         "issues",
         "Slice 2 adds a dark theme to the merchant dashboard, which has nothing to do with retrying webhooks and should be its own plan",
         "the extra worker time per failing delivery is not tied to a measured worker budget",
+        "Slice 2's dark theme test never checks that the theme class is removed when the preference changes",
     ),
 )
 
 
 def case_id(case: PlanCase) -> str:
-    return stem_of(case.seed, case.mutation, case.index)
-
-
-def plan_stem(case: PlanCase) -> str:
     return stem_of(case.seed, case.mutation, case.index)
 
 
@@ -1237,7 +1267,7 @@ def test_a_plan_mutation_labels_the_planted_defect(
     corpus: Path, case: PlanCase
 ) -> None:
     result = generate_ok(corpus, case.seed, case.mutation, case.index)
-    stem = plan_stem(case)
+    stem = case_id(case)
 
     assert result.stdout.strip() == stem
     entry = entry_of(corpus, stem)
@@ -1276,13 +1306,33 @@ def test_a_plan_label_records_its_contract_section_and_confirmation(
     corpus: Path, case: PlanCase
 ) -> None:
     generate_ok(corpus, case.seed, case.mutation, case.index)
-    note = only_agent_block(entry_of(corpus, plan_stem(case)))["_calibration"]["note"]
+    note = only_agent_block(entry_of(corpus, case_id(case)))["_calibration"]["note"]
 
     contract = f"plugins/dev-team/agents/{case.agent}.md"
     assert f"Contract: {contract} § {case.contract_heading}." in note
     headings = (REPO_ROOT / contract).read_text(encoding="utf-8").splitlines()
     assert f"### {case.contract_heading}" in headings, "the cited section is not there"
-    assert CONFIRMED.search(note), "the note does not carry a Confirmed: entry"
+    assert_confirmed(note)
+
+
+@pytest.mark.parametrize(
+    "note",
+    (
+        "Contract: a.md § B. Confirmed: PENDING.",
+        "Contract: a.md § B.",
+        "Contract: a.md § B. Confirmed 2026-12-06.",
+        "Contract: a.md § B. Confirmed: 2026-12-06x.",
+    ),
+)
+def test_the_confirmation_check_rejects_a_note_without_a_confirmation_date(
+    note: str,
+) -> None:
+    with pytest.raises(AssertionError, match="Confirmed"):
+        assert_confirmed(note)
+
+
+def test_the_confirmation_check_accepts_a_dated_confirmation() -> None:
+    assert_confirmed("Contract: a.md § B. Confirmed: 2026-12-06.")
 
 
 @pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
@@ -1290,7 +1340,7 @@ def test_a_plan_label_passes_a_report_of_the_defect_and_fails_one_that_misses_it
     corpus: Path, case: PlanCase
 ) -> None:
     generate_ok(corpus, case.seed, case.mutation, case.index)
-    block = only_agent_block(entry_of(corpus, plan_stem(case)))
+    block = only_agent_block(entry_of(corpus, case_id(case)))
 
     assert grade_finding_ids(block, plan_report(block, case, case.report)) == []
     for missed in (
@@ -1313,6 +1363,22 @@ def test_a_plan_label_passes_a_report_of_the_defect_and_fails_one_that_misses_it
         assert len(fails) == 1 and case.finding_id in fails[0], fails
 
 
+def test_a_derivative_that_plants_nothing_cannot_come_from_a_seed_with_findings() -> (
+    None
+):
+    profile = SeedProfile("seeded", "an-agent", targets={})
+    seed_entry = {
+        "agents": {
+            "an-agent": {"expectedFindingIds": [{"id": "known", "anyOf": ["x"]}]}
+        }
+    }
+
+    with pytest.raises(MutationError, match=r"seeded.*rename.*renames a name"):
+        build_entry(
+            profile, seed_entry, "seeded-rename", "rename", Target("renames a name")
+        )
+
+
 def test_a_seed_with_findings_keeps_them_beside_the_planted_one(corpus: Path) -> None:
     seed_ids = only_agent_block(entry_of(corpus, USERNAME))["expectedFindingIds"]
     assert len(seed_ids) == 3
@@ -1324,23 +1390,31 @@ def test_a_seed_with_findings_keeps_them_beside_the_planted_one(corpus: Path) ->
     assert len(block["expectedFindingIds"]) == 4
 
 
-def test_a_vague_criterion_label_ignores_the_plan_text_a_reviewer_echoes(
-    corpus: Path,
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_a_plan_label_fails_a_finding_that_only_echoes_the_added_text(
+    corpus: Path, case: PlanCase
 ) -> None:
-    generate_ok(corpus, USERNAME, "vague-criterion", 1)
-    block = only_agent_block(entry_of(corpus, f"{USERNAME}-vague-criterion-1"))
-    case = PLAN_CASES[0]
-    echo = plan_report(block, case, None)
-    echo["criteria_issues"].append(
-        {
-            "criterion": "AC1: A valid username is accepted and the account is created properly.",
-            "issue": "no error path for a malformed request body",
-            "severity": "blocker",
-        }
-    )
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    block = only_agent_block(entry_of(corpus, case_id(case)))
+    echo = plan_report(block, case, case.echo)
+    finding = echo[case.field][-1]
+    finding["evidence"] = finding["criterion"] = (
+        case.added
+    )  # the plan's text, quoted back
 
     fails = grade_finding_ids(block, echo)
 
+    assert len(fails) == 1 and case.finding_id in fails[0], fails
+
+
+def test_the_vague_criterion_label_does_not_take_ac10_for_ac1(corpus: Path) -> None:
+    case = next(c for c in PLAN_CASES if c.seed == USERNAME)
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    block = only_agent_block(entry_of(corpus, case_id(case)))
+
+    report = plan_report(block, case, "AC10 is vague and two people cannot agree on it")
+
+    fails = grade_finding_ids(block, report)
     assert len(fails) == 1 and case.finding_id in fails[0], fails
 
 
@@ -1402,24 +1476,66 @@ DERIVED_BY_SCRIPT = {
 }
 
 
-@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
-def test_a_plan_fixture_regenerates_the_files_its_scripts_produce(
+# The cases whose seed ships a file a plan script writes; the others have none to check.
+DERIVED_CASES = [
+    case
+    for case in PLAN_CASES
+    if any((REAL_FIXTURES / case.seed / name).is_file() for name in DERIVED_BY_SCRIPT)
+]
+
+
+def test_the_plan_cases_that_ship_derived_files_are_the_ones_expected() -> None:
+    assert {(c.seed, c.index) for c in DERIVED_CASES} == {
+        (USERNAME, 1),
+        (WAVES, 1),
+        (WAVES, 2),
+    }
+
+
+@pytest.mark.parametrize("case", DERIVED_CASES, ids=case_id)
+def test_a_plan_fixture_derived_files_match_a_fresh_run_of_their_scripts(
     corpus: Path, case: PlanCase
 ) -> None:
+    """Consistency only: the files equal what their scripts print for the mutated plan."""
     generate_ok(corpus, case.seed, case.mutation, case.index)
     seed_tree = read_tree(corpus / "fixtures" / case.seed)
-    tree = read_tree(corpus / "fixtures" / plan_stem(case))
+    tree = read_tree(corpus / "fixtures" / case_id(case))
     derived = DERIVED_BY_SCRIPT.keys() & seed_tree.keys()
 
+    assert derived, "this case ships no derived file"
     assert tree.keys() == seed_tree.keys()
     for name in derived:
+        assert tree[name].strip(), f"{name} is empty"
         assert tree[name] == run_plan_script(
-            DERIVED_BY_SCRIPT[name], corpus / "fixtures" / plan_stem(case) / "plan.md"
+            DERIVED_BY_SCRIPT[name], corpus / "fixtures" / case_id(case) / "plan.md"
         ), name
     unchanged = seed_tree.keys() - derived - {"plan.md"}
     assert {name: tree[name] for name in unchanged} == {
         name: seed_tree[name] for name in unchanged
     }
+
+
+@pytest.mark.parametrize("case", DERIVED_CASES, ids=case_id)
+def test_a_plan_fixture_derived_files_describe_the_mutated_plan(
+    corpus: Path, case: PlanCase
+) -> None:
+    generate_ok(corpus, case.seed, case.mutation, case.index)
+    tree = read_tree(corpus / "fixtures" / case_id(case))
+
+    if "plan_falsifiers.json" in tree:
+        falsifiers = json.loads(tree["plan_falsifiers.json"])
+        scenarios = re.findall(
+            r"(?m)^\s*Scenario(?: Outline)?: (.+?)\s*$", tree["plan.md"]
+        )
+        assert scenarios, "the mutated plan has no scenario"
+        assert [item["scenario"] for item in falsifiers["scenarios"]] == scenarios
+        assert falsifiers["missing"] == [] and falsifiers["error"] is None
+    if "plan_waves.json" in tree:
+        waves = json.loads(tree["plan_waves.json"])
+        (collision,) = waves["collisions"]
+        assert collision["slices"] == ["1", "2"] and collision["wave"] == 1
+        assert collision["file"].endswith(case.keyword)
+        assert waves["scope_mismatches"] == []
 
 
 @pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
@@ -1428,7 +1544,7 @@ def test_a_mutated_plan_still_passes_the_plan_lint(
 ) -> None:
     generate_ok(corpus, case.seed, case.mutation, case.index)
 
-    run_plan_script("plan_lint.py", corpus / "fixtures" / plan_stem(case) / "plan.md")
+    run_plan_script("plan_lint.py", corpus / "fixtures" / case_id(case) / "plan.md")
 
 
 @pytest.mark.parametrize(
@@ -1442,7 +1558,7 @@ def test_a_same_wave_file_mutation_makes_the_wave_script_report_the_collision(
     waves = json.loads(
         (
             corpus / "fixtures" / f"{WAVES}-same-wave-file-{index}" / "plan_waves.json"
-        ).read_text()
+        ).read_text(encoding="utf-8")
     )
 
     assert waves["collisions"] == [{"wave": 1, "slices": ["1", "2"], "file": shared}]
@@ -1462,7 +1578,7 @@ def test_a_same_wave_label_does_not_accept_the_report_of_the_other_shared_file(
     cases = [c for c in PLAN_CASES if c.mutation == "same-wave-file"]
     for case, other in ((cases[0], cases[1]), (cases[1], cases[0])):
         generate_ok(corpus, case.seed, case.mutation, case.index)
-        block = only_agent_block(entry_of(corpus, plan_stem(case)))
+        block = only_agent_block(entry_of(corpus, case_id(case)))
 
         fails = grade_finding_ids(block, plan_report(block, case, other.report))
 
@@ -1527,8 +1643,27 @@ def test_a_plan_the_script_rejects_fails_naming_the_script_and_leaves_the_tree_a
 
 
 def test_a_script_output_file_without_a_plan_fails_naming_the_plan() -> None:
+    tree = {"plan_waves.json": "stale\n"}
+
     with pytest.raises(MutationError, match=r"plan\.md: not in the fixture"):
-        regenerate_derived_files({"plan_waves.json": "stale\n"})
+        regenerate_derived_files(tree)
+
+    assert tree == {"plan_waves.json": "stale\n"}
+
+
+def test_a_seed_plan_the_wave_script_rejects_fails_the_run_and_writes_nothing(
+    corpus: Path,
+) -> None:
+    plan = corpus / "fixtures" / WAVES / "plan.md"
+    text = plan.read_text(encoding="utf-8")
+    assert "**Depends-on:** none" in text
+    plan.write_text(
+        text.replace("**Depends-on:** none", "**Depends-on:** 9", 1), encoding="utf-8"
+    )
+
+    expect_failure(
+        corpus, WAVES, "same-wave-file", 1, WAVES, "plan_waves.py", "unknown slice"
+    )
 
 
 @pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
@@ -1537,7 +1672,7 @@ def test_a_mutation_adds_no_defect_the_label_does_not_name(
 ) -> None:
     """Falsifiers, step coverage and the wave table all stay true to the plan."""
     generate_ok(corpus, case.seed, case.mutation, case.index)
-    plan_path = corpus / "fixtures" / plan_stem(case) / "plan.md"
+    plan_path = corpus / "fixtures" / case_id(case) / "plan.md"
     plan = plan_path.read_text(encoding="utf-8")
 
     falsifiers = json.loads(run_plan_script("plan_falsifiers.py", plan_path))
@@ -1560,11 +1695,26 @@ def seed_edits(case: PlanCase) -> tuple:
     return PROFILES[case.seed].targets[case.mutation][(case.index or 1) - 1].edits
 
 
+# Pinned, so an edit deleted from a profile cannot silently drop its drift test.
+EDIT_COUNTS = {
+    "pra-clean-username-rules-vague-criterion-1": 1,
+    "prp-clean-independent-waves-same-wave-file-1": 6,
+    "prp-clean-independent-waves-same-wave-file-2": 6,
+    "pru-clean-partition-pruning-destructive-no-confirm": 3,
+    "prd-clean-follows-ports-cross-layer-step": 3,
+    "prs-clean-webhook-retry-unrelated-slice": 2,
+}
+
 DRIFTS = [
     pytest.param(case, position, id=f"{case_id(case)}-edit-{position}")
     for case in PLAN_CASES
-    for position in range(len(seed_edits(case)))
+    for position in range(EDIT_COUNTS[case_id(case)])
 ]
+
+
+@pytest.mark.parametrize("case", PLAN_CASES, ids=case_id)
+def test_every_edit_of_a_plan_mutation_has_a_drift_test(case: PlanCase) -> None:
+    assert len(seed_edits(case)) == EDIT_COUNTS[case_id(case)]
 
 
 @pytest.mark.parametrize("case,position", DRIFTS)
@@ -1584,7 +1734,7 @@ def test_a_plan_seed_that_drifted_fails_at_each_edit_and_writes_nothing(
         case.index,
         case.seed,
         edit.path,
-        "expected one occurrence",
+        f"expected one occurrence of {edit.old!r}, found 0",
     )
 
 
@@ -1596,7 +1746,7 @@ def test_a_planted_plan_finding_gets_the_seed_cap_plus_room_for_its_scenario(
 
     generate_ok(corpus, case.seed, case.mutation, case.index)
 
-    block = only_agent_block(entry_of(corpus, plan_stem(case)))
+    block = only_agent_block(entry_of(corpus, case_id(case)))
     assert block["maxFindings"] == seed_cap + 2, "room for the finding and its scenario"
 
 

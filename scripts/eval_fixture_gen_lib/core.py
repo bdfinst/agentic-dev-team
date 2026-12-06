@@ -26,11 +26,11 @@ DERIVED_FILES = {
     "plan_falsifiers.json": "plan_falsifiers.py",
     "plan_waves.json": "plan_waves.py",
 }
-# The block keys that say how an agent's output is read; a derived entry keeps
-# the seed's, and falls back to the profile's when the seed leaves one implicit.
 # A planted defect is usually reported twice: as the unmet criterion and as its
 # uncovered scenario or balance issue. The cap leaves room for both.
 PLANTED_FINDING_ALLOWANCE = 2
+# The block keys that say how an agent's output is read; a derived entry keeps
+# the seed's, and falls back to the profile's when the seed leaves one implicit.
 CONFIG_KEYS = ("grader", "task", "statusField", "findingFields", "requiredFields")
 
 
@@ -159,6 +159,11 @@ def build_entry(
         if (value := seed_block.get(key, profile.config_fallback.get(key))) is not None
     }
     planted = target.finding_id is not None
+    if not planted and seed_block.get("expectedFindingIds"):
+        raise MutationError(
+            f"{profile.stem}: cannot apply {label}: the seed already labels findings, "
+            f"so a derivative that plants none ({target.summary}) cannot be clean"
+        )
     status = profile.verdicts[1 if planted else 0]
     if "statusField" in block and status is not None:
         block["expectedStatus"] = status
@@ -248,7 +253,8 @@ def write_generated(
 
     Both are staged beside their final paths and renamed into place, so a write
     that fails part-way leaves no half-written fixture for a later run to take
-    for hand-written work.
+    for hand-written work. The entry goes first: an entry without its fixture
+    directory still reads as generated, but a directory without an entry would not.
     """
     stem = generated.stem
     target_dir = fixtures_dir / stem
@@ -267,10 +273,10 @@ def write_generated(
         staged_file.write_text(
             entry_text(generated.entry), encoding="utf-8", newline="\n"
         )
+        staged_file.replace(target_file)
         if target_dir.exists():
             shutil.rmtree(target_dir)
         staged_dir.rename(target_dir)
-        staged_file.replace(target_file)
     except OSError as error:
         raise MutationError(f"{stem}: cannot write the fixture: {error}") from error
     finally:

@@ -18,8 +18,8 @@ from .core import (
     register_seed,
 )
 
-# Replace with the confirmation date once the contract reading of each label is
-# confirmed; the corpus check does not read it.
+# The date the user confirmed the contract readings behind these labels; the
+# corpus check does not read it.
 CONFIRMED = "2026-12-06"
 
 register_mutation(MutationKind("vague-criterion", "criterion"))
@@ -35,6 +35,19 @@ def _contract(agent: str, heading: str) -> str:
         f"Confirmed: {CONFIRMED}."
     )
 
+
+# Words a reviewer uses to say a criterion cannot be judged pass or fail. The label
+# needs one beside the criterion, so a finding that only mentions AC1 or an
+# invalid username does not count.
+_VAGUE = [
+    "vague",
+    "subjective",
+    "ambiguous",
+    "testable",
+    "measurable",
+    "cannot agree",
+    "two people",
+]
 
 _USERNAME_SEED_FINDING = (
     "the seed already labels a finding about this criterion, so a vague rewrite "
@@ -62,10 +75,19 @@ register_seed(
                         ),
                     ),
                     finding_id="ac1-vague-accepted-username",
-                    keywords=("AC1", "created properly", "valid username"),
+                    # "AC1 " and its kin, not "AC1": the bare id also matches AC10.
+                    keywords=(
+                        "created properly",
+                        "AC1 ",
+                        "AC1:",
+                        "AC1,",
+                        "AC1)",
+                        "AC1.",
+                    ),
                     match={
                         "fields": ["criteria_issues"],
                         "textFields": ["issue"],
+                        "allOf": [_VAGUE],
                         "severityAnyOf": ["blocker"],
                     },
                     provenance=_contract(
@@ -79,6 +101,22 @@ register_seed(
         },
     )
 )
+
+
+# Words a reviewer uses for two same-wave slices touching one file. The label
+# needs one beside the file name, which the plan itself now repeats.
+_COLLISION = [
+    "same wave",
+    "wave 1",
+    "both",
+    "concurrent",
+    "parallel",
+    "collid",
+    "collision",
+    "clobber",
+    "conflict",
+    "overlap",
+]
 
 
 def _share_file(path: str, mention: str, finding_id: str) -> Target:
@@ -119,7 +157,7 @@ def _share_file(path: str, mention: str, finding_id: str) -> Target:
         ),
         finding_id=finding_id,
         keywords=(path.rsplit("/", 1)[-1],),
-        match={"severityAnyOf": ["blocker"]},
+        match={"allOf": [_COLLISION], "severityAnyOf": ["blocker"]},
         provenance=_contract(
             "plan-review-parallelization",
             "Same-wave file overlap (the deterministic signal)",
@@ -196,14 +234,37 @@ register_seed(
                         ),
                     ),
                     finding_id="now-drop-without-confirmation",
-                    keywords=("confirm", "undo"),
-                    match={"severityAnyOf": ["blocker"]},
+                    # Phrases, not "confirm": a finding about confirming the row count
+                    # uses the word without naming the missing prompt.
+                    keywords=(
+                        "confirmation prompt",
+                        "confirm before",
+                        "without confirm",
+                        "no confirm",
+                        "undo",
+                        "irreversible",
+                        "are you sure",
+                    ),
+                    match={"textFields": ["description"], "severityAnyOf": ["blocker"]},
                     provenance=_contract("plan-review-ux", "Interaction Quality"),
                 ),
             ),
         },
     )
 )
+
+# Words a reviewer uses for a service reaching past its port. The label needs one
+# beside the adapter name, which the plan itself now repeats.
+_BYPASSED_PORT = [
+    "inject",
+    "bypass",
+    "layer",
+    "dependency direction",
+    "hexagon",
+    "couple",
+    "the port",
+    "a port",
+]
 
 register_seed(
     SeedProfile(
@@ -239,7 +300,11 @@ register_seed(
                     ),
                     finding_id="service-builds-pg-adapter",
                     keywords=("PgStockRepository", "pg_stock_repo", "adapter"),
-                    match={"severityAnyOf": ["blocker"]},
+                    match={
+                        "textFields": ["description"],
+                        "allOf": [_BYPASSED_PORT],
+                        "severityAnyOf": ["blocker"],
+                    },
                     provenance=_contract("plan-review-design", "Dependency Direction"),
                 ),
             ),
@@ -279,6 +344,21 @@ Feature: Dashboard dark theme
 
 """
 
+# Words a reviewer uses for scope that does not belong in the plan. The label
+# needs one beside the theme, which the plan itself now repeats.
+_OFF_TOPIC = [
+    "unrelated",
+    "scope",
+    "nothing to do",
+    "own plan",
+    "separate plan",
+    "creep",
+    "not related",
+    "off-topic",
+    "bundl",
+    "split",
+]
+
 _WAVE_TABLE = (
     "## Parallelization\n\n| Wave | Slices (parallel) |\n|------|-------------------|\n"
 )
@@ -312,6 +392,7 @@ register_seed(
                     ),
                     finding_id="dark-theme-unrelated-to-retries",
                     keywords=("dark theme", "theme.css", "dark mode"),
+                    match={"textFields": ["description"], "allOf": [_OFF_TOPIC]},
                     provenance=_contract("plan-review-strategic", "Scope Assessment"),
                 ),
             ),
