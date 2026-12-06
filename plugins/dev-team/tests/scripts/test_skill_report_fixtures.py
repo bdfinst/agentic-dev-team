@@ -169,5 +169,7 @@ def test_coverprofile_fixture_report_cites_lines_both_profiles_cover() -> None:
         )
     )
     report = (profiles.parents[3] / "report.md").read_text(encoding="utf-8")
-    assert "shared covered lines 4-6 inside ApplyDiscount" in report
-    assert {4, 5, 6} <= unit & component
+    shared = unit & component
+    assert shared == set(range(min(shared), max(shared) + 1))
+    cited = f"shared covered lines {min(shared)}-{max(shared)} inside ApplyDiscount"
+    assert cited in report
