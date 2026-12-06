@@ -368,7 +368,11 @@ def _load_v3_findings(source: str | None) -> tuple:
     """
     if not source:
         return ()
-    raw = read_stdin_or_exit("--v3-findings-json") if source == "-" else Path(source).read_text(encoding="utf-8")
+    raw = (
+        read_stdin_or_exit("--v3-findings-json")
+        if source == "-"
+        else Path(source).read_text(encoding="utf-8")
+    )
     data = json.loads(raw)
     if isinstance(data, dict):
         findings = data.get("findings")
@@ -396,7 +400,10 @@ def _cli(argv: Sequence[str]) -> int:
         help="the #1157 coverage-capture-failure signal fired on the probe",
     )
     parser.add_argument(
-        "--probe-seconds", type=float, default=0.0, help="measured one-file probe wall-clock"
+        "--probe-seconds",
+        type=float,
+        default=0.0,
+        help="measured one-file probe wall-clock",
     )
     parser.add_argument(
         "--scope-files", type=int, default=1, help="number of files in the loop scope"

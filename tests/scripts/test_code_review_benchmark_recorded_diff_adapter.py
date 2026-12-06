@@ -54,9 +54,13 @@ def test_list_cases_classifies_mixed_when_a_file_is_not_provably_a_test(
     case_dir = tmp_path / "not-test-only"
     files_dir = case_dir / "files"
     (files_dir / "src").mkdir(parents=True)
-    (files_dir / "src" / "widget.py").write_text("class Widget: ...\n", encoding="utf-8")
+    (files_dir / "src" / "widget.py").write_text(
+        "class Widget: ...\n", encoding="utf-8"
+    )
     (files_dir / "tests").mkdir()
-    (files_dir / "tests" / "test_widget.py").write_text("def test_x(): ...\n", encoding="utf-8")
+    (files_dir / "tests" / "test_widget.py").write_text(
+        "def test_x(): ...\n", encoding="utf-8"
+    )
 
     cases = recorded_diff_adapter.list_cases(str(tmp_path))
     assert len(cases) == 1
@@ -74,7 +78,9 @@ def test_list_cases_ignores_pycache_artifacts_in_the_files_tree(tmp_path: Path) 
     case_dir = tmp_path / "polluted-case"
     files_dir = case_dir / "files"
     (files_dir / "tests").mkdir(parents=True)
-    (files_dir / "tests" / "test_widget.py").write_text("def test_x(): ...\n", encoding="utf-8")
+    (files_dir / "tests" / "test_widget.py").write_text(
+        "def test_x(): ...\n", encoding="utf-8"
+    )
     pycache = files_dir / "tests" / "__pycache__"
     pycache.mkdir()
     (pycache / "test_widget.cpython-311.pyc").write_bytes(b"\x00\x01")
@@ -115,7 +121,9 @@ def test_checkout_false_when_files_dir_missing() -> None:
 def test_diff_shape_for_defaults_to_mixed_when_unset() -> None:
     from adapters.common import BenchmarkCase
 
-    case = BenchmarkCase(dataset="recorded-diff", project="p", bug_id="b", language="multi")
+    case = BenchmarkCase(
+        dataset="recorded-diff", project="p", bug_id="b", language="multi"
+    )
     assert recorded_diff_adapter.diff_shape_for(case) == "mixed"
 
 

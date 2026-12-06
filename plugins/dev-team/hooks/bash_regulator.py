@@ -49,6 +49,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -56,6 +57,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths
 import bash_segments
@@ -482,9 +484,7 @@ def main() -> int:
         return 0
     raw_cwd = payload.get("cwd")
     cwd = (
-        raw_cwd
-        if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
-        else "."
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
     )
     agent_type = normalize_agent_type(payload.get("agent_type"))
     careful_path = artifact_paths.resolve_file(

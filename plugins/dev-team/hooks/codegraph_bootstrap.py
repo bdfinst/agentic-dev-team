@@ -38,6 +38,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -45,6 +46,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]

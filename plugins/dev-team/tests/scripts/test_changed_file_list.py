@@ -85,7 +85,9 @@ class TestParseNameStatus:
         # (SKILL.md step 3's auto-scope). This module does not dedupe —
         # pinning that both survive in `files`, and the A status makes the
         # path count as "added" regardless of ordering.
-        files = changed_file_list.parse_name_status(["A\tsrc/App.tsx", "M\tsrc/App.tsx"])
+        files = changed_file_list.parse_name_status(
+            ["A\tsrc/App.tsx", "M\tsrc/App.tsx"]
+        )
         assert files == [
             {"path": "src/App.tsx", "status": "A"},
             {"path": "src/App.tsx", "status": "M"},
@@ -108,7 +110,9 @@ class TestEvaluate:
         assert changed_file_list.evaluate([]) == {"files": [], "added": []}
 
     def test_renamed_or_copied_path_absent_from_added(self):
-        result = changed_file_list.evaluate(["R100\told.tsx\tnew.tsx", "C75\ta.tsx\tb.tsx"])
+        result = changed_file_list.evaluate(
+            ["R100\told.tsx\tnew.tsx", "C75\ta.tsx\tb.tsx"]
+        )
         assert result["added"] == []
 
     def test_duplicate_path_conflicting_status_still_counts_as_added(self):
@@ -166,7 +170,12 @@ class TestCli:
         # whole invocation — it contributes no lines, same as any other
         # unparseable input this module already tolerates.
         r = subprocess.run(
-            [sys.executable, str(_SCRIPT), "--name-status-from", str(tmp_path / "nope.txt")],
+            [
+                sys.executable,
+                str(_SCRIPT),
+                "--name-status-from",
+                str(tmp_path / "nope.txt"),
+            ],
             capture_output=True,
             text=True,
             check=False,

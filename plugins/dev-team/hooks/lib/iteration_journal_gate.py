@@ -96,7 +96,9 @@ def record_iteration_entry(
             payload["session_id"] = session_id
 
         append_line_locked(
-            log, json.dumps(payload, separators=(",", ":")) + "\n", delay_env_var=_DELAY_ENV_VAR
+            log,
+            json.dumps(payload, separators=(",", ":")) + "\n",
+            delay_env_var=_DELAY_ENV_VAR,
         )
     except Exception:  # noqa: BLE001, S110 — fail-open by design, see module docstring
         pass

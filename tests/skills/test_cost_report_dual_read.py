@@ -34,9 +34,7 @@ def _bash_blocks() -> list[str]:
 
 
 def test_five_bash_commands_reference_the_migrated_metrics_files():
-    blocks = [
-        b for b in _bash_blocks() if any(f in b for f in _TARGET_FILES)
-    ]
+    blocks = [b for b in _bash_blocks() if any(f in b for f in _TARGET_FILES)]
     assert len(blocks) == 5, f"expected 5 affected bash commands, found {len(blocks)}"
 
 
@@ -72,7 +70,9 @@ def test_no_command_hardcodes_the_bare_path_outside_the_idiom():
         # one of the affected files.
         stripped = _DUAL_READ_RE.sub("", block)
         for f in _TARGET_FILES:
-            assert f"metrics/{f}" not in stripped or f".claude/metrics/{f}" in stripped, (
+            assert (
+                f"metrics/{f}" not in stripped or f".claude/metrics/{f}" in stripped
+            ), (
                 f"bash block still hardcodes bare metrics/{f} outside the "
                 f"dual-read idiom:\n{block}"
             )

@@ -157,7 +157,9 @@ CLASSIFY_TIMEOUT_S = 30
 PERSONA_DISPATCH_TIMEOUT_S = 60
 
 
-def _warn_on_failed_personas(phase_label: str, results: list, fatal: bool = False) -> None:
+def _warn_on_failed_personas(
+    phase_label: str, results: list, fatal: bool = False
+) -> None:
     """Print a single stderr WARNING naming every failed persona in results,
     or nothing at all if none failed.
 
@@ -286,7 +288,9 @@ def _recon_artifact_path(root: Path) -> Path:
     return root / ".claude" / "memory" / f"recon-{derive_slug(root)}.json"
 
 
-async def _resolve_recon_artifact(personas: list, results: list, cwd: Path) -> str | None:
+async def _resolve_recon_artifact(
+    personas: list, results: list, cwd: Path
+) -> str | None:
     """Link codebase-recon's own artifact (agents/codebase-recon.md's
     Contract — .claude/memory/recon-<slug>.json) into Research state, so a
     Plan-phase consumer doesn't need to independently know that naming
@@ -301,7 +305,9 @@ async def _resolve_recon_artifact(personas: list, results: list, cwd: Path) -> s
     """
     if "codebase-recon" not in personas:
         return None
-    recon_result = next((r for r in results if r.get("persona") == "codebase-recon"), None)
+    recon_result = next(
+        (r for r in results if r.get("persona") == "codebase-recon"), None
+    )
     if recon_result is None or recon_result.get("status") != "success":
         return None
     candidate = _recon_artifact_path(cwd)
@@ -460,7 +466,9 @@ async def _dispatch_implement_wave(
     # never persisted, exit code 1) — the opposite of the "recorded,
     # non-fatal" wording _warn_on_failed_personas defaults to.
     _warn_on_failed_personas("Implement", results, fatal=True)
-    await reconcile(results, list(IMPLEMENT_WAVE_SLICES))  # raises WaveError; propagates uncaught
+    await reconcile(
+        results, list(IMPLEMENT_WAVE_SLICES)
+    )  # raises WaveError; propagates uncaught
     return results
 
 
@@ -686,7 +694,9 @@ async def dispatch_personas(personas: list, plan: dict, skip_llm: bool = False) 
         # cancellation or an unforeseen bug — which is not evidence the LLM
         # was unreachable, and the persisted research state must keep the
         # two distinguishable.
-        _failed_result(p, error="dispatch_exception") if isinstance(r, BaseException) else r
+        _failed_result(p, error="dispatch_exception")
+        if isinstance(r, BaseException)
+        else r
         for p, r in zip(personas, results)
     ]
 
@@ -710,7 +720,9 @@ def _print_wave_failure(failing_slice: str) -> None:
     two print() calls.
     """
     print(f"ERROR: wave barrier failed on slice '{failing_slice}'", file=sys.stderr)
-    print(f"Resume with: python3 {SCRIPTS / 'orchestrator.py'} --resume", file=sys.stderr)
+    print(
+        f"Resume with: python3 {SCRIPTS / 'orchestrator.py'} --resume", file=sys.stderr
+    )
 
 
 def _resolve_default(fn, default_fn):
@@ -809,13 +821,27 @@ async def run_pipeline(
 
     # Phase 2: Plan
     plan_state = await _run_phase(
-        "plan", phase_plan_fn, memory_dir, resume, request, task, research_state, skip_llm
+        "plan",
+        phase_plan_fn,
+        memory_dir,
+        resume,
+        request,
+        task,
+        research_state,
+        skip_llm,
     )
 
     # Phase 3: Implement
     try:
         await _run_phase(
-            "implement", phase_implement_fn, memory_dir, resume, request, task, plan_state, skip_llm
+            "implement",
+            phase_implement_fn,
+            memory_dir,
+            resume,
+            request,
+            task,
+            plan_state,
+            skip_llm,
         )
     except WaveError as exc:
         _print_wave_failure(exc.failing_slice)

@@ -126,9 +126,7 @@ def test_no_baseline_report_skips_resolve_entirely(reuse_flat: str) -> None:
         r"No baseline report at the canonical path.{0,20}skip `resolve` entirely",
         reuse_flat,
     )
-    assert re.search(
-        r"every\s+file's Round 1 runs fresh, exactly as today", reuse_flat
-    )
+    assert re.search(r"every\s+file's Round 1 runs fresh, exactly as today", reuse_flat)
 
 
 # --- (f): the three-counter run-summary line ---------------------------------
@@ -181,9 +179,7 @@ def test_ran_fresh_tally_no_longer_lists_concurrency_as_a_reason(
 def test_invocation_guidance_requires_absolute_tracking_and_report_paths(
     reuse_flat: str,
 ) -> None:
-    assert re.search(
-        r"must be\s+the main checkout's absolute path", reuse_flat
-    )
+    assert re.search(r"must be\s+the main checkout's absolute path", reuse_flat)
     assert re.search(
         r"not\s+`StrykerOutput/mutation-kill-baseline-consumption\.json`\s+relative "
         r"to the current",
@@ -203,9 +199,7 @@ def test_concurrent_mark_consumed_calls_documented_as_safe(reuse_flat: str) -> N
         reuse_flat,
     )
     assert re.search(r"atomic_state\.locked_state\(strict=True\)", reuse_flat)
-    assert re.search(
-        r"safe to run without\s+agent-side serialization", reuse_flat
-    )
+    assert re.search(r"safe to run without\s+agent-side serialization", reuse_flat)
 
 
 def test_lock_residual_risk_does_not_cover_same_file_double_resolve(
@@ -215,9 +209,7 @@ def test_lock_residual_risk_does_not_cover_same_file_double_resolve(
     *different* files, not double-resolve of the SAME file from two workers
     concurrently — that residual risk must be stated explicitly, not left
     implicit (#1920)."""
-    assert re.search(
-        r"protects the tracking file's write integrity", reuse_flat
-    )
+    assert re.search(r"protects the tracking file's write integrity", reuse_flat)
     assert re.search(
         r"not double-resolve of\s+the same file from two workers concurrently",
         reuse_flat,

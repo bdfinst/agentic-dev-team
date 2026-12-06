@@ -165,7 +165,9 @@ def resolve_dispatch(
         if skip_entries:
             skipped[lens] = skip_entries
 
-    fully_skipped = [lens for lens in lens_files if lens in skipped and lens not in to_dispatch]
+    fully_skipped = [
+        lens for lens in lens_files if lens in skipped and lens not in to_dispatch
+    ]
 
     return {
         "toDispatch": to_dispatch,
@@ -187,7 +189,9 @@ def compute_file_hashes(files, root: Path) -> dict[str, str | None]:
     hashes: dict[str, str | None] = {}
     for f in dict.fromkeys(files):
         canonical = canonical_path(f, root)
-        hashes[f] = hash_file(root_resolved / canonical) if canonical is not None else None
+        hashes[f] = (
+            hash_file(root_resolved / canonical) if canonical is not None else None
+        )
     return hashes
 
 
@@ -231,7 +235,8 @@ def _canonicalize_lens_files(
     sees its spelling normalized in the response, which still names the
     same file."""
     return {
-        lens: [canonical_path(f, root) or f for f in files] for lens, files in lens_files.items()
+        lens: [canonical_path(f, root) or f for f in files]
+        for lens, files in lens_files.items()
     }
 
 
@@ -241,7 +246,9 @@ def resolve_for_root(lens_files: dict[str, list[str]], root: Path) -> dict:
     ``ship_review_gate.py``, #2212) never touch the ledger reader directly."""
     lens_files = _canonicalize_lens_files(lens_files, root)
     all_files = [f for files in lens_files.values() for f in files]
-    return resolve_dispatch(lens_files, load_verdicts(root), compute_file_hashes(all_files, root))
+    return resolve_dispatch(
+        lens_files, load_verdicts(root), compute_file_hashes(all_files, root)
+    )
 
 
 def _log_skips(lens_files: dict[str, list[str]], result: dict, root: Path) -> None:
@@ -262,7 +269,9 @@ def _log_skips(lens_files: dict[str, list[str]], result: dict, root: Path) -> No
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", default=".", help="Repo/worktree root the ledger lives under")
+    parser.add_argument(
+        "--root", default=".", help="Repo/worktree root the ledger lives under"
+    )
     parser.add_argument(
         "--lens-files",
         required=True,

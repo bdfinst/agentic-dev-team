@@ -81,6 +81,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -88,6 +89,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from turn_identity import (  # type: ignore[import-not-found]
@@ -97,7 +99,6 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
-
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]

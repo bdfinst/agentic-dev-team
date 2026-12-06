@@ -51,7 +51,9 @@ def _render_check_jail(plan: RunPlan) -> list[str]:
         return []
     if plan.check_jail is None:
         return ["Test commands: UNJAILED (--allow-unjailed-checks)"]
-    return [f"Test commands: jailed with {plan.check_jail.tool} (no network, writes confined)"]
+    return [
+        f"Test commands: jailed with {plan.check_jail.tool} (no network, writes confined)"
+    ]
 
 
 def _render_estimate(run_estimate: RunEstimate) -> str:

@@ -75,6 +75,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -85,6 +86,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -133,6 +135,7 @@ try:
         emit_boundary_event as _emit_boundary_event,
     )
 except ImportError:  # pragma: no cover
+
     def _emit_boundary_event(*_args, **_kwargs) -> None:  # type: ignore[misc]
         return None
 
@@ -151,6 +154,7 @@ try:
         append_line_locked,
     )
 except ImportError:  # pragma: no cover
+
     def append_line_locked(  # type: ignore[misc]
         path: Path, line: str, *, delay_env_var=None, fail_open: bool = True
     ) -> None:
@@ -163,6 +167,7 @@ try:
         resolve_file as _resolve_file,  # type: ignore[import-not-found]
     )
 except ImportError:  # pragma: no cover
+
     def _resolve_file(category, filename, root=None):  # type: ignore[misc]
         return Path(root or ".") / ".claude" / category / filename
 
@@ -217,7 +222,9 @@ def _record_bypass_audit(reason: str, cwd: str) -> None:
             fail_open=False,
         )
     except OSError as exc:
-        sys.stderr.write(f"[internal_double_gate] failed to record bypass audit: {exc}\n")
+        sys.stderr.write(
+            f"[internal_double_gate] failed to record bypass audit: {exc}\n"
+        )
 
 
 def _block_message(high_findings: list[dict]) -> str:
@@ -228,7 +235,7 @@ def _block_message(high_findings: list[dict]) -> str:
         f"{lines}\n\n"
         f"{_RECALL_BOUNDS_STATEMENT}\n\n"
         "This hook only flags findings among files changed in this diff; "
-        "the required \"Plugin content & hooks\" CI check re-scans the "
+        'the required "Plugin content & hooks" CI check re-scans the '
         "whole repo unfiltered on every PR and is the actual completeness "
         "guarantee, not this hook. Fix the double, or add an inline "
         "`double-waiver: B<n> — <reason>` comment naming one of the three "
@@ -317,8 +324,12 @@ def main() -> int:
     if reason:
         _record_bypass_audit(reason, cwd)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "bypass",
-            "INTERNAL_DOUBLE_GATE_BYPASS_REASON", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "bypass",
+            "INTERNAL_DOUBLE_GATE_BYPASS_REASON",
+            session_id,
         )
         return 0
 
@@ -327,8 +338,12 @@ def main() -> int:
     if exit_code == BLOCK_EXIT_CODE:
         block(message, user_remedy=True)
         emit_boundary_event(
-            cwd, "internal_double_gate", "Bash", "block",
-            "unwaived-high-finding", session_id,
+            cwd,
+            "internal_double_gate",
+            "Bash",
+            "block",
+            "unwaived-high-finding",
+            session_id,
         )
     elif message:
         advise("PreToolUse", [message], notify_user=True)

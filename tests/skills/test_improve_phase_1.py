@@ -80,7 +80,9 @@ def test_phase_1_mutation_section_reflects_tristate_mode():
     assert grep(r"`off`", s)
     # Bind the non-off modes to the "present" reading (not a bare `present`
     # grep, which would match "represent"/"presently" anywhere in the section).
-    assert grep_multiline(r"`kill-loop`.{0,200}present|present.{0,200}`kill-loop`", s, ignore_case=True)
+    assert grep_multiline(
+        r"`kill-loop`.{0,200}present|present.{0,200}`kill-loop`", s, ignore_case=True
+    )
     assert grep(r"`baseline\+kill-loop`", s)
     # And the `off` reading is omitted/not-enabled, distinct from "present".
     assert grep_multiline(r"`off`.{0,200}(omitted|not enabled)", s, ignore_case=True)
@@ -153,9 +155,7 @@ def test_phase_1_unrecognized_answer_reprompts_with_identical_text():
         r"[Uu]nrecognized answer.{0,60}re-prompts with the identical",
         s,
     )
-    assert grep(
-        r"never silently falls back to the default", s, ignore_case=True
-    )
+    assert grep(r"never silently falls back to the default", s, ignore_case=True)
 
 
 def test_phase_1_non_interactive_defaults_to_keep_and_logs_the_decision():

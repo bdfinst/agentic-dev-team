@@ -146,7 +146,9 @@ _MUTMUT_JUNITXML_TIMEOUT_S = _timeout_from_env(
 )
 
 
-def _acquire_mutmut_cache_lock(root: Path, *, timeout: float = _MUTMUT_CACHE_LOCK_TIMEOUT_S) -> Path:
+def _acquire_mutmut_cache_lock(
+    root: Path, *, timeout: float = _MUTMUT_CACHE_LOCK_TIMEOUT_S
+) -> Path:
     """Acquire a simple, cross-platform mutex directory guarding
     ``.mutmut-cache`` for the duration of one scoped mutmut run (#1584).
 
@@ -331,9 +333,7 @@ def extract_survivors(junitxml_text: str, source_file: str) -> list[dict]:
     — mutmut names no per-mutation operator, so every survivor's
     ``mutatorName`` is the fixed literal ``"mutmut"`` (a single group).
     """
-    grouped = mutation_report.survivors_from_mutmut_junitxml(
-        junitxml_text, source_file
-    )
+    grouped = mutation_report.survivors_from_mutmut_junitxml(junitxml_text, source_file)
     return [mutant for mutants in grouped.values() for mutant in mutants]
 
 
@@ -493,7 +493,10 @@ def _score_round(
         junitxml_text = ctx.initial_junitxml
     else:
         junitxml_text = run_scoped_mutmut(
-            source_file, test_command=ctx.test_command, test_file=ctx.test_file, cwd=ctx.cwd
+            source_file,
+            test_command=ctx.test_command,
+            test_file=ctx.test_file,
+            cwd=ctx.cwd,
         )
 
     survivors = extract_survivors(junitxml_text, source_file)
@@ -538,7 +541,9 @@ def _score_round(
     return survivors, survivor_count
 
 
-def _revert_or_raise(ctx: RunContext, reason: str, *, after_commit: bool = False) -> None:
+def _revert_or_raise(
+    ctx: RunContext, reason: str, *, after_commit: bool = False
+) -> None:
     """Revert ``ctx.test_file``, raising if the revert itself fails.
 
     ``after_commit=True`` routes through :func:`git_reset_and_revert`
@@ -591,7 +596,9 @@ def _verify_and_commit(
 
     ctx.log("  green — committing")
     label_override = (
-        ctx.label_override_provider() if ctx.label_override_provider is not None else None
+        ctx.label_override_provider()
+        if ctx.label_override_provider is not None
+        else None
     )
     committed = git_commit(
         _commit_message(
@@ -630,7 +637,9 @@ def _run_round(
     Returns this round's survivor count (to seed the next round's
     no-improvement check), or ``None`` when the file is done.
     """
-    scored = _score_round(round_num, source_file, ctx, prev_survivor_count=prev_survivor_count)
+    scored = _score_round(
+        round_num, source_file, ctx, prev_survivor_count=prev_survivor_count
+    )
     if scored is None:
         return None
     survivors, survivor_count = scored
@@ -686,7 +695,11 @@ def run_for_file(
     prev_survivor_count: int | None = None
     for round_num in range(1, max_rounds + 1):
         prev_survivor_count = _run_round(
-            round_num, source_file, ctx, generate, prev_survivor_count=prev_survivor_count
+            round_num,
+            source_file,
+            ctx,
+            generate,
+            prev_survivor_count=prev_survivor_count,
         )
         if prev_survivor_count is None:
             return
@@ -833,7 +846,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         ),
     )
     p.add_argument("--test-file", help="Test file to extend (required with --headless)")
-    p.add_argument("--source-path", help="Source file under test (required with --headless)")
+    p.add_argument(
+        "--source-path", help="Source file under test (required with --headless)"
+    )
     p.add_argument(
         "--target-honest-score",
         type=float,

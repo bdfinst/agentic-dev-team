@@ -66,9 +66,7 @@ def test_record_appends_one_compact_jsonl_line(tmp_path: Path) -> None:
 
 def test_record_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
     assert not (tmp_path / ".claude" / "metrics").exists()
-    iteration_journal_gate.record_iteration_entry(
-        tmp_path, "round-1", "a", "b", "c"
-    )
+    iteration_journal_gate.record_iteration_entry(tmp_path, "round-1", "a", "b", "c")
     assert (tmp_path / ".claude" / "metrics").is_dir()
 
 
@@ -121,7 +119,9 @@ def test_record_fails_open_on_arbitrary_exception(tmp_path: Path, monkeypatch) -
 # ---------------------------------------------------------------------------
 
 
-def test_concurrent_records_never_interleave_into_a_corrupted_line(tmp_path: Path) -> None:
+def test_concurrent_records_never_interleave_into_a_corrupted_line(
+    tmp_path: Path,
+) -> None:
     """#1889: N concurrent CLI `record` invocations must each land one intact
     JSONL line, never a torn/interleaved one.
     `DEV_TEAM_ITERATION_JOURNAL_TEST_DELAY_MS` forces `atomic_state.append_line_locked`
@@ -131,7 +131,10 @@ def test_concurrent_records_never_interleave_into_a_corrupted_line(tmp_path: Pat
     distinct `--session` marker so a torn/interleaved merge that
     coincidentally still parses as JSON is still caught."""
     markers = [f"marker-{i}-end" for i in range(DEFAULT_WORKERS)]
-    env = {**os.environ, "DEV_TEAM_ITERATION_JOURNAL_TEST_DELAY_MS": str(DEFAULT_DELAY_MS)}
+    env = {
+        **os.environ,
+        "DEV_TEAM_ITERATION_JOURNAL_TEST_DELAY_MS": str(DEFAULT_DELAY_MS),
+    }
     cmds = [
         (
             [
@@ -178,9 +181,7 @@ def test_check_allows_when_matching_entry_exists(tmp_path: Path) -> None:
 
 def test_check_does_not_match_a_different_round_id(tmp_path: Path) -> None:
     iteration_journal_gate.record_iteration_entry(tmp_path, "round-1", "a", "b", "c")
-    allowed, _ = iteration_journal_gate.check_iteration_journal(
-        "round-2", cwd=tmp_path
-    )
+    allowed, _ = iteration_journal_gate.check_iteration_journal("round-2", cwd=tmp_path)
     assert allowed is False
 
 

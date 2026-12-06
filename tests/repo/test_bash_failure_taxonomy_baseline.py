@@ -81,7 +81,9 @@ def test_baseline_files_are_tracked_in_git() -> None:
             capture_output=True,
             check=False,
         )
-        assert result.returncode == 0, f"{relpath} is not tracked by git (run: git add -f {relpath})"
+        assert result.returncode == 0, (
+            f"{relpath} is not tracked by git (run: git add -f {relpath})"
+        )
 
 
 def test_every_baseline_filename_is_dated() -> None:

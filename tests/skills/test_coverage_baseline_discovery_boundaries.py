@@ -31,7 +31,9 @@ def _text() -> str:
 
 
 def _step_1a_section() -> str:
-    return section(_text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### ")
+    return section(
+        _text(), r"^### 1a\. Multi-project discovery", boundary_pattern=r"^### "
+    )
 
 
 NOT_TEST_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
@@ -151,7 +153,10 @@ def test_dotnet_conflicting_config_entry_is_hard_failure(tmp_path):
     config_path = tmp_path / "coverage-config.json"
     write(
         config_path,
-        {"included": [rel], "excluded": [{"path": rel, "reason": "listed twice by mistake"}]},
+        {
+            "included": [rel],
+            "excluded": [{"path": rel, "reason": "listed twice by mistake"}],
+        },
     )
 
     with stub_dotnet([rel]):
@@ -216,7 +221,9 @@ def test_js_conflicting_config_entry_is_hard_failure(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_stale_included_entry_absent_from_discovery_is_silently_skipped_in_merge(tmp_path):
+def test_stale_included_entry_absent_from_discovery_is_silently_skipped_in_merge(
+    tmp_path,
+):
     write(
         tmp_path / "package.json",
         {"name": "root", "private": True, "workspaces": ["packages/*"]},
@@ -240,12 +247,14 @@ def test_stale_included_entry_absent_from_discovery_is_silently_skipped_in_merge
         config_path,
         "2026-08-04T12:00:00Z",
         "workspace",
-        {"packages/a": {
-            "covered_statements": 5,
-            "total_statements": 10,
-            "covered_branches": 0,
-            "total_branches": 0,
-        }},
+        {
+            "packages/a": {
+                "covered_statements": 5,
+                "total_statements": 10,
+                "covered_branches": 0,
+                "total_branches": 0,
+            }
+        },
         baseline_path=baseline_path,
     )
 

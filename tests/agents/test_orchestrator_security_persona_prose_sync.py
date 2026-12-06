@@ -30,7 +30,13 @@ sys.path.insert(0, str(SCRIPTS))
 
 import orchestrator as orch
 
-DOC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "orchestrator-script-implementation.md"
+DOC = (
+    REPO_ROOT
+    / "plugins"
+    / "dev-team"
+    / "knowledge"
+    / "orchestrator-script-implementation.md"
+)
 
 
 def _doc_text() -> str:
@@ -115,4 +121,7 @@ def test_prose_plan_core_personas_cardinality_matches() -> None:
 
 
 def test_prose_critics_skipped_sentinel_matches_the_code_constant() -> None:
-    assert _prose_critics_skipped_sentinel(_doc_text()) == orch.CRITICS_SKIPPED_ALL_CORE_FAILED
+    assert (
+        _prose_critics_skipped_sentinel(_doc_text())
+        == orch.CRITICS_SKIPPED_ALL_CORE_FAILED
+    )

@@ -54,9 +54,7 @@ class TestStagingFixtures:
 
         runner.run_trial(fixture, trial_config(stub))
 
-        assert stub.calls[0]["files_before"] == {
-            staged_name(fixture): "<form></form>"
-        }
+        assert stub.calls[0]["files_before"] == {staged_name(fixture): "<form></form>"}
         assert staged_name(fixture).endswith(".html")
 
     @pytest.mark.parametrize("kind", ["directory", "file"])
@@ -448,11 +446,16 @@ class TestExecution:
         fixture = make_file_fixture(fixture_root, "a.txt", "a")
 
         record = runner.run_trial(
-            fixture, trial_config(stub), trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS
+            fixture,
+            trial_config(stub),
+            trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS,
         )
 
         # Well short of the holder's sleep: the run did not wait for it.
-        assert time.time() - stub.calls[0]["started_at"] < MAX_ELAPSED_WITHOUT_WAITING_SECONDS
+        assert (
+            time.time() - stub.calls[0]["started_at"]
+            < MAX_ELAPSED_WITHOUT_WAITING_SECONDS
+        )
         assert (record.exit_code, record.stdout, record.timed_out) == (
             0,
             "result",
@@ -472,7 +475,9 @@ class TestExecution:
         fixture = make_file_fixture(fixture_root, "a.txt", "a")
 
         record = runner.run_trial(
-            fixture, trial_config(stub), trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS
+            fixture,
+            trial_config(stub),
+            trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS,
         )
 
         holder_pid = int(pid_file.read_text(encoding="utf-8"))
@@ -501,11 +506,15 @@ class TestExecution:
     def test_failing_exit_code_is_kept_when_a_descendant_holds_the_pipes_open(
         self, stub_dir, fixture_root, short_output_grace
     ):
-        stub = StubClaude(stub_dir, stderr="boom", exit_code=3, holder_sleep=STUB_RUN_SECONDS)
+        stub = StubClaude(
+            stub_dir, stderr="boom", exit_code=3, holder_sleep=STUB_RUN_SECONDS
+        )
         fixture = make_file_fixture(fixture_root, "a.txt", "a")
 
         record = runner.run_trial(
-            fixture, trial_config(stub), trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS
+            fixture,
+            trial_config(stub),
+            trial_timeout_seconds=LONG_TRIAL_DEADLINE_SECONDS,
         )
 
         assert (record.exit_code, record.stderr, record.timed_out) == (3, "boom", False)
@@ -539,7 +548,10 @@ class TestExecution:
                     pass
 
         # Well short of the holder's sleep: the run did not wait for it.
-        assert time.time() - stub.calls[0]["started_at"] < MAX_ELAPSED_WITHOUT_WAITING_SECONDS
+        assert (
+            time.time() - stub.calls[0]["started_at"]
+            < MAX_ELAPSED_WITHOUT_WAITING_SECONDS
+        )
         assert (record.exit_code, record.stdout, record.timed_out) == (
             0,
             "result",

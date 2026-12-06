@@ -38,11 +38,7 @@ import pytest
 from _repo_root import REPO_ROOT
 
 DOC = (
-    REPO_ROOT
-    / "plugins"
-    / "dev-team"
-    / "knowledge"
-    / "adversarial-review-protocol.md"
+    REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "adversarial-review-protocol.md"
 )
 
 

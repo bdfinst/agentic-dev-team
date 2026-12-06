@@ -201,7 +201,10 @@ def _skill_missing(skill_file: Path) -> list[str]:
 
 
 def _targets(agents: list[Path]) -> dict[str, tuple[Path, list[str]]]:
-    return {agent_file.stem: (agent_file, required_tools_for(agent_file.stem)) for agent_file in agents}
+    return {
+        agent_file.stem: (agent_file, required_tools_for(agent_file.stem))
+        for agent_file in agents
+    }
 
 
 def apply_fixes(agents: list[Path]) -> tuple[dict[str, list[str]], list[str]]:
@@ -238,7 +241,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agents-dir", type=Path, default=None)
     parser.add_argument("--skill-file", type=Path, default=None)
-    parser.add_argument("--fix", action="store_true", help="append missing required tool names")
+    parser.add_argument(
+        "--fix", action="store_true", help="append missing required tool names"
+    )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args()
 
@@ -273,17 +278,29 @@ def main() -> int:
             for name, added in fixed.items():
                 print(f"FIXED: {name} — added {', '.join(added)}")
         else:
-            print(f"OK: all {len(agents)} review agents already grant their required MCP tools.")
+            print(
+                f"OK: all {len(agents)} review agents already grant their required MCP tools."
+            )
         if unfixable:
-            print("WARN: review agents with no inline tools: line (fix by hand): "
-                  + ", ".join(unfixable), file=sys.stderr)
+            print(
+                "WARN: review agents with no inline tools: line (fix by hand): "
+                + ", ".join(unfixable),
+                file=sys.stderr,
+            )
         if skill_missing:
-            print("WARN: code-review SKILL.md is missing phrases (fix by hand): "
-                  + ", ".join(skill_missing), file=sys.stderr)
+            print(
+                "WARN: code-review SKILL.md is missing phrases (fix by hand): "
+                + ", ".join(skill_missing),
+                file=sys.stderr,
+            )
         if forbidden:
-            print("WARN: exempt review agents granted forbidden MCP tools (fix by hand): "
-                  + "; ".join(f"{name}: {', '.join(tools)}" for name, tools in forbidden.items()),
-                  file=sys.stderr)
+            print(
+                "WARN: exempt review agents granted forbidden MCP tools (fix by hand): "
+                + "; ".join(
+                    f"{name}: {', '.join(tools)}" for name, tools in forbidden.items()
+                ),
+                file=sys.stderr,
+            )
         return rc
 
     rc = 1 if (offenders or skill_missing or forbidden) else 0
@@ -299,18 +316,29 @@ def main() -> int:
         print(json.dumps(report, indent=2))
         return rc
     if offenders:
-        print("FAIL: review agents missing their required code-intelligence MCP tools in tools::")
+        print(
+            "FAIL: review agents missing their required code-intelligence MCP tools in tools::"
+        )
         for name, missing in offenders.items():
             print(f"  - {name}: missing {', '.join(missing)}")
-        print("\nRun: python3 plugins/dev-team/scripts/check_review_agent_mcp_tools.py --fix")
+        print(
+            "\nRun: python3 plugins/dev-team/scripts/check_review_agent_mcp_tools.py --fix"
+        )
     if forbidden:
-        print("FAIL: exempt review agents granted forbidden code-intelligence MCP tools (should have none):")
+        print(
+            "FAIL: exempt review agents granted forbidden code-intelligence MCP tools (should have none):"
+        )
         for name, tools in forbidden.items():
             print(f"  - {name}: forbidden {', '.join(tools)}")
     if skill_missing:
-        print("FAIL: code-review SKILL.md missing required phrases: " + ", ".join(skill_missing))
+        print(
+            "FAIL: code-review SKILL.md missing required phrases: "
+            + ", ".join(skill_missing)
+        )
     if rc == 0:
-        print(f"OK: all {len(agents)} review agents grant their required MCP tools; skill prose present.")
+        print(
+            f"OK: all {len(agents)} review agents grant their required MCP tools; skill prose present."
+        )
     return rc
 
 

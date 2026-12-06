@@ -126,6 +126,7 @@ COVERLET = {
     },
 }
 
+
 def _write(tmp_path: Path, name: str, content) -> Path:
     path = tmp_path / name
     path.parent.mkdir(parents=True, exist_ok=True)

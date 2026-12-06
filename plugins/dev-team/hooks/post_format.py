@@ -152,7 +152,10 @@ def _js_tools(file_path: str) -> tuple[bool, bool]:
             except (OSError, ValueError):
                 pkg = {}
             if isinstance(pkg, dict):
-                deps = {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})}
+                deps = {
+                    **(pkg.get("devDependencies") or {}),
+                    **(pkg.get("dependencies") or {}),
+                }
                 prettier = prettier or "prettier" in pkg or "prettier" in deps
                 eslint = eslint or "eslintConfig" in pkg
         if (directory / ".git").exists():

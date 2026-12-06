@@ -30,13 +30,24 @@ def _seed_config(cfg: Path, *, installed=True, registry=True):
     if installed:
         (plugins / "installed_plugins.json").write_text(
             json.dumps(
-                {"plugins": {"dev-team@bfinster": [{"scope": "user", "version": "9.9.9"}]}}
+                {
+                    "plugins": {
+                        "dev-team@bfinster": [{"scope": "user", "version": "9.9.9"}]
+                    }
+                }
             )
         )
     if registry:
         (plugins / "known_marketplaces.json").write_text(
             json.dumps(
-                {"bfinster": {"source": {"source": "github", "repo": "bdfinst/agentic-dev-team"}}}
+                {
+                    "bfinster": {
+                        "source": {
+                            "source": "github",
+                            "repo": "bdfinst/agentic-dev-team",
+                        }
+                    }
+                }
             )
         )
 

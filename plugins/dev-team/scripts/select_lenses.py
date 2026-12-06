@@ -212,9 +212,11 @@ _REVIEW_AGENTS_HEADING_MARKER = "review agent"
 # convention for these shared-literal-shaped tables: this allowlist governs
 # which review lenses may be dropped, so it must not be mutable by any
 # importer after module load.
-NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset({
-    "correctness-review",
-})
+NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset(
+    {
+        "correctness-review",
+    }
+)
 
 # Extensions/basenames the NON_EXECUTABLE_SKIP_ELIGIBLE lens(es) above would
 # only ever self-report `{"status": "skip"}` against. Deliberately
@@ -236,16 +238,38 @@ NON_EXECUTABLE_SKIP_ELIGIBLE = frozenset({
 # correctness-review — no other lens reads this constant), but re-check it
 # against `change_shape.py` before adding a second name to the allowlist
 # above, per that constant's own MAINTENANCE note.
-NON_EXECUTABLE_EXTENSIONS = frozenset({
-    ".md", ".mdx", ".rst", ".txt",
-    ".json", ".toml", ".ini", ".cfg",
-    ".svg", ".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".pdf",
-    ".lock",
-})
-NON_EXECUTABLE_BASENAMES = frozenset({
-    "LICENSE", "LICENSE.txt", ".gitignore", ".editorconfig", ".gitattributes",
-    "pnpm-lock.yaml",
-})
+NON_EXECUTABLE_EXTENSIONS = frozenset(
+    {
+        ".md",
+        ".mdx",
+        ".rst",
+        ".txt",
+        ".json",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".svg",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".ico",
+        ".webp",
+        ".pdf",
+        ".lock",
+    }
+)
+NON_EXECUTABLE_BASENAMES = frozenset(
+    {
+        "LICENSE",
+        "LICENSE.txt",
+        ".gitignore",
+        ".editorconfig",
+        ".gitattributes",
+        "pnpm-lock.yaml",
+    }
+)
+
 
 def _is_non_executable_file(file_path: str) -> bool:
     """True if ``file_path`` is a static asset, inert config/data,
@@ -274,14 +298,16 @@ def _should_skip_non_executable(name: str, changed_files) -> bool:
     non-executable — mirrors ``_added_only_eligible``'s role below for the
     added-only branch, hoisting a compound condition out of the
     ``applicable_lenses`` dispatcher's own branch body."""
-    return name in NON_EXECUTABLE_SKIP_ELIGIBLE and _is_all_non_executable(changed_files)
+    return name in NON_EXECUTABLE_SKIP_ELIGIBLE and _is_all_non_executable(
+        changed_files
+    )
 
 
 def _consume_bullet_block(lines, start_index):
     """Collect a contiguous ``- <glob>`` bullet block starting after
     ``start_index``; stop at the first non-bullet line. Returns the globs."""
     globs = []
-    for nxt in lines[start_index + 1:]:
+    for nxt in lines[start_index + 1 :]:
         b = _BULLET_RE.match(nxt)
         if not b:
             break
@@ -369,9 +395,11 @@ def _added_only_eligible(globs, changed_files, added_files) -> bool:
     ambiguity in this module already resolves toward. A supplied set (even
     empty) narrows eligibility to only files present in it.
     """
-    eligible = changed_files if added_files is None else [
-        f for f in changed_files if f in added_files
-    ]
+    eligible = (
+        changed_files
+        if added_files is None
+        else [f for f in changed_files if f in added_files]
+    )
     return bool(eligible) and _scope_matches(globs, eligible)
 
 
@@ -562,7 +590,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Resolve applicable review lenses.")
     parser.add_argument("--files", nargs="*", default=[], help="Changed file paths")
     parser.add_argument(
-        "--files-from", default=None,
+        "--files-from",
+        default=None,
         help=(
             "Read newline-separated changed-file paths from this file "
             "('-' for stdin), combined with --files. Prefer this for a "
@@ -576,7 +605,9 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
-        "--added", nargs="*", default=None,
+        "--added",
+        nargs="*",
+        default=None,
         help=(
             "Paths that are newly added (git change-type A) in this "
             "changeset, e.g. from changed_file_list.py's 'added' list. "
@@ -587,7 +618,8 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
-        "--added-from", default=None,
+        "--added-from",
+        default=None,
         help=(
             "Read newline-separated added-file paths from this file "
             "('-' for stdin), combined with --added. Same caveat as "

@@ -163,7 +163,9 @@ def test_boundary_event_channel_absence_degrades_silently(repo, monkeypatch):
     _write_state(repo)
     (repo / "src" / "thing.test.js").write_text("test('weakened', () => {});\n")
     monkeypatch.setattr(
-        guard, "_emit_boundary_event", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))
+        guard,
+        "_emit_boundary_event",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")),
     )
     code, lines = guard.evaluate(repo, now=_NOW)
     assert code == 0
@@ -223,9 +225,7 @@ def test_stale_refactor_state_is_a_no_op(repo):
 
     _write_state(repo)
     (repo / "src" / "thing.test.js").write_text("dirty\n")
-    code, lines = guard.evaluate(
-        repo, now=_WRITTEN_AT_EPOCH + STALE_AFTER_SECONDS + 1
-    )
+    code, lines = guard.evaluate(repo, now=_WRITTEN_AT_EPOCH + STALE_AFTER_SECONDS + 1)
     assert (code, lines) == (0, [])
     assert (repo / "src" / "thing.test.js").read_text() == "dirty\n"
 

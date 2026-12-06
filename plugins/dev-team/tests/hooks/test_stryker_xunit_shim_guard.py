@@ -118,8 +118,13 @@ def _v2_shim(root: Path) -> Path:
 
 def test_non_stryker_command_passes(tmp_path):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": corpus.STRYKER_DOTNET_TEST}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": corpus.STRYKER_DOTNET_TEST},
+        }
+    )
     assert proc.returncode == 0
     assert proc.stdout == ""
 
@@ -137,37 +142,60 @@ def test_tool_name_in_prose_does_not_trigger(tmp_path, command):
     """#2185: mentioning the tool name in a --body/grep/echo/comment argument
     must not be treated as an invocation and blocked."""
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": command}})
+    proc = _run(
+        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": command}}
+    )
     assert proc.returncode == 0
     assert proc.stdout == ""
 
 
 def test_non_bash_tool_passes(tmp_path):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Edit", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Edit",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 0
 
 
 def test_stryker_on_v3_project_autoscaffolds_and_blocks(tmp_path):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     # Still blocks the wrong invocation...
     assert proc.returncode == 2
     assert proc.stdout.startswith("[BLOCK]")
     # ...but has auto-scaffolded the shim and reported it (not silent).
     assert "auto-scaffolded" in proc.stdout.lower()
-    shim = tmp_path / "tests" / "Acme.Widgets.Tests.Mutation" / "Acme.Widgets.Tests.Mutation.csproj"
+    shim = (
+        tmp_path
+        / "tests"
+        / "Acme.Widgets.Tests.Mutation"
+        / "Acme.Widgets.Tests.Mutation.csproj"
+    )
     assert shim.exists()
-    assert (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation" / "stryker-config.json").exists()
+    assert (
+        tmp_path / "tests" / "Acme.Widgets.Tests.Mutation" / "stryker-config.json"
+    ).exists()
 
 
 def test_dotnet_dash_stryker_also_triggers(tmp_path):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet-stryker --reporter json"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet-stryker --reporter json"},
+        }
+    )
     assert proc.returncode == 2
 
 
@@ -183,7 +211,11 @@ def test_dotnet_dash_stryker_also_triggers(tmp_path):
 def test_stryker_5_0_0_on_v3_project_is_not_blocked(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "5.0.0"},
     )
     assert proc.returncode == 0
@@ -196,7 +228,11 @@ def test_stryker_5_0_0_on_v3_project_is_not_blocked(tmp_path):
 def test_stryker_above_5_0_0_on_v3_project_is_not_blocked(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "5.1.2"},
     )
     assert proc.returncode == 0
@@ -205,7 +241,11 @@ def test_stryker_above_5_0_0_on_v3_project_is_not_blocked(tmp_path):
 def test_stryker_5_0_0_prerelease_build_metadata_still_exempt(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "5.0.0-preview.1+abcdef"},
     )
     assert proc.returncode == 0
@@ -214,7 +254,11 @@ def test_stryker_5_0_0_prerelease_build_metadata_still_exempt(tmp_path):
 def test_stryker_just_below_5_0_0_still_blocks(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "4.16.1"},
     )
     assert proc.returncode == 2
@@ -225,7 +269,11 @@ def test_stryker_just_below_5_0_0_still_blocks(tmp_path):
 def test_unparseable_version_fails_closed_and_says_so_in_the_block_body(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "not-a-version"},
     )
     assert proc.returncode == 2
@@ -239,7 +287,11 @@ def test_unparseable_version_fails_closed_and_says_so_in_the_block_body(tmp_path
 def test_missing_dotnet_and_no_override_fails_closed_same_as_unparseable(tmp_path):
     d = _v3_project(tmp_path)
     proc = _run_no_version_override(
-        {"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": "dotnet stryker"}}
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        }
     )
     assert proc.returncode == 2
     assert proc.stdout.startswith("Note: Stryker.NET's version could not be determined")
@@ -249,7 +301,11 @@ def test_solution_mode_5_0_0_is_not_blocked(tmp_path):
     _v3_project(tmp_path)
     (tmp_path / "Acme.sln").write_text("Microsoft Visual Studio Solution File\n")
     proc = _run(
-        {"tool_name": "Bash", "cwd": str(tmp_path), "tool_input": {"command": "dotnet stryker"}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path),
+            "tool_input": {"command": "dotnet stryker"},
+        },
         extra_env={"DEV_TEAM_STRYKER_NET_VERSION": "5.0.0"},
     )
     assert proc.returncode == 0
@@ -260,8 +316,13 @@ def test_mtp_floor_run_is_exempt(tmp_path):
     # the real v3 suite and yields a real score, so it must NOT be blocked or
     # scaffolded.
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": corpus.STRYKER_MTP_WITH_REPORTER}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": corpus.STRYKER_MTP_WITH_REPORTER},
+        }
+    )
     assert proc.returncode == 0
     assert proc.stdout == ""
     # No shim was scaffolded by the floor path.
@@ -271,8 +332,7 @@ def test_mtp_floor_run_is_exempt(tmp_path):
 @pytest.mark.parametrize("cmd", corpus.STRYKER_MTP_RUNNER_FORMS)
 def test_mtp_runner_variants_exempt(tmp_path, cmd):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": cmd}})
+    proc = _run({"tool_name": "Bash", "cwd": str(d), "tool_input": {"command": cmd}})
     assert proc.returncode == 0
     assert proc.stdout == ""
     assert not (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation").exists()
@@ -281,17 +341,26 @@ def test_mtp_runner_variants_exempt(tmp_path, cmd):
 def test_vstest_runner_still_blocks(tmp_path):
     # An explicit non-mtp runner is NOT the floor — the false-score block stands.
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": corpus.STRYKER_VSTEST_RUNNER}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": corpus.STRYKER_VSTEST_RUNNER},
+        }
+    )
     assert proc.returncode == 2
 
 
 def test_v3_only_constructs_refuse_scaffold(tmp_path):
     d = _v3_project(tmp_path)
-    (d / "AutoTests.cs").write_text(
-        "public class T { [AutoData] public void X() {} }")
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker"}})
+    (d / "AutoTests.cs").write_text("public class T { [AutoData] public void X() {} }")
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 2
     assert "AutoTests.cs" in proc.stdout
     # No shim was written when porting is required.
@@ -325,8 +394,11 @@ def _blocked_project(root: Path) -> Path:
 
 def _run_in(project_dir: Path, command: str = "dotnet stryker"):
     return _run(
-        {"tool_name": "Bash", "cwd": str(project_dir),
-         "tool_input": {"command": command}},
+        {
+            "tool_name": "Bash",
+            "cwd": str(project_dir),
+            "tool_input": {"command": command},
+        },
     )
 
 
@@ -347,12 +419,24 @@ def _answer(project_dir: Path, choice: str) -> str:
 
 def _record(project_dir: Path, choice: str, fingerprint: str) -> None:
     module = (
-        _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
+        _REPO_ROOT
+        / "plugins"
+        / "dev-team"
+        / "hooks"
+        / "lib"
         / "xunit_v3_operator_gate.py"
     )
-    args = ["python3", str(module), "record", "--project",
-            "Acme.Widgets.Tests", "--choice", choice,
-            "--fingerprint", fingerprint]
+    args = [
+        "python3",
+        str(module),
+        "record",
+        "--project",
+        "Acme.Widgets.Tests",
+        "--choice",
+        choice,
+        "--fingerprint",
+        fingerprint,
+    ]
     done = subprocess.run(
         args,
         cwd=str(project_dir),
@@ -360,7 +444,9 @@ def _record(project_dir: Path, choice: str, fingerprint: str) -> None:
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": os.environ.get("HOME", "/tmp"),
         },
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
 
@@ -419,8 +505,12 @@ def test_exclusions_keep_the_subdirectory_when_the_flagged_file_is_nested(tmp_pa
     )
     _answer(d, "exclude")
     proc = _run_in(d)
-    csproj = (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation"
-              / "Acme.Widgets.Tests.Mutation.csproj")
+    csproj = (
+        tmp_path
+        / "tests"
+        / "Acme.Widgets.Tests.Mutation"
+        / "Acme.Widgets.Tests.Mutation.csproj"
+    )
     assert csproj.exists(), proc.stdout
     assert r"..\Acme.Widgets.Tests\Widgets\Deep\AutoTests.cs" in csproj.read_text()
 
@@ -537,8 +627,12 @@ def test_port_choice_then_clean_sources_scaffolds_normally(tmp_path):
     proc = _run_in(d)
     assert proc.returncode == 2
     assert "auto-scaffolded" in proc.stdout.lower()
-    assert (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation"
-            / "Acme.Widgets.Tests.Mutation.csproj").exists()
+    assert (
+        tmp_path
+        / "tests"
+        / "Acme.Widgets.Tests.Mutation"
+        / "Acme.Widgets.Tests.Mutation.csproj"
+    ).exists()
 
 
 def test_a_new_blocker_reasks_instead_of_riding_the_old_decision(tmp_path):
@@ -605,8 +699,13 @@ def test_paths_in_the_block_body_are_short_and_copy_pasteable(tmp_path):
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
     _v3_project(real)
-    proc = _run({"tool_name": "Bash", "cwd": str(link / "tests" / "Acme.Widgets.Tests"),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(link / "tests" / "Acme.Widgets.Tests"),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 2
     # The shim is a SIBLING of the test project: exactly one level up, never a
     # crawl back through the symlink's parent chain.
@@ -632,8 +731,12 @@ def test_clean_v3_project_never_asks(tmp_path):
     proc = _run_in(d)
     assert proc.returncode == 2
     assert "Tradeoff" not in proc.stdout
-    assert (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation"
-            / "Acme.Widgets.Tests.Mutation.csproj").exists()
+    assert (
+        tmp_path
+        / "tests"
+        / "Acme.Widgets.Tests.Mutation"
+        / "Acme.Widgets.Tests.Mutation.csproj"
+    ).exists()
 
 
 def test_existing_shim_not_regenerated(tmp_path):
@@ -641,8 +744,13 @@ def test_existing_shim_not_regenerated(tmp_path):
     shim = _v2_shim(tmp_path)
     marker = shim / "sentinel"
     marker.write_text("keep")
-    proc = _run({"tool_name": "Bash", "cwd": str(tmp_path / "tests" / "Acme.Widgets.Tests"),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path / "tests" / "Acme.Widgets.Tests"),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 2
     assert "already exists" in proc.stdout
     assert marker.read_text() == "keep"  # untouched
@@ -651,8 +759,13 @@ def test_existing_shim_not_regenerated(tmp_path):
 def test_run_from_shim_dir_passes(tmp_path):
     _v3_project(tmp_path)
     shim = _v2_shim(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(shim),
-                 "tool_input": {"command": "dotnet-stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(shim),
+            "tool_input": {"command": "dotnet-stryker"},
+        }
+    )
     assert proc.returncode == 0
     assert proc.stdout == ""
 
@@ -660,21 +773,35 @@ def test_run_from_shim_dir_passes(tmp_path):
 def test_cd_prefix_into_shim_passes(tmp_path):
     _v3_project(tmp_path)
     _v2_shim(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(tmp_path / "tests"),
-                 "tool_input": {"command": corpus.STRYKER_CD_INTO_SHIM}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path / "tests"),
+            "tool_input": {"command": corpus.STRYKER_CD_INTO_SHIM},
+        }
+    )
     assert proc.returncode == 0
 
 
 def test_solution_mode_at_root_scaffolds_and_blocks(tmp_path):
     _v3_project(tmp_path)
     (tmp_path / "Acme.sln").write_text("")
-    proc = _run({"tool_name": "Bash", "cwd": str(tmp_path),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 2
     assert "solution mode" in proc.stdout
     # The v3 project found in the solution is scaffolded too.
-    assert (tmp_path / "tests" / "Acme.Widgets.Tests.Mutation"
-            / "Acme.Widgets.Tests.Mutation.csproj").exists()
+    assert (
+        tmp_path
+        / "tests"
+        / "Acme.Widgets.Tests.Mutation"
+        / "Acme.Widgets.Tests.Mutation.csproj"
+    ).exists()
 
 
 def test_solution_mode_with_blockers_asks_the_operator_too(tmp_path):
@@ -747,8 +874,13 @@ def test_solution_root_without_v3_passes(tmp_path):
     v2 = tmp_path / "tests" / "Plain.Tests"
     v2.mkdir(parents=True)
     (v2 / "Plain.Tests.csproj").write_text(_V2_SHIM_CSPROJ.replace(".Mutation", ""))
-    proc = _run({"tool_name": "Bash", "cwd": str(tmp_path),
-                 "tool_input": {"command": "dotnet stryker"}})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(tmp_path),
+            "tool_input": {"command": "dotnet stryker"},
+        }
+    )
     assert proc.returncode == 0
 
 
@@ -775,9 +907,14 @@ def test_the_no_lib_fallback_block_matches_hook_output_block(
 
 def test_skip_env_bypasses(tmp_path):
     d = _v3_project(tmp_path)
-    proc = _run({"tool_name": "Bash", "cwd": str(d),
-                 "tool_input": {"command": "dotnet stryker"}},
-                extra_env={"DEV_TEAM_STRYKER_XUNIT3_GATE_SKIP": "1"})
+    proc = _run(
+        {
+            "tool_name": "Bash",
+            "cwd": str(d),
+            "tool_input": {"command": "dotnet stryker"},
+        },
+        extra_env={"DEV_TEAM_STRYKER_XUNIT3_GATE_SKIP": "1"},
+    )
     assert proc.returncode == 0
     assert proc.stdout == ""
 
@@ -787,6 +924,8 @@ def test_malformed_stdin_passes():
         ["python3", str(_HOOK)],
         input="not json{{{",
         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")},
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert proc.returncode == 0

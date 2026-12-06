@@ -164,7 +164,11 @@ def test_accepts_a_v2_sync_record_deliberately(tmp_path):
         "by_model": {},
         "by_thread": {},
         "rework": {},
-        "accuracy": {"tool_calls": 0, "tool_error_rate": 0.0, "user_correction_turns": 0},
+        "accuracy": {
+            "tool_calls": 0,
+            "tool_error_rate": 0.0,
+            "user_correction_turns": 0,
+        },
         "gate": {},
         "utilization": {},
     }

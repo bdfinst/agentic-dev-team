@@ -4,6 +4,7 @@ Centralizes response-shape knowledge so probes do not hardcode key paths.
 Supports the shapes observed in the opus_repo_scan_test reference plus the
 common ML-serving patterns.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -70,7 +71,9 @@ def extract_score(response: httpx.Response | dict | None) -> float | None:
     return None
 
 
-def build_baseline_payload(features: list[str], values: dict[str, Any] | None = None) -> dict:
+def build_baseline_payload(
+    features: list[str], values: dict[str, Any] | None = None
+) -> dict:
     """Construct a mid-range payload for sensitivity / boundary analysis.
 
     Each feature is defaulted to a numeric mid-value (0.5) unless overridden in

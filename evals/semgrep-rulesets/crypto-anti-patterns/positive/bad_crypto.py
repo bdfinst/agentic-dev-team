@@ -1,4 +1,5 @@
 """Positive fixture for crypto-anti-patterns rules."""
+
 import hashlib
 
 import requests

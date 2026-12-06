@@ -41,9 +41,7 @@ def _step6b() -> str:
 
 
 def test_step_2_coverage_bullet_names_tracked_dev_team_reports_data_path():
-    assert (
-        ".dev-team-reports/<workflow>/<slug>/data/coverage-history.json" in _step2()
-    )
+    assert ".dev-team-reports/<workflow>/<slug>/data/coverage-history.json" in _step2()
 
 
 # --- Reuse rule placement: BEFORE existing /mutation-testing call ----------
@@ -103,9 +101,7 @@ def test_step_2_reuse_rule_names_mutation_history_json_as_the_source():
 
 
 def test_step_2_reuse_rule_names_tracked_dev_team_reports_data_path_for_mutation_history():
-    assert (
-        ".dev-team-reports/<workflow>/<slug>/data/mutation-history.json" in _step2()
-    )
+    assert ".dev-team-reports/<workflow>/<slug>/data/mutation-history.json" in _step2()
 
 
 def test_step_2_reuse_rule_write_back_documents_temp_file_then_rename():

@@ -23,7 +23,9 @@ def _digest() -> dict:
     result = subprocess.run(
         [
             sys.executable,
-            str(EXTRACT), "--profile", "maintainer",
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
             "--transcript",
             str(FIX),
             "--plugin-root",

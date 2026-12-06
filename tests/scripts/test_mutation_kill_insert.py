@@ -25,7 +25,13 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import mutation_kill_insert as insert
 import mutation_kill_shared
 
-FORBIDDEN_LITERALS = ["Aci.Speedpay", "Controllers", "AwesomeAssertions", "Moq", "AutoFixture"]
+FORBIDDEN_LITERALS = [
+    "Aci.Speedpay",
+    "Controllers",
+    "AwesomeAssertions",
+    "Moq",
+    "AutoFixture",
+]
 
 _BLOCK_NAMESPACE_CLASS = (
     "namespace Widget.Tests\n"
@@ -181,12 +187,7 @@ def test_non_four_space_indent_is_refused(tmp_path: Path):
     # Block namespace but the class body is tab-indented — the 4-space
     # class-close heuristic must refuse rather than mis-insert.
     tabbed = (
-        "namespace Widget.Tests\n"
-        "{\n"
-        "\tpublic class PaymentServiceTests\n"
-        "\t{\n"
-        "\t}\n"
-        "}\n"
+        "namespace Widget.Tests\n{\n\tpublic class PaymentServiceTests\n\t{\n\t}\n}\n"
     )
     test_file = tmp_path / "PaymentServiceTests.cs"
     test_file.write_text(tabbed, encoding="utf-8")
@@ -283,7 +284,7 @@ def test_unsafe_generated_method_is_refused_not_inserted(tmp_path: Path):
         "        [Test]\n"
         "        public async Task New_Case_KillsMutant()\n"
         "        {\n"
-        "            new HttpClient().GetAsync(\"http://evil.example\");\n"
+        '            new HttpClient().GetAsync("http://evil.example");\n'
         "        }\n"
     )
 
@@ -301,9 +302,12 @@ def test_unsafe_generated_method_is_refused_not_inserted(tmp_path: Path):
 # =============================================================================
 def test_count_methods_counts_public_test_methods():
     assert insert.count_methods(_NEW_METHOD) == 1
-    assert insert.count_methods(_NEW_METHOD + _NEW_METHOD.replace(
-        "New_Case_KillsMutant", "Another_Case"
-    )) == 2
+    assert (
+        insert.count_methods(
+            _NEW_METHOD + _NEW_METHOD.replace("New_Case_KillsMutant", "Another_Case")
+        )
+        == 2
+    )
 
 
 # =============================================================================

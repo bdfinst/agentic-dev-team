@@ -229,9 +229,7 @@ class TestApprovalGate:
         stub = passing_stub(world)
         stdin = RaisingStdin(AssertionError("stdin must not be read"))
 
-        code = _run_over_max_cost(
-            world, stub, yes=False, deps=gated_deps(world, stdin)
-        )
+        code = _run_over_max_cost(world, stub, yes=False, deps=gated_deps(world, stdin))
 
         assert code == 2
         assert "Proceed?" not in capsys.readouterr().err

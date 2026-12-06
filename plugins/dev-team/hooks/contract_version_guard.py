@@ -41,6 +41,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -51,6 +52,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from atomic_state import append_line_locked
 from boundary_events import emit_boundary_event as _emit_boundary_event
@@ -65,6 +67,7 @@ def emit_boundary_event(*args, **kwargs) -> None:
         _emit_boundary_event(*args, **kwargs)
     except Exception:  # noqa: BLE001, S110 - fail-open by design
         pass
+
 
 # Matches the .sh's SCRIPT_DIR / REPO_ROOT resolution.
 _SCRIPT_DIR = Path(__file__).resolve().parent

@@ -50,7 +50,9 @@ def _git_env() -> dict:
 @pytest.fixture
 def work(tmp_path: Path) -> Path:
     env = _git_env()
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=tmp_path, env=env, check=True
+    )
     subprocess.run(
         ["git", "config", "user.email", "t@t.dev"], cwd=tmp_path, env=env, check=True
     )
@@ -59,8 +61,12 @@ def work(tmp_path: Path) -> Path:
     )
     (tmp_path / "base.txt").write_text("base\n")
     subprocess.run(["git", "add", "base.txt"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True)
-    subprocess.run(["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, env=env, check=True
+    )
+    subprocess.run(
+        ["git", "checkout", "-q", "-b", "feature"], cwd=tmp_path, env=env, check=True
+    )
     return tmp_path
 
 
@@ -138,7 +144,10 @@ def test_baseline_gate_written_for_current_branch_diff_allows_pr_create(
     (work / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=work, env=_git_env(), check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "feature work"], cwd=work, env=_git_env(), check=True
+        ["git", "commit", "-q", "-m", "feature work"],
+        cwd=work,
+        env=_git_env(),
+        check=True,
     )
     _write_dispatch_evidence(work)
     _write_gate(work)
@@ -152,11 +161,16 @@ def test_collision_a_second_agent_overwriting_pr_review_passed_falsely_blocks_th
     (work / "a.ts").write_text("v1\n")
     subprocess.run(["git", "add", "a.ts"], cwd=work, env=_git_env(), check=True)
     subprocess.run(
-        ["git", "commit", "-q", "-m", "feature work"], cwd=work, env=_git_env(), check=True
+        ["git", "commit", "-q", "-m", "feature work"],
+        cwd=work,
+        env=_git_env(),
+        check=True,
     )
     _write_gate(work)  # agent A passed review for its branch diff
     gate_path = work / ".claude" / "memory" / ".pr-review-passed"
-    gate_path.write_text("a-different-agents-hash\n")  # agent B (same tree) overwrote it
+    gate_path.write_text(
+        "a-different-agents-hash\n"
+    )  # agent B (same tree) overwrote it
     res = _pr_create_hook(work)  # A opens its PR for its still-current branch
     assert res.returncode == 2  # ...and is blocked despite having passed
     assert "BLOCKED" in res.stdout

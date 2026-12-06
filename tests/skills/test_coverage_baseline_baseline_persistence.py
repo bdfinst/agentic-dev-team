@@ -22,7 +22,9 @@ def _text() -> str:
 
 
 def _guard_section() -> str:
-    return section(_text(), r"^### 2\. Existing-baseline guard", boundary_pattern=r"^### ")
+    return section(
+        _text(), r"^### 2\. Existing-baseline guard", boundary_pattern=r"^### "
+    )
 
 
 # --- Step 1.2: existing-baseline guard --------------------------------------

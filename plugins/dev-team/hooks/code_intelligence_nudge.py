@@ -37,6 +37,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -48,6 +49,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
                 raise
             return on_error
 
+
 import artifact_paths  # type: ignore[import-not-found]
 from hook_output import advise, block, emit_advice  # type: ignore[import-not-found]
 
@@ -58,6 +60,7 @@ except ImportError:  # pragma: no cover
     def read_stdin_json() -> dict | None:  # type: ignore[misc]
         return None
 
+
 try:
     from turn_identity import (  # type: ignore[import-not-found]
         SENTINEL_RELATIVE_PATH,
@@ -66,7 +69,6 @@ try:
         transcript_id,
     )
 except ImportError:  # pragma: no cover
-
     SENTINEL_RELATIVE_PATH = Path(".claude") / "code-intelligence-turn-state.json"  # type: ignore[misc]
 
     def transcript_id(path: str) -> str:  # type: ignore[misc]

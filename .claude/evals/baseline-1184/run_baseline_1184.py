@@ -18,6 +18,7 @@ would be checkpointed as one. Fewer concurrent dispatches => fewer 429s => fewer
 false FAILs corrupting the baseline. Durability no longer depends on worker count
 (the checkpoint handles that), so there is no reason to risk it.
 """
+
 import concurrent.futures
 import json
 import os
@@ -42,10 +43,16 @@ out_dir.mkdir(parents=True, exist_ok=True)
 ckpt_path = out_dir / "cells.json"
 
 # Resolve each band's model once (routing is fixed for the whole run).
-models = {b: ac.resolve_band(b, routing_path=routing_path, ladder_path=ladder_path) for b in ac.BANDS}
+models = {
+    b: ac.resolve_band(b, routing_path=routing_path, ladder_path=ladder_path)
+    for b in ac.BANDS
+}
 
-targets = [t for t in ac.target_universe(dirs)
-           if ac.fixtures_for_target(t, dirs) and isinstance(floors.get(t), dict)]
+targets = [
+    t
+    for t in ac.target_universe(dirs)
+    if ac.fixtures_for_target(t, dirs) and isinstance(floors.get(t), dict)
+]
 
 # Build the flat cell list: one cell per (active fixture, band).
 cells = []  # (cellkey, pair, band)
@@ -78,10 +85,16 @@ except (OSError, json.JSONDecodeError):
 
 todo = [c for c in cells if c[0] not in done]
 banked_samples = sum(len(v) for k, v in partial.items() if k not in done)
-print(f"baseline #1184 (sample-checkpointed): {len(targets)} targets, {len(cells)} cells "
-      f"@ samples={SAMPLES}, {WORKERS} workers", flush=True)
-print(f"  resuming: {len(done)}/{len(cells)} cells banked, {len(todo)} to run "
-      f"({banked_samples} partial samples preserved)\n", flush=True)
+print(
+    f"baseline #1184 (sample-checkpointed): {len(targets)} targets, {len(cells)} cells "
+    f"@ samples={SAMPLES}, {WORKERS} workers",
+    flush=True,
+)
+print(
+    f"  resuming: {len(done)}/{len(cells)} cells banked, {len(todo)} to run "
+    f"({banked_samples} partial samples preserved)\n",
+    flush=True,
+)
 
 
 def run_cell(cell):
@@ -101,8 +114,14 @@ def run_cell(cell):
             partial[cellkey] = list(results)
             _atomic_write(part_path, partial)
     hits = sum(1 for h in results if h)
-    rec = {"pair": pair, "band": band, "hits": hits, "samples": SAMPLES,
-           "passed": hits * 2 > SAMPLES, "flap": 0 < hits < SAMPLES}
+    rec = {
+        "pair": pair,
+        "band": band,
+        "hits": hits,
+        "samples": SAMPLES,
+        "passed": hits * 2 > SAMPLES,
+        "flap": 0 < hits < SAMPLES,
+    }
     with lock:
         done[cellkey] = rec
         _atomic_write(ckpt_path, done)
@@ -117,7 +136,10 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as ex:
         completed += 1
         if completed % 10 == 0 or rec["flap"]:
             tag = " FLAP" if rec["flap"] else ""
-            print(f"  [{completed}/{len(cells)}] {cellkey} -> {rec['hits']}/{SAMPLES}{tag}", flush=True)
+            print(
+                f"  [{completed}/{len(cells)}] {cellkey} -> {rec['hits']}/{SAMPLES}{tag}",
+                flush=True,
+            )
 
 # ---- All cells banked: compute per-target verdicts from the checkpoint. ----
 results = []
@@ -131,25 +153,43 @@ for t in targets:
     band_results, calibrated = {}, None
     for band in ac.BANDS:
         if active:
-            passed = sum(1 for p in active if done.get(f"{p}||{band}", {}).get("passed"))
+            passed = sum(
+                1 for p in active if done.get(f"{p}||{band}", {}).get("passed")
+            )
             total = len(active)
             rate = passed / total
         else:
             passed, total, rate = 0, 0, 1.0
-        band_results[band] = {"rate": rate, "total": total, "passed": passed, "model": models[band]}
+        band_results[band] = {
+            "rate": rate,
+            "total": total,
+            "passed": passed,
+            "model": models[band],
+        }
         if calibrated is None and rate >= floor:
             calibrated = band
     if calibrated is None:
         verdict = "floor-failure"
     elif calibrated == declared:
         verdict = "aligned"
-    elif ac.BAND_INDEX[calibrated] < ac.BAND_INDEX.get(declared, ac.BAND_INDEX[ac.DEFAULT_DECLARED_BAND]):
+    elif ac.BAND_INDEX[calibrated] < ac.BAND_INDEX.get(
+        declared, ac.BAND_INDEX[ac.DEFAULT_DECLARED_BAND]
+    ):
         verdict = "downgrade-available"
     else:
         verdict = "upgrade-required"
-    results.append({"target": t, "verdict": verdict, "declared_band": declared,
-                    "calibrated_band": calibrated, "floor": floor,
-                    "band_results": band_results, "quarantined": excluded, "fixture_gap": None})
+    results.append(
+        {
+            "target": t,
+            "verdict": verdict,
+            "declared_band": declared,
+            "calibrated_band": calibrated,
+            "floor": floor,
+            "band_results": band_results,
+            "quarantined": excluded,
+            "fixture_gap": None,
+        }
+    )
 
 # Persist canonical records (compatible with #1185) + a full JSON dump.
 rhash = ac.routing_hash(routing_path, ladder_path if ladder_path.exists() else None)
@@ -160,11 +200,18 @@ ac.save_records(REPO / ".claude" / "evals" / "calibration-records.json", records
 (out_dir / "verdicts.json").write_text(json.dumps(results, indent=2, sort_keys=True))
 
 print("\n================ #1184 BASELINE VERDICTS ================", flush=True)
-order = {"floor-failure": 0, "upgrade-required": 1, "downgrade-available": 2, "aligned": 3}
+order = {
+    "floor-failure": 0,
+    "upgrade-required": 1,
+    "downgrade-available": 2,
+    "aligned": 3,
+}
 for r in sorted(results, key=lambda x: (order.get(x["verdict"], 9), x["target"])):
     rates = " ".join(f"{b}={r['band_results'][b]['rate']:.0%}" for b in ac.BANDS)
-    print(f"  {r['verdict']:20} {r['target']:32} declared={r['declared_band']:6} "
-          f"calibrated={r['calibrated_band']}  [{rates}]")
+    print(
+        f"  {r['verdict']:20} {r['target']:32} declared={r['declared_band']:6} "
+        f"calibrated={r['calibrated_band']}  [{rates}]"
+    )
 if flapping:
     print("\n  FLAPPING (fixture,band) cells — quarantine/rewrite, low-confidence:")
     for f in sorted(set(flapping)):

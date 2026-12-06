@@ -68,7 +68,9 @@ class SubagentTranscripts:
             for record in session_records.iter_file_records(path):
                 if not isinstance(record, dict):
                     continue
-                attribution = attribution or session_records.attribution_agent_of(record)
+                attribution = attribution or session_records.attribution_agent_of(
+                    record
+                )
                 session_signals.accumulate_skill_agent_signals(
                     None, _content_of(record), skills, Counter(), {}
                 )
@@ -94,7 +96,9 @@ class SubagentTranscripts:
         agent_types: dict[str, str] = {}
         for record in session_records.iter_file_records(main):
             if isinstance(record, dict):
-                session_records.join_dispatch_agent_ids(record, dispatch_types, agent_types)
+                session_records.join_dispatch_agent_ids(
+                    record, dispatch_types, agent_types
+                )
         found = agent_types.get(agent_id)
         return session_classify.strip_ns(found) if found else None
 
@@ -106,8 +110,12 @@ def _content_of(record: dict):
 
 def _token_total(usage: dict) -> int | float:
     """Sum of the usage token fields; a non-numeric value in a transcript adds nothing."""
-    values = (session_records.usage_field(usage, f) for f in session_records.USAGE_FIELDS)
-    return sum(v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool))
+    values = (
+        session_records.usage_field(usage, f) for f in session_records.USAGE_FIELDS
+    )
+    return sum(
+        v for v in values if isinstance(v, (int, float)) and not isinstance(v, bool)
+    )
 
 
 def _later(current: datetime | None, text) -> datetime | None:
@@ -139,7 +147,9 @@ def injection_uptake(metric: Metric, ctx: ReportContext) -> ReportLine:
     hits = 0
     for row in part.real:
         session = row.data["session_id"]
-        agent_type = session_classify.strip_ns(streams.row_field(row, "agent_type", str))
+        agent_type = session_classify.strip_ns(
+            streams.row_field(row, "agent_type", str)
+        )
         injected = {session_classify.strip_ns(s) for s in streams.injected_skills(row)}
         key = (session, agent_type)
         if key not in loaded_by_group:
@@ -177,7 +187,12 @@ def report_size_cut(metric: Metric, ctx: ReportContext) -> ReportLine:
         if finding_count == 0:
             clean_pass_rows += 1
             continue
-        round_key = (row.data["session_id"], finding_count, untiered_bytes, tiered_bytes)
+        round_key = (
+            row.data["session_id"],
+            finding_count,
+            untiered_bytes,
+            tiered_bytes,
+        )
         if round_key in seen:
             continue
         seen.add(round_key)
@@ -225,29 +240,51 @@ def completion_guard_sample(metric: Metric, ctx: ReportContext) -> ReportNote:
     ts_field = streams.STREAM_TABLE[metric.instrument].ts_field
     flagged = sorted(
         (r for r in part.real if _classification(r) in FLAGGED),
-        key=lambda r: (streams.row_time(r, ts_field), r.data["session_id"], str(r.file), r.line),
+        key=lambda r: (
+            streams.row_time(r, ts_field),
+            r.data["session_id"],
+            str(r.file),
+            r.line,
+        ),
     )
     matched = _match_runs(flagged, ts_field, ctx.transcripts)
     chosen = random.Random(ctx.seed).sample(flagged, min(SAMPLE_SIZE, len(flagged)))
-    lines = [f"{metric.id} hand-check sample (seed {ctx.seed}): {len(chosen)} of {len(flagged)} flagged"]
+    lines = [
+        f"{metric.id} hand-check sample (seed {ctx.seed}): {len(chosen)} of {len(flagged)} flagged"
+    ]
     data = []
     for row in chosen:
         run = matched.get((row.file, row.line))
         agent = run.agent_id if run else "unmatched"
-        where = _glob_path(ctx.sources.projects_root, run.path, row.data["session_id"]) if run else "none"
-        session = streams.truncate_id(row.data["session_id"])
-        lines.append(f"  session={session} classification={row.data['classification']} agent={agent} transcript={where}")
-        data.append(
-            {"session": session, "classification": row.data["classification"], "agent": agent, "transcript": where}
+        where = (
+            _glob_path(ctx.sources.projects_root, run.path, row.data["session_id"])
+            if run
+            else "none"
         )
-    return ReportNote("completion-guard-sample", tuple(lines), {"seed": ctx.seed, "sample": data})
+        session = streams.truncate_id(row.data["session_id"])
+        lines.append(
+            f"  session={session} classification={row.data['classification']} agent={agent} transcript={where}"
+        )
+        data.append(
+            {
+                "session": session,
+                "classification": row.data["classification"],
+                "agent": agent,
+                "transcript": where,
+            }
+        )
+    return ReportNote(
+        "completion-guard-sample", tuple(lines), {"seed": ctx.seed, "sample": data}
+    )
 
 
 def _classification(row: streams.Row) -> str:
     return streams.row_field(row, "classification", str)
 
 
-def _match_runs(flagged: list[streams.Row], ts_field: str, transcripts: SubagentTranscripts) -> dict:
+def _match_runs(
+    flagged: list[streams.Row], ts_field: str, transcripts: SubagentTranscripts
+) -> dict:
     matched: dict = {}
     taken: set[Path] = set()
     for row in flagged:
@@ -258,7 +295,10 @@ def _match_runs(flagged: list[streams.Row], ts_field: str, transcripts: Subagent
             if run.path not in taken and run.last_ts is not None
         ]
         if free:
-            run = min(free, key=lambda r: (abs((r.last_ts - when).total_seconds()), str(r.path)))
+            run = min(
+                free,
+                key=lambda r: (abs((r.last_ts - when).total_seconds()), str(r.path)),
+            )
             taken.add(run.path)
             matched[(row.file, row.line)] = run
     return matched
@@ -289,7 +329,11 @@ def test_review_token_delta(metric: Metric, ctx: ReportContext) -> ReportLine:
     dispatches: list[tuple[str, SubagentRun]] = []
     left_out = 0
     for session in ctx.index.sessions_with_subagents():
-        runs = [run for run in ctx.transcripts.runs(session) if run.agent_type == TEST_REVIEW]
+        runs = [
+            run
+            for run in ctx.transcripts.runs(session)
+            if run.agent_type == TEST_REVIEW
+        ]
         if ctx.index.classify(session) == streams.SESSION_REAL:
             dispatches += [(session, run) for run in runs]
         else:
@@ -297,18 +341,29 @@ def test_review_token_delta(metric: Metric, ctx: ReportContext) -> ReportLine:
     timed = [(session, run) for session, run in dispatches if run.last_ts is not None]
     before = [(s, r) for s, r in timed if r.last_ts < ctx.boundary]
     after = [
-        (s, r) for s, r in timed
-        if r.last_ts >= ctx.boundary and streams.in_window(r.last_ts, ctx.start, ctx.end)
+        (s, r)
+        for s, r in timed
+        if r.last_ts >= ctx.boundary
+        and streams.in_window(r.last_ts, ctx.start, ctx.end)
     ]
     means = [
-        sum(run.tokens for _, run in side) / len(side) if side else None for side in (before, after)
+        sum(run.tokens for _, run in side) / len(side) if side else None
+        for side in (before, after)
     ]
     ns = (len(before), len(after))
-    value = 100.0 * (means[1] - means[0]) / means[0] if None not in means and means[0] else None
+    value = (
+        100.0 * (means[1] - means[0]) / means[0]
+        if None not in means and means[0]
+        else None
+    )
     # One empty side leaves the other side's N to decide between NULL and insufficient.
     present = [n for n in ns if n]
     outcome = streams.evaluate_status(
-        min(present, default=0), metric.minimum_n, value, metric.keep, side_empty=0 in ns
+        min(present, default=0),
+        metric.minimum_n,
+        value,
+        metric.keep,
+        side_empty=0 in ns,
     )
     show_means = not outcome.token.startswith(streams.TOKEN_NULL_PREFIX)
     sides = []
@@ -318,13 +373,21 @@ def test_review_token_delta(metric: Metric, ctx: ReportContext) -> ReportLine:
         else:
             sides.append(
                 f"{label}: N={n} {metric.n_unit}"
-                + (f", mean {formatting.number_text(mean)} tokens" if show_means else "")
+                + (
+                    f", mean {formatting.number_text(mean)} tokens"
+                    if show_means
+                    else ""
+                )
             )
     notes = []
     if left_out:
-        notes.append(f"left out: {left_out} dispatches of sessions with no real transcript")
+        notes.append(
+            f"left out: {left_out} dispatches of sessions with no real transcript"
+        )
     if len(timed) < len(dispatches):
-        notes.append(f"left out: {len(dispatches) - len(timed)} dispatches with no timestamp")
+        notes.append(
+            f"left out: {len(dispatches) - len(timed)} dispatches with no timestamp"
+        )
     return ReportLine(
         streams.MetricResult(
             metric.id,

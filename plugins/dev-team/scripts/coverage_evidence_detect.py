@@ -84,20 +84,29 @@ def _load_json(raw: bytes):
         # Normalise newlines as universal-newline text reads do, so error offsets stay stable.
         text = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         return json.loads(text)
-    except (ValueError, RecursionError) as exc:  # bad JSON or bytes, oversized integer, deep nesting
+    except (
+        ValueError,
+        RecursionError,
+    ) as exc:  # bad JSON or bytes, oversized integer, deep nesting
         raise _Malformed(f"malformed: {exc}") from exc
 
 
 def _load_xml_root(raw: bytes):
     try:
         return ET.fromstring(raw)
-    except (ET.ParseError, ValueError, LookupError) as exc:  # bad or unsupported encoding
+    except (
+        ET.ParseError,
+        ValueError,
+        LookupError,
+    ) as exc:  # bad or unsupported encoding
         raise _Malformed(f"malformed: {exc}") from exc
 
 
 def _is_coveragepy(data) -> bool:
-    return isinstance(data, dict) and isinstance(data.get("meta"), dict) and isinstance(
-        data.get("files"), dict
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("meta"), dict)
+        and isinstance(data.get("files"), dict)
     )
 
 
@@ -108,20 +117,29 @@ def _has_contexts(data: dict) -> bool:
     for entry in data["files"].values():
         contexts = entry.get("contexts") if isinstance(entry, dict) else None
         if isinstance(contexts, dict) and any(
-            label for labels in contexts.values() if isinstance(labels, list) for label in labels
+            label
+            for labels in contexts.values()
+            if isinstance(labels, list)
+            for label in labels
         ):
             return True
     return False
 
 
 def _is_stryker(data) -> bool:
-    return isinstance(data, dict) and "schemaVersion" in data and isinstance(data.get("files"), dict)
+    return (
+        isinstance(data, dict)
+        and "schemaVersion" in data
+        and isinstance(data.get("files"), dict)
+    )
 
 
 def _stryker_has_per_test_data(data: dict) -> bool:
     for entry in data["files"].values():
         for mutant in entry.get("mutants", []) if isinstance(entry, dict) else []:
-            if isinstance(mutant, dict) and (mutant.get("killedBy") or mutant.get("coveredBy")):
+            if isinstance(mutant, dict) and (
+                mutant.get("killedBy") or mutant.get("coveredBy")
+            ):
                 return True
     return False
 
@@ -189,11 +207,7 @@ def _is_positive_int(value: str) -> bool:
 
 
 def _istanbul_has_hits(data: dict) -> bool:
-    return any(
-        _is_count(n) and n > 0
-        for v in data.values()
-        for n in v["s"].values()
-    )
+    return any(_is_count(n) and n > 0 for v in data.values() for n in v["s"].values())
 
 
 def _v8_has_hits(data: dict) -> bool:
@@ -281,7 +295,9 @@ def _classify_coverage_file(file: Path) -> tuple[str | None, str | None]:
 
 
 def _classify_coverage_dir(directory: Path) -> tuple[str | None, str | None]:
-    files = sorted(p for p in directory.iterdir() if p.is_file() and not p.name.startswith("."))
+    files = sorted(
+        p for p in directory.iterdir() if p.is_file() and not p.name.startswith(".")
+    )
     if not files:
         return None, UNRECOGNISED
     formats: set[str] = set()
@@ -304,9 +320,15 @@ def _classify_mutation_file(file: Path) -> tuple[str | None, str | None]:
         return None, UNRECOGNISED
     data = _load_json(raw)
     if _is_stryker(data):
-        return ("stryker", None) if _stryker_has_per_test_data(data) else (None, NO_CONTEXTS)
+        return (
+            ("stryker", None)
+            if _stryker_has_per_test_data(data)
+            else (None, NO_CONTEXTS)
+        )
     if _is_mutmut(data):
-        return ("mutmut", None) if _mutmut_has_per_test_data(data) else (None, NO_CONTEXTS)
+        return (
+            ("mutmut", None) if _mutmut_has_per_test_data(data) else (None, NO_CONTEXTS)
+        )
     return None, UNRECOGNISED
 
 

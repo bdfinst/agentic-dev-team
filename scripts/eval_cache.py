@@ -89,9 +89,13 @@ _SCRIPT_RE = re.compile(r"scripts/([A-Za-z0-9_]+)\.py")
 class Dirs:
     """Resolved repo locations; overridable so tests run on a tmp corpus."""
 
-    def __init__(self, repo_root: Path, expected_dir: Path | None = None,
-                 fixtures_dir: Path | None = None,
-                 plugin_root: Path | None = None):
+    def __init__(
+        self,
+        repo_root: Path,
+        expected_dir: Path | None = None,
+        fixtures_dir: Path | None = None,
+        plugin_root: Path | None = None,
+    ):
         self.repo_root = repo_root
         self.expected = expected_dir or repo_root / "evals" / "expected"
         self.fixtures = fixtures_dir or repo_root / "evals" / "fixtures"
@@ -278,6 +282,7 @@ def compute_fingerprint(pair: str, dirs: Dirs, model: str = DEFAULT_MODEL):
 # Cache I/O — corruption is never fatal.
 # --------------------------------------------------------------------------
 
+
 def load_cache(path: Path) -> dict:
     """Load the cache; any error (missing, corrupt, wrong shape) -> empty."""
     try:
@@ -306,8 +311,11 @@ def cache_get(cache: dict, pair: str, sha: str):
     return entry.get("actual")
 
 
-def cache_put(cache: dict, pair: str, sha: str, actual: dict, model: str = DEFAULT_MODEL) -> None:
+def cache_put(
+    cache: dict, pair: str, sha: str, actual: dict, model: str = DEFAULT_MODEL
+) -> None:
     from datetime import datetime
+
     cache.setdefault("entries", {})[pair] = {
         "sha": sha,
         "passed": True,
@@ -320,6 +328,7 @@ def cache_put(cache: dict, pair: str, sha: str, actual: dict, model: str = DEFAU
 # --------------------------------------------------------------------------
 # Pair enumeration over the corpus.
 # --------------------------------------------------------------------------
+
 
 def corpus_pairs(dirs: Dirs, only: set | None):
     """Yield (pair, block) for every gradable target in the expected corpus."""
@@ -344,27 +353,44 @@ def _split_actual(actuals_entry_block: dict, block: str, name: str):
 # CLI
 # --------------------------------------------------------------------------
 
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo-root", default=".")
     ap.add_argument("--expected-dir")
     ap.add_argument("--fixtures-dir")
     ap.add_argument("--plugin-root")
-    ap.add_argument("--cache", help="cache file (default: <repo>/evals/.eval-cache.json)")
-    ap.add_argument("--only", default="",
-                    help="comma-separated agent/skill names to scope to")
-    ap.add_argument("--model", default=DEFAULT_MODEL,
-                    help="resolved model identity (#881) — a fingerprint dimension; "
-                         f"defaults to {DEFAULT_MODEL!r} when omitted")
-    ap.add_argument("--fingerprint", metavar="PAIR",
-                    help="print the SHA + contributing files for <stem>::<target>")
-    ap.add_argument("--plan", action="store_true",
-                    help="classify corpus pairs into cache hits/misses")
+    ap.add_argument(
+        "--cache", help="cache file (default: <repo>/evals/.eval-cache.json)"
+    )
+    ap.add_argument(
+        "--only", default="", help="comma-separated agent/skill names to scope to"
+    )
+    ap.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help="resolved model identity (#881) — a fingerprint dimension; "
+        f"defaults to {DEFAULT_MODEL!r} when omitted",
+    )
+    ap.add_argument(
+        "--fingerprint",
+        metavar="PAIR",
+        help="print the SHA + contributing files for <stem>::<target>",
+    )
+    ap.add_argument(
+        "--plan",
+        action="store_true",
+        help="classify corpus pairs into cache hits/misses",
+    )
     ap.add_argument("--plan-out", help="write the plan JSON here")
-    ap.add_argument("--replay-out",
-                    help="write prefilled replay actuals (cache hits) here")
-    ap.add_argument("--store", action="store_true",
-                    help="grade --actuals and store PASSing pairs to the cache")
+    ap.add_argument(
+        "--replay-out", help="write prefilled replay actuals (cache hits) here"
+    )
+    ap.add_argument(
+        "--store",
+        action="store_true",
+        help="grade --actuals and store PASSing pairs to the cache",
+    )
     ap.add_argument("--actuals", help="actuals.json (with --store)")
     ap.add_argument("--baseline", help="baseline.json (with --store, optional)")
     args = ap.parse_args(argv)
@@ -376,7 +402,9 @@ def main(argv: list[str]) -> int:
         Path(args.fixtures_dir).resolve() if args.fixtures_dir else None,
         Path(args.plugin_root).resolve() if args.plugin_root else None,
     )
-    cache_path = Path(args.cache) if args.cache else repo_root / "evals" / ".eval-cache.json"
+    cache_path = (
+        Path(args.cache) if args.cache else repo_root / "evals" / ".eval-cache.json"
+    )
     only = {s.strip() for s in args.only.split(",") if s.strip()} or None
 
     if args.fingerprint:
@@ -414,10 +442,14 @@ def main(argv: list[str]) -> int:
             replay: dict = {}
             for pair, info in hits.items():
                 stem, _, name = pair.partition("::")
-                replay.setdefault(stem, {}).setdefault(info["block"], {})[name] = info["actual"]
+                replay.setdefault(stem, {}).setdefault(info["block"], {})[name] = info[
+                    "actual"
+                ]
             Path(args.replay_out).write_text(json.dumps(replay, indent=2) + "\n")
-        print(f"plan: {len(hits)} cache hit(s) replayable, {len(misses)} miss(es) "
-              f"need live dispatch.")
+        print(
+            f"plan: {len(hits)} cache hit(s) replayable, {len(misses)} miss(es) "
+            f"need live dispatch."
+        )
         for pair in sorted(misses):
             print(f"  · miss {pair}")
         return 0

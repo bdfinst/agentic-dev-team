@@ -17,7 +17,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import contract_failure_report as cfr
@@ -45,7 +47,13 @@ class TestDispatchCounts:
         assert cfr.dispatch_counts(rows) == {"concurrency-review": 1}
 
     def test_rows_without_an_agent_name_are_skipped(self):
-        rows = [{"hook": "agent_dispatch_ledger", "decision": "record", "matched_rule": "  "}]
+        rows = [
+            {
+                "hook": "agent_dispatch_ledger",
+                "decision": "record",
+                "matched_rule": "  ",
+            }
+        ]
         assert cfr.dispatch_counts(rows) == {}
 
 
@@ -97,7 +105,11 @@ class TestBuildReport:
             failures(("a-review", "empty"), ("b-review", "truncated")),
             ledger("a-review", "a-review", "b-review", "b-review"),
         )
-        assert report["totals"] == {"dispatches": 4, "failures": 2, "rate": pytest.approx(0.5)}
+        assert report["totals"] == {
+            "dispatches": 4,
+            "failures": 2,
+            "rate": pytest.approx(0.5),
+        }
 
     def test_no_data_at_all_yields_empty_report(self):
         report = cfr.build_report([], [])
@@ -169,7 +181,14 @@ class TestReadOnlyMigration:
         legacy_dir.mkdir()
         legacy_file = legacy_dir / "boundary-events.jsonl"
         legacy_file.write_text(
-            json.dumps({"hook": "agent_dispatch_ledger", "decision": "record", "matched_rule": "x"}) + "\n",
+            json.dumps(
+                {
+                    "hook": "agent_dispatch_ledger",
+                    "decision": "record",
+                    "matched_rule": "x",
+                }
+            )
+            + "\n",
             encoding="utf-8",
         )
 
@@ -180,5 +199,7 @@ class TestReadOnlyMigration:
             check=True,
         )
 
-        assert legacy_file.exists(), "a read-only report must never migrate a legacy metrics file"
+        assert legacy_file.exists(), (
+            "a read-only report must never migrate a legacy metrics file"
+        )
         assert not (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").exists()

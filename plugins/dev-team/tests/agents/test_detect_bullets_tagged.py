@@ -125,7 +125,9 @@ def test_tagging_leaves_detect_wording_unchanged(agent):
 def test_exactly_the_convertible_bullets_are_pointers(agent):
     current, pinned = _current_and_pinned(agent)
 
-    converted = [then for now, then in zip(current, pinned) if _converted_to_pointer(now)]
+    converted = [
+        then for now, then in zip(current, pinned) if _converted_to_pointer(now)
+    ]
 
     assert converted == CONVERTED_BULLETS.get(agent, [])
 

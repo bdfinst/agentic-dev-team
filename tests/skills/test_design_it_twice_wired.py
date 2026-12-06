@@ -16,9 +16,9 @@ from __future__ import annotations
 from _repo_root import REPO_ROOT
 
 PLUGIN = REPO_ROOT / "plugins" / "dev-team"
-DESIGN_IT_TWICE = (
-    PLUGIN / "skills" / "design-it-twice" / "SKILL.md"
-).read_text(encoding="utf-8")
+DESIGN_IT_TWICE = (PLUGIN / "skills" / "design-it-twice" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 ARCHITECT = (PLUGIN / "agents" / "architect.md").read_text(encoding="utf-8")
 
 

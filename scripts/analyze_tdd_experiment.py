@@ -14,6 +14,7 @@ Usage:
   python3 scripts/analyze_tdd_experiment.py --data a.jsonl --data b.jsonl \
       [--json out.json]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,12 +27,30 @@ from pathlib import Path
 
 # Canonical size membership. A task counts toward a size only if it appears here.
 SIZES = {
-    "small": ["exp-tdd-word-tally", "exp-tdd-roman", "exp-tdd-fizzbuzz",
-              "exp-tdd-rpn", "exp-tdd-rle", "exp-tdd-caesar"],
-    "medium": ["exp-tdd-stats", "exp-tdd-intervals", "exp-tdd-timeparse",
-               "exp-tdd-money", "exp-tdd-matrix", "exp-tdd-csvlite"],
-    "large": ["exp-tdd-spreadsheet", "exp-tdd-jsonptr", "exp-tdd-scheduler",
-              "exp-tdd-template-engine", "exp-tdd-ledger", "exp-tdd-router"],
+    "small": [
+        "exp-tdd-word-tally",
+        "exp-tdd-roman",
+        "exp-tdd-fizzbuzz",
+        "exp-tdd-rpn",
+        "exp-tdd-rle",
+        "exp-tdd-caesar",
+    ],
+    "medium": [
+        "exp-tdd-stats",
+        "exp-tdd-intervals",
+        "exp-tdd-timeparse",
+        "exp-tdd-money",
+        "exp-tdd-matrix",
+        "exp-tdd-csvlite",
+    ],
+    "large": [
+        "exp-tdd-spreadsheet",
+        "exp-tdd-jsonptr",
+        "exp-tdd-scheduler",
+        "exp-tdd-template-engine",
+        "exp-tdd-ledger",
+        "exp-tdd-router",
+    ],
 }
 TASK_SIZE = {t: s for s, ts in SIZES.items() for t in ts}
 ARMS = ["build-pipeline", "test-first", "test-after"]
@@ -74,7 +93,7 @@ def per_task_arm(rows: dict, size: str) -> dict:
     pass_build, pass_change, n_trials, cov, mut, turns}."""
     tasks = SIZES[size]
     trials = defaultdict(set)
-    for (task, arm, trial, stage) in rows:
+    for task, arm, trial, stage in rows:
         if task in tasks:
             trials[(task, arm)].add(trial)
     out: dict = {t: {} for t in tasks}
@@ -112,9 +131,12 @@ def per_task_arm(rows: dict, size: str) -> dict:
                 "total_cost": _median(totals),
                 "build_cost": _median(builds),
                 "change_cost": _median(changes),
-                "pass_build": pb, "pass_change": pc,
-                "cov": _median(covs), "mut": _median(muts),
-                "turns": _median(turns), "n_trials": len(ts),
+                "pass_build": pb,
+                "pass_change": pc,
+                "cov": _median(covs),
+                "mut": _median(muts),
+                "turns": _median(turns),
+                "n_trials": len(ts),
             }
     return out
 
@@ -128,7 +150,7 @@ def sign_test(diffs: list[float]) -> dict:
     if n == 0:
         return {"n": 0, "pos": 0, "neg": 0, "p": 1.0}
     k = min(pos, n - pos)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2**n)
     return {"n": n, "pos": pos, "neg": n - pos, "p": round(min(1.0, 2 * tail), 4)}
 
 
@@ -155,6 +177,7 @@ def wilcoxon(diffs: list[float]) -> dict:
     # Exact distribution by enumerating all 2^n sign assignments of ranks 1..n.
     if n <= 18:
         from itertools import product
+
         base = sorted(abs(r) for r in ranks)
         count = 0
         total = 0
@@ -178,8 +201,7 @@ def pass_rate(flags: list[bool]) -> str:
 
 def analyze_size(rows: dict, size: str) -> dict:
     pta = per_task_arm(rows, size)
-    present_arms = [a for a in ARMS
-                    if any(a in pta[t] for t in SIZES[size])]
+    present_arms = [a for a in ARMS if any(a in pta[t] for t in SIZES[size])]
     arm_costs = {a: [] for a in present_arms}
     arm_cov = {a: [] for a in present_arms}
     arm_mut = {a: [] for a in present_arms}
@@ -220,22 +242,38 @@ def analyze_size(rows: dict, size: str) -> dict:
     return {
         "size": size,
         "arms": present_arms,
-        "arm_median_total_cost": {a: (round(_median([c for _, c in arm_costs[a]]), 4)
-                                      if arm_costs[a] else None)
-                                  for a in present_arms},
-        "arm_median_cov": {a: (round(_median(arm_cov[a]), 1) if arm_cov[a] else None)
-                           for a in present_arms},
-        "arm_median_mut": {a: (round(_median(arm_mut[a]), 3) if arm_mut[a] else None)
-                           for a in present_arms},
-        "arm_median_turns": {a: (_median(arm_turns[a]) if arm_turns[a] else None)
-                             for a in present_arms},
+        "arm_median_total_cost": {
+            a: (
+                round(_median([c for _, c in arm_costs[a]]), 4)
+                if arm_costs[a]
+                else None
+            )
+            for a in present_arms
+        },
+        "arm_median_cov": {
+            a: (round(_median(arm_cov[a]), 1) if arm_cov[a] else None)
+            for a in present_arms
+        },
+        "arm_median_mut": {
+            a: (round(_median(arm_mut[a]), 3) if arm_mut[a] else None)
+            for a in present_arms
+        },
+        "arm_median_turns": {
+            a: (_median(arm_turns[a]) if arm_turns[a] else None) for a in present_arms
+        },
         "pass_build": {a: pass_rate(pb[a]) for a in present_arms},
         "pass_change": {a: pass_rate(pc[a]) for a in present_arms},
-        "per_task_cost": {t: {a: (round(pta[t][a]["total_cost"], 4)
-                                  if pta[t].get(a) and pta[t][a]["total_cost"] is not None
-                                  else None)
-                              for a in present_arms}
-                          for t in SIZES[size]},
+        "per_task_cost": {
+            t: {
+                a: (
+                    round(pta[t][a]["total_cost"], 4)
+                    if pta[t].get(a) and pta[t][a]["total_cost"] is not None
+                    else None
+                )
+                for a in present_arms
+            }
+            for t in SIZES[size]
+        },
         "pairs": pairs,
         "n_tasks_with_data": sum(1 for t in SIZES[size] if pta[t]),
     }
@@ -244,33 +282,44 @@ def analyze_size(rows: dict, size: str) -> dict:
 def fmt_md(summaries: list[dict]) -> str:
     L = []
     for s in summaries:
-        L.append(f"### {s['size'].capitalize()} "
-                 f"({s['n_tasks_with_data']} tasks with data)\n")
-        L.append("| Arm | Correct build | Correct change | "
-                 "Median total cost | Cov% | Mutation | Median turns |")
+        L.append(
+            f"### {s['size'].capitalize()} ({s['n_tasks_with_data']} tasks with data)\n"
+        )
+        L.append(
+            "| Arm | Correct build | Correct change | "
+            "Median total cost | Cov% | Mutation | Median turns |"
+        )
         L.append("|---|---|---|---|---|---|---|")
         for a in s["arms"]:
-            L.append(f"| {a} | {s['pass_build'][a]} | {s['pass_change'][a]} | "
-                     f"${s['arm_median_total_cost'][a]} | "
-                     f"{s['arm_median_cov'][a]} | {s['arm_median_mut'][a]} | "
-                     f"{s['arm_median_turns'][a]} |")
+            L.append(
+                f"| {a} | {s['pass_build'][a]} | {s['pass_change'][a]} | "
+                f"${s['arm_median_total_cost'][a]} | "
+                f"{s['arm_median_cov'][a]} | {s['arm_median_mut'][a]} | "
+                f"{s['arm_median_turns'][a]} |"
+            )
         L.append("")
         for name, p in s["pairs"].items():
             a1, a2 = name.split("__vs__")
-            L.append(f"- **{a1} vs {a2}** (n={len(p['tasks'])} paired): "
-                     f"median Δ=${p['median_diff']} "
-                     f"({a1} higher in {p['a1_higher_in']}, "
-                     f"{a2} higher in {p['a2_higher_in']}); "
-                     f"sign p={p['sign_test']['p']}, "
-                     f"Wilcoxon p={p['wilcoxon']['p']}")
+            L.append(
+                f"- **{a1} vs {a2}** (n={len(p['tasks'])} paired): "
+                f"median Δ=${p['median_diff']} "
+                f"({a1} higher in {p['a1_higher_in']}, "
+                f"{a2} higher in {p['a2_higher_in']}); "
+                f"sign p={p['sign_test']['p']}, "
+                f"Wilcoxon p={p['wilcoxon']['p']}"
+            )
         L.append("")
     return "\n".join(L)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", action="append", required=True,
-                    help="JSONL (or JSON array) file(s); repeat")
+    ap.add_argument(
+        "--data",
+        action="append",
+        required=True,
+        help="JSONL (or JSON array) file(s); repeat",
+    )
     ap.add_argument("--json", default="", help="write machine summary here")
     args = ap.parse_args(argv)
     rows = load([Path(p) for p in args.data])

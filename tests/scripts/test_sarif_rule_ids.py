@@ -29,8 +29,7 @@ import validate
 
 SCHEMA = json.loads(
     (
-        REPO_ROOT
-        / "plugins/dev-team/knowledge/schemas/unified-finding-v1.json"
+        REPO_ROOT / "plugins/dev-team/knowledge/schemas/unified-finding-v1.json"
     ).read_text()
 )
 #: The envelope's own `rule_id` constraint — the oracle here, not a restatement.
@@ -68,8 +67,8 @@ def test_rule_id_construction(driver, raw, expected):
     [
         ("oxlint", "jsx-a11y(alt-text)"),
         ("oxlint", "eslint(no-magic-numbers)"),
-        ("oxlint", "weird((nested))"),      # unmatched shape must still be valid
-        ("oxlint", "trailing()"),           # empty rule half
+        ("oxlint", "weird((nested))"),  # unmatched shape must still be valid
+        ("oxlint", "trailing()"),  # empty rule half
         ("ruff", "N802"),
         ("ruff", "ANN101"),
         ("semgrep", "python.lang.security.audit.eval-detected"),
@@ -84,7 +83,7 @@ def test_rule_id_construction(driver, raw, expected):
         ("oxlint", "()"),
         ("oxlint", "日本語"),
         ("oxlint", "---"),
-        ("日本語", "N802"),          # driver that kebabs to nothing
+        ("日本語", "N802"),  # driver that kebabs to nothing
         ("   ", "a(b)"),
     ],
 )
@@ -174,7 +173,10 @@ def test_the_module_imports_without_the_jsonschema_dependency():
         """
     ) % str(REPO_ROOT / "evals" / "static-analysis-tools")
     result = subprocess.run(
-        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60,
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        timeout=60,
         check=False,
     )
     assert result.returncode == 0, f"{result.stdout}{result.stderr}"

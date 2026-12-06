@@ -21,9 +21,7 @@ import re
 
 from skill_doc_helpers import PLUGIN_ROOT
 
-HANDOFF = (PLUGIN_ROOT / "skills" / "handoff" / "SKILL.md").read_text(
-    encoding="utf-8"
-)
+HANDOFF = (PLUGIN_ROOT / "skills" / "handoff" / "SKILL.md").read_text(encoding="utf-8")
 SUMMARY_TEMPLATES = (
     PLUGIN_ROOT / "skills" / "handoff" / "references" / "summary-templates.md"
 ).read_text(encoding="utf-8")
@@ -36,9 +34,9 @@ HEADLESS_RUN = (PLUGIN_ROOT / "skills" / "headless-run" / "SKILL.md").read_text(
 HUMAN_OVERSIGHT = (
     PLUGIN_ROOT / "skills" / "human-oversight-protocol" / "SKILL.md"
 ).read_text(encoding="utf-8")
-ISSUES_FROM_PLAN = (
-    PLUGIN_ROOT / "skills" / "issues-from-plan" / "SKILL.md"
-).read_text(encoding="utf-8")
+ISSUES_FROM_PLAN = (PLUGIN_ROOT / "skills" / "issues-from-plan" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 
 _BARE_MEMORY_RE = re.compile(r"(?<!\.claude/)memory/")
 

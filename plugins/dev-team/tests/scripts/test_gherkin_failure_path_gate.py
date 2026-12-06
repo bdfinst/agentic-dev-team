@@ -82,7 +82,11 @@ def test_tag_on_a_following_feature_block_does_not_leak_into_this_blocks_text(tm
     keyword-matching tag like "@error-handling" on Feature B could make
     Feature A pass the gate even though Feature A has no failure-path
     scenario of its own."""
-    text = HAPPY_ONLY + "\n@error-handling\n" + HAPPY_ONLY.replace("Orders API", "Refunds API")
+    text = (
+        HAPPY_ONLY
+        + "\n@error-handling\n"
+        + HAPPY_ONLY.replace("Orders API", "Refunds API")
+    )
     features = gate.parse_features(text, "combined.feature")
     assert len(features) == 2
     assert "error-handling" not in features[0]["scenario_text"].lower()
@@ -228,7 +232,9 @@ def test_main_strips_control_characters_from_file_path_in_text_output(tmp_path, 
     assert "\x1b" not in out
 
 
-def test_main_strips_control_characters_from_feature_title_in_text_output(tmp_path, capsys):
+def test_main_strips_control_characters_from_feature_title_in_text_output(
+    tmp_path, capsys
+):
     """The Feature: title guard is a separate _safe_for_terminal call site
     from the file-path guard above — each needs its own hostile-input
     coverage, or reverting just this one call would leave the suite green."""
@@ -247,7 +253,9 @@ def test_main_strips_control_characters_from_feature_title_in_text_output(tmp_pa
     assert "Orders API" in out
 
 
-def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(tmp_path, capsys):
+def test_main_strips_control_characters_from_dirs_display_when_dir_is_missing(
+    tmp_path, capsys
+):
     """--dir is composed by gherkin-derive from a probe of the target repo,
     not always typed by a human — the WARN branch's dirs_display needs the
     same guard as a scanned file's path, since it's the same untrusted-path

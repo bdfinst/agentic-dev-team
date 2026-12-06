@@ -54,7 +54,9 @@ def proj(tmp_path):
     return p
 
 
-@pytest.mark.parametrize("raw,expected", [("1", 1), ("40", 40), ("99", 99), ("100", 100)])
+@pytest.mark.parametrize(
+    "raw,expected", [("1", 1), ("40", 40), ("99", 99), ("100", 100)]
+)
 def test_validate_accepts_integers_1_to_100(raw, expected):
     assert validate_pct(raw) == expected
 
@@ -98,8 +100,13 @@ def test_project_files_configure(proj, env, name):
 def test_user_settings_via_claude_config_dir(proj, env, tmp_path):
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    (cfg / "settings.json").write_text(json.dumps({"env": {KEY: "30"}}), encoding="utf-8")
-    assert autocompact_configured(proj, {**env, "CLAUDE_CONFIG_DIR": str(cfg)}) is Status.CONFIGURED
+    (cfg / "settings.json").write_text(
+        json.dumps({"env": {KEY: "30"}}), encoding="utf-8"
+    )
+    assert (
+        autocompact_configured(proj, {**env, "CLAUDE_CONFIG_DIR": str(cfg)})
+        is Status.CONFIGURED
+    )
 
 
 def test_user_settings_via_home(proj, env):
@@ -111,7 +118,9 @@ def test_claude_config_dir_wins_over_home(proj, env, tmp_path):
     _user(env, "abc")  # HOME copy is invalid
     cfg = tmp_path / "cfg"
     cfg.mkdir()
-    (cfg / "settings.json").write_text(json.dumps({"env": {KEY: "30"}}), encoding="utf-8")
+    (cfg / "settings.json").write_text(
+        json.dumps({"env": {KEY: "30"}}), encoding="utf-8"
+    )
     d = detect(proj, {**env, "CLAUDE_CONFIG_DIR": str(cfg)})
     assert (d.status, d.source) == (Status.CONFIGURED, "user settings.json")
 
@@ -159,7 +168,15 @@ def test_local_overrides_project(proj, env):
 
 @pytest.mark.parametrize(
     "raw",
-    ["{not json", "[]", '{"env": "x"}', '{"env": {}}', '{"env": {"OTHER": "1"}}', "", "null"],
+    [
+        "{not json",
+        "[]",
+        '{"env": "x"}',
+        '{"env": {}}',
+        '{"env": {"OTHER": "1"}}',
+        "",
+        "null",
+    ],
 )
 def test_malformed_or_keyless_settings_are_absent(proj, env, raw):
     _settings(proj, "settings.json", raw=raw)

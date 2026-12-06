@@ -57,7 +57,10 @@ _DOCS_THAT_MAY_NAME_THE_BANNED_FORM = {
 def _tracked_files() -> list[str]:
     out = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "ls-files", "-z"],
-        capture_output=True, text=True, check=True, timeout=60,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
     ).stdout
     return [f for f in out.split("\0") if f]
 
@@ -122,14 +125,16 @@ def _offenders(paths: list[str]) -> list[str]:
 
 
 #: A quoted or bare `mktemp` argument containing a run of Xs — the template.
-_TEMPLATE_ARG_RE = re.compile(r"""(?:"([^"]*XXX+[^"]*)"|'([^']*XXX+[^']*)'|(\S*XXX+\S*))""")
+_TEMPLATE_ARG_RE = re.compile(
+    r"""(?:"([^"]*XXX+[^"]*)"|'([^']*XXX+[^']*)'|(\S*XXX+\S*))"""
+)
 
 
 def _template_args(line: str) -> list[str]:
     """Every `mktemp` template argument on one line, quotes stripped."""
     if "mktemp" not in line:
         return []
-    after = line[line.index("mktemp") + len("mktemp"):]
+    after = line[line.index("mktemp") + len("mktemp") :]
     return [next(g for g in m.groups() if g) for m in _TEMPLATE_ARG_RE.finditer(after)]
 
 
@@ -154,7 +159,9 @@ def _shell_bearing_files() -> list[str]:
             out.append(rel)
         elif rel.endswith(_SHELL_COMPOSING_SUFFIXES):
             try:
-                if "mktemp" in (REPO_ROOT / rel).read_text(encoding="utf-8", errors="replace"):
+                if "mktemp" in (REPO_ROOT / rel).read_text(
+                    encoding="utf-8", errors="replace"
+                ):
                     out.append(rel)
             except (OSError, IsADirectoryError):
                 continue
@@ -218,8 +225,7 @@ def test_no_shell_script_uses_the_non_portable_mktemp_t_form():
         "argument as a literal prefix, so the file does not land where the "
         "caller asked (issue #1993). Use a full template path instead:\n"
         '    mktemp "${TMPDIR:-/tmp}/my-prefix-XXXXXX"\n'
-        '    mktemp -d "${TMPDIR:-/tmp}/my-prefix-XXXXXX"\n\n'
-        + "\n".join(offenders)
+        '    mktemp -d "${TMPDIR:-/tmp}/my-prefix-XXXXXX"\n\n' + "\n".join(offenders)
     )
 
 
@@ -258,12 +264,13 @@ def test_no_documentation_teaches_the_non_portable_form():
     """
     docs = [p for p in _tracked_files() if p.endswith((".md", ".mdx"))]
     offenders = [
-        o for o in _offenders(docs)
+        o
+        for o in _offenders(docs)
         if o.split(":", 1)[0] not in _DOCS_THAT_MAY_NAME_THE_BANNED_FORM
     ]
     assert not offenders, (
         "Documentation teaches `mktemp -t`, which is not portable (issue "
-        "#1993). Use `mktemp \"${TMPDIR:-/tmp}/prefix-XXXXXX\"` in examples:\n"
+        '#1993). Use `mktemp "${TMPDIR:-/tmp}/prefix-XXXXXX"` in examples:\n'
         + "\n".join(offenders)
     )
 
@@ -271,11 +278,11 @@ def test_no_documentation_teaches_the_non_portable_form():
 @pytest.mark.parametrize(
     "command",
     [
-        'mktemp -t foo-XXXXXX',
-        'mktemp -d -t foo-XXXXXX',
+        "mktemp -t foo-XXXXXX",
+        "mktemp -d -t foo-XXXXXX",
         'x="$(mktemp -t foo.XXXXXX)"',
-        'mktemp -q -t foo-XXXXXX',
-        'mktemp foo-XXXXXX -t',
+        "mktemp -q -t foo-XXXXXX",
+        "mktemp foo-XXXXXX -t",
     ],
 )
 def test_the_detector_matches_the_forms_it_claims_to(command, tmp_path):
@@ -292,8 +299,8 @@ def test_the_detector_matches_the_forms_it_claims_to(command, tmp_path):
     [
         'mktemp "${TMPDIR:-/tmp}/foo-XXXXXX"',
         'mktemp -d "${TMPDIR:-/tmp}/foo-XXXXXX"',
-        'mktemp -d',
-        'mktemp',
+        "mktemp -d",
+        "mktemp",
         'echo "use mktemp with a template"',
     ],
 )
@@ -303,21 +310,23 @@ def test_the_detector_does_not_match_portable_forms(command):
 
 def test_a_trailing_comment_naming_the_form_is_not_a_finding(tmp_path):
     """Prose on a code line is prose. Scanning the raw line flagged it."""
-    lines = list(_logical_lines('echo hi  # never use mktemp -t here\n'))
+    lines = list(_logical_lines("echo hi  # never use mktemp -t here\n"))
     assert not any(_MKTEMP_T_RE.search(code) for _, code in lines), lines
 
 
 def test_a_continuation_split_invocation_is_still_a_finding():
     """`mktemp \\` + `  -t foo` puts the command and the flag on different
     physical lines, so a per-line grep sees neither."""
-    text = 'LOG=$(mktemp \\\n  -t foo-XXXXXX)\n'
-    assert any(_MKTEMP_T_RE.search(code) for _, code in _logical_lines(text)), \
-        list(_logical_lines(text))
+    text = "LOG=$(mktemp \\\n  -t foo-XXXXXX)\n"
+    assert any(_MKTEMP_T_RE.search(code) for _, code in _logical_lines(text)), list(
+        _logical_lines(text)
+    )
 
 
 def test_a_hash_inside_quotes_is_not_treated_as_a_comment():
     """Stripping at the first `#` regardless of quoting would truncate a real
     command and hide a `-t` after it."""
     text = 'mktemp "pre#fix-XXXXXX" -t\n'
-    assert any(_MKTEMP_T_RE.search(code) for _, code in _logical_lines(text)), \
-        list(_logical_lines(text))
+    assert any(_MKTEMP_T_RE.search(code) for _, code in _logical_lines(text)), list(
+        _logical_lines(text)
+    )

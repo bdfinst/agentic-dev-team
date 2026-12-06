@@ -127,9 +127,7 @@ def test_consumed_at_older_commit_is_eligible_again_under_different_baseline():
     tracking = {"src/Foo.cs": {"capture_commit": "older-sha", "recorded_at": "x"}}
 
     assert (
-        mbr.is_eligible_for_reuse(
-            tracking, "src/Foo.cs", "newer-sha", is_ancestor=True
-        )
+        mbr.is_eligible_for_reuse(tracking, "src/Foo.cs", "newer-sha", is_ancestor=True)
         is True
     )
 
@@ -776,9 +774,7 @@ def test_cli_resolve_forwards_cwd_to_git_calls(
 # =============================================================================
 # CLI — mark-consumed
 # =============================================================================
-def test_cli_mark_consumed_success_true_on_normal_write(
-    tmp_path: Path, capsys
-):
+def test_cli_mark_consumed_success_true_on_normal_write(tmp_path: Path, capsys):
     tracking_path = tmp_path / "tracking.json"
 
     rc = mbr._cli(

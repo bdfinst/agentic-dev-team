@@ -46,7 +46,12 @@ AGENTS_DIRS = [
     REPO_ROOT / "plugins" / "security-assessment" / "agents",
 ]
 ALLOWED_BANDS = ("low", "medium", "high")
-ALLOWED_CONTEXT_NEEDS = ("diff-only", "full-file", "project-structure", "artifact-stream")
+ALLOWED_CONTEXT_NEEDS = (
+    "diff-only",
+    "full-file",
+    "project-structure",
+    "artifact-stream",
+)
 
 
 def _agent_files_to_check(agent_files: str | None = None) -> list[Path]:

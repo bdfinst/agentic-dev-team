@@ -16,7 +16,9 @@ REQUIRED = ["mcp__a__x", "mcp__b__y"]
 
 def _agent(directory: Path, name: str, tools_line: str) -> Path:
     path = directory / f"{name}.md"
-    path.write_text(f"---\nname: {name}\ntools: {tools_line}\n---\n# {name}\n", encoding="utf-8")
+    path.write_text(
+        f"---\nname: {name}\ntools: {tools_line}\n---\n# {name}\n", encoding="utf-8"
+    )
     return path
 
 
@@ -35,7 +37,9 @@ def test_detect_only_reports_missing_without_writing(tmp_path):
 def test_apply_fix_writes_once_and_offenders_reflect_post_fix_state(tmp_path):
     path = _agent(tmp_path, "foo", "Read, Grep, Glob")
 
-    offenders, fixed, unfixable = run_grants_check({"foo": (path, REQUIRED)}, apply_fix=True)
+    offenders, fixed, unfixable = run_grants_check(
+        {"foo": (path, REQUIRED)}, apply_fix=True
+    )
 
     assert fixed == {"foo": REQUIRED}
     assert offenders == {}  # computed from the already-fixed text, not stale
@@ -67,7 +71,9 @@ def test_apply_fix_reads_target_file_exactly_once(tmp_path, monkeypatch):
 def test_missing_file_is_an_offender_and_not_unfixable(tmp_path):
     missing = tmp_path / "ghost.md"
 
-    offenders, fixed, unfixable = run_grants_check({"ghost": (missing, REQUIRED)}, apply_fix=True)
+    offenders, fixed, unfixable = run_grants_check(
+        {"ghost": (missing, REQUIRED)}, apply_fix=True
+    )
 
     assert offenders == {"ghost": REQUIRED}
     assert fixed == {}
@@ -78,7 +84,9 @@ def test_no_tools_line_is_unfixable_and_reported_as_fully_missing(tmp_path):
     path = tmp_path / "notools.md"
     path.write_text("---\nname: notools\n---\n# body\n", encoding="utf-8")
 
-    offenders, fixed, unfixable = run_grants_check({"notools": (path, REQUIRED)}, apply_fix=True)
+    offenders, fixed, unfixable = run_grants_check(
+        {"notools": (path, REQUIRED)}, apply_fix=True
+    )
 
     assert unfixable == ["notools"]
     assert fixed == {}
@@ -88,7 +96,9 @@ def test_no_tools_line_is_unfixable_and_reported_as_fully_missing(tmp_path):
 def test_already_compliant_target_is_not_an_offender_and_nothing_is_fixed(tmp_path):
     path = _agent(tmp_path, "foo", "Read, Grep, Glob, " + ", ".join(REQUIRED))
 
-    offenders, fixed, unfixable = run_grants_check({"foo": (path, REQUIRED)}, apply_fix=True)
+    offenders, fixed, unfixable = run_grants_check(
+        {"foo": (path, REQUIRED)}, apply_fix=True
+    )
 
     assert offenders == {}
     assert fixed == {}
@@ -99,7 +109,9 @@ def test_second_apply_fix_pass_is_idempotent(tmp_path):
     path = _agent(tmp_path, "foo", "Read, Grep, Glob")
     run_grants_check({"foo": (path, REQUIRED)}, apply_fix=True)
 
-    offenders, fixed, unfixable = run_grants_check({"foo": (path, REQUIRED)}, apply_fix=True)
+    offenders, fixed, unfixable = run_grants_check(
+        {"foo": (path, REQUIRED)}, apply_fix=True
+    )
 
     assert offenders == {}
     assert fixed == {}

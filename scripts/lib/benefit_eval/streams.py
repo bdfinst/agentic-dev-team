@@ -167,7 +167,9 @@ def truncate_id(session_id: str) -> str:
 def _stream_files(spec: StreamSpec, sources: Sources) -> list[Path]:
     if spec.scope == "home":
         return [sources.home_metrics / spec.filename]
-    return sorted({_project_stream_file(spec, root) for root in sources.project_roots}, key=str)
+    return sorted(
+        {_project_stream_file(spec, root) for root in sources.project_roots}, key=str
+    )
 
 
 def _project_stream_file(spec: StreamSpec, root: Path) -> Path:
@@ -398,7 +400,10 @@ def row_field(
                 else f"{article} {kind.__name__}"
             )
         raise InputError(
-            row.file, row.line, f"{label or f'row field {name!r}'} is not {noun}", REPAIR_ROW
+            row.file,
+            row.line,
+            f"{label or f'row field {name!r}'} is not {noun}",
+            REPAIR_ROW,
         )
     return value
 
@@ -558,9 +563,7 @@ def audit(metrics: Iterable, sources: Sources) -> list[InstrumentStatus]:
 
 
 def audit_exit_code(statuses: Iterable[InstrumentStatus]) -> int:
-    return (
-        EXIT_FINDING if any(s.is_finding for s in statuses) else EXIT_OK
-    )
+    return EXIT_FINDING if any(s.is_finding for s in statuses) else EXIT_OK
 
 
 def _audit_instrument(

@@ -76,7 +76,9 @@ def test_registry_defers_mechanism_and_contract_to_the_build_reference():
 def test_registry_has_one_subsection_per_language():
     s = _registry_section()
     for lang in LANE_LANGUAGES:
-        assert grep(rf"^### {re.escape(lang)} lane", s), f"missing lane subsection: {lang}"
+        assert grep(rf"^### {re.escape(lang)} lane", s), (
+            f"missing lane subsection: {lang}"
+        )
 
 
 def test_each_registry_placeholder_names_its_owning_language_issue():

@@ -100,7 +100,11 @@ _IGNORED_SCRIPT_NAMES = frozenset({"__init__.py", "__pycache__"})
 #: skill's own `SKILL.md` and every `references/**/*.md` under it are always
 #: part of the doc set; `extra` is for docs that live outside the skill dir.
 _DOCUMENTED_SCRIPT_SKILLS = (
-    ("mutation-testing", ("agents/mutation-kill.md",), "mutation-kill-scripts-documented"),
+    (
+        "mutation-testing",
+        ("agents/mutation-kill.md",),
+        "mutation-kill-scripts-documented",
+    ),
     ("code-review", (), "code-review-scripts-documented"),
 )
 
@@ -281,9 +285,9 @@ def check_eval_calibration_blocks(changed_files=None) -> list[dict]:
                         f"expectation for {target!r} declares a min/max tolerance "
                         "window but carries no `_calibration` block. "
                         "evals/README.md requires one on every new fixture with "
-                        "bounds: {\"source\": \"measured\"|\"estimated-by-analogy\", "
+                        'bounds: {"source": "measured"|"estimated-by-analogy", '
                         '"note": "<one-line rationale>"}. Without it, a later '
-                        "\"tidy up the ranges\" pass can silently widen a bound that "
+                        '"tidy up the ranges" pass can silently widen a bound that '
                         "was tuned against this fixture's own measured behavior."
                     ),
                 }
@@ -348,7 +352,9 @@ def check_must_not_mention_terms_appear_in_fixture(changed_files=None) -> list[d
             terms = []
             for entry_term in entry.get("mustNotMention") or []:
                 # A list entry is a set of alternatives; each must earn its place.
-                terms.extend(entry_term if isinstance(entry_term, list) else [entry_term])
+                terms.extend(
+                    entry_term if isinstance(entry_term, list) else [entry_term]
+                )
             for term in terms:
                 if not isinstance(term, str) or not term.strip():
                     continue
@@ -629,7 +635,7 @@ _TRANSCRIPT_PARSING_ALLOWLIST = {
         "prose naming the primary signal. `agentId` is NOT one of this "
         "check's own scanned identifiers (see _TRANSCRIPT_FIELD_RE above) "
         "and is read directly as a plain top-level field (`own_agent_id`'s "
-        "`rec.get(\"agentId\")`) rather than through session_log. "
+        '`rec.get("agentId")`) rather than through session_log. '
         "`read_transcript_records` delegates to "
         "session_log.records.iter_file_records rather than carrying a "
         "second whole-file reader. Lifted verbatim from "
@@ -805,7 +811,9 @@ def check_churn_report_window_key_safe_access(changed_files=None) -> list[dict]:
 # does. A dedicated staleness self-check (test_repo_invariants.py) keeps
 # this list honest against the home file it was copied from.
 
-_NORMATIVE_CONTENT_HOME_FILE = "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+_NORMATIVE_CONTENT_HOME_FILE = (
+    "plugins/dev-team/knowledge/internal-collaborator-doubling.md"
+)
 
 _NORMATIVE_CONTENT_FRAGMENTS = (
     "Out-of-process handle",
@@ -1184,7 +1192,9 @@ def _load_check_detect_tags():
     cached = sys.modules.get("check_detect_tags")
     if cached is not None:
         return cached
-    spec = importlib.util.spec_from_file_location("check_detect_tags", _DETECT_TAGS_SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "check_detect_tags", _DETECT_TAGS_SCRIPT
+    )
     module = importlib.util.module_from_spec(spec)
     sys.modules["check_detect_tags"] = module
     path_before = list(sys.path)
@@ -1312,7 +1322,9 @@ _QUOTED_WITH_COMMENT_RE = re.compile(
 
 
 #: A description cut off mid-phrase ends on a bare function word.
-_ENDS_MID_PHRASE_RE = re.compile(r"\s(?:a|an|the|and|or|of|to|for|with|from|against)\.$")
+_ENDS_MID_PHRASE_RE = re.compile(
+    r"\s(?:a|an|the|and|or|of|to|for|with|from|against)\.$"
+)
 
 
 def _unquote_yaml_scalar(raw: str) -> str:
@@ -1329,7 +1341,7 @@ def _unquote_yaml_scalar(raw: str) -> str:
     if len(raw) >= 2 and raw[0] == raw[-1] == '"':
         body = raw[1:-1]
         if re.search(r'\\[^"\\]', body):
-            raise ValueError("only the \\\" and \\\\ escapes are supported")
+            raise ValueError('only the \\" and \\\\ escapes are supported')
         return re.sub(r'\\(["\\])', r"\1", body)
     return raw
 
@@ -1348,7 +1360,7 @@ def _skill_description(text: str) -> str | None:
     value = d.group(1).strip("\n").lstrip(" ")
     block = _BLOCK_SCALAR_RE.match(value)
     if block:
-        return re.sub(r"\s+", " ", value[block.end():]).strip()
+        return re.sub(r"\s+", " ", value[block.end() :]).strip()
     value = value.strip()
     if value[:1] in ("'", '"'):
         quoted = _QUOTED_WITH_COMMENT_RE.match(value)
@@ -1361,7 +1373,9 @@ def _is_model_invocable(text: str) -> bool:
     fm = _FRONTMATTER_RE.match(text)
     return not (
         fm
-        and re.search(r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE)
+        and re.search(
+            r"^disable-model-invocation:\s*true\s*$", fm.group(1), re.MULTILINE
+        )
     )
 
 
@@ -1392,7 +1406,9 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
         if desc is None:
             continue
         if _is_model_invocable(text):
-            total += len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
+            total += (
+                len(desc) + len(path.parent.name) + SKILL_LISTING_ENTRY_OVERHEAD_CHARS
+            )
         if len(desc) < SKILL_DESCRIPTION_MIN_CHARS or _ENDS_MID_PHRASE_RE.search(desc):
             findings.append(
                 {
@@ -1406,7 +1422,9 @@ def check_skill_descriptions_fit_listing_budget(changed_files=None) -> list[dict
                     ),
                 }
             )
-        cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(path.parent.name, SKILL_DESCRIPTION_MAX_CHARS)
+        cap = SKILL_DESCRIPTION_MAX_OVERRIDES.get(
+            path.parent.name, SKILL_DESCRIPTION_MAX_CHARS
+        )
         if len(desc) > cap:
             findings.append(
                 {
@@ -1467,7 +1485,11 @@ def _agent_preloaded_skills(text: str) -> set[str]:
         raw = m.group("inline").split(",")
     else:
         raw = [line.strip().lstrip("-") for line in m.group("block").splitlines()]
-    return {item.strip().strip("'\"").removeprefix("dev-team:") for item in raw if item.strip()}
+    return {
+        item.strip().strip("'\"").removeprefix("dev-team:")
+        for item in raw
+        if item.strip()
+    }
 
 
 def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
@@ -1506,7 +1528,10 @@ def check_disabled_skills_are_not_dispatched(changed_files=None) -> list[dict]:
         esc = re.escape(name)
         patterns = [
             re.compile(rf"Skill\((?:dev-team:)?{esc}(?![\w-])"),
-            re.compile(rf"\b{_DISPATCH_VERBS}\s+(?:the\s+)?`?/(?:dev-team:)?{esc}(?![\w-])", re.IGNORECASE),
+            re.compile(
+                rf"\b{_DISPATCH_VERBS}\s+(?:the\s+)?`?/(?:dev-team:)?{esc}(?![\w-])",
+                re.IGNORECASE,
+            ),
             # "see the <name> skill", "| <name> skill |": a pointer to run it.
             re.compile(rf"(?<![\w/.-])`?{esc}`?[ \t]+skill\b"),
         ]
@@ -1555,7 +1580,9 @@ def check_no_dangling_sh_script_refs(changed_files=None) -> list[dict]:
     Python (ADR 0015), so any other `.sh` name is stale. Corpus-wide:
     `changed_files` is ignored.
     """
-    names = {p.name for p in _PLUGIN_ROOT.rglob("*.sh") if "node_modules" not in p.parts}
+    names = {
+        p.name for p in _PLUGIN_ROOT.rglob("*.sh") if "node_modules" not in p.parts
+    }
     findings = []
     for root in _SH_REF_ROOTS:
         for path in sorted((_PLUGIN_ROOT / root).rglob("*.md")):
@@ -1629,14 +1656,20 @@ def check_every_hook_registered(changed_files=None) -> list[dict]:
     """
     hooks_dir = _PLUGIN_ROOT / "hooks"
     registrations = {
-        "hooks/hooks.json": _registered_hook_names(_read_text(hooks_dir / "hooks.json")),
-        "settings.json": _registered_hook_names(_read_text(_PLUGIN_ROOT / "settings.json")),
+        "hooks/hooks.json": _registered_hook_names(
+            _read_text(hooks_dir / "hooks.json")
+        ),
+        "settings.json": _registered_hook_names(
+            _read_text(_PLUGIN_ROOT / "settings.json")
+        ),
     }
     findings = []
     for path in sorted(hooks_dir.glob("*.py")):
         if path.name in _UNREGISTERED_HOOKS_ALLOWED:
             continue
-        missing = [name for name, names in registrations.items() if path.name not in names]
+        missing = [
+            name for name, names in registrations.items() if path.name not in names
+        ]
         if missing:
             rel = _repo_relative(path)
             findings.append(
@@ -1749,7 +1782,9 @@ def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
         agents_dir.glob("plan-review-*.md")
     )
     skill_files = sorted((plugin_root / "skills").glob("*/SKILL.md"))
-    invocable_skill_files = [p for p in skill_files if _is_user_invocable(_read_text(p))]
+    invocable_skill_files = [
+        p for p in skill_files if _is_user_invocable(_read_text(p))
+    ]
     return {
         "other agents": len(all_agent_files - review_agent_files),
         "review agents": len(review_agent_files),
@@ -1761,7 +1796,10 @@ def _filesystem_counts(plugin_root: Path) -> dict[str, int]:
 def _is_user_invocable(skill_text: str) -> bool:
     """True when the leading `---` frontmatter block sets `user-invocable: true`."""
     match = re.match(r"---\r?\n(.*?)\r?\n---", skill_text, re.DOTALL)
-    return bool(match and re.search(r"^user-invocable:\s*true\s*$", match.group(1), re.MULTILINE))
+    return bool(
+        match
+        and re.search(r"^user-invocable:\s*true\s*$", match.group(1), re.MULTILINE)
+    )
 
 
 def check_doc_fleet_counts_match_filesystem(
@@ -1868,7 +1906,8 @@ def _sweep_all() -> list[dict]:
     findings each convention chose not to retrofit. Never used by the
     `/code-review` pre-pass."""
     every_expected = [
-        _repo_relative(p) for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
+        _repo_relative(p)
+        for p in sorted((_REPO_ROOT / "evals" / "expected").glob("*.json"))
     ]
     every_agent = [
         _repo_relative(p) for p in find_review_agent_files(default_agents_dir())

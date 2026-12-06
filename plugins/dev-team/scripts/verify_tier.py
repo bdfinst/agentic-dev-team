@@ -133,7 +133,9 @@ def resolve_agent(name: str, agents_dir: Path | None = None) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Resolve verification-mode dispatch tiers.")
+    parser = argparse.ArgumentParser(
+        description="Resolve verification-mode dispatch tiers."
+    )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--agent", help="Agent name (without .md)")
     group.add_argument("--all", action="store_true", help="Every review agent")

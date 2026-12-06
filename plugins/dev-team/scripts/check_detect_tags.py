@@ -82,7 +82,9 @@ def load_rule_ids(path: Path = RULE_IDS_PATH) -> RuleIds:
             isinstance(ids, list) and all(isinstance(i, str) for i in ids)
             for ids in groups.values()
         ):
-            raise TypeError("enabled, planned, convertible and conditional must be lists of strings")
+            raise TypeError(
+                "enabled, planned, convertible and conditional must be lists of strings"
+            )
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise RuleIdsError(f"rule-ids file {path}: {error!r}") from error
     rule_ids = RuleIds(**{key: frozenset(ids) for key, ids in groups.items()})
@@ -173,7 +175,9 @@ def _pointer_error(text: str, rule_ids: RuleIds) -> str | None:
         return "pointer must name the rule id it relies on"
     mapped = _RULE.search(mapping)
     if mapped and mapped.group(1) != named.group(1):
-        return f"pointer names {named.group(1)} but the bullet maps to {mapped.group(1)}"
+        return (
+            f"pointer names {named.group(1)} but the bullet maps to {mapped.group(1)}"
+        )
     if named.group(1) not in rule_ids.enabled:
         return f"pointer names {named.group(1)}, which is not an enabled rule"
     if named.group(1) in rule_ids.conditional:

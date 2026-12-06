@@ -69,9 +69,7 @@ class TestIsGateMachinery:
     def test_code_review_skill_is_gate_machinery(self):
         assert change_size.is_gate_machinery("skills/code-review/SKILL.md") is True
         assert (
-            change_size.is_gate_machinery(
-                "skills/code-review/scripts/change_size.py"
-            )
+            change_size.is_gate_machinery("skills/code-review/scripts/change_size.py")
             is True
         )
 
@@ -107,8 +105,10 @@ class TestQualifiesForFastPath:
         assert change_size.qualifies_for_fast_path(result) is False
 
     def test_exactly_at_threshold_qualifies(self):
-        lines = [f"{change_size.MAX_ADDED_LINES // change_size.MAX_FILES}\t0\tf{i}.py"
-                  for i in range(change_size.MAX_FILES)]
+        lines = [
+            f"{change_size.MAX_ADDED_LINES // change_size.MAX_FILES}\t0\tf{i}.py"
+            for i in range(change_size.MAX_FILES)
+        ]
         result = change_size.parse_numstat(lines)
         assert result.file_count == change_size.MAX_FILES
         assert change_size.qualifies_for_fast_path(result) is True
@@ -202,8 +202,12 @@ class TestComposesWithChangeShapeGate:
         # Composition order (SKILL.md Step 3): apply shape-skip first, then
         # size's keep-list only narrows what's left — it never re-adds.
         full_roster = {
-            "security-review", "correctness-review", "spec-compliance-review",
-            "doc-review", "performance-review", "structure-review",
+            "security-review",
+            "correctness-review",
+            "spec-compliance-review",
+            "doc-review",
+            "performance-review",
+            "structure-review",
         }
         after_shape = full_roster - skipped_by_shape
         final_roster = after_shape & kept_by_size

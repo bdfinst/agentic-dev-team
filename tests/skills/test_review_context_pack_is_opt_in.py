@@ -31,8 +31,7 @@ from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins/dev-team/skills/code-review/SKILL.md"
 SCRIPT = (
-    REPO_ROOT
-    / "plugins/dev-team/skills/code-review/scripts/review_context_pack.py"
+    REPO_ROOT / "plugins/dev-team/skills/code-review/scripts/review_context_pack.py"
 )
 ADR_0034 = (
     REPO_ROOT

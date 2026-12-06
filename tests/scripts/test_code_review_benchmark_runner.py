@@ -1003,6 +1003,8 @@ def test_run_case_skip_reason_notes_retry_when_retry_attempted(tmp_path: Path) -
     )
     assert record["skipped"] is True
     assert record["reason"] == "unparseable --json output (after retry)"
+
+
 def test_override_dev_team_plugin_path_rewrites_install_path(tmp_path: Path) -> None:
     """`_override_dev_team_plugin_path()` (#1010) must rewrite only the
     `dev-team@bfinster` entry's `installPath`, leaving the rest of
@@ -1376,7 +1378,12 @@ def test_run_recorded_diff_case_unparseable_json(tmp_path: Path) -> None:
 
 
 def test_append_recorded_diff_result_writes_dedicated_log(tmp_path: Path) -> None:
-    record = {"dataset": "recorded-diff", "project": "p", "bug_id": "b", "dispatched": True}
+    record = {
+        "dataset": "recorded-diff",
+        "project": "p",
+        "bug_id": "b",
+        "dispatched": True,
+    }
     runner.append_recorded_diff_result(record, tmp_path)
     assert not (tmp_path / "results.jsonl").is_file()
     assert not (tmp_path / "skipped.jsonl").is_file()

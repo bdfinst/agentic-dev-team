@@ -183,14 +183,19 @@ _CSHARP_TEST_ATTR_RE = re.compile(
     re.MULTILINE,
 )
 _JAVA_TEST_ANNOT_RE = re.compile(r"^[ \t]*@(?:Test|ParameterizedTest)\b", re.MULTILINE)
-_PY_TEST_DEF_RE = re.compile(r"^([ \t]*)(?:async\s+)?def\s+(test_\w+)\s*\(", re.MULTILINE)
+_PY_TEST_DEF_RE = re.compile(
+    r"^([ \t]*)(?:async\s+)?def\s+(test_\w+)\s*\(", re.MULTILINE
+)
 
 #: Setup/init method markers — used only by `_mock_reinitialized` (Fix 4) to
 #: find a `[SetUp]`/`[TestInitialize]`/`@BeforeEach`/`@BeforeAll` method's
 #: own body, never treated as a test method for any other check.
 _CSHARP_SETUP_ATTR_RE = re.compile(r"^[ \t]*\[(?:SetUp|TestInitialize)\]", re.MULTILINE)
 _JAVA_SETUP_ANNOT_RE = re.compile(r"^[ \t]*@(?:BeforeEach|BeforeAll)\b", re.MULTILINE)
-_SETUP_ANNOT_RE: dict[str, re.Pattern] = {"csharp": _CSHARP_SETUP_ATTR_RE, "java": _JAVA_SETUP_ANNOT_RE}
+_SETUP_ANNOT_RE: dict[str, re.Pattern] = {
+    "csharp": _CSHARP_SETUP_ATTR_RE,
+    "java": _JAVA_SETUP_ANNOT_RE,
+}
 
 _CSHARP_ASYNC_TASK_RE = re.compile(r"\basync\s+Task\b")
 _JAVA_FUTURE_TYPE_RE = re.compile(r"\b(?:Future|CompletableFuture)\b")
@@ -273,7 +278,9 @@ def _mask_code(text: str) -> str:
     return "".join(out)
 
 
-def _matching_close_index(text: str, masked: str, open_idx: int, open_ch: str, close_ch: str) -> int | None:
+def _matching_close_index(
+    text: str, masked: str, open_idx: int, open_ch: str, close_ch: str
+) -> int | None:
     """Index into `text` of the character matching `text[open_idx]` (which
     must be `open_ch`), found by depth-counting over `masked` (same length
     as `text`, string/template/char literals and comments already blanked
@@ -357,7 +364,13 @@ def _js_ts_test_regions(text: str, masked: str) -> list[dict]:
         masked_region = masked[open_idx : close_idx + 1]
         is_async = bool(_JS_ASYNC_CALLBACK_RE.match(region))
         content = _js_content_slice(region, masked_region)
-        out.append({"line": _line_no(text, m.start()), "is_async": is_async, "content": content})
+        out.append(
+            {
+                "line": _line_no(text, m.start()),
+                "is_async": is_async,
+                "content": content,
+            }
+        )
     return out
 
 
@@ -376,7 +389,9 @@ def _annotated_test_regions(text: str, masked: str, annot_re: re.Pattern) -> lis
             raise ParseFailure("no parameter list found after a test attribute")
         close_paren = _matching_close_index(text, masked, paren_idx, "(", ")")
         if close_paren is None:
-            raise ParseFailure("unbalanced parens in an annotated test method's signature")
+            raise ParseFailure(
+                "unbalanced parens in an annotated test method's signature"
+            )
         brace_idx = masked.find("{", close_paren)
         if brace_idx == -1:
             raise ParseFailure("no method body found after a test attribute")
@@ -385,7 +400,9 @@ def _annotated_test_regions(text: str, masked: str, annot_re: re.Pattern) -> lis
             raise ParseFailure("unbalanced braces in an annotated test method's body")
         signature = text[m.start() : brace_idx]
         body = text[brace_idx : close_brace + 1]
-        out.append({"line": _line_no(text, m.start()), "signature": signature, "body": body})
+        out.append(
+            {"line": _line_no(text, m.start()), "signature": signature, "body": body}
+        )
     return out
 
 
@@ -598,7 +615,9 @@ _DEVIATION_MARKERS: tuple[tuple[str, re.Pattern], ...] = (
     ),
     (
         "relaxed-assertion",
-        re.compile(r"either\s+.{0,40}?\s+or\b|\bat least\b|\bapproximately\b|\bdelta\s*=|\bplaces\s*=\s*\d"),
+        re.compile(
+            r"either\s+.{0,40}?\s+or\b|\bat least\b|\bapproximately\b|\bdelta\s*=|\bplaces\s*=\s*\d"
+        ),
     ),
     ("widened-tolerance", re.compile(r"\b(?:epsilon|tolerance)\s*=")),
 )
@@ -606,15 +625,27 @@ _DEVIATION_MARKERS: tuple[tuple[str, re.Pattern], ...] = (
 #: Categories whose test-review.md wording carries a "no linked
 #: issue/ticket/exception" qualifier (Fix 8) — checked via
 #: `_line_is_qualified`.
-_QUALIFIED_DEVIATION_CATEGORIES = frozenset({"disabled-test", "aged-marker", "suppressed-warning"})
+_QUALIFIED_DEVIATION_CATEGORIES = frozenset(
+    {"disabled-test", "aged-marker", "suppressed-warning"}
+)
 
 #: A ticket/issue reference or explanatory link — `#123`, `PROJ-456`, or a
 #: URL/word naming an issue/ticket tracker.
-_QUALIFIER_RE = re.compile(r"#\d+|\b[A-Za-z]{2,}-\d+\b|\bissue\b|\bticket\b", re.IGNORECASE)
+_QUALIFIER_RE = re.compile(
+    r"#\d+|\b[A-Za-z]{2,}-\d+\b|\bissue\b|\bticket\b", re.IGNORECASE
+)
 
 
-def _finding(category: str, severity: str | None, line: int, message: str, count: int = 1) -> dict:
-    return {"category": category, "severity": severity, "line": line, "message": message, "count": count}
+def _finding(
+    category: str, severity: str | None, line: int, message: str, count: int = 1
+) -> dict:
+    return {
+        "category": category,
+        "severity": severity,
+        "line": line,
+        "message": message,
+        "count": count,
+    }
 
 
 # --- Checks -------------------------------------------------------------------
@@ -626,7 +657,12 @@ def _check_no_assertion(regions: list[dict], lang: str) -> list[dict]:
     for entry in regions:
         if not _ASSERTION_RE.search(entry[key]):
             findings.append(
-                _finding("no-assertion", "error", entry["line"], "Test has no assertion call — zero regression protection.")
+                _finding(
+                    "no-assertion",
+                    "error",
+                    entry["line"],
+                    "Test has no assertion call — zero regression protection.",
+                )
             )
     return findings
 
@@ -636,7 +672,12 @@ def _check_no_assertion_python(text: str, masked: str) -> list[dict]:
     for line_no, body in _python_test_regions(text, masked):
         if not _ASSERTION_RE.search(body):
             findings.append(
-                _finding("no-assertion", "error", line_no, "Test has no assertion call — zero regression protection.")
+                _finding(
+                    "no-assertion",
+                    "error",
+                    line_no,
+                    "Test has no assertion call — zero regression protection.",
+                )
             )
     return findings
 
@@ -648,12 +689,18 @@ def _check_missing_await(regions: list[dict], lang: str) -> list[dict]:
             if entry["is_async"] and "await" not in entry["content"]:
                 findings.append(
                     _finding(
-                        "missing-await", "warning", entry["line"], "Async test body has no `await` — likely an unawaited promise."
+                        "missing-await",
+                        "warning",
+                        entry["line"],
+                        "Async test body has no `await` — likely an unawaited promise.",
                     )
                 )
     elif lang == "csharp":
         for entry in regions:
-            if _CSHARP_ASYNC_TASK_RE.search(entry["signature"]) and "await" not in entry["body"]:
+            if (
+                _CSHARP_ASYNC_TASK_RE.search(entry["signature"])
+                and "await" not in entry["body"]
+            ):
                 findings.append(
                     _finding(
                         "missing-await",
@@ -664,7 +711,9 @@ def _check_missing_await(regions: list[dict], lang: str) -> list[dict]:
                 )
     elif lang == "java":
         for entry in regions:
-            if _JAVA_FUTURE_TYPE_RE.search(entry["body"]) and not _JAVA_FUTURE_RESOLVED_RE.search(entry["body"]):
+            if _JAVA_FUTURE_TYPE_RE.search(
+                entry["body"]
+            ) and not _JAVA_FUTURE_RESOLVED_RE.search(entry["body"]):
                 findings.append(
                     _finding(
                         "missing-await",
@@ -695,7 +744,11 @@ def _check_mock_not_reset(text: str, masked: str, lang: str) -> list[dict]:
     construct_markers = _MOCK_CONSTRUCT_MARKERS.get(lang)
     if not construct_markers:
         return []
-    hit_lines = [_line_no(text, m.start()) for marker in construct_markers for m in marker.finditer(text)]
+    hit_lines = [
+        _line_no(text, m.start())
+        for marker in construct_markers
+        for m in marker.finditer(text)
+    ]
     if not hit_lines:
         return []
     reset_marker = _MOCK_RESET_MARKERS[lang]
@@ -762,7 +815,9 @@ def _check_tolerated_deviation(text: str) -> list[dict]:
     for name, marker in _DEVIATION_MARKERS:
         for m in marker.finditer(text):
             line_no = _line_no(text, m.start())
-            if name in _QUALIFIED_DEVIATION_CATEGORIES and _line_is_qualified(lines, line_no):
+            if name in _QUALIFIED_DEVIATION_CATEGORIES and _line_is_qualified(
+                lines, line_no
+            ):
                 continue
             hits.append((name, line_no))
     if len(hits) < CONSOLIDATION_THRESHOLD:
@@ -825,7 +880,14 @@ def _translate_double_detector_findings(
         )
     try:
         completed = runner(
-            [sys.executable, str(_DETECTOR_PATH), str(root), "--files", str(file_path), "--json"],
+            [
+                sys.executable,
+                str(_DETECTOR_PATH),
+                str(root),
+                "--files",
+                str(file_path),
+                "--json",
+            ],
             capture_output=True,
             text=True,
             timeout=_DOUBLE_DETECTOR_TIMEOUT_SECONDS,
@@ -866,7 +928,10 @@ def _translate_double_detector_findings(
                     "internal-collaborator-doubling",
                     "error",
                     entry.get("line", _UNKNOWN_LINE),
-                    entry.get("message", "internal_double_detector.py reported a high-verdict finding."),
+                    entry.get(
+                        "message",
+                        "internal_double_detector.py reported a high-verdict finding.",
+                    ),
                 )
             )
     return findings, True
@@ -929,10 +994,15 @@ def analyze_file(
     except ParseFailure as exc:
         return _parse_failure_result(file_path, str(exc))
 
-    doubling_findings, doubling_check_ran = _translate_double_detector_findings(root, file_path, double_detector_runner)
+    doubling_findings, doubling_check_ran = _translate_double_detector_findings(
+        root, file_path, double_detector_runner
+    )
     findings += doubling_findings
 
-    mechanical_fail = any(f["category"] in _GATING_CATEGORIES and f["severity"] == "error" for f in findings)
+    mechanical_fail = any(
+        f["category"] in _GATING_CATEGORIES and f["severity"] == "error"
+        for f in findings
+    )
     return {
         "file": str(file_path),
         "mechanicalFail": mechanical_fail,
@@ -944,8 +1014,12 @@ def analyze_file(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", help="Project root (passed through to internal_double_detector.py)")
-    parser.add_argument("file", help="Test file to analyze (absolute, or relative to root)")
+    parser.add_argument(
+        "root", help="Project root (passed through to internal_double_detector.py)"
+    )
+    parser.add_argument(
+        "file", help="Test file to analyze (absolute, or relative to root)"
+    )
     args = parser.parse_args(argv)
 
     root = Path(args.root)

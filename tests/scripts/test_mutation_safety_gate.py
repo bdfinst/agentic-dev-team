@@ -85,7 +85,9 @@ def test_append_generator_trailer_override_replaces_the_frozen_label():
 
 
 def test_append_generator_trailer_override_wins_even_when_generator_label_is_none():
-    result = gate.append_generator_trailer("commit message", None, label_override="override label")
+    result = gate.append_generator_trailer(
+        "commit message", None, label_override="override label"
+    )
     assert result == "commit message\n\nGenerator: override label"
 
 

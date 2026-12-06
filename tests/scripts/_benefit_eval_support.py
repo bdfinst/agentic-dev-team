@@ -27,7 +27,9 @@ _FENCE_OPEN = "```json prereg\n"
 
 def load_cli(name: str):
     """``scripts/benefit_eval_cli.py`` loaded by file path under a module name of the caller's choosing."""
-    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / "benefit_eval_cli.py")
+    spec = importlib.util.spec_from_file_location(
+        name, REPO_ROOT / "scripts" / "benefit_eval_cli.py"
+    )
     module = importlib.util.module_from_spec(spec)
     # Python 3.10's dataclass looks its module up in sys.modules, so the CLI must be registered first.
     sys.modules[name] = module
@@ -51,7 +53,9 @@ def real_entries() -> dict[str, dict]:
     return {entry["id"]: entry for entry in real_prereg_document()["metrics"]}
 
 
-def cli_argv(command: str, world: World, prereg_path: Path | str, *extra: str) -> list[str]:
+def cli_argv(
+    command: str, world: World, prereg_path: Path | str, *extra: str
+) -> list[str]:
     """Arguments that point a CLI command at the sandbox and nothing under the real home directory."""
     return [
         command,
@@ -71,7 +75,11 @@ class World:
         self.project = tmp_path / "project"
         self.home = tmp_path / "home-metrics"
         self.projects = tmp_path / "projects"
-        for directory in (self.project / ".claude" / "metrics", self.home, self.projects / "proj-a"):
+        for directory in (
+            self.project / ".claude" / "metrics",
+            self.home,
+            self.projects / "proj-a",
+        ):
             directory.mkdir(parents=True)
         self.sources = streams.Sources((self.project,), self.home, self.projects)
 
@@ -79,7 +87,9 @@ class World:
         """A second project root; its metrics are read alongside the first's."""
         root = self.project.parent / name
         (root / ".claude" / "metrics").mkdir(parents=True)
-        self.sources = streams.Sources((*self.sources.project_roots, root), self.home, self.projects)
+        self.sources = streams.Sources(
+            (*self.sources.project_roots, root), self.home, self.projects
+        )
         return root
 
     def metrics_file(self, name: str) -> Path:

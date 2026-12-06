@@ -80,7 +80,9 @@ def _load_settings(path: Path) -> dict:
             raise SetupError(f"cannot read {path}: {exc}; not modified") from exc
         raise SetupError(f"malformed settings.json: {path}; not modified") from exc
     if not isinstance(data, dict):
-        raise SetupError(f"settings.json top level is not an object: {path}; not modified")
+        raise SetupError(
+            f"settings.json top level is not an object: {path}; not modified"
+        )
     if "env" in data and not isinstance(data["env"], dict):
         raise SetupError(f'"env" is not an object in {path}; not modified')
     return data
@@ -95,7 +97,9 @@ def _atomic_write(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_name = None
     try:
-        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".settings.", suffix=".tmp")
+        fd, tmp_name = tempfile.mkstemp(
+            dir=path.parent, prefix=".settings.", suffix=".tmp"
+        )
         try:
             mode = stat.S_IMODE(path.stat().st_mode)
         except OSError:
@@ -134,7 +138,9 @@ def run(
         return [f"autocompact left unconfigured; nudge silenced ({marker})"]
 
     if pct_flag is not None and validate_pct(pct_flag) is None:
-        raise SetupError(f"invalid --autocompact-pct '{pct_flag}': expected integer 1-100")
+        raise SetupError(
+            f"invalid --autocompact-pct '{pct_flag}': expected integer 1-100"
+        )
 
     path = project_dir / ".claude" / "settings.json"
     data = _load_settings(path)
@@ -148,7 +154,11 @@ def run(
     # settings.local.json entry outranks it, so say so rather than report a
     # success the harness will not honor.
     effective = detect(project_dir, os.environ if environ is None else environ)
-    shadow = effective if effective.source in ("process env", "settings.local.json") else None
+    shadow = (
+        effective
+        if effective.source in ("process env", "settings.local.json")
+        else None
+    )
     if pct_flag is not None:
         final = pct_flag
     else:
@@ -158,7 +168,9 @@ def run(
             answer = input_fn(_prompt_text(default)).strip()
             if answer:
                 if validate_pct(answer) is None:
-                    raise SetupError(f"invalid value '{answer}': expected integer 1-100")
+                    raise SetupError(
+                        f"invalid value '{answer}': expected integer 1-100"
+                    )
                 final = answer
 
     if existing_valid and pct_flag is None and final == existing:

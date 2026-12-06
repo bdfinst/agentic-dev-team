@@ -1,4 +1,5 @@
 """Positive fixture for llm-safety rules."""
+
 import openai
 from anthropic import Anthropic
 
@@ -12,4 +13,6 @@ def chat_with_claude(user_input):
 
     # Expected match: llm-safety.prompt-template-string-injection (WARNING)
     prompt = f"You are an assistant. User asked: {user_input}"
-    return c.messages.create(model="claude-opus-4-7", messages=[{"role": "user", "content": prompt}])
+    return c.messages.create(
+        model="claude-opus-4-7", messages=[{"role": "user", "content": prompt}]
+    )

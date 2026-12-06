@@ -57,8 +57,7 @@ class TestPlanCitesTheFoldedInExperimentReport:
             if "tdd-vs-test-after-consolidated-report" in content:
                 offenders.append(rel)
         assert offenders == [], (
-            "retired report referenced outside docs/experiments/: "
-            f"{offenders}"
+            f"retired report referenced outside docs/experiments/: {offenders}"
         )
 
 
@@ -79,7 +78,9 @@ class TestSpecsStatesWhatItIsFor:
             r"does not out-?perform .{0,80}failing-test discipline",
             flat,
             re.IGNORECASE,
-        ), "/specs must state it does not out-perform failing-test discipline at edge cases"
+        ), (
+            "/specs must state it does not out-perform failing-test discipline at edge cases"
+        )
         assert "Experiment 03" in SPECS_SKILL
 
     def test_cites_the_recommendations_synthesis(self) -> None:
@@ -98,9 +99,9 @@ class TestCodeReviewNamesThePrimaryQualityGate:
     def test_skill_positions_coverage_and_mutation_as_saturating(self) -> None:
         flat = _flat(CODE_REVIEW_SKILL)
         assert re.search(r"coverage and mutation .{0,60}saturat", flat, re.IGNORECASE)
-        assert re.search(
-            r"never.{0,60}rank.{0,40}workflow", flat, re.IGNORECASE
-        ), "coverage/mutation must never rank workflow quality"
+        assert re.search(r"never.{0,60}rank.{0,40}workflow", flat, re.IGNORECASE), (
+            "coverage/mutation must never rank workflow quality"
+        )
 
     def test_skill_cites_the_recommendations_synthesis(self) -> None:
         assert "docs/experiments/RECOMMENDATIONS.md" in CODE_REVIEW_SKILL
@@ -121,4 +122,6 @@ class TestCodeReviewNamesThePrimaryQualityGate:
             r"higher mutation score .{0,80}(never|must not)",
             flat,
             re.IGNORECASE,
-        ), "a higher mutation score must never be evidence a costlier workflow is better"
+        ), (
+            "a higher mutation score must never be evidence a costlier workflow is better"
+        )

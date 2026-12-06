@@ -55,8 +55,12 @@ class TestGateFloorByConstruction:
         (`hooks/pre_commit_review.py`, now a documented no-op with no such
         constant) to `gh pr create` (`hooks/pre_pr_review.py`) — this drift
         guard follows the floor to its new enforcer."""
-        source = (_PLUGIN_ROOT / "hooks" / "pre_pr_review.py").read_text(encoding="utf-8")
-        match = re.search(r"^_MIN_DISTINCT_DISPATCHES\s*=\s*(\d+)", source, re.MULTILINE)
+        source = (_PLUGIN_ROOT / "hooks" / "pre_pr_review.py").read_text(
+            encoding="utf-8"
+        )
+        match = re.search(
+            r"^_MIN_DISTINCT_DISPATCHES\s*=\s*(\d+)", source, re.MULTILINE
+        )
         assert match, "could not locate _MIN_DISTINCT_DISPATCHES in pre_pr_review.py"
         assert int(match.group(1)) == closing_pass.MIN_DISTINCT_DISPATCHES
 
@@ -230,7 +234,9 @@ class TestCli:
 
     def test_cli_accepts_a_select_lenses_json_file_for_the_roster(self, tmp_path):
         roster = tmp_path / "lenses.json"
-        roster.write_text(json.dumps({"lenses": PANEL, "warnings": []}), encoding="utf-8")
+        roster.write_text(
+            json.dumps({"lenses": PANEL, "warnings": []}), encoding="utf-8"
+        )
         result = subprocess.run(
             [
                 sys.executable,

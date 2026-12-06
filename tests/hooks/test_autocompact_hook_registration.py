@@ -29,7 +29,11 @@ def _session_start(path):
 
 
 def _groups_running(path, script):
-    return [g for g in _session_start(path) if any(script in h["command"] for h in g["hooks"])]
+    return [
+        g
+        for g in _session_start(path)
+        if any(script in h["command"] for h in g["hooks"])
+    ]
 
 
 @pytest.mark.parametrize("name", MANIFESTS)
@@ -59,7 +63,9 @@ def test_guard_report_and_validation_doc_are_deleted():
     assert not (PLUGIN / "hooks" / "context_ceiling_guard.py").exists()
     assert not (PLUGIN / "tests" / "hooks" / "test_context_ceiling_guard.py").exists()
     assert not (REPO_ROOT / "scripts" / "context_ceiling_report.py").exists()
-    assert not (REPO_ROOT / "tests" / "scripts" / "test_context_ceiling_report.py").exists()
+    assert not (
+        REPO_ROOT / "tests" / "scripts" / "test_context_ceiling_report.py"
+    ).exists()
     assert not (REPO_ROOT / "docs" / "context-ceiling-validation.md").exists()
 
 
@@ -75,7 +81,8 @@ def test_only_the_state_reinject_hook_fires_on_compact(name):
     firing = [
         [h["command"] for h in g["hooks"]]
         for g in _session_start(MANIFESTS[name])
-        if _fires_on_compact(g) and not any(COMPACT_ONLY_HOOK in h["command"] for h in g["hooks"])
+        if _fires_on_compact(g)
+        and not any(COMPACT_ONLY_HOOK in h["command"] for h in g["hooks"])
     ]
     assert firing == []
 
@@ -83,4 +90,3 @@ def test_only_the_state_reinject_hook_fires_on_compact(name):
 def test_project_install_hook_runs_on_startup_only():
     groups = _groups_running(PROJECT_SETTINGS, "install-dev-team.sh")
     assert [g.get("matcher") for g in groups] == ["startup"]
-

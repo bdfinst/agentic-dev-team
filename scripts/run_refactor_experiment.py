@@ -27,6 +27,7 @@ Usage:
   python3 scripts/run_refactor_experiment.py --skip-dispatch            # free self-test
   python3 scripts/run_refactor_experiment.py --arm one-shot-single --task fare --trials 1
 """
+
 from __future__ import annotations
 
 import argparse
@@ -81,28 +82,58 @@ BATCH_PER_CLASS = "per-class"
 
 # granularity x authorship (+ ordering); reference arm flagged
 ARMS = {
-    "tdd-refactor": {"granularity": "continuous", "authorship": "single",
-                         "ordering": "test-first", "reference": True},
-    "no-refactor-single": {"granularity": "none", "authorship": "single",
-                               "ordering": "test-after"},
-    "one-shot-single": {"granularity": "one-shot", "authorship": "single",
-                            "ordering": "test-after"},
-    "continuous-single": {"granularity": "continuous", "authorship": "single",
-                              "ordering": "test-after"},
-    "no-refactor-split": {"granularity": "none", "authorship": "split",
-                              "ordering": "test-after"},
-    "one-shot-split": {"granularity": "one-shot", "authorship": "split",
-                           "ordering": "test-after"},
-    "continuous-split": {"granularity": "continuous", "authorship": "split",
-                             "ordering": "test-after"},
+    "tdd-refactor": {
+        "granularity": "continuous",
+        "authorship": "single",
+        "ordering": "test-first",
+        "reference": True,
+    },
+    "no-refactor-single": {
+        "granularity": "none",
+        "authorship": "single",
+        "ordering": "test-after",
+    },
+    "one-shot-single": {
+        "granularity": "one-shot",
+        "authorship": "single",
+        "ordering": "test-after",
+    },
+    "continuous-single": {
+        "granularity": "continuous",
+        "authorship": "single",
+        "ordering": "test-after",
+    },
+    "no-refactor-split": {
+        "granularity": "none",
+        "authorship": "split",
+        "ordering": "test-after",
+    },
+    "one-shot-split": {
+        "granularity": "one-shot",
+        "authorship": "split",
+        "ordering": "test-after",
+    },
+    "continuous-split": {
+        "granularity": "continuous",
+        "authorship": "split",
+        "ordering": "test-after",
+    },
     # W4 (all tests first, then code to pass, refactor after green) — big-batch,
     # test-first. The one-shot mechanism (separate, revertable refactor dispatch)
     # carries the "refactor after each iteration" rule; batch="big" selects the
     # write-all-tests-then-all-code prompt instead of the incremental TDD loop.
-    "all-tests-first-single": {"granularity": "one-shot", "authorship": "single",
-                                   "ordering": "test-first", "batch": BATCH_BIG},
-    "all-tests-first-split": {"granularity": "one-shot", "authorship": "split",
-                                  "ordering": "test-first", "batch": BATCH_BIG},
+    "all-tests-first-single": {
+        "granularity": "one-shot",
+        "authorship": "single",
+        "ordering": "test-first",
+        "batch": BATCH_BIG,
+    },
+    "all-tests-first-split": {
+        "granularity": "one-shot",
+        "authorship": "split",
+        "ordering": "test-first",
+        "batch": BATCH_BIG,
+    },
     # Issue #1727: claude-flow's batch-red-per-class protocol — RED/GREEN batched
     # per class/unit (not per behavior like tdd-refactor, not for the whole task
     # like all-tests-first-single). Reuses the one-shot mechanism for the separate,
@@ -111,8 +142,12 @@ ARMS = {
     # (_do_stage's tester_first_prompt/coder_topass_prompt) doesn't consult `batch`
     # at all, so a "-split" arm would silently run big-batch prompts under a
     # per-class label — deliberately out of scope for #1727, not an oversight.
-    "batch-red-per-class-single": {"granularity": "one-shot", "authorship": "single",
-                                       "ordering": "test-first", "batch": BATCH_PER_CLASS},
+    "batch-red-per-class-single": {
+        "granularity": "one-shot",
+        "authorship": "single",
+        "ordering": "test-first",
+        "batch": BATCH_PER_CLASS,
+    },
 }
 
 # Arms whose refactoring is interleaved inside the write dispatch — cannot be
@@ -121,22 +156,30 @@ INLINE_REFACTOR = {"tdd-refactor", "continuous-single"}
 
 
 def _test_first_big_write_prompt(spec: str) -> str:
-    return (f"Implement the spec in {spec} test-first in one batch: FIRST write a "
-            "complete pytest suite covering every behavior in the spec, including edge "
-            "and boundary cases (all tests fail — no production code exists yet). THEN "
-            "write the production code until the whole suite passes."
-            + NO_REFACTOR_YET_RULE + PYTEST_RULE + GREEN_RULE)
+    return (
+        f"Implement the spec in {spec} test-first in one batch: FIRST write a "
+        "complete pytest suite covering every behavior in the spec, including edge "
+        "and boundary cases (all tests fail — no production code exists yet). THEN "
+        "write the production code until the whole suite passes."
+        + NO_REFACTOR_YET_RULE
+        + PYTEST_RULE
+        + GREEN_RULE
+    )
 
 
 def _test_first_per_class_write_prompt(spec: str) -> str:
-    return (f"Implement the spec in {spec} using batch-red-per-class TDD: identify the "
-            "distinct classes/units the spec describes. For EACH one, in turn: FIRST "
-            "write a complete batch of pytest tests covering that unit's behavior, "
-            "including edge cases (verify they fail — no implementation for that unit "
-            "exists yet), THEN write the production code for that unit until its tests "
-            "pass. Only move to the next unit once the current one is green. Do NOT "
-            "write tests for more than one unit before implementing any of them."
-            + NO_REFACTOR_YET_RULE + PYTEST_RULE + GREEN_RULE)
+    return (
+        f"Implement the spec in {spec} using batch-red-per-class TDD: identify the "
+        "distinct classes/units the spec describes. For EACH one, in turn: FIRST "
+        "write a complete batch of pytest tests covering that unit's behavior, "
+        "including edge cases (verify they fail — no implementation for that unit "
+        "exists yet), THEN write the production code for that unit until its tests "
+        "pass. Only move to the next unit once the current one is green. Do NOT "
+        "write tests for more than one unit before implementing any of them."
+        + NO_REFACTOR_YET_RULE
+        + PYTEST_RULE
+        + GREEN_RULE
+    )
 
 
 _TEST_FIRST_WRITE_BUILDERS = {
@@ -150,61 +193,84 @@ def write_prompt_single(arm: str, spec: str) -> str:
     if a["ordering"] == "test-first":
         batch = a.get("batch")
         if batch is None:
-            return (f"Implement the spec in {spec} using strict TDD: for each behavior write "
-                    "a failing test (RED), the minimum code to pass (GREEN), then REFACTOR "
-                    "the production code before the next behavior. Make the acceptance "
-                    "behavior correct." + PYTEST_RULE + GREEN_RULE + REFACTOR_RULE)
+            return (
+                f"Implement the spec in {spec} using strict TDD: for each behavior write "
+                "a failing test (RED), the minimum code to pass (GREEN), then REFACTOR "
+                "the production code before the next behavior. Make the acceptance "
+                "behavior correct." + PYTEST_RULE + GREEN_RULE + REFACTOR_RULE
+            )
         builder = _TEST_FIRST_WRITE_BUILDERS.get(batch)
         if builder is None:
             raise ValueError(f"arm {arm!r}: unrecognized batch {batch!r}")
         return builder(spec)
-    body = (f"Implement the spec in {spec}. Write the production code, then a pytest suite "
-            "covering the behavior, until all tests pass.")
+    body = (
+        f"Implement the spec in {spec}. Write the production code, then a pytest suite "
+        "covering the behavior, until all tests pass."
+    )
     if a["granularity"] == "continuous":
-        body += (" Build incrementally: after each behavior is green, refactor the "
-                 "production code (without changing any test) before the next.")
+        body += (
+            " Build incrementally: after each behavior is green, refactor the "
+            "production code (without changing any test) before the next."
+        )
         return body + PYTEST_RULE + GREEN_RULE + REFACTOR_RULE
-    body += (NO_REFACTOR_YET_RULE if a["granularity"] == "one-shot" else " Do not refactor.")
+    body += (
+        NO_REFACTOR_YET_RULE if a["granularity"] == "one-shot" else " Do not refactor."
+    )
     return body + PYTEST_RULE + GREEN_RULE
 
 
 def coder_prompt(arm: str, spec: str) -> str:
-    extra = (" Refactor the production code continuously as you go."
-             if ARMS[arm]["granularity"] == "continuous" else
-             " Get it correct; a separate refactoring step may follow.")
-    return (f"Implement ONLY the production code for the spec in {spec}, in the module it "
-            "names. Do NOT write any tests — a separate engineer writes them." + extra
-            + " Commit your work.")
+    extra = (
+        " Refactor the production code continuously as you go."
+        if ARMS[arm]["granularity"] == "continuous"
+        else " Get it correct; a separate refactoring step may follow."
+    )
+    return (
+        f"Implement ONLY the production code for the spec in {spec}, in the module it "
+        "names. Do NOT write any tests — a separate engineer writes them."
+        + extra
+        + " Commit your work."
+    )
 
 
 def tester_prompt(spec: str) -> str:
-    return (f"Production code implementing {spec} already exists here. Write a thorough "
-            "pytest suite (files named test_*.py) covering the spec's behavior, including "
-            "edge and boundary cases. Do NOT modify the production code." + GREEN_RULE)
+    return (
+        f"Production code implementing {spec} already exists here. Write a thorough "
+        "pytest suite (files named test_*.py) covering the spec's behavior, including "
+        "edge and boundary cases. Do NOT modify the production code." + GREEN_RULE
+    )
 
 
 def refactor_prompt(doc: str) -> str:
-    return (f"The feature for {doc} is implemented and all tests pass. Refactor the "
-            "PRODUCTION code to improve its structure WITHOUT changing behavior. You must "
-            "NOT add, edit, or delete any test_*.py file — every existing test must still "
-            "pass unchanged. Commit each step with a message starting 'refactor:'.")
+    return (
+        f"The feature for {doc} is implemented and all tests pass. Refactor the "
+        "PRODUCTION code to improve its structure WITHOUT changing behavior. You must "
+        "NOT add, edit, or delete any test_*.py file — every existing test must still "
+        "pass unchanged. Commit each step with a message starting 'refactor:'."
+    )
 
 
 def _test_first_big_change_prompt(change: str) -> str:
-    return (f"This is an existing, working feature. Apply the change in {change} "
-            "test-first in one batch: FIRST add or update tests covering the new "
-            "behavior (they fail), THEN change the production code until all tests "
-            "pass." + NO_REFACTOR_YET_RULE + PYTEST_RULE + GREEN_RULE)
+    return (
+        f"This is an existing, working feature. Apply the change in {change} "
+        "test-first in one batch: FIRST add or update tests covering the new "
+        "behavior (they fail), THEN change the production code until all tests "
+        "pass." + NO_REFACTOR_YET_RULE + PYTEST_RULE + GREEN_RULE
+    )
 
 
 def _test_first_per_class_change_prompt(change: str) -> str:
-    return (f"This is an existing, working feature. Apply the change in {change} using "
-            "batch-red-per-class TDD: identify the distinct classes/units the change "
-            "touches. For EACH one, in turn: FIRST add or update a batch of tests "
-            "covering that unit's new behavior (verify they fail), THEN update that "
-            "unit's production code until its tests pass. Only move to the next unit "
-            "once the current one is green." + NO_REFACTOR_YET_RULE + PYTEST_RULE
-            + GREEN_RULE)
+    return (
+        f"This is an existing, working feature. Apply the change in {change} using "
+        "batch-red-per-class TDD: identify the distinct classes/units the change "
+        "touches. For EACH one, in turn: FIRST add or update a batch of tests "
+        "covering that unit's new behavior (verify they fail), THEN update that "
+        "unit's production code until its tests pass. Only move to the next unit "
+        "once the current one is green."
+        + NO_REFACTOR_YET_RULE
+        + PYTEST_RULE
+        + GREEN_RULE
+    )
 
 
 _TEST_FIRST_CHANGE_BUILDERS = {
@@ -218,68 +284,101 @@ def change_write_prompt(arm: str, change: str) -> str:
     if a["ordering"] == "test-first":
         batch = a.get("batch")
         if batch is None:
-            return (f"This is an existing feature. Apply the change in {change} with strict "
-                    "TDD: RED for the new behavior, GREEN, then REFACTOR the production code "
-                    "without changing existing tests." + PYTEST_RULE + GREEN_RULE
-                    + REFACTOR_RULE)
+            return (
+                f"This is an existing feature. Apply the change in {change} with strict "
+                "TDD: RED for the new behavior, GREEN, then REFACTOR the production code "
+                "without changing existing tests."
+                + PYTEST_RULE
+                + GREEN_RULE
+                + REFACTOR_RULE
+            )
         builder = _TEST_FIRST_CHANGE_BUILDERS.get(batch)
         if builder is None:
             raise ValueError(f"arm {arm!r}: unrecognized batch {batch!r}")
         return builder(change)
-    base = (f"This is an existing, working feature. Apply the change in {change}. Update "
-            "or add tests for the NEW behavior and keep all tests passing.")
+    base = (
+        f"This is an existing, working feature. Apply the change in {change}. Update "
+        "or add tests for the NEW behavior and keep all tests passing."
+    )
     if a["granularity"] == "continuous":
-        base += " After it is green, refactor the production code without changing tests."
+        base += (
+            " After it is green, refactor the production code without changing tests."
+        )
         return base + PYTEST_RULE + GREEN_RULE + REFACTOR_RULE
-    base += (NO_REFACTOR_YET_RULE if a["granularity"] == "one-shot" else " Do not refactor.")
+    base += (
+        NO_REFACTOR_YET_RULE if a["granularity"] == "one-shot" else " Do not refactor."
+    )
     return base + PYTEST_RULE + GREEN_RULE
 
 
 def change_coder_prompt(arm: str, change: str) -> str:
-    extra = (" Refactor the production code continuously as you go."
-             if ARMS[arm]["granularity"] == "continuous" else "")
-    return (f"This is an existing feature. Apply the change in {change} to the PRODUCTION "
-            "code only; do NOT modify or add tests — a separate engineer updates them."
-            + extra + " Commit your work.")
+    extra = (
+        " Refactor the production code continuously as you go."
+        if ARMS[arm]["granularity"] == "continuous"
+        else ""
+    )
+    return (
+        f"This is an existing feature. Apply the change in {change} to the PRODUCTION "
+        "code only; do NOT modify or add tests — a separate engineer updates them."
+        + extra
+        + " Commit your work."
+    )
 
 
 def change_tester_prompt(change: str) -> str:
-    return (f"The production code was just changed per {change}. Update or add tests for "
-            "the new behavior (test_*.py) and keep all tests passing; do NOT modify the "
-            "production code." + GREEN_RULE)
+    return (
+        f"The production code was just changed per {change}. Update or add tests for "
+        "the new behavior (test_*.py) and keep all tests passing; do NOT modify the "
+        "production code." + GREEN_RULE
+    )
 
 
 # Test-first split (W4): the tester authors the suite BEFORE any production code,
 # then an isolated coder writes production code to make it pass.
 def tester_first_prompt(spec: str) -> str:
-    return (f"Write a complete pytest suite (files named test_*.py) for the spec in {spec}, "
-            "covering all behavior including edge and boundary cases. No production code exists "
-            "yet, so the tests will fail — that is expected. Do NOT write any production code; a "
-            "separate engineer implements it. Commit your work.")
+    return (
+        f"Write a complete pytest suite (files named test_*.py) for the spec in {spec}, "
+        "covering all behavior including edge and boundary cases. No production code exists "
+        "yet, so the tests will fail — that is expected. Do NOT write any production code; a "
+        "separate engineer implements it. Commit your work."
+    )
 
 
 def coder_topass_prompt(spec: str) -> str:
-    return (f"A failing pytest suite for the spec in {spec} already exists. Write ONLY the "
-            "production code, in the module the spec names, to make the whole suite pass. Do NOT "
-            "add, edit, or delete any test_*.py file." + GREEN_RULE + " Commit your work.")
+    return (
+        f"A failing pytest suite for the spec in {spec} already exists. Write ONLY the "
+        "production code, in the module the spec names, to make the whole suite pass. Do NOT "
+        "add, edit, or delete any test_*.py file." + GREEN_RULE + " Commit your work."
+    )
 
 
 def change_tester_first_prompt(change: str) -> str:
-    return (f"This is an existing, working feature. The change in {change} adds new behavior. "
-            "Add or update tests (test_*.py) for the new behavior FIRST — they will fail until "
-            "the code is written. Do NOT modify the production code; a separate engineer does.")
+    return (
+        f"This is an existing, working feature. The change in {change} adds new behavior. "
+        "Add or update tests (test_*.py) for the new behavior FIRST — they will fail until "
+        "the code is written. Do NOT modify the production code; a separate engineer does."
+    )
 
 
 def change_coder_topass_prompt(change: str) -> str:
-    return (f"This is an existing feature. Tests for the change in {change} were just written and "
-            "are failing. Write ONLY the production-code changes to make all tests pass; do NOT "
-            "add, edit, or delete any test_*.py file." + GREEN_RULE + " Commit your work.")
+    return (
+        f"This is an existing feature. Tests for the change in {change} were just written and "
+        "are failing. Write ONLY the production-code changes to make all tests pass; do NOT "
+        "add, edit, or delete any test_*.py file." + GREEN_RULE + " Commit your work."
+    )
 
 
 # ── shell / git helpers ─────────────────────────────────────────────────────────
 def _run(cmd, cwd, env=None, timeout=None):
-    return subprocess.run(cmd, cwd=str(cwd), env=env, timeout=timeout,
-                          capture_output=True, text=True, check=False)
+    return subprocess.run(
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        timeout=timeout,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def git(workdir, *args):
@@ -314,8 +413,7 @@ def is_acc(p: Path) -> bool:
 
 
 def prod_files(workdir: Path):
-    return sorted(p for p in workdir.glob("*.py")
-                  if not is_test(p) and not is_acc(p))
+    return sorted(p for p in workdir.glob("*.py") if not is_test(p) and not is_acc(p))
 
 
 def test_files(workdir: Path):
@@ -334,17 +432,38 @@ def cell_env(home: Path):
 
 def _dispatch_once(workdir, prompt, model, env, raw_out):
     import os
+
     if os.getuid() == 0:
         perm_flags = ["--allowedTools", "Bash,Edit,Write,Read,Glob,Grep,mcp"]
     else:
         perm_flags = ["--dangerously-skip-permissions"]
-    cmd = ["claude", "-p", prompt, "--model", model, "--output-format", "json",
-           *perm_flags]
-    out = {"cost_usd": None, "tokens_total": None, "num_turns": None,
-           "is_error": None, "parsed": False}
+    cmd = [
+        "claude",
+        "-p",
+        prompt,
+        "--model",
+        model,
+        "--output-format",
+        "json",
+        *perm_flags,
+    ]
+    out = {
+        "cost_usd": None,
+        "tokens_total": None,
+        "num_turns": None,
+        "is_error": None,
+        "parsed": False,
+    }
     try:
-        r = subprocess.run(cmd, cwd=str(workdir), env=env, capture_output=True,
-                           text=True, timeout=900, check=False)
+        r = subprocess.run(
+            cmd,
+            cwd=str(workdir),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=900,
+            check=False,
+        )
     except subprocess.TimeoutExpired:
         out["is_error"] = True
         out["timeout"] = True
@@ -355,12 +474,18 @@ def _dispatch_once(workdir, prompt, model, env, raw_out):
     try:
         d = json.loads(r.stdout)
         u = d.get("usage", {})
-        out.update(cost_usd=d.get("total_cost_usd"),
-                   tokens_total=(u.get("input_tokens", 0) + u.get("output_tokens", 0)
-                                 + u.get("cache_creation_input_tokens", 0)
-                                 + u.get("cache_read_input_tokens", 0)),
-                   num_turns=d.get("num_turns"), is_error=d.get("is_error"),
-                   parsed=True)
+        out.update(
+            cost_usd=d.get("total_cost_usd"),
+            tokens_total=(
+                u.get("input_tokens", 0)
+                + u.get("output_tokens", 0)
+                + u.get("cache_creation_input_tokens", 0)
+                + u.get("cache_read_input_tokens", 0)
+            ),
+            num_turns=d.get("num_turns"),
+            is_error=d.get("is_error"),
+            parsed=True,
+        )
     except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
         out["is_error"] = True
     return out
@@ -419,8 +544,12 @@ def refactor_process(workdir, baseline_sha):
     for sha in refactors:
         ts = numstat(workdir, f"{sha}~1", sha, is_test)
         test_churn += ts["lines_added"] + ts["lines_deleted"]
-    return {"granularity": len(refactors), "first_green": first_green,
-            "test_loc_churn_in_refactor": test_churn, "commits": len(commits)}
+    return {
+        "granularity": len(refactors),
+        "first_green": first_green,
+        "test_loc_churn_in_refactor": test_churn,
+        "commits": len(commits),
+    }
 
 
 def measure_radon(workdir, prod):
@@ -436,8 +565,10 @@ def measure_radon(workdir, prod):
         m2 = re.search(r"-\s+\w+\s+\(([0-9.]+)\)", r2.stdout)
         if m2:
             mis.append(float(m2.group(1)))
-    return {"avg_cc": round(sum(ccs) / len(ccs), 2) if ccs else None,
-            "avg_mi": round(sum(mis) / len(mis), 2) if mis else None}
+    return {
+        "avg_cc": round(sum(ccs) / len(ccs), 2) if ccs else None,
+        "avg_mi": round(sum(mis) / len(mis), 2) if mis else None,
+    }
 
 
 def measure_lizard(workdir, prod):
@@ -447,20 +578,40 @@ def measure_lizard(workdir, prod):
     # parse the summary "Total" line: NLOC Avg.NLOC AvgCCN Avg.token function_cnt
     for line in r.stdout.splitlines():
         nums = re.findall(r"[0-9]+\.?[0-9]*", line)
-        if line.strip().startswith(tuple("0123456789")) and len(nums) >= 4 and "Total" not in line:
+        if (
+            line.strip().startswith(tuple("0123456789"))
+            and len(nums) >= 4
+            and "Total" not in line
+        ):
             pass
-    m = re.search(r"^\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+\d+\s+file", r.stdout, re.MULTILINE)
+    m = re.search(
+        r"^\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+\d+\s+file",
+        r.stdout,
+        re.MULTILINE,
+    )
     if not m:
         # fallback: the averages row before "file analyzed"
-        rows = [line for line in r.stdout.splitlines() if re.match(r"\s*[\d.]+\s+[\d.]+\s+[\d.]+", line)]
+        rows = [
+            line
+            for line in r.stdout.splitlines()
+            if re.match(r"\s*[\d.]+\s+[\d.]+\s+[\d.]+", line)
+        ]
         if rows:
             nums = re.findall(r"[\d.]+", rows[-1])
             if len(nums) >= 4:
-                return {"avg_ccn": float(nums[2]), "avg_token": float(nums[3]),
-                        "max_params": None, "nloc": float(nums[0])}
+                return {
+                    "avg_ccn": float(nums[2]),
+                    "avg_token": float(nums[3]),
+                    "max_params": None,
+                    "nloc": float(nums[0]),
+                }
         return {"avg_ccn": None, "avg_token": None, "max_params": None, "nloc": None}
-    return {"nloc": float(m.group(1)), "avg_ccn": float(m.group(3)),
-            "avg_token": float(m.group(4)), "max_params": None}
+    return {
+        "nloc": float(m.group(1)),
+        "avg_ccn": float(m.group(3)),
+        "avg_token": float(m.group(4)),
+        "max_params": None,
+    }
 
 
 def measure_smells(workdir, tests):
@@ -481,8 +632,14 @@ def measure_smells(workdir, tests):
                 asserts += na
                 if na == 0:
                     assertless += 1
-    return {"n_tests": ntests, "asserts": asserts, "assertless_tests": assertless,
-            "mock_uses": mocks, "sleep_uses": sleeps, "test_loc": test_loc}
+    return {
+        "n_tests": ntests,
+        "asserts": asserts,
+        "assertless_tests": assertless,
+        "mock_uses": mocks,
+        "sleep_uses": sleeps,
+        "test_loc": test_loc,
+    }
 
 
 def _pytest_green(workdir, env):
@@ -495,18 +652,42 @@ def measure_coverage(workdir, env, prod):
         return {"percent": None}
     src = ",".join(p.stem for p in prod)
     try:
-        _run(["python3", "-m", "coverage", "run", "--branch", f"--source={src}",
-              "-m", "pytest", "-q"], workdir, env, timeout=180)
-        r = _run(["python3", "-m", "coverage", "json", "-o", "-"], workdir, env, timeout=60)
+        _run(
+            [
+                "python3",
+                "-m",
+                "coverage",
+                "run",
+                "--branch",
+                f"--source={src}",
+                "-m",
+                "pytest",
+                "-q",
+            ],
+            workdir,
+            env,
+            timeout=180,
+        )
+        r = _run(
+            ["python3", "-m", "coverage", "json", "-o", "-"], workdir, env, timeout=60
+        )
         d = json.loads(r.stdout)
         return {"percent": round(d["totals"]["percent_covered"], 1)}
     except (subprocess.TimeoutExpired, json.JSONDecodeError, KeyError, TypeError):
         return {"percent": None}
 
 
-_MUT = [(ast.Add, ast.Sub), (ast.Sub, ast.Add), (ast.Mult, ast.Add),
-        (ast.Lt, ast.LtE), (ast.LtE, ast.Lt), (ast.Gt, ast.GtE), (ast.GtE, ast.Gt),
-        (ast.Eq, ast.NotEq), (ast.NotEq, ast.Eq)]
+_MUT = [
+    (ast.Add, ast.Sub),
+    (ast.Sub, ast.Add),
+    (ast.Mult, ast.Add),
+    (ast.Lt, ast.LtE),
+    (ast.LtE, ast.Lt),
+    (ast.Gt, ast.GtE),
+    (ast.GtE, ast.Gt),
+    (ast.Eq, ast.NotEq),
+    (ast.NotEq, ast.Eq),
+]
 
 
 def _mutants(src):
@@ -515,8 +696,7 @@ def _mutants(src):
         tree = ast.parse(src)
     except (SyntaxError, ValueError):
         return
-    nodes = [n for n in ast.walk(tree)
-             if isinstance(n, (ast.BinOp, ast.Compare))]
+    nodes = [n for n in ast.walk(tree) if isinstance(n, (ast.BinOp, ast.Compare))]
     out = []
     for idx, node in enumerate(nodes):
         if isinstance(node, ast.BinOp):
@@ -560,16 +740,24 @@ def measure_mutation(workdir, env, prod, tests):
             total += 1
             p.write_text(src)
             try:
-                r = _run(["python3", "-m", "pytest", "-q", "-x"], workdir, env,
-                         timeout=PER_MUTANT_TIMEOUT)
+                r = _run(
+                    ["python3", "-m", "pytest", "-q", "-x"],
+                    workdir,
+                    env,
+                    timeout=PER_MUTANT_TIMEOUT,
+                )
                 if r.returncode != 0:
                     killed += 1
             except subprocess.TimeoutExpired:
                 killed += 1
             finally:
                 p.write_text(orig)
-    return {"score": round(killed / total, 3) if total else None,
-            "killed": killed, "total": total, "baseline_green": True}
+    return {
+        "score": round(killed / total, 3) if total else None,
+        "killed": killed,
+        "total": total,
+        "baseline_green": True,
+    }
 
 
 def grade(workdir, env, fixture_dir, acc_files):
@@ -618,10 +806,13 @@ def enforce_refactor(workdir, green_sha):
 
 
 def _cost(parts):
-    return {"cost_usd": sum(p.get("cost_usd") or 0 for p in parts),
-            "num_turns": sum(p.get("num_turns") or 0 for p in parts),
-            "is_error": any(p.get("is_error") for p in parts),
-            "parsed": True, "phases": len(parts)}
+    return {
+        "cost_usd": sum(p.get("cost_usd") or 0 for p in parts),
+        "num_turns": sum(p.get("num_turns") or 0 for p in parts),
+        "is_error": any(p.get("is_error") for p in parts),
+        "parsed": True,
+        "phases": len(parts),
+    }
 
 
 def _do_stage(workdir, arm, doc, model, env, run_root, cell, change):
@@ -629,15 +820,18 @@ def _do_stage(workdir, arm, doc, model, env, run_root, cell, change):
     a = ARMS[arm]
     parts = []
     attempted = None
+
     def raw(suffix=""):
         return run_root / "raw" / f"{cell}{suffix}.json"
+
     if a["authorship"] == "single":
         wp = change_write_prompt(arm, doc) if change else write_prompt_single(arm, doc)
         parts.append(dispatch(workdir, wp, model, env, raw()))
         green = commit_all(workdir, "green: write")
         if a["granularity"] == "one-shot":
-            parts.append(dispatch(workdir, refactor_prompt(doc), model, env,
-                                  raw("-refactor")))
+            parts.append(
+                dispatch(workdir, refactor_prompt(doc), model, env, raw("-refactor"))
+            )
             attempted = enforce_refactor(workdir, green)
     elif a["ordering"] == "test-first":  # split, test-first (W4): tests authored first
         # This path doesn't consult `batch` — it only implements the whole-task
@@ -656,8 +850,9 @@ def _do_stage(workdir, arm, doc, model, env, run_root, cell, change):
         parts.append(dispatch(workdir, cp, model, env, raw("-coder")))
         green = commit_all(workdir, "green: coder")
         if a["granularity"] in ("one-shot", "continuous"):
-            parts.append(dispatch(workdir, refactor_prompt(doc), model, env,
-                                  raw("-refactor")))
+            parts.append(
+                dispatch(workdir, refactor_prompt(doc), model, env, raw("-refactor"))
+            )
             attempted = enforce_refactor(workdir, green)
     else:  # split authorship, test-after
         cp = change_coder_prompt(arm, doc) if change else coder_prompt(arm, doc)
@@ -667,8 +862,9 @@ def _do_stage(workdir, arm, doc, model, env, run_root, cell, change):
         parts.append(dispatch(workdir, tp, model, env, raw("-tester")))
         green = commit_all(workdir, "green: tester")
         if a["granularity"] in ("one-shot", "continuous"):
-            parts.append(dispatch(workdir, refactor_prompt(doc), model, env,
-                                  raw("-refactor")))
+            parts.append(
+                dispatch(workdir, refactor_prompt(doc), model, env, raw("-refactor"))
+            )
             attempted = enforce_refactor(workdir, green)
     return _cost(parts), attempted
 
@@ -685,20 +881,33 @@ def run_build(task, arm, trial, model, fixture_dir, run_root, skip):
     shutil.copy2(fixture_dir / task["spec"], workdir / spec)
     cost, attempted = {"parsed": False}, None
     if not skip:
-        cost, attempted = _do_stage(workdir, arm, spec, model, env, run_root, cell, False)
+        cost, attempted = _do_stage(
+            workdir, arm, spec, model, env, run_root, cell, False
+        )
     commit_all(workdir, "green: build complete")
     prod, tests = prod_files(workdir), test_files(workdir)
     proc = refactor_process(workdir, base)
-    violation = (arm in INLINE_REFACTOR and proc.get("test_loc_churn_in_refactor", 0) > 0)
+    violation = arm in INLINE_REFACTOR and proc.get("test_loc_churn_in_refactor", 0) > 0
     row = {
-        "ts": _utc(), "task": task["name"], "arm": arm, "trial": trial,
-        "stage": "build", "model": model, **ARMS[arm],
-        "core_passed": grade(workdir, env, fixture_dir, task["coreFiles"]) if prod else None,
-        "edge_passed": grade(workdir, env, fixture_dir, task["edgeFiles"]) if prod else None,
-        "cost": cost, "process": proc,
+        "ts": _utc(),
+        "task": task["name"],
+        "arm": arm,
+        "trial": trial,
+        "stage": "build",
+        "model": model,
+        **ARMS[arm],
+        "core_passed": grade(workdir, env, fixture_dir, task["coreFiles"])
+        if prod
+        else None,
+        "edge_passed": grade(workdir, env, fixture_dir, task["edgeFiles"])
+        if prod
+        else None,
+        "cost": cost,
+        "process": proc,
         "refactor_test_churn_attempted": attempted,
         "invariant_violation": violation,
-        "radon": measure_radon(workdir, prod), "lizard": measure_lizard(workdir, prod),
+        "radon": measure_radon(workdir, prod),
+        "lizard": measure_lizard(workdir, prod),
         "smells": measure_smells(workdir, tests),
         "coverage": measure_coverage(workdir, env, prod),
         "mutation": measure_mutation(workdir, env, prod, tests),
@@ -706,8 +915,20 @@ def run_build(task, arm, trial, model, fixture_dir, run_root, skip):
     return row, workdir, base
 
 
-def run_change(task, arm, trial, model, fixture_dir, run_root, idx, change_spec,
-               acc_so_far, workdir, prior_sha, skip):
+def run_change(
+    task,
+    arm,
+    trial,
+    model,
+    fixture_dir,
+    run_root,
+    idx,
+    change_spec,
+    acc_so_far,
+    workdir,
+    prior_sha,
+    skip,
+):
     cell = f"{task['name']}__{arm}__t{trial}__change{idx}"
     home = run_root / "homes" / cell
     home.mkdir(parents=True, exist_ok=True)
@@ -716,35 +937,59 @@ def run_change(task, arm, trial, model, fixture_dir, run_root, idx, change_spec,
     shutil.copy2(fixture_dir / change_spec["spec"], workdir / spec)
     cost, attempted = {"parsed": False}, None
     if not skip:
-        cost, attempted = _do_stage(workdir, arm, spec, model, env, run_root, cell, True)
+        cost, attempted = _do_stage(
+            workdir, arm, spec, model, env, run_root, cell, True
+        )
     commit_all(workdir, f"green: change{idx} complete")
     prod, tests = prod_files(workdir), test_files(workdir)
     blast = measure_blast(workdir, prior_sha)
     proc = refactor_process(workdir, prior_sha)
-    violation = (arm in INLINE_REFACTOR and proc.get("test_loc_churn_in_refactor", 0) > 0)
+    violation = arm in INLINE_REFACTOR and proc.get("test_loc_churn_in_refactor", 0) > 0
     passed = grade(workdir, env, fixture_dir, acc_so_far) if prod else None
     row = {
-        "ts": _utc(), "task": task["name"], "arm": arm, "trial": trial,
-        "stage": f"change{idx}", "model": model, **ARMS[arm],
-        "passed": passed, "blast_radius": blast, "cost": cost,
-        "refactor_test_churn_attempted": attempted, "invariant_violation": violation,
-        "radon": measure_radon(workdir, prod), "smells": measure_smells(workdir, tests),
+        "ts": _utc(),
+        "task": task["name"],
+        "arm": arm,
+        "trial": trial,
+        "stage": f"change{idx}",
+        "model": model,
+        **ARMS[arm],
+        "passed": passed,
+        "blast_radius": blast,
+        "cost": cost,
+        "refactor_test_churn_attempted": attempted,
+        "invariant_violation": violation,
+        "radon": measure_radon(workdir, prod),
+        "smells": measure_smells(workdir, tests),
     }
     return row, head_sha(workdir)
 
 
 def run_cell(task, arm, trial, model, fixture_dir, run_root, skip):
     rows = []
-    build_row, workdir, _base = run_build(task, arm, trial, model, fixture_dir,
-                                         run_root, skip)
+    build_row, workdir, _base = run_build(
+        task, arm, trial, model, fixture_dir, run_root, skip
+    )
     rows.append(build_row)
     try:
         prior = head_sha(workdir)
         acc = list(task["coreFiles"]) + list(task["edgeFiles"])
         for i, ch in enumerate(task["changeChain"], 1):
             acc = acc + list(ch["accFiles"])
-            crow, prior = run_change(task, arm, trial, model, fixture_dir, run_root,
-                                     i, ch, acc, workdir, prior, skip)
+            crow, prior = run_change(
+                task,
+                arm,
+                trial,
+                model,
+                fixture_dir,
+                run_root,
+                i,
+                ch,
+                acc,
+                workdir,
+                prior,
+                skip,
+            )
             rows.append(crow)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -754,14 +999,21 @@ def run_cell(task, arm, trial, model, fixture_dir, run_root, skip):
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", action="append", help="task name(s); default all")
-    ap.add_argument("--arm", action="append", choices=list(ARMS),
-                    help="arm(s); default all")
+    ap.add_argument(
+        "--arm", action="append", choices=list(ARMS), help="arm(s); default all"
+    )
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--model", default="claude-sonnet-4-6")
-    ap.add_argument("--out", default="docs/experiments/agentic-workflow-evidence/data/refactor-granularity.jsonl")
+    ap.add_argument(
+        "--out",
+        default="docs/experiments/agentic-workflow-evidence/data/refactor-granularity.jsonl",
+    )
     ap.add_argument("--run-root", default="")
-    ap.add_argument("--skip-dispatch", action="store_true",
-                    help="run the full pipeline with NO model calls (free self-test)")
+    ap.add_argument(
+        "--skip-dispatch",
+        action="store_true",
+        help="run the full pipeline with NO model calls (free self-test)",
+    )
     args = ap.parse_args(argv)
 
     manifest = json.loads((CORPUS / "manifest.json").read_text())
@@ -769,8 +1021,11 @@ def main(argv):
     if args.task:
         tasks = [t for t in tasks if t["name"] in args.task]
     arms = args.arm or list(ARMS)
-    run_root = Path(args.run_root) if args.run_root else Path(
-        tempfile.mkdtemp(prefix="rg-run-"))
+    run_root = (
+        Path(args.run_root)
+        if args.run_root
+        else Path(tempfile.mkdtemp(prefix="rg-run-"))
+    )
     run_root.mkdir(parents=True, exist_ok=True)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -787,9 +1042,12 @@ def main(argv):
                 done.add((r["task"], r["arm"], r["trial"]))
 
     n = len(tasks) * len(arms) * args.trials
-    print(f"refactor-granularity: {len(tasks)} task(s) x {len(arms)} arm(s) x "
-          f"{args.trials} trial(s) = {n} cells; {len(done)} already done; "
-          f"run_root={run_root}", flush=True)
+    print(
+        f"refactor-granularity: {len(tasks)} task(s) x {len(arms)} arm(s) x "
+        f"{args.trials} trial(s) = {n} cells; {len(done)} already done; "
+        f"run_root={run_root}",
+        flush=True,
+    )
     written = skipped = 0
     with out.open("a") as fh:
         for task in tasks:
@@ -799,14 +1057,23 @@ def main(argv):
                     if (task["name"], arm, trial) in done:
                         skipped += 1
                         continue
-                    rows = run_cell(task, arm, trial, args.model, fixture_dir,
-                                    run_root, args.skip_dispatch)
+                    rows = run_cell(
+                        task,
+                        arm,
+                        trial,
+                        args.model,
+                        fixture_dir,
+                        run_root,
+                        args.skip_dispatch,
+                    )
                     for row in rows:
                         fh.write(json.dumps(row) + "\n")
                         fh.flush()
                         written += 1
-                    print(f"  done {task['name']}/{arm}/t{trial} "
-                          f"({len(rows)} rows)", flush=True)
+                    print(
+                        f"  done {task['name']}/{arm}/t{trial} ({len(rows)} rows)",
+                        flush=True,
+                    )
     print(f"wrote {written} rows ({skipped} cells skipped) to {out}")
     return 0
 

@@ -124,7 +124,9 @@ class CheckJail:
             return [self.executable, "-p", sandbox_exec_profile(writable), *argv]
         binds = [arg for path in writable for arg in ("--bind", str(path), str(path))]
         hidden = [
-            arg for path in _hidden_runtime_dirs(is_symlink) for arg in ("--tmpfs", path)
+            arg
+            for path in _hidden_runtime_dirs(is_symlink)
+            for arg in ("--tmpfs", path)
         ]
         unset = [arg for name in _SESSION_ENV_NAMES for arg in ("--unsetenv", name)]
         return [
@@ -175,6 +177,8 @@ PREFERENCE_PROBE_DOMAIN_PREFIX = "com.example.model-effort-jail-probe"
 _DEFAULTS = "/usr/bin/defaults"
 _SESSION_BUS_TEMPLATE = "/run/user/{uid}/bus"
 _DOCKER_SOCKET = "/var/run/docker.sock"
+
+
 def _probe_script(
     outside: Path,
     port: int,
@@ -229,7 +233,11 @@ def _probe_script(
             if session_bus
             else ""
         )
-        + (f"if os.path.exists({_DOCKER_SOCKET!r}):\n    sys.exit(7)\n" if docker else "")
+        + (
+            f"if os.path.exists({_DOCKER_SOCKET!r}):\n    sys.exit(7)\n"
+            if docker
+            else ""
+        )
         + "sys.exit(0)\n"
     )
 

@@ -165,9 +165,7 @@ def test_go_row_commits_to_go_vcr_as_concrete_default():
     sec = _catalog_section()
     assert grep(r"\|\s*`go`\s*\|\s*`go-vcr`\s*\|", sec)
     assert not grep(r"e\.g\.\s*`go-vcr`", sec, ignore_case=True)
-    assert not grep(
-        r"A Go-native record-and-replay library", sec, ignore_case=True
-    )
+    assert not grep(r"A Go-native record-and-replay library", sec, ignore_case=True)
 
 
 def test_catalog_states_resolution_order():
@@ -208,9 +206,7 @@ def test_operator_can_name_different_library():
     # both name the override path distinctly from the default/accept paths.
     downstream_sec = collapsed(_downstream_service_branch_section())
     assert grep(r"named override", downstream_sec, ignore_case=True)
-    assert grep(
-        r"naming the concrete tool chosen", downstream_sec, ignore_case=True
-    )
+    assert grep(r"naming the concrete tool chosen", downstream_sec, ignore_case=True)
 
 
 # --- Step 1.2: correct the four existing knowledge files' stale ---
@@ -265,9 +261,7 @@ def test_csharp_reference_states_wiremock_preferred_not_never_in_band():
     assert not grep(r"never in-band", wiremock_sec, ignore_case=True)
     # The file's other, still-valid "what to avoid" reasoning about
     # Kestrel-on-a-port is unrelated and untouched by this correction.
-    assert grep(
-        r"Kestrel on a random port \+ a real HTTP request", text
-    )
+    assert grep(r"Kestrel on a random port \+ a real HTTP request", text)
 
 
 def test_csharp_reference_does_not_claim_no_socket_in_process_mode():
@@ -337,7 +331,8 @@ def test_csharp_reference_reconciles_wiremock_loopback_vs_kestrel_anti_pattern()
     )
     assert grep(
         r"purpose-built stub tooling — request/response matching and "
-        r"expectation configuration are its entire job", sec
+        r"expectation configuration are its entire job",
+        sec,
     )
     assert grep(
         r"launched and torn down within the same test process lifecycle, "
@@ -347,11 +342,13 @@ def test_csharp_reference_reconciles_wiremock_loopback_vs_kestrel_anti_pattern()
     )
     assert grep(
         r"a real loopback socket is being traded for that purpose-built "
-        r"tooling and faster iteration than hand-rolling a host", sec
+        r"tooling and faster iteration than hand-rolling a host",
+        sec,
     )
     assert grep(
         r"not for the absence of sockets, DNS, or the network stack, "
-        r"which this file does not claim WireMock\.Net avoids", sec
+        r"which this file does not claim WireMock\.Net avoids",
+        sec,
     )
 
 
@@ -362,9 +359,7 @@ def test_dotnet_profile_no_longer_excludes_wiremock_from_pre_merge_seam():
         r"WireMock\.Net is the preferred implementation of that seam",
         text,
     )
-    assert grep(
-        r"hand-rolled `?StubHttpMessageHandler`? kept as backup", text
-    )
+    assert grep(r"hand-rolled `?StubHttpMessageHandler`? kept as backup", text)
     # Negative: the old "not ... WireMock" exclusion is gone. Scoped to the
     # Notes paragraph (Fix 5) rather than the whole file.
     para = _dotnet_wiremock_paragraph()
@@ -396,9 +391,7 @@ def test_dotnet_profile_states_loopback_http_request_not_in_memory_interception(
 def test_node_profile_states_nock_preferred_msw_kept_as_fallback():
     text = collapsed(NODE_PROFILE_FILE.read_text(encoding="utf-8"))
     assert grep(r"\*\*Nock\*\* . the preferred record-and-replay tool", text)
-    assert grep(
-        r"\*\*MSW\*\* remains a documented fallback alternative", text
-    )
+    assert grep(r"\*\*MSW\*\* remains a documented fallback alternative", text)
 
 
 def test_django_profile_states_vcrpy_preferred_responses_kept_as_fallback():
@@ -500,7 +493,7 @@ def test_explicit_accept_also_installs_recommended_library():
     # failing test.
     sec = collapsed(_downstream_service_branch_section())
     assert grep(
-        r'an operator.s explicit-accept answer.*installs the recommended '
+        r"an operator.s explicit-accept answer.*installs the recommended "
         r"library identically to this ambiguous/absent-answer case",
         sec,
         ignore_case=True,
@@ -529,15 +522,11 @@ def test_non_interactive_run_skips_sub_question_defaults_to_document_only():
         sec,
         ignore_case=True,
     )
-    step_4b_sec = section(
-        _skill_text(), r"^### 4b\.", boundary_pattern=r"^### 5\."
-    )
+    step_4b_sec = section(_skill_text(), r"^### 4b\.", boundary_pattern=r"^### 5\.")
     assert grep(
         r"--yes|DEV_TEAM_AUTO_APPROVE=1|no-TTY|no TTY", step_4b_sec, ignore_case=True
     )
-    assert grep(
-        r"skip the prompt entirely", step_4b_sec, ignore_case=True
-    )
+    assert grep(r"skip the prompt entirely", step_4b_sec, ignore_case=True)
 
 
 def test_existing_tool_detection_in_step_1_becomes_default():
@@ -575,9 +564,7 @@ def test_broker_component_degrades_to_hand_rolled_when_no_library_fits():
     assert grep(
         r"no protocol-appropriate virtual-service library", sec, ignore_case=True
     )
-    assert grep(
-        r"this sub-question is not presented at all", sec, ignore_case=True
-    )
+    assert grep(r"this sub-question is not presented at all", sec, ignore_case=True)
     assert grep(
         r"defaults to the hand-rolled Fake Story below, with no tool name "
         r"substituted",
@@ -592,18 +579,14 @@ def test_tool_named_story_title_and_off_gate_mechanism_named():
         r"\[<component>\]\s*Add <tool-name>-backed downstream-service double",
         bullet,
     )
-    assert grep(
-        r"\[<component>\]\s*Add Nock-backed downstream-service double", bullet
-    )
+    assert grep(r"\[<component>\]\s*Add Nock-backed downstream-service double", bullet)
     assert grep(
         r"library.s own re-record/diff capability against the real "
         r"dependency",
         bullet,
         ignore_case=True,
     )
-    assert grep(
-        r"in place of a hand-rolled contract test", bullet, ignore_case=True
-    )
+    assert grep(r"in place of a hand-rolled contract test", bullet, ignore_case=True)
     # Negative: guards the round-2 correction from regressing back to the
     # two-off-gate-action framing — the stale first-draft phrasing that
     # described a second, additional off-gate integration test must not
@@ -636,9 +619,7 @@ def test_offgate_mechanism_falls_back_to_hand_rolled_when_no_re_record_diff():
         bullet,
         ignore_case=True,
     )
-    assert grep(
-        r"still one artifact, not a second one", bullet, ignore_case=True
-    )
+    assert grep(r"still one artifact, not a second one", bullet, ignore_case=True)
 
 
 def test_decline_still_proposes_unmodified_hand_rolled_fake_story():
@@ -662,9 +643,7 @@ def test_output_table_cites_tool_in_existing_double_column_no_new_column():
         sec,
         ignore_case=True,
     )
-    assert grep(
-        r"no new column or enum value is added for it", sec, ignore_case=True
-    )
+    assert grep(r"no new column or enum value is added for it", sec, ignore_case=True)
     # No new `Build/Document status` enum value was introduced.
     assert grep(r"Build \(testcontainers\)", sec)
     assert grep(r"Build \(Fake\)", sec)
@@ -678,9 +657,7 @@ def test_knowledge_references_bullet_includes_virtual_service_libraries():
         boundary_pattern=r"^## ",
     )
     assert grep(r"virtual-service-libraries\.md", refs_section)
-    assert grep(
-        r"Resolution order", collapsed(refs_section)
-    )
+    assert grep(r"Resolution order", collapsed(refs_section))
 
 
 # --- Fix 9 (security-review): credential-scrubbing guidance for recorded ---

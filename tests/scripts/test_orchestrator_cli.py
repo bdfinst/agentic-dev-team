@@ -100,9 +100,7 @@ def test_6_2c_default_memory_dir_lands_under_dot_claude_memory(tmp_path: Path) -
     """With no --memory-dir override, phase state must land under
     .claude/memory/ relative to CWD — matching agents/orchestrator.md's
     documented convention — not a bare memory/ directory."""
-    result = _run(
-        tmp_path, "--skip-llm", include_memory_dir=False, cwd=tmp_path
-    )
+    result = _run(tmp_path, "--skip-llm", include_memory_dir=False, cwd=tmp_path)
     assert result.returncode == 0
     assert (tmp_path / ".claude" / "memory" / "orchestrator-research.json").exists()
     assert not (tmp_path / "memory").exists()

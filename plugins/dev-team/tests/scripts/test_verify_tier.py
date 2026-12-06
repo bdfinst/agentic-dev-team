@@ -58,7 +58,11 @@ class TestDefaults:
 class TestOptIn:
     def test_both_declarations_are_honored(self):
         result = verify_tier.resolve(
-            _agent(model="sonnet", effort="high", extra="Verify-model: haiku\nVerify-effort: medium")
+            _agent(
+                model="sonnet",
+                effort="high",
+                extra="Verify-model: haiku\nVerify-effort: medium",
+            )
         )
         assert result["model"] == "haiku"
         assert result["effort"] == "medium"
@@ -155,7 +159,12 @@ class TestRealCorpus:
 class TestCli:
     def test_single_agent_lookup(self):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "verify_tier.py"), "--agent", "structure-review"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "verify_tier.py"),
+                "--agent",
+                "structure-review",
+            ],
             capture_output=True,
             text=True,
             check=True,
@@ -177,7 +186,12 @@ class TestCli:
 
     def test_unknown_agent_reports_an_error_and_exits_nonzero(self):
         result = subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "verify_tier.py"), "--agent", "nope-review"],
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "verify_tier.py"),
+                "--agent",
+                "nope-review",
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -194,10 +208,16 @@ class TestContractDoc:
         assert "insufficient-context" in text
 
         for skill in ("code-review", "build"):
-            body = (_PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
-            assert "verification-mode.md" in body, f"{skill} must reference the shared contract"
+            body = (_PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(
+                encoding="utf-8"
+            )
+            assert "verification-mode.md" in body, (
+                f"{skill} must reference the shared contract"
+            )
 
     def test_the_insufficient_context_escape_is_documented_as_mandatory(self):
-        text = (_PLUGIN_ROOT / "knowledge" / "verification-mode.md").read_text(encoding="utf-8")
+        text = (_PLUGIN_ROOT / "knowledge" / "verification-mode.md").read_text(
+            encoding="utf-8"
+        )
         assert "mandatory" in text.lower()
         assert "full-context re-dispatch" in text

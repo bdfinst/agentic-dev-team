@@ -75,6 +75,7 @@ if str(_LIB_DIR) not in sys.path:
 try:
     from hook_runner import guarded
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def guarded(main, hook, on_error=None):
         try:
             return main()
@@ -82,6 +83,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 import artifact_paths
 from boundary_events import LOG_NAME as _LEDGER_NAME
@@ -269,7 +271,12 @@ def _block_and_record(
     own decision (every sibling guard does — see the module docstring),
     write the block explanation, and return the block exit code."""
     emit_boundary_event(
-        cwd, "boundary_events_write_guard", tool, "block", "ledger-write-blocked", session_id
+        cwd,
+        "boundary_events_write_guard",
+        tool,
+        "block",
+        "ledger-write-blocked",
+        session_id,
     )
     return block(
         (
@@ -331,9 +338,7 @@ def main() -> int:
 
     raw_cwd = payload.get("cwd")
     cwd = (
-        raw_cwd
-        if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd
-        else "."
+        raw_cwd if isinstance(raw_cwd, str) and raw_cwd and "\0" not in raw_cwd else "."
     )
     raw_tool = payload.get("tool_name")
     tool = raw_tool if isinstance(raw_tool, str) and raw_tool else "Write"

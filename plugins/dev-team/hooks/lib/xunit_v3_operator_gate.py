@@ -252,7 +252,11 @@ class OperatorQuestion:
 
 def _as_blocker(finding) -> Blocker:
     """Accept either the detector's dataclass or its ``--json`` dict form."""
-    get = finding.get if isinstance(finding, dict) else lambda k, d=None: getattr(finding, k, d)
+    get = (
+        finding.get
+        if isinstance(finding, dict)
+        else lambda k, d=None: getattr(finding, k, d)
+    )
     try:
         line = int(get("line", 0) or 0)
     except (TypeError, ValueError):

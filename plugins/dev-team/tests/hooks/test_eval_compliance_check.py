@@ -225,7 +225,9 @@ def test_context_needs_existing_values_still_pass():
 
 
 def test_missing_model_tier_is_not_flagged():
-    findings = ecc._agent_checks(_AGENT_BODY.replace("model tier: mid\n", ""), "security-review")
+    findings = ecc._agent_checks(
+        _AGENT_BODY.replace("model tier: mid\n", ""), "security-review"
+    )
     assert not any("Model tier" in f for f in findings), findings
 
 

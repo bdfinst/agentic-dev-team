@@ -29,15 +29,17 @@ import artifact_paths
 import plugin_version
 
 #: Closed set of stream names this module may write.
-STREAMS = frozenset({
-    "subagent-stops",
-    "skill-injection",
-    "ledger-skips",
-    "checkpoint-aborts",
-    "review-report-sizes",
-    "tiered-renders",
-    "regulator-decisions",
-})
+STREAMS = frozenset(
+    {
+        "subagent-stops",
+        "skill-injection",
+        "ledger-skips",
+        "checkpoint-aborts",
+        "review-report-sizes",
+        "tiered-renders",
+        "regulator-decisions",
+    }
+)
 
 
 #: Environment variables that carry the session id to a script run outside a
@@ -57,8 +59,9 @@ def env_session_id() -> str | None:
     return None
 
 
-def append_row(stream: str, row: dict, cwd: str | Path | None = None,
-               session_id: str | None = None) -> bool:
+def append_row(
+    stream: str, row: dict, cwd: str | Path | None = None, session_id: str | None = None
+) -> bool:
     """Append ``row`` (plus ``ts``/``plugin_version``/``session_id``) to
     ``.claude/metrics/<stream>.jsonl``. Returns whether a row was written;
     never raises."""

@@ -342,9 +342,7 @@ def _refuse_or_warn(
     section unlocked.
     """
     if strict:
-        message = (
-            f"{reason}; refusing to run the critical section unlocked for {path}"
-        )
+        message = f"{reason}; refusing to run the critical section unlocked for {path}"
         if exc is not None:
             raise LockAcquisitionError(message) from exc
         raise LockAcquisitionError(message)

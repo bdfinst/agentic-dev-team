@@ -53,7 +53,9 @@ def classify_tools(
         withheld_tools=tuple(
             e for e in named if e not in enabled and e not in REFUSED_TOOLS
         ),
-        refused_tools=tuple(e for e in named if e in REFUSED_TOOLS and e not in enabled),
+        refused_tools=tuple(
+            e for e in named if e in REFUSED_TOOLS and e not in enabled
+        ),
     )
 
 

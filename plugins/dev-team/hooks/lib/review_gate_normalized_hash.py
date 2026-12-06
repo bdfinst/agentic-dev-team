@@ -198,7 +198,7 @@ from pre_commit_doc_classifier import is_doc_only_changeset
 
 #: Characters whose presence on a changed line disqualifies it from
 #: strip-equality. See the module docstring: string literals are behavior.
-_QUOTE_CHARS = ("\"", "'", "`")
+_QUOTE_CHARS = ('"', "'", "`")
 
 #: Extensions of languages where leading whitespace carries meaning, so a
 #: changed line's indentation can never be normalized away. Deliberately
@@ -208,17 +208,38 @@ _QUOTE_CHARS = ("\"", "'", "`")
 #: exists to document the known cases, not to define the safe default.
 _INDENT_SIGNIFICANT_EXTENSIONS = frozenset(
     {
-        ".py", ".pyi", ".pyx",
-        ".yaml", ".yml",
-        ".hs", ".lhs", ".elm", ".nim", ".cr",
-        ".fs", ".fsx", ".fsi",
-        ".coffee", ".pug", ".jade", ".haml", ".slim",
-        ".sass", ".styl",
-        ".md", ".mdx", ".markdown", ".rst", ".adoc",
+        ".py",
+        ".pyi",
+        ".pyx",
+        ".yaml",
+        ".yml",
+        ".hs",
+        ".lhs",
+        ".elm",
+        ".nim",
+        ".cr",
+        ".fs",
+        ".fsx",
+        ".fsi",
+        ".coffee",
+        ".pug",
+        ".jade",
+        ".haml",
+        ".slim",
+        ".sass",
+        ".styl",
+        ".md",
+        ".mdx",
+        ".markdown",
+        ".rst",
+        ".adoc",
         ".txt",
         # Markup whose rendered output preserves whitespace inside `<pre>`
         # and `<textarea>`. Not brace-delimited in any case (#1631 review).
-        ".html", ".htm", ".vue", ".svelte",
+        ".html",
+        ".htm",
+        ".vue",
+        ".svelte",
     }
 )
 
@@ -227,22 +248,56 @@ _INDENT_SIGNIFICANT_EXTENSIONS = frozenset(
 #: whitespace collapsing; everything else is compared byte-exactly.
 _WHITESPACE_INSIGNIFICANT_EXTENSIONS = frozenset(
     {
-        ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts",
-        ".java", ".kt", ".kts", ".scala", ".groovy",
-        ".c", ".h", ".cc", ".cpp", ".hpp", ".cxx", ".hxx",
-        ".cs", ".go", ".rs", ".swift", ".m", ".mm",
-        ".php", ".rb", ".pl", ".pm", ".lua", ".dart",
-        ".css", ".scss", ".less",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".ts",
+        ".tsx",
+        ".mts",
+        ".cts",
+        ".java",
+        ".kt",
+        ".kts",
+        ".scala",
+        ".groovy",
+        ".c",
+        ".h",
+        ".cc",
+        ".cpp",
+        ".hpp",
+        ".cxx",
+        ".hxx",
+        ".cs",
+        ".go",
+        ".rs",
+        ".swift",
+        ".m",
+        ".mm",
+        ".php",
+        ".rb",
+        ".pl",
+        ".pm",
+        ".lua",
+        ".dart",
+        ".css",
+        ".scss",
+        ".less",
         # `.xml` is deliberately ABSENT (#1660): element text and CDATA
         # sections preserve whitespace across most of a document, and no
         # per-delimiter grammar would mark meaningfully fewer lines than
         # "all of them". Falling back to the byte-exact default is both
         # cheaper and safer — it costs one re-dispatch, never a weakened
         # gate. See `_HEREDOC_GRAMMARS`' KNOWN RESIDUAL note.
-        ".json", ".jsonc",
-        ".sql", ".proto", ".tf", ".hcl",
+        ".json",
+        ".jsonc",
+        ".sql",
+        ".proto",
+        ".tf",
+        ".hcl",
     }
 )
+
 
 #: Shared by `_HEREDOC_GRAMMARS` below — see that mapping's own comment for
 #: the grammar contract. Ruby's `<<~`/`<<-`/bare, HCL's `<<-`/bare, and Perl's
@@ -541,7 +596,6 @@ _HEREDOC_GRAMMARS = MappingProxyType(
 )
 
 
-
 def _heredoc_body_marks(lines: list, suffix: str) -> list:
     """Return one bool per entry in `lines`: True where the line is inside an
     unquoted heredoc body (or is an unresolved opener's tail — see below),
@@ -675,6 +729,7 @@ def _encode(parts) -> str:
     """
     return _FIELD_SEP.join(f"{len(part)}:{part}" for part in parts)
 
+
 #: Patch-metadata prefixes that carry a real change with no hunk body — a
 #: mode flip, a rename, a copy, an empty new or deleted file. See fix 4 in
 #: the module docstring: omitting these makes such a change invisible to the
@@ -775,7 +830,15 @@ def _structural_marker(raw: str) -> str | None:
 class _FileSection:
     """Accumulator for one `diff --git` section."""
 
-    __slots__ = ("binary", "fallback", "hunks", "index_line", "old_path", "path", "structural")
+    __slots__ = (
+        "binary",
+        "fallback",
+        "hunks",
+        "index_line",
+        "old_path",
+        "path",
+        "structural",
+    )
 
     def __init__(self, fallback: str) -> None:
         self.path: str | None = None
@@ -882,7 +945,7 @@ def normalize_patch(patch_text: str) -> str | None:
         # zero iterations, matching the pre-existing "parsed fine, nothing
         # behavior-bearing left" contract (fix 5 in the module docstring)
         # rather than one spurious iteration over a fake empty line.
-        for raw in (patch_text.split("\n") if patch_text else []):
+        for raw in patch_text.split("\n") if patch_text else []:
             if in_hunk and (old_remaining > 0 or new_remaining > 0):
                 # Inside a hunk body: the declared counts, not the line's
                 # prefix, decide where the body ends.

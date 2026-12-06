@@ -111,9 +111,7 @@ HARD_STOP_LIST_REFERENCE = "Orchestrator constraint 4's hard-stop list"
 SUBSUMED_CYCLE_PHRASE = "or was recorded as subsumed"
 PR_URL_STOP_SENTENCE = "Do not report a PR URL."
 PR_URL_REPORT_PHRASE = "Report the PR URL"
-NOT_DETERMINED_SENTINEL = (
-    "Root cause not determined — manual investigation required"
-)
+NOT_DETERMINED_SENTINEL = "Root cause not determined — manual investigation required"
 
 
 FACTS = [
@@ -238,7 +236,7 @@ FACTS = [
         ],
         note=(
             "Finding 2 (arch-review, warning): calling Step 4(c)'s full-suite "
-            "regression check REFACTOR's \"equivalent\" conflates verification with "
+            'regression check REFACTOR\'s "equivalent" conflates verification with '
             "structural cleanup. /fix's cycle is documented as "
             "RED -> GREEN -> regression-check -> commit with deliberately no "
             "structural REFACTOR phase, citing systematic-debugging/SKILL.md Phase 4 "
@@ -255,8 +253,10 @@ FACTS = [
             "introductory framing before the",
             "addressing the identified contributing factor, not the confirmed root cause",
             "unconfirmed-outcome rules",
-            ("Any block that DOES carry a `**RED**:` or `**GREEN**:` marker, "
-            "numbered or not, is treated as cycle-shaped for matching purposes"),
+            (
+                "Any block that DOES carry a `**RED**:` or `**GREEN**:` marker, "
+                "numbered or not, is treated as cycle-shaped for matching purposes"
+            ),
             "For example",
         ],
         note=(
@@ -283,8 +283,10 @@ FACTS = [
         "unnumbered_red_green_block_trips_unparseable_stop",
         "step2",
         literal_required=[
-            ("an unnumbered block that carries a `**RED**:`/`**GREEN**:` marker but is "
-            "not itself a well-formed numbered entry")
+            (
+                "an unnumbered block that carries a `**RED**:`/`**GREEN**:` marker but is "
+                "not itself a well-formed numbered entry"
+            )
         ],
         note=(
             "An unnumbered block carrying a RED/GREEN marker is not itself a "
@@ -374,8 +376,8 @@ FACTS = [
             "Closing-pass finding (correctness-review, warning x2): importing only "
             "Constraint 4's hard-stop list as Step 3's sole criterion created a "
             "symmetric under-block/over-block gap — a destructive-but-not-a-build-step "
-            'command (e.g. `rm -rf`) clears all five hard stops and would run '
-            'unchecked, while a legitimate `npm ci && npm test`-shaped reproduction '
+            "command (e.g. `rm -rf`) clears all five hard stops and would run "
+            "unchecked, while a legitimate `npm ci && npm test`-shaped reproduction "
             'gets rejected for "installing a dependency" with no exception. Step 3 '
             "must gate on BOTH the entry-point-only acceptable shape AND the shared "
             "hard-stop list, not the list alone."
@@ -561,8 +563,10 @@ FACTS = [
             "A cycle-level regression stop",
             "Step 4(c)",
             "or any earlier gate in this skill never reaches this step",
-            ("the `status` update, the `## Resolution` section, and the commit below "
-            "happen only on a fully clean run"),
+            (
+                "the `status` update, the `## Resolution` section, and the commit below "
+                "happen only on a fully clean run"
+            ),
         ],
     ),
     Fact(
@@ -589,8 +593,10 @@ FACTS = [
         "step5",
         literal_required=[
             "when the record's `confidence` field is `unconfirmed`",
-            ("explicitly state that the fix addresses an unconfirmed contributing "
-            "factor, not a confirmed root cause"),
+            (
+                "explicitly state that the fix addresses an unconfirmed contributing "
+                "factor, not a confirmed root cause"
+            ),
         ],
     ),
     Fact(
@@ -863,8 +869,10 @@ FACTS = [
         "step7",
         literal_required=[
             "RED/GREEN/regression-check for a normally-executed cycle",
-            ("RED output plus the regression-check output (no GREEN step) for a cycle "
-            "recorded as subsumed"),
+            (
+                "RED output plus the regression-check output (no GREEN step) for a cycle "
+                "recorded as subsumed"
+            ),
         ],
         note=(
             "Round-3 warning finding: a subsumed cycle (Step 4(a)) has no GREEN "
@@ -922,7 +930,7 @@ FACTS = [
             "Constraint 2 must not claim Step 4(a) writes nothing — Step 4(a)'s "
             'own first instruction ("Write or modify the test... Run it") already '
             "puts a test on disk before either of its two stops can fire, per Step "
-            '4\'s own text ("do not commit this cycle\'s work" concedes writes exist).'
+            "4's own text (\"do not commit this cycle's work\" concedes writes exist)."
         ),
     ),
     Fact(
@@ -1201,7 +1209,9 @@ def test_never_cites_a_pr_step_2_4_that_does_not_exist(skill_text: str) -> None:
     cite by what the gate does ("its own quality gate"), not an invented
     ordinal that doesn't exist in the referenced skill."""
     assert "Step 2.4" not in skill_text
-    assert collapsed(skill_text).count("own quality gate already runs `/code-review") == 2
+    assert (
+        collapsed(skill_text).count("own quality gate already runs `/code-review") == 2
+    )
 
 
 def test_fix_appears_in_help_skills_curated_table() -> None:
@@ -1212,5 +1222,7 @@ def test_fix_appears_in_help_skills_curated_table() -> None:
     help_text = (PLUGIN_ROOT / "skills" / "help" / "SKILL.md").read_text(
         encoding="utf-8"
     )
-    main_workflows = section(help_text, r"^## Main Workflows", boundary_pattern=r"^Run ")
+    main_workflows = section(
+        help_text, r"^## Main Workflows", boundary_pattern=r"^Run "
+    )
     assert "`/fix`" in main_workflows

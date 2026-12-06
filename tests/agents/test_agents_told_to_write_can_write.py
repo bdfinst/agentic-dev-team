@@ -34,7 +34,9 @@ def test_agents_told_to_write_files_have_a_write_capable_tool():
 
 
 def test_scoped_bash_is_not_write_capable():
-    assert not any(t in WRITING_TOOLS for t in _tools("tools: Read, Bash(graphify *)\n"))
+    assert not any(
+        t in WRITING_TOOLS for t in _tools("tools: Read, Bash(graphify *)\n")
+    )
 
 
 def test_claude_setup_review_agent_and_skill_run_no_code_and_claim_no_script():
@@ -43,8 +45,12 @@ def test_claude_setup_review_agent_and_skill_run_no_code_and_claim_no_script():
     assert "Enforcement: script" not in agent
     assert "Implemented by" not in agent
     assert "maintainer" in agent
-    skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(encoding="utf-8")
-    assert "Bash" not in frontmatter_block(AGENTS.parent / "skills/claude-setup-review/SKILL.md")
+    skill = (AGENTS.parent / "skills/claude-setup-review/SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    assert "Bash" not in frontmatter_block(
+        AGENTS.parent / "skills/claude-setup-review/SKILL.md"
+    )
     assert "claude_setup_review.py" not in skill
 
 

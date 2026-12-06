@@ -29,6 +29,7 @@ sys.path.insert(0, str(_HOOK_DIR / "lib"))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -39,6 +40,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import emit_json

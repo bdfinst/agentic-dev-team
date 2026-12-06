@@ -300,7 +300,9 @@ def _check_identity(entry: dict, input_error) -> str | None:
         kind, expected = streams.classify_instrument(instrument)
     except (TypeError, ValueError) as exc:
         raise input_error(
-            "instrument", f"is invalid: {exc}", "name a persisted stream, 'manual-input' or 'none'"
+            "instrument",
+            f"is invalid: {exc}",
+            "name a persisted stream, 'manual-input' or 'none'",
         ) from exc
     if identity != expected:
         raise input_error(

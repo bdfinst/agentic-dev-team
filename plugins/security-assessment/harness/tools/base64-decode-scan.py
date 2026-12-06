@@ -17,6 +17,7 @@ Exit codes:
     1  — scan complete, one or more findings emitted
     2  — argument or IO error
 """
+
 from __future__ import annotations
 
 import argparse
@@ -150,7 +151,10 @@ def scan_file(path: Path) -> list[dict]:
             except UnicodeDecodeError:
                 # Still check entropy on raw bytes
                 entropy = shannon_entropy(decoded_bytes)
-                if len(decoded_bytes) >= MIN_DECODED_LEN and entropy > ENTROPY_THRESHOLD:
+                if (
+                    len(decoded_bytes) >= MIN_DECODED_LEN
+                    and entropy > ENTROPY_THRESHOLD
+                ):
                     findings.append(
                         _finding(
                             path,

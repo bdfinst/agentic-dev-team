@@ -215,9 +215,7 @@ def test_cli_refusals_exit_with_run_everything(map_file):
 
 
 def test_cli_missing_map_exits_with_run_everything(tmp_path):
-    result = _cli(
-        "select", "--map", str(tmp_path / "nope.json"), "--changed", "a.py"
-    )
+    result = _cli("select", "--map", str(tmp_path / "nope.json"), "--changed", "a.py")
     assert result.returncode == impact_tests.EXIT_RUN_EVERYTHING
 
 

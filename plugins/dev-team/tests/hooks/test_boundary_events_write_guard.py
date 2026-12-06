@@ -362,10 +362,10 @@ def test_main_swallows_exception_from_real_emit_boundary_event(
         # Quoted path expanding an env var, with characters ($, {, })
         # previously excluded from the prefix character class (review
         # finding).
-        'echo \'{}\' >> "$CLAUDE_PROJECT_DIR/' + _LEDGER_REL_PATH + '"',
+        "echo '{}' >> \"$CLAUDE_PROJECT_DIR/" + _LEDGER_REL_PATH + '"',
         # Quoted path containing a space in a directory component (review
         # finding: previously excluded from the prefix character class).
-        'echo \'{}\' >> "My Notes/' + _LEDGER_REL_PATH + '"',
+        "echo '{}' >> \"My Notes/" + _LEDGER_REL_PATH + '"',
     ],
 )
 def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):

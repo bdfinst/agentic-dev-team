@@ -21,9 +21,9 @@ import sys
 
 from skill_doc_helpers import PLUGIN_ROOT
 
-CODE_REVIEW = (
-    PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md"
-).read_text(encoding="utf-8")
+CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 
 _LIB_DIR = PLUGIN_ROOT / "hooks" / "lib"
 if str(_LIB_DIR) not in sys.path:

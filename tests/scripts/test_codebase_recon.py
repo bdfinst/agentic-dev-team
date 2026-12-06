@@ -53,11 +53,17 @@ def _hermetic_git_env(home: Path) -> dict:
 def repo(tmp_path: Path) -> Path:
     env = _hermetic_git_env(tmp_path)
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=tmp_path, check=True, env=env)
+    subprocess.run(
+        ["git", "config", "user.email", "t@t.com"], cwd=tmp_path, check=True, env=env
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "T"], cwd=tmp_path, check=True, env=env
+    )
     (tmp_path / "README.md").touch()
     subprocess.run(["git", "add", "."], cwd=tmp_path, check=True, env=env)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True, env=env)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True, env=env
+    )
     return tmp_path
 
 
@@ -365,8 +371,17 @@ def _deterministic_recon_module():
     scripts import their siblings (sys.path insert, not a package)."""
     import importlib.util
 
-    path = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib" / "deterministic_recon.py"
-    spec = importlib.util.spec_from_file_location("deterministic_recon_under_test", path)
+    path = (
+        REPO_ROOT
+        / "plugins"
+        / "dev-team"
+        / "scripts"
+        / "lib"
+        / "deterministic_recon.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "deterministic_recon_under_test", path
+    )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(path.parent))

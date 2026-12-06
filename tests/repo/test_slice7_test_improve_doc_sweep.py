@@ -25,9 +25,9 @@ PLUGIN = REPO_ROOT / "plugins" / "dev-team"
 TEST_IMPROVE_DOC = (PLUGIN / "docs" / "test-improve.md").read_text(encoding="utf-8")
 TEAM_STRUCTURE = (PLUGIN / "docs" / "team-structure.md").read_text(encoding="utf-8")
 AGENT_ARCH = (PLUGIN / "docs" / "agent-architecture.md").read_text(encoding="utf-8")
-QTC_SKILL = (
-    PLUGIN / "skills" / "quality-targets-converge" / "SKILL.md"
-).read_text(encoding="utf-8")
+QTC_SKILL = (PLUGIN / "skills" / "quality-targets-converge" / "SKILL.md").read_text(
+    encoding="utf-8"
+)
 
 _BARE_MEMORY_RE = re.compile(r"(?<!\.claude/)memory/")
 _BARE_METRICS_RE = re.compile(r"(?<!\.claude/)metrics/")

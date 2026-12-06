@@ -46,7 +46,9 @@ def _written_env(project: Path) -> dict:
 
 
 @pytest.mark.parametrize("local_value", ["abc", "60"])
-def test_settings_local_shadowing_is_reported_and_not_written_elsewhere(tmp_path, local_value):
+def test_settings_local_shadowing_is_reported_and_not_written_elsewhere(
+    tmp_path, local_value
+):
     local = tmp_path / ".claude" / "settings.local.json"
     local.parent.mkdir(parents=True)
     local_bytes = json.dumps({"env": {KEY: local_value}}).encode()
@@ -74,7 +76,9 @@ def test_no_shadow_warning_when_settings_json_is_effective(tmp_path):
 def test_user_settings_do_not_count_as_shadowing(tmp_path):
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True)
-    (home / ".claude" / "settings.json").write_text(json.dumps({"env": {KEY: "abc"}}), "utf-8")
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps({"env": {KEY: "abc"}}), "utf-8"
+    )
     proj = tmp_path / "proj"
     proj.mkdir()
     result = _cli(proj, _clean_env({"HOME": str(home)}), "--yes")

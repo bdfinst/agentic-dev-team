@@ -61,9 +61,7 @@ def test_clustering_groups_by_source_line_and_cites_the_script(
     assert re.search(r"survivors_by_line\(\)", priority_flat)
     # ADR 0032/0033 (round-3 pre-merge review, #1937): the CLI invocation is
     # cited ${CLAUDE_PLUGIN_ROOT}-qualified and quoted, not bare.
-    assert re.search(
-        r'mutation_report_cli\.py"\s+--survivors-by-line', priority_flat
-    )
+    assert re.search(r'mutation_report_cli\.py"\s+--survivors-by-line', priority_flat)
     assert re.search(r"no adjacent-line merging is\s+performed", priority_flat)
 
 
@@ -71,20 +69,14 @@ def test_clusters_sorted_by_survivors_per_line_descending(priority_flat: str) ->
     # Restates survivors_by_line()'s ordering guarantee by name: sorted by
     # survivor count descending, ties broken by line ascending (#1937).
     assert re.search(r"sorted by survivor count descending", priority_flat)
-    assert re.search(
-        r"ties broken by\s+line number ascending", priority_flat
-    )
+    assert re.search(r"ties broken by\s+line number ascending", priority_flat)
 
 
 def test_one_test_per_cluster_preferred_over_one_test_per_mutant(
     priority_flat: str,
 ) -> None:
-    assert re.search(
-        r"one test per cluster where\s+feasible", priority_flat
-    )
-    assert re.search(
-        r"rather than defaulting to one test per mutant", priority_flat
-    )
+    assert re.search(r"one test per cluster where\s+feasible", priority_flat)
+    assert re.search(r"rather than defaulting to one test per mutant", priority_flat)
 
 
 def test_unclusterable_survivors_have_a_stated_fallback(priority_flat: str) -> None:

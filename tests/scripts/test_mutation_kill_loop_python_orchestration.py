@@ -32,7 +32,11 @@ def test_commit_message_omits_generator_trailer_by_default():
 
 def test_commit_message_includes_generator_trailer_when_labeled():
     message = loop._commit_message(
-        1, "calc.py", 2, "def test_new(): pass\n", generator_label="headless (some-model)"
+        1,
+        "calc.py",
+        2,
+        "def test_new(): pass\n",
+        generator_label="headless (some-model)",
     )
     assert "Generator: headless (some-model)" in message
 
@@ -82,7 +86,10 @@ def test_commit_message_override_replaces_the_frozen_label():
         generator_label="headless (opus)",
         label_override="headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)",
     )
-    assert "Generator: headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)" in message
+    assert (
+        "Generator: headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+        in message
+    )
     assert "headless (opus)" not in message
 
 
@@ -110,7 +117,11 @@ def test_commit_message_source_file_newlines_cannot_forge_extra_lines():
 # =============================================================================
 def test_run_for_file_stops_immediately_on_zero_survivors(tmp_path: Path, monkeypatch):
     calls = {"generate": 0}
-    monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: _junit(_killed("Mutant #1", "src/a.py", 1)))
+    monkeypatch.setattr(
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_killed("Mutant #1", "src/a.py", 1)),
+    )
 
     def fake_generate(*_args):
         calls["generate"] += 1
@@ -167,7 +178,9 @@ def test_run_for_file_does_not_treat_zero_mutants_as_convergence(
     assert any("NOT convergence" in line for line in logged)
 
 
-def test_run_for_file_generates_inserts_and_commits_on_green(tmp_path: Path, monkeypatch):
+def test_run_for_file_generates_inserts_and_commits_on_green(
+    tmp_path: Path, monkeypatch
+):
     """One round: survivors found -> generate -> insert -> compile+test pass
     -> commit. Then a second scoped run reports zero survivors, so the loop
     stops cleanly without a second commit attempt."""
@@ -180,9 +193,13 @@ def test_run_for_file_generates_inserts_and_commits_on_green(tmp_path: Path, mon
 
     committed = []
     monkeypatch.setattr(
-        loop, "git_commit", lambda message, test_file, **k: committed.append(message) or True
+        loop,
+        "git_commit",
+        lambda message, test_file, **k: committed.append(message) or True,
     )
-    monkeypatch.setattr(loop, "git_revert", lambda *a, **k: pytest.fail("must not revert on green"))
+    monkeypatch.setattr(
+        loop, "git_revert", lambda *a, **k: pytest.fail("must not revert on green")
+    )
 
     test_file = tmp_path / "test_a.py"
     test_file.write_text("def test_existing():\n    assert True\n", encoding="utf-8")
@@ -207,14 +224,18 @@ def test_run_for_file_with_no_label_override_provider_uses_the_frozen_generator_
     defaults to None, so the commit trailer carries the frozen
     generator_label exactly as before #1908 Step 3.2b."""
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
 
     committed = []
     monkeypatch.setattr(
-        loop, "git_commit", lambda message, test_file, **k: committed.append(message) or True
+        loop,
+        "git_commit",
+        lambda message, test_file, **k: committed.append(message) or True,
     )
 
     test_file = tmp_path / "test_a.py"
@@ -242,14 +263,18 @@ def test_run_for_file_uses_the_label_override_provider_for_the_commit_trailer(
     make_downgrade_audit_hook's on_downgrade/get_label_override pair exists
     to drive from each loop's make_headless_generator."""
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
 
     committed = []
     monkeypatch.setattr(
-        loop, "git_commit", lambda message, test_file, **k: committed.append(message) or True
+        loop,
+        "git_commit",
+        lambda message, test_file, **k: committed.append(message) or True,
     )
 
     test_file = tmp_path / "test_a.py"
@@ -257,7 +282,9 @@ def test_run_for_file_uses_the_label_override_provider_for_the_commit_trailer(
     source_file = tmp_path / "a.py"
     source_file.write_text("x = 1\n", encoding="utf-8")
 
-    override_label = "headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+    override_label = (
+        "headless (downgraded 'opus' -> 'sonnet' at round 1, gateway-class)"
+    )
     loop.run_for_file(
         "src/a.py",
         _ctx(
@@ -277,7 +304,9 @@ def test_run_for_file_uses_the_label_override_provider_for_the_commit_trailer(
 
 def test_run_for_file_reverts_on_failing_scoped_test(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: False)
@@ -287,7 +316,9 @@ def test_run_for_file_reverts_on_failing_scoped_test(tmp_path: Path, monkeypatch
         loop, "git_revert", lambda test_file, **k: reverted.append(test_file) or True
     )
     monkeypatch.setattr(
-        loop, "git_commit", lambda *a, **k: pytest.fail("must not commit on a failing test")
+        loop,
+        "git_commit",
+        lambda *a, **k: pytest.fail("must not commit on a failing test"),
     )
 
     test_file = tmp_path / "test_a.py"
@@ -313,7 +344,9 @@ def test_run_for_file_stops_on_no_improvement(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
 
     committed = []
-    monkeypatch.setattr(loop, "git_commit", lambda m, f, **k: committed.append(m) or True)
+    monkeypatch.setattr(
+        loop, "git_commit", lambda m, f, **k: committed.append(m) or True
+    )
 
     test_file = tmp_path / "test_a.py"
     test_file.write_text("def test_existing():\n    assert True\n", encoding="utf-8")
@@ -362,8 +395,12 @@ def test_max_rounds_exhausted_while_survivors_keep_improving(
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
 
     committed = []
-    monkeypatch.setattr(loop, "git_commit", lambda m, f, **k: committed.append(m) or True)
-    monkeypatch.setattr(loop, "git_revert", lambda *a, **k: pytest.fail("must not revert on green"))
+    monkeypatch.setattr(
+        loop, "git_commit", lambda m, f, **k: committed.append(m) or True
+    )
+    monkeypatch.setattr(
+        loop, "git_revert", lambda *a, **k: pytest.fail("must not revert on green")
+    )
 
     test_file = tmp_path / "test_a.py"
     test_file.write_text("def test_existing():\n    assert True\n", encoding="utf-8")
@@ -400,7 +437,9 @@ def test_max_rounds_exhausted_while_survivors_keep_improving(
 # =============================================================================
 def test_failed_commit_reverts_and_stops_the_round(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -436,7 +475,9 @@ def test_failed_commit_reverts_and_stops_the_round(tmp_path: Path, monkeypatch):
 
 def test_revert_failure_after_failed_commit_is_fatal(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -461,7 +502,9 @@ def test_revert_failure_after_failed_commit_is_fatal(tmp_path: Path, monkeypatch
 
 def test_revert_failure_after_build_failure_is_fatal(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: False)
     monkeypatch.setattr(loop, "git_revert", lambda tf, **k: False)
@@ -482,7 +525,9 @@ def test_revert_failure_after_build_failure_is_fatal(tmp_path: Path, monkeypatch
 
 def test_revert_failure_after_test_failure_is_fatal(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
-        loop, "run_scoped_mutmut", lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
+        loop,
+        "run_scoped_mutmut",
+        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: False)
@@ -579,7 +624,9 @@ def test_git_revert_with_a_literal_pathspecs_flag_does_not_broaden_scope_to_a_gl
     # filename, so the revert affects nothing else.
     magic_path = Path(":(glob)*.py")
 
-    result = loop.git_revert(magic_path, cwd=tmp_path, env=hermetic_git_env(home=tmp_path))
+    result = loop.git_revert(
+        magic_path, cwd=tmp_path, env=hermetic_git_env(home=tmp_path)
+    )
 
     # The literal path doesn't exist, so the revert itself fails...
     assert result is False

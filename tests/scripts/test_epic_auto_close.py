@@ -138,12 +138,15 @@ def test_cli_closes_parent_when_all_sub_issues_closed() -> None:
 
 
 def test_cli_does_not_close_when_gh_api_fails() -> None:
-    with patch(
-        "epic_auto_close.subprocess.run",
-        side_effect=subprocess.CalledProcessError(
-            1, ["gh", "api", "repos/OWNER/REPO/issues/42"]
-        ),
-    ) as mock_run, pytest.raises(subprocess.CalledProcessError):
+    with (
+        patch(
+            "epic_auto_close.subprocess.run",
+            side_effect=subprocess.CalledProcessError(
+                1, ["gh", "api", "repos/OWNER/REPO/issues/42"]
+            ),
+        ) as mock_run,
+        pytest.raises(subprocess.CalledProcessError),
+    ):
         epic_auto_close.main(["--repo", "OWNER/REPO", "--issue", "42"])
     # Only the failing get_issue call happened — never reached close_parent.
     assert mock_run.call_count == 1

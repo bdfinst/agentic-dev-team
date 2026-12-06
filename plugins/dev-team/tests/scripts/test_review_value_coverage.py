@@ -23,7 +23,9 @@ import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
-_SCRIPTS_DIR = _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import review_value_coverage as rvc
@@ -74,7 +76,11 @@ class TestLedgerDenominator:
         rows = [
             {"hook": "agent_dispatch_ledger", "decision": "record"},
             {"hook": "agent_dispatch_ledger", "decision": "record", "matched_rule": ""},
-            {"hook": "agent_dispatch_ledger", "decision": "record", "matched_rule": "  "},
+            {
+                "hook": "agent_dispatch_ledger",
+                "decision": "record",
+                "matched_rule": "  ",
+            },
         ]
         assert rvc.dispatch_counts(rows) == {}
 
@@ -163,9 +169,8 @@ class TestThresholdBoundaries:
     change to a constant cannot silently flip a verdict."""
 
     def test_coverage_exactly_at_the_floor_passes(self):
-        rows = (
-            value_rows(rvc.MIN_ROWS - 20, outcome="fixed")
-            + value_rows(20, outcome="no-op")
+        rows = value_rows(rvc.MIN_ROWS - 20, outcome="fixed") + value_rows(
+            20, outcome="no-op"
         )
         dispatch_total = int(len(rows) / rvc.MIN_COVERAGE)
         report = rvc.assess(rows, ledger(*(["correctness-review"] * dispatch_total)))
@@ -179,17 +184,15 @@ class TestThresholdBoundaries:
         assert report["verdict"] == "undercollected"
 
     def test_row_count_exactly_at_the_floor_is_not_insufficient(self):
-        rows = (
-            value_rows(rvc.MIN_ROWS - 10, outcome="fixed")
-            + value_rows(10, outcome="no-op")
+        rows = value_rows(rvc.MIN_ROWS - 10, outcome="fixed") + value_rows(
+            10, outcome="no-op"
         )
         report = rvc.assess(rows, ledger(*(["correctness-review"] * rvc.MIN_ROWS)))
         assert report["verdict"] == "usable"
 
     def test_one_row_below_the_floor_is_insufficient(self):
-        rows = (
-            value_rows(rvc.MIN_ROWS - 11, outcome="fixed")
-            + value_rows(10, outcome="no-op")
+        rows = value_rows(rvc.MIN_ROWS - 11, outcome="fixed") + value_rows(
+            10, outcome="no-op"
         )
         report = rvc.assess(rows, ledger(*(["correctness-review"] * rvc.MIN_ROWS)))
         assert report["verdict"] == "insufficient"
@@ -240,9 +243,17 @@ class TestPerLensReconciliation:
 class TestCli:
     def _run(self, cwd, *args):
         return subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "review_value_coverage.py"),
-             "--cwd", str(cwd), *args],
-            capture_output=True, text=True, timeout=60, check=False,
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "review_value_coverage.py"),
+                "--cwd",
+                str(cwd),
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
 
     def test_strict_exits_nonzero_on_an_unusable_sample(self, tmp_path):
@@ -268,7 +279,9 @@ class TestCli:
             "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
         )
         metrics.joinpath(rvc.LEDGER_STREAM).write_text(
-            "".join(json.dumps(r) + "\n" for r in ledger(*(["correctness-review"] * 140))),
+            "".join(
+                json.dumps(r) + "\n" for r in ledger(*(["correctness-review"] * 140))
+            ),
             encoding="utf-8",
         )
         result = self._run(tmp_path, "--strict")
@@ -286,15 +299,28 @@ class TestReadOnlyMigration:
         legacy_dir.mkdir()
         legacy_file = legacy_dir / rvc.VALUE_STREAM
         legacy_file.write_text(
-            json.dumps({"agents_run": ["x"], "outcome": "no-op", "source": "code-review"}) + "\n",
+            json.dumps(
+                {"agents_run": ["x"], "outcome": "no-op", "source": "code-review"}
+            )
+            + "\n",
             encoding="utf-8",
         )
 
         subprocess.run(
-            [sys.executable, str(_SCRIPTS_DIR / "review_value_coverage.py"),
-             "--cwd", str(tmp_path), "--json"],
-            capture_output=True, text=True, timeout=60, check=True,
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "review_value_coverage.py"),
+                "--cwd",
+                str(tmp_path),
+                "--json",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
         )
 
-        assert legacy_file.exists(), "a read-only report must never migrate a legacy metrics file"
+        assert legacy_file.exists(), (
+            "a read-only report must never migrate a legacy metrics file"
+        )
         assert not (tmp_path / ".claude" / "metrics" / rvc.VALUE_STREAM).exists()

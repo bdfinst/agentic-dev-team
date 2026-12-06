@@ -18,7 +18,9 @@ import pytest
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "scripts" / "verify_pmd_checksum_pin.py"
-INSTALLER = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+INSTALLER = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "install-java-static-analysis.py"
+)
 
 
 def _load_module():
@@ -30,7 +32,9 @@ def _load_module():
 
 
 class _FakeResponse(io.BytesIO):
-    def __init__(self, data: bytes, url: str = "https://github.com/pmd/pmd/releases/download/x"):
+    def __init__(
+        self, data: bytes, url: str = "https://github.com/pmd/pmd/releases/download/x"
+    ):
         super().__init__(data)
         self.url = url
 
@@ -47,9 +51,15 @@ def test_matching_asset_passes(capsys):
     real_sha256 = hashlib.sha256(payload).hexdigest()
 
     with (
-        patch.object(module, "_load_installer_constants", return_value=("9.9.9-test", real_sha256)),
+        patch.object(
+            module,
+            "_load_installer_constants",
+            return_value=("9.9.9-test", real_sha256),
+        ),
         patch.object(module, "_check_url_shape_matches_installer", lambda: None),
-        patch.object(module.urllib.request, "urlopen", return_value=_FakeResponse(payload)),
+        patch.object(
+            module.urllib.request, "urlopen", return_value=_FakeResponse(payload)
+        ),
     ):
         assert module.main() == 0
     assert "verified" in capsys.readouterr().out
@@ -61,9 +71,15 @@ def test_mismatched_asset_fails_loudly(capsys):
     wrong_sha256 = "0" * 64
 
     with (
-        patch.object(module, "_load_installer_constants", return_value=("9.9.9-test", wrong_sha256)),
+        patch.object(
+            module,
+            "_load_installer_constants",
+            return_value=("9.9.9-test", wrong_sha256),
+        ),
         patch.object(module, "_check_url_shape_matches_installer", lambda: None),
-        patch.object(module.urllib.request, "urlopen", return_value=_FakeResponse(payload)),
+        patch.object(
+            module.urllib.request, "urlopen", return_value=_FakeResponse(payload)
+        ),
     ):
         assert module.main() == 1
     err = capsys.readouterr().err
@@ -96,7 +112,7 @@ def test_archive_template_check_is_anchored_to_code_not_a_comment(tmp_path):
     fake_installer = tmp_path / "install-java-static-analysis.py"
     fake_installer.write_text(
         'PMD_VERSION = "9.9.9-test"\n'
-        '# SHA-256 of pmd-dist-9.9.9-test-bin.zip, pinned alongside the version above\n'
+        "# SHA-256 of pmd-dist-9.9.9-test-bin.zip, pinned alongside the version above\n"
         'archive = f"pmd-src-{PMD_VERSION}.zip"\n'  # renamed shape, comment unchanged
         'url = "https://github.com/pmd/pmd/releases/download/pmd_releases%2F" + PMD_VERSION\n',
         encoding="utf-8",
@@ -116,7 +132,7 @@ def test_url_template_check_fails_when_the_percent_encoded_fragment_is_gone(tmp_
     fake_installer = tmp_path / "install-java-static-analysis.py"
     fake_installer.write_text(
         'PMD_VERSION = "9.9.9-test"\n'
-        '# uses pmd_releases%2F, a percent-encoded slash\n'
+        "# uses pmd_releases%2F, a percent-encoded slash\n"
         'archive = f"pmd-dist-{PMD_VERSION}-bin.zip"\n'
         'url = "https://github.com/pmd/pmd/releases/download/pmd_releases/" + PMD_VERSION\n',
         encoding="utf-8",
@@ -169,12 +185,16 @@ def test_https_redirect_downgrade_is_rejected(capsys):
     payload = b"pretend pmd zip bytes"
 
     with (
-        patch.object(module, "_load_installer_constants", return_value=("9.9.9-test", "0" * 64)),
+        patch.object(
+            module, "_load_installer_constants", return_value=("9.9.9-test", "0" * 64)
+        ),
         patch.object(module, "_check_url_shape_matches_installer", lambda: None),
         patch.object(
             module.urllib.request,
             "urlopen",
-            return_value=_FakeResponse(payload, url="http://github.com/pmd/pmd/releases/x"),
+            return_value=_FakeResponse(
+                payload, url="http://github.com/pmd/pmd/releases/x"
+            ),
         ),
         pytest.raises(AssertionError, match="https"),
     ):

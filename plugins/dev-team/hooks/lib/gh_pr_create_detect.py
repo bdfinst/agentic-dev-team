@@ -75,9 +75,7 @@ def _split_on_separators(command: str) -> list[str]:
         ch = command[i]
         if quote is not None:
             current.append(ch)
-            if ch == quote and (
-                quote == "'" or i == 0 or command[i - 1] != "\\"
-            ):
+            if ch == quote and (quote == "'" or i == 0 or command[i - 1] != "\\"):
                 quote = None
             i += 1
             continue

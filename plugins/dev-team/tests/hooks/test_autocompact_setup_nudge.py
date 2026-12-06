@@ -33,7 +33,11 @@ def proj(tmp_path):
 
 
 def _run(proj, stdin="", extra_env=None, project_dir_env=True, cwd=None):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_", "DEV_TEAM_"))}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("CLAUDE_", "DEV_TEAM_"))
+    }
     env["HOME"] = str(proj.parent / "home")
     if project_dir_env:
         env["CLAUDE_PROJECT_DIR"] = str(proj)
@@ -52,7 +56,9 @@ def _run(proj, stdin="", extra_env=None, project_dir_env=True, cwd=None):
 def _settings(proj, name="settings.json", value=None, raw=None):
     path = proj / ".claude" / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(raw if raw is not None else json.dumps({"env": {KEY: value}}), "utf-8")
+    path.write_text(
+        raw if raw is not None else json.dumps({"env": {KEY: value}}), "utf-8"
+    )
     return path
 
 
@@ -129,13 +135,19 @@ def test_printed_invalid_value_is_length_bounded(proj):
 
 
 def test_opt_out_env_zero_is_silent(proj):
-    r = _run(proj, _payload(source="startup"), extra_env={"DEV_TEAM_AUTOCOMPACT_NUDGE": "0"})
+    r = _run(
+        proj, _payload(source="startup"), extra_env={"DEV_TEAM_AUTOCOMPACT_NUDGE": "0"}
+    )
     assert (r.returncode, r.stdout) == (0, "")
 
 
 @pytest.mark.parametrize("value", ["1", "", "false", "00"])
 def test_other_opt_out_values_still_fire(proj, value):
-    r = _run(proj, _payload(source="startup"), extra_env={"DEV_TEAM_AUTOCOMPACT_NUDGE": value})
+    r = _run(
+        proj,
+        _payload(source="startup"),
+        extra_env={"DEV_TEAM_AUTOCOMPACT_NUDGE": value},
+    )
     assert r.stdout == ABSENT_LINE
 
 
@@ -176,7 +188,12 @@ def test_process_cwd_is_the_last_fallback(proj):
 
 
 def test_absent_when_neither_payload_nor_process_cwd_has_config(proj):
-    r = _run(proj, _payload(source="startup", cwd=str(proj)), project_dir_env=False, cwd=proj.parent)
+    r = _run(
+        proj,
+        _payload(source="startup", cwd=str(proj)),
+        project_dir_env=False,
+        cwd=proj.parent,
+    )
     assert r.stdout == ABSENT_LINE
 
 

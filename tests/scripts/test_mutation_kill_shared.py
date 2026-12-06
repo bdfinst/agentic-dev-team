@@ -112,13 +112,17 @@ def test_target_met_exactly_at_the_threshold_stops():
 
 
 def test_below_target_does_not_stop_on_the_target_clause():
-    assert shared.stop_reason(5, 20, honest_score=79.9, target_honest_score=80.0) is None
+    assert (
+        shared.stop_reason(5, 20, honest_score=79.9, target_honest_score=80.0) is None
+    )
 
 
 def test_target_clause_inert_when_score_is_unavailable():
     """A missing score must not read as 'target met' — that would stop a file
     the gate has not cleared."""
-    assert shared.stop_reason(5, 20, honest_score=None, target_honest_score=80.0) is None
+    assert (
+        shared.stop_reason(5, 20, honest_score=None, target_honest_score=80.0) is None
+    )
 
 
 def test_yield_floor_stop_is_advisory_not_terminal():
@@ -187,7 +191,9 @@ def test_kill_floor_fraction_with_no_starting_survivors_is_disabled():
 # _timeout_from_env — parser both loops (and mutation_kill_headless.py's
 # generation timeout) rely on.
 # =============================================================================
-def test_timeout_from_env_returns_the_default_when_unset(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_returns_the_default_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.delenv("SOME_SHARED_TIMEOUT_VAR", raising=False)
     assert shared._timeout_from_env("SOME_SHARED_TIMEOUT_VAR", 42) == 42
 
@@ -197,13 +203,17 @@ def test_timeout_from_env_parses_an_override(monkeypatch: pytest.MonkeyPatch):
     assert shared._timeout_from_env("SOME_SHARED_TIMEOUT_VAR", 42) == 99
 
 
-def test_timeout_from_env_rejects_a_non_numeric_override(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_rejects_a_non_numeric_override(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("SOME_SHARED_TIMEOUT_VAR", "not-a-number")
     with pytest.raises(ValueError, match="SOME_SHARED_TIMEOUT_VAR"):
         shared._timeout_from_env("SOME_SHARED_TIMEOUT_VAR", 42)
 
 
-def test_timeout_from_env_rejects_a_non_positive_override(monkeypatch: pytest.MonkeyPatch):
+def test_timeout_from_env_rejects_a_non_positive_override(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setenv("SOME_SHARED_TIMEOUT_VAR", "0")
     with pytest.raises(ValueError, match="positive"):
         shared._timeout_from_env("SOME_SHARED_TIMEOUT_VAR", 42)
@@ -226,7 +236,13 @@ def test_git_revert_checks_out_only_the_given_file(tmp_path: Path, monkeypatch):
 
     shared.git_revert(tmp_path / "Foo.txt")
 
-    assert seen[0] == ["git", "--literal-pathspecs", "checkout", "--", str(tmp_path / "Foo.txt")]
+    assert seen[0] == [
+        "git",
+        "--literal-pathspecs",
+        "checkout",
+        "--",
+        str(tmp_path / "Foo.txt"),
+    ]
 
 
 def test_git_reset_and_revert_resets_then_checks_out(tmp_path: Path, monkeypatch):
@@ -245,7 +261,9 @@ def test_git_reset_and_revert_resets_then_checks_out(tmp_path: Path, monkeypatch
     assert [c[2] for c in calls] == ["reset", "checkout"]
 
 
-def test_git_commit_stages_then_commits_only_the_given_file(tmp_path: Path, monkeypatch):
+def test_git_commit_stages_then_commits_only_the_given_file(
+    tmp_path: Path, monkeypatch
+):
     class _R:
         returncode = 0
 
@@ -258,7 +276,13 @@ def test_git_commit_stages_then_commits_only_the_given_file(tmp_path: Path, monk
     monkeypatch.setattr(shared.subprocess, "run", fake_run)
 
     assert shared.git_commit("msg", tmp_path / "Foo.txt") is True
-    assert calls[0] == ["git", "--literal-pathspecs", "add", "--", str(tmp_path / "Foo.txt")]
+    assert calls[0] == [
+        "git",
+        "--literal-pathspecs",
+        "add",
+        "--",
+        str(tmp_path / "Foo.txt"),
+    ]
     assert calls[1] == [
         "git",
         "--literal-pathspecs",
@@ -297,7 +321,9 @@ def test_git_commit_returns_false_on_a_non_timeout_commit_failure(
 # git_revert / git_commit / git_reset_and_revert — timeout handling and
 # branch coverage. Consolidated from both loops' test suites (#1603).
 # =============================================================================
-def test_git_revert_returns_true_on_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_git_revert_returns_true_on_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     class _R:
         returncode = 0
 
@@ -306,7 +332,9 @@ def test_git_revert_returns_true_on_success(tmp_path: Path, monkeypatch: pytest.
     assert shared.git_revert(tmp_path / "Foo.txt") is True
 
 
-def test_git_revert_returns_false_on_nonzero_exit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_git_revert_returns_false_on_nonzero_exit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     class _R:
         returncode = 1
 

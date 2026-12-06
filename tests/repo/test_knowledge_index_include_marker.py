@@ -154,10 +154,7 @@ def test_include_marker_falls_back_to_literal_text_at_cycle_exhaustion(
     data = _build(roots, out)
 
     key = "plugins/dev-team/skills/fake-skill/SKILL.md"
-    assert (
-        data[key]["Some Section"]["summary"]
-        == "<!-- include: references/a.md -->"
-    )
+    assert data[key]["Some Section"]["summary"] == "<!-- include: references/a.md -->"
 
 
 def test_include_marker_skips_leading_heading_in_included_file(
@@ -222,8 +219,7 @@ def test_include_marker_falls_back_to_literal_text_when_target_has_no_prose(
 
     key = "plugins/dev-team/skills/fake-skill/SKILL.md"
     assert (
-        data[key]["Some Section"]["summary"]
-        == "<!-- include: references/detail.md -->"
+        data[key]["Some Section"]["summary"] == "<!-- include: references/detail.md -->"
     )
 
 
@@ -241,8 +237,7 @@ def test_include_marker_with_traversal_segment_is_not_recognized_as_a_marker(
     outside_target = tmp_path / "outside.md"
     outside_target.write_text("Secret content that must never be indexed.\n")
     skill_md.write_text(
-        "## Some Section\n\n"
-        "<!-- include: references/../../outside.md -->\n"
+        "## Some Section\n\n<!-- include: references/../../outside.md -->\n"
     )
 
     data = _build(roots, out)
@@ -268,8 +263,7 @@ def test_include_marker_with_backslash_traversal_segment_is_not_recognized(
     outside_target = tmp_path / "outside.md"
     outside_target.write_text("Secret content that must never be indexed.\n")
     skill_md.write_text(
-        "## Some Section\n\n"
-        "<!-- include: references/..\\..\\outside.md -->\n"
+        "## Some Section\n\n<!-- include: references/..\\..\\outside.md -->\n"
     )
 
     data = _build(roots, out)
@@ -294,17 +288,13 @@ def test_include_marker_with_embedded_nul_byte_falls_back_without_crashing(
     roots = tmp_path / "corpus"
     out = tmp_path / "index.json"
     skill_md = _skill_md(roots, "fake-skill")
-    skill_md.write_text(
-        "## Some Section\n\n"
-        "<!-- include: references/x\x00y.md -->\n"
-    )
+    skill_md.write_text("## Some Section\n\n<!-- include: references/x\x00y.md -->\n")
 
     data = _build(roots, out)
 
     key = "plugins/dev-team/skills/fake-skill/SKILL.md"
     assert (
-        data[key]["Some Section"]["summary"]
-        == "<!-- include: references/x\x00y.md -->"
+        data[key]["Some Section"]["summary"] == "<!-- include: references/x\x00y.md -->"
     )
 
 
@@ -332,8 +322,7 @@ def test_include_marker_falls_back_to_literal_text_for_symlinked_target(
 
     key = "plugins/dev-team/skills/fake-skill/SKILL.md"
     assert (
-        data[key]["Some Section"]["summary"]
-        == "<!-- include: references/detail.md -->"
+        data[key]["Some Section"]["summary"] == "<!-- include: references/detail.md -->"
     )
     # The rejection is a distinct event class from an ordinary authoring
     # mistake (missing file, no prose line) — it must be visible, not
@@ -400,8 +389,7 @@ def test_include_marker_falls_back_to_literal_text_one_level_past_max_depth(
     # — is the one that finally exceeds MAX_INCLUDE_DEPTH and falls back,
     # so the literal text names level6.md, not an earlier level.
     assert (
-        data[key]["Some Section"]["summary"]
-        == "<!-- include: references/level6.md -->"
+        data[key]["Some Section"]["summary"] == "<!-- include: references/level6.md -->"
     )
 
 

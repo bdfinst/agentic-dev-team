@@ -55,12 +55,18 @@ def parse_scenario_locations(text: str, path) -> list:
     colliding line, not just the block it lives in."""
     lines = text.splitlines(keepends=True)
     header_indices = [
-        i for i, line in enumerate(lines) if _stripped(line).strip().startswith(_FEATURE_PREFIX)
+        i
+        for i, line in enumerate(lines)
+        if _stripped(line).strip().startswith(_FEATURE_PREFIX)
     ]
     entries = []
     for idx, header_index in enumerate(header_indices):
-        feature_title = _stripped(lines[header_index]).strip()[len(_FEATURE_PREFIX) :].strip()
-        end_index = header_indices[idx + 1] if idx + 1 < len(header_indices) else len(lines)
+        feature_title = (
+            _stripped(lines[header_index]).strip()[len(_FEATURE_PREFIX) :].strip()
+        )
+        end_index = (
+            header_indices[idx + 1] if idx + 1 < len(header_indices) else len(lines)
+        )
         end_index = _trim_trailing_tag_run(lines, header_index, end_index)
         for line_index in range(header_index + 1, end_index):
             stripped = _stripped(lines[line_index]).strip()
@@ -131,12 +137,18 @@ def main(argv: list | None = None) -> int:
         dirs_display = ", ".join(str(d) for d in args.dirs)
         message = f"no .feature files found under {dirs_display} — gate did not run"
         if args.json:
-            print(json.dumps({"scanned": [], "findings": [], "warning": message}, indent=2))
+            print(
+                json.dumps(
+                    {"scanned": [], "findings": [], "warning": message}, indent=2
+                )
+            )
         else:
             # --dir is composed by gherkin-derive from a probe of the target
             # repo, not always typed by a human — the same untrusted-path
             # class as a scanned file's path, sanitized the same way.
-            print(f"WARN: no .feature files found under {_safe_for_terminal(dirs_display)} — gate did not run")
+            print(
+                f"WARN: no .feature files found under {_safe_for_terminal(dirs_display)} — gate did not run"
+            )
         return 2
 
     all_entries = []
@@ -147,11 +159,17 @@ def main(argv: list | None = None) -> int:
     findings = find_cross_feature_duplicates(all_entries)
 
     if args.json:
-        print(json.dumps({"scanned": [str(f) for f in files], "findings": findings}, indent=2))
+        print(
+            json.dumps(
+                {"scanned": [str(f) for f in files], "findings": findings}, indent=2
+            )
+        )
         return 1 if findings else 0
 
     if findings:
-        print(f"FAIL: {len(findings)} scenario title(s) duplicated across distinct Feature blocks:")
+        print(
+            f"FAIL: {len(findings)} scenario title(s) duplicated across distinct Feature blocks:"
+        )
         for finding in findings:
             title = _safe_for_terminal(finding["scenario_title"])
             locations = " and ".join(
@@ -159,7 +177,7 @@ def main(argv: list | None = None) -> int:
                 f"({_safe_for_terminal(o['file'])}:{o['line']})"
                 for o in finding["occurrences"]
             )
-            print(f"  - \"{title}\" appears in {locations}")
+            print(f'  - "{title}" appears in {locations}')
         return 1
 
     print(

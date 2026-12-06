@@ -102,7 +102,11 @@ def _violations_for_file(agent_file: Path, index: dict) -> list[tuple[str, str]]
 
             # (3) Runtime-resolvable prefix — knowledge refs must use
             # ${CLAUDE_PLUGIN_ROOT}/. Bare knowledge/ is the #1103 defect.
-            if ref_file.startswith("knowledge/") and prefix != RESOLVABLE_PREFIX and not prefix:
+            if (
+                ref_file.startswith("knowledge/")
+                and prefix != RESOLVABLE_PREFIX
+                and not prefix
+            ):
                 violations.append(
                     (
                         "prefix",
@@ -135,7 +139,10 @@ def _violations_for_file(agent_file: Path, index: dict) -> list[tuple[str, str]]
                 if anchor_slug in anchors:
                     continue
                 violations.append(
-                    ("anchor", f"{agent_file}: anchor '{anchor_slug}' not found in {key}")
+                    (
+                        "anchor",
+                        f"{agent_file}: anchor '{anchor_slug}' not found in {key}",
+                    )
                 )
                 continue
             if WHOLE_FILE_TOKEN in para:

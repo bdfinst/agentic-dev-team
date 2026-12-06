@@ -166,7 +166,9 @@ def _render_roundtrip_test(
         call_encode = f"obj.{prop.encode_name}(x)"
         call_decode = "obj.{}({})".format(prop.decode_name, "encoded")
     else:
-        import_line = f"from {module_name} import {prop.encode_name}, {prop.decode_name}"
+        import_line = (
+            f"from {module_name} import {prop.encode_name}, {prop.decode_name}"
+        )
         setup = ""
         call_encode = f"{prop.encode_name}(x)"
         call_decode = f"{prop.decode_name}(encoded)"

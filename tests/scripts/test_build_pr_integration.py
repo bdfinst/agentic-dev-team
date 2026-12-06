@@ -29,7 +29,9 @@ def test_pr_skill_references_progress_guardian_py_pre_pr() -> None:
     # (e.g. `"${CLAUDE_PLUGIN_ROOT}/scripts/progress_guardian.py" --pre-pr`,
     # per #1656's quoting sweep) — quoting doesn't change which command runs,
     # so this check tolerates it rather than requiring one exact spelling.
-    assert re.search(r'scripts/progress_guardian\.py"?[ \t]+--pre-pr', PR_SKILL.read_text())
+    assert re.search(
+        r'scripts/progress_guardian\.py"?[ \t]+--pre-pr', PR_SKILL.read_text()
+    )
 
 
 def test_pr_skill_does_not_dispatch_progress_guardian_agent() -> None:

@@ -101,7 +101,9 @@ def _now_iso() -> str:
 
 def _age_seconds(iso) -> float | None:
     try:
-        stamp = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        stamp = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
     except (TypeError, ValueError):
         return None
     return (datetime.now(timezone.utc) - stamp).total_seconds()
@@ -172,7 +174,12 @@ def compute_pending(stored, base_sha: str) -> dict:
     parts of the branch.
     """
     if stored is None or stored.get("phase") == "done":
-        return {"phase": "initial", "round": 1, "since_ref": base_sha, "escalate": False}
+        return {
+            "phase": "initial",
+            "round": 1,
+            "since_ref": base_sha,
+            "escalate": False,
+        }
 
     round_ = stored.get("round", 1)
     phase = stored.get("phase", "initial")
@@ -188,7 +195,9 @@ def compute_pending(stored, base_sha: str) -> dict:
     return {"phase": phase, "round": round_, "since_ref": since_ref, "escalate": False}
 
 
-def decide(stored, reset_reason, branch: str, base_sha: str, head_sha: str, last_outcome):
+def decide(
+    stored, reset_reason, branch: str, base_sha: str, head_sha: str, last_outcome
+):
     """The transition function. Returns `(result, new_state_or_None, delete)`
     — `result` is the JSON payload to print; `new_state_or_None` is what to
     persist (or `None` for "leave disk untouched"); `delete` is `True` when
@@ -304,7 +313,9 @@ def decide(stored, reset_reason, branch: str, base_sha: str, head_sha: str, last
 
 def _write_state(state_path: Path, data: dict) -> None:
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    state_path.write_text(
+        json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 def _delete_state(state_path: Path) -> None:
@@ -330,7 +341,9 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--base-sha", required=True, dest="base_sha", help="Current merge-base sha"
     )
-    parser.add_argument("--head-sha", required=True, dest="head_sha", help="Current HEAD sha")
+    parser.add_argument(
+        "--head-sha", required=True, dest="head_sha", help="Current HEAD sha"
+    )
     parser.add_argument(
         "--last-outcome",
         choices=sorted(_OUTCOMES),
@@ -343,15 +356,24 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
-        "--reset", action="store_true", help="Discard any stored state and start a fresh run."
+        "--reset",
+        action="store_true",
+        help="Discard any stored state and start a fresh run.",
     )
     args = parser.parse_args(argv)
 
     state_path = Path(args.state) if args.state else None
-    stored, reset_reason = _load_state(state_path, args.branch, args.base_sha, args.reset)
+    stored, reset_reason = _load_state(
+        state_path, args.branch, args.base_sha, args.reset
+    )
 
     result, new_state, delete = decide(
-        stored, reset_reason, args.branch, args.base_sha, args.head_sha, args.last_outcome
+        stored,
+        reset_reason,
+        args.branch,
+        args.base_sha,
+        args.head_sha,
+        args.last_outcome,
     )
 
     if state_path is not None:

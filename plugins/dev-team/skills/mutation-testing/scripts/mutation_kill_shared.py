@@ -243,7 +243,15 @@ def git_commit(
     # (#1598).
     try:
         commit_result = subprocess.run(
-            ["git", "--literal-pathspecs", "commit", "-m", message, "--", str(test_file)],
+            [
+                "git",
+                "--literal-pathspecs",
+                "commit",
+                "-m",
+                message,
+                "--",
+                str(test_file),
+            ],
             capture_output=True,
             text=True,
             cwd=cwd,
@@ -397,7 +405,9 @@ def stop_reason(
 # var since a legitimately slow/large prompt may need a larger budget than
 # this default — unlike the 30s used by this module's git-shelling helpers
 # above, this subprocess routinely runs for tens of seconds to minutes.
-CLAUDE_GENERATION_TIMEOUT_S = _timeout_from_env("DEV_TEAM_MUTATION_GENERATION_TIMEOUT_S", 300)
+CLAUDE_GENERATION_TIMEOUT_S = _timeout_from_env(
+    "DEV_TEAM_MUTATION_GENERATION_TIMEOUT_S", 300
+)
 
 # Timeout for the `claude --version` availability probe — small, since it's a
 # startup check, not a generation call.
@@ -544,7 +554,9 @@ def claude_cli_available() -> bool:
     return result.returncode == 0
 
 
-def run_claude_headless(prompt: str, *, model: str | None, cwd: Path | None = None) -> str:
+def run_claude_headless(
+    prompt: str, *, model: str | None, cwd: Path | None = None
+) -> str:
     """Shell to ``claude --print`` with an already-built ``prompt``; return
     stdout with markdown code fences stripped.
 

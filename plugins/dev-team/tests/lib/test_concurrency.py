@@ -30,10 +30,7 @@ def _cmd(*args: str) -> list:
 
 
 def test_run_concurrently_preserves_input_order() -> None:
-    cmds = [
-        (_cmd(f"print({i})"), "", None)
-        for i in range(5)
-    ]
+    cmds = [(_cmd(f"print({i})"), "", None) for i in range(5)]
     results = concurrency.run_concurrently(cmds)
     outputs = [out.strip() for _rc, out, _err in results]
     assert outputs == ["0", "1", "2", "3", "4"]

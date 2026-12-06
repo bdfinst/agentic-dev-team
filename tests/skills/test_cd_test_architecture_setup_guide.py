@@ -201,7 +201,9 @@ def test_hand_rolled_fallback_section_omits_doc_link_keeps_other_elements():
         ignore_case=True,
     )
     assert grep(
-        r"see that branch above, not restated here", hand_rolled_bullet, ignore_case=True
+        r"see that branch above, not restated here",
+        hand_rolled_bullet,
+        ignore_case=True,
     )
     assert not grep(
         r"no protocol-appropriate library exists for the component's "
@@ -336,9 +338,7 @@ def test_chat_only_case_apply_test_doubles_has_no_path_to_substitute():
         sec,
         ignore_case=True,
     )
-    assert grep(
-        r"plain `?/apply-test-doubles`?", sec, ignore_case=True
-    )
+    assert grep(r"plain `?/apply-test-doubles`?", sec, ignore_case=True)
 
 
 def test_no_adapter_double_components_means_no_setup_guide_written():

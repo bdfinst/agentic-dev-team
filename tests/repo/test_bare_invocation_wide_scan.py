@@ -60,7 +60,9 @@ def _load_sibling_module(name: str):
     """
     path = Path(__file__).resolve().parent / f"{name}.py"
     spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None, f"could not load sibling module {name}"
+    assert spec is not None and spec.loader is not None, (
+        f"could not load sibling module {name}"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -118,7 +120,10 @@ def _continuation_match(line: str, next_line: str):
     target = _CONTINUATION_TARGET_RE.match(next_line)
     if not target or "CLAUDE_PLUGIN_ROOT" in next_line:
         return None
-    return (f"{line.strip()} \\ {next_line.strip()}", target.group(1)[len("scripts/") :])
+    return (
+        f"{line.strip()} \\ {next_line.strip()}",
+        target.group(1)[len("scripts/") :],
+    )
 
 
 def _wide_scan_matches(path):
@@ -254,10 +259,16 @@ def _is_known_skill_pair_exemption(rel_path: str, subpath: str) -> bool:
 
 
 def _wide_scan_exemption_lines(rel_path: str):
-    return {line for path, line, _category in INTENTIONAL_WIDE_SCAN_INVOCATIONS if path == rel_path}
+    return {
+        line
+        for path, line, _category in INTENTIONAL_WIDE_SCAN_INVOCATIONS
+        if path == rel_path
+    }
 
 
-@pytest.mark.parametrize("path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix())
+@pytest.mark.parametrize(
+    "path", SCANNED_FILES, ids=lambda p: p.relative_to(PLUGIN_ROOT).as_posix()
+)
 def test_wide_scan_bare_invocations_are_all_exempted_or_absent(path):
     rel = path.relative_to(PLUGIN_ROOT).as_posix()
     exempt_lines = _wide_scan_exemption_lines(rel)
@@ -269,7 +280,8 @@ def test_wide_scan_bare_invocations_are_all_exempted_or_absent(path):
     assert not offenders, (
         f"{rel}: invokes a plugin script by a bare relative path outside any "
         "documented exemption; use ${{CLAUDE_PLUGIN_ROOT}}/scripts/… or add a "
-        "justified entry to INTENTIONAL_WIDE_SCAN_INVOCATIONS:\n  " + "\n  ".join(offenders)
+        "justified entry to INTENTIONAL_WIDE_SCAN_INVOCATIONS:\n  "
+        + "\n  ".join(offenders)
     )
 
 
@@ -287,7 +299,9 @@ def test_no_stale_wide_scan_exemptions():
     stale = INTENTIONAL_WIDE_SCAN_INVOCATIONS - still_present
     assert not stale, (
         "INTENTIONAL_WIDE_SCAN_INVOCATIONS entries no longer reproduce — remove them:\n"
-        + "\n".join(f"  {rel!r}: {line!r} ({category})" for rel, line, category in sorted(stale))
+        + "\n".join(
+            f"  {rel!r}: {line!r} ({category})" for rel, line, category in sorted(stale)
+        )
     )
 
 
@@ -316,7 +330,9 @@ def test_monorepo_only_exemptions_scripts_do_not_ship():
         if category != _MONOREPO_ONLY:
             continue
         subpath = _exempted_subpath(rel_path, line)
-        assert subpath is not None, f"{rel_path}: exemption line no longer matches any invocation: {line!r}"
+        assert subpath is not None, (
+            f"{rel_path}: exemption line no longer matches any invocation: {line!r}"
+        )
         assert not (PLUGIN_ROOT / "scripts" / subpath).is_file(), (
             f"{subpath} now ships under plugins/dev-team/scripts/ — the monorepo-only "
             f"premise behind {rel_path}'s exemption no longer holds; qualify the "
@@ -367,10 +383,7 @@ class TestGenuineTwoLineContinuation:
     def test_a_path_starting_the_continued_line_is_caught(self, tmp_path):
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
-            "```bash\n"
-            "python3 \\\n"
-            "  scripts/some_future_script.py --flag value\n"
-            "```\n",
+            "```bash\npython3 \\\n  scripts/some_future_script.py --flag value\n```\n",
             encoding="utf-8",
         )
         hits = _wide_scan_matches(fixture)
@@ -380,7 +393,9 @@ class TestGenuineTwoLineContinuation:
         assert subpath == "some_future_script.py"
         assert "scripts/some_future_script.py" in line
 
-    def test_a_trailing_backslash_followed_by_prose_is_not_a_false_positive(self, tmp_path):
+    def test_a_trailing_backslash_followed_by_prose_is_not_a_false_positive(
+        self, tmp_path
+    ):
         """A `\\`-ended line whose next line is NOT a bare script path (just
         continuation prose, or a CLI flag) must not be absorbed as if it
         were one — matching every real instance actually found in this
@@ -400,7 +415,9 @@ class TestGenuineTwoLineContinuation:
         assert lineno == 2  # the same-line match, not a continuation join
         assert subpath == "real_script.py"
 
-    def test_continuation_opener_with_non_script_next_line_is_not_absorbed(self, tmp_path):
+    def test_continuation_opener_with_non_script_next_line_is_not_absorbed(
+        self, tmp_path
+    ):
         """The genuine negative branch of the continuation check: an opener
         line with NO same-line invocation (so `_same_line_matches` finds
         nothing and the scanner actually reaches the continuation check),
@@ -408,10 +425,7 @@ class TestGenuineTwoLineContinuation:
         path. Must produce zero hits."""
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
-            "```bash\n"
-            "bash \\\n"
-            "  some prose that is not a script path\n"
-            "```\n",
+            "```bash\nbash \\\n  some prose that is not a script path\n```\n",
             encoding="utf-8",
         )
         assert _wide_scan_matches(fixture) == []
@@ -425,7 +439,9 @@ class TestSameLineDotSlashInvocation:
 
     def test_dot_slash_prefix_with_no_space_is_caught(self, tmp_path):
         fixture = tmp_path / "fixture.md"
-        fixture.write_text("```bash\n./scripts/some_future_script.py --flag\n```\n", encoding="utf-8")
+        fixture.write_text(
+            "```bash\n./scripts/some_future_script.py --flag\n```\n", encoding="utf-8"
+        )
         hits = _wide_scan_matches(fixture)
         assert len(hits) == 1
         assert hits[0][2] == "some_future_script.py"
@@ -439,7 +455,9 @@ class TestSameLineMultipleInvocations:
     comma-separated allowed-tools line for a live (already-exempted)
     instance of it."""
 
-    def test_bare_invocation_sharing_a_line_with_a_qualified_one_is_still_caught(self, tmp_path):
+    def test_bare_invocation_sharing_a_line_with_a_qualified_one_is_still_caught(
+        self, tmp_path
+    ):
         fixture = tmp_path / "fixture.md"
         fixture.write_text(
             "```bash\n"

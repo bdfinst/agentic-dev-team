@@ -73,7 +73,9 @@ CORRECTION_RE = re.compile(
     r"that is wrong|wrong|stop|don't|do not)\b"
 )
 PERMISSION_RE = re.compile(r"permission|denied|not allowed|blocked by", re.IGNORECASE)
-OLDSTRING_RE = re.compile(r"old_string|not found|no match|string to replace", re.IGNORECASE)
+OLDSTRING_RE = re.compile(
+    r"old_string|not found|no match|string to replace", re.IGNORECASE
+)
 
 # Gate signal (#111): a `git commit`, and whether it bypassed the pre-commit
 # review gate (--no-verify, or a bare -n). #2036: the review-corroboration
@@ -137,7 +139,9 @@ def bash_segments(cmd: str) -> list[list[str]]:
     (&&, ||, ;, |, and bare newlines), respecting quoting throughout — a
     quoted operator or newline inside a commit message never splits the
     command, and a quoted flag never crosses a segment boundary."""
-    lex = shlex.shlex(statement_break_newlines(cmd), posix=True, punctuation_chars="&|;")
+    lex = shlex.shlex(
+        statement_break_newlines(cmd), posix=True, punctuation_chars="&|;"
+    )
     lex.whitespace_split = True
     try:
         tokens = list(lex)

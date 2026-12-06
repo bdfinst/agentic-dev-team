@@ -10,9 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_SKILL_DIR = (
-    Path(__file__).resolve().parents[2] / "skills" / "code-review"
-)
+_SKILL_DIR = Path(__file__).resolve().parents[2] / "skills" / "code-review"
 _SKILL_MD = (_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 _SLICED_MD = (_SKILL_DIR / "sliced-mode.md").read_text(encoding="utf-8")
 _OUTPUT_FMT = (_SKILL_DIR / "output-format.md").read_text(encoding="utf-8")
@@ -189,9 +187,9 @@ def test_sliced_mode_dispatch_failure_hash_uses_branch_diff():
     # subject_hash to review_gate_hash.py's DEFAULT mode, not --branch-diff —
     # desyncing it from SKILL.md's hash for the same content and breaking
     # pre_pr_review.py's dispatch-failure lookup for sliced-mode runs.
-    assert (
-        'review_gate_hash.py" --branch-diff)' in _SLICED_MD
-    ), "sliced-mode.md's dispatch-failure hash must pass --branch-diff, matching SKILL.md"
+    assert 'review_gate_hash.py" --branch-diff)' in _SLICED_MD, (
+        "sliced-mode.md's dispatch-failure hash must pass --branch-diff, matching SKILL.md"
+    )
 
 
 def test_sliced_mode_and_skill_dispatch_failure_hash_invocations_match():

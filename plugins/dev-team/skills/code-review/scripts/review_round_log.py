@@ -198,7 +198,11 @@ def finding_has_fix_provenance(finding: dict, intervals: dict) -> bool:
 
 def count_fix_provenance(findings, intervals: dict) -> int:
     """How many of `findings` land inside the previous round's fix delta."""
-    return sum(1 for f in findings if isinstance(f, dict) and finding_has_fix_provenance(f, intervals))
+    return sum(
+        1
+        for f in findings
+        if isinstance(f, dict) and finding_has_fix_provenance(f, intervals)
+    )
 
 
 def severity_breakdown(findings) -> dict:
@@ -273,7 +277,9 @@ def append_round(entry: dict, cwd=None) -> Path | None:
         )
         log.parent.mkdir(parents=True, exist_ok=True)
         with open(log, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, separators=(",", ":"), sort_keys=True) + "\n")
+            handle.write(
+                json.dumps(entry, separators=(",", ":"), sort_keys=True) + "\n"
+            )
         return log
     except Exception:  # noqa: BLE001 - fail-open: telemetry never blocks a review
         return None
@@ -282,7 +288,11 @@ def append_round(entry: dict, cwd=None) -> Path | None:
 def _load_findings(path: str | None):
     if not path:
         return []
-    text = read_stdin_or_exit("--findings") if path == "-" else Path(path).read_text(encoding="utf-8")
+    text = (
+        read_stdin_or_exit("--findings")
+        if path == "-"
+        else Path(path).read_text(encoding="utf-8")
+    )
     if not text.strip():
         return []
     data = json.loads(text)
@@ -292,7 +302,9 @@ def _load_findings(path: str | None):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Append one /code-review round to review-value.jsonl")
+    parser = argparse.ArgumentParser(
+        description="Append one /code-review round to review-value.jsonl"
+    )
     parser.add_argument("--round", type=int, required=True, dest="round_number")
     parser.add_argument(
         "--agents", default="", help="Comma-separated agent names dispatched this round"

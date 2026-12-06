@@ -183,7 +183,11 @@ def test_writes_fresh_sentinel_when_none_exists_codegraph(tmp_path: Path) -> Non
     sentinel = tmp_path / ".claude" / _SENTINEL_NAME
     assert sentinel.is_file()
     payload = json.loads(sentinel.read_text())
-    assert payload == {"transcript_id": "t", "turn_counter": 2, "tools_used": ["codegraph"]}
+    assert payload == {
+        "transcript_id": "t",
+        "turn_counter": 2,
+        "tools_used": ["codegraph"],
+    }
 
 
 def test_writes_fresh_sentinel_when_none_exists_repowise(tmp_path: Path) -> None:
@@ -198,7 +202,11 @@ def test_writes_fresh_sentinel_when_none_exists_repowise(tmp_path: Path) -> None
 
     sentinel = tmp_path / ".claude" / _SENTINEL_NAME
     payload = json.loads(sentinel.read_text())
-    assert payload == {"transcript_id": "t", "turn_counter": 1, "tools_used": ["repowise"]}
+    assert payload == {
+        "transcript_id": "t",
+        "turn_counter": 1,
+        "tools_used": ["repowise"],
+    }
 
 
 def test_accumulates_within_same_turn(tmp_path: Path) -> None:
@@ -393,13 +401,13 @@ def test_sentinel_json_bytes_match_pretty_indent2(tmp_path: Path) -> None:
     sentinel = tmp_path / ".claude" / _SENTINEL_NAME
     raw = sentinel.read_bytes()
     assert raw == (
-        b'{\n'
+        b"{\n"
         b'  "transcript_id": "t",\n'
         b'  "turn_counter": 1,\n'
         b'  "tools_used": [\n'
         b'    "codegraph"\n'
-        b'  ]\n'
-        b'}\n'
+        b"  ]\n"
+        b"}\n"
     )
 
 
@@ -486,7 +494,9 @@ def test_main_guard_fails_open_on_unexpected_exception(monkeypatch) -> None:
 
     class _BoomStdin:
         def read(self) -> str:
-            raise RuntimeError("boom — not OSError/ValueError, so _read_stdin can't swallow it")
+            raise RuntimeError(
+                "boom — not OSError/ValueError, so _read_stdin can't swallow it"
+            )
 
     monkeypatch.setattr(_sys, "stdin", _BoomStdin())
     hook_path = _HOOKS_DIR / "code_intelligence_turn_mark.py"

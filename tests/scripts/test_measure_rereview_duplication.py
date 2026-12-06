@@ -32,11 +32,17 @@ _SCRIPT = REPO_ROOT / "scripts" / "measure_rereview_duplication.py"
 #: Hermetic git env (see tests/scripts/test_churn_coupling_report.py's own
 #: `_HERMETIC_GIT_ENV`): strips the host's global/system git config so a
 #: developer's `~/.gitconfig` can't alter this fixture repo's behavior.
-_HERMETIC_GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+_HERMETIC_GIT_ENV = {
+    **os.environ,
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+}
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location("measure_rereview_duplication", _SCRIPT)
+    spec = importlib.util.spec_from_file_location(
+        "measure_rereview_duplication", _SCRIPT
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -210,7 +216,9 @@ class TestParseCheckpointSpec:
 
 
 class TestCumulativeVisibilityAndDuplication:
-    def test_file_untouched_by_the_later_checkpoints_own_commits_is_still_seen(self, tmp_path):
+    def test_file_untouched_by_the_later_checkpoints_own_commits_is_still_seen(
+        self, tmp_path
+    ):
         repo = tmp_path / "repo"
         shas = _seed_repo(repo)
         early = mrd.Checkpoint(baseline=shas["c0"], head=shas["c1"], label="early")
@@ -230,7 +238,9 @@ class TestCumulativeVisibilityAndDuplication:
         # c1->c2 commit, nothing else and nothing missing.
         assert late_row["file_set"] == ["foo.py", "qux.py"]
 
-    def test_repeated_lens_file_hash_pair_across_checkpoints_is_a_duplicate(self, tmp_path):
+    def test_repeated_lens_file_hash_pair_across_checkpoints_is_a_duplicate(
+        self, tmp_path
+    ):
         repo = tmp_path / "repo"
         shas = _seed_repo(repo)
         early = mrd.Checkpoint(baseline=shas["c0"], head=shas["c1"], label="early")
@@ -272,7 +282,9 @@ class TestEditedFileIsNotADuplicate:
         # reported as a duplicate at either occurrence.
         assert not any(d["file"] == "qux.py" for d in result["duplicates"])
         late_row = next(row for row in result["checkpoints"] if row["label"] == "late")
-        third_row = next(row for row in result["checkpoints"] if row["label"] == "third")
+        third_row = next(
+            row for row in result["checkpoints"] if row["label"] == "third"
+        )
         assert "qux.py" in late_row["file_set"]
         assert "qux.py" in third_row["file_set"]
 
@@ -340,7 +352,9 @@ class TestNoRecurringPairsReportsZeroCleanly:
 
 
 class TestDedupKeyIsLensAndHashNotPath:
-    def test_different_file_same_content_across_checkpoints_is_a_duplicate(self, tmp_path):
+    def test_different_file_same_content_across_checkpoints_is_a_duplicate(
+        self, tmp_path
+    ):
         repo = tmp_path / "repo"
         shas = _seed_repo(repo)
         # c6 adds rare_a.py + rare_b.py (identical content) in one commit;
@@ -353,7 +367,9 @@ class TestDedupKeyIsLensAndHashNotPath:
 
         rare_hash = hashlib.sha256(b"RARE\n").hexdigest()
         matches = [
-            d for d in result["duplicates"] if d["lens"] == "normal-review" and d["file_hash"] == rare_hash
+            d
+            for d in result["duplicates"]
+            if d["lens"] == "normal-review" and d["file_hash"] == rare_hash
         ]
         assert len(matches) == 1
         dup = matches[0]
@@ -437,7 +453,9 @@ class TestRenameDoesNotSatisfyAddedOnlyLens:
 
         result = mrd.find_theoretical_duplicates([renamed], repo, _ROSTER)
 
-        renamed_row = next(row for row in result["checkpoints"] if row["label"] == "renamed")
+        renamed_row = next(
+            row for row in result["checkpoints"] if row["label"] == "renamed"
+        )
         assert "renamed_review_me.py" in renamed_row["file_set"]
         assert "added-only-review" not in renamed_row["lenses"]
 
@@ -463,7 +481,9 @@ class TestUnresolvableShaFailsTheWholeInvocation:
     def test_bad_head_sha_names_the_sha_and_checkpoint(self, tmp_path):
         repo = tmp_path / "repo"
         shas = _seed_repo(repo)
-        bogus = mrd.Checkpoint(baseline=shas["c0"], head="0123456789abcdef" * 2, label="bogus-head")
+        bogus = mrd.Checkpoint(
+            baseline=shas["c0"], head="0123456789abcdef" * 2, label="bogus-head"
+        )
 
         with pytest.raises(mrd.CheckpointResolutionError) as exc_info:
             mrd.find_theoretical_duplicates([bogus], repo, _ROSTER)
@@ -551,7 +571,9 @@ def _write_cli_roster(tmp_path):
     agents_dir = tmp_path / "agents"
     agents_dir.mkdir()
     (agents_dir / "normal-review.md").write_text(_NORMAL_AGENT_MD, encoding="utf-8")
-    (agents_dir / "added-only-review.md").write_text(_ADDED_ONLY_AGENT_MD, encoding="utf-8")
+    (agents_dir / "added-only-review.md").write_text(
+        _ADDED_ONLY_AGENT_MD, encoding="utf-8"
+    )
     registry_path = tmp_path / "agent-registry.md"
     registry_path.write_text(_CLI_REGISTRY_TEXT, encoding="utf-8")
     return agents_dir, registry_path
@@ -736,7 +758,10 @@ class TestEmpiricalMissingTranscriptIsRefused:
 class TestMeasuredAvgByLensNormalizesBeforeGrouping:
     def test_qualified_and_bare_spellings_of_the_same_lens_are_merged(self):
         spend_by_agent_type = {
-            "dev-team:correctness-review": {"total_input_tokens": 100, "n_dispatches": 1},
+            "dev-team:correctness-review": {
+                "total_input_tokens": 100,
+                "n_dispatches": 1,
+            },
             "correctness-review": {"total_input_tokens": 50, "n_dispatches": 1},
         }
 
@@ -812,7 +837,9 @@ class TestBuildReportSpendSource:
         assert result["total_tokens_estimate"] == 3 * foo_bytes_estimate
         assert result["avoidable_pct_of_total"] == 33.33
 
-    def test_empty_spend_by_agent_type_dict_also_falls_back_to_estimated(self, tmp_path):
+    def test_empty_spend_by_agent_type_dict_also_falls_back_to_estimated(
+        self, tmp_path
+    ):
         repo = tmp_path / "repo"
         shas = _seed_repo(repo)
         early = mrd.Checkpoint(baseline=shas["c0"], head=shas["c1"], label="early")
@@ -977,7 +1004,9 @@ def _write_report(path, avoidable_pct_of_total):
 
 
 class TestRollupDistribution:
-    def test_three_reports_reproduce_hand_computed_min_median_max(self, tmp_path, capsys):
+    def test_three_reports_reproduce_hand_computed_min_median_max(
+        self, tmp_path, capsys
+    ):
         r1, r2, r3 = tmp_path / "r1.json", tmp_path / "r2.json", tmp_path / "r3.json"
         _write_report(r1, 10.0)
         _write_report(r2, 20.0)
@@ -1142,7 +1171,9 @@ class TestPrivacyBoundaryCli:
 
 
 class TestMeasuredTotalNeverExceedsDispatchSpend:
-    def test_measured_total_is_one_average_per_checkpoint_lens_regardless_of_file_count(self):
+    def test_measured_total_is_one_average_per_checkpoint_lens_regardless_of_file_count(
+        self,
+    ):
         # 216 files in one checkpoint (the #2183 repro shape) must cost one
         # dispatch average, not 216 of them.
         resolved = {
@@ -1153,5 +1184,7 @@ class TestMeasuredTotalNeverExceedsDispatchSpend:
         assert total == pytest.approx(1000.0)
 
     def test_estimated_leg_is_unchanged_by_file_count(self):
-        tokens, source = mrd._occurrence_tokens("x-review", 3, {}, files_per_dispatch=50)
+        tokens, source = mrd._occurrence_tokens(
+            "x-review", 3, {}, files_per_dispatch=50
+        )
         assert source == "estimated" and tokens == mrd.mfd.estimate_tokens(3)

@@ -163,6 +163,7 @@ sys.path.insert(0, str(_LIB_DIR))
 try:
     from hook_runner import guarded, queue_fail_open
 except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
     def queue_fail_open(rule_id):
         return None
 
@@ -173,6 +174,7 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             if on_error is None:
                 raise
             return on_error
+
 
 try:
     from artifact_paths import (
@@ -500,7 +502,9 @@ def _hash_verdict(gate_file: Path, current_hash: str) -> GateVerdict | None:
     lenses".
     """
     if current_hash == _EMPTY_DIGEST:
-        return GateVerdict(False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest")
+        return GateVerdict(
+            False, _GATE_SETUP_FAILURE_MESSAGE, "gate-setup-failure-empty-digest"
+        )
     if not gate_file.is_file():
         return GateVerdict(False, _BLOCK_MESSAGE, "pre-pr-review")
     stored = _stored_gate_hash(gate_file)
@@ -514,7 +518,9 @@ def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
     Takes priority over every exemption AND the terminal distinct-dispatch
     count."""
     if evidence.dispatch_failure_agents is None:
-        return GateVerdict(False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure")
+        return GateVerdict(
+            False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure"
+        )
     if evidence.dispatch_failure_agents:
         return GateVerdict(
             False,
@@ -537,7 +543,9 @@ def _doc_only_exemption_verdict(
 def _single_agent_exemption_verdict(
     cwd: str, before_ts: str, subject_hash: str, n: int
 ) -> GateVerdict | None:
-    if n >= 1 and _has_single_agent_exemption(cwd, before_ts, WINDOW_SECONDS, subject_hash):
+    if n >= 1 and _has_single_agent_exemption(
+        cwd, before_ts, WINDOW_SECONDS, subject_hash
+    ):
         return GateVerdict(True)
     return None
 
@@ -546,7 +554,9 @@ def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
     if n >= _MIN_DISTINCT_DISPATCHES:
         return GateVerdict(True)
     if n >= 1:
-        return GateVerdict(False, _insufficient_message(n), "dispatch-evidence-insufficient")
+        return GateVerdict(
+            False, _insufficient_message(n), "dispatch-evidence-insufficient"
+        )
     if evidence.same_subject_dispatch_ever:
         return GateVerdict(False, _STALE_MESSAGE, "dispatch-evidence-stale")
     if evidence.any_dispatch_ever:
@@ -578,7 +588,9 @@ def _evaluate_gate(
 
         evidence = _evaluate_ledger(cwd, before_ts, WINDOW_SECONDS, current_hash)
         if evidence.read_failure_reason is not None:
-            return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
+            return GateVerdict(
+                False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure"
+            )
 
         verdict = _dispatch_failure_verdict(evidence)
         if verdict is not None:
@@ -610,7 +622,9 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     if not reason:
         return None
     _record_bypass_audit(reason, file_count, cwd)
-    emit_boundary_event(cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id)
+    emit_boundary_event(
+        cwd, "pre_pr_review", "Bash", "bypass", "PR_GATE_BYPASS_REASON", session_id
+    )
     return 0
 
 

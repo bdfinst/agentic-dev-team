@@ -362,7 +362,9 @@ def test_run_with_timeout_uses_gtimeout_when_only_gtimeout_present(monkeypatch):
     assert calls["argv"] == ["/usr/local/bin/gtimeout", "3", "sleep", "1"]
 
 
-def test_run_with_timeout_fallback_synthesises_124_and_empty_streams(monkeypatch, capsys):
+def test_run_with_timeout_fallback_synthesises_124_and_empty_streams(
+    monkeypatch, capsys
+):
     # No coreutils timeout available → pure-Python fallback path.
     monkeypatch.setattr(lib.shutil, "which", lambda _name: None)
     completed = lib.run_with_timeout(1, ["sh", "-c", "sleep 5"])
@@ -651,7 +653,9 @@ def test_a_null_exit_code_key_does_not_hide_the_legacy_key():
 
 def test_joined_output_never_exceeds_the_state_cap(tmp_path, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(tmp_path))
-    body = json.dumps({"tool_response": {"stdout": "o" * 200000, "stderr": "e" * 200000}})
+    body = json.dumps(
+        {"tool_response": {"stdout": "o" * 200000, "stderr": "e" * 200000}}
+    )
     lib.write_state("fail", body, tmp_path)
     saved = json.loads(lib.read_state(tmp_path))["runner_stdout"]
     assert len(saved) <= 65536

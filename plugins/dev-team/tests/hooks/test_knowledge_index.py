@@ -158,7 +158,9 @@ def test_non_edit_write_tools_silent(sentinel_builder) -> None:
         assert not sentinel.exists()
 
 
-def test_builder_warning_on_success_is_forwarded_without_a_rebuilt_notice(sentinel_builder) -> None:
+def test_builder_warning_on_success_is_forwarded_without_a_rebuilt_notice(
+    sentinel_builder,
+) -> None:
     # A refused include target (symlink/escaping/unresolvable — see
     # build_knowledge_index.py's resolve_contained_target) is a *successful*
     # build that still prints a "warning: ..." line to stderr. That line

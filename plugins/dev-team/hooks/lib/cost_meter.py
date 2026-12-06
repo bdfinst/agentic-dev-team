@@ -322,7 +322,10 @@ def _fold_timing(rec: dict, timing: dict, agent_types: dict) -> None:
 
 def _timing_summary(timing: dict) -> dict:
     return {
-        agent: {"wall_s": round(s["last"] - s["first"], 3), "tool_s": round(s["tool_s"], 3)}
+        agent: {
+            "wall_s": round(s["last"] - s["first"], 3),
+            "tool_s": round(s["tool_s"], 3),
+        }
         for agent, s in timing["agents"].items()
     }
 
@@ -409,7 +412,9 @@ def _accumulate_lines(
                 _apply_entry(by_model, by_thread, by_agent_type, totals, previous, -1)
                 # A repeat only ever grows: keep the per-field maximum.
                 for f in _TOKEN_FIELDS:
-                    entry["usage"][f] = max(entry["usage"][f], previous["usage"].get(f, 0))
+                    entry["usage"][f] = max(
+                        entry["usage"][f], previous["usage"].get(f, 0)
+                    )
             requests[request_key] = entry
         entry["cost_usd"] = _cost(entry["usage"], rate, pricing)
         _apply_entry(by_model, by_thread, by_agent_type, totals, entry, 1)
@@ -1000,7 +1005,11 @@ def cmd_phase_report(args, pricing) -> int:
     print(f"{'PHASE':<24} {'RESIDENT':>10} {'SPENT':>10} {'RESIDENT/SPENT':>15}")
     print("-" * 62)
     for r in rows:
-        ratio = "-" if r["resident_to_spent_ratio"] is None else f"{r['resident_to_spent_ratio']:.2f}"
+        ratio = (
+            "-"
+            if r["resident_to_spent_ratio"] is None
+            else f"{r['resident_to_spent_ratio']:.2f}"
+        )
         print(
             f"{r['phase']:<24} {r['resident_tokens']:>10} {r['spent_tokens']:>10} "
             f"{ratio:>15}"
@@ -1025,9 +1034,13 @@ def main(argv: list[str]) -> int:
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("record")
     p.add_argument("--transcript", required=True)
-    p.add_argument("--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl"))
+    p.add_argument(
+        "--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl")
+    )
     p = sub.add_parser("regression")
-    p.add_argument("--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl"))
+    p.add_argument(
+        "--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl")
+    )
     p.add_argument("--tolerance", type=float, default=0.5)
     p.add_argument(
         "--window",
@@ -1036,7 +1049,9 @@ def main(argv: list[str]) -> int:
         help="baseline = mean of the N most recent prior sessions (0 = all-time mean)",
     )
     p = sub.add_parser("pace")
-    p.add_argument("--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl"))
+    p.add_argument(
+        "--log", default=str(artifact_paths.metrics_dir() / "cost-metering.jsonl")
+    )
     p.add_argument(
         "--budget",
         type=float,

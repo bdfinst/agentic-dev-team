@@ -283,19 +283,27 @@ class TestRenderLog:
         assert row["session_id"] == "flag"
 
     def test_claude_session_id_alone_sets_the_session_id(self, tmp_path):
-        _run(input_text=json.dumps([_finding()]), env_overrides={"CLAUDE_SESSION_ID": "legacy"})
+        _run(
+            input_text=json.dumps([_finding()]),
+            env_overrides={"CLAUDE_SESSION_ID": "legacy"},
+        )
         (row,) = _render_rows(tmp_path)
         assert row["session_id"] == "legacy"
 
     def test_claude_code_session_id_wins_when_both_are_set(self, tmp_path):
         _run(
             input_text=json.dumps([_finding()]),
-            env_overrides={"CLAUDE_CODE_SESSION_ID": "current", "CLAUDE_SESSION_ID": "legacy"},
+            env_overrides={
+                "CLAUDE_CODE_SESSION_ID": "current",
+                "CLAUDE_SESSION_ID": "legacy",
+            },
         )
         (row,) = _render_rows(tmp_path)
         assert row["session_id"] == "current"
 
-    def test_an_empty_claude_code_session_id_falls_back_to_claude_session_id(self, tmp_path):
+    def test_an_empty_claude_code_session_id_falls_back_to_claude_session_id(
+        self, tmp_path
+    ):
         _run(
             input_text=json.dumps([_finding()]),
             env_overrides={"CLAUDE_CODE_SESSION_ID": "", "CLAUDE_SESSION_ID": "x"},
@@ -327,7 +335,14 @@ class TestRenderLog:
     def test_row_carries_only_its_fields_and_a_digest_report_key(self, tmp_path):
         _run(input_text=json.dumps([_finding()]), session="s")
         (row,) = _render_rows(tmp_path)
-        assert row.keys() == {"ts", "plugin_version", "session_id", "report", "findings", "expand"}
+        assert row.keys() == {
+            "ts",
+            "plugin_version",
+            "session_id",
+            "report",
+            "findings",
+            "expand",
+        }
         assert re.fullmatch(r"[0-9a-f]{12}", row["report"])
 
     def test_clean_pass_logs_nothing(self, tmp_path):
@@ -337,7 +352,9 @@ class TestRenderLog:
         assert _render_rows(tmp_path) == []
 
     def test_unknown_expand_id_logs_nothing(self, tmp_path):
-        r = _run("--expand", "no-such-id", input_text=json.dumps([_finding()]), session="s")
+        r = _run(
+            "--expand", "no-such-id", input_text=json.dumps([_finding()]), session="s"
+        )
         assert r.returncode == 1
         assert "finding-id not found" in r.stderr
         assert _render_rows(tmp_path) == []
@@ -530,7 +547,9 @@ class TestReportSizes:
         sizes = rtf.measure_report_sizes(findings, ids)
         assert sizes == {
             "findings": 2,
-            "untiered_bytes": len(rtf.render_untiered_report(findings, ids).encode("utf-8")),
+            "untiered_bytes": len(
+                rtf.render_untiered_report(findings, ids).encode("utf-8")
+            ),
             "tiered_bytes": len(rtf.render_tier1_report(findings, ids).encode("utf-8")),
         }
         assert sizes["tiered_bytes"] < sizes["untiered_bytes"]
@@ -539,8 +558,15 @@ class TestReportSizes:
         # Tier-1 line "f:1 [a] s/c — M. (a:f:1:s)" is 28 bytes (the dash is 3);
         # the untiered line adds " N." (31), then "\nSuggested fix: X" (17).
         # The Tier-1 report adds "\n" plus the 79-byte expansion hint.
-        finding = {"agent": "a", "file": "f", "line": 1, "severity": "s",
-                   "confidence": "c", "message": "M. N.", "suggestedFix": "X"}
+        finding = {
+            "agent": "a",
+            "file": "f",
+            "line": 1,
+            "severity": "s",
+            "confidence": "c",
+            "message": "M. N.",
+            "suggestedFix": "X",
+        }
         ids = rtf.compute_ids([finding])
         assert rtf.measure_report_sizes([finding], ids) == {
             "findings": 1,
@@ -571,7 +597,11 @@ class TestReportSizes:
         assert r.returncode == 0
         (row,) = _size_rows(tmp_path)
         size = len(rtf.CLEAN_PASS_SUMMARY.encode("utf-8"))
-        assert (row["findings"], row["untiered_bytes"], row["tiered_bytes"]) == (0, size, size)
+        assert (row["findings"], row["untiered_bytes"], row["tiered_bytes"]) == (
+            0,
+            size,
+            size,
+        )
 
     def test_session_flag_overrides_the_environment(self, tmp_path):
         _run(
@@ -597,7 +627,10 @@ class TestReportSizes:
         _run(
             input_text=json.dumps([_finding()]),
             cwd=tmp_path,
-            env_overrides={"CLAUDE_CODE_SESSION_ID": "current", "CLAUDE_SESSION_ID": "legacy"},
+            env_overrides={
+                "CLAUDE_CODE_SESSION_ID": "current",
+                "CLAUDE_SESSION_ID": "legacy",
+            },
         )
         (row,) = _size_rows(tmp_path)
         assert row["session_id"] == "current"
@@ -619,11 +652,20 @@ class TestReportSizes:
 
     def test_expand_all_render_records_the_round(self, tmp_path):
         findings = [_finding()]
-        r = _run("--expand", "all", input_text=json.dumps(findings), cwd=tmp_path, session="s")
+        r = _run(
+            "--expand",
+            "all",
+            input_text=json.dumps(findings),
+            cwd=tmp_path,
+            session="s",
+        )
         ids = rtf.compute_ids(findings)
         assert r.returncode == 0
         assert r.stdout == (
-            rtf.render_tier1_report(findings, ids) + "\n\n" + rtf.render_tier2_report(findings, ids) + "\n"
+            rtf.render_tier1_report(findings, ids)
+            + "\n\n"
+            + rtf.render_tier2_report(findings, ids)
+            + "\n"
         )
         (row,) = _size_rows(tmp_path)
         assert {
@@ -634,17 +676,34 @@ class TestReportSizes:
         findings = [_finding(), _finding(line=7)]
         ids = rtf.compute_ids(findings)
         default = _run(input_text=json.dumps(findings), cwd=tmp_path, session="s")
-        expanded = _run("--expand", ids[1], input_text=json.dumps(findings), cwd=tmp_path, session="s")
+        expanded = _run(
+            "--expand",
+            ids[1],
+            input_text=json.dumps(findings),
+            cwd=tmp_path,
+            session="s",
+        )
         assert default.returncode == 0
         assert expanded.returncode == 0
         assert expanded.stdout == (
-            rtf.render_tier1_report(findings, ids) + "\n\n" + rtf.render_tier2_block(findings[1], ids[1]) + "\n"
+            rtf.render_tier1_report(findings, ids)
+            + "\n\n"
+            + rtf.render_tier2_block(findings[1], ids[1])
+            + "\n"
         )
-        first, second = ({k: v for k, v in row.items() if k != "ts"} for row in _size_rows(tmp_path))
+        first, second = (
+            {k: v for k, v in row.items() if k != "ts"} for row in _size_rows(tmp_path)
+        )
         assert first == second
 
     def test_unknown_expand_id_exits_1_and_records_nothing(self, tmp_path):
-        r = _run("--expand", "no-such-id", input_text=json.dumps([_finding()]), cwd=tmp_path, session="s")
+        r = _run(
+            "--expand",
+            "no-such-id",
+            input_text=json.dumps([_finding()]),
+            cwd=tmp_path,
+            session="s",
+        )
         assert r.returncode == 1
         assert _size_rows(tmp_path) == []
 
@@ -657,12 +716,17 @@ class TestReportSizes:
         )
         assert r.stderr == ""
 
-    def test_a_size_measurement_that_raises_leaves_stdout_and_exit_code_unchanged(self, tmp_path):
+    def test_a_size_measurement_that_raises_leaves_stdout_and_exit_code_unchanged(
+        self, tmp_path
+    ):
         """A lone surrogate in the suggested fix cannot encode as UTF-8, so measuring
         the untiered report raises; the Tier-1 report never prints the fix."""
         findings = [_finding(suggestedFix="\udc80")]
         r = _run(input_text=json.dumps(findings), cwd=tmp_path, session="s")
         assert r.returncode == 0
-        assert r.stdout == rtf.render_tier1_report(findings, rtf.compute_ids(findings)) + "\n"
+        assert (
+            r.stdout
+            == rtf.render_tier1_report(findings, rtf.compute_ids(findings)) + "\n"
+        )
         assert r.stderr == ""
         assert _size_rows(tmp_path) == []

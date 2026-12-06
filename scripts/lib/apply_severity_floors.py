@@ -18,6 +18,7 @@ Usage:
         [--audit-log-out memory/severity-floors-log-<slug>.jsonl]
         [--dry-run]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,11 +33,14 @@ from pathlib import Path
 @dataclass(frozen=True)
 class FloorRule:
     """A rule_id → severity floor mapping with optional path gating."""
-    pattern: re.Pattern[str]              # rule_id regex
-    floor: int                            # 0..10
-    class_name: str                       # e.g. "pii-class", "weak-crypto"
-    rationale: str                        # cited when floor applied
-    path_gate: re.Pattern[str] | None = None   # optional: only apply if file path matches
+
+    pattern: re.Pattern[str]  # rule_id regex
+    floor: int  # 0..10
+    class_name: str  # e.g. "pii-class", "weak-crypto"
+    rationale: str  # cited when floor applied
+    path_gate: re.Pattern[str] | None = (
+        None  # optional: only apply if file path matches
+    )
 
 
 # ── Floor rules ──────────────────────────────────────────────────────────────
@@ -48,85 +52,120 @@ class FloorRule:
 FLOOR_RULES: list[FloorRule] = [
     # PII in logs / responses — compliance-grade CRITICAL by presence
     FloorRule(
-        pattern=re.compile(r"^(?:.+[.])?(?:pii[_.-]?log|pan[_.-]?at[_.-]?log|pii[_.-]?in[_.-]?response|pii[_.-]?(?:general|flow))\b", re.IGNORECASE),
+        pattern=re.compile(
+            r"^(?:.+[.])?(?:pii[_.-]?log|pan[_.-]?at[_.-]?log|pii[_.-]?in[_.-]?response|pii[_.-]?(?:general|flow))\b",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="pii-class",
         rationale="PCI-DSS §3.4 / §10.2 and GDPR Art 32 violations by mere presence",
     ),
     # TLS disabled — MITM-enabling
     FloorRule(
-        pattern=re.compile(r"(?:tls[_.-]?disabled|node[_.-]?tls[_.-]?reject[_.-]?unauthorized|(?:python[_.-]?)?verify[_.-]?false|insecure[_.-]?tls)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:tls[_.-]?disabled|node[_.-]?tls[_.-]?reject[_.-]?unauthorized|(?:python[_.-]?)?verify[_.-]?false|insecure[_.-]?tls)",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="tls-disabled",
         rationale="MITM-enabling class; cascades to credential theft and request tampering",
     ),
     # Non-AEAD cipher / weak hash / weak cipher / deprecated crypto
     FloorRule(
-        pattern=re.compile(r"(?:non[_.-]?aead[_.-]?cipher|weak[_.-]?hash|md5[_.-]?for[_.-]?integrity|weak[_.-]?cipher|deprecated[_.-]?crypto|insecure[_.-]?hash[_.-]?algorithm|crypto[_.-]?mode[_.-]?without[_.-]?authentication)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:non[_.-]?aead[_.-]?cipher|weak[_.-]?hash|md5[_.-]?for[_.-]?integrity|weak[_.-]?cipher|deprecated[_.-]?crypto|insecure[_.-]?hash[_.-]?algorithm|crypto[_.-]?mode[_.-]?without[_.-]?authentication)",
+            re.IGNORECASE,
+        ),
         floor=6,
         class_name="weak-crypto",
         rationale="Broken or deprecated cryptographic primitives enable padding-oracle, collision, downgrade attacks",
     ),
     # Shared credentials / cross-env reuse — immediate cred exposure
     FloorRule(
-        pattern=re.compile(r"(?:shared[_.-]?cred|shared[_.-]?credential|cross[_.-]?env[_.-]?reuse|cred[_.-]?reuse)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:shared[_.-]?cred|shared[_.-]?credential|cross[_.-]?env[_.-]?reuse|cred[_.-]?reuse)",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="shared-credential",
         rationale="Direct credential exposure with cross-repo / cross-env cascade",
     ),
     # Hardcoded / committed credentials
     FloorRule(
-        pattern=re.compile(r"(?:hardcoded|gitleaks[.]secrets[.]|entropy[_.-]?check[.]secrets[.])", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:hardcoded|gitleaks[.]secrets[.]|entropy[_.-]?check[.]secrets[.])",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="hardcoded-cred",
         rationale="Direct credential exposure; immediate attacker utility",
     ),
     # Fail-open scoring — direct fraud bypass
     FloorRule(
-        pattern=re.compile(r"(?:fail[_.-]?open|fraud[.].*fail[_.-]?open)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:fail[_.-]?open|fraud[.].*fail[_.-]?open)", re.IGNORECASE
+        ),
         floor=8,
         class_name="fail-open-fraud",
         rationale="Direct fraud bypass — the finding IS the exploit primitive",
     ),
     # Tokenization skip — direct PCI §3.4 violation
     FloorRule(
-        pattern=re.compile(r"(?:tokenization[_.-]?skip|pan[_.-]?bypass)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:tokenization[_.-]?skip|pan[_.-]?bypass)", re.IGNORECASE
+        ),
         floor=8,
         class_name="tokenization-skip",
         rationale="Tokenization / PII-masking disabled — direct PCI-DSS §3.4 violation",
     ),
     # Emulation-mode bypass — production short-circuit
     FloorRule(
-        pattern=re.compile(r"(?:emulation[_.-]?mode|fraud[.].*emulation)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:emulation[_.-]?mode|fraud[.].*emulation)", re.IGNORECASE
+        ),
         floor=7,
         class_name="emulation-bypass",
         rationale="Production short-circuit of fraud scoring via env var / header",
     ),
     # Feature poisoning / client-controlled aggregates
     FloorRule(
-        pattern=re.compile(r"(?:client[_.-]?controlled[_.-]?aggregate|feature[_.-]?poisoning)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:client[_.-]?controlled[_.-]?aggregate|feature[_.-]?poisoning)",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="feature-poisoning",
         rationale="Attacker controls features the model trusts — direct scoring manipulation",
     ),
     # Unauthenticated ADMIN / privileged endpoints (path-gated to avoid over-calling info-leak actuators)
     FloorRule(
-        pattern=re.compile(r"(?:unauth(?:enticated)?[_.-]?(?:admin|endpoint)|missing[_.-]?auth|unauth[_.-]?admin[_.-]?endpoint)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:unauth(?:enticated)?[_.-]?(?:admin|endpoint)|missing[_.-]?auth|unauth[_.-]?admin[_.-]?endpoint)",
+            re.IGNORECASE,
+        ),
         floor=7,
         class_name="unauth-admin-endpoint",
         rationale="Auth bypass on privileged or decision-making surface",
-        path_gate=re.compile(r"/(?:admin|internal|predict|score|token|model|reload|reset|delete)", re.IGNORECASE),
+        path_gate=re.compile(
+            r"/(?:admin|internal|predict|score|token|model|reload|reset|delete)",
+            re.IGNORECASE,
+        ),
     ),
     # Unauthenticated INFO-LEAK endpoints (actuator/metrics/etc.) — floor 5, not 7
     FloorRule(
-        pattern=re.compile(r"(?:unauth(?:enticated)?[_.-]?(?:actuator|metric|info|debug|management)|unauth[_.-]?actuator[_.-]?endpoint)", re.IGNORECASE),
+        pattern=re.compile(
+            r"(?:unauth(?:enticated)?[_.-]?(?:actuator|metric|info|debug|management)|unauth[_.-]?actuator[_.-]?endpoint)",
+            re.IGNORECASE,
+        ),
         floor=5,
         class_name="unauth-info-leak-endpoint",
         rationale="Info-disclosure via unauth diagnostic endpoint — MEDIUM; actionable only with additional chain",
     ),
     # Pip trusted-host wildcard — TLS bypass at install time
     FloorRule(
-        pattern=re.compile(r"pip[_.-]?trusted[_.-]?host|trusted[_.-]?host[_.-]?wildcard", re.IGNORECASE),
+        pattern=re.compile(
+            r"pip[_.-]?trusted[_.-]?host|trusted[_.-]?host[_.-]?wildcard", re.IGNORECASE
+        ),
         floor=6,
         class_name="pip-trusted-host",
         rationale="pip --trusted-host * disables PyPI TLS verification; supply-chain attack surface",
@@ -198,15 +237,17 @@ def apply_floor_to_entry(entry: dict, audit: list[dict]) -> bool:
     )[:500]
     exploit["rationale"] = new_rationale
 
-    audit.append({
-        "ts": datetime.now().astimezone().isoformat(),
-        "event": "FLOOR_APPLIED",
-        "rule_id": rule_id,
-        "file": file_path,
-        "class": floor_rule.class_name,
-        "mechanical": mechanical,
-        "floor": floor_rule.floor,
-    })
+    audit.append(
+        {
+            "ts": datetime.now().astimezone().isoformat(),
+            "event": "FLOOR_APPLIED",
+            "rule_id": rule_id,
+            "file": file_path,
+            "class": floor_rule.class_name,
+            "mechanical": mechanical,
+            "floor": floor_rule.floor,
+        }
+    )
     return True
 
 
@@ -224,13 +265,25 @@ def process_register(register: dict) -> tuple[dict, list[dict]]:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--disposition", type=Path, required=True,
-                   help="Path to disposition-<slug>.json; rewritten in place unless --dry-run")
-    p.add_argument("--audit-log-out", type=Path,
-                   help="Optional audit log of floor applications (severity-floors-log-<slug>.jsonl)")
-    p.add_argument("--dry-run", action="store_true",
-                   help="Print summary; do not rewrite the disposition file")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    p.add_argument(
+        "--disposition",
+        type=Path,
+        required=True,
+        help="Path to disposition-<slug>.json; rewritten in place unless --dry-run",
+    )
+    p.add_argument(
+        "--audit-log-out",
+        type=Path,
+        help="Optional audit log of floor applications (severity-floors-log-<slug>.jsonl)",
+    )
+    p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print summary; do not rewrite the disposition file",
+    )
     args = p.parse_args()
 
     if not args.disposition.exists():

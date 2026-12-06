@@ -252,6 +252,7 @@ def _is_metrics_artifact(path: str) -> bool:
     """True for an append-only metrics JSONL file (new or legacy location)."""
     return path.startswith(_METRICS_DIR_PREFIXES) and path.endswith(".jsonl")
 
+
 # Test-file indicators — kept in sync with knowledge/test-file-indicators.md
 # so this Python check and the /build skill's prose classification agree on
 # what counts as "a test" (see issue #727).

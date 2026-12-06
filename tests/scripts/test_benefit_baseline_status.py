@@ -279,7 +279,11 @@ def test_a_no_reference_cell_on_a_record_capable_metric_pinned_to_another_status
     ("metric_id", "cell", "handling"),
     [
         ("report-size-cut", "by-definition: counted by hand", "unmeasurable"),
-        ("skip-rate", f"unmeasurable: no instrument (#{ISSUE_CITES['skip-rate']})", None),
+        (
+            "skip-rate",
+            f"unmeasurable: no instrument (#{ISSUE_CITES['skip-rate']})",
+            None,
+        ),
     ],
     ids=[
         "unmeasurable-handling-without-the-status",
@@ -315,7 +319,9 @@ def test_a_cell_missing_its_follow_up_issue_number_is_rejected_naming_the_metric
 
 
 def test_an_issue_number_can_follow_the_reason_text():
-    cell = f"unmeasurable: nothing is counted; follow-up #{ISSUE_CITES['report-size-cut']}"
+    cell = (
+        f"unmeasurable: nothing is counted; follow-up #{ISSUE_CITES['report-size-cut']}"
+    )
     assert_clean(with_baseline("report-size-cut", cell), check_issue_cites)
 
 

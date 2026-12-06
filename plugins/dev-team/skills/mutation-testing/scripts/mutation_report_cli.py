@@ -56,8 +56,15 @@ def parse_args(argv) -> argparse.Namespace:
             "accepted-survivor entries."
         ),
     )
-    p.add_argument("--report", required=True, metavar="PATH", help="Native mutation report path.")
-    p.add_argument("--file", required=True, metavar="PATH", help="Source file to look up in the report.")
+    p.add_argument(
+        "--report", required=True, metavar="PATH", help="Native mutation report path."
+    )
+    p.add_argument(
+        "--file",
+        required=True,
+        metavar="PATH",
+        help="Source file to look up in the report.",
+    )
     p.add_argument(
         "--skip-static",
         action="store_true",

@@ -93,7 +93,9 @@ SUGGESTED_FIX_LABEL = "Suggested fix: "
 #: Rendered once, after the Tier-1 lines, when the round has at least one
 #: finding. Omitted entirely on a zero-finding round (see CLEAN_PASS_SUMMARY)
 #: because there is nothing an --expand call could act on.
-EXPAND_HINT = "Expand a finding with --expand <finding-id>, or --expand all for every finding."
+EXPAND_HINT = (
+    "Expand a finding with --expand <finding-id>, or --expand all for every finding."
+)
 
 #: First-sentence split: a `.`/`!`/`?` followed by whitespace or end-of-string.
 #: Deliberately simple (no abbreviation handling) — finding messages in this
@@ -168,13 +170,17 @@ def _finding_entry(finding: dict, finding_id: str, text: str) -> str:
     agent = _finding_agent(finding)
     severity = str(finding.get("severity") or "")
     confidence = str(finding.get("confidence") or "")
-    return f"{file_path}:{line} [{agent}] {severity}/{confidence} — {text} ({finding_id})"
+    return (
+        f"{file_path}:{line} [{agent}] {severity}/{confidence} — {text} ({finding_id})"
+    )
 
 
 def render_tier1_line(finding: dict, finding_id: str) -> str:
     """One Tier-1 line: `file:line [agent] severity/confidence —
     <first sentence of message> (<finding-id>)`."""
-    return _finding_entry(finding, finding_id, first_sentence(finding.get("message", "")))
+    return _finding_entry(
+        finding, finding_id, first_sentence(finding.get("message", ""))
+    )
 
 
 def render_tier1_report(findings: list[dict], ids: list[str]) -> str:
@@ -212,14 +218,15 @@ def measure_report_sizes(findings: list[dict], ids: list[str]) -> dict:
     }
 
 
-
 def _resolve_session_id(session_flag: str | None) -> str | None:
     if session_flag:
         return session_flag
     return env_session_id()
 
 
-def _record_sizes(findings: list[dict], ids: list[str], session_flag: str | None) -> None:
+def _record_sizes(
+    findings: list[dict], ids: list[str], session_flag: str | None
+) -> None:
     """Append this round's size row. Fail-open: a measurement or write error
     must never change the report printed or the exit code."""
     try:
@@ -250,7 +257,9 @@ def render_tier2_report(findings: list[dict], ids: list[str]) -> str:
     return "\n\n".join(render_tier2_block(f, i) for f, i in zip(findings, ids))
 
 
-def render_expand_one(findings: list[dict], ids: list[str], finding_id: str) -> str | None:
+def render_expand_one(
+    findings: list[dict], ids: list[str], finding_id: str
+) -> str | None:
     """The single Tier-2 block for `finding_id`, or `None` when no finding
     in this round has that id (the caller turns that into a non-zero exit)."""
     try:
@@ -281,7 +290,9 @@ def report_key(ids: list[str]) -> str:
     return hashlib.sha256("\n".join(ids).encode("utf-8")).hexdigest()[:12]
 
 
-def log_render(ids: list[str], expand: str | None, session_id: str | None = None) -> None:
+def log_render(
+    ids: list[str], expand: str | None, session_id: str | None = None
+) -> None:
     """Append one ``tiered-renders`` row for a rendered non-empty report — fail-open,
     stdout and exit code untouched. ``expand`` is the raw ``--expand`` argument;
     ``session_id`` defaults to the environment's session id."""
@@ -290,7 +301,11 @@ def log_render(ids: list[str], expand: str | None, session_id: str | None = None
     session_id = session_id or env_session_id()
     append_row(
         "tiered-renders",
-        {"report": report_key(ids), "findings": len(ids), "expand": expand_mode(expand)},
+        {
+            "report": report_key(ids),
+            "findings": len(ids),
+            "expand": expand_mode(expand),
+        },
         session_id=session_id,
     )
 
@@ -334,7 +349,9 @@ def _load_findings(path: str) -> list[dict]:
         raise UnrecognizedFindingsShape(
             f"--findings input is a dict with none of {_FINDING_LIST_KEYS} as a list-valued key"
         )
-    raise UnrecognizedFindingsShape(f"--findings input is neither a list nor a dict (got {type(data).__name__})")
+    raise UnrecognizedFindingsShape(
+        f"--findings input is neither a list nor a dict (got {type(data).__name__})"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -359,7 +376,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         findings = _load_findings(args.findings)
     except (json.JSONDecodeError, UnrecognizedFindingsShape) as exc:
-        sys.stderr.write(f"render_tiered_findings: cannot interpret --findings input: {exc}\n")
+        sys.stderr.write(
+            f"render_tiered_findings: cannot interpret --findings input: {exc}\n"
+        )
         return 1
     ids = compute_ids(findings)
 

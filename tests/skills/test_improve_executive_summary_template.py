@@ -116,7 +116,5 @@ def test_template_has_no_bare_legacy_path_references():
 
 def test_template_refactor_backlog_targets_dev_team_reports_not_claude_memory():
     text = _text()
-    assert (
-        ".dev-team-reports/test-improve/{{slug}}/refactor-backlog.md" in text
-    )
+    assert ".dev-team-reports/test-improve/{{slug}}/refactor-backlog.md" in text
     assert ".claude/memory/test-improve/{{slug}}/refactor-backlog.md" not in text

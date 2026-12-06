@@ -87,8 +87,14 @@ def test_one_shard_config_per_source_project(tmp_path: Path):
         [
             ("Widget.WebApi", "src/Widget.WebApi/Widget.WebApi.csproj"),
             ("Widget.Domain", "src/Widget.Domain/Widget.Domain.csproj"),
-            ("Widget.WebApi.Tests", "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj"),
-            ("Widget.Domain.Tests", "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj"),
+            (
+                "Widget.WebApi.Tests",
+                "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj",
+            ),
+            (
+                "Widget.Domain.Tests",
+                "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj",
+            ),
         ],
     )
 
@@ -108,7 +114,12 @@ def test_one_shard_config_per_source_project(tmp_path: Path):
 
     # Stryker.sln lists every source and test project.
     sln = (tmp_path / "Stryker.sln").read_text(encoding="utf-8")
-    for name in ("Widget.WebApi", "Widget.Domain", "Widget.WebApi.Tests", "Widget.Domain.Tests"):
+    for name in (
+        "Widget.WebApi",
+        "Widget.Domain",
+        "Widget.WebApi.Tests",
+        "Widget.Domain.Tests",
+    ):
         assert name in sln
 
 
@@ -120,8 +131,14 @@ def test_unmatched_source_falls_back_to_all_test_projects(tmp_path: Path):
         tmp_path,
         [
             ("Widget.Orphan", "src/Widget.Orphan/Widget.Orphan.csproj"),
-            ("Widget.WebApi.Tests", "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj"),
-            ("Widget.Domain.Tests", "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj"),
+            (
+                "Widget.WebApi.Tests",
+                "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj",
+            ),
+            (
+                "Widget.Domain.Tests",
+                "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj",
+            ),
         ],
     )
 
@@ -143,7 +160,10 @@ def test_multiple_matching_test_projects_all_paired(tmp_path: Path):
         tmp_path,
         [
             ("Widget.Domain", "src/Widget.Domain/Widget.Domain.csproj"),
-            ("Widget.Domain.Tests", "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj"),
+            (
+                "Widget.Domain.Tests",
+                "test/Widget.Domain.Tests/Widget.Domain.Tests.csproj",
+            ),
             (
                 "Widget.Domain.IntegrationTests",
                 "test/Widget.Domain.IntegrationTests/Widget.Domain.IntegrationTests.csproj",
@@ -197,7 +217,10 @@ def test_dry_run_writes_nothing(tmp_path: Path, capsys):
         tmp_path,
         [
             ("Widget.WebApi", "src/Widget.WebApi/Widget.WebApi.csproj"),
-            ("Widget.WebApi.Tests", "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj"),
+            (
+                "Widget.WebApi.Tests",
+                "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj",
+            ),
         ],
     )
 
@@ -238,13 +261,22 @@ def test_emitted_configs_carry_no_repo_specific_literal(tmp_path: Path):
         tmp_path,
         [
             ("Widget.WebApi", "src/Widget.WebApi/Widget.WebApi.csproj"),
-            ("Widget.WebApi.Tests", "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj"),
+            (
+                "Widget.WebApi.Tests",
+                "test/Widget.WebApi.Tests/Widget.WebApi.Tests.csproj",
+            ),
         ],
     )
 
     assert _run(tmp_path) == 0
 
-    forbidden = ["Aci.Speedpay", "Controllers", "AwesomeAssertions", "Moq", "AutoFixture"]
+    forbidden = [
+        "Aci.Speedpay",
+        "Controllers",
+        "AwesomeAssertions",
+        "Moq",
+        "AutoFixture",
+    ]
     emitted = _shard_configs(tmp_path) + [
         tmp_path / "Stryker.sln",
         tmp_path / "stryker-pipeline.json",
@@ -252,13 +284,21 @@ def test_emitted_configs_carry_no_repo_specific_literal(tmp_path: Path):
     for artifact in emitted:
         text = artifact.read_text(encoding="utf-8")
         present = [lit for lit in forbidden if lit in text]
-        assert present == [], f"repo-specific literal leaked into {artifact.name}: {present}"
+        assert present == [], (
+            f"repo-specific literal leaked into {artifact.name}: {present}"
+        )
 
 
 def test_module_source_carries_no_repo_specific_literal():
     source = (SCRIPTS_DIR / "stryker_shard_setup.py").read_text(encoding="utf-8")
 
-    forbidden = ["Aci.Speedpay", "Controllers", "AwesomeAssertions", "Moq", "AutoFixture"]
+    forbidden = [
+        "Aci.Speedpay",
+        "Controllers",
+        "AwesomeAssertions",
+        "Moq",
+        "AutoFixture",
+    ]
     present = [lit for lit in forbidden if lit in source]
     assert present == [], f"repo-specific literals leaked into module: {present}"
 

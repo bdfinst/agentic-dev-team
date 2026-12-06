@@ -20,7 +20,9 @@ from model_effort.outcome import Outcome
 class TestComputeArmTotals:
     def _totals(self, results, expected_clean=False, total_trials_per_arm=3):
         run = arm_run_of(CANDIDATE_LABEL, results, expected_clean)
-        return arm_totals.compute_arm_totals(run, flat_run_estimate(total_trials_per_arm))
+        return arm_totals.compute_arm_totals(
+            run, flat_run_estimate(total_trials_per_arm)
+        )
 
     def test_totals_carry_every_figure_the_artifact_and_summary_show(self):
         totals = self._totals(

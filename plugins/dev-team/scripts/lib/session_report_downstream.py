@@ -71,7 +71,9 @@ from session_report_shared import (
 )
 
 
-def _accumulate_skill_agent_signals_downstream(content, skills_invoked, agent_dispatches, active):
+def _accumulate_skill_agent_signals_downstream(
+    content, skills_invoked, agent_dispatches, active
+):
     """Thin wrapper over the shared signals.accumulate_skill_agent_signals:
     this profile has no `attributionSkill` legacy-fallback concept, so
     `skill` is always None. `active` (#2013) IS read back here, unlike
@@ -177,7 +179,9 @@ def _shape_accuracy(
         "user_correction_turns": user_correction_turns,
         "by_skill": dict(sorted(correction_by_skill.items())),
         "by_agent": dict(sorted(correction_by_agent.items())),
-        "correction_rate_by_skill": _correction_rate_map(correction_by_skill, skills_invoked),
+        "correction_rate_by_skill": _correction_rate_map(
+            correction_by_skill, skills_invoked
+        ),
         "correction_rate_by_agent": _correction_rate_map(
             correction_by_agent, agent_dispatches
         ),
@@ -259,7 +263,11 @@ def extract_downstream(
                         agent_name = _redact(stripped)
             rtype = rec.get("type")
 
-            if rtype in ("compaction", "summary") or rec.get("isCompactSummary") or rec.get("compactMetadata"):
+            if (
+                rtype in ("compaction", "summary")
+                or rec.get("isCompactSummary")
+                or rec.get("compactMetadata")
+            ):
                 compaction_events += 1
 
             msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
@@ -298,14 +306,19 @@ def extract_downstream(
                             retried_by_agent=retried_bash_by_agent,
                         )
                     elif btype == "tool_result":
-                        _classify_tool_result(block, pending_tool, tool_errors, error_counts)
+                        _classify_tool_result(
+                            block, pending_tool, tool_errors, error_counts
+                        )
 
             if not is_subagent and _detect_correction_turn(rec, content):
                 correction_turns += 1
                 correction_by_skill[active["skill"] or "unattributed"] += 1
                 correction_by_agent[active["agent"] or "unattributed"] += 1
                 _record_correction_cause(
-                    correction_causes, turn_context, active.get("last"), _text_of(content)
+                    correction_causes,
+                    turn_context,
+                    active.get("last"),
+                    _text_of(content),
                 )
 
         label = agent_name or (_UNATTRIBUTED_LABEL if is_subagent else _MAIN_LABEL)
@@ -416,8 +429,12 @@ def combine(digests: dict[str, dict], registry: dict) -> dict:
         rework["failed_edits"] += rw["failed_edits"]
         for f, n in rw["repeated_file_edits"].items():
             repeated_file_edits[f] += n
-        _merge_counters(retried_bash_by_skill, rw.get("retried_bash_commands_by_skill", {}))
-        _merge_counters(retried_bash_by_agent, rw.get("retried_bash_commands_by_agent", {}))
+        _merge_counters(
+            retried_bash_by_skill, rw.get("retried_bash_commands_by_skill", {})
+        )
+        _merge_counters(
+            retried_bash_by_agent, rw.get("retried_bash_commands_by_agent", {})
+        )
         rework["repeated_verify_runs"] += rw["repeated_verify_runs"]
         rework["permission_denials"] += rw["permission_denials"]
         rework["compaction_events"] += rw["compaction_events"]
@@ -519,7 +536,9 @@ def discover_projects(projects_root: Path) -> dict[str, dict]:
 
     by_project: dict[str, dict] = defaultdict(lambda: {"cwd": None, "paths": []})
     for dir_name, entry in by_dir.items():
-        label = _project_label(entry["cwd"]) if entry["cwd"] else _opaque_label(dir_name)
+        label = (
+            _project_label(entry["cwd"]) if entry["cwd"] else _opaque_label(dir_name)
+        )
         merged = by_project[label]
         if entry["cwd"] and not merged["cwd"]:
             merged["cwd"] = entry["cwd"]

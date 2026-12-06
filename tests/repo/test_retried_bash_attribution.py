@@ -55,13 +55,17 @@ def _skill(name: str) -> dict:
 def _run(*args: str) -> dict:
     res = subprocess.run(
         [sys.executable, str(EXTRACT), "--profile", "maintainer", *args],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert res.returncode == 0, res.stdout + res.stderr
     return json.loads(res.stdout)
 
 
-def test_extract_maintainer_attributes_a_retry_to_the_active_skill(tmp_path: Path) -> None:
+def test_extract_maintainer_attributes_a_retry_to_the_active_skill(
+    tmp_path: Path,
+) -> None:
     transcript = tmp_path / "t.jsonl"
     transcript.write_text(
         _rec("2026-06-07T10:00:00Z", [_skill("build")])
@@ -105,14 +109,24 @@ def test_sync_out_carries_the_breakdown_through(tmp_path: Path) -> None:
     watermark = tmp_path / "watermark.json"
     res = subprocess.run(
         [
-            sys.executable, str(EXTRACT), "--profile", "maintainer",
-            "--sync-out", str(out),
-            "--watermark", str(watermark),
-            "--projects-root", str(tmp_path / "projects"),
-            "--host", "testhost",
-            "--plugin-root", str(PLUGIN),
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--sync-out",
+            str(out),
+            "--watermark",
+            str(watermark),
+            "--projects-root",
+            str(tmp_path / "projects"),
+            "--host",
+            "testhost",
+            "--plugin-root",
+            str(PLUGIN),
         ],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert res.returncode == 0, res.stdout + res.stderr
     record = json.loads(out.read_text().splitlines()[0])
@@ -158,11 +172,18 @@ def test_rollup_aggregates_the_breakdown_across_sessions(tmp_path: Path) -> None
     )
     res = subprocess.run(
         [
-            sys.executable, str(EXTRACT), "--profile", "maintainer",
-            "--rollup", str(tmp_path / "digests"),
-            "--plugin-root", str(tmp_path / "fake-plugin"),
+            sys.executable,
+            str(EXTRACT),
+            "--profile",
+            "maintainer",
+            "--rollup",
+            str(tmp_path / "digests"),
+            "--plugin-root",
+            str(tmp_path / "fake-plugin"),
         ],
-        capture_output=True, text=True, check=False,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert res.returncode == 0, res.stdout + res.stderr
     data = json.loads(res.stdout)
@@ -170,5 +191,6 @@ def test_rollup_aggregates_the_breakdown_across_sessions(tmp_path: Path) -> None
     assert rew["retried_bash_commands"] == 3
     assert rew["retried_bash_commands_by_skill"] == {"build": 2, "fix": 1}
     assert rew["retried_bash_commands_by_agent"] == {
-        "software-engineer": 1, "unattributed": 2,
+        "software-engineer": 1,
+        "unattributed": 2,
     }

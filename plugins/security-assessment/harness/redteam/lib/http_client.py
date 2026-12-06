@@ -23,6 +23,7 @@ Mock implementation:
         def sleep(self, seconds): self._t += seconds
         def advance(self, seconds): self._t += seconds  # explicit bump
 """
+
 from __future__ import annotations
 
 import json
@@ -79,7 +80,9 @@ class HTTPClient:
                 f"Total query budget of {config.QUERY_BUDGET} reached; pipeline halted."
             )
 
-    def _audit(self, method: str, url: str, status: int | None, error: str | None) -> None:
+    def _audit(
+        self, method: str, url: str, status: int | None, error: str | None
+    ) -> None:
         record = {
             "ts": self.clock.now(),
             "method": method,
@@ -121,7 +124,9 @@ class HTTPClient:
 
     # Public API
 
-    def probe(self, url: str, method: str = "GET", **kwargs: Any) -> httpx.Response | None:
+    def probe(
+        self, url: str, method: str = "GET", **kwargs: Any
+    ) -> httpx.Response | None:
         """Low-level request. Use for recon / schema discovery."""
         return self._request(method, url, **kwargs)
 

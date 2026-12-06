@@ -270,7 +270,9 @@ def _parse_cobertura(text: str) -> list[CoverageRecord]:
         branches_covered = sum(covered for _h, covered, _t in by_line.values())
         branches_total = sum(total for _h, _c, total in by_line.values())
         records.append(
-            _record(filename, lines_total, lines_covered, branches_total, branches_covered)
+            _record(
+                filename, lines_total, lines_covered, branches_total, branches_covered
+            )
         )
     return records
 

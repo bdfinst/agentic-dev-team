@@ -42,7 +42,9 @@ def world(tmp_path):
     return World(tmp_path)
 
 
-def audit_one(world: World, instrument: str = "ledger-skips") -> streams.InstrumentStatus:
+def audit_one(
+    world: World, instrument: str = "ledger-skips"
+) -> streams.InstrumentStatus:
     (status,) = streams.audit([metric(instrument)], world.sources)
     return status
 
@@ -88,7 +90,9 @@ def test_sessions_from_two_project_roots_merge_into_one_count(world):
 def test_the_same_project_root_given_twice_is_read_once(world):
     world.real_sessions("ledger-skips", 2)
     once = audit_one(world)
-    doubled = streams.Sources((world.project, world.project), world.home, world.projects)
+    doubled = streams.Sources(
+        (world.project, world.project), world.home, world.projects
+    )
     (twice,) = streams.audit([metric("ledger-skips")], doubled)
     assert twice == once
 
@@ -121,7 +125,11 @@ def test_rows_without_id_or_transcript_are_unverified_and_never_real(world):
     rows += [{"ts": "2026-01-01T00:00:00Z", "session_id": "no-transcript"}] * 2
     world.stream("ledger-skips", rows)
     result = audit_one(world)
-    assert (result.unverified_rows, result.real_sessions, result.status) == (6, 0, "gap")
+    assert (result.unverified_rows, result.real_sessions, result.status) == (
+        6,
+        0,
+        "gap",
+    )
 
 
 def test_unparseable_transcript_is_a_counted_skip_not_a_real_session(world):
@@ -129,7 +137,9 @@ def test_unparseable_transcript_is_a_counted_skip_not_a_real_session(world):
     baseline = audit_one(world)
     path = world.metrics_file("ledger-skips.jsonl")
     path.write_text(
-        path.read_text() + json.dumps({"ts": "2026-01-01T00:00:00Z", "session_id": "bad-transcript"}) + "\n"
+        path.read_text()
+        + json.dumps({"ts": "2026-01-01T00:00:00Z", "session_id": "bad-transcript"})
+        + "\n"
     )
     world.session("bad-transcript", "this is not json\n")
     result = audit_one(world)
@@ -145,17 +155,28 @@ def test_unparseable_transcript_is_a_counted_skip_not_a_real_session(world):
         'not json\n{"type":"user"}\n',
         '{"type":"user"}\n[1]\n',
     ],
-    ids=["valid-then-garbage", "non-object-first", "garbage-then-valid", "valid-then-non-object"],
+    ids=[
+        "valid-then-garbage",
+        "non-object-first",
+        "garbage-then-valid",
+        "valid-then-non-object",
+    ],
 )
-def test_transcript_with_an_undecodable_line_or_non_object_record_is_a_counted_skip(world, content):
-    world.stream("ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "sess-x"}])
+def test_transcript_with_an_undecodable_line_or_non_object_record_is_a_counted_skip(
+    world, content
+):
+    world.stream(
+        "ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "sess-x"}]
+    )
     world.session("sess-x", content)
     result = audit_one(world)
     assert (result.real_sessions, result.skipped_transcripts) == (0, 1)
 
 
 def test_empty_transcript_is_not_a_real_session(world):
-    world.stream("ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "sess-x"}])
+    world.stream(
+        "ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "sess-x"}]
+    )
     world.session("sess-x", "")
     result = audit_one(world)
     assert (result.real_sessions, result.unverified_rows) == (0, 1)
@@ -165,7 +186,9 @@ def test_subagent_transcript_does_not_make_a_session_real(world):
     sub = world.projects / "proj-a" / "sess0000-aaaa" / "subagents"
     sub.mkdir(parents=True)
     (sub / "agent-abc.jsonl").write_text('{"type":"user"}\n')
-    world.stream("ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "agent-abc"}])
+    world.stream(
+        "ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": "agent-abc"}]
+    )
     assert audit_one(world).real_sessions == 0
 
 
@@ -180,7 +203,9 @@ def test_a_transcript_is_opened_once_to_decide_whether_it_is_real(world, monkeyp
         return real_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", counting_open)
-    assert streams.SessionIndex(world.projects).classify("sess-x") == streams.SESSION_REAL
+    assert (
+        streams.SessionIndex(world.projects).classify("sess-x") == streams.SESSION_REAL
+    )
     assert opened.count(transcript) == 1
 
 
@@ -188,7 +213,10 @@ def test_a_transcript_is_opened_once_to_decide_whether_it_is_real(world, monkeyp
 
 
 def test_id_less_stream_reports_no_session_ids_and_is_never_confirmed(world):
-    world.stream("cost-metering", [{"timestamp": "2026-01-01T00:00:00Z", "transcript": "x.jsonl"}] * 5)
+    world.stream(
+        "cost-metering",
+        [{"timestamp": "2026-01-01T00:00:00Z", "transcript": "x.jsonl"}] * 5,
+    )
     result = audit_one(world, "cost-metering")
     assert (result.status, result.real_sessions) == ("no session ids", 0)
     assert streams.audit_exit_code([result]) == 0
@@ -196,7 +224,14 @@ def test_id_less_stream_reports_no_session_ids_and_is_never_confirmed(world):
 
 def test_id_less_json_file_without_session_ids_reports_no_session_ids(world):
     (world.home / "artifact-usage.json").write_text(
-        json.dumps({"source-verification": {"use_count": 3, "last_used_at": "2026-01-01T00:00:00Z"}})
+        json.dumps(
+            {
+                "source-verification": {
+                    "use_count": 3,
+                    "last_used_at": "2026-01-01T00:00:00Z",
+                }
+            }
+        )
     )
     result = audit_one(world, "artifact-usage")
     assert (result.status, result.rows) == ("no session ids", 1)
@@ -226,7 +261,9 @@ def test_subagent_transcripts_of_three_real_sessions_confirm_that_instrument(wor
     assert (result.status, result.real_sessions, result.rows) == ("confirmed", 3, 3)
 
 
-def test_subagent_transcripts_of_a_session_without_a_real_transcript_are_unverified(world):
+def test_subagent_transcripts_of_a_session_without_a_real_transcript_are_unverified(
+    world,
+):
     for i in range(2):
         world.session(f"sess-{i}")
         world.subagent(f"sess-{i}", "a1", [{"type": "assistant"}])
@@ -234,7 +271,12 @@ def test_subagent_transcripts_of_a_session_without_a_real_transcript_are_unverif
     world.session("bad", "not json\n")
     world.subagent("bad", "a1", [{"type": "assistant"}])
     result = audit_one(world, streams.SUBAGENT_TRANSCRIPTS)
-    assert (result.status, result.real_sessions, result.unverified_rows, result.skipped_transcripts) == ("gap", 2, 2, 1)
+    assert (
+        result.status,
+        result.real_sessions,
+        result.unverified_rows,
+        result.skipped_transcripts,
+    ) == ("gap", 2, 2, 1)
 
 
 def test_no_subagent_transcripts_is_a_gap(world):
@@ -242,10 +284,14 @@ def test_no_subagent_transcripts_is_a_gap(world):
 
 
 @pytest.mark.parametrize("name", sorted(streams.instrument_log.STREAMS))
-def test_rows_that_instrument_log_persists_carry_a_session_id_and_are_id_bearing(tmp_path, name):
+def test_rows_that_instrument_log_persists_carry_a_session_id_and_are_id_bearing(
+    tmp_path, name
+):
     project = tmp_path / "project"
     project.mkdir()
-    assert streams.instrument_log.append_row(name, {"event": "x"}, cwd=project, session_id=LONG_ID)
+    assert streams.instrument_log.append_row(
+        name, {"event": "x"}, cwd=project, session_id=LONG_ID
+    )
     sources = streams.Sources((project,), tmp_path / "home", tmp_path / "projects")
     rows = streams.load_rows(streams.STREAM_TABLE[name], sources)
     assert [row.data.get("session_id") for row in rows] == [LONG_ID]
@@ -285,7 +331,9 @@ def _run_consult_and_checkpoint(project: Path, session_id: str) -> None:
 
 
 @pytest.mark.parametrize("name", ["ledger-skips", "checkpoint-aborts"])
-def test_consult_and_checkpoint_rows_from_three_real_sessions_are_confirmed(world, name):
+def test_consult_and_checkpoint_rows_from_three_real_sessions_are_confirmed(
+    world, name
+):
     for i in range(3):
         session_id = f"sess{i:04d}-real"
         world.session(session_id)
@@ -310,7 +358,9 @@ def test_non_json_line_names_file_line_and_next_action(world):
 
 def test_valid_rows_then_a_bad_line_report_the_bad_line_number(world):
     path = world.metrics_file("ledger-skips.jsonl")
-    path.write_text('{"ts":"2026-01-01T00:00:00Z"}\n\n{"ts":"2026-01-01T00:00:01Z"}\n{oops\n')
+    path.write_text(
+        '{"ts":"2026-01-01T00:00:00Z"}\n\n{"ts":"2026-01-01T00:00:01Z"}\n{oops\n'
+    )
     with pytest.raises(streams.InputError) as caught:
         audit_one(world)
     assert caught.value.line == 4
@@ -341,7 +391,9 @@ def test_invalid_utf8_in_an_instrument_file_is_a_file_level_error(world):
     with pytest.raises(streams.InputError) as caught:
         audit_one(world)
     message = caught.value.message()
-    assert message.startswith(f"{path}:0: cannot read file (UnicodeDecodeError). Next: ")
+    assert message.startswith(
+        f"{path}:0: cannot read file (UnicodeDecodeError). Next: "
+    )
 
 
 def test_invalid_json_in_artifact_usage_names_file_line_and_next_action(world):
@@ -356,7 +408,9 @@ def test_invalid_json_in_artifact_usage_names_file_line_and_next_action(world):
 
 def test_json_file_that_is_not_an_object_is_malformed(world):
     (world.home / "artifact-usage.json").write_text("[1, 2]")
-    with pytest.raises(streams.InputError, match=r"artifact-usage\.json:0: file is not a JSON object"):
+    with pytest.raises(
+        streams.InputError, match=r"artifact-usage\.json:0: file is not a JSON object"
+    ):
         audit_one(world, "artifact-usage")
 
 
@@ -365,7 +419,9 @@ def test_json_file_that_is_not_an_object_is_malformed(world):
 
 def test_listed_session_ids_are_truncated_to_eight_characters(world):
     world.session(LONG_ID)
-    world.stream("ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": LONG_ID}])
+    world.stream(
+        "ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": LONG_ID}]
+    )
     result = audit_one(world)
     assert result.session_ids == (LONG_ID[:8],)
     assert LONG_ID not in repr(result)
@@ -380,7 +436,8 @@ def test_audit_leaves_every_input_and_the_directory_listing_unchanged(world):
     (world.home / "artifact-usage.json").write_text('{"a":{"use_count":1}}')
     before = world.snapshot()
     statuses = streams.audit(
-        [metric("ledger-skips"), metric("cost-metering"), metric("artifact-usage")], world.sources
+        [metric("ledger-skips"), metric("cost-metering"), metric("artifact-usage")],
+        world.sources,
     )
     assert {s.instrument: s.status for s in statuses} == {
         "ledger-skips": "confirmed",
@@ -399,34 +456,50 @@ def _rows(*stamps: str) -> list[streams.Row]:
 
 def test_boundary_row_falls_on_the_after_side_only():
     rows = _rows("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z")
-    before, after = streams.split_at_boundary(rows, "ts", streams.parse_utc("2026-01-02T00:00:00Z"))
+    before, after = streams.split_at_boundary(
+        rows, "ts", streams.parse_utc("2026-01-02T00:00:00Z")
+    )
     assert (len(before), len(after)) == (1, 2)
 
 
 def test_window_is_closed_at_start_and_open_at_end():
     rows = _rows("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z")
     kept = streams.rows_in_window(
-        rows, "ts", streams.parse_utc("2026-01-01T00:00:00Z"), streams.parse_utc("2026-01-03T00:00:00Z")
+        rows,
+        "ts",
+        streams.parse_utc("2026-01-01T00:00:00Z"),
+        streams.parse_utc("2026-01-03T00:00:00Z"),
     )
     assert [r.line for r in kept] == [1, 2]
 
 
-@pytest.mark.parametrize("text", ["2026-01-01", "2026-01-01T00:00:00", "2026-01-01T00:00:00+00:00", ""])
+@pytest.mark.parametrize(
+    "text", ["2026-01-01", "2026-01-01T00:00:00", "2026-01-01T00:00:00+00:00", ""]
+)
 def test_timestamp_without_z_suffix_is_rejected(text):
     with pytest.raises(ValueError):
         streams.parse_utc(text)
 
 
-@pytest.mark.parametrize("text", ["2026-01-01T00:00:00.500Z", "2026-01-01T00:00:00.500000Z"])
+@pytest.mark.parametrize(
+    "text", ["2026-01-01T00:00:00.500Z", "2026-01-01T00:00:00.500000Z"]
+)
 def test_a_timestamp_with_three_or_six_fraction_digits_parses(text):
     assert streams.parse_utc(text).microsecond == 500000
 
 
 @pytest.mark.parametrize(
     "text",
-    ["2026-01-01T00:00:00.5Z", "2026-01-01T00:00:00.50Z", "2026-01-01T00:00:00.5000Z", "2026-01-01T00:00:00.Z"],
+    [
+        "2026-01-01T00:00:00.5Z",
+        "2026-01-01T00:00:00.50Z",
+        "2026-01-01T00:00:00.5000Z",
+        "2026-01-01T00:00:00.Z",
+    ],
 )
-def test_a_timestamp_with_any_other_fraction_length_is_rejected_so_the_python_3_10_floor_holds(text):
+def test_a_timestamp_with_any_other_fraction_length_is_rejected_so_the_python_3_10_floor_holds(
+    text,
+):
     with pytest.raises(ValueError):
         streams.parse_utc(text)
 
@@ -441,7 +514,9 @@ def test_row_with_a_bad_timestamp_is_malformed_input_naming_its_line():
 
 
 def status_of(n, min_n, value, op="<=", limit=0.0, side_empty=False):
-    outcome = streams.evaluate_status(n, min_n, value, streams.Threshold(op, limit), side_empty)
+    outcome = streams.evaluate_status(
+        n, min_n, value, streams.Threshold(op, limit), side_empty
+    )
     return outcome.token, outcome.exit_code
 
 
@@ -455,7 +530,14 @@ def status_of(n, min_n, value, op="<=", limit=0.0, side_empty=False):
         ((12, 10, 1.0, "<=", 5.0, True), ("insufficient", 3)),
         ((12, 10, None, "<=", 5.0), ("insufficient", 3)),
     ],
-    ids=["no-rows", "below-min", "below-min-beats-empty-side", "n-equals-min", "empty-side", "no-value"],
+    ids=[
+        "no-rows",
+        "below-min",
+        "below-min-beats-empty-side",
+        "n-equals-min",
+        "empty-side",
+        "no-value",
+    ],
 )
 def test_status_token_and_exit_code_follow_the_precedence_table(args, expected):
     assert status_of(*args) == expected
@@ -464,13 +546,23 @@ def test_status_token_and_exit_code_follow_the_precedence_table(args, expected):
 @pytest.mark.parametrize(
     ("op", "value", "expected"),
     [
-        ("<", 9.0, "within"), ("<", 10.0, "breach"), ("<", 11.0, "breach"),
-        ("<=", 9.0, "within"), ("<=", 10.0, "within"), ("<=", 11.0, "breach"),
-        (">", 9.0, "breach"), (">", 10.0, "breach"), (">", 11.0, "within"),
-        (">=", 9.0, "breach"), (">=", 10.0, "within"), (">=", 11.0, "within"),
+        ("<", 9.0, "within"),
+        ("<", 10.0, "breach"),
+        ("<", 11.0, "breach"),
+        ("<=", 9.0, "within"),
+        ("<=", 10.0, "within"),
+        ("<=", 11.0, "breach"),
+        (">", 9.0, "breach"),
+        (">", 10.0, "breach"),
+        (">", 11.0, "within"),
+        (">=", 9.0, "breach"),
+        (">=", 10.0, "within"),
+        (">=", 11.0, "within"),
     ],
 )
-def test_each_operator_is_within_or_breach_on_each_side_of_the_limit(op, value, expected):
+def test_each_operator_is_within_or_breach_on_each_side_of_the_limit(
+    op, value, expected
+):
     token, code = status_of(12, 10, value, op, 10.0)
     assert (token, code) == (expected, 0 if expected == "within" else 1)
 
@@ -491,20 +583,29 @@ def _string_constants_outside_docstrings(path: Path) -> list[str]:
     return [
         node.value
         for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
     ]
 
 
 def test_no_stream_name_is_hardcoded_outside_streams_py():
     scripts = REPO_ROOT / "scripts"
-    modules = [scripts / "benefit_eval_cli.py", *sorted((scripts / "lib" / "benefit_eval").glob("*.py"))]
+    modules = [
+        scripts / "benefit_eval_cli.py",
+        *sorted((scripts / "lib" / "benefit_eval").glob("*.py")),
+    ]
     scanned = [path for path in modules if path.name != "streams.py"]
     assert len(scanned) > 1, scanned
     offenders = [
         f"{path.name}: {text!r}"
         for path in scanned
         for text in _string_constants_outside_docstrings(path)
-        for name in (*streams.STREAM_TABLE, streams.SUBAGENT_TRANSCRIPTS, streams.BOUNDARY_EVENTS.name)
+        for name in (
+            *streams.STREAM_TABLE,
+            streams.SUBAGENT_TRANSCRIPTS,
+            streams.BOUNDARY_EVENTS.name,
+        )
         if name in text
     ]
     assert offenders == []
@@ -512,12 +613,23 @@ def test_no_stream_name_is_hardcoded_outside_streams_py():
 
 @pytest.mark.parametrize(
     "module",
-    sorted(path.stem for path in (REPO_ROOT / "scripts" / "lib" / "benefit_eval").glob("*.py") if path.stem != "__init__"),
+    sorted(
+        path.stem
+        for path in (REPO_ROOT / "scripts" / "lib" / "benefit_eval").glob("*.py")
+        if path.stem != "__init__"
+    ),
 )
-def test_each_module_imports_in_a_fresh_interpreter_with_only_scripts_lib_on_the_path(module, tmp_path):
+def test_each_module_imports_in_a_fresh_interpreter_with_only_scripts_lib_on_the_path(
+    module, tmp_path
+):
     env = {"PYTHONPATH": str(REPO_ROOT / "scripts" / "lib"), "PATH": "/usr/bin:/bin"}
     done = subprocess.run(
-        [sys.executable, "-c", f"import benefit_eval.{module}"], env=env, cwd=tmp_path, capture_output=True, text=True, check=False
+        [sys.executable, "-c", f"import benefit_eval.{module}"],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
 
@@ -551,14 +663,31 @@ def entry(metric_id: str = "skip-rate", **overrides) -> dict:
 
 def prereg_text(entries: list[dict], extra_blocks: str = "") -> str:
     block = json.dumps({"metrics": entries}, indent=2)
-    return f"# Pre-registration\n\nProse.\n\n```json prereg\n{block}\n```\n{extra_blocks}"
+    return (
+        f"# Pre-registration\n\nProse.\n\n```json prereg\n{block}\n```\n{extra_blocks}"
+    )
 
 
 #: Every column a metric entry must fill, written out so the parser's own list cannot shrink unnoticed.
 EXPECTED_COLUMNS = (
-    "id", "metric", "instrument", "identity_class", "baseline", "keep", "tune", "retire",
-    "direction", "inclusivity", "minimum_n", "n_unit", "unit", "null_rule",
-    "parity_cap", "window", "confounds", "computation",
+    "id",
+    "metric",
+    "instrument",
+    "identity_class",
+    "baseline",
+    "keep",
+    "tune",
+    "retire",
+    "direction",
+    "inclusivity",
+    "minimum_n",
+    "n_unit",
+    "unit",
+    "null_rule",
+    "parity_cap",
+    "window",
+    "confounds",
+    "computation",
 )
 
 
@@ -576,7 +705,10 @@ def write_prereg(tmp_path: Path, entries: list[dict], extra_blocks: str = "") ->
 def test_valid_prereg_parses_thresholds_as_number_with_direction(tmp_path):
     loaded = prereg.load_prereg(write_prereg(tmp_path, [entry()]))
     skip = loaded.get("skip-rate")
-    assert (skip.keep, skip.retire) == (prereg.Threshold(">=", 10.0), prereg.Threshold("<", 3.0))
+    assert (skip.keep, skip.retire) == (
+        prereg.Threshold(">=", 10.0),
+        prereg.Threshold("<", 3.0),
+    )
     assert skip.confounds == ("workload mix",)
 
 
@@ -594,7 +726,10 @@ def test_empty_cell_fails_naming_the_metric_and_column(tmp_path, column):
 @pytest.mark.parametrize("column", [c for c in EXPECTED_COLUMNS if c != "confounds"])
 def test_whitespace_only_cell_counts_as_empty(tmp_path, column):
     path = write_prereg(tmp_path, [entry("a"), entry("skip-rate", **{column: " \t "})])
-    with pytest.raises(streams.InputError, match=rf"metric '{re.escape(named(column))}' column '{column}' is empty"):
+    with pytest.raises(
+        streams.InputError,
+        match=rf"metric '{re.escape(named(column))}' column '{column}' is empty",
+    ):
         prereg.load_prereg(path)
 
 
@@ -607,8 +742,12 @@ def test_empty_cell_error_points_at_the_entry_line(tmp_path):
 
 @pytest.mark.parametrize("column", ["keep", "tune", "retire"])
 @pytest.mark.parametrize("bad", ["lots", "450", "== 5", "<= ", "<= five", ">>= 3"])
-def test_threshold_that_is_not_a_number_with_a_direction_fails_naming_its_column(tmp_path, column, bad):
-    with pytest.raises(streams.InputError, match=f"metric 'skip-rate' column '{column}'"):
+def test_threshold_that_is_not_a_number_with_a_direction_fails_naming_its_column(
+    tmp_path, column, bad
+):
+    with pytest.raises(
+        streams.InputError, match=f"metric 'skip-rate' column '{column}'"
+    ):
         prereg.load_prereg(write_prereg(tmp_path, [entry(**{column: bad})]))
 
 
@@ -627,15 +766,24 @@ def test_unknown_metric_id_raises_key_error(tmp_path):
     ("overrides", "column"),
     [
         ({"direction": "=="}, "direction"),
-        ({"direction": "<=", "keep": "<= 10", "inclusivity": "exclusive"}, "inclusivity"),
+        (
+            {"direction": "<=", "keep": "<= 10", "inclusivity": "exclusive"},
+            "inclusivity",
+        ),
         ({"minimum_n": 0}, "minimum_n"),
         ({"minimum_n": "10"}, "minimum_n"),
         ({"parity_cap": "retire"}, "parity_cap"),
         ({"confounds": [""]}, "confounds"),
         ({"confounds": [" "]}, "confounds"),
         ({"keep": "<= 10"}, "keep"),
-        ({"identity_class": "id-less", "id_less_handling": "UNVERIFIED"}, "identity_class"),
-        ({"instrument": "cost-metering", "identity_class": "id-bearing"}, "identity_class"),
+        (
+            {"identity_class": "id-less", "id_less_handling": "UNVERIFIED"},
+            "identity_class",
+        ),
+        (
+            {"instrument": "cost-metering", "identity_class": "id-bearing"},
+            "identity_class",
+        ),
         ({"identity_class": "sometimes"}, "identity_class"),
         ({"instrument": "ledger-skip"}, "instrument"),
         ({"instrument": 5}, "instrument"),
@@ -652,23 +800,49 @@ def test_inconsistent_cell_fails_naming_the_column(tmp_path, overrides, column):
 
 @pytest.mark.parametrize("handling", [None, "", "both", "unverified"])
 def test_id_less_instrument_needs_exactly_one_known_handling(tmp_path, handling):
-    cost = entry("cost", instrument="cost-metering", identity_class="id-less", id_less_handling=handling)
+    cost = entry(
+        "cost",
+        instrument="cost-metering",
+        identity_class="id-less",
+        id_less_handling=handling,
+    )
     with pytest.raises(streams.InputError, match="column 'id_less_handling'"):
         prereg.load_prereg(write_prereg(tmp_path, [cost]))
 
 
 def test_id_less_instrument_with_a_declared_handling_parses(tmp_path):
-    cost = entry("cost", instrument="cost-metering", identity_class="id-less", id_less_handling="UNVERIFIED")
-    assert prereg.load_prereg(write_prereg(tmp_path, [cost])).get("cost").id_less_handling == "UNVERIFIED"
+    cost = entry(
+        "cost",
+        instrument="cost-metering",
+        identity_class="id-less",
+        id_less_handling="UNVERIFIED",
+    )
+    assert (
+        prereg.load_prereg(write_prereg(tmp_path, [cost])).get("cost").id_less_handling
+        == "UNVERIFIED"
+    )
 
 
 def test_an_id_less_stream_may_declare_unmeasurable_handling(tmp_path):
-    cost = entry("cost", instrument="cost-metering", identity_class="id-less", id_less_handling="unmeasurable")
-    assert prereg.load_prereg(write_prereg(tmp_path, [cost])).get("cost").id_less_handling == "unmeasurable"
+    cost = entry(
+        "cost",
+        instrument="cost-metering",
+        identity_class="id-less",
+        id_less_handling="unmeasurable",
+    )
+    assert (
+        prereg.load_prereg(write_prereg(tmp_path, [cost])).get("cost").id_less_handling
+        == "unmeasurable"
+    )
 
 
 def test_metric_with_no_instrument_must_be_unmeasurable(tmp_path):
-    bad = entry("nothing", instrument="none", identity_class="id-less", id_less_handling="UNVERIFIED")
+    bad = entry(
+        "nothing",
+        instrument="none",
+        identity_class="id-less",
+        id_less_handling="UNVERIFIED",
+    )
     with pytest.raises(streams.InputError, match="column 'id_less_handling'"):
         prereg.load_prereg(write_prereg(tmp_path, [bad]))
 
@@ -712,8 +886,18 @@ cli = load_cli("benefit_eval_cli")
 
 CLI_ENTRIES = [
     entry("skip-rate"),
-    entry("token-delta", instrument="cost-metering", identity_class="id-less", id_less_handling="UNVERIFIED"),
-    entry("expand-rate", instrument="none", identity_class="id-less", id_less_handling="unmeasurable"),
+    entry(
+        "token-delta",
+        instrument="cost-metering",
+        identity_class="id-less",
+        id_less_handling="UNVERIFIED",
+    ),
+    entry(
+        "expand-rate",
+        instrument="none",
+        identity_class="id-less",
+        id_less_handling="unmeasurable",
+    ),
 ]
 
 
@@ -737,7 +921,9 @@ def test_audit_cli_prints_literal_status_tokens_and_exits_1_for_a_metric_with_no
     assert "\x1b" not in out
 
 
-def test_audit_cli_exits_0_when_every_instrument_is_confirmed_or_declared(world, tmp_path, capsys):
+def test_audit_cli_exits_0_when_every_instrument_is_confirmed_or_declared(
+    world, tmp_path, capsys
+):
     world.real_sessions("ledger-skips", 3)
     world.stream("cost-metering", [{"timestamp": "2026-01-01T00:00:00Z"}])
     code, out, _ = run_cli(world, tmp_path, capsys, entries=CLI_ENTRIES[:2])
@@ -754,11 +940,17 @@ def test_audit_cli_reports_unverified_row_count(world, tmp_path, capsys):
     assert "real sessions: 0" in out
 
 
-def test_audit_cli_reports_skipped_transcripts_without_changing_the_exit_code(world, tmp_path, capsys):
+def test_audit_cli_reports_skipped_transcripts_without_changing_the_exit_code(
+    world, tmp_path, capsys
+):
     world.real_sessions("ledger-skips", 3, extra_rows=0)
     clean_code, _, _ = run_cli(world, tmp_path, capsys, entries=CLI_ENTRIES[:1])
     path = world.metrics_file("ledger-skips.jsonl")
-    path.write_text(path.read_text() + json.dumps({"ts": "2026-01-01T00:00:00Z", "session_id": "bad"}) + "\n")
+    path.write_text(
+        path.read_text()
+        + json.dumps({"ts": "2026-01-01T00:00:00Z", "session_id": "bad"})
+        + "\n"
+    )
     world.session("bad", "not json lines\n")
     code, out, _ = run_cli(world, tmp_path, capsys, entries=CLI_ENTRIES[:1])
     assert "skipped transcripts: 1" in out and "real sessions: 3" in out
@@ -768,8 +960,16 @@ def test_audit_cli_reports_skipped_transcripts_without_changing_the_exit_code(wo
 @pytest.mark.parametrize("json_mode", [False, True])
 def test_audit_cli_never_prints_a_full_session_id(world, tmp_path, capsys, json_mode):
     world.session(LONG_ID)
-    world.stream("ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": LONG_ID}])
-    _, out, err = run_cli(world, tmp_path, capsys, *(["--json"] if json_mode else []), entries=CLI_ENTRIES[:1])
+    world.stream(
+        "ledger-skips", [{"ts": "2026-01-01T00:00:00Z", "session_id": LONG_ID}]
+    )
+    _, out, err = run_cli(
+        world,
+        tmp_path,
+        capsys,
+        *(["--json"] if json_mode else []),
+        entries=CLI_ENTRIES[:1],
+    )
     assert LONG_ID[:8] in out
     assert LONG_ID not in out + err
     assert LONG_ID[:9] not in out
@@ -781,11 +981,17 @@ def test_audit_cli_json_emits_instrument_status_records(world, tmp_path, capsys)
     payload = json.loads(out)
     (status,) = payload["statuses"]
     assert payload["exit_code"] == code == 0
-    assert (status["instrument"], status["status"], status["real_sessions"]) == ("ledger-skips", "confirmed", 3)
+    assert (status["instrument"], status["status"], status["real_sessions"]) == (
+        "ledger-skips",
+        "confirmed",
+        3,
+    )
     assert status["metrics"] == ["skip-rate"]
 
 
-@pytest.mark.parametrize("content", ["not json\n", '{"ts":"2026-01-01T00:00:00Z"}\n{oops\n'])
+@pytest.mark.parametrize(
+    "content", ["not json\n", '{"ts":"2026-01-01T00:00:00Z"}\n{oops\n']
+)
 def test_audit_cli_unreadable_instrument_exits_2_with_file_line_problem_and_next(
     world, tmp_path, capsys, content
 ):
@@ -797,8 +1003,12 @@ def test_audit_cli_unreadable_instrument_exits_2_with_file_line_problem_and_next
     assert err.startswith(f"{path}:") and ". Next: " in err
 
 
-def test_audit_cli_incomplete_prereg_exits_2_naming_metric_and_column(world, tmp_path, capsys):
-    code, _, err = run_cli(world, tmp_path, capsys, entries=[entry("skip-rate", retire="")])
+def test_audit_cli_incomplete_prereg_exits_2_naming_metric_and_column(
+    world, tmp_path, capsys
+):
+    code, _, err = run_cli(
+        world, tmp_path, capsys, entries=[entry("skip-rate", retire="")]
+    )
     assert code == 2
     assert "metric 'skip-rate' column 'retire' is empty" in err
 
@@ -812,10 +1022,19 @@ def test_the_audit_path_loads_no_metric_module(world, tmp_path):
         f"cli.main({cli_argv('audit', world, prereg_path)!r})\n"
         "print(sorted(m for m in sys.modules if m.startswith('benefit_eval.')))\n"
     )
-    done = subprocess.run([sys.executable, "-c", driver], capture_output=True, text=True, cwd=tmp_path, check=False)
+    done = subprocess.run(
+        [sys.executable, "-c", driver],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        check=False,
+    )
     assert (done.stderr, done.returncode) == ("", 0)
     loaded = done.stdout.strip().splitlines()[-1]
-    assert loaded == "['benefit_eval.formatting', 'benefit_eval.prereg', 'benefit_eval.streams']", done
+    assert (
+        loaded
+        == "['benefit_eval.formatting', 'benefit_eval.prereg', 'benefit_eval.streams']"
+    ), done
 
 
 def test_audit_cli_without_a_command_exits_2(capsys):
@@ -824,7 +1043,9 @@ def test_audit_cli_without_a_command_exits_2(capsys):
     assert caught.value.code == 2
 
 
-def test_audit_cli_leaves_every_input_and_the_listing_unchanged(world, tmp_path, capsys):
+def test_audit_cli_leaves_every_input_and_the_listing_unchanged(
+    world, tmp_path, capsys
+):
     world.real_sessions("ledger-skips", 3)
     world.stream("cost-metering", [{"timestamp": "2026-01-01T00:00:00Z"}])
     prereg_path = write_prereg(tmp_path, CLI_ENTRIES)
@@ -866,7 +1087,9 @@ def test_real_prereg_has_one_complete_entry_per_required_metric(real):
 
 
 @pytest.mark.parametrize("column", EXPECTED_COLUMNS)
-def test_blanking_any_cell_of_the_real_prereg_fails_naming_metric_and_column(tmp_path, column):
+def test_blanking_any_cell_of_the_real_prereg_fails_naming_metric_and_column(
+    tmp_path, column
+):
     text = REAL_PREREG.read_text()
     start, end = prereg_block_span(text)
     document = real_prereg_document()
@@ -874,18 +1097,24 @@ def test_blanking_any_cell_of_the_real_prereg_fails_naming_metric_and_column(tmp
     document["metrics"][3][column] = [] if column == "confounds" else ""
     path = tmp_path / "preregistration.md"
     path.write_text(text[:start] + json.dumps(document, indent=2) + text[end:])
-    with pytest.raises(streams.InputError, match=re.escape(f"metric '{victim}' column '{column}'")):
+    with pytest.raises(
+        streams.InputError, match=re.escape(f"metric '{victim}' column '{column}'")
+    ):
         prereg.load_prereg(path)
 
 
-def test_every_real_threshold_is_a_number_with_a_direction_and_consistent_inclusivity(real):
+def test_every_real_threshold_is_a_number_with_a_direction_and_consistent_inclusivity(
+    real,
+):
     for m in real.metrics:
         assert streams.INCLUSIVITY[m.direction] == m.inclusivity, m.id
         assert m.keep.op == m.direction, m.id
 
 
 def test_minimum_n_is_10_except_parity_which_counts_hand_run_diffs(real):
-    assert {m.id: m.minimum_n for m in real.metrics if m.minimum_n != 10} == {"findings-parity": 3}
+    assert {m.id: m.minimum_n for m in real.metrics if m.minimum_n != 10} == {
+        "findings-parity": 3
+    }
 
 
 def test_parity_caps_the_verdict_at_tune_for_the_delta_scoping_metrics(real):
@@ -898,7 +1127,11 @@ def test_skip_rate_carries_the_theoretical_ceiling(real):
 
 
 def test_id_less_instruments_each_pin_one_handling(real):
-    handling = {m.instrument: m.id_less_handling for m in real.metrics if m.identity_class == "id-less"}
+    handling = {
+        m.instrument: m.id_less_handling
+        for m in real.metrics
+        if m.identity_class == "id-less"
+    }
     assert handling == {"artifact-usage": "UNVERIFIED"}
 
 
@@ -964,12 +1197,23 @@ def test_real_prereg_audit_with_no_data_flags_every_stream(world, real):
     assert statuses["tiered-renders"].metrics == ("expand-rate",)
 
 
-def test_real_prereg_audit_with_data_reports_confirmed_manual_and_no_session_ids_and_exits_0(world, real):
-    for name in ("ledger-skips", "checkpoint-aborts", "skill-injection", "subagent-stops", "tiered-renders", "review-report-sizes"):
+def test_real_prereg_audit_with_data_reports_confirmed_manual_and_no_session_ids_and_exits_0(
+    world, real
+):
+    for name in (
+        "ledger-skips",
+        "checkpoint-aborts",
+        "skill-injection",
+        "subagent-stops",
+        "tiered-renders",
+        "review-report-sizes",
+    ):
         world.real_sessions(name, 3)
     for i in range(3):
         world.subagent(f"sess{i:04d}-aaaa", "a1", [{"type": "assistant"}])
-    (world.home / "artifact-usage.json").write_text('{"source-verification":{"use_count":2}}')
+    (world.home / "artifact-usage.json").write_text(
+        '{"source-verification":{"use_count":2}}'
+    )
     statuses = streams.audit(real.metrics, world.sources)
     assert {s.instrument: s.status for s in statuses} == {
         "ledger-skips": "confirmed",
@@ -985,10 +1229,14 @@ def test_real_prereg_audit_with_data_reports_confirmed_manual_and_no_session_ids
     assert streams.audit_exit_code(statuses) == 0
 
 
-def test_real_prereg_audit_reports_every_registered_metric_and_exits_1_while_gaps_remain(world, real, capsys):
+def test_real_prereg_audit_reports_every_registered_metric_and_exits_1_while_gaps_remain(
+    world, real, capsys
+):
     # With no data every stream is a gap, so the audit exits 1.
     code = cli.main(cli_argv("audit", world, REAL_PREREG, "--json"))
     payload = json.loads(capsys.readouterr().out)
     assert code == payload["exit_code"] == 1
-    reported = [metric for status in payload["statuses"] for metric in status["metrics"]]
+    reported = [
+        metric for status in payload["statuses"] for metric in status["metrics"]
+    ]
     assert sorted(reported) == sorted(m.id for m in real.metrics)

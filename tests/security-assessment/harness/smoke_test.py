@@ -52,7 +52,13 @@ def _run(cmd: list[str], *, cwd: Path, env_extra: dict[str, str]):
     env = dict(os.environ)
     env.update(env_extra)
     return subprocess.run(
-        cmd, cwd=str(cwd), env=env, check=False, capture_output=True, text=True, timeout=60
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
     )
 
 
@@ -85,7 +91,9 @@ def check_module_dry_run() -> None:
             },
         )
     if r.returncode != 0:
-        fail(f"`python -m redteam.orchestrator --dry-run` exited {r.returncode}\n{r.stderr}")
+        fail(
+            f"`python -m redteam.orchestrator --dry-run` exited {r.returncode}\n{r.stderr}"
+        )
         return
     ok("module-form --dry-run exits 0 (parity with plain script)")
 

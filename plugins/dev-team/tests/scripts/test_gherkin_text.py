@@ -19,11 +19,15 @@ import _gherkin_text as gherkin_text
 
 
 def test_safe_for_terminal_strips_c0_control_characters():
-    assert gherkin_text.safe_for_terminal("returns error\x1b[31m") == "returns error[31m"
+    assert (
+        gherkin_text.safe_for_terminal("returns error\x1b[31m") == "returns error[31m"
+    )
 
 
 def test_safe_for_terminal_strips_c1_control_characters():
-    assert gherkin_text.safe_for_terminal("returns error\x9btitle") == "returns errortitle"
+    assert (
+        gherkin_text.safe_for_terminal("returns error\x9btitle") == "returns errortitle"
+    )
 
 
 def test_safe_for_terminal_bounds_length_to_default_limit():
@@ -36,7 +40,9 @@ def test_safe_for_terminal_respects_explicit_limit():
 
 
 def test_safe_for_terminal_passes_through_ordinary_text_unchanged():
-    assert gherkin_text.safe_for_terminal("returns 201 Created") == "returns 201 Created"
+    assert (
+        gherkin_text.safe_for_terminal("returns 201 Created") == "returns 201 Created"
+    )
 
 
 def test_safe_for_terminal_strips_embedded_newlines():
@@ -44,8 +50,13 @@ def test_safe_for_terminal_strips_embedded_newlines():
     have no line-oriented `.strip()` guarantee the way a parsed title does —
     an embedded CR/LF must not survive, or a crafted path could forge a fake
     extra report line."""
-    assert gherkin_text.safe_for_terminal("orders\nOK: fake line") == "ordersOK: fake line"
-    assert gherkin_text.safe_for_terminal("orders\r\nOK: fake line") == "ordersOK: fake line"
+    assert (
+        gherkin_text.safe_for_terminal("orders\nOK: fake line") == "ordersOK: fake line"
+    )
+    assert (
+        gherkin_text.safe_for_terminal("orders\r\nOK: fake line")
+        == "ordersOK: fake line"
+    )
 
 
 def test_safe_for_terminal_strips_tabs():
@@ -57,8 +68,14 @@ def test_safe_for_terminal_strips_unicode_line_and_paragraph_separators():
     break even though they're outside the ASCII C0/C1 range the CR/LF fix
     (issue #1526) covered — the same fake-report-line-forgery risk, in a
     non-ASCII variant."""
-    assert gherkin_text.safe_for_terminal("orders\u2028OK: fake line") == "ordersOK: fake line"
-    assert gherkin_text.safe_for_terminal("orders\u2029OK: fake line") == "ordersOK: fake line"
+    assert (
+        gherkin_text.safe_for_terminal("orders\u2028OK: fake line")
+        == "ordersOK: fake line"
+    )
+    assert (
+        gherkin_text.safe_for_terminal("orders\u2029OK: fake line")
+        == "ordersOK: fake line"
+    )
 
 
 def test_safe_for_terminal_strips_unicode_bidi_override_characters():
@@ -71,7 +88,6 @@ def test_safe_for_terminal_strips_unicode_bidi_override_characters():
 
 def test_safe_for_terminal_strips_unicode_bidi_isolate_characters():
     assert gherkin_text.safe_for_terminal("orders\u2066iso\u2069") == "ordersiso"
-
 
 
 def test_is_tag_line_true_for_single_tag():

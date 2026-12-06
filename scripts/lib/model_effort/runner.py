@@ -279,7 +279,10 @@ def run_trial(
             return dataclasses.replace(record, workspace_error=SWAPPED_WORK_DIR_ERROR)
         if config.sandbox:
             record = dataclasses.replace(
-                record, work_diff=working_copy_diff(fixture, work_dir, name_in_work=staged.name)
+                record,
+                work_diff=working_copy_diff(
+                    fixture, work_dir, name_in_work=staged.name
+                ),
             )
         if not config.test_commands or record.timed_out:
             return record
@@ -425,7 +428,12 @@ def _with_own_knowledge(
     return dataclasses.replace(config, snapshot_paths=own)
 
 
-SANDBOX_GIT_IDENTITY = ("-c", "user.name=model-effort-ab", "-c", "user.email=ab@example.com")
+SANDBOX_GIT_IDENTITY = (
+    "-c",
+    "user.name=model-effort-ab",
+    "-c",
+    "user.email=ab@example.com",
+)
 PYTHON_PLACEHOLDER = "{python}"
 
 
@@ -491,7 +499,9 @@ def restore_protected_paths(
     for relative in protected_paths:
         parts = PurePosixPath(relative).parts
         if not parts or PurePosixPath(relative).is_absolute() or ".." in parts:
-            raise UnsafeProtectedPathError(f"protected path {relative!r} is not inside the fixture")
+            raise UnsafeProtectedPathError(
+                f"protected path {relative!r} is not inside the fixture"
+            )
         parent_fd = _open_real_dirs(root, parts[:-1])
         try:
             _remove_at(parent_fd, parts[-1])

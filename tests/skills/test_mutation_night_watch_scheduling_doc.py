@@ -24,7 +24,9 @@ import re
 
 from skill_doc_helpers import PLUGIN_ROOT
 
-SCHEDULING = PLUGIN_ROOT / "skills" / "mutation-night-watch" / "references" / "scheduling.md"
+SCHEDULING = (
+    PLUGIN_ROOT / "skills" / "mutation-night-watch" / "references" / "scheduling.md"
+)
 
 #: The monorepo-shaped path segment that must never immediately follow a
 #: `<repo>` token — that combination only resolves inside this monorepo's
