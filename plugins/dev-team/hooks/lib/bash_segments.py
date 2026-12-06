@@ -10,7 +10,7 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
 * records redirections apart from argv, resolving quoted targets;
 * strips shell reserved words (`then`, `do`, `!`, `{`, ...), `coproc`, and
   wrappers (`time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`,
-  `timeout`, `xargs`, `sudo`, `doas`, `setsid`, `stdbuf`, `ionice`) so a
+  `timeout`, `xargs`, `sudo`, `doas`, `setsid`, `stdbuf`, `ionice`, `busybox`) so a
   rule sees the real command; a wrapper option it does not know makes the
   segment opaque, and `time -o FILE` counts as a redirect to FILE;
 * recurses into `bash|sh|zsh|dash [-opts] -c '<script>'` and `eval`; a
