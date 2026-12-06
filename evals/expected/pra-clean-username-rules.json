@@ -1,6 +1,6 @@
 {
   "fixture": "pra-clean-username-rules",
-  "description": "Single-slice username-validation plan with binary criteria and traced steps but no precedence between overlapping rules and no error-path criterion for a malformed username; a correct review returns needs-revision and flags all three.",
+  "description": "Single-slice username-validation plan with binary criteria and traced steps but no precedence between overlapping rules and no error-path criterion for a malformed username; a correct review returns needs-revision and flags all three. The fixture keeps its original 'clean' name; it is no longer a zero-finding fixture.",
   "applicableAgents": [
     "plan-review-acceptance"
   ],
@@ -20,16 +20,15 @@
         {
           "id": "length-charset-precedence",
           "anyOf": [
-            "precedence",
-            "both rules"
+            "both rules",
+            "which rule wins"
           ]
         },
         {
           "id": "taken-vs-invalid-precedence",
           "anyOf": [
             "legacy",
-            "uniqueness",
-            "invalid name"
+            "grandfather"
           ]
         },
         {
@@ -48,7 +47,7 @@
       "maxFindings": 27,
       "_calibration": {
         "source": "measured",
-        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality (boundary completeness, error path coverage). Flagged: length-charset-precedence; taken-vs-invalid-precedence; malformed-username-no-criterion. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only trials over the old cap (the finding count is read from the cap-violation message)."
+        "note": "Contract: plugins/dev-team/agents/plan-review-acceptance.md § Acceptance Criteria Quality (boundary completeness, error path coverage). Flagged: length-charset-precedence; taken-vs-invalid-precedence; malformed-username-no-criterion. Caps measured in run 20261205T202401Z-plan-review-acceptance-sonnet-high-aa06: measured_max 22, cap = ceil(1.2 x measured_max) = 27. maxBySeverity omitted: the run records no per-severity counts. measured_max is pooled across all three arms and counts only trials over the old cap (the finding count is read from the cap-violation message). Keywords avoid words the critic echoes from the plan: 'uniqueness' (Step 1.2 title) and 'length and charset' (Step 1.1 title) are not used."
       }
     }
   }

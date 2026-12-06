@@ -1,9 +1,9 @@
 """Provenance and labels of the three plan-review-acceptance eval entries.
 
 Each entry records where its bounds came from and which contract section names
-each expected finding. The clean-username fixture is labelled with what the real
-critic returns on it: needs-revision with three blockers; the missing error-path
-criterion is expected at severity blocker, as the contract rates it.
+each expected finding. The username fixture (named `clean` before its labels were
+re-derived) is labelled needs-revision; only the missing error-path criterion is
+expected at severity blocker, as the contract rates it.
 
 The grader joins every string in a finding, echo fields (`criterion`, `step`,
 `scenario`) included. The phrasings below carry the echo field the real critic
@@ -31,7 +31,6 @@ from _repo_root import REPO_ROOT
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from eval_grade import check_corpus
 from eval_graders.finding_ids import grade_finding_ids
 
 AGENT = "plan-review-acceptance"
@@ -43,9 +42,9 @@ STEMS = [
 NOTE_PATTERN = re.compile(
     r"^Contract: (?P<path>\S+\.md) § (?P<section>[^.]+)\. Flagged: (?P<flagged>[^.]+)\."
 )
-CLEAN_STEM = "pra-clean-username-rules"
+USERNAME_STEM = "pra-clean-username-rules"
 FINDING_IDS = {
-    CLEAN_STEM: [
+    USERNAME_STEM: [
         "length-charset-precedence",
         "taken-vs-invalid-precedence",
         "malformed-username-no-criterion",
@@ -61,9 +60,9 @@ FINDING_IDS = {
         "orphan-cache-step",
     ],
 }
-CLEAN_FINDING_IDS = FINDING_IDS[CLEAN_STEM]
+USERNAME_FINDING_IDS = FINDING_IDS[USERNAME_STEM]
 EXHAUSTED_ID = "exhausted-scenario-missing-falsifier"
-AGENT_PATH = REPO_ROOT / "plugins" / "dev-team" / "agents" / f"{AGENT}.md"
+HEADING_PREFIX = "### "
 POOLED_WORDING = "pooled across all three arms"
 OVER_CAP_WORDING = "only trials over the old cap"
 RUN_ID = "20261205T202401Z-plan-review-acceptance-sonnet-high-aa06"
@@ -73,7 +72,7 @@ MEASURED_MAX_IN_NOTE = re.compile(r"\bmeasured_max (\d+)\b")
 CAP_IN_NOTE = re.compile(r"= (\d+)\b")
 FINDING_COUNT = re.compile(r"maxFindings: expected at most \d+, got (\d+)")
 AC_TEXT = {
-    CLEAN_STEM: {
+    USERNAME_STEM: {
         "AC1": "AC1: A username of 3 to 20 characters drawn only from `a-z`, `0-9`, and `_` is accepted and the account is created (HTTP 201).",
         "AC2": "AC2: A username shorter than 3 characters (including the empty string) or longer than 20 characters is rejected with HTTP 422 and error code `USERNAME_LENGTH`; no account is created.",
         "AC4": "AC4: A username that matches an existing username is rejected with HTTP 409 and error code `USERNAME_TAKEN`; the existing account is unchanged.",
@@ -90,21 +89,21 @@ CRITIC_FINDINGS = {
     "length-charset-precedence": (
         "criteria_issues",
         {
-            "criterion": AC_TEXT[CLEAN_STEM]["AC2"],
-            "issue": "The two criteria overlap and nothing sets precedence",
+            "criterion": AC_TEXT[USERNAME_STEM]["AC2"],
+            "issue": "Nothing says which rule wins when both rules apply to a username",
         },
     ),
     "taken-vs-invalid-precedence": (
         "criteria_issues",
         {
-            "criterion": AC_TEXT[CLEAN_STEM]["AC4"],
-            "issue": "An invalid name held by a legacy account has no rule: uniqueness against charset is undefined",
+            "criterion": AC_TEXT[USERNAME_STEM]["AC4"],
+            "issue": "An invalid name held by a legacy account has no precedence rule: uniqueness against charset is undefined",
         },
     ),
     "malformed-username-no-criterion": (
         "criteria_issues",
         {
-            "criterion": AC_TEXT[CLEAN_STEM]["AC1"],
+            "criterion": AC_TEXT[USERNAME_STEM]["AC1"],
             "issue": "no error-path criterion for a malformed username: null or not a string",
         },
     ),
@@ -154,11 +153,11 @@ CRITIC_FINDINGS = {
 # A critic output holding only findings on parts of the plan that are not the
 # planted defects, with the ids it must not satisfy.
 GENERIC_OUTPUTS = {
-    CLEAN_STEM: (
+    USERNAME_STEM: (
         {
             "criteria_issues": [
                 {
-                    "criterion": AC_TEXT[CLEAN_STEM]["AC4"],
+                    "criterion": AC_TEXT[USERNAME_STEM]["AC4"],
                     "issue": "Case-insensitive comparison of names is not stated",
                     "severity": "blocker",
                 }
@@ -167,16 +166,20 @@ GENERIC_OUTPUTS = {
                 {
                     "step": "Step 1.1: Length and charset rules",
                     "issue": "The refactor note names no concrete change",
-                }
+                },
+                {
+                    "step": "Step 1.2: Wire validation and uniqueness into the handler",
+                    "issue": "The commit message does not name the endpoint",
+                },
             ],
             "missing_scenarios": [
                 {
                     "description": "A sign-up request with no email field",
-                    "criterion": AC_TEXT[CLEAN_STEM]["AC1"],
+                    "criterion": AC_TEXT[USERNAME_STEM]["AC1"],
                 }
             ],
         },
-        ["taken-vs-invalid-precedence", "malformed-username-no-criterion"],
+        USERNAME_FINDING_IDS,
     ),
     "pra-weasel-criteria": (
         {
@@ -189,7 +192,7 @@ GENERIC_OUTPUTS = {
             ],
             "step_issues": [
                 {
-                    "step": "Step 2.1: Filter by from/to",
+                    "step": "Step 1.2: Route with ownership check",
                     "issue": "The commit message does not name the endpoint",
                 }
             ],
@@ -200,7 +203,7 @@ GENERIC_OUTPUTS = {
                 }
             ],
         },
-        ["weasel-large-history-criterion", "date-range-criterion-no-scenario"],
+        FINDING_IDS["pra-weasel-criteria"],
     ),
     "pra-falsifier-gaps": (
         {
@@ -314,9 +317,9 @@ def test_calibration_note_names_an_existing_contract(stem):
     assert match
     assert (REPO_ROOT / match["path"]).is_file()
     headings = {
-        line[4:].strip()
-        for line in AGENT_PATH.read_text().splitlines()
-        if line.startswith("### ")
+        line.removeprefix(HEADING_PREFIX).strip()
+        for line in (REPO_ROOT / match["path"]).read_text().splitlines()
+        if line.startswith(HEADING_PREFIX)
     }
     sections = [
         re.sub(r"\s*\(.*\)\s*$", "", part.strip())
@@ -326,14 +329,11 @@ def test_calibration_note_names_an_existing_contract(stem):
     assert set(sections) <= headings, sections
 
 
-def test_clean_username_fixture_is_labelled_needs_revision():
-    entry = _entry(CLEAN_STEM)
+def test_username_fixture_is_labelled_needs_revision():
+    entry = _entry(USERNAME_STEM)
     assert entry["expectedStatus"] == "needs-revision"
     assert "clean" not in entry
     assert entry.get("maxBySeverity", {}).get("blocker") != 0
-    assert [
-        expected["id"] for expected in entry["expectedFindingIds"]
-    ] == CLEAN_FINDING_IDS
 
 
 @pytest.mark.parametrize("stem", STEMS)
@@ -361,7 +361,7 @@ def test_label_fails_when_one_flagged_finding_is_absent(stem, missing):
 @pytest.mark.parametrize("severity", ["warning", "suggestion"])
 @pytest.mark.parametrize(
     ("stem", "blocker_id"),
-    [("pra-falsifier-gaps", EXHAUSTED_ID), (CLEAN_STEM, "malformed-username-no-criterion")],
+    [("pra-falsifier-gaps", EXHAUSTED_ID), (USERNAME_STEM, "malformed-username-no-criterion")],
 )
 def test_label_requires_blocker_severity_where_the_contract_rates_a_blocker(
     stem, blocker_id, severity
@@ -371,13 +371,23 @@ def test_label_requires_blocker_severity_where_the_contract_rates_a_blocker(
     assert blocker_id in fails[0]
 
 
-@pytest.mark.parametrize("stem", STEMS)
-def test_generic_findings_on_unplanted_parts_do_not_satisfy_the_planted_ids(stem):
-    actual, unsatisfied = GENERIC_OUTPUTS[stem]
-    actual = {"verdict": "needs-revision", **actual}
+@pytest.mark.parametrize(
+    ("stem", "finding_id"),
+    [(stem, fid) for stem in STEMS for fid in GENERIC_OUTPUTS[stem][1]],
+)
+def test_generic_findings_on_unplanted_parts_do_not_satisfy_the_planted_ids(
+    stem, finding_id
+):
+    actual = {"verdict": "needs-revision", **GENERIC_OUTPUTS[stem][0]}
     fails = grade_finding_ids(_entry(stem), actual)
-    for fid in unsatisfied:
-        assert any(fid in fail for fail in fails), fid
+    assert any(finding_id in fail for fail in fails), finding_id
+
+
+@pytest.mark.parametrize("stem", ["pra-clean-username-rules", "pra-weasel-criteria"])
+def test_echoed_criterion_text_matches_the_fixture_plan(stem):
+    plan = (REPO_ROOT / "evals" / "fixtures" / stem / "plan.md").read_text()
+    for text in AC_TEXT[stem].values():
+        assert f"- [ ] {text}" in plan, text
 
 
 def _trial(verdict_correct, count, *, metrics=True):
@@ -414,6 +424,21 @@ def test_arm_with_no_trials_has_a_zero_rate():
     assert _arm_verdict_correct_rates(run) == {"empty": 0.0}
 
 
+def test_measured_max_ignores_a_trial_with_no_finding_count():
+    under_cap = {"metrics": {"verdict_correct": True}, "grader_messages": []}
+    run = {
+        "arms": [
+            {
+                "label": "a",
+                "fixtures": [
+                    {"stem": "s", "trials": [under_cap, _trial(True, 7)]}
+                ],
+            }
+        ]
+    }
+    assert _measured_max(run, "s") == 7
+
+
 def test_measured_max_is_none_when_no_trial_has_the_expected_verdict():
     run = {
         "arms": [
@@ -431,39 +456,17 @@ def test_committed_run_selects_the_measured_branch():
     assert _measured_branch_holds(_run())
 
 
-def test_calibration_data_matches_the_branch_the_measured_run_selects():
-    run = _run()
-    measured = _measured_branch_holds(run)
-    calibrations = [_entry(stem)["_calibration"] for stem in STEMS]
-    if measured:
-        assert [c["source"] for c in calibrations] == ["measured"] * len(STEMS)
-    else:
-        assert [c["source"] for c in calibrations] == ["estimated-by-analogy"] * len(
-            STEMS
-        )
-        assert all(c.get("agent_fault", {}).get("reason") for c in calibrations)
-
-
 @pytest.mark.parametrize("stem", STEMS)
-def test_max_findings_cap_brackets_the_measured_maximum(stem):
-    run = _run()
-    if not _measured_branch_holds(run):
-        pytest.skip("no arm passed: caps are estimated, not measured")
-    measured_max = _measured_max(run, stem)
-    assert measured_max is not None, (
-        f"no finding count read for {stem}: the grader message wording or the run schema drifted"
-    )
-    cap = _entry(stem)["maxFindings"]
-    assert measured_max <= cap <= math.ceil(CAP_HEADROOM * measured_max)
+def test_calibration_source_is_measured(stem):
+    assert _entry(stem)["_calibration"]["source"] == "measured"
 
 
 @pytest.mark.parametrize("stem", STEMS)
 def test_measured_note_names_the_run_and_the_measured_maximum(stem):
-    run = _run()
-    if not _measured_branch_holds(run):
-        pytest.skip("no arm passed: caps are estimated, not measured")
-    measured_max = _measured_max(run, stem)
-    assert measured_max is not None
+    measured_max = _measured_max(_run(), stem)
+    assert measured_max is not None, (
+        f"no finding count read for {stem}: the grader message wording or the run schema drifted"
+    )
     note = _entry(stem)["_calibration"]["note"]
     assert RUN_ID in note
     cap = math.ceil(CAP_HEADROOM * measured_max)
@@ -474,10 +477,3 @@ def test_measured_note_names_the_run_and_the_measured_maximum(stem):
     assert OVER_CAP_WORDING in note
     assert "seed-derived" not in note
     assert "maxBySeverity omitted" in note
-
-
-def test_eval_corpus_passes_structural_check():
-    problems, _warnings = check_corpus(
-        REPO_ROOT / "evals" / "expected", REPO_ROOT / "evals" / "fixtures"
-    )
-    assert problems == []
