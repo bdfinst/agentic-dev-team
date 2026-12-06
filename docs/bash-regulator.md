@@ -76,8 +76,18 @@ Prints the deciding rule for each segment and the merged decision.
 
 ## Measured share
 
-Replaying 547 Bash calls from the 40 most recent local main-session
-transcripts through the rules: 211 allow (39%), 1 ask, 0 deny, 335 fall through.
-Most fall-throughs are inline `python3 -`/`python3 -c` scripts, `git add`/`commit`,
-`cp`, `mkdir`, and shell loops. This is an offline replay, not a live advisory
-session; re-measure from `regulator-decisions.jsonl` after a real session.
+Live advisory sessions, December 1-6, 2026: 4,958 Bash calls across 25 sessions,
+read from `regulator-decisions.jsonl`.
+
+| Outcome | Share |
+| --- | --- |
+| Allow | 26.8% |
+| Ask | 1.6% |
+| Deny | 0.6% |
+| Fall through | 71.0% |
+
+Subagents were auto-allowed more often than the main session (29.6% against
+22.9%), mostly `software-engineer` test and lint runs. These calls ran on the
+parser in plugin versions 14.6.0 to 15.1.0. The stricter parser in 15.2.0 has
+too few calls to measure yet; expect its share to be lower. An earlier offline
+replay of 547 main-session calls gave 39%.
