@@ -49,8 +49,9 @@ Reasons when `format` is null (verbatim in the report):
     missing                 the path does not exist
     unrecognised format     readable, but none of the formats above
     malformed: <error>      a parser error (truncated JSON, invalid XML), or
-                            `line <n>: <text>` for the first coverprofile line
-                            that is neither the mode header nor a block
+                            `line <n>: '<text>'` for the first coverprofile
+                            line that is neither the mode header nor a block
+                            (repr-quoted, cut at 120 characters)
     no contexts             a recognised format with no per-test data (for
                             example coverage.py JSON written without
                             --show-contexts)
@@ -107,6 +108,18 @@ def _load_xml_root(raw: bytes):
         LookupError,
     ) as exc:  # bad or unsupported encoding
         raise _Malformed(f"malformed: {exc}") from exc
+
+
+MAX_QUOTED_LINE_CHARS = 120
+TRUNCATION_MARKER = "..."
+
+
+def _malformed_line_error(number: int, line: str) -> _Malformed:
+    """The `malformed: line <n>: '<text>'` error for a bad report line; the text
+    is repr-quoted and cut at `MAX_QUOTED_LINE_CHARS`."""
+    if len(line) > MAX_QUOTED_LINE_CHARS:
+        line = line[:MAX_QUOTED_LINE_CHARS] + TRUNCATION_MARKER
+    return _Malformed(f"malformed: line {number}: {line!r}")
 
 
 def _is_coveragepy(data) -> bool:
@@ -253,19 +266,14 @@ def _lcov_has_hits(text: str) -> bool:
 COVERPROFILE_MODE_PREFIX = "mode:"
 COVERPROFILE_MODES = frozenset({"set", "count", "atomic"})
 # One coverprofile block: `<file>:<line>.<col>,<line>.<col> <statements> <count>`.
+# The file part may contain spaces; the numeric fields are matched from the end.
 COVERPROFILE_BLOCK_LINE = re.compile(
-    r"\S+:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ (?P<count>[0-9]+)"
+    r".+:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+ [0-9]+ (?P<count>[0-9]+)"
 )
-MAX_QUOTED_LINE = 120
 
 
 def _is_coverprofile(text: str) -> bool:
     return text.lstrip().startswith(COVERPROFILE_MODE_PREFIX)
-
-
-def _malformed_line(number: int, line: str) -> _Malformed:
-    quoted = line if len(line) <= MAX_QUOTED_LINE else line[:MAX_QUOTED_LINE] + "..."
-    return _Malformed(f"malformed: line {number}: {quoted!r}")
 
 
 def _coverprofile_has_hits(text: str) -> bool:
@@ -281,12 +289,12 @@ def _coverprofile_has_hits(text: str) -> bool:
         if not seen_header:
             mode = stripped.removeprefix(COVERPROFILE_MODE_PREFIX).strip()
             if mode not in COVERPROFILE_MODES:
-                raise _malformed_line(number, line)
+                raise _malformed_line_error(number, line)
             seen_header = True
             continue
         block = COVERPROFILE_BLOCK_LINE.fullmatch(stripped)
         if block is None:
-            raise _malformed_line(number, line)
+            raise _malformed_line_error(number, line)
         has_hits = has_hits or _is_positive_int(block["count"])
     return has_hits
 
@@ -305,7 +313,9 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
     unrecognised. A test that loaded no instrumented code leaves an empty file or
     an empty JSON object: format `EMPTY_REPORT`, which fits any directory."""
     raw = file.read_bytes()
-    text = raw.decode("utf-8", errors="replace").lstrip()
+    # Line-level errors number lines as in the file, so keep the unstripped text.
+    unstripped_text = raw.decode("utf-8", errors="replace")
+    text = unstripped_text.lstrip()
     if not text:
         return EMPTY_REPORT, False
     if text.startswith("<"):
@@ -322,8 +332,7 @@ def _read_dir_report(file: Path) -> tuple[str | None, bool]:
         report, has_hits = _js_json_report(data)
         return (f"{report}-dir" if report else None), has_hits
     if _is_coverprofile(text):
-        full_text = raw.decode("utf-8", errors="replace")
-        return "coverprofile-dir", _coverprofile_has_hits(full_text)
+        return "coverprofile-dir", _coverprofile_has_hits(unstripped_text)
     if _is_lcov(text):
         return "lcov-dir", _lcov_has_hits(text)
     return None, False

@@ -25,7 +25,7 @@ No findings.
 
 ### Layer overlap (trim, not remove)
 
-- [evidence: coverage-backed; evidence-confidence: high; basis: shared covered lines 4-5 inside ApplyDiscount] Cross-Layer Overlap | pricing/pricing_test.go::TestApplyDiscountGold + api/price_handler_test.go::TestPriceHandlerGold | keep the unit test; trim the component test to seam assertions
+- [evidence: coverage-backed; evidence-confidence: high; basis: shared covered lines 4-6 inside ApplyDiscount] Cross-Layer Overlap | pricing/pricing_test.go::TestApplyDiscountGold + api/price_handler_test.go::TestPriceHandlerGold | keep the unit test; trim the component test to seam assertions
 
 ## Contract-test findings
 

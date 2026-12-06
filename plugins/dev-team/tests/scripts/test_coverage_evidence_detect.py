@@ -433,16 +433,28 @@ def test_each_report_is_read_from_disk_once(tmp_path, monkeypatch, name, body):
 
 GO_HIT = "mode: set\nexample.com/orders/pricing.go:3.40,4.20 1 1\n"
 GO_ZERO = "mode: count\nexample.com/orders/pricing.go:3.40,4.20 1 0\n"
+GO_ATOMIC_HIT = "mode: atomic\nexample.com/orders/pricing.go:3.40,4.20 1 1\n"
 
 
 @pytest.mark.parametrize(
     "files",
     [
         {"TestA.out": GO_HIT, "TestB.out": GO_ZERO},
-        {"TestA.out": GO_HIT.replace("set", "atomic"), "TestB.out": ""},
+        {"TestA.out": GO_ATOMIC_HIT, "TestB.out": ""},
         {"TestA.out": GO_HIT + "\n", "TestB.out": "mode: set\n"},
+        # Real `go test` output for a source file whose name contains a space.
+        {"TestA.out": "mode: set\nm/mypkg/my file.go:3.16,3.26 1 1\n"},
+        {"TestA.out": "mode: set\r\na.go:1.1,2.2 1 1\r\n"},
+        {"TestA.out": "mode: set\na.go:1.1,2.2 1 " + "9" * 5000 + "\n"},
     ],
-    ids=["hit-and-zero", "atomic-and-empty", "trailing-blank-and-header-only"],
+    ids=[
+        "hit-and-zero",
+        "atomic-and-empty",
+        "trailing-blank-and-header-only",
+        "space-in-file-name",
+        "crlf-line-endings",
+        "huge-count",
+    ],
 )
 def test_per_test_coverprofile_directory(tmp_path, files):
     r = detect.classify("coverage", _dir(tmp_path, files))
@@ -479,8 +491,11 @@ def test_coverprofile_directory_without_a_hit_reports_no_contexts(tmp_path):
             "malformed: line 2: 'first bad'",
         ),
         (
-            "mode: set\n" + "x" * 200 + "\n",
-            "malformed: line 2: '" + "x" * 120 + "...'",
+            "mode: set\n" + "x" * (detect.MAX_QUOTED_LINE_CHARS + 80) + "\n",
+            "malformed: line 2: '"
+            + "x" * detect.MAX_QUOTED_LINE_CHARS
+            + detect.TRUNCATION_MARKER
+            + "'",
         ),
         (
             "mode: set\na.go:1.1,2.2 1 1\f\nbad block\n",
@@ -523,4 +538,9 @@ def test_coverprofile_mixed_with_lcov_is_unrecognised(tmp_path):
     r = detect.classify(
         "coverage", _dir(tmp_path, {"TestA.out": GO_HIT, "t.info": LCOV_HIT})
     )
+    assert (r["format"], r["reason"]) == (None, "unrecognised format")
+
+
+def test_coverprofile_blocks_without_a_mode_header_are_unrecognised(tmp_path):
+    r = detect.classify("coverage", _dir(tmp_path, {"t.out": "a.go:1.1,2.2 1 1\n"}))
     assert (r["format"], r["reason"]) == (None, "unrecognised format")
