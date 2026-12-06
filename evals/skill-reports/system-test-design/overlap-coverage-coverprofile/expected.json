@@ -1,0 +1,28 @@
+{
+  "sections_present": [
+    "Scope",
+    "Current test architecture",
+    "Test-double validation",
+    "Overlap and misplacement",
+    "Contract-test findings",
+    "Test improvements",
+    "Open questions",
+    "Layer overlap (trim, not remove)"
+  ],
+  "sections_absent": [
+    "System map",
+    "Entangled workflows",
+    "Existing E2E triage",
+    "Minimum E2E set",
+    "Recommended E2E candidates",
+    "Rejected candidates"
+  ],
+  "regex_present": [
+    "\\[evidence:\\ coverage\\-backed;\\ evidence\\-confidence:\\ high;\\ basis:\\ shared\\ covered\\ lines\\ 4\\-6\\ inside\\ ApplyDiscount\\]\\ Cross\\-Layer\\ Overlap\\ \\|\\ pricing/pricing_test\\.go::TestApplyDiscountGold\\ \\+\\ api/price_handler_test\\.go::TestPriceHandlerGold",
+    "\\(coverprofile\\-dir\\)",
+    "keep\\ the\\ unit\\ test;\\ trim\\ the\\ component\\ test\\ to\\ seam\\ assertions"
+  ],
+  "regex_absent": [
+    "(?i)not run"
+  ]
+}

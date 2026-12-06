@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -79,6 +80,7 @@ REQUIRED_SYSTEM_TEST_DESIGN_FIXTURES = {
     "overlap-coverage-coveragepy",
     "overlap-coverage-cobertura",
     "overlap-coverage-jacoco",
+    "overlap-coverage-coverprofile",
     "overlap-coverage-istanbul",
     "overlap-mutation-stryker",
     "overlap-mutation-mutmut",
@@ -88,6 +90,7 @@ REQUIRED_SYSTEM_TEST_DESIGN_FIXTURES = {
     "overlap-static-missing",
     "overlap-static-unrecognised",
     "overlap-static-malformed",
+    "overlap-static-malformed-coverprofile",
     "overlap-static-no-contexts",
     "overlap-partial-evidence",
     "overlap-cap",
@@ -134,3 +137,39 @@ def test_fixture_evidence_is_classified_as_declared(fixture) -> None:
             assert got["reason"] in report, (
                 "report must quote the detector reason verbatim"
             )
+
+
+def _covered_lines(profile: Path, source_suffix: str) -> set[int]:
+    """Lines of `source_suffix` a Go coverprofile marks covered (count > 0)."""
+    covered: set[int] = set()
+    for line in profile.read_text(encoding="utf-8").splitlines()[1:]:
+        location, _statements, count = line.rsplit(" ", 2)
+        source, _, span = location.rpartition(":")
+        if source.endswith(source_suffix) and int(count) > 0:
+            start, end = (int(part.split(".")[0]) for part in span.split(","))
+            covered.update(range(start, end + 1))
+    return covered
+
+
+def test_coverprofile_fixture_report_cites_lines_both_profiles_cover() -> None:
+    profiles = (
+        FIXTURE_ROOT
+        / "system-test-design"
+        / "overlap-coverage-coverprofile"
+        / "repos"
+        / "orders"
+        / "evidence"
+        / "coverage"
+    )
+    unit, component = (
+        _covered_lines(profiles / name, "pricing/pricing.go")
+        for name in (
+            "pricing__TestApplyDiscountGold.out",
+            "api__TestPriceHandlerGold.out",
+        )
+    )
+    report = (profiles.parents[3] / "report.md").read_text(encoding="utf-8")
+    shared = unit & component
+    assert shared == set(range(min(shared), max(shared) + 1))
+    cited = f"shared covered lines {min(shared)}-{max(shared)} inside ApplyDiscount"
+    assert cited in report
