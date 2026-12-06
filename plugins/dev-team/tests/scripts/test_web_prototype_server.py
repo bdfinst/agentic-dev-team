@@ -7,8 +7,16 @@ child is left as a zombie of the test run, and stops what it started.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import re
+import signal
+import socket
+import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -25,6 +33,8 @@ from git_fixtures import init as _init
 from git_fixtures import isolate_git
 
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype"
+SCRIPT = SCRIPTS_DIR / "web_prototype_server.py"
+SERVE = FIXTURES / "serve.py"
 
 
 @pytest.fixture(autouse=True)
@@ -39,7 +49,6 @@ def main_repo(tmp_path: Path) -> Path:
     root = tmp_path / "main"
     root.mkdir()
     _init(root)
-    _commit(root, "seed.txt", "chore: seed")
     return root
 
 
@@ -51,6 +60,7 @@ def _worktree(main: Path, name: str) -> Path:
 
 @pytest.fixture
 def worktrees(main_repo: Path) -> tuple[Path, Path]:
+    _commit(main_repo, "seed.txt", "chore: seed")
     return _worktree(main_repo, "one"), _worktree(main_repo, "two")
 
 
@@ -338,3 +348,368 @@ class TestPaths:
 
         assert code != 0
         assert "not a git repository" in capsys.readouterr().err
+
+
+# --- starting a server -------------------------------------------------------
+
+
+def _serve_cmd(*extra: str) -> str:
+    """A dev command that serves HTTP on the port the script passes."""
+    return " ".join([sys.executable, str(SERVE), "{port}", *extra])
+
+
+def _cli(*args: str) -> subprocess.CompletedProcess:
+    """Run the script as the skill does. A separate process means the server it
+    starts is reparented when the script exits, never a zombie of the test run."""
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def _server_pids(*repos: Path) -> list[int]:
+    pids = []
+    for repo in repos:
+        state = wps.paths(repo).state
+        if state.exists():
+            pids.append(json.loads(state.read_text())["pid"])
+    return pids
+
+
+@pytest.fixture
+def reaper():
+    """Kill the process group of every server a test leaves behind, reading the
+    pid from the state file directly so cleanup does not rely on `stop`."""
+    repos: list[Path] = []
+    yield repos
+    for pid in _server_pids(*repos):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _wait_gone(pid: int, seconds: float = 5.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not _alive(pid):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _fetch(url: str) -> int:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=5) as response:
+        return response.status
+
+
+class FakeProc:
+    def __init__(self, pid: int, exit_code: int | None = None):
+        self.pid = pid
+        self.exit_code = exit_code
+
+    def poll(self):
+        return self.exit_code
+
+    def wait(self, timeout=None):
+        return self.exit_code
+
+
+class FakeWorld:
+    """Injected process control, polling, and time: nothing real starts and no
+    real time passes. `answers_after` is the fake second the URL starts to answer."""
+
+    def __init__(self, answers_after=0.0, procs=None, ports=(41001, 41002, 41003)):
+        self.now = 0.0
+        self.answers_after = answers_after
+        self.procs = list(procs or [FakeProc(900)])
+        self.ports = list(ports)
+        self.spawned: list[tuple[str, Path]] = []
+        self.killed: list[int] = []
+        self.polled: list[str] = []
+        self.log_texts: list[str] = []
+        self.silent_ports: set[int] = set()
+
+    def runtime(self) -> wps.Runtime:
+        return wps.Runtime(
+            http_get=self._http_get,
+            spawn=self._spawn,
+            kill_group=self.killed.append,
+            pick_port=lambda: self.ports.pop(0),
+            clock=lambda: self.now,
+            sleep=self._sleep,
+        )
+
+    def _http_get(self, url):
+        self.polled.append(url)
+        if int(url.rsplit(":", 1)[1]) in self.silent_ports:
+            return False
+        return self.now >= self.answers_after
+
+    def _spawn(self, command, cwd, log):
+        self.spawned.append((command, cwd))
+        log.parent.mkdir(parents=True, exist_ok=True)
+        text = self.log_texts.pop(0) if self.log_texts else ""
+        log.write_text(text)
+        return self.procs.pop(0)
+
+    def _sleep(self, seconds):
+        self.now += seconds
+
+
+def _configured(repo: Path, *args: str) -> None:
+    assert wps.main(["config", "set", "--repo", str(repo), *args]) == 0
+
+
+class TestStart:
+    def test_the_url_is_reported_only_after_the_server_answers(self, main_repo, reaper):
+        reaper.append(main_repo)
+        _configured(main_repo, "--cmd", _serve_cmd())
+
+        result = _cli("start", "--repo", str(main_repo))
+
+        assert result.returncode == 0, result.stderr
+        lines = result.stdout.splitlines()
+        waiting = next(
+            i for i, line in enumerate(lines) if "waiting up to 120 s" in line
+        )
+        url_line = next(
+            i
+            for i, line in enumerate(lines)
+            if re.fullmatch(r"http://localhost:\d+", line)
+        )
+        assert waiting < url_line
+        url = lines[url_line]
+        assert _fetch(url) == 200
+        state = json.loads(wps.paths(main_repo).state.read_text())
+        assert state["url"] == url
+        assert url.endswith(f":{state['port']}")
+
+    def test_a_server_that_never_answers_is_a_failure_with_the_log_tail(
+        self, main_repo, reaper
+    ):
+        reaper.append(main_repo)
+        _configured(main_repo, "--cmd", _serve_cmd("--exit", "3"))
+
+        result = _cli("start", "--repo", str(main_repo))
+
+        assert result.returncode != 0
+        assert "refusing to listen" in result.stderr
+        assert "http://" not in result.stdout
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_a_server_that_answers_too_late_is_stopped_and_reported(
+        self, main_repo, reaper, tmp_path
+    ):
+        reaper.append(main_repo)
+        pid_file = tmp_path / "server.pid"
+        slow = _serve_cmd("--delay", "30", "--pid-file", str(pid_file))
+        _configured(main_repo, "--cmd", slow, "--timeout", "1")
+
+        result = _cli("start", "--repo", str(main_repo))
+
+        assert result.returncode != 0
+        assert "did not answer within 1 s" in result.stderr
+        assert "http://" not in result.stdout
+        assert _wait_gone(int(pid_file.read_text()))
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_the_start_timeout_comes_from_the_config(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port}", "--timeout", "2")
+        world = FakeWorld(answers_after=4.0)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "waiting up to 2 s" in captured.out
+        assert "did not answer within 2 s" in captured.err
+        assert 2.0 <= world.now < 3.0
+        assert world.killed == [900]
+
+    def test_the_default_timeout_is_120_seconds(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=0.0)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert "waiting up to 120 s" in capsys.readouterr().out
+
+    def test_the_chosen_port_replaces_every_placeholder(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port} --public {port}")
+        world = FakeWorld()
+
+        wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert world.spawned == [("serve 41001 --public 41001", main_repo.resolve())]
+        assert "http://localhost:41001" in capsys.readouterr().out
+
+    def test_a_script_with_no_known_port_form_asks_for_a_command_and_starts_nothing(
+        self, main_repo, capsys
+    ):
+        (main_repo / "package.json").write_text(
+            json.dumps({"scripts": {"dev": "node server.js"}})
+        )
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        captured = capsys.readouterr()
+        assert code == wps.EXIT_NEEDS_COMMAND
+        assert world.spawned == []
+        assert "{port}" in captured.err
+        assert "for example" in captured.err
+        assert "config set --cmd" in captured.err
+
+    def test_a_hand_edited_config_command_without_a_port_is_refused(
+        self, main_repo, capsys
+    ):
+        config = wps.paths(main_repo).config
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"dev_command": "npm run dev"}))
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code != 0
+        assert world.spawned == []
+        assert "{port}" in capsys.readouterr().err
+
+    def test_a_detected_command_is_used_when_nothing_is_configured(self, main_repo):
+        (main_repo / "package.json").write_text(
+            json.dumps({"scripts": {"dev": "vite"}})
+        )
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert world.spawned[0][0] == "npm run dev -- --port 41001 --strictPort"
+
+    def test_a_server_that_exits_early_is_reported_without_waiting_for_the_timeout(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=1e9, procs=[FakeProc(901, exit_code=3)])
+        world.log_texts = ["boom: something broke\n"]
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "exited (code 3) before answering" in captured.err
+        assert "boom: something broke" in captured.err
+        assert world.now == 0.0
+
+    def test_the_log_tail_is_the_last_40_lines(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=1e9, procs=[FakeProc(901, exit_code=1)])
+        world.log_texts = ["".join(f"line {n}\n" for n in range(1, 101))]
+
+        wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        err = capsys.readouterr().err
+        assert "line 100" in err
+        assert "line 61" in err
+        assert "line 60\n" not in err
+
+
+class TestBindRace:
+    BIND_RACE_LOG = "Error: listen EADDRINUSE: address already in use :::41001\n"
+
+    def test_a_lost_port_race_is_retried_once_on_a_new_port(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(procs=[FakeProc(901, exit_code=1), FakeProc(902)])
+        world.log_texts = [self.BIND_RACE_LOG, ""]
+        world.silent_ports = {41001}
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert [c for c, _ in world.spawned] == ["serve 41001", "serve 41002"]
+        assert "http://localhost:41002" in capsys.readouterr().out
+        assert world.killed == [901]
+
+    def test_a_second_lost_race_is_a_failure(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(
+            answers_after=1e9,
+            procs=[FakeProc(901, exit_code=1), FakeProc(902, exit_code=1)],
+        )
+        world.log_texts = [self.BIND_RACE_LOG, self.BIND_RACE_LOG]
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code != 0
+        assert len(world.spawned) == 2
+
+    def test_any_other_early_exit_is_not_retried(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=1e9, procs=[FakeProc(901, exit_code=1)])
+        world.log_texts = ["TypeError: cannot read properties of undefined\n"]
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code != 0
+        assert len(world.spawned) == 1
+
+    def test_the_retry_works_against_a_real_server(self, main_repo, reaper, tmp_path):
+        reaper.append(main_repo)
+        marker = tmp_path / "raced"
+        _configured(main_repo, "--cmd", _serve_cmd("--bind-race-once", str(marker)))
+
+        result = _cli("start", "--repo", str(main_repo))
+
+        assert result.returncode == 0, result.stderr
+        assert marker.exists()
+        assert _fetch(result.stdout.splitlines()[-1]) == 200
+
+
+class TestServersCoexist:
+    def test_two_worktrees_run_two_servers_beside_an_occupied_port(
+        self, main_repo, worktrees, reaper
+    ):
+        one, two = worktrees
+        reaper.extend([one, two])
+        _configured(one, "--cmd", _serve_cmd())
+        with socket.socket() as holder:
+            holder.bind(("127.0.0.1", 0))
+            holder.listen()
+            held_port = holder.getsockname()[1]
+
+            first = _cli("start", "--repo", str(one))
+            second = _cli("start", "--repo", str(two))
+
+        assert first.returncode == 0, first.stderr
+        assert second.returncode == 0, second.stderr
+        urls = [r.stdout.splitlines()[-1] for r in (first, second)]
+        ports = {int(u.rsplit(":", 1)[1]) for u in urls}
+        assert len(ports) == 2
+        assert held_port not in ports
+        assert [_fetch(u) for u in urls] == [200, 200]
+
+    def test_the_saved_command_runs_from_a_second_worktree_and_every_checkout_stays_clean(
+        self, main_repo, worktrees, reaper
+    ):
+        one, two = worktrees
+        reaper.append(two)
+        _configured(one, "--cmd", _serve_cmd())
+
+        result = _cli("start", "--repo", str(two))
+
+        assert result.returncode == 0, result.stderr
+        state = json.loads(wps.paths(two).state.read_text())
+        assert str(SERVE) in state["command"]
+        for checkout in (main_repo, one, two):
+            assert _git(checkout, "status", "--porcelain") == ""

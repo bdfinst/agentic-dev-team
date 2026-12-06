@@ -8,6 +8,7 @@ reports the URL. POSIX only; Windows exits non-zero with "not supported yet".
 Usage:
     web_prototype_server.py detect [--repo DIR]
     web_prototype_server.py config set [--cmd COMMAND] [--timeout SECONDS] [--repo DIR]
+    web_prototype_server.py start  [--repo DIR]
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -15,22 +16,46 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
 import shlex
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from http.client import HTTPException
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TextIO
 
 EXIT_OK = 0
 EXIT_FAILED = 1
+EXIT_NEEDS_COMMAND = 3  # no command known; ask the user for one
 
 PORT_PLACEHOLDER = "{port}"
+
+#: Seconds to wait for the dev server to answer unless the config says otherwise.
+DEFAULT_START_TIMEOUT_S = 120
+
+#: Seconds between HTTP polls while waiting for the server.
+POLL_INTERVAL_S = 0.25
+
+#: Lines of the server log shown when a start fails.
+LOG_TAIL_LINES = 40
+
+#: How a server's log says it lost the race for its port.
+BIND_RACE = re.compile(
+    r"address already in use|EADDRINUSE|port \d+ is (?:already )?in use|errno (?:48|98)",
+    re.IGNORECASE,
+)
 
 #: Directory name under a git dir for everything the script writes.
 TOOL_DIR = "web-prototype"
@@ -258,6 +283,175 @@ def set_config(
     return config
 
 
+class NeedsCommand(ScriptError):
+    """No dev command is known for the project; the user must supply one."""
+
+
+class Process(Protocol):
+    pid: int
+
+    def poll(self) -> int | None: ...
+
+    def wait(self, timeout: float | None = None) -> int | None: ...
+
+
+def http_answers(url: str) -> bool:
+    """True when the URL gives any HTTP response, including an error status."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=2):
+            return True
+    except urllib.error.HTTPError:
+        return True
+    except (urllib.error.URLError, HTTPException, OSError):
+        return False
+
+
+def spawn_process(command: str, cwd: Path, log: Path) -> subprocess.Popen:
+    """Run `command` in its own session so the whole process tree can be signalled
+    as one group; its output goes to `log`."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("wb") as sink:
+        return subprocess.Popen(
+            command,
+            shell=True,  # the command is user-saved or detected, and may set env vars
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=sink,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+
+def kill_process_group(pid: int) -> None:
+    """Stop every process in the group `pid` leads."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def pick_free_port() -> int:
+    """Ask the OS for a free port on the loopback interface."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@dataclass(frozen=True)
+class Runtime:
+    """Everything `start` needs from the outside world, so tests can replace it."""
+
+    http_get: Callable[[str], bool] = http_answers
+    spawn: Callable[[str, Path, Path], Process] = spawn_process
+    kill_group: Callable[[int], None] = kill_process_group
+    pick_port: Callable[[], int] = pick_free_port
+    clock: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+
+
+def _timeout_s(config: dict) -> int:
+    value = config.get("start_timeout_s", DEFAULT_START_TIMEOUT_S)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ScriptError(
+            "start_timeout_s in the config must be a whole number of seconds, 1 or more"
+        )
+    return value
+
+
+def resolve_command(repo: Path, config: dict) -> str:
+    """The saved command if there is one, else the detected one."""
+    saved = config.get("dev_command")
+    if saved is not None:
+        if not isinstance(saved, str) or PORT_PLACEHOLDER not in saved:
+            raise ScriptError(
+                f"dev_command in the config needs {PORT_PLACEHOLDER} where the port goes"
+            )
+        return saved
+    found = detect(DiskFiles(repo))
+    if found.dev_command is None:
+        raise NeedsCommand(
+            f"no dev command known for this project ({found.reason}). Save one that "
+            f"has {PORT_PLACEHOLDER} where the port goes, for example:\n"
+            f'  web_prototype_server.py config set --cmd "node server.js --port {PORT_PLACEHOLDER}"'
+        )
+    return found.dev_command
+
+
+def _log_tail(log: Path) -> str:
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return "(no server log)"
+    return "\n".join(lines[-LOG_TAIL_LINES:])
+
+
+def _wait_for_answer(proc: Process, url: str, timeout_s: int, rt: Runtime) -> str:
+    """Poll until the URL answers, the process exits, or the timeout passes."""
+    deadline = rt.clock() + timeout_s
+    while True:
+        if rt.http_get(url):
+            return "answered"
+        if proc.poll() is not None:
+            return "exited"
+        if rt.clock() >= deadline:
+            return "timed out"
+        rt.sleep(POLL_INTERVAL_S)
+
+
+def _write_state(
+    where: Paths, proc: Process, port: int, url: str, command: str
+) -> None:
+    state = {
+        "pid": proc.pid,
+        "port": port,
+        "url": url,
+        "command": command,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _write_atomic(where.state, json.dumps(state, indent=2) + "\n")
+
+
+def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
+    """Start the dev server on a port this script chooses; report its URL only once
+    it answers. Retries once when the server loses the race for its port."""
+    where = paths(repo)
+    config = load_config(where)
+    command = resolve_command(repo, config)
+    timeout_s = _timeout_s(config)
+    for attempt in (1, 2):
+        port = rt.pick_port()
+        url = f"http://localhost:{port}"
+        proc = rt.spawn(command.replace(PORT_PLACEHOLDER, str(port)), repo, where.log)
+        _write_state(
+            where, proc, port, url, command.replace(PORT_PLACEHOLDER, str(port))
+        )
+        print(
+            f"waiting up to {timeout_s} s for the dev server on port {port}",
+            file=out,
+            flush=True,
+        )
+        outcome = _wait_for_answer(proc, url, timeout_s, rt)
+        if outcome == "answered":
+            print(url, file=out, flush=True)
+            return EXIT_OK
+        rt.kill_group(proc.pid)
+        proc.wait()
+        where.state.unlink(missing_ok=True)
+        if not (
+            outcome == "exited"
+            and attempt == 1
+            and BIND_RACE.search(_log_tail(where.log))
+        ):
+            break
+    reason = (
+        f"did not answer within {timeout_s} s"
+        if outcome == "timed out"
+        else f"exited (code {proc.poll()}) before answering"
+    )
+    print(f"the dev server {reason}. Last {LOG_TAIL_LINES} log lines:", file=err)
+    print(_log_tail(where.log), file=err)
+    return EXIT_FAILED
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="web_prototype_server.py", description=__doc__
@@ -276,27 +470,41 @@ def _build_parser() -> argparse.ArgumentParser:
     config_cmd.add_argument(
         "--timeout", type=int, help="seconds to wait for the server"
     )
+    start_cmd = commands.add_parser(
+        "start", help="start the dev server and print its URL once it answers"
+    )
+    start_cmd.add_argument("--repo", type=Path, default=None)
     return parser
 
 
-def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace, runtime: Runtime) -> int:
     repo = (args.repo or Path.cwd()).resolve()
     if args.command == "detect":
         found = detect(DiskFiles(repo))
         print(json.dumps({**asdict(found), "needs_command": found.needs_command}))
         return EXIT_OK
+    if args.command == "start":
+        return start_server(repo, runtime, sys.stdout, sys.stderr)
     set_config(paths(repo), command=args.cmd, timeout_s=args.timeout)
     print("saved")
     return EXIT_OK
 
 
-def main(argv: Sequence[str] | None = None, *, platform: str | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    platform: str | None = None,
+    runtime: Runtime | None = None,
+) -> int:
     if (platform or sys.platform).startswith("win"):
         print("web-prototype server: Windows is not supported yet", file=sys.stderr)
         return EXIT_FAILED
     args = _build_parser().parse_args(argv)
     try:
-        return _run(args)
+        return _run(args, runtime or Runtime())
+    except NeedsCommand as err:
+        print(f"web-prototype server: {err}", file=sys.stderr)
+        return EXIT_NEEDS_COMMAND
     except ScriptError as err:
         print(f"web-prototype server: {err}", file=sys.stderr)
         return EXIT_FAILED

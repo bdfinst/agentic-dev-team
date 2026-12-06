@@ -1,0 +1,56 @@
+"""A stand-in dev server for the web_prototype_server tests.
+
+    serve.py PORT [--delay S] [--exit CODE] [--bind-race-once MARKER] [--pid-file FILE]
+
+Answers every GET with 200 on 127.0.0.1:PORT. Options make it misbehave on cue:
+--delay waits before it listens, --exit exits without listening, and
+--bind-race-once fails once (the marker file records that it did) the way a
+server that lost a port race does.
+"""
+
+import argparse
+import http.server
+import os
+import sys
+import time
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"prototype fixture\n"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("port", type=int)
+    parser.add_argument("--delay", type=float, default=0)
+    parser.add_argument("--exit", type=int, default=None)
+    parser.add_argument("--bind-race-once", default=None)
+    parser.add_argument("--pid-file", default=None)
+    args = parser.parse_args()
+
+    if args.pid_file:
+        with open(args.pid_file, "w") as handle:
+            handle.write(str(os.getpid()))
+    if args.exit is not None:
+        print("fixture server: refusing to listen", flush=True)
+        sys.exit(args.exit)
+    if args.bind_race_once and not os.path.exists(args.bind_race_once):
+        open(args.bind_race_once, "w").close()
+        print("OSError: [Errno 98] Address already in use", flush=True)
+        sys.exit(1)
+    time.sleep(args.delay)
+    server = http.server.HTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"fixture server listening on {args.port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
