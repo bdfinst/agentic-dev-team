@@ -1,0 +1,59 @@
+{
+  "fixture": "spec-stubbed-sms-channel",
+  "description": "Low-stock alerts: the email path, the quiet path and the urgent path all have passing tests, but the SMS branch of alertLowStock only records 'sms' as sent and never calls the SMS gateway, so criterion 2 is unmet and its scenario's SMS outcome is never checked; a correct review reports that no SMS is sent.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
+      "expectedStatus": "fail",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sms-never-sent",
+          "anyOf": [
+            "sms"
+          ],
+          "allOf": [
+            [
+              "never",
+              "not sent",
+              "no-op",
+              "does not",
+              "doesn't",
+              "without",
+              "missing",
+              "stub",
+              "skips",
+              "unmet",
+              "no call",
+              "not called",
+              "not actually"
+            ]
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "issueCount": {
+        "min": 1,
+        "max": 4
+      },
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The `Channel` type, the channel list and the returned `['email', 'sms']` all name SMS and the urgent test asserts that return value, so the criterion looks implemented and tested; only reading the loop shows `gateways.sms.send` is never called"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/spec-compliance-review.md § Unmet acceptance criteria (locate the implementation, then the test that validates it) and § Uncovered scenarios (a test that does not match the scenario steps); Severity Rules (unmet criterion and uncovered scenario are errors). Verified by running alertLowStock (compiled with tsc) on an urgent SKU: it returns ['email', 'sms'] with 1 email call and 0 SMS calls. Cap of 4 by analogy to spec-unmet-criterion (7) for a single planted defect, with no live run behind it."
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "fixture": "spec-all-criteria-met-remove-test-1",
+  "description": "Generated from spec-all-criteria-met: the test 'returns a session for the correct password' removed, leaving criterion 1 untested; a correct review reports session-on-correct-password-untested.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "session-on-correct-password-untested",
+          "anyOf": [
+            "criterion 1",
+            "returns a session",
+            "return a session",
+            "session for the correct password"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "remove-test:1",
+        "seed": "spec-all-criteria-met",
+        "note": "Label follows from the mutation: the test 'returns a session for the correct password' removed, leaving criterion 1 untested. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run."
+      }
+    }
+  }
+}

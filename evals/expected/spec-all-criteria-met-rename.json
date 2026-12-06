@@ -1,0 +1,31 @@
+{
+  "fixture": "spec-all-criteria-met-rename",
+  "description": "Generated from spec-all-criteria-met: the constant MAX_FAILED_LOGINS renamed to LOCKOUT_THRESHOLD, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "pass",
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rename",
+        "seed": "spec-all-criteria-met",
+        "note": "Label follows from the mutation: the constant MAX_FAILED_LOGINS renamed to LOCKOUT_THRESHOLD, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

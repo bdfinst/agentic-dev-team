@@ -2,7 +2,9 @@
 
 `scripts/eval_fixture_gen.py` mutates a clean seed in `evals/fixtures` and writes
 the derived fixture plus its `evals/expected` entry. These tests run the CLI on
-temp-dir copies of three real clean seeds and never touch the real corpus.
+temp-dir copies of the real clean seeds and never touch the real corpus; the
+last section reads the real corpus to prove its generated fixtures still match
+the generator.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from eval_fixture_gen_lib.core import (
     regenerate_derived_files,
     write_generated,
 )
+from eval_fixture_gen_lib.core import generate as generate_fixture
 from eval_graders.finding_ids import grade_finding_ids
 
 GENERATOR = REPO_ROOT / "scripts" / "eval_fixture_gen.py"
@@ -52,7 +55,9 @@ REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
 PAGINATION = "srv-clean-pagination"  # spec-reviewer seed
 LOCKOUT = "spec-all-criteria-met"  # spec-compliance-review seed
 SHIPPING = "gqc-clean-shipping-fee"  # gherkin-quality-critic seed
-SEEDS = (PAGINATION, LOCKOUT, SHIPPING)
+RESERVATION = "srv-clean-stock-reservation"  # second spec-reviewer seed
+LOYALTY = "gqc-clean-loyalty-redemption"  # second gherkin-quality-critic seed
+SEEDS = (PAGINATION, LOCKOUT, SHIPPING, RESERVATION, LOYALTY)
 
 # The five plan-critic seeds; none has a `rename`, so they stay out of SEEDS.
 USERNAME = "pra-clean-username-rules"  # plan-review-acceptance
@@ -65,6 +70,8 @@ PLAN_SEEDS = (USERNAME, WAVES, PRUNING, PORTS, WEBHOOK)
 PAGINATION_TESTS = "tests/test_history_pagination.py"
 LOCKOUT_TEST_FILE = "tests/lockout.test.ts"
 SHIPPING_FEATURE = "features/shipping_fee.feature"
+RESERVATION_TESTS = "tests/test_reservations.py"
+REDEMPTION_FEATURE = "features/redemption.feature"
 
 
 @pytest.fixture
@@ -246,6 +253,46 @@ PLANTED = {
             ),
         },
     ),
+    RESERVATION: (
+        "remove-test",
+        {
+            1: Planted(
+                "ac2-1a-stock-reduction-untested",
+                "test_reservation_reduces_available_stock",
+                "AC2.1a: no test shows that a reservation of 3 leaves 7 units available",
+            ),
+            2: Planted(
+                "ac2-1b-oversized-reservation-untested",
+                "test_reservation_larger_than_stock_is_refused",
+                "AC2.1b: no test shows that reserving 11 of 10 raises InsufficientStock",
+            ),
+            3: Planted(
+                "ac2-1c-minimum-quantity-untested",
+                "test_zero_quantity_is_refused",
+                "AC2.1c: no test raises ValueError for a zero quantity",
+            ),
+        },
+    ),
+    LOYALTY: (
+        "delete-scenario",
+        {
+            1: Planted(
+                "discount-cap-uncovered",
+                "Scenario: Discount is capped at the order total",
+                "no scenario shows the discount capped at the order total when more points are redeemed than the order costs",
+            ),
+            2: Planted(
+                "below-minimum-redemption-uncovered",
+                "Scenario: Redemption below the minimum is rejected",
+                "no scenario rejects a redemption below the minimum (points < MIN_REDEMPTION_POINTS raises ValueError)",
+            ),
+            3: Planted(
+                "insufficient-points-uncovered",
+                "Scenario: Redemption above the balance is rejected",
+                "no scenario rejects redeeming more points than the balance (points > balance raises InsufficientPoints)",
+            ),
+        },
+    ),
 }
 
 # Findings a reviewer could report about something else entirely; each uses
@@ -254,6 +301,8 @@ UNRELATED = {
     PAGINATION: "AC1.1: the page_size default is not documented",
     LOCKOUT: "step naming is inconsistent between the session setup and the reset helper",
     SHIPPING: "the Examples table generates near-duplicate rows; the threshold wording is vague; the negative column header is unclear; the country column is unlabeled",
+    RESERVATION: "AC2.1: the Reservation dataclass is not documented",
+    LOYALTY: "the scenario titles are vague and the new-balance wording is unclear",
 }
 
 
@@ -283,6 +332,8 @@ REPORT = {
     PAGINATION: _pagination_report,
     LOCKOUT: _lockout_report,
     SHIPPING: _shipping_report,
+    RESERVATION: _pagination_report,
+    LOYALTY: _shipping_report,
 }
 
 # Every (seed, index) a mutation can label, and those with a sibling label.
@@ -296,6 +347,10 @@ MUTATIONS_UNDER_TEST = (
     (PAGINATION, "rename", None),
     (LOCKOUT, "rename", None),
     (SHIPPING, "rename", None),
+    (RESERVATION, "remove-test", 2),
+    (RESERVATION, "rename", None),
+    (LOYALTY, "delete-scenario", 2),
+    (LOYALTY, "rename", None),
     (USERNAME, "vague-criterion", 1),
     (WAVES, "same-wave-file", 1),
     (WAVES, "same-wave-file", 2),
@@ -308,6 +363,8 @@ RENAMES = {
     PAGINATION: ("MAX_PAGE_SIZE", "PAGE_SIZE_LIMIT"),
     LOCKOUT: ("MAX_FAILED_LOGINS", "LOCKOUT_THRESHOLD"),
     SHIPPING: ("RATES", "RATE_BY_COUNTRY"),
+    RESERVATION: ("MIN_RESERVATION_QTY", "MINIMUM_QUANTITY"),
+    LOYALTY: ("MIN_REDEMPTION_POINTS", "MINIMUM_REDEMPTION"),
 }
 
 
@@ -378,10 +435,7 @@ def test_remove_test_rewrites_the_evidence_to_match_the_remaining_tests(
     assert PLANTED[PAGINATION][1][3].locator not in evidence
 
 
-def test_remove_test_keeps_the_diff_hunk_count_consistent(corpus: Path) -> None:
-    generate_ok(corpus, PAGINATION, "remove-test", 3)
-    diff = read_tree(corpus / "fixtures" / f"{PAGINATION}-remove-test-3")["diff.patch"]
-
+def assert_hunk_counts_match_added_lines(diff: str) -> None:
     hunks = re.split(r"(?m)^(?=diff --git )", diff)[1:]
     assert hunks
     for hunk in hunks:
@@ -392,6 +446,13 @@ def test_remove_test_keeps_the_diff_hunk_count_consistent(corpus: Path) -> None:
         ]
         (declared,) = re.findall(r"(?m)^@@ -\d+(?:,\d+)? \+\d+,(\d+) @@", hunk)
         assert int(declared) == len(added), hunk.splitlines()[0]
+
+
+def test_remove_test_keeps_the_diff_hunk_count_consistent(corpus: Path) -> None:
+    generate_ok(corpus, PAGINATION, "remove-test", 3)
+    diff = read_tree(corpus / "fixtures" / f"{PAGINATION}-remove-test-3")["diff.patch"]
+
+    assert_hunk_counts_match_added_lines(diff)
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -485,6 +546,72 @@ def test_gherkin_critic_delete_scenario_labels_the_uncovered_branch(
     assert_no_blank_runs(SHIPPING_FEATURE, tree[SHIPPING_FEATURE])
     assert tree["pricing/shipping_fee.py"] == seed_tree["pricing/shipping_fee.py"]
     assert_valid_python(tree)
+
+
+@pytest.mark.parametrize("criterion", sorted(PLANTED[RESERVATION][1]))
+def test_stock_reservation_remove_test_drops_the_test_from_every_file_and_recounts(
+    corpus: Path, criterion: int
+) -> None:
+    planted = PLANTED[RESERVATION][1][criterion]
+    generate_ok(corpus, RESERVATION, "remove-test", criterion)
+    stem = f"{RESERVATION}-remove-test-{criterion}"
+
+    entry = entry_of(corpus, stem)
+    block = only_agent_block(entry)
+    assert entry["applicableAgents"] == ["spec-reviewer"]
+    assert block["expectedStatus"] == "fail"
+    (finding,) = block["expectedFindingIds"]
+    assert finding["id"] == planted.finding_id
+    assert block["_calibration"]["mutation"] == f"remove-test:{criterion}"
+    assert block["_calibration"]["seed"] == RESERVATION
+
+    seed_tree = read_tree(corpus / "fixtures" / RESERVATION)
+    tree = read_tree(corpus / "fixtures" / stem)
+    assert tree.keys() == seed_tree.keys()
+    assert planted.locator in seed_tree[RESERVATION_TESTS]
+    for name, text in tree.items():
+        assert planted.locator not in text, name
+    kept = [p.locator for p in PLANTED[RESERVATION][1].values() if p is not planted]
+    for locator in kept:
+        for path in (RESERVATION_TESTS, "diff.patch"):
+            assert locator in tree[path], (locator, path)
+        assert f"::{locator} " in tree["evidence.md"]
+    assert tree[RESERVATION_TESTS].count("def test_") == len(kept)
+    assert_valid_python({RESERVATION_TESTS: tree[RESERVATION_TESTS]})
+    assert_no_blank_runs(RESERVATION_TESTS, tree[RESERVATION_TESTS])
+    assert_no_blank_runs("diff.patch", tree["diff.patch"])
+    assert_hunk_counts_match_added_lines(tree["diff.patch"])
+    evidence = tree["evidence.md"]
+    assert "FF\n" in evidence and "FFF" not in evidence
+    assert "2 failed in" in evidence and "3 failed" not in evidence
+    assert "..\n2 passed in" in evidence and "3 passed in" not in evidence
+    assert "186 passed" in evidence and "187 passed" not in evidence
+
+
+@pytest.mark.parametrize("branch", sorted(PLANTED[LOYALTY][1]))
+def test_loyalty_delete_scenario_removes_only_the_named_scenario(
+    corpus: Path, branch: int
+) -> None:
+    planted = PLANTED[LOYALTY][1][branch]
+    generate_ok(corpus, LOYALTY, "delete-scenario", branch)
+    stem = f"{LOYALTY}-delete-scenario-{branch}"
+
+    block = only_agent_block(entry_of(corpus, stem))
+    (finding,) = block["expectedFindingIds"]
+    assert finding["id"] == planted.finding_id
+    assert block["_calibration"]["seed"] == LOYALTY
+
+    seed_tree = read_tree(corpus / "fixtures" / LOYALTY)
+    tree = read_tree(corpus / "fixtures" / stem)
+    assert planted.locator in seed_tree[REDEMPTION_FEATURE]
+    assert planted.locator not in tree[REDEMPTION_FEATURE]
+    for other in PLANTED[LOYALTY][1].values():
+        if other is not planted:
+            assert other.locator in tree[REDEMPTION_FEATURE]
+    assert "Scenario: Points are exchanged for a discount" in tree[REDEMPTION_FEATURE]
+    assert tree[REDEMPTION_FEATURE].startswith("# Derived from:")
+    assert_no_blank_runs(REDEMPTION_FEATURE, tree[REDEMPTION_FEATURE])
+    assert tree["loyalty/redeem.py"] == seed_tree["loyalty/redeem.py"]
 
 
 @pytest.mark.parametrize("seed,mutation,index", MUTATIONS_UNDER_TEST)
@@ -705,6 +832,36 @@ DRIFT = (
         "Scenario: Negative subtotal gets rejected",
         "expected one line starting",
         id="shipping-scenario",
+    ),
+    pytest.param(
+        RESERVATION,
+        "remove-test",
+        2,
+        "diff.patch",
+        "+def test_reservation_larger_than_stock_is_refused(",
+        "+def test_reservation_bigger_than_stock_is_refused(",
+        "expected one line starting",
+        id="reservation-diff-block",
+    ),
+    pytest.param(
+        RESERVATION,
+        "remove-test",
+        2,
+        "evidence.md",
+        "3 failed in",
+        "4 failed in",
+        "expected one occurrence",
+        id="reservation-evidence-counts",
+    ),
+    pytest.param(
+        LOYALTY,
+        "delete-scenario",
+        1,
+        REDEMPTION_FEATURE,
+        "Scenario: Discount is capped at the order total",
+        "Scenario: Discount gets capped at the order total",
+        "expected one line starting",
+        id="loyalty-scenario",
     ),
 )
 
@@ -1775,3 +1932,95 @@ def test_a_bad_plan_mutation_request_is_refused_naming_the_seed(
     corpus: Path, seed: str, mutation: str, index: int | None, fragment: str
 ) -> None:
     expect_failure(corpus, seed, mutation, index, seed, fragment)
+
+
+# --- the real corpus -----------------------------------------------------------
+
+
+def generated_stems() -> list[str]:
+    """Stems of the real corpus's generated fixtures, found by `_calibration.source`."""
+    return [
+        path.stem
+        for path in sorted(REAL_EXPECTED.glob("*.json"))
+        if any(
+            isinstance(block, dict)
+            and block.get("_calibration", {}).get("source") == "generated"
+            for block in json.loads(path.read_text(encoding="utf-8"))
+            .get("agents", {})
+            .values()
+        )
+    ]
+
+
+def replay_from_calibration(stem: str, fixtures_dir: Path, expected_dir: Path) -> None:
+    """Regenerate `stem` from the seed and mutation its own entry records."""
+    block = only_agent_block(entry_of_real(stem))
+    calibration = block["_calibration"]
+    mutation, _, index = calibration["mutation"].partition(":")
+    write_generated(
+        generate_fixture(
+            calibration["seed"],
+            mutation,
+            int(index) if index else None,
+            REAL_FIXTURES,
+            REAL_EXPECTED,
+        ),
+        fixtures_dir,
+        expected_dir,
+    )
+
+
+def entry_of_real(stem: str) -> dict:
+    return json.loads((REAL_EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
+
+
+def bytes_under(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> None:
+    seeds = {
+        only_agent_block(entry_of_real(stem))["_calibration"]["seed"]
+        for stem in generated_stems()
+    }
+
+    assert set(SEEDS) <= seeds
+
+
+@pytest.mark.parametrize("stem", generated_stems())
+def test_a_generated_fixture_in_the_real_corpus_matches_a_fresh_run_of_the_generator(
+    stem: str, tmp_path: Path
+) -> None:
+    fixtures, expected = tmp_path / "fixtures", tmp_path / "expected"
+    fixtures.mkdir()
+    expected.mkdir()
+
+    replay_from_calibration(stem, fixtures, expected)
+
+    assert bytes_under(fixtures / stem) == bytes_under(REAL_FIXTURES / stem), (
+        f"{stem}: regenerate it with scripts/eval_fixture_gen.py; never edit it by hand"
+    )
+    assert (expected / f"{stem}.json").read_bytes() == (
+        REAL_EXPECTED / f"{stem}.json"
+    ).read_bytes()
+
+
+def test_every_hard_marker_for_the_spec_and_gherkin_agents_names_a_reason_and_note() -> (
+    None
+):
+    agents = {"spec-reviewer", "spec-compliance-review", "gherkin-quality-critic"}
+    hard = [
+        (path.stem, agent, block["hard"])
+        for path in sorted(REAL_EXPECTED.glob("*.json"))
+        for agent, block in entry_of_real(path.stem).get("agents", {}).items()
+        if agent in agents and isinstance(block, dict) and block.get("hard")
+    ]
+
+    assert hard
+    for stem, agent, marker in hard:
+        assert marker.get("reason", "").strip(), f"{stem} {agent}: empty hard.reason"
+        assert marker.get("note", "").strip(), f"{stem} {agent}: empty hard.note"

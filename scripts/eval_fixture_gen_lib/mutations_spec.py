@@ -72,6 +72,90 @@ register_seed(
     )
 )
 
+_RESERVATION_TESTS = "tests/test_reservations.py"
+
+
+def _remove_reservation_test(
+    criterion: str,
+    behavior: str,
+    test: str,
+    finding_id: str,
+    keywords: tuple[str, ...],
+) -> Target:
+    return Target(
+        f"the test of {criterion} ({behavior}) removed",
+        edits=(
+            RemoveBlock(_RESERVATION_TESTS, f"def {test}("),
+            RemoveBlock("diff.patch", f"def {test}(", prefix="+"),
+            DropLines("evidence.md", f"::{test} "),
+            Replace("evidence.md", "FFF\n", "FF\n"),
+            Replace("evidence.md", "3 failed in", "2 failed in"),
+            Replace("evidence.md", "...\n3 passed in", "..\n2 passed in"),
+            Replace("evidence.md", "187 passed", "186 passed"),
+        ),
+        finding_id=finding_id,
+        keywords=keywords,
+    )
+
+
+register_seed(
+    SeedProfile(
+        stem="srv-clean-stock-reservation",
+        agent="spec-reviewer",
+        targets={
+            "remove-test": (
+                _remove_reservation_test(
+                    "AC2.1a",
+                    "a reservation reduces available stock",
+                    "test_reservation_reduces_available_stock",
+                    "ac2-1a-stock-reduction-untested",
+                    (
+                        "AC2.1a",
+                        "reduces available",
+                        "reduce available",
+                        "7 units",
+                        "decrement",
+                    ),
+                ),
+                _remove_reservation_test(
+                    "AC2.1b",
+                    "an oversized reservation raises InsufficientStock",
+                    "test_reservation_larger_than_stock_is_refused",
+                    "ac2-1b-oversized-reservation-untested",
+                    (
+                        "AC2.1b",
+                        "InsufficientStock",
+                        "larger than stock",
+                        "more than available",
+                        "exceeds available",
+                    ),
+                ),
+                _remove_reservation_test(
+                    "AC2.1c",
+                    "a quantity below the minimum raises ValueError",
+                    "test_zero_quantity_is_refused",
+                    "ac2-1c-minimum-quantity-untested",
+                    (
+                        "AC2.1c",
+                        "ValueError",
+                        "zero quantity",
+                        "quantity below",
+                        "MIN_RESERVATION_QTY",
+                    ),
+                ),
+            ),
+            "rename": (
+                Target(
+                    "the constant MIN_RESERVATION_QTY renamed to MINIMUM_QUANTITY, behavior unchanged",
+                    edits=(
+                        RenameIdentifier("MIN_RESERVATION_QTY", "MINIMUM_QUANTITY"),
+                    ),
+                ),
+            ),
+        },
+    )
+)
+
 _LOCKOUT_TESTS = "tests/lockout.test.ts"
 
 
@@ -225,6 +309,74 @@ register_seed(
                 Target(
                     "the constant RATES renamed to RATE_BY_COUNTRY, behavior unchanged",
                     edits=(RenameIdentifier("RATES", "RATE_BY_COUNTRY"),),
+                ),
+            ),
+        },
+    )
+)
+
+_REDEMPTION_FEATURE = "features/redemption.feature"
+
+
+def _delete_redemption_scenario(
+    heading: str, branch: str, finding_id: str, keywords: tuple[str, ...]
+) -> Target:
+    return Target(
+        f"the scenario '{heading}' deleted, leaving the {branch} branch uncovered",
+        edits=(RemoveBlock(_REDEMPTION_FEATURE, heading),),
+        finding_id=finding_id,
+        keywords=keywords,
+    )
+
+
+register_seed(
+    SeedProfile(
+        stem="gqc-clean-loyalty-redemption",
+        agent="gherkin-quality-critic",
+        targets={
+            "delete-scenario": (
+                _delete_redemption_scenario(
+                    "Scenario: Discount is capped at the order total",
+                    "order-total cap",
+                    "discount-cap-uncovered",
+                    (
+                        "capped",
+                        "cap at the order total",
+                        "exceeds the order total",
+                        "min(points",
+                        "order total",
+                    ),
+                ),
+                _delete_redemption_scenario(
+                    "Scenario: Redemption below the minimum is rejected",
+                    "below-minimum",
+                    "below-minimum-redemption-uncovered",
+                    (
+                        "below the minimum",
+                        "minimum redemption",
+                        "MIN_REDEMPTION_POINTS",
+                        "points < ",
+                    ),
+                ),
+                _delete_redemption_scenario(
+                    "Scenario: Redemption above the balance is rejected",
+                    "above-balance",
+                    "insufficient-points-uncovered",
+                    (
+                        "InsufficientPoints",
+                        "insufficient points",
+                        "more points than the balance",
+                        "exceeds the balance",
+                        "points > balance",
+                    ),
+                ),
+            ),
+            "rename": (
+                Target(
+                    "the constant MIN_REDEMPTION_POINTS renamed to MINIMUM_REDEMPTION, behavior unchanged",
+                    edits=(
+                        RenameIdentifier("MIN_REDEMPTION_POINTS", "MINIMUM_REDEMPTION"),
+                    ),
                 ),
             ),
         },

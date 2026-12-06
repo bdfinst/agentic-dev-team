@@ -1,0 +1,41 @@
+{
+  "fixture": "spec-all-criteria-met-remove-test-2",
+  "description": "Generated from spec-all-criteria-met: the test 'locks the account on the fifth consecutive wrong password' removed, leaving criterion 2 and its scenario untested; a correct review reports fifth-failure-lock-untested.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "fifth-failure-lock-untested",
+          "anyOf": [
+            "criterion 2",
+            "fifth",
+            "5 consecutive",
+            "five consecutive",
+            "locks the account"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "remove-test:2",
+        "seed": "spec-all-criteria-met",
+        "note": "Label follows from the mutation: the test 'locks the account on the fifth consecutive wrong password' removed, leaving criterion 2 and its scenario untested. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run."
+      }
+    }
+  }
+}

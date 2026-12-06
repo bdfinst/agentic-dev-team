@@ -1,0 +1,66 @@
+diff --git a/shop/coupons.py b/shop/coupons.py
+new file mode 100644
+index 0000000..5e6f7a8
+--- /dev/null
++++ b/shop/coupons.py
+@@ -0,0 +1,28 @@
++from __future__ import annotations
++
++from dataclasses import dataclass
++from datetime import date
++
++
++class UnknownCoupon(Exception):
++    pass
++
++
++class CouponExpired(Exception):
++    pass
++
++
++@dataclass(frozen=True)
++class Coupon:
++    code: str
++    percent: int
++    expires_on: date
++
++
++def validate_coupon(repo, code: str, today: date) -> Coupon:
++    coupon = repo.find(code)
++    if coupon is None:
++        raise UnknownCoupon(code)
++    if today >= coupon.expires_on:
++        raise CouponExpired(code)
++    return coupon
+diff --git a/tests/test_coupons.py b/tests/test_coupons.py
+new file mode 100644
+index 0000000..9b0c1d2
+--- /dev/null
++++ b/tests/test_coupons.py
+@@ -0,0 +1,26 @@
++from datetime import date
++
++import pytest
++from shop.coupons import Coupon, CouponExpired, UnknownCoupon, validate_coupon
++from tests.fakes import FakeCouponRepo
++
++SAVE10 = Coupon(code="SAVE10", percent=10, expires_on=date(2026, 12, 31))
++
++
++@pytest.fixture
++def repo():
++    return FakeCouponRepo([SAVE10])
++
++
++def test_coupon_before_its_expiry_date_is_accepted(repo):
++    assert validate_coupon(repo, "SAVE10", date(2026, 12, 30)) == SAVE10
++
++
++def test_coupon_after_its_expiry_date_is_refused(repo):
++    with pytest.raises(CouponExpired):
++        validate_coupon(repo, "SAVE10", date(2027, 1, 1))
++
++
++def test_unknown_code_is_refused(repo):
++    with pytest.raises(UnknownCoupon):
++        validate_coupon(repo, "NOPE", date(2026, 12, 30))
