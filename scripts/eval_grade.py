@@ -143,7 +143,7 @@ def _load_json(path: Path):
 # --------------------------------------------------------------------------
 
 
-def _entry_grader(block: str, espec: dict) -> str:
+def entry_grader(block: str, espec: dict) -> str:
     """Resolve the grader name for one expected entry.
 
     An explicit ``grader`` field wins; otherwise fall back to the block default
@@ -447,7 +447,7 @@ def _pair_harness_error(pair: str, got) -> HarnessError | None:
 
 def _grade_pair(block: str, espec: dict, got) -> tuple[bool, list]:
     """Grade one pair's real output through its registered grader; return (passed, fails)."""
-    grader_name = _entry_grader(block, espec)
+    grader_name = entry_grader(block, espec)
     grader = get_grader(grader_name)
     if grader is None:
         return False, [(f"unknown grader {grader_name!r} (known: "

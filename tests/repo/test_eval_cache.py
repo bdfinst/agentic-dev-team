@@ -11,6 +11,7 @@ Ported from tests/repo/eval_cache_tests.bats (issue #572: bash -> Python).
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -67,6 +68,13 @@ def _fingerprint(corpus: Path) -> str:
         if line.startswith("fingerprint: "):
             return line[len("fingerprint: ") :]
     return ""
+
+
+def _store(corpus: Path, *extra: str) -> None:
+    """Store the passing actuals; a setup call must not fail silently."""
+    res = _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"), *extra)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "stored 1 passing pair" in res.stdout
 
 
 def _write_passing_actuals(corpus: Path) -> Path:
@@ -166,7 +174,7 @@ def test_stored_pass_replays_as_cache_hit(corpus: Path) -> None:
 
 def test_plan_changing_input_after_store_busts_cache(corpus: Path) -> None:
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"))
+    _store(corpus)
     (corpus / "evals" / "fixtures" / "demo.ts").write_text("const x = 999\n")
     res = _run(corpus, "--plan")
     out = res.stdout + res.stderr
@@ -176,7 +184,7 @@ def test_plan_changing_input_after_store_busts_cache(corpus: Path) -> None:
 
 def test_corrupt_cache_silently_ignored(corpus: Path) -> None:
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"))
+    _store(corpus)
     (corpus / "evals" / ".eval-cache.json").write_text("not json {\n")
     res = _run(corpus, "--plan")
     out = res.stdout + res.stderr
@@ -201,7 +209,7 @@ def test_failing_pair_not_cached(corpus: Path) -> None:
 
 def test_cache_file_lives_at_evals_dot_eval_cache_json(corpus: Path) -> None:
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"))
+    _store(corpus)
     assert (corpus / "evals" / ".eval-cache.json").is_file()
 
 
@@ -216,7 +224,7 @@ MODEL_B = "claude-sonnet-4-6"
 def test_different_model_is_a_cache_miss(corpus: Path) -> None:
     """A PASS memoized at one model does not replay for another model."""
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"), "--model", MODEL_A)
+    _store(corpus, "--model", MODEL_A)
     res = _run(corpus, "--plan", "--model", MODEL_B)
     out = res.stdout + res.stderr
     assert res.returncode == 0, out
@@ -226,7 +234,7 @@ def test_different_model_is_a_cache_miss(corpus: Path) -> None:
 def test_same_model_replay_is_unaffected(corpus: Path) -> None:
     """Same-model replay with unchanged transitive inputs still hits."""
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"), "--model", MODEL_A)
+    _store(corpus, "--model", MODEL_A)
     res = _run(corpus, "--plan", "--model", MODEL_A, "--replay-out", str(corpus / "replay.json"))
     out = res.stdout + res.stderr
     assert res.returncode == 0, out
@@ -273,7 +281,7 @@ def test_legacy_entry_without_model_dimension_busts_once(corpus: Path) -> None:
     assert "miss demo::demo-review" in out
     # Re-store under the model-aware scheme, then replay hits normally.
     _write_passing_actuals(corpus)
-    _run(corpus, "--store", "--actuals", str(corpus / "actuals.json"), "--model", MODEL_A)
+    _store(corpus, "--model", MODEL_A)
     res = _run(corpus, "--plan", "--model", MODEL_A)
     out = res.stdout + res.stderr
     assert "miss demo::demo-review" not in out
@@ -327,14 +335,18 @@ def test_an_unchanged_dispatcher_keeps_the_fingerprint(
     assert first == second
 
 
-def test_the_shipped_dispatcher_is_the_live_gate_and_model_effort() -> None:
+def test_the_shipped_dispatcher_includes_the_gate_the_grader_and_the_harness() -> None:
     eval_cache = _import_eval_cache()
-    sources = eval_cache.Dirs(REPO_ROOT).dispatcher
+    sources = set(eval_cache.Dirs(REPO_ROOT).dispatcher)
 
-    assert sources[0] == REPO_ROOT / "scripts" / "eval_live_gate.py"
-    assert sources[0].is_file()
-    assert sources[1] == REPO_ROOT / "scripts" / "lib" / "model_effort"
-    assert (sources[1] / "dispatch.py").is_file()
+    assert {
+        REPO_ROOT / "scripts" / "eval_live_gate.py",
+        REPO_ROOT / "scripts" / "eval_grade.py",
+        REPO_ROOT / "scripts" / "lib" / "model_effort",
+    } <= sources
+    for source in sources:
+        assert source.exists(), source
+    assert (REPO_ROOT / "scripts" / "lib" / "model_effort" / "dispatch.py").is_file()
 
 
 def test_the_shipped_dispatcher_includes_the_scripts_the_harness_loads() -> None:
@@ -361,4 +373,32 @@ def test_the_shipped_dispatcher_includes_the_scripts_the_harness_loads() -> None
 def test_the_explain_output_names_the_dispatcher_version(corpus: Path) -> None:
     res = _run(corpus, "--fingerprint", "demo::demo-review")
 
-    assert "dispatcher:" in res.stdout
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert re.search(r"dispatcher:\s+[0-9a-f]{16}", res.stdout)
+
+
+def test_save_cache_replaces_the_file_whole_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run killed mid-write must leave the previous cache, not a truncated one."""
+    eval_cache = _import_eval_cache()
+    path = tmp_path / "evals" / ".eval-cache.json"
+    eval_cache.save_cache(path, {"entries": {"old": {}}})
+
+    def fail_to_replace(*_):
+        raise OSError("killed before the replace")
+
+    monkeypatch.setattr(eval_cache.os, "replace", fail_to_replace)
+    with pytest.raises(OSError):
+        eval_cache.save_cache(path, {"entries": {"new": {}}})
+
+    assert json.loads(path.read_text()) == {"entries": {"old": {}}}
+
+
+def test_save_cache_leaves_no_partial_file_behind(tmp_path: Path) -> None:
+    eval_cache = _import_eval_cache()
+    path = tmp_path / "cache.json"
+
+    eval_cache.save_cache(path, {"entries": {}})
+
+    assert [p.name for p in tmp_path.iterdir()] == ["cache.json"]

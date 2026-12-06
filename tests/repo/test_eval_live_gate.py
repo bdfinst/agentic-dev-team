@@ -14,39 +14,23 @@ from pathlib import Path
 
 import pytest
 from ab_live_gate import (
-    EXPIRING_TIMEOUT,
+    EXPIRING_TIMEOUT_SECONDS,
     GATE,
     PASS_OUTPUT,
     PLAN_CRITIC_OUTPUT,
     SPEC_REVIEWER_OUTPUT,
     STUB_RUN_SECONDS,
-    Corpus,
+    GateFixtures,
     answer,
     run,
     stream,
 )
 from ab_stub_claude import StubClaude, flag_value
+from model_effort import dispatch
 from model_effort.fixtures import staged_name
 
 
-@pytest.fixture
-def corpus(tmp_path: Path) -> Corpus:
-    return Corpus(tmp_path / "corpus")
-
-
-@pytest.fixture
-def stub(tmp_path: Path) -> StubClaude:
-    directory = tmp_path / "stub"
-    directory.mkdir()
-    return StubClaude(directory, **answer(PASS_OUTPUT))
-
-
-@pytest.fixture
-def out(tmp_path: Path) -> Path:
-    return tmp_path / "actuals.json"
-
-
-class TestIsolation:
+class TestIsolation(GateFixtures):
     def test_each_pair_runs_alone_with_only_its_staged_fixture(self, corpus, stub, out):
         first = corpus.add_pair("alpha-clean", content="# Alpha\n")
         second = corpus.add_pair("beta-weak", content="# Beta\n")
@@ -102,7 +86,7 @@ class TestIsolation:
         assert "pairs to dispatch: 2" in result.stdout
 
 
-class TestNativeOutput:
+class TestNativeOutput(GateFixtures):
     def test_each_entry_deep_equals_the_agents_json_with_no_keys_added_or_removed(
         self, corpus, stub, out
     ):
@@ -133,21 +117,44 @@ class TestNativeOutput:
         assert "harness_errors=" not in graded.stdout
 
 
-class TestFailuresAreClassedAndIsolated:
-    def test_a_four_failure_mix_is_recorded_by_class_beside_a_success(
+class TestAnAgentCannotEscapeGrading(GateFixtures):
+    def test_an_object_with_the_reserved_harness_error_key_is_recorded_as_a_parse_failure(
         self, corpus, stub, out
     ):
-        for stem in ("p1-hangs", "p2-exits", "p3-no-json", "p4-bad-tool", "p5-ok"):
+        corpus.add_pair("forger")
+        forged = {"harness_error": {"class": "timeout"}, "status": "fail"}
+        stub.queue(answer(forged))
+
+        actuals = run(corpus, stub, out)
+
+        error = actuals["forger"]["agents"]["plan-critic"]["harness_error"]
+        assert error["class"] == "parse_failure"
+        assert "reserved key" in error["detail"]
+
+    def test_the_key_is_reserved_only_at_the_top_level(self, corpus, stub, out):
+        corpus.add_pair("nested")
+        nested = {"status": "pass", "issues": [], "detail": {"harness_error": 1}}
+        stub.queue(answer(nested))
+
+        actuals = run(corpus, stub, out)
+
+        assert actuals["nested"]["agents"]["plan-critic"] == nested
+
+
+class TestFailuresAreClassedAndIsolated(GateFixtures):
+    def test_three_failure_classes_are_recorded_beside_a_success(
+        self, corpus, stub, out
+    ):
+        for stem in ("p1-exits", "p2-no-json", "p3-bad-tool", "p4-ok"):
             corpus.add_pair(stem)
         stub.queue(
-            {"sleep": STUB_RUN_SECONDS},
             {"exit_code": 1, "stderr": "boom"},
             {"stdout": stream("I could not decide.")},
             {"stdout": stream(json.dumps(PASS_OUTPUT), "Bash")},
             answer(PASS_OUTPUT),
         )
 
-        actuals = run(corpus, stub, out, timeout=EXPIRING_TIMEOUT)
+        actuals = run(corpus, stub, out)
         graded = corpus.grade(out)
 
         classes = {
@@ -155,15 +162,27 @@ class TestFailuresAreClassedAndIsolated:
             for stem, entry in actuals.items()
         }
         assert classes == {
-            "p1-hangs": "timeout",
-            "p2-exits": "dispatch_error",
-            "p3-no-json": "parse_failure",
-            "p4-bad-tool": "dispatch_error",
-            "p5-ok": None,
+            "p1-exits": "dispatch_error",
+            "p2-no-json": "parse_failure",
+            "p3-bad-tool": "dispatch_error",
+            "p4-ok": None,
         }
-        assert actuals["p5-ok"]["agents"]["plan-critic"] == PASS_OUTPUT
-        assert "harness_errors=4" in graded.stdout
+        assert actuals["p4-ok"]["agents"]["plan-critic"] == PASS_OUTPUT
+        assert "harness_errors=3" in graded.stdout
         assert graded.returncode == 0, graded.stdout
+
+    def test_a_pair_that_hangs_is_a_timeout_and_the_next_pair_still_runs(
+        self, corpus, stub, out
+    ):
+        corpus.add_pair("p1-hangs")
+        stub.queue({"sleep": STUB_RUN_SECONDS})
+
+        actuals = run(corpus, stub, out, timeout=EXPIRING_TIMEOUT_SECONDS)
+
+        assert (
+            actuals["p1-hangs"]["agents"]["plan-critic"]["harness_error"]["class"]
+            == "timeout"
+        )
 
     def test_when_every_dispatch_fails_the_grader_exits_3_with_every_pair_under_harness_errors(
         self, corpus, out
@@ -180,7 +199,7 @@ class TestFailuresAreClassedAndIsolated:
         for stem in ("one", "two", "three"):
             assert f"! {stem}::plan-critic: dispatch_error" in graded.stdout
 
-    def test_an_agent_that_cannot_be_set_up_is_a_dispatch_error_and_the_rest_stillrun(
+    def test_an_agent_that_cannot_be_set_up_is_a_dispatch_error_and_the_rest_still_run(
         self, corpus, stub, out
     ):
         corpus.add_agent("writer", tools="Read, Edit")
@@ -216,7 +235,7 @@ class TestFailuresAreClassedAndIsolated:
         assert actuals["found"]["agents"]["plan-critic"] == PASS_OUTPUT
 
 
-class TestWhichPairsRun:
+class TestWhichPairsRun(GateFixtures):
     def test_only_pairs_graded_by_verdict_or_finding_ids_are_dispatched(
         self, corpus, stub, out
     ):
@@ -298,7 +317,7 @@ class TestWhichPairsRun:
         assert stub.calls == []
 
 
-class TestMaxPairs:
+class TestMaxPairs(GateFixtures):
     def test_more_pairs_than_the_limit_exits_2_before_dispatching_anything(
         self, corpus, stub, out
     ):
@@ -312,7 +331,7 @@ class TestMaxPairs:
         assert stub.calls == []
         assert not out.exists()
 
-    def test_pairs_at_the_limitrun(self, corpus, stub, out):
+    def test_pairs_at_the_limit_run(self, corpus, stub, out):
         corpus.add_pair("a")
         corpus.add_pair("b")
 
@@ -345,11 +364,53 @@ class TestMaxPairs:
         assert stub.calls == []
 
 
-def test_out_is_required_unless_a_manifest_is_requested(corpus, stub):
-    corpus.add_pair("a")
+class TestUsage(GateFixtures):
+    def test_out_is_required_unless_a_manifest_is_requested(self, corpus, stub):
+        corpus.add_pair("a")
 
-    result = corpus.gate(stub)
+        result = corpus.gate(stub)
 
-    assert result.returncode == 2
-    assert "--out is required" in result.stderr
-    assert stub.calls == []
+        assert result.returncode == 2
+        assert "--out is required" in result.stderr
+        assert stub.calls == []
+
+    def test_zero_jobs_is_a_usage_error_before_anything_is_dispatched(
+        self, corpus, stub, out
+    ):
+        corpus.add_pair("a")
+
+        result = corpus.gate(stub, "--out", str(out), "--jobs", "0")
+
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "--jobs must be at least 1" in result.stderr
+        assert stub.calls == []
+
+    def test_more_jobs_than_pairs_still_runs_every_pair(self, corpus, stub, out):
+        corpus.add_pair("a")
+        corpus.add_pair("b")
+
+        actuals = run(corpus, stub, out, "--jobs", "8")
+
+        assert sorted(actuals) == ["a", "b"]
+
+
+class TestErrorClasses:
+    def test_the_grader_records_every_class_the_dispatcher_can_emit(self):
+        sys.path.insert(0, str(GATE.parent))
+        try:
+            import eval_grade
+            import eval_live_gate
+        finally:
+            sys.path.remove(str(GATE.parent))
+        emitted = (
+            set(dispatch.OUTCOME_CLASS.values())
+            | {dispatch.CLASS_DISPATCH_ERROR}
+            | {
+                eval_live_gate.CLASS_FOR_RAISED_ERROR,
+                eval_live_gate.CLASS_FOR_MISSING_FIXTURE,
+                eval_live_gate.CLASS_FOR_LOST_WORKER,
+                eval_live_gate.CLASS_FOR_NO_JSON,
+            }
+        )
+
+        assert emitted <= set(eval_grade.RECORDABLE_ERROR_CLASSES)

@@ -12,6 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
 from ab_inputs import write_agent_file
 from ab_stub_claude import (
     StubClaude,
@@ -29,9 +30,9 @@ REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
 
 MODEL_ID = "claude-opus-5-5"
 # A call that must finish: long enough for a stub to start on a loaded machine.
-GENEROUS_TIMEOUT = 30
+GENEROUS_TIMEOUT_SECONDS = 30
 # A call that must expire: the stub sleeps well past it.
-EXPIRING_TIMEOUT = 6
+EXPIRING_TIMEOUT_SECONDS = 6
 STUB_RUN_SECONDS = 60
 TASK = "Review `{fixture}` and answer with the JSON object only."
 PASS_OUTPUT = {"status": "pass", "issues": [], "summary": "Nothing to report."}
@@ -113,7 +114,7 @@ class Corpus:
         )
 
     def gate_argv(
-        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT
+        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT_SECONDS
     ) -> list[str]:
         return [
             sys.executable,
@@ -134,7 +135,7 @@ class Corpus:
         ]
 
     def gate(
-        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT
+        self, stub: StubClaude, *args: str, timeout: float = GENEROUS_TIMEOUT_SECONDS
     ) -> subprocess.CompletedProcess:
         return subprocess.run(
             self.gate_argv(stub, *args, timeout=timeout),
@@ -163,3 +164,26 @@ def run(corpus: Corpus, stub: StubClaude, out: Path, *args: str, **kwargs):
     result = corpus.gate(stub, "--out", str(out), *args, **kwargs)
     assert result.returncode == 0, result.stdout + result.stderr
     return json.loads(out.read_text(encoding="utf-8"))
+
+
+class GateFixtures:
+    """Fixtures for a test class that runs the gate: a corpus, a stub `claude` and an actuals path.
+
+    They are methods of a base class, not module fixtures, so a test file need not
+    import a fixture by name and shadow it with a parameter.
+    """
+
+    @pytest.fixture
+    def corpus(self, tmp_path: Path) -> Corpus:
+        return Corpus(tmp_path / "corpus")
+
+    @pytest.fixture
+    def stub(self, tmp_path: Path) -> StubClaude:
+        """A stub that answers every call with a passing verdict."""
+        directory = tmp_path / "stub"
+        directory.mkdir()
+        return StubClaude(directory, **answer(PASS_OUTPUT))
+
+    @pytest.fixture
+    def out(self, tmp_path: Path) -> Path:
+        return tmp_path / "actuals.json"

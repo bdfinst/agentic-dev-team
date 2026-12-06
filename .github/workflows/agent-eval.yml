@@ -10,12 +10,13 @@ name: Agent eval
 # Two tiers, by design:
 #   1. STRUCTURAL gate (always, model-free): corpus integrity + the
 #      deterministic grader's own unit tests. Cheap, hermetic, never flakes.
-#   2. LIVE gate (only when ANTHROPIC_API_KEY is configured): actually
-#      dispatches the agents against the fixtures, grades the recorded
+#   2. LIVE gate (only when the PR has the 'run-eval' label or the run is a
+#      workflow_dispatch with force_live, AND ANTHROPIC_API_KEY is configured):
+#      actually dispatches the agents against the fixtures, grades the recorded
 #      outputs against evals/expected/*.json, and fails on any regression
-#      vs evals/baseline.json. Costs model tokens, so it is opt-in via the
-#      presence of the secret and degrades gracefully (skipped, not failed)
-#      when the model API is unavailable.
+#      vs evals/baseline.json. Costs model tokens, so it is opt-in and
+#      degrades gracefully (skipped, not failed) when the label/dispatch or the
+#      secret is missing or the model API is unavailable.
 
 on:
   pull_request:
@@ -125,6 +126,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # need PR base to diff which agents/skills changed
+          persist-credentials: false # nothing later pushes; keep the token out of .git/config
 
       - name: Decide whether to run the live gate
         id: cred
@@ -228,10 +230,12 @@ jobs:
       # already dispatches the orchestrator through the bare CLI for the same
       # reason; this mirrors that pattern.
       #
-      # The CLI authenticates from ANTHROPIC_API_KEY and the model writes its RAW
-      # agent outputs to actuals.json in the grader's input shape (see
+      # The CLI authenticates from ANTHROPIC_API_KEY. The agent pairs run in the
+      # "Run agent pairs in isolation" step below (scripts/eval_live_gate.py writes
+      # agent-actuals.json); the skills session writes skills-actuals.json; the merge
+      # step builds actuals.json in the grader's input shape (see the
       # scripts/eval_grade.py header). Grading stays in the deterministic grader
-      # below — this step only records. Secret exposure is bounded by the
+      # below — the dispatch steps only record. Secret exposure is bounded by the
       # maintainer-applied 'run-eval' label gate above (same model as the
       # integration tier); unlike the action there is no self-skip on
       # workflow-modifying PRs, so the gate can be exercised on its own PR.
@@ -253,8 +257,8 @@ jobs:
       # agent-actuals.json; grading stays in the deterministic grader below. A
       # failed pair never stops the rest. The file is rewritten after each finished
       # pair, so a step that hits its timeout keeps the pairs it completed; the
-      # pairs it did not reach grade as harness errors, and the step still fails
-      # the job. --max-pairs bounds the count, not the time: it refuses an
+      # pairs it did not reach have no record and grade as no_output harness
+      # errors, and the step still fails the job. --max-pairs bounds the count, not the time: it refuses an
       # oversized run (exit 2) before any token is spent, while timeout-minutes
       # bounds the time. A refusal fails the job as well: an empty actuals.json
       # must not read as "nothing to grade".
@@ -288,29 +292,42 @@ jobs:
             --plan plan.json \
             --only "$ONLY"
           mkdir "$SKILLS_DIR/fixtures"
-          for stem in $(jq -r 'keys[]' "$SKILLS_DIR/manifest.json"); do
+          # A stem is a file name in the corpus. Refuse any that could name a path
+          # outside evals/fixtures (`..`, a `/`): copying it would stage the answer key.
+          while IFS= read -r stem; do
+            if ! [[ "$stem" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error title=bad fixture stem::refusing the stem '$stem' in the skills manifest"
+              exit 1
+            fi
             for fixture in evals/fixtures/"$stem" evals/fixtures/"$stem".*; do
               if [ -e "$fixture" ]; then cp -R "$fixture" "$SKILLS_DIR/fixtures/"; fi
             done
-          done
+          done < <(jq -r 'keys[]' "$SKILLS_DIR/manifest.json")
           echo "dir=$SKILLS_DIR" >> "$GITHUB_OUTPUT"
           echo "count=$(jq 'length' "$SKILLS_DIR/manifest.json")" >> "$GITHUB_OUTPUT"
 
       # The skills session is a model with file tools, so it is confined by rules
-      # the CLI enforces, not by trust. What is enforced:
+      # the CLI enforces, not by trust.
+      # Enforced:
       #  - it starts in the private directory, outside the checkout;
-      #  - --tools caps it to Read, Glob, Grep, Write and Skill (no shell, no Edit);
-      #  - allow rules approve Read, Glob and Grep inside that directory (Read also
-      #    in the installed plugin) and Write of skills-actuals.json only;
-      #  - deny rules, which win over allow rules, refuse the checkout to Read, Glob
-      #    and Grep, plus /proc and the marketplace copy of the repo;
-      #  - the expected corpus is unreadable for the whole session (the seal and
-      #    restore steps), so a read of it fails even if a path slips past a rule;
-      #  - `env -i` leaves one credential.
-      # Not enforced: the file tools can still read other paths outside the checkout
-      # (the installed skill lives there; a read outside the directory is not
-      # denied by default, see tests/scripts/fixtures/model_effort_ab/README.md).
-      # `/` plus an absolute path is the rule syntax for an absolute path.
+      #  - the expected corpus (the answer key) is unreadable for the whole
+      #    session (the seal and restore steps), and deny rules, which win over
+      #    allow rules, refuse the checkout to Read, Glob and Grep;
+      #  - --tools caps it to Read, Glob, Grep, Write and Skill: no shell, no Edit;
+      #  - Write is allowed only for skills-actuals.json, and denied in the
+      #    checkout, the runner's file-command directory and the home dirs that
+      #    persist config (not all of ~: RUNNER_TEMP, which holds the session
+      #    directory, is under the runner's home);
+      #  - /proc and /dev/fd (a way to reach another process's files) and the
+      #    marketplace copy of the repo are denied to the file-reading tools;
+      #  - `env -i` leaves one credential, and checkout keeps none in .git/config.
+      # NOT enforced: reads elsewhere are not default-deny. The file tools can
+      # still read other paths outside the checkout (the installed skill lives
+      # there; see tests/scripts/fixtures/model_effort_ab/README.md). The rules
+      # have not been checked against a live run, so treat the confinement as
+      # unverified until a labeled run shows a read of the key refused.
+      # In a rule, `/` plus an absolute path is an absolute path; GITHUB_WORKSPACE
+      # already starts with `/`, so `/${GITHUB_WORKSPACE}` gives `//home/...`.
       - name: Seal the expected corpus for the skills session
         if: steps.cred.outputs.run_live == 'true' && steps.skills_stage.outputs.count != '0'
         run: |
@@ -357,7 +374,7 @@ jobs:
               --tools "Read,Glob,Grep,Write,Skill" \
               --permission-mode default \
               --allowedTools "Read(./**)" "Glob(./**)" "Grep(./**)" "Read(~/.claude/plugins/cache/**)" "Write(skills-actuals.json)" "Skill(test-design-advisor *)" \
-              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Read(~/.claude/plugins/marketplaces/**)" "Bash" "Agent" "WebFetch" "WebSearch" \
+              --disallowedTools "Read(/${GITHUB_WORKSPACE}/**)" "Glob(/${GITHUB_WORKSPACE}/**)" "Grep(/${GITHUB_WORKSPACE}/**)" "Read(//proc/**)" "Grep(//proc/**)" "Glob(//proc/**)" "Read(//dev/fd/**)" "Grep(//dev/fd/**)" "Read(~/.claude/plugins/marketplaces/**)" "Write(/${GITHUB_WORKSPACE}/**)" "Write(/${RUNNER_TEMP}/_runner_file_commands/**)" "Write(~/.claude/**)" "Write(~/.ssh/**)" "Write(~/.config/**)" "Write(~/.bashrc)" "Write(~/.profile)" "Bash" "Agent" "WebFetch" "WebSearch" \
             || echo "::warning title=skills session exited non-zero::The claude CLI returned an error; the skills pairs without output are reported as harness errors."
 
       # Runs even when the session fails or times out, so the grader can read the
@@ -371,8 +388,9 @@ jobs:
       # One jq merge of the three sources: the cache-replayed pairs (replay.json,
       # #311), the live agent pairs and the skills session. Each source is first
       # cleaned to what it may write: the agent file only `agents`, the skills
-      # file (a model wrote it) only `skills` and only for stems in the manifest,
-      # the replay `agents` and `skills`; a value of the wrong shape is dropped,
+      # file (a model wrote it) only `skills` and only the (stem, skill) pairs in
+      # the manifest, with no harness_error record, the replay `agents` and
+      # `skills`; a value of the wrong shape is dropped,
       # and a source that is missing or not a JSON object counts as empty. Later
       # sources win, and a pair is replaced whole, never merged key by key into
       # its cached copy, so an agent's output reaches the grader exactly as
@@ -385,30 +403,37 @@ jobs:
           SKILLS_DIR: ${{ steps.skills_stage.outputs.dir }}
         run: |
           tmp=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/merge-XXXXXX")
+          # What a source may write: $blocks are its blocks; $allow is null (any
+          # stem and name) or {stem: [name, ...]}, the only pairs it may write;
+          # $errors says whether it may write a harness_error record (the grader
+          # reads one as "no output", so a model must not).
           CLEAN='
             def objects: with_entries(select(.value | type == "object"));
+            def listed($stem; $name):
+              $allow == null or (($allow[$stem] // []) | any(. == $name));
             if type != "object" then {} else
               objects
               | with_entries(.key as $stem
-                  | select($stems == null or ($stems | any(. == $stem))))
-              | map_values(objects
-                  | with_entries(.key as $block
-                      | select($blocks | any(. == $block)))
-                  | map_values(objects)
-                  | with_entries(select(.value | length > 0)))
+                  | select($allow == null or ($allow | has($stem)))
+                  | .value |= (objects
+                      | with_entries(.key as $block | select($blocks | any(. == $block)))
+                      | map_values(objects
+                          | with_entries(.key as $name | select(listed($stem; $name)))
+                          | with_entries(select($errors or (.value | has("harness_error") | not))))
+                      | with_entries(select(.value | length > 0))))
               | with_entries(select(.value | length > 0))
             end'
-          # clean FILE OUT BLOCKS STEMS: write what FILE may contribute to OUT.
+          # clean FILE OUT BLOCKS ALLOW ERRORS: write what FILE may contribute to OUT.
           clean() {
-            if ! jq -c --argjson blocks "$3" --argjson stems "$4" "$CLEAN" "$1" > "$tmp/$2" 2>/dev/null; then
+            if ! jq -c --argjson blocks "$3" --argjson allow "$4" --argjson errors "$5" "$CLEAN" "$1" > "$tmp/$2" 2>/dev/null; then
               echo '{}' > "$tmp/$2"
               echo "::notice title=no actuals from $1::treated as empty"
             fi
           }
-          stems=$(jq -c 'if type == "object" then keys else [] end' "${SKILLS_DIR:-/nonexistent}/manifest.json" 2>/dev/null || echo '[]')
-          clean replay.json 1-replay.json '["agents","skills"]' null
-          clean agent-actuals.json 2-agents.json '["agents"]' null
-          clean "${SKILLS_DIR:-/nonexistent}/skills-actuals.json" 3-skills.json '["skills"]' "$stems"
+          manifest=$(jq -c 'if type == "object" then with_entries(select(.value | type == "array")) else {} end' "${SKILLS_DIR:-/nonexistent}/manifest.json" 2>/dev/null || echo '{}')
+          clean replay.json 1-replay.json '["agents","skills"]' null true
+          clean agent-actuals.json 2-agents.json '["agents"]' null true
+          clean "${SKILLS_DIR:-/nonexistent}/skills-actuals.json" 3-skills.json '["skills"]' "$manifest" false
           jq -s 'reduce (.[] | to_entries[]) as $stem ({};
                    reduce ($stem.value | to_entries[]) as $block (.;
                      .[$stem.key][$block.key] =

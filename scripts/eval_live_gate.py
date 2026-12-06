@@ -108,6 +108,13 @@ def run_pair(job: PairJob) -> dict:
     except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
         return harness_error(CLASS_FOR_RAISED_ERROR, f"{type(error).__name__}: {error}")
     if result.native is not None:
+        if eval_grade.HARNESS_ERROR_KEY in result.native:
+            # The grader reads that key as "no output for this pair", so an agent
+            # that prints it would escape grading.
+            return harness_error(
+                CLASS_FOR_NO_JSON,
+                f"the agent's JSON object has the reserved key {eval_grade.HARNESS_ERROR_KEY!r}",
+            )
         return result.native
     return harness_error(result.error_class or CLASS_FOR_NO_JSON, result.detail)
 
@@ -146,6 +153,35 @@ def _actuals_of(entries: dict[tuple[str, str], dict]) -> dict:
     return actuals
 
 
+def _run_batch(
+    jobs: list[PairJob], workers: int, record: Callable[[PairJob, dict], None]
+) -> list[PairJob]:
+    """Run `jobs` in one pool and record each result; return the jobs a dead worker failed.
+
+    A worker that dies breaks its whole pool: every pair still pending, and any
+    later `submit`, raises `BrokenProcessPool`, not only the pair that killed it.
+    """
+    broken: list[PairJob] = []
+    futures = {}
+    with pair_executor(workers) as pool:
+        for job in jobs:
+            try:
+                futures[pool.submit(run_pair, job)] = job
+            except BrokenProcessPool:
+                broken.append(job)
+        for future in as_completed(futures):
+            job = futures[future]
+            try:
+                record(job, future.result())
+            except BrokenProcessPool:
+                broken.append(job)
+            except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
+                record(job, _lost_worker(error))
+    # Back in the order given, so a retry runs the pairs in a stable order.
+    failed = {id(job) for job in broken}
+    return [job for job in jobs if id(job) in failed]
+
+
 def dispatch_all(
     jobs: list[PairJob],
     workers: int,
@@ -156,29 +192,20 @@ def dispatch_all(
     `publish` receives the actuals so far each time a pair finishes, so a run that
     is killed keeps what it completed.
 
-    A worker that dies breaks its whole pool, failing every pair still pending with
-    `BrokenProcessPool`, not only the pair that killed it. Those pairs are run again,
-    one at a time in a fresh pool each; only a pair that kills its worker alone is
-    recorded as lost.
+    The pairs a dead worker failed run again in a fresh pool of the same size. Only
+    the pairs that break that pool as well run one at a time, a pool each, and a pair
+    that kills its worker alone is recorded as lost.
     """
     entries: dict[tuple[str, str], dict] = {}
-    pool_broken: list[PairJob] = []
 
     def record(job: PairJob, entry: dict) -> None:
         entries[(job.stem, job.agent)] = entry
         publish(_actuals_of(entries))
 
-    with pair_executor(workers) as pool:
-        futures = {pool.submit(run_pair, job): job for job in jobs}
-        for future in as_completed(futures):
-            job = futures[future]
-            try:
-                record(job, future.result())
-            except BrokenProcessPool:
-                pool_broken.append(job)
-            except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
-                record(job, _lost_worker(error))
-    for job in pool_broken:
+    broken = _run_batch(jobs, workers, record)
+    if broken:
+        broken = _run_batch(broken, workers, record)
+    for job in broken:
         record(job, _run_alone(job))
     return _actuals_of(entries)
 
@@ -215,7 +242,7 @@ def select_jobs(args: argparse.Namespace, paths: EvalPaths) -> list[PairJob]:
     for pair in eval_grade.iter_pairs(
         paths.expected_dir, _split(args.only), {AGENTS_BLOCK}
     ):
-        if eval_grade._entry_grader(pair.block, pair.espec) not in DISPATCHED_GRADERS:
+        if eval_grade.entry_grader(pair.block, pair.espec) not in DISPATCHED_GRADERS:
             continue
         if misses is not None and pair.key not in misses:
             continue

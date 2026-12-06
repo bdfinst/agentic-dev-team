@@ -206,7 +206,10 @@ never a silent fallback to the (possibly stale) in-session path.
 `scripts/eval_cache.py` makes the live gate economical. Before dispatching a
 `fixture::target` pair it computes a SHA-256 over the target's definition, the
 **transitive closure** of files it reaches (`knowledge/*.md`, `skills/*`), the
-fixture file(s), the expected JSON, and the grader version. An unchanged SHA
+fixture file(s), the expected JSON, the grader version, the dispatcher
+version (`eval_live_gate.py`, `eval_grade.py`, `scripts/lib/model_effort/` and
+the scripts it loads by path) and the model identity (`--model`, so a pass
+stored for one model never replays for another). An unchanged SHA
 with a stored PASS replays from `evals/.eval-cache.json` at **zero token cost**;
 any changed input busts the cache and forces a live dispatch.
 

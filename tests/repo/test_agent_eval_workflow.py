@@ -1,14 +1,16 @@
 """Structure of the live gate in .github/workflows/agent-eval.yml: no step but the grader reads the answer key.
 
-The workflow is parsed as YAML. Steps whose shell body is the unit under test (the skills staging
-and the actuals merge) are run for real, in a temp directory, with the repo's scripts and corpus.
+The workflow is parsed as YAML. Steps whose shell body is the unit under test (the skills staging,
+the seal and restore, and the actuals merge) are run for real, in a temp directory.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -20,24 +22,12 @@ import yaml
 from _repo_root import REPO_ROOT
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "agent-eval.yml"
-REAL_EXPECTED = REPO_ROOT / "evals" / "expected"
-REAL_FIXTURES = REPO_ROOT / "evals" / "fixtures"
 ANSWER_KEY = "evals/expected"
+# The merge step runs jq. A machine without it skips these tests; CI must have it.
 NEEDS_JQ = pytest.mark.skipif(
-    shutil.which("jq") is None, reason="the merge step runs jq"
+    shutil.which("jq") is None and not os.environ.get("CI"),
+    reason="the merge step runs jq",
 )
-
-
-def _steps() -> list[dict]:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["live-gate"][
-        "steps"
-    ]
-
-
-def _step(name_part: str) -> dict:
-    (step,) = [s for s in _steps() if name_part in s.get("name", "")]
-    return step
-
 
 GRADE_STEP = "Grade against baseline"
 DISPATCH_STEP = "Run agent pairs in isolation"
@@ -48,6 +38,20 @@ SEAL_STEP = "Seal the expected corpus"
 RESTORE_STEP = "Restore read access to the expected corpus"
 # The steps that may name the answer key: the grader reads it, the seal and restore steps lock it.
 MAY_NAME_THE_ANSWER_KEY = (GRADE_STEP, SEAL_STEP, RESTORE_STEP)
+ANSWER_KEY_MARKER = "THE-ANSWER-KEY"
+
+
+def _job() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["live-gate"]
+
+
+def _steps() -> list[dict]:
+    return _job()["steps"]
+
+
+def _step(name_part: str) -> dict:
+    (step,) = [s for s in _steps() if name_part in s.get("name", "")]
+    return step
 
 
 def _bash(script: str, cwd: Path, env: dict) -> subprocess.CompletedProcess:
@@ -61,6 +65,34 @@ def _bash(script: str, cwd: Path, env: dict) -> subprocess.CompletedProcess:
         check=False,
         timeout=120,
     )
+
+
+def _flag_values(script: str, flag: str) -> list[str]:
+    """The arguments of `flag` in the skills step's `claude` command."""
+    command = script[script.index("env -i") :].split("\n            || echo")[0]
+    tokens = shlex.split(command.rstrip("\\ \n").replace("\\\n", " "))
+    assert flag in tokens, f"{flag} is not in the claude command"
+    values = []
+    for token in tokens[tokens.index(flag) + 1 :]:
+        if token.startswith("--"):
+            break
+        values.append(token)
+    return values
+
+
+def _rule_covers(rule: str, path: str, env: dict) -> bool:
+    """True when the permission rule's path pattern covers `path`.
+
+    `//x` is the absolute path `/x`, and `~/x` is under the home directory.
+    """
+    pattern = rule[rule.index("(") + 1 : -1]
+    for name, value in env.items():
+        pattern = pattern.replace("${" + name + "}", value)
+    if pattern.startswith("~/"):
+        pattern = env["HOME"] + pattern[1:]
+    elif pattern.startswith("//"):
+        pattern = pattern[1:]
+    return fnmatch.fnmatch(path, pattern.replace("**", "*"))
 
 
 @pytest.mark.parametrize(
@@ -116,46 +148,82 @@ class TestTheAnswerKeyStaysOutOfTheDispatch:
     ):
         assert "||" not in _step(DISPATCH_STEP)["run"]
 
+    def test_the_checkout_does_not_leave_the_token_in_git_config(self):
+        checkout = _steps()[0]
+
+        assert checkout["uses"].startswith("actions/checkout")
+        assert checkout["with"]["persist-credentials"] is False
+
 
 class TestTheSkillsSessionIsConfined:
-    def test_it_runs_in_the_private_directory_with_one_credential_and_no_shell_tool(
-        self,
-    ):
+    def test_it_runs_in_the_private_directory_with_one_credential(self):
         script = _step(SKILLS_STEP)["run"]
 
         assert 'cd "$SKILLS_DIR"' in script
         assert "env -i" in script
         assert "ANTHROPIC_API_KEY=" in script
         assert "GITHUB_TOKEN" not in script
-        allowed = script.split("--allowedTools")[1].split(" --")[0]
-        assert "Bash" not in allowed
-        assert "Write(skills-actuals.json)" in allowed
-        assert "Bash" in script.split("--disallowedTools")[1]
 
-    def test_the_tool_set_is_capped_and_no_write_but_the_result_file_is_allowed(self):
+    def test_the_tool_set_is_capped_and_there_is_no_shell(self):
         script = _step(SKILLS_STEP)["run"]
 
-        assert '--tools "Read,Glob,Grep,Write,Skill"' in script
-        assert "--permission-mode default" in script
-        allowed = script.split("--allowedTools")[1].split(" --")[0]
-        assert '"Write"' not in allowed, "a bare Write rule would approve any path"
-        for bare in ('"Read"', '"Glob"', '"Grep"'):
-            assert bare not in allowed, f"{bare} would approve any path"
+        assert _flag_values(script, "--tools") == ["Read,Glob,Grep,Write,Skill"]
+        assert _flag_values(script, "--permission-mode") == ["default"]
+        assert "Bash" in _flag_values(script, "--disallowedTools")
+        assert "Bash" not in " ".join(_flag_values(script, "--allowedTools"))
+
+    def test_no_allow_rule_approves_a_tool_for_every_path(self):
+        allowed = _flag_values(_step(SKILLS_STEP)["run"], "--allowedTools")
+
+        for bare in ("Read", "Glob", "Grep", "Write"):
+            assert bare not in allowed, f"a bare {bare} rule would approve any path"
+        assert "Write(skills-actuals.json)" in allowed
 
     @pytest.mark.parametrize("tool", ["Read", "Glob", "Grep"])
     def test_the_checkout_is_denied_to_every_file_reading_tool(self, tool):
         script = _step(SKILLS_STEP)["run"]
-        denied = script.split("--disallowedTools")[1]
 
         # `/` plus an absolute path: this repo's settings spell /Users/x as `//Users/x`.
-        assert f'"{tool}(/${{GITHUB_WORKSPACE}}/**)"' in denied
+        assert f"{tool}(/${{GITHUB_WORKSPACE}}/**)" in _flag_values(
+            script, "--disallowedTools"
+        )
         assert "///" not in script
 
-    def test_the_process_filesystem_and_the_marketplace_copy_are_denied(self):
-        denied = _step(SKILLS_STEP)["run"].split("--disallowedTools")[1]
+    @pytest.mark.parametrize(
+        "rule",
+        [
+            "Read(//proc/**)",
+            "Grep(//proc/**)",
+            "Glob(//proc/**)",
+            "Read(//dev/fd/**)",
+            "Grep(//dev/fd/**)",
+            "Read(~/.claude/plugins/marketplaces/**)",
+            "Write(/${GITHUB_WORKSPACE}/**)",
+            "Write(/${RUNNER_TEMP}/_runner_file_commands/**)",
+            "Write(~/.claude/**)",
+            "Write(~/.ssh/**)",
+        ],
+    )
+    def test_the_hardening_deny_rules_are_present(self, rule):
+        assert rule in _flag_values(_step(SKILLS_STEP)["run"], "--disallowedTools")
 
-        assert '"Read(//proc/**)"' in denied
-        assert '"Read(~/.claude/plugins/marketplaces/**)"' in denied
+    def test_no_write_deny_rule_covers_the_result_file(self):
+        """The session directory is under RUNNER_TEMP, which is under the runner's home."""
+        env = {
+            "GITHUB_WORKSPACE": "/home/runner/work/repo/repo",
+            "RUNNER_TEMP": "/home/runner/work/_temp",
+            "HOME": "/home/runner",
+        }
+        result = f"{env['RUNNER_TEMP']}/skills-session-AbC123/skills-actuals.json"
+        denied = _flag_values(_step(SKILLS_STEP)["run"], "--disallowedTools")
+
+        assert _rule_covers("Write(~/**)", result, env), "the check can fail"
+        covering = [
+            rule
+            for rule in denied
+            if rule.startswith("Write(") and _rule_covers(rule, result, env)
+        ]
+        assert covering == []
 
     def test_the_answer_key_is_sealed_before_the_session_and_restored_after_it_even_on_failure(
         self,
@@ -206,96 +274,142 @@ class TestTheSkillsSessionIsConfined:
         assert "whose name is the stem" not in script
         assert "starts with the stem" in script
 
-    def _stage(self, tmp_path: Path, plan: dict, only: str = "") -> tuple[Path, Path]:
-        (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
-        (tmp_path / "evals").symlink_to(REPO_ROOT / "evals")
+
+class TestStagingTheSkillsSession:
+    """Runs the staging step against a tiny corpus in a temp directory, with a copy of the scripts."""
+
+    def _stage(
+        self,
+        tmp_path: Path,
+        skills_by_stem: dict[str, list[str]],
+        plan: dict,
+        stem_files: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess:
+        """Build the corpus and run the step; `stem_files` maps a stem to the expected file name."""
+        scripts = tmp_path / "scripts"
+        ignore = shutil.ignore_patterns("__pycache__")
+        for name in ("eval_graders", "lib/model_effort"):
+            shutil.copytree(REPO_ROOT / "scripts" / name, scripts / name, ignore=ignore)
+        for name in ("eval_live_gate.py", "eval_grade.py"):
+            shutil.copy(REPO_ROOT / "scripts" / name, scripts / name)
+        expected = tmp_path / "evals" / "expected"
+        fixtures = tmp_path / "evals" / "fixtures"
+        expected.mkdir(parents=True)
+        fixtures.mkdir()
+        for stem, skills in skills_by_stem.items():
+            entry = {
+                "fixture": f"{stem}.md",
+                "applicableSkills": skills,
+                "skills": {skill: {"gates": [ANSWER_KEY_MARKER]} for skill in skills},
+            }
+            file_name = (stem_files or {}).get(stem, f"{stem}.json")
+            (expected / file_name).write_text(json.dumps(entry), encoding="utf-8")
+            (fixtures / f"{stem}.md").write_text(f"# {stem}\n", encoding="utf-8")
         (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
-        runner_temp = tmp_path / "runner"
-        runner_temp.mkdir()
-        output = tmp_path / "github-output"
-        result = _bash(
+        (tmp_path / "runner").mkdir()
+        return _bash(
             _step(STAGE_STEP)["run"],
             tmp_path,
             {
-                "RUNNER_TEMP": str(runner_temp),
-                "GITHUB_OUTPUT": str(output),
-                "ONLY": only,
+                "RUNNER_TEMP": str(tmp_path / "runner"),
+                "GITHUB_OUTPUT": str(tmp_path / "github-output"),
+                "ONLY": "",
             },
         )
-        assert result.returncode == 0, result.stdout + result.stderr
-        values = dict(line.split("=", 1) for line in output.read_text().splitlines())
-        return Path(values["dir"]), runner_temp
 
-    def _skills_pairs(self) -> list[tuple[str, str]]:
-        pairs = []
-        for path in sorted(REAL_EXPECTED.glob("*.json")):
-            pairs += [
-                (path.stem, name)
-                for name in json.loads(path.read_text()).get("skills", {})
-            ]
-        return pairs
+    def _staged_dir(self, tmp_path: Path) -> Path:
+        values = dict(
+            line.split("=", 1)
+            for line in (tmp_path / "github-output").read_text().splitlines()
+        )
+        return Path(values["dir"])
 
-    def test_the_staged_tree_holds_the_skills_fixtures_and_manifest_and_no_expected_file(
+    def test_the_staged_tree_holds_the_missed_pairs_fixtures_and_manifest_and_no_answer_key(
         self, tmp_path
     ):
-        (miss_stem, miss_skill), (hit_stem, hit_skill) = self._skills_pairs()[:2]
-        assert miss_stem != hit_stem
-        plan = {
-            "hits": [f"{hit_stem}::{hit_skill}"],
-            "misses": [f"{miss_stem}::{miss_skill}"],
-        }
+        plan = {"hits": ["skill-hit::tdd"], "misses": ["skill-miss::tdd"]}
 
-        staged, runner_temp = self._stage(tmp_path, plan)
-
-        assert runner_temp in staged.parents
-        assert sorted(p.name for p in staged.iterdir()) == ["fixtures", "manifest.json"]
-        manifest = json.loads((staged / "manifest.json").read_text())
-        assert manifest == {miss_stem: [miss_skill]}
-        fixtures = sorted(p.name for p in (staged / "fixtures").iterdir())
-        assert fixtures
-        assert all(
-            name == miss_stem or name.startswith(f"{miss_stem}.") for name in fixtures
+        result = self._stage(
+            tmp_path, {"skill-miss": ["tdd"], "skill-hit": ["tdd"]}, plan
         )
-        assert not [
-            p for p in staged.rglob("*") if "expected" in p.relative_to(staged).parts
-        ]
-        assert not [p for p in staged.rglob("*.json") if p.name != "manifest.json"]
 
-    def test_no_skills_miss_stages_nothing_for_the_session_to_run(self, tmp_path):
-        staged, _ = self._stage(tmp_path, {"hits": [], "misses": []})
+        assert result.returncode == 0, result.stdout + result.stderr
+        staged = self._staged_dir(tmp_path)
+        assert (tmp_path / "runner") in staged.parents
+        files = sorted(
+            str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()
+        )
+        assert files == ["fixtures/skill-miss.md", "manifest.json"]
+        assert json.loads((staged / "manifest.json").read_text()) == {
+            "skill-miss": ["tdd"]
+        }
+        for path in staged.rglob("*"):
+            assert "expected" not in path.relative_to(staged).parts
+            if path.is_file():
+                assert ANSWER_KEY_MARKER not in path.read_text()
 
-        assert json.loads((staged / "manifest.json").read_text()) == {}
+    def test_a_plan_with_no_skills_miss_stages_an_empty_manifest(self, tmp_path):
+        result = self._stage(
+            tmp_path, {"skill-hit": ["tdd"]}, {"hits": [], "misses": []}
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (
+            json.loads((self._staged_dir(tmp_path) / "manifest.json").read_text()) == {}
+        )
+        assert "count=0" in (tmp_path / "github-output").read_text()
+
+    @pytest.mark.parametrize(
+        ("stem", "file_name"),
+        [
+            ("..x", "..x.json"),
+            (".hidden", ".hidden.json"),
+            ("-flag", "-flag.json"),
+            ("two words", "two words.json"),
+        ],
+    )
+    def test_a_stem_that_is_not_a_plain_name_fails_the_step_before_copying_the_answer_key(
+        self, tmp_path, stem, file_name
+    ):
+        plan = {"hits": [], "misses": [f"{stem}::tdd"]}
+
+        result = self._stage(
+            tmp_path, {stem: ["tdd"]}, plan, stem_files={stem: file_name}
+        )
+
+        assert result.returncode != 0, result.stdout
+        assert "bad fixture stem" in result.stdout
+        for path in (tmp_path / "runner").rglob("*"):
+            if path.is_file():
+                assert ANSWER_KEY_MARKER not in path.read_text(errors="ignore")
+
+
+def _merge(
+    tmp_path: Path,
+    replay: dict,
+    agents: dict,
+    skills: dict | list | None,
+    manifest: dict | None = None,
+) -> dict:
+    """Run the merge step on the three sources; return the actuals.json it wrote."""
+    skills_dir = tmp_path / "skills-session"
+    skills_dir.mkdir(exist_ok=True)
+    (tmp_path / "replay.json").write_text(json.dumps(replay))
+    (tmp_path / "agent-actuals.json").write_text(json.dumps(agents))
+    if manifest is None:
+        manifest = {
+            stem: ["tdd"] for stem in (skills if isinstance(skills, dict) else {})
+        }
+    (skills_dir / "manifest.json").write_text(json.dumps(manifest))
+    if skills is not None:
+        (skills_dir / "skills-actuals.json").write_text(json.dumps(skills))
+    result = _bash(_step(MERGE_STEP)["run"], tmp_path, {"SKILLS_DIR": str(skills_dir)})
+    assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads((tmp_path / "actuals.json").read_text())
 
 
 @NEEDS_JQ
 class TestOneMergedActualsFile:
-    def _merge(
-        self,
-        tmp_path: Path,
-        replay: dict,
-        agents: dict,
-        skills: dict | None,
-        manifest: dict | None = None,
-    ):
-        skills_dir = tmp_path / "skills-session"
-        skills_dir.mkdir(exist_ok=True)
-        (tmp_path / "replay.json").write_text(json.dumps(replay))
-        (tmp_path / "agent-actuals.json").write_text(json.dumps(agents))
-        (skills_dir / "manifest.json").write_text(
-            json.dumps(
-                manifest
-                if manifest is not None
-                else {stem: ["tdd"] for stem in (skills or {})}
-            )
-        )
-        if skills is not None:
-            (skills_dir / "skills-actuals.json").write_text(json.dumps(skills))
-        result = _bash(
-            _step(MERGE_STEP)["run"], tmp_path, {"SKILLS_DIR": str(skills_dir)}
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        return json.loads((tmp_path / "actuals.json").read_text())
-
     def test_a_replayed_pair_a_live_agent_pair_and_a_skills_pair_land_in_one_file(
         self, tmp_path
     ):
@@ -311,7 +425,7 @@ class TestOneMergedActualsFile:
             }
         }
 
-        merged = self._merge(tmp_path, replay, agents, skills)
+        merged = _merge(tmp_path, replay, agents, skills)
 
         assert merged == {**replay, **agents, **skills}
 
@@ -320,7 +434,7 @@ class TestOneMergedActualsFile:
         agents = {"shared": {"agents": {"new": {"status": "fail"}}}}
         skills = {"shared": {"skills": {"tdd": {"report": "r"}}}}
 
-        merged = self._merge(tmp_path, replay, agents, skills)
+        merged = _merge(tmp_path, replay, agents, skills)
 
         assert merged == {
             "shared": {
@@ -333,32 +447,41 @@ class TestOneMergedActualsFile:
         replay = {"s": {"agents": {"a": {"status": "pass", "stale": "key"}}}}
         agents = {"s": {"agents": {"a": {"status": "fail"}}}}
 
-        merged = self._merge(tmp_path, replay, agents, None)
+        merged = _merge(tmp_path, replay, agents, None)
 
         assert merged == agents
 
-    def test_a_missing_or_unparseable_source_is_empty_not_an_error(self, tmp_path):
-        merged = self._merge(
-            tmp_path, {}, {"s": {"agents": {"a": {"status": "pass"}}}}, None
-        )
+    def test_a_missing_skills_source_is_empty_not_an_error(self, tmp_path):
+        agents = {"s": {"agents": {"a": {"status": "pass"}}}}
+
+        merged = _merge(tmp_path, {}, agents, None)
+
+        assert merged == agents
+
+    def test_an_unparseable_agent_source_is_empty_not_an_error(self, tmp_path):
+        _merge(tmp_path, {}, {"s": {"agents": {"a": {"status": "pass"}}}}, None)
         (tmp_path / "agent-actuals.json").write_text("not json")
+
         again = _bash(
             _step(MERGE_STEP)["run"],
             tmp_path,
             {"SKILLS_DIR": str(tmp_path / "skills-session")},
         )
 
-        assert merged == {"s": {"agents": {"a": {"status": "pass"}}}}
         assert again.returncode == 0, again.stderr
         assert json.loads((tmp_path / "actuals.json").read_text()) == {}
+
+    def test_a_harness_error_record_in_the_agent_source_is_kept(self, tmp_path):
+        agents = {"s": {"agents": {"a": {"harness_error": {"class": "timeout"}}}}}
+
+        merged = _merge(tmp_path, {}, agents, None)
+
+        assert merged == agents
 
 
 @NEEDS_JQ
 class TestEachSourceIsLimitedToItsOwnBlock:
-    """The skills session is a model writing a file: it gets one block, for the stems it was given."""
-
-    def _merge(self, *args, **kwargs):
-        return TestOneMergedActualsFile._merge(self, *args, **kwargs)
+    """The skills session is a model writing a file: it gets one block, for the pairs it was given."""
 
     def test_a_skills_file_cannot_write_an_agents_block(self, tmp_path):
         skills = {
@@ -368,7 +491,7 @@ class TestEachSourceIsLimitedToItsOwnBlock:
             }
         }
 
-        merged = self._merge(tmp_path, {}, {}, skills)
+        merged = _merge(tmp_path, {}, {}, skills)
 
         assert merged == {"skilled": {"skills": {"tdd": {"report": "r"}}}}
 
@@ -378,7 +501,7 @@ class TestEachSourceIsLimitedToItsOwnBlock:
         agents = {"live": {"agents": {"critic": {"status": "fail"}}}}
         skills = {"live": {"agents": {"critic": {"status": "pass"}}}}
 
-        merged = self._merge(tmp_path, {}, agents, skills, manifest={"other": ["tdd"]})
+        merged = _merge(tmp_path, {}, agents, skills, manifest={"other": ["tdd"]})
 
         assert merged == agents
 
@@ -388,9 +511,37 @@ class TestEachSourceIsLimitedToItsOwnBlock:
             "invented": {"skills": {"tdd": {"report": "r"}}},
         }
 
-        merged = self._merge(tmp_path, {}, {}, skills, manifest={"listed": ["tdd"]})
+        merged = _merge(tmp_path, {}, {}, skills, manifest={"listed": ["tdd"]})
 
         assert merged == {"listed": {"skills": {"tdd": {"report": "r"}}}}
+
+    def test_a_skill_the_manifest_did_not_list_for_a_listed_stem_is_dropped(
+        self, tmp_path
+    ):
+        """A stem with a missed skill and a cached one: only the missed skill may be written."""
+        skills = {
+            "stem": {
+                "skills": {"missed": {"report": "r"}, "cached": {"report": "forged"}}
+            }
+        }
+
+        merged = _merge(tmp_path, {}, {}, skills, manifest={"stem": ["missed"]})
+
+        assert merged == {"stem": {"skills": {"missed": {"report": "r"}}}}
+
+    def test_a_skills_entry_cannot_carry_a_harness_error_record(self, tmp_path):
+        skills = {
+            "skilled": {
+                "skills": {
+                    "tdd": {"harness_error": {"class": "timeout"}},
+                    "plan": {"report": "r"},
+                }
+            }
+        }
+
+        merged = _merge(tmp_path, {}, {}, skills, manifest={"skilled": ["tdd", "plan"]})
+
+        assert merged == {"skilled": {"skills": {"plan": {"report": "r"}}}}
 
     def test_an_agents_file_cannot_write_a_skills_block(self, tmp_path):
         agents = {
@@ -400,7 +551,7 @@ class TestEachSourceIsLimitedToItsOwnBlock:
             }
         }
 
-        merged = self._merge(tmp_path, {}, agents, None)
+        merged = _merge(tmp_path, {}, agents, None)
 
         assert merged == {"live": {"agents": {"critic": {"status": "pass"}}}}
 
@@ -428,18 +579,16 @@ class TestEachSourceIsLimitedToItsOwnBlock:
     ):
         agents = {"live": {"agents": {"critic": {"status": "pass"}}}}
 
-        merged = self._merge(
-            tmp_path, {}, agents, skills, manifest={"skilled": ["tdd"]}
-        )
+        merged = _merge(tmp_path, {}, agents, skills, manifest={"skilled": ["tdd"]})
 
         assert merged == agents
 
     def test_a_skills_file_that_is_a_json_array_counts_as_empty(self, tmp_path):
-        merged = self._merge(
-            tmp_path, {}, {"s": {"agents": {"a": {"status": "pass"}}}}, ["x"]
-        )
+        agents = {"s": {"agents": {"a": {"status": "pass"}}}}
 
-        assert merged == {"s": {"agents": {"a": {"status": "pass"}}}}
+        merged = _merge(tmp_path, {}, agents, ["x"])
+
+        assert merged == agents
 
 
 class TestPartialResultsAfterATimeout:
@@ -452,19 +601,10 @@ class TestPartialResultsAfterATimeout:
             assert "run_live == 'true'" in condition, name
 
     def test_a_dispatch_that_timed_out_still_fails_the_job(self):
-        # The dispatch step has no `continue-on-error`, so grading its partial
+        # The dispatch steps have no `continue-on-error`, so grading their partial
         # output cannot turn the job green.
         for name in (DISPATCH_STEP, SKILLS_STEP):
             assert "continue-on-error" not in _step(name), name
-
-    def test_the_comment_above_the_dispatch_step_states_what_the_limits_do(self):
-        text = WORKFLOW.read_text(encoding="utf-8")
-        comment = text[: text.index("- name: Run agent pairs in isolation")]
-        comment = comment[comment.rindex("# Agent pairs:") :]
-        comment = re.sub(r"\s*\n\s*#\s*", " ", comment)
-
-        assert "after each finished pair" in comment
-        assert "bounds the count, not the time" in comment
 
 
 class TestDispatcherEditsBustReplayedPasses:

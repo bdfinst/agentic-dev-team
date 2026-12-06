@@ -23,8 +23,8 @@ For a pair ``<stem>::<target>`` the SHA-256 is computed over, in order:
   4. the fixture file(s) for the stem,
   5. the expected JSON,
   6. the grader version (hash of the eval_graders package sources),
-  7. the dispatcher version (hash of ``eval_live_gate.py`` and the
-     ``lib/model_effort`` package sources that run each agent pair, and the
+  7. the dispatcher version (hash of ``eval_live_gate.py``, ``eval_grade.py``,
+     the ``lib/model_effort`` package sources that run each agent pair, and the
      scripts that package loads by path).
 
 Any change to any contributing input changes the SHA, which busts the cache and
@@ -67,6 +67,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -107,11 +108,12 @@ class Dirs:
         self.knowledge = self.plugin / "knowledge"
         scripts_dir = Path(__file__).resolve().parent
         self.graders = scripts_dir / "eval_graders"
-        # What dispatches an agent pair: the live gate script, the harness it calls
-        # and the scripts that harness loads by path (agent file parsing, environment
+        # What dispatches an agent pair: the live gate script, the grader module it
+        # selects pairs and reads harness errors with, the harness it calls and the scripts that harness loads by path (agent file parsing, environment
         # scrubbing, model validation).
         self.dispatcher = (
             scripts_dir / "eval_live_gate.py",
+            scripts_dir / "eval_grade.py",
             scripts_dir / "lib" / "model_effort",
             model_effort_paths.MINIMAL_YAML,
             model_effort_paths.ISOLATED_DISPATCH,
@@ -328,7 +330,9 @@ def load_cache(path: Path) -> dict:
 
 def save_cache(path: Path, cache: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
+    partial = path.with_name(f".{path.name}.partial")
+    partial.write_text(json.dumps(cache, indent=2, sort_keys=True) + "\n")
+    os.replace(partial, path)
 
 
 def cache_get(cache: dict, pair: str, sha: str):
@@ -371,10 +375,6 @@ def corpus_pairs(dirs: Dirs, only: set | None):
                 if only and name not in only:
                     continue
                 yield f"{stem}::{name}", block
-
-
-def _split_actual(actuals_entry_block: dict, block: str, name: str):
-    return actuals_entry_block.get(block, {}).get(name)
 
 
 # --------------------------------------------------------------------------

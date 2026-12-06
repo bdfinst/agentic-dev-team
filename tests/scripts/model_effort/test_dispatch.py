@@ -17,14 +17,8 @@ from ab_inputs import (
     write_agent_file,
     write_expected,
 )
-from ab_stub_claude import (
-    StubClaude,
-    flag_value,
-    init_event,
-    result_event,
-    stream_of,
-    tool_use_event,
-)
+from ab_live_gate import TASK, stream
+from ab_stub_claude import StubClaude, flag_value
 from model_effort import dispatch, paths
 from model_effort.agent_file import AgentFrontmatterError, UnknownAgentError
 from model_effort.fixtures import staged_name
@@ -33,14 +27,12 @@ from model_effort.tools import WriteCapableAgentError
 AGENT = "plan-critic"
 AGENT_BODY = "You are the plan critic."
 AGENT_TOOLS = "Read, Grep, Bash(graphify *)"
-TASK = "Review `{fixture}` and answer with the JSON object only."
 STEM = "all-criteria-met"
 NATIVE = {
     "verdict": "approve",
     "criterionResults": [{"id": "c1", "met": True, "evidence": ["a", {"b": None}]}],
     "extra": 1.5,
 }
-ARM_MODEL_ID = "claude-opus-5-5"
 STUB_RUN_SECONDS = 30
 # A call expected to finish: long enough for a stub to start on a loaded machine.
 CALL_TIMEOUT_SECONDS = TIMEOUT_SECONDS * 3
@@ -70,15 +62,6 @@ def eval_paths(tmp_path: Path) -> paths.EvalPaths:
 @pytest.fixture
 def file_fixture(eval_paths: paths.EvalPaths) -> Path:
     return make_file_fixture(eval_paths.fixtures_dir, f"{STEM}.md", "# Plan\n")
-
-
-def _stream(text: str, *tool_names: str) -> str:
-    events = [tool_use_event(*tool_names)] if tool_names else []
-    return stream_of(
-        init_event(ARM_MODEL_ID),
-        *events,
-        result_event(text, model_usage={ARM_MODEL_ID: {}}),
-    )
 
 
 def _dispatch(
@@ -113,7 +96,7 @@ class TestNativeOutput:
     def test_native_json_is_returned_with_no_keys_added_or_removed(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         result = _dispatch(stub, file_fixture, eval_paths)
 
@@ -124,7 +107,7 @@ class TestNativeOutput:
         self, stub_dir, eval_paths, file_fixture
     ):
         fenced = f"Here you go:\n```json\n{json.dumps(NATIVE)}\n```\n"
-        stub = StubClaude(stub_dir, stdout=_stream(fenced))
+        stub = StubClaude(stub_dir, stdout=stream(fenced))
 
         result = _dispatch(stub, file_fixture, eval_paths)
 
@@ -135,7 +118,7 @@ class TestIsolation:
     def test_cwd_holds_only_the_staged_fixture_and_the_prompt_names_only_it(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, file_fixture, eval_paths)
 
@@ -149,7 +132,7 @@ class TestIsolation:
         self, stub_dir, eval_paths
     ):
         fixture = make_directory_fixture(eval_paths.fixtures_dir)
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, fixture, eval_paths)
 
@@ -166,7 +149,7 @@ class TestIsolation:
     def test_without_a_task_the_default_prompt_names_the_staged_copy_not_the_stem(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, file_fixture, eval_paths, task=None)
 
@@ -177,7 +160,7 @@ class TestIsolation:
     def test_each_call_gets_its_own_staging_tree(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, file_fixture, eval_paths)
         _dispatch(stub, file_fixture, eval_paths)
@@ -188,7 +171,7 @@ class TestIsolation:
     def test_the_staging_tree_is_removed_after_the_call(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, file_fixture, eval_paths)
         _dispatch(stub, file_fixture, eval_paths)
@@ -201,7 +184,7 @@ class TestArm:
     def test_the_agents_own_model_effort_tools_prompt_and_knowledge_dir_are_used(
         self, stub_dir, eval_paths, file_fixture
     ):
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(NATIVE)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(NATIVE)))
 
         _dispatch(stub, file_fixture, eval_paths)
 
@@ -231,13 +214,13 @@ FAILURES = {
         "exit code 1: boom",
     ),
     "tool_violation": (
-        {"stdout": _stream(json.dumps(NATIVE), "Bash")},
+        {"stdout": stream(json.dumps(NATIVE), "Bash")},
         CALL_TIMEOUT_SECONDS,
         "dispatch_error",
         "tools outside the enabled set: Bash",
     ),
     "no_json": (
-        {"stdout": _stream("I could not decide.")},
+        {"stdout": stream("I could not decide.")},
         CALL_TIMEOUT_SECONDS,
         "parse_failure",
         "no JSON object in the result text",
@@ -279,7 +262,7 @@ class TestFailureClasses:
         self, stub_dir, eval_paths, file_fixture
     ):
         without_verdict = {"summary": "no verdict here"}
-        stub = StubClaude(stub_dir, stdout=_stream(json.dumps(without_verdict)))
+        stub = StubClaude(stub_dir, stdout=stream(json.dumps(without_verdict)))
 
         result = _dispatch(stub, file_fixture, eval_paths)
 

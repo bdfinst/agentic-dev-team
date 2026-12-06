@@ -1084,6 +1084,7 @@ def test_mustnotmention_ignores_a_summary_that_names_the_term_to_rule_it_out(cas
         "--actuals",
         str(case / "actuals.json"),
     )
+    assert res.returncode == 0, res.stdout + res.stderr
     assert "mustNotMention" not in res.stdout + res.stderr
 
 
@@ -1105,6 +1106,7 @@ def test_mustmention_counts_the_smell_field_of_an_issue(case: Path) -> None:
         "--actuals",
         str(case / "actuals.json"),
     )
+    assert res.returncode == 0, res.stdout + res.stderr
     assert "mustMention" not in res.stdout + res.stderr
 
 
@@ -1271,6 +1273,7 @@ def test_blocks_flag_leaves_other_blocks_out_of_the_harness_errors(case: Path) -
     res = _grade_actuals(case, "{}", "--blocks", "integration")
 
     out = res.stdout + res.stderr
+    assert res.returncode == 3, out  # nothing selected: nothing graded
     assert "ar-demo::arch-review" not in out
 
 
@@ -1301,15 +1304,21 @@ def test_run_grading_leaves_a_harness_error_record_out_of_the_graded_pairs(
 ) -> None:
     actuals = {"ar-demo": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}}}
 
+    eval_grade = _eval_grade()
+
+    results, _ = eval_grade.run_grading(case / "expected", actuals, None)
+
+    assert results == []
+
+
+def _eval_grade():
+    """The grader module, imported the way the sibling scripts import it."""
     sys.path.insert(0, str(GRADER.parent))
     try:
         import eval_grade
     finally:
         sys.path.remove(str(GRADER.parent))
-
-    results, _ = eval_grade.run_grading(case / "expected", actuals, None)
-
-    assert results == []
+    return eval_grade
 
 
 def _two_block_corpus(expected_dir: Path) -> None:
@@ -1333,11 +1342,7 @@ def test_iter_pairs_yields_the_same_pairs_grade_run_grades(case: Path) -> None:
         },
         "mixed": {"agents": {"arch-review": {"harness_error": {"class": "timeout"}}}},
     }
-    sys.path.insert(0, str(GRADER.parent))
-    try:
-        import eval_grade
-    finally:
-        sys.path.remove(str(GRADER.parent))
+    eval_grade = _eval_grade()
 
     run = eval_grade.grade_run(case / "expected", actuals, None)
     graded = {pair for pair, _, _ in run.results} | {e.pair for e in run.harness_errors}
@@ -1349,11 +1354,7 @@ def test_iter_pairs_yields_the_same_pairs_grade_run_grades(case: Path) -> None:
 
 def test_iter_pairs_carries_the_block_name_and_expected_entry(case: Path) -> None:
     _two_block_corpus(case / "expected")
-    sys.path.insert(0, str(GRADER.parent))
-    try:
-        import eval_grade
-    finally:
-        sys.path.remove(str(GRADER.parent))
+    eval_grade = _eval_grade()
 
     pairs = {p.key: p for p in eval_grade.iter_pairs(case / "expected", None, None)}
 
@@ -1362,22 +1363,33 @@ def test_iter_pairs_carries_the_block_name_and_expected_entry(case: Path) -> Non
     assert pair.espec == {"gates": ["A"]}
 
 
-def test_iter_pairs_honors_only_and_blocks_like_grade_run(case: Path) -> None:
+def test_iter_pairs_limits_to_the_named_agents(case: Path) -> None:
     _two_block_corpus(case / "expected")
-    sys.path.insert(0, str(GRADER.parent))
-    try:
-        import eval_grade
-    finally:
-        sys.path.remove(str(GRADER.parent))
+    eval_grade = _eval_grade()
+
+    pairs = eval_grade.iter_pairs(case / "expected", {"sec-review"}, None)
+
+    assert {p.key for p in pairs} == {"mixed::sec-review"}
+
+
+def test_iter_pairs_limits_to_the_named_blocks(case: Path) -> None:
+    _two_block_corpus(case / "expected")
+    eval_grade = _eval_grade()
+
+    pairs = eval_grade.iter_pairs(case / "expected", None, {"skills"})
+
+    assert {p.key for p in pairs} == {"mixed::tdd"}
+
+
+def test_grade_run_scopes_to_the_pairs_iter_pairs_selects(case: Path) -> None:
+    _two_block_corpus(case / "expected")
+    eval_grade = _eval_grade()
     expected = case / "expected"
 
-    only = {p.key for p in eval_grade.iter_pairs(expected, {"sec-review"}, None)}
-    blocks = {p.key for p in eval_grade.iter_pairs(expected, None, {"skills"})}
-
-    assert only == {"mixed::sec-review"}
-    assert blocks == {"mixed::tdd"}
+    selected = {p.key for p in eval_grade.iter_pairs(expected, {"sec-review"}, None)}
     run = eval_grade.grade_run(expected, {}, None, {"sec-review"}, None)
-    assert {e.pair for e in run.harness_errors} == only
+
+    assert {e.pair for e in run.harness_errors} == selected
 
 
 def test_a_newline_in_the_error_detail_cannot_forge_the_count_line(case: Path) -> None:
@@ -1401,6 +1413,7 @@ def test_the_grader_loads_by_path_without_registering_in_sys_modules() -> None:
     spec.loader.exec_module(module)
 
     assert module.HarnessError("a::b", "no_output").detail == ""
+    assert "_loaded_by_path_only" not in sys.modules
 
 
 # --- the committed corpus grades planted defects, not just a status ----------
