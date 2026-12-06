@@ -173,9 +173,11 @@ class Scope:
     """Names known to hold markdown text or a markdown path.
 
     `loaders` return markdown text when called; `transforms` return it when
-    called with markdown text. `pattern_names` hold compiled regexes,
-    `match_names` hold match objects over text, and `list_names` hold lists
-    whose items are all markdown text (only `join` reads them as text).
+    called with markdown text. A bare call to either is a helper call, and so
+    is a call through a `helper_modules` name (`guide_helpers.section(text)`).
+    `pattern_names` hold compiled regexes, `match_names` hold match objects
+    over text, and `list_names` hold lists whose items are all markdown text
+    (only `join` reads them as text).
     """
 
     text_names: set[str] = field(default_factory=set)
@@ -185,6 +187,7 @@ class Scope:
     pattern_names: set[str] = field(default_factory=set)
     match_names: set[str] = field(default_factory=set)
     list_names: set[str] = field(default_factory=set)
+    helper_modules: set[str] = field(default_factory=set)
 
     def copy(self) -> Scope:
         return Scope(
@@ -195,6 +198,7 @@ class Scope:
             set(self.pattern_names),
             set(self.match_names),
             set(self.list_names),
+            set(self.helper_modules),
         )
 
 
@@ -270,19 +274,33 @@ def callee_name(call: ast.Call) -> str:
     return call.func.id if isinstance(call.func, ast.Name) else ""
 
 
+def is_helper_call(node: ast.AST, helpers: set[str], scope: Scope) -> bool:
+    """A call to one of `helpers`: bare, or through an imported helper module.
+
+    `linter.check(text)` is not a call to a helper named `check`.
+    """
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id in helpers
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr in helpers
+        and isinstance(func.value, ast.Name)
+        and func.value.id in scope.helper_modules
+    )
+
+
 def is_loader_call(node: ast.AST, scope: Scope) -> bool:
-    return isinstance(node, ast.Call) and callee_name(node) in scope.loaders
+    return is_helper_call(node, scope.loaders, scope)
 
 
 def is_transform_call(node: ast.AST, scope: Scope) -> bool:
     """A call to a text-transform helper that is passed markdown text."""
-    return (
-        isinstance(node, ast.Call)
-        and callee_name(node) in scope.transforms
-        and any(
-            is_markdown_text(arg, scope)
-            for arg in (*node.args, *(kw.value for kw in node.keywords))
-        )
+    return is_helper_call(node, scope.transforms, scope) and any(
+        is_markdown_text(arg, scope)
+        for arg in (*node.args, *(kw.value for kw in node.keywords))
     )
 
 
@@ -472,6 +490,17 @@ def bound_names(target: ast.AST) -> list[str]:
     return []
 
 
+def binding_parts(node: ast.AST) -> tuple[list[str], ast.AST] | None:
+    """(names bound, expression they take their value from) for a binding statement."""
+    if isinstance(node, ast.Assign):
+        return [n for target in node.targets for n in bound_names(target)], node.value
+    if isinstance(node, ast.AnnAssign) and node.value is not None:
+        return bound_names(node.target), node.value
+    if isinstance(node, ast.For):
+        return bound_names(node.target), node.iter
+    return None
+
+
 def record_binding(names: list[str], value: ast.AST, scope: Scope) -> None:
     if is_markdown_text(value, scope):
         scope.text_names.update(names)
@@ -504,13 +533,30 @@ def bindings_in(nodes: list[ast.AST]) -> list[ast.AST]:
 
 
 def apply_binding(node: ast.AST, scope: Scope) -> None:
-    if isinstance(node, ast.Assign):
-        names = [n for target in node.targets for n in bound_names(target)]
-        record_binding(names, node.value, scope)
-    elif isinstance(node, ast.AnnAssign) and node.value is not None:
-        record_binding(bound_names(node.target), node.value, scope)
-    elif isinstance(node, ast.For):
-        record_binding(bound_names(node.target), node.iter, scope)
+    if parts := binding_parts(node):
+        record_binding(*parts, scope)
+
+
+def drop_mixed_text_names(
+    nodes: list[ast.AST], scope: Scope, non_text_parameters: set[str]
+) -> None:
+    """Keep a text name only when every binding of it in `nodes` is text.
+
+    A non-text parameter counts as a binding. Dropping a name can make a
+    name derived from it non-text, so repeat until nothing more drops.
+    """
+    bindings = [parts for node in bindings_in(nodes) if (parts := binding_parts(node))]
+    while True:
+        non_text_bound = {
+            name
+            for names, value in bindings
+            if not is_markdown_text(value, scope)
+            for name in names
+        }
+        dropped = scope.text_names & (non_text_parameters | non_text_bound)
+        if not dropped:
+            return
+        scope.text_names -= dropped
 
 
 def is_empty_list(node: ast.AST) -> bool:
@@ -619,11 +665,15 @@ def add_text_lists(nodes: list[ast.AST], scope: Scope) -> bool:
     return bool(found)
 
 
-def build_scope(nodes: list[ast.AST], base: Scope) -> Scope:
+def build_scope(
+    nodes: list[ast.AST], base: Scope, non_text_parameters: set[str] | None = None
+) -> Scope:
     scope = base.copy()
+    blocked = non_text_parameters or set()
     while True:
         for node in bindings_in(nodes):
             apply_binding(node, scope)
+        drop_mixed_text_names(nodes, scope, blocked)
         if not add_text_lists(nodes, scope):
             return scope
 
@@ -655,13 +705,24 @@ def parameter_names(func: ast.AST) -> list[str]:
     return [a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)]
 
 
+def scope_with_parameters(
+    func: ast.AST, outer: Scope, text_parameters: set[str]
+) -> Scope:
+    """`func`'s body scope. A parameter outside `text_parameters` is not text.
+
+    It shadows an outer text name, and a text rebinding of it does not make it
+    text.
+    """
+    parameters = set(parameter_names(func))
+    base = outer.copy()
+    base.text_names = (base.text_names - parameters) | text_parameters
+    return build_scope(func.body, base, parameters - text_parameters)
+
+
 def function_scope(func: ast.AST, module_scope: Scope) -> Scope:
     """Module scope plus fixture parameters that resolve to a loader."""
-    base = module_scope.copy()
-    base.text_names.update(
-        name for name in parameter_names(func) if name in module_scope.loaders
-    )
-    return build_scope(func.body, base)
+    fixtures = set(parameter_names(func)) & module_scope.loaders
+    return scope_with_parameters(func, module_scope, fixtures)
 
 
 def is_prose_pin(func: ast.AST, module_scope: Scope) -> bool:
@@ -677,8 +738,12 @@ def is_prose_pin(func: ast.AST, module_scope: Scope) -> bool:
 # --- loader helpers -------------------------------------------------------
 
 
-def returns_markdown_text(func: ast.AST, module_scope: Scope) -> bool:
-    scope = build_scope(func.body, module_scope)
+def returns_markdown_text(
+    func: ast.AST, module_scope: Scope, text_parameters: bool
+) -> bool:
+    """`func` returns markdown text, taking its parameters to be text or not."""
+    parameters = set(parameter_names(func)) if text_parameters else set()
+    scope = scope_with_parameters(func, module_scope, parameters)
     return any(
         isinstance(node, (ast.Return, ast.Yield))
         and node.value is not None
@@ -687,15 +752,11 @@ def returns_markdown_text(func: ast.AST, module_scope: Scope) -> bool:
     )
 
 
-def with_text_parameters(func: ast.AST, scope: Scope) -> Scope:
-    """`scope` with every parameter of `func` taken to hold markdown text."""
-    base = scope.copy()
-    base.text_names.update(parameter_names(func))
-    return base
-
-
 def find_text_helpers(
-    tree: ast.Module, known_loaders: set[str], known_transforms: set[str]
+    tree: ast.Module,
+    known_loaders: set[str],
+    known_transforms: set[str],
+    helper_modules: set[str] | None = None,
 ) -> tuple[set[str], set[str]]:
     """Module functions that return markdown text: (loaders, transforms).
 
@@ -710,17 +771,23 @@ def find_text_helpers(
     ]
     loaders, transforms = set(known_loaders), set(known_transforms)
     while True:
-        scope = build_scope(tree.body, Scope(loaders=loaders, transforms=transforms))
+        scope = build_scope(
+            tree.body,
+            Scope(
+                loaders=loaders,
+                transforms=transforms,
+                helper_modules=helper_modules or set(),
+            ),
+        )
         found_loaders = {
             f.name
             for f in functions
-            if f.name not in loaders and returns_markdown_text(f, scope)
+            if f.name not in loaders and returns_markdown_text(f, scope, False)
         }
         found_transforms = {
             f.name
             for f in functions
-            if f.name not in transforms
-            and returns_markdown_text(f, with_text_parameters(f, scope))
+            if f.name not in transforms and returns_markdown_text(f, scope, True)
         }
         if not (found_loaders or found_transforms):
             return loaders, transforms
@@ -771,15 +838,34 @@ def helper_files(path: Path, tree: ast.Module, repo_root: Path) -> list[Path]:
     return sorted({c for c in candidates if c and c.is_file() and c != path})
 
 
+def imported_helper_modules(tree: ast.Module, helpers: list[Path]) -> set[str]:
+    """Names the module binds to a helper module: `import h`, `from pkg import h`."""
+    stems = {helper.stem for helper in helpers}
+    return {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+        if alias.name in stems
+    }
+
+
 def module_scope_for(path: Path, tree: ast.Module, repo_root: Path) -> Scope:
     known_loaders: set[str] = set()
     known_transforms: set[str] = set()
-    for helper in helper_files(path, tree, repo_root):
+    helpers = helper_files(path, tree, repo_root)
+    for helper in helpers:
         loaders, transforms = file_text_helpers(helper)
         known_loaders |= loaders
         known_transforms |= transforms
-    loaders, transforms = find_text_helpers(tree, known_loaders, known_transforms)
-    return build_scope(tree.body, Scope(loaders=loaders, transforms=transforms))
+    modules = imported_helper_modules(tree, helpers)
+    loaders, transforms = find_text_helpers(
+        tree, known_loaders, known_transforms, modules
+    )
+    return build_scope(
+        tree.body,
+        Scope(loaders=loaders, transforms=transforms, helper_modules=modules),
+    )
 
 
 def is_trivial_assert(func: ast.AST) -> bool:
@@ -925,7 +1011,7 @@ def classified_functions(
 
 def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     """Rows with a shape and no marker fields; reads no git."""
-    module_path = display_path(path)
+    module_path = display_path(path, repo_root)
     return [
         AuditRow(module_path, func.name, func.lineno, shape)
         for func, shape in classified_functions(path, source, repo_root)
@@ -934,7 +1020,7 @@ def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
 
 def audit_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     """Rows with a shape and, for marked tests, the marker's verdict."""
-    module_path = display_path(path)
+    module_path = display_path(path, repo_root)
     lines = source.splitlines()
     return [
         AuditRow(
@@ -1180,12 +1266,12 @@ def sources_at_ref(ref: str, dirs: list[str]) -> dict[Path, str]:
 
 
 def deleted_tests(
-    ref: str, dirs: list[str], current: list[AuditRow]
+    ref: str, dirs: list[str], current: list[AuditRow], repo_root: Path
 ) -> list[DeletedTest]:
     """(path, name) of tests in `dirs` at `ref` that no audited test matches now."""
     now = {(t.path, t.name) for t in current}
     then = {
-        (display_path(path), func.name)
+        (display_path(path, repo_root), func.name)
         for path, source in sources_at_ref(ref, dirs).items()
         for func in iter_test_functions(parse_module(path, source))
     }
@@ -1389,7 +1475,7 @@ def run(argv: list[str]) -> str:
     check_allowlist(args.allowlist, repeated, full_scope)
     tests = flag_repeated(tests, repeated)
     if args.deleted_since is not None:
-        deleted = deleted_tests(args.deleted_since, dirs, tests)
+        deleted = deleted_tests(args.deleted_since, dirs, tests, REPO_ROOT)
         return render(deleted, "deleted", deleted_lines, args)
     selected = select_tests(tests, args.only_shape, args.unmarked)
     return render(selected, "tests", file_table, args)

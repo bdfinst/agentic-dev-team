@@ -283,6 +283,181 @@ def test_a_helper_that_returns_a_linter_result_is_not_a_text_transform():
     assert fixture_classes(TAINT_FIXTURE)[name] == "behavior"
 
 
+READ_GUIDE = 'Path("docs/guide.md").read_text(encoding="utf-8")'
+
+
+def module_source(*lines: str) -> str:
+    return "\n".join(lines) + "\n"
+
+
+REBINDING_SOURCES = {
+    "a_lint_result_rebinding_the_text_name": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            "",
+            "def test_x():",
+            f"    text = {READ_GUIDE}",
+            "    text = lint(text)",
+            '    assert "bad" not in text',
+        ),
+        "behavior",
+    ),
+    "a_helper_that_reassigns_its_parameter_to_a_lint_result": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            "",
+            "def _checked(text):",
+            "    text = lint(text)",
+            "    return text",
+            "",
+            "",
+            "def test_x():",
+            f'    assert "bad" not in _checked({READ_GUIDE})',
+        ),
+        "behavior",
+    ),
+    "a_parameter_shadowing_a_module_text_constant": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            f"GUIDE = {READ_GUIDE}",
+            "",
+            "",
+            "def test_x(GUIDE):",
+            '    assert "bad" not in GUIDE',
+        ),
+        "behavior",
+    ),
+    "a_non_text_local_shadowing_a_module_text_constant": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            f"GUIDE = {READ_GUIDE}",
+            "",
+            "",
+            "def test_x():",
+            "    GUIDE = build()",
+            '    assert "bad" not in GUIDE',
+        ),
+        "behavior",
+    ),
+    "a_parameter_reassigned_to_text": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            "",
+            "def test_x(guide):",
+            f"    guide = {READ_GUIDE}",
+            '    assert "bad" not in guide',
+        ),
+        "behavior",
+    ),
+    "a_chain_of_text_preserving_rebindings": (
+        module_source(
+            "from pathlib import Path",
+            "",
+            "",
+            "def test_x():",
+            f"    text = {READ_GUIDE}",
+            "    text = text.strip()",
+            '    assert "phrase" in text',
+        ),
+        "prose-pin",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    REBINDING_SOURCES.values(),
+    ids=REBINDING_SOURCES.keys(),
+)
+def test_a_name_is_markdown_text_only_when_every_binding_in_its_scope_is_text(
+    tmp_path, source, expected
+):
+    write_tests(tmp_path, "test_guide.py", source)
+    assert classes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
+
+
+CHECK_MODULE = """
+def check(text):
+    return text[1:]
+"""
+
+ATTRIBUTE_CALL_SOURCES = {
+    "a_bare_call_to_the_helper": ("check(text)", "prose-pin"),
+    "a_method_of_an_unrelated_object_with_the_helper_name": (
+        "linter.check(text)",
+        "behavior",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    ATTRIBUTE_CALL_SOURCES.values(),
+    ids=ATTRIBUTE_CALL_SOURCES.keys(),
+)
+def test_a_transform_call_matches_a_bare_name_not_a_method_of_another_object(
+    tmp_path, call, expected
+):
+    write_tests(tmp_path, "conftest.py", CHECK_MODULE)
+    write_tests(
+        tmp_path,
+        "test_guide.py",
+        module_source(
+            "from pathlib import Path",
+            "",
+            "",
+            "def test_x():",
+            f"    text = {READ_GUIDE}",
+            f'    assert "bad" not in {call}',
+        ),
+    )
+    assert classes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
+
+
+@pytest.mark.parametrize(
+    "import_line",
+    ["import guide_helpers", "from pkg import guide_helpers"],
+)
+def test_a_call_through_an_imported_helper_module_matches_its_loaders_and_transforms(
+    tmp_path, import_line
+):
+    write_tests(tmp_path, "guide_helpers.py", LOADER_MODULE + TRANSFORM_MODULE)
+    write_tests(
+        tmp_path,
+        "test_guide.py",
+        module_source(
+            import_line,
+            "",
+            "",
+            "def test_loader():",
+            '    assert "p" in guide_helpers.load_guide()',
+            "",
+            "",
+            "def test_transform():",
+            "    text = guide_helpers.load_guide()",
+            '    assert "p" in guide_helpers.section(text)',
+        ),
+    )
+    assert classes_by_name("--dir", str(tmp_path)) == {
+        "test_loader": "prose-pin",
+        "test_transform": "prose-pin",
+    }
+
+
+def test_rows_are_relative_to_the_repo_root_the_caller_passes(tmp_path):
+    source = "def test_x():\n    assert 1\n"
+    path = tmp_path / "test_x.py"
+    rows = audit.classify_source(path, source, tmp_path) + audit.audit_source(
+        path, source, tmp_path
+    )
+    assert [row.path for row in rows] == ["test_x.py", "test_x.py"]
+
+
 TRANSFORM_MODULE = """
 def section(text):
     return text[1:]
@@ -1037,6 +1212,18 @@ def test_deleted_since_lists_tests_present_at_the_ref_and_absent_now(
             "name": "test_in_a_deleted_file",
         },
     ]
+
+
+def test_deleted_tests_are_relative_to_the_repo_root_the_caller_passes(
+    repo_with_deleted_tests,
+):
+    suite, base = repo_with_deleted_tests
+    deleted = audit.deleted_tests(base, [str(suite)], [], suite.parent.resolve())
+    assert {d.path for d in deleted} == {
+        "suite/test_a.py",
+        "suite/test_a_unicode.py",
+        "suite/test_b.py",
+    }
 
 
 def test_deleted_since_in_text_format_prints_one_path_and_name_per_line(
