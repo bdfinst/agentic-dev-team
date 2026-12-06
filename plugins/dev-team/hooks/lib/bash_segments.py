@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass, field
 
 _OPERATORS = ("&&", "||", "|&", ";", "|", "&")
-_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
+_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[\d+\])?\+?=")
 _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{\d+\.\.\d+\}")
@@ -60,14 +60,14 @@ _SHELLS = {
     "ash",
     "csh",
     "tcsh",
-    "fish",
-    "yash",
     "rbash",
     "posh",
 }
 _SOURCE_COMMANDS = {"source", "."}
+# Shells whose option syntax differs from bash's: their scripts stay unseen.
+_UNPARSED_SHELLS = {"fish", "yash"}
 # Shell options that source a file before the script runs.
-_SHELL_RC_OPTIONS = {"--rcfile", "--init-file"}
+_SHELL_RC_OPTIONS = ("--rcfile", "--init-file", "--profile")
 
 # wrapper -> (flags that consume the next word, flags that take no value).
 # A flag outside both sets makes the segment untrusted: the value it would
@@ -82,7 +82,7 @@ _WRAPPERS = {
     "nice": ({"-n"}, set()),
     "env": (
         {"-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"},
-        {"-i", "-0", "-v", "--ignore-environment"},
+        {"-", "-i", "-0", "-v", "--ignore-environment"},
     ),
     "timeout": (
         {"-s", "-k", "--signal", "--kill-after"},
@@ -251,14 +251,19 @@ def _inner_script(segment: Segment) -> tuple[str | None, str]:
         return None, ""
     if segment.cmd in ("eval", "trap"):
         args = segment.argv[1:]
-        args = args[1:] if args[:1] == ["--"] else args
+        ended_options = args[:1] == ["--"]
+        args = args[1:] if ended_options else args
         if segment.cmd == "trap":
             # `trap -p`/`-l` list traps; otherwise the first word is the action.
-            is_listing = not args or args[0].startswith("-")
+            is_listing = not args or (
+                not ended_options and args[0] in ("-p", "-l", "-P")
+            )
             return (None if is_listing else args[0]), ""
         return " ".join(args), ""
     if segment.cmd in _SOURCE_COMMANDS:
         return None, f"{segment.cmd} runs a script file"
+    if segment.cmd in _UNPARSED_SHELLS:
+        return None, f"{segment.cmd} options are not parsed"
     if segment.cmd not in _SHELLS:
         return None, ""
     script = _shell_script(segment.argv)
@@ -283,8 +288,10 @@ def _shell_script(argv: list[str]) -> str | None:
         if word == "+":  # an empty option cluster: bash skips it
             i += 1
             continue
-        if word in _SHELL_RC_OPTIONS:
-            return None  # the shell sources a file the scan cannot see
+        if word.startswith(_SHELL_RC_OPTIONS) or (
+            word.startswith("--") and "=" in word
+        ):
+            return None  # an rc file, or a long option value we do not know
         if word.startswith("--"):
             i += 1
             continue
@@ -637,7 +644,7 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         if command.startswith("<<<", i):
             i += 3
             continue
-        if not arith and ch == "#" and (i == start or command[i - 1] in " \t\n;&|("):
+        if not arith and ch == "#" and (i == start or command[i - 1] in " \t\n;&|()"):
             raise Unparseable("a comment inside $(...)")
         if not arith and command.startswith("${", i):
             i = _matching_brace(command, i + 2) + 1
@@ -744,6 +751,8 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)
             if name == "timeout" and rest:
                 rest.pop(0)  # the duration
+            while name == "env" and rest and "=" in rest[0]:
+                rest.pop(0)
             break
         flag, inline = head.split("=", 1)[0], "=" in head
         if not inline and head[:2] in value_flags and not head.startswith("--"):

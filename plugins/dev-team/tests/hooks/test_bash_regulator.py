@@ -852,6 +852,9 @@ def test_reviewer_cannot_write_a_file_through_a_wrapper(command):
         "function p { git push; }; p",
         "trap 'git push' EXIT",
         "trap -- 'git push' EXIT",
+        "trap -- '-x; git push' EXIT",
+        "env -- 1=2 git push",
+        "env - git push",
     ],
 )
 def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
@@ -882,6 +885,12 @@ def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
         'echo "$(echo ${x:-)}\ngit push\n)"',
         'echo "$(case x in x) true;; esac; git push)"',
         "cat <<EOF\nEO\\\nF\ngit push",
+        "x=$( (true)# ) <<X\ngit push\n)\nX\ngit status",
+        "x='y[$(git push)]'; a[x]=1; git status",
+        "fish -Cgit -c true",
+        "fish --init-command='git push' -c true",
+        "fish -c true -c 'git push'",
+        "bash --rcfile=./e.sh -i -c ls",
     ],
 )
 def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
