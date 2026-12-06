@@ -214,7 +214,8 @@ def test_no_private_sentinel_leaks_into_output():
     ],
 )
 def test_wrapper_trust_reaches_the_inner_segment(command):
-    assert all(s.untrusted_reason or s.opaque_reason for s in bs.parse(command))
+    segments = bs.parse(command)
+    assert segments and all(s.untrusted_reason or s.opaque_reason for s in segments)
 
 
 def test_shell_c_option_forms():
@@ -276,33 +277,66 @@ def test_ansi_c_string_is_treated_as_an_expansion():
         "bash +x -c 'git push'",
         "bash -c -e 'git push'",
         "bash -co errexit 'git push'",
-        "sh -x -- -c 'git push'",
+        "bash -Oc extglob 'git push'",
+        "bash --noprofile -c 'git push'",
+        "bash -c - 'git push'",
+        "bash -c -- 'git push'",
     ],
 )
 def test_shell_option_forms_cannot_hide_the_c_script(command):
-    segments = bs.parse(command)
-    assert ["git", "push"] in [s.argv for s in segments] or all(
-        s.opaque_reason for s in segments
-    )
+    assert _argvs(command) == [["git", "push"]]
 
 
 @pytest.mark.parametrize(
-    "command", ["bash", "sh script.sh", "bash -s", "zsh -c", ". ./x.sh", "source x.sh"]
+    "command",
+    [
+        "bash",
+        "sh script.sh",
+        "bash -s",
+        "zsh -c",
+        ". ./x.sh",
+        "source x.sh",
+        "bash +c 'git push'",
+        "sh -x -- -c 'git push'",
+    ],
 )
 def test_shell_reading_a_file_or_stdin_is_opaque(command):
-    assert all(s.opaque_reason for s in bs.parse(command))
+    segments = bs.parse(command)
+    assert len(segments) == 1 and segments[0].opaque_reason
 
 
-def test_eval_is_judged_by_its_script():
-    assert _argvs("eval 'git push && ls'") == [["git", "push"], ["ls"]]
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("eval 'git push && ls'", [["git", "push"], ["ls"]]),
+        ("eval echo ';' git push", [["echo"], ["git", "push"]]),
+        ("eval -- 'git push'", [["git", "push"]]),
+    ],
+)
+def test_eval_is_judged_by_its_script(command, expected):
+    assert _argvs(command) == expected
+
+
+def test_eval_keeps_its_wrapper_trust_and_redirects():
+    assert bs.parse("FOO=1 eval ls")[0].untrusted_reason
+    assert bs.parse("eval 'ls' > out")[0].redirects == ["> out"]
+
+
+@pytest.mark.parametrize("command", ["eval '' > out", "bash -c '' > out", "eval > out"])
+def test_empty_wrapped_script_keeps_the_wrapper_redirect(command):
+    assert [(s.argv, s.redirects) for s in bs.parse(command)] == [([], ["> out"])]
 
 
 def test_coproc_is_judged_by_the_command_it_runs():
     assert _argvs("coproc git push") == [["git", "push"]]
-    assert ["git", "push"] in _argvs("coproc NAME { git push; }")
+    assert _argvs("coproc NAME { git push; }")[0] == ["git", "push"]
+    assert _argvs("coproc { git push; }")[0] == ["git", "push"]
 
 
-@pytest.mark.parametrize("command", ["time -o out ls", "time --output=out ls"])
+@pytest.mark.parametrize(
+    "command",
+    ["time -o out ls", "time --output=out ls", "time --output out ls", "time -oout ls"],
+)
 def test_time_output_file_is_recorded_as_a_redirect(command):
     assert bs.parse(command)[0].redirects == ["> out"]
 
@@ -325,3 +359,8 @@ def test_ansi_c_string_after_a_pid_expansion_is_still_read():
         ["echo", "$$$a\\'b"],
         ["git", "push"],
     ]
+
+
+def test_quoted_glob_in_a_shell_script_stays_parseable():
+    assert _argvs("bash -c 'ls *.py'") == [["ls", "*.py"]]
+    assert _argvs("eval 'ls *.py'") == [["ls", "*.py"]]
