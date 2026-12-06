@@ -8,13 +8,18 @@ exists in `evals/fixtures`. A fixture is:
 - clean when the agent's `expectedStatus` is `pass`, or `skip` for an agent
   whose Skip rule covers a target with nothing to report. It has no expected
   finding, so any finding is a false positive. The rule is
-  `is_clean_expectation` in scripts/lib/model_effort/fixtures.py, which the
+  `is_expected_clean` in scripts/lib/model_effort/fixtures.py, which the
   model/effort harness uses too.
 - hard when the agent's entry carries a `hard` marker (a subtle defect,
   distractor code or a long file; see evals/README.md).
 
-The review agents are `plugins/dev-team/agents/*-review.md`. Every one of them
-needs at least MIN_FIXTURES fixtures, MIN_HARD hard and MIN_CLEAN clean.
+The review agents are `plugins/dev-team/agents/*-review.md`, plus the
+TARGET_AGENTS. A `finding` fixture is any non-clean one (hard included). Its
+seed is `_calibration.seed` in the agent's expectation; a fixture without one
+is its own seed. Minimums are in THRESHOLDS: other review agents need 5
+fixtures, 2 hard and 1 clean; a target agent needs 12 fixtures, 8 finding, 2
+hard and 2 clean, and its finding fixtures need at least 3 seeds with no seed
+supplying more than half of them.
 
 Exit codes: 0 every review agent meets the minimums, 1 at least one does not,
 2 a directory is missing or an expected file is malformed (invalid JSON, not
@@ -35,12 +40,36 @@ _PACKAGE_PARENT = REPO_ROOT / "scripts" / "lib"
 if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
-from model_effort.fixtures import is_clean_expectation
+from model_effort.fixtures import is_expected_clean
 
-MIN_FIXTURES = 5
-MIN_HARD = 2
-MIN_CLEAN = 1
 REVIEW_AGENT_SUFFIX = "-review.md"
+
+# The agents whose eval corpus epic #2465 deepens; also read by the stress-matrix tests.
+TARGET_AGENTS = (
+    "spec-reviewer",
+    "spec-compliance-review",
+    "gherkin-quality-critic",
+    "plan-review-acceptance",
+    "plan-review-design",
+    "plan-review-parallelization",
+    "plan-review-strategic",
+    "plan-review-ux",
+)
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    fixtures: int
+    finding: int
+    hard: int
+    clean: int
+    seeds: int
+
+
+THRESHOLDS = {
+    "review": Thresholds(fixtures=5, finding=0, hard=2, clean=1, seeds=0),
+    "target": Thresholds(fixtures=12, finding=8, hard=2, clean=2, seeds=3),
+}
 
 
 class MalformedExpectedError(Exception):
@@ -53,21 +82,43 @@ class AgentCoverage:
     fixtures: list[str] = field(default_factory=list)
     hard: list[str] = field(default_factory=list)
     clean: list[str] = field(default_factory=list)
+    finding: list[str] = field(default_factory=list)
+    seeds: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def thresholds(self) -> Thresholds:
+        return THRESHOLDS["target" if self.agent in TARGET_AGENTS else "review"]
 
     def gaps(self) -> list[str]:
+        need = self.thresholds
         found = []
-        if len(self.fixtures) < MIN_FIXTURES:
-            found.append(f"{len(self.fixtures)}/{MIN_FIXTURES} fixtures")
-        if len(self.hard) < MIN_HARD:
-            found.append(f"{len(self.hard)}/{MIN_HARD} hard")
-        if len(self.clean) < MIN_CLEAN:
-            found.append(f"{len(self.clean)}/{MIN_CLEAN} clean")
+        for label, have, minimum in (
+            ("fixtures", len(self.fixtures), need.fixtures),
+            ("finding", len(self.finding), need.finding),
+            ("hard", len(self.hard), need.hard),
+            ("clean", len(self.clean), need.clean),
+        ):
+            if have < minimum:
+                found.append(f"{have}/{minimum} {label}")
+        if need.seeds:
+            found.extend(self._seed_gaps(need.seeds))
         return found
+
+    def _seed_gaps(self, minimum: int) -> list[str]:
+        if len(self.seeds) < minimum:
+            return [f"{len(self.seeds)}/{minimum} seeds"]
+        stem, count = max(self.seeds.items(), key=lambda item: (item[1], item[0]))
+        if count * 2 > len(self.finding):
+            return [f"seed {stem} supplies {count}/{len(self.finding)} finding"]
+        return []
 
 
 def review_agents(agents_dir: Path) -> list[str]:
+    names = (path.name[: -len(".md")] for path in agents_dir.glob("*.md"))
     return sorted(
-        path.name[: -len(".md")] for path in agents_dir.glob(f"*{REVIEW_AGENT_SUFFIX}")
+        name
+        for name in names
+        if name.endswith(REVIEW_AGENT_SUFFIX[: -len(".md")]) or name in TARGET_AGENTS
     )
 
 
@@ -94,9 +145,19 @@ def coverage(
             row.fixtures.append(stem)
             if expectation.get("hard"):
                 row.hard.append(stem)
-            if is_clean_expectation(expectation):
+            if is_expected_clean(entry, agent):
                 row.clean.append(stem)
+            else:
+                row.finding.append(stem)
+                seed = _seed_of(expectation, stem)
+                row.seeds[seed] = row.seeds.get(seed, 0) + 1
     return [by_agent[agent] for agent in agents]
+
+
+def _seed_of(expectation: dict, stem: str) -> str:
+    calibration = expectation.get("_calibration")
+    seed = calibration.get("seed") if isinstance(calibration, dict) else None
+    return seed if isinstance(seed, str) and seed else stem
 
 
 def _load_entry(path: Path) -> dict:
@@ -114,12 +175,12 @@ def _load_entry(path: Path) -> dict:
 
 def render(rows: list[AgentCoverage]) -> str:
     width = max((len(row.agent) for row in rows), default=5)
-    lines = [f"{'agent':<{width}}  fixtures  hard  clean  gaps"]
+    lines = [f"{'agent':<{width}}  fixtures  finding  hard  clean  seeds  gaps"]
     for row in rows:
         gaps = ", ".join(row.gaps()) or "-"
         lines.append(
-            f"{row.agent:<{width}}  {len(row.fixtures):>8}  {len(row.hard):>4}"
-            f"  {len(row.clean):>5}  {gaps}"
+            f"{row.agent:<{width}}  {len(row.fixtures):>8}  {len(row.finding):>7}"
+            f"  {len(row.hard):>4}  {len(row.clean):>5}  {len(row.seeds):>5}  {gaps}"
         )
     return "\n".join(lines)
 

@@ -286,8 +286,18 @@ fixtures, at least 2 of them hard and at least 1 clean.
 ```
 
 `eval_grade.py --check-corpus` rejects an unknown `reason` or an empty `note`.
-`scripts/eval_fixture_coverage.py` prints the per-agent counts and exits 1
-when an agent is below a minimum, or 2 when a directory is missing or an
+`scripts/eval_fixture_coverage.py` prints the per-agent counts (fixtures,
+finding, hard, clean, distinct seeds) and exits 1
+when an agent is below a minimum. Other review agents need 5 fixtures, 2 hard
+and 1 clean. The eight `TARGET_AGENTS` (`spec-reviewer`,
+`spec-compliance-review`, `gherkin-quality-critic` and the five
+`plan-review-*` critics) need 12 fixtures, 8 finding (non-clean, hard
+included), 2 hard and 2 clean. Their finding fixtures need at least 3 distinct
+seeds, and no seed may supply more than half of them. A seed is
+`_calibration.seed`: the clean fixture a generated fixture mutates. A
+hand-written fixture is its own seed. Generate fixtures with
+`scripts/eval_fixture_gen.py`; never edit a generated fixture by hand, fix the
+generator and regenerate. The script exits 2 when a directory is missing or an
 expected file is malformed (invalid JSON, not an object, or `agents` not an
 object), whether or not it has a fixture; `tests/repo/test_eval_fixture_coverage.py`
 runs it in the pre-push gate.

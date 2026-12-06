@@ -26,6 +26,7 @@ from _repo_root import REPO_ROOT
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from eval_fixture_coverage import TARGET_AGENTS
 from eval_fixture_gen_lib.core import (
     SEEDS as PROFILES,
 )
@@ -2142,18 +2143,6 @@ def test_a_generated_fixture_in_the_real_corpus_matches_a_fresh_run_of_the_gener
     assert (expected / f"{stem}.json").read_bytes() == (
         REAL_EXPECTED / f"{stem}.json"
     ).read_bytes()
-
-
-TARGET_AGENTS = (
-    "spec-reviewer",
-    "spec-compliance-review",
-    "gherkin-quality-critic",
-    "plan-review-acceptance",
-    "plan-review-design",
-    "plan-review-parallelization",
-    "plan-review-strategic",
-    "plan-review-ux",
-)
 
 
 def hard_markers(agents) -> list[tuple[str, str, dict, dict]]:
