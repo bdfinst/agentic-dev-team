@@ -211,7 +211,7 @@ Shape:
 
 ```json
 "_calibration": {
-  "source": "measured" | "estimated-by-analogy",
+  "source": "measured" | "estimated-by-analogy" | "generated",
   "note": "<one-line rationale>"
 }
 ```
@@ -220,6 +220,10 @@ Shape:
   against the target agent/skill's real output on this fixture.
 - `source: "estimated-by-analogy"` — the bound was guessed by analogy to a
   neighboring fixture's shape, not independently measured.
+- `source: "generated"` — `scripts/eval_fixture_gen.py` derived the fixture
+  from a clean seed by a structural mutation, so the label follows from the
+  mutation. The entry also carries non-empty `generator`, `mutation` and `seed`
+  (the clean fixture it mutates); `--check-corpus` rejects one without them.
 - `note` — one line of free-text rationale (which run, or which neighbor it
   was modeled on).
 

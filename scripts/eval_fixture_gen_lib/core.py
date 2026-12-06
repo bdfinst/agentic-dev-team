@@ -135,7 +135,12 @@ def generate(
     seed_file = expected_dir / f"{seed}.json"
     if not seed_dir.is_dir() or not seed_file.is_file():
         raise MutationError(f"{seed}: the seed fixture or its expected file is missing")
-    seed_entry = json.loads(seed_file.read_text(encoding="utf-8"))
+    try:
+        seed_entry = json.loads(seed_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise MutationError(
+            f"{seed}: the seed's expected file is unreadable: {error}"
+        ) from error
     try:
         tree = load_tree(seed_dir)
         for edit in target.edits:

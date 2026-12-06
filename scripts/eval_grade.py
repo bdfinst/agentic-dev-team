@@ -396,7 +396,10 @@ def check_corpus(expected_dir: Path, fixtures_dir: Path):
                             f"{ef.name}: {block}.{name}._calibration must be "
                             f"an object"
                         )
-                    elif calib.get("source") not in CALIBRATION_SOURCES:
+                    elif not (
+                        isinstance(calib.get("source"), str)
+                        and calib["source"] in CALIBRATION_SOURCES
+                    ):
                         problems.append(
                             f"{ef.name}: {block}.{name}._calibration.source "
                             f"must be one of {sorted(CALIBRATION_SOURCES)}, "

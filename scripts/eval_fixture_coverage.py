@@ -10,7 +10,8 @@ exists in `evals/fixtures`. A fixture is:
   finding, so any finding is a false positive. The rule is
   `is_expected_clean` in scripts/lib/model_effort/fixtures.py, which the
   model/effort harness uses too.
-- hard when the agent's entry carries a `hard` marker (a subtle defect,
+- hard when the agent's entry carries a `hard` marker (for a target agent, only on a
+  finding fixture; a hard-marked clean fixture counts as clean) (a subtle defect,
   distractor code or a long file; see evals/README.md).
 
 The review agents are `plugins/dev-team/agents/*-review.md`, plus the
@@ -143,9 +144,12 @@ def coverage(
                 continue
             row = by_agent[agent]
             row.fixtures.append(stem)
-            if expectation.get("hard"):
+            clean = is_expected_clean(entry, agent)
+            # Target agents: hard is a subset of finding, so a hard-marked clean
+            # fixture counts as clean only. Other review agents count any marker.
+            if expectation.get("hard") and not (clean and agent in TARGET_AGENTS):
                 row.hard.append(stem)
-            if is_expected_clean(entry, agent):
+            if clean:
                 row.clean.append(stem)
             else:
                 row.finding.append(stem)

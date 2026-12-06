@@ -36,7 +36,7 @@ index 0000000..a7b8c9d
 @@ -0,0 +1,19 @@
 +import pytest
 +from tests.fakes import FakeInventory
-+from warehouse.reservations import InsufficientStock, reserve
++from warehouse.reservations import reserve
 +
 +
 +@pytest.fixture

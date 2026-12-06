@@ -753,6 +753,20 @@ def test_a_bad_request_is_refused_cleanly_and_writes_nothing(
         assert seed in result.stderr
 
 
+@pytest.mark.parametrize("damage", ["missing-dir", "missing-entry", "invalid-json"])
+def test_a_damaged_seed_is_refused_cleanly_and_writes_nothing(
+    corpus: Path, damage: str
+) -> None:
+    if damage == "missing-dir":
+        shutil.rmtree(corpus / "fixtures" / PAGINATION)
+    elif damage == "missing-entry":
+        (corpus / "expected" / f"{PAGINATION}.json").unlink()
+    else:
+        (corpus / "expected" / f"{PAGINATION}.json").write_text("{not json")
+
+    expect_failure(corpus, PAGINATION, "remove-test", 1, PAGINATION)
+
+
 def test_generation_refuses_to_overwrite_a_hand_written_fixture(corpus: Path) -> None:
     stem = f"{PAGINATION}-remove-test-3"
     (corpus / "fixtures" / stem).mkdir()

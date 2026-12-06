@@ -7,7 +7,9 @@ writes `evals/fixtures/<seed>-remove-test-3/` and `evals/expected/<seed>-remove-
 whose `_calibration` records the generator, mutation and seed. The output is
 deterministic: the same seed and mutation give identical bytes.
 
-Exit codes: 0 written, 1 the mutation cannot apply (nothing is written), 2 bad usage.
+Exit codes: 0 written, 1 the request cannot apply (a mutation that does not fit the
+seed, a missing or misplaced `--index`, an unknown seed; nothing is written), 2 an
+argparse usage error.
 """
 
 from __future__ import annotations

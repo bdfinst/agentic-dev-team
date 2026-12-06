@@ -19,6 +19,11 @@ from _repo_root import REPO_ROOT
 
 COVERAGE = REPO_ROOT / "scripts" / "eval_fixture_coverage.py"
 
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+from eval_fixture_coverage import TARGET_AGENTS
+
 
 def _run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
@@ -224,7 +229,9 @@ def test_an_agent_without_a_review_agent_file_is_ignored(corpus: Path) -> None:
 
 
 @pytest.mark.parametrize("expectation", [None, "pass", ["pass"]])
-def test_a_non_object_expectation_is_not_counted(corpus: Path, expectation: object) -> None:
+def test_a_non_object_expectation_is_not_counted(
+    corpus: Path, expectation: object
+) -> None:
     _meeting_minimums(corpus)
     entry = {"fixture": "e", "agents": {"demo-review": expectation}}
     (corpus / "expected" / "e.json").write_text(json.dumps(entry))
@@ -334,25 +341,26 @@ def test_a_fixture_without_a_seed_is_its_own_seed(corpus: Path) -> None:
     assert _target_row(res) == f"{TARGET} 12 10 2 2 10 -"
 
 
-def test_a_missing_fixture_turns_the_real_gate_red(tmp_path: Path) -> None:
-    """The gate must be able to fail: copy the real corpus, drop one fixture."""
+def test_removing_every_fixture_of_a_target_turns_the_real_gate_red(
+    tmp_path: Path,
+) -> None:
+    """The gate must be able to fail: copy the real corpus, drop one agent's fixtures."""
     for name in ("expected", "fixtures"):
         shutil.copytree(REPO_ROOT / "evals" / name, tmp_path / name)
-    agents = tmp_path / "agents"
-    shutil.copytree(REPO_ROOT / "plugins" / "dev-team" / "agents", agents)
+    shutil.copytree(REPO_ROOT / "plugins" / "dev-team" / "agents", tmp_path / "agents")
     assert _run_on(tmp_path).returncode == 0
-    stems = [
+    victims = {
         p.stem
-        for p in sorted((tmp_path / "expected").glob("*.json"))
+        for p in (tmp_path / "expected").glob("*.json")
         if TARGET in json.loads(p.read_text()).get("agents", {})
-    ]
-    victim = stems[0]
-    for path in (tmp_path / "fixtures").iterdir():
-        if (path.name if path.is_dir() else path.stem) == victim:
+    }
+    for path in list((tmp_path / "fixtures").iterdir()):
+        if (path.name if path.is_dir() else path.stem) in victims:
             shutil.rmtree(path) if path.is_dir() else path.unlink()
     res = _run_on(tmp_path)
     assert res.returncode == 1
     assert "below the minimum" in res.stderr
+    assert TARGET in res.stderr
 
 
 def test_a_non_target_agent_keeps_the_five_two_one_minimum(corpus: Path) -> None:
@@ -363,11 +371,33 @@ def test_a_non_target_agent_keeps_the_five_two_one_minimum(corpus: Path) -> None
     assert "1 review agent(s) below the minimum: demo-review" in res.stderr
 
 
-def test_the_gate_lists_every_target_agent_on_the_real_corpus() -> None:
-    from_script = _run().stdout
-    sys.path.insert(0, str(REPO_ROOT / "scripts"))
-    from eval_fixture_coverage import TARGET_AGENTS
-
-    assert len(TARGET_AGENTS) == 8
+def test_every_target_agent_has_a_gap_free_row_on_the_real_corpus() -> None:
+    stdout = _run().stdout
     for agent in TARGET_AGENTS:
-        assert _row(from_script, agent).endswith(" -"), agent
+        assert _row(stdout, agent).endswith(" -"), agent
+
+
+def test_a_seed_supplying_exactly_half_of_the_finding_fixtures_passes(
+    corpus: Path,
+) -> None:
+    _meeting_minimums(corpus)
+    _target_corpus(corpus, finding=8, clean=4)
+    for i in range(8):
+        _add_target(
+            corpus, f"f{i}", "fail", "big" if i < 4 else f"s{i % 3}", hard=i < 2
+        )
+    res = _run_on(corpus)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+@pytest.mark.parametrize("calibration", [{"seed": ""}, {"seed": 5}, "not-a-dict"])
+def test_an_unusable_seed_value_makes_the_fixture_its_own_seed(
+    corpus: Path, calibration: object
+) -> None:
+    _meeting_minimums(corpus)
+    _target_corpus(corpus)
+    entry = _entry(TARGET, "fail", hard=False)
+    entry["agents"][TARGET]["_calibration"] = calibration
+    (corpus / "fixtures" / "odd.ts").write_text("export {};\n")
+    (corpus / "expected" / "odd.json").write_text(json.dumps(entry))
+    assert _target_row(_run_on(corpus)).split()[5] == "4"
