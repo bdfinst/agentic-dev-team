@@ -277,3 +277,66 @@ def test_legacy_entry_without_model_dimension_busts_once(corpus: Path) -> None:
     res = _run(corpus, "--plan", "--model", MODEL_A)
     out = res.stdout + res.stderr
     assert "miss demo::demo-review" not in out
+
+
+def _import_eval_cache():
+    sys.path.insert(0, str(CACHE.parent))
+    try:
+        import eval_cache
+    finally:
+        sys.path.remove(str(CACHE.parent))
+    return eval_cache
+
+
+def _dispatcher_sources(tmp_path: Path) -> tuple[Path, Path]:
+    """A stand-in dispatcher: one script and one package directory."""
+    script = tmp_path / "gate.py"
+    script.write_text("GATE = 1\n")
+    package = tmp_path / "pkg"
+    package.mkdir()
+    (package / "dispatch.py").write_text("DISPATCH = 1\n")
+    return script, package
+
+
+@pytest.mark.parametrize("edited", ["gate.py", "pkg/dispatch.py"])
+def test_editing_the_dispatcher_busts_the_fingerprint(
+    corpus: Path, tmp_path: Path, edited: str
+) -> None:
+    """A replayed pass must not outlive a change to the code that dispatched it."""
+    eval_cache = _import_eval_cache()
+    dirs = eval_cache.Dirs(corpus)
+    dirs.dispatcher = _dispatcher_sources(tmp_path)
+    before, _ = eval_cache.compute_fingerprint("demo::demo-review", dirs)
+
+    (tmp_path / edited).write_text("EDITED = 2\n")
+
+    after, _ = eval_cache.compute_fingerprint("demo::demo-review", dirs)
+    assert before != after
+
+
+def test_an_unchanged_dispatcher_keeps_the_fingerprint(
+    corpus: Path, tmp_path: Path
+) -> None:
+    eval_cache = _import_eval_cache()
+    dirs = eval_cache.Dirs(corpus)
+    dirs.dispatcher = _dispatcher_sources(tmp_path)
+
+    first, _ = eval_cache.compute_fingerprint("demo::demo-review", dirs)
+    second, _ = eval_cache.compute_fingerprint("demo::demo-review", dirs)
+
+    assert first == second
+
+
+def test_the_shipped_dispatcher_is_the_live_gate_and_model_effort() -> None:
+    eval_cache = _import_eval_cache()
+    script, package = eval_cache.Dirs(REPO_ROOT).dispatcher
+
+    assert script == REPO_ROOT / "scripts" / "eval_live_gate.py" and script.is_file()
+    assert package == REPO_ROOT / "scripts" / "lib" / "model_effort"
+    assert (package / "dispatch.py").is_file()
+
+
+def test_the_explain_output_names_the_dispatcher_version(corpus: Path) -> None:
+    res = _run(corpus, "--fingerprint", "demo::demo-review")
+
+    assert "dispatcher:" in res.stdout

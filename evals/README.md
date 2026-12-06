@@ -42,9 +42,10 @@ enforce on every PR (see below):
    grader, or the workflow — falls back to a full run, since one knowledge file
    can feed many agents. This is the main per-run cost lever.
 
-   The runner is wired (it stages the corpus into `.claude/evals/`, installs the
-   `claude` CLI and the `dev-team@bfinster` plugin, and prompts the model to
-   write `actuals.json` in the shape below). Unlike the GitHub Action, the bare
+   The runner is wired (it installs the `claude` CLI and the `dev-team@bfinster`
+   plugin, runs each agent pair through `scripts/eval_live_gate.py`, runs the
+   skills pairs in one confined session, and merges both into `actuals.json` in
+   the shape below; see "Live gate isolation"). Unlike the GitHub Action, the bare
    CLI has no self-skip on PRs that modify this workflow, so the gate can be
    exercised on the labeling PR itself. To record the baseline: add the
    `run-eval` label to a PR, confirm it produces a well-formed `actuals.json`,
@@ -100,8 +101,36 @@ regression, even when the baseline lists the pair. When no pair was graded it
 exits 3, not 0, and the live gate in `agent-eval.yml` and `eval-changed.sh` turn
 that into a skip. The live gate also warns when some pairs graded and others
 were harness errors. `--blocks` limits grading to the named blocks, so the
-integration step does not report the other blocks' pairs as `no_output`. Only
-`no_output` occurs in CI today: nothing yet writes the other three records.
+integration step does not report the other blocks' pairs as `no_output`.
+`scripts/eval_live_gate.py` writes `dispatch_error`, `timeout` and
+`parse_failure` for the agent pairs it runs. `no_output` remains for pairs it
+does not dispatch (graders other than `verdict` and `finding_ids`) and for
+skills pairs the skills session wrote nothing for.
+
+### Live gate isolation
+
+The live gate in `agent-eval.yml` must not let an agent read the answer key.
+
+- **Agent pairs.** `scripts/eval_live_gate.py --plan plan.json --out
+  agent-actuals.json` runs each agent pair in its own process. The agent's cwd
+  holds only that pair's fixture under an opaque name. Neither the cwd nor the
+  prompt holds an `evals/expected` path or the fixture stem. The script stores
+  each agent's JSON object as printed, with no keys added or removed; a JSON
+  object that lacks contract fields reaches the grader, which fails the pair. A
+  failed pair becomes a harness error and never stops the others.
+  `--max-pairs` refuses an oversized run (exit 2) before any dispatch, and
+  `--jobs` sets how many pairs run at once. Only the plan's cache misses run.
+- **Skills pairs.** They share one session. It starts in a private directory
+  outside the checkout that holds the skills fixtures and `manifest.json` (stem
+  to skill names, from `--emit-skills-manifest`, limited to the plan's misses).
+  The session has no shell tool, may write only `skills-actuals.json`, and its
+  environment holds only `ANTHROPIC_API_KEY`. Per-pair skills isolation is
+  tracked in #2490.
+- **Merge and cache.** One `jq` step merges the cache replay, the agent actuals
+  and the skills actuals into `actuals.json`; a fresh pair replaces its cached
+  copy whole. The cache fingerprint includes a hash of `eval_live_gate.py` and
+  `scripts/lib/model_effort/`, and a change to either runs every pair, so an
+  edit to the dispatcher cannot replay an old pass.
 
 ### Provenance (issue #133)
 
