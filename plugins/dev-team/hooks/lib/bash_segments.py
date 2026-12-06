@@ -11,7 +11,10 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
 * strips shell reserved words (`then`, `do`, `!`, `{`, ...) and wrappers
   (`time`, `env`, `nice`, `nohup`, `command`, `exec`, `builtin`, `timeout`,
   `xargs`) so a rule sees the real command;
-* recurses into `bash|sh|zsh|dash [-opts] -c '<script>'`;
+* recurses into `bash|sh|zsh|dash [-opts] -c '<script>'` and `eval`; a
+  shell that reads a script file or stdin, `source`, and `.` are opaque;
+* reads `$'...'` (ANSI-C quoting) with its backslash escapes, as a live
+  expansion;
 * fails closed: a segment whose real command or arguments cannot be known
   statically carries `opaque_reason` (command word unknown) or
   `untrusted_reason` (arguments or environment can change what runs), and a
@@ -32,7 +35,7 @@ _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{\d+\.\.\d+\}")
-_SHELL_CLUSTER_RE = re.compile(r"-[A-Za-z]+")
+_SHELL_CLUSTER_RE = re.compile(r"[-+][A-Za-z]+")
 _MAX_DEPTH = 8
 # `$` and `{` that quoting or escaping makes literal are swapped for private
 # characters while scanning, so the expansion check sees only live ones.
@@ -40,12 +43,15 @@ _LITERAL_DOLLAR, _LITERAL_BRACE = "\ue001", "\ue002"
 
 _RESERVED_WORDS = {"!", "{", "if", "then", "elif", "else", "while", "until", "do"}
 _SHELLS = {"bash", "sh", "zsh", "dash"}
+_SOURCE_COMMANDS = {"source", "."}
+# Shell long options whose value is the next word.
+_SHELL_LONG_VALUE_OPTIONS = {"--rcfile", "--init-file"}
 
 # wrapper -> (flags that consume the next word, flags that take no value).
 # A flag outside both sets makes the segment untrusted: the value it would
 # consume is unknown, so the command word cannot be told apart from it.
 _WRAPPERS = {
-    "time": ({"-o", "-f"}, {"-p", "-v", "-l", "-a"}),
+    "time": ({"-o", "-f", "--output", "--format"}, {"-p", "-v", "-l", "-a"}),
     "nohup": (set(), set()),
     "command": (set(), {"-p"}),
     "exec": ({"-a"}, {"-c", "-l"}),
@@ -97,6 +103,7 @@ _WRAPPERS = {
 # These change what runs or add arguments the rules never see.
 _UNTRUSTED_WRAPPERS = {"env", "exec", "builtin", "xargs"}
 _SPLIT_STRING_FLAGS = ("-S", "--split-string")
+_TIME_OUTPUT_FLAGS = ("-o", "--output")
 
 
 class Unparseable(ValueError):
@@ -126,7 +133,7 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
         segment = _unwrap(words, redirects)
         if segment is None:
             continue
-        script = _shell_script(segment.argv) if segment.cmd in _SHELLS else None
+        script = _inner_script(segment)
         if script is None:
             segments.append(segment)
             continue
@@ -143,24 +150,74 @@ def parse(command: str, _depth: int = 0) -> list[Segment]:
     return segments
 
 
-def _shell_script(argv: list[str]) -> str | None:
-    """The `-c` script of `bash [-opts] -c <script>`, or None.
+def _inner_script(segment: Segment) -> str | None:
+    """The script an `eval` or `bash -c` segment runs, or None.
 
-    `-c` counts only as an option before the first operand: after it, bash
-    treats `-c` as an argument to a script file.
+    A shell or `source` whose script the scan cannot see is made opaque.
     """
-    i = 1
+    if segment.opaque_reason:
+        return None
+    if segment.cmd == "eval":
+        args = segment.argv[1:]
+        return " ".join(args[1:] if args[:1] == ["--"] else args)
+    if segment.cmd in _SOURCE_COMMANDS:
+        segment.opaque_reason = f"{segment.cmd} runs a script file"
+        return None
+    if segment.cmd not in _SHELLS:
+        return None
+    script = _shell_script(segment.argv)
+    if script is None:
+        segment.opaque_reason = "a shell runs a script file or stdin"
+    return script
+
+
+def _shell_script(argv: list[str]) -> str | None:
+    """The `-c` script of `bash [-opts] -c [-opts] <script>`, or None.
+
+    Options end at the first operand, `-`, or `--`; with `-c` among them
+    the first operand is the script. After that operand, bash treats `-c`
+    as an argument to a script file. Each `o`/`O` in a cluster takes the
+    next word as its value.
+    """
+    i, saw_c = 1, False
     while i < len(argv):
         word = argv[i]
-        if not word.startswith("-") or word == "-":
-            return None
-        if word in ("-o", "+o", "--rcfile", "--init-file"):
-            i += 2
+        if word in ("-", "--"):
+            i += 1
+            break
+        if word == "+":  # an empty option cluster: bash skips it
+            i += 1
             continue
-        if _SHELL_CLUSTER_RE.fullmatch(word) and "c" in word:
-            return argv[i + 1] if i + 1 < len(argv) else None
-        i += 1
+        if word.startswith("--"):
+            i += 2 if word in _SHELL_LONG_VALUE_OPTIONS else 1
+            continue
+        if not _SHELL_CLUSTER_RE.fullmatch(word):
+            break
+        saw_c = saw_c or (word[0] == "-" and "c" in word)
+        i += 1 + sum(word[1:].count(ch) for ch in "oO")
+    if saw_c and i < len(argv):
+        return argv[i]
     return None
+
+
+def _ansi_c_end(command: str, i: int) -> int:
+    """Index just past the `$'...'` that starts at `i`; `\\'` does not end it."""
+    j = i + 2
+    while j < len(command):
+        if command[j] == "\\":
+            j += 2
+            continue
+        if command[j] == "'":
+            return j + 1
+        j += 1
+    raise Unparseable("unbalanced $' quote")
+
+
+def _ansi_c_word(command: str, i: int) -> tuple[int, str]:
+    """(end, word text) of `$'...'`: the body is literal, the `$` stays live,
+    so the word counts as an expansion."""
+    end = _ansi_c_end(command, i)
+    return end, "$" + _literal(command[i + 2 : end - 1])
 
 
 def _literal(text: str) -> str:
@@ -249,6 +306,12 @@ def _read_word(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             i = end + 1
         elif ch == '"':
             i, text = _double_quoted(command, i, nested)
+            out.append(text)
+        elif command.startswith("$$", i):
+            out.append("$$")  # the PID; its second `$` never opens `$'`
+            i += 2
+        elif command.startswith("$'", i):
+            i, text = _ansi_c_word(command, i)
             out.append(text)
         else:
             lifted = _lift_substitution(command, i, nested)
@@ -358,6 +421,16 @@ def _scan(command: str):
             word.append(text)
             has_word = True
             continue
+        if command.startswith("$$", i):
+            word.append("$$")  # the PID; its second `$` never opens `$'`
+            has_word = True
+            i += 2
+            continue
+        if command.startswith("$'", i):
+            i, text = _ansi_c_word(command, i)
+            word.append(text)
+            has_word = True
+            continue
         if command.startswith("$((", i) and (end := _arithmetic_end(command, i)):
             _lift_embedded(command[i + 3 : end], nested)
             word.append(command[i : end + 1])
@@ -436,6 +509,12 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         if ch == "\\":
             i += 2
             continue
+        if command.startswith("$$", i):
+            i += 2
+            continue
+        if command.startswith("$'", i):
+            i = _ansi_c_end(command, i)
+            continue
         if ch == "'":
             end = command.find("'", i + 1)
             if end < 0:
@@ -503,10 +582,10 @@ def _skip_heredocs(
     return i
 
 
-def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
+def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str, list[str]]:
     """Strip one wrapper and its options from the front of `argv`.
 
-    Returns (rest, untrusted reason, opaque reason).
+    Returns (rest, untrusted reason, opaque reason, redirects it adds).
     """
     name = os.path.basename(argv[0])
     value_flags, bool_flags = _WRAPPERS[name]
@@ -519,6 +598,7 @@ def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
     if "/" in argv[0]:
         untrusted = untrusted or f"{argv[0]} is a path-qualified wrapper"
     opaque = ""
+    added: list[str] = []
     while rest:
         head = rest[0]
         flag = head.split("=", 1)[0]
@@ -527,8 +607,10 @@ def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
         ):
             rest.pop(0)
         elif flag in value_flags:
-            if name == "time":
+            if name == "time" and flag in _TIME_OUTPUT_FLAGS:
                 untrusted = untrusted or "time -o writes a file"
+                value = head.split("=", 1)[1] if "=" in head else rest[1:2]
+                added.extend(f"> {v}" for v in ([value] if "=" in head else value))
             if flag in _SPLIT_STRING_FLAGS and name == "env":
                 opaque = "env -S runs a command string"
             rest = rest[1:] if "=" in head else rest[2:]
@@ -542,7 +624,7 @@ def _strip_wrapper(argv: list[str]) -> tuple[list[str], str, str]:
             rest.pop(0)
         else:
             break
-    return rest, untrusted, opaque
+    return rest, untrusted, opaque, added
 
 
 # Variables whose assignment changes what later commands run or where they look.
@@ -573,13 +655,18 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
         if argv[0] in _RESERVED_WORDS:
             argv.pop(0)
             continue
+        if argv[0] == "coproc":
+            # `coproc NAME { ...; }` names the coprocess; `coproc cmd` does not.
+            del argv[: 2 if len(argv) > 2 and argv[2] == "{" else 1]
+            continue
         name = os.path.basename(argv[0])
         if name not in _WRAPPERS:
             break
         if name == "command" and len(argv) > 1 and argv[1] in ("-v", "-V"):
             break
         consumed_wrapper = True
-        argv, wrapper_untrusted, opaque = _strip_wrapper(argv)
+        argv, wrapper_untrusted, opaque, added = _strip_wrapper(argv)
+        redirects = [*redirects, *added]
         untrusted = untrusted or wrapper_untrusted
         if opaque:
             return _finish(Segment(list(words), redirects, opaque_reason=opaque))

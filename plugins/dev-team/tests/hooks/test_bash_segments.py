@@ -148,7 +148,7 @@ def test_unknowable_command_or_arguments_are_flagged(command):
     assert any(s.opaque_reason or s.untrusted_reason for s in segments), command
 
 
-@pytest.mark.parametrize("command", ["ls -la", "git status", "bash script.sh -c x"])
+@pytest.mark.parametrize("command", ["ls -la", "git status"])
 def test_plain_commands_are_not_flagged(command):
     seg = bs.parse(command)[-1]
     assert not seg.opaque_reason and not seg.untrusted_reason
@@ -249,3 +249,79 @@ def test_arithmetic_expansion_stays_one_segment(command):
 def test_deeply_nested_arithmetic_parses_without_rescanning_blowup():
     command = "echo $(" + "$((" * 40 + "1" + "))" * 40 + ")"
     assert bs.parse(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $'\\'' ; git push #'",
+        "echo $(echo $'\\'' ) ; git push",
+        "cat > $'a\\'b' ; git push",
+    ],
+)
+def test_ansi_c_string_cannot_hide_a_following_command(command):
+    assert ["git", "push"] in _argvs(command)
+
+
+def test_ansi_c_string_is_treated_as_an_expansion():
+    assert bs.parse("echo $'x'")[0].untrusted_reason
+    assert bs.parse("$'rm' x")[0].opaque_reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash -O extglob -c 'git push'",
+        "bash +O extglob -c 'git push'",
+        "bash +x -c 'git push'",
+        "bash -c -e 'git push'",
+        "bash -co errexit 'git push'",
+        "sh -x -- -c 'git push'",
+    ],
+)
+def test_shell_option_forms_cannot_hide_the_c_script(command):
+    segments = bs.parse(command)
+    assert ["git", "push"] in [s.argv for s in segments] or all(
+        s.opaque_reason for s in segments
+    )
+
+
+@pytest.mark.parametrize(
+    "command", ["bash", "sh script.sh", "bash -s", "zsh -c", ". ./x.sh", "source x.sh"]
+)
+def test_shell_reading_a_file_or_stdin_is_opaque(command):
+    assert all(s.opaque_reason for s in bs.parse(command))
+
+
+def test_eval_is_judged_by_its_script():
+    assert _argvs("eval 'git push && ls'") == [["git", "push"], ["ls"]]
+
+
+def test_coproc_is_judged_by_the_command_it_runs():
+    assert _argvs("coproc git push") == [["git", "push"]]
+    assert ["git", "push"] in _argvs("coproc NAME { git push; }")
+
+
+@pytest.mark.parametrize("command", ["time -o out ls", "time --output=out ls"])
+def test_time_output_file_is_recorded_as_a_redirect(command):
+    assert bs.parse(command)[0].redirects == ["> out"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $$'\\' ; git push ; #'",
+        "echo $(echo $$'\\' ) ; git push #')",
+        "bash -c + 'git push'",
+        "eval -- 'git push'",
+    ],
+)
+def test_pid_option_and_end_of_options_forms_cannot_hide_a_command(command):
+    assert ["git", "push"] in _argvs(command)
+
+
+def test_ansi_c_string_after_a_pid_expansion_is_still_read():
+    assert _argvs("echo $$$'a\\'b' ; git push") == [
+        ["echo", "$$$a\\'b"],
+        ["git", "push"],
+    ]

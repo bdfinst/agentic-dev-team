@@ -773,3 +773,21 @@ def test_equals_form_of_listed_options_is_allowed(command):
 )
 def test_double_paren_command_substitution_reaches_role_rules(command):
     assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $'\\'' ; git push #'",
+        "bash -O extglob -c 'git push'",
+        "eval 'git push'",
+        "coproc git push",
+    ],
+)
+def test_shell_quoting_and_builtins_cannot_hide_a_subagent_push(command):
+    assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize("command", ["echo x | bash", "source x.sh", "bash run.sh"])
+def test_shell_running_an_unseen_script_asks(command):
+    assert _decide(command)["decision"] == "ask"
