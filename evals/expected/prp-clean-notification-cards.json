@@ -1,0 +1,28 @@
+{
+  "fixture": "prp-clean-notification-cards",
+  "description": "Settings-page plan with two independent card slices in wave 1 (each writes only its own topics and files) and a composing slice in wave 2; a correct review approves with no blockers.",
+  "applicableAgents": [
+    "plan-review-parallelization"
+  ],
+  "agents": {
+    "plan-review-parallelization": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Parallelization Critic. The dispatcher already ran `scripts/plan_waves.py` on this plan; its JSON output (including `collisions`) is in `{fixture}/plan_waves.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "approve",
+      "findingFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 2,
+      "maxBySeverity": {
+        "blocker": 0
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-parallelization.md § Same-wave file overlap (the deterministic signal). Planted: none; plan_waves.json reports no collisions and each card slice stores a disjoint set of topics. maxFindings 2 is by analogy to prp-clean-independent-waves (2), with no live run behind it."
+      }
+    }
+  }
+}

@@ -59,13 +59,17 @@ RESERVATION = "srv-clean-stock-reservation"  # second spec-reviewer seed
 LOYALTY = "gqc-clean-loyalty-redemption"  # second gherkin-quality-critic seed
 SEEDS = (PAGINATION, LOCKOUT, SHIPPING, RESERVATION, LOYALTY)
 
-# The five plan-critic seeds; none has a `rename`, so they stay out of SEEDS.
+# The plan-critic seeds; none has a `rename`, so they stay out of SEEDS.
 USERNAME = "pra-clean-username-rules"  # plan-review-acceptance
 WAVES = "prp-clean-independent-waves"  # plan-review-parallelization
 PRUNING = "pru-clean-partition-pruning"  # plan-review-ux
 PORTS = "prd-clean-follows-ports"  # plan-review-design
 WEBHOOK = "prs-clean-webhook-retry"  # plan-review-strategic
-PLAN_SEEDS = (USERNAME, WAVES, PRUNING, PORTS, WEBHOOK)
+USAGE = "prp-clean-usage-report"  # second plan-review-parallelization seed
+CARDS = "prp-clean-notification-cards"  # third plan-review-parallelization seed
+GIFT = "prd-clean-gift-card-ports"  # second plan-review-design seed
+CATALOG = "prs-clean-catalog-cache"  # second plan-review-strategic seed
+PLAN_SEEDS = (USERNAME, WAVES, PRUNING, PORTS, WEBHOOK, USAGE, CARDS, GIFT, CATALOG)
 
 PAGINATION_TESTS = "tests/test_history_pagination.py"
 LOCKOUT_TEST_FILE = "tests/lockout.test.ts"
@@ -354,9 +358,15 @@ MUTATIONS_UNDER_TEST = (
     (USERNAME, "vague-criterion", 1),
     (WAVES, "same-wave-file", 1),
     (WAVES, "same-wave-file", 2),
+    (USAGE, "same-wave-file", 1),
+    (USAGE, "same-wave-file", 2),
+    (CARDS, "same-wave-file", 1),
+    (CARDS, "same-wave-file", 2),
     (PRUNING, "destructive-no-confirm", None),
     (PORTS, "cross-layer-step", None),
+    (GIFT, "cross-layer-step", None),
     (WEBHOOK, "unrelated-slice", None),
+    (CATALOG, "unrelated-slice", None),
 )
 
 RENAMES = {
@@ -1341,6 +1351,74 @@ PLAN_CASES = (
         "slice 1's test builds sample entries in tests/conftest.py but never asserts an entry with a missing field",
     ),
     PlanCase(
+        USAGE,
+        "same-wave-file",
+        1,
+        "plan-review-parallelization",
+        "usage-init-py-same-wave-collision",
+        "needs-revision",
+        True,
+        "__init__.py",
+        "Same-wave file overlap (the deterministic signal)",
+        "exported from `usage/__init__.py`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare usage/__init__.py in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 adds the flags but its test never runs the table output",
+        "slice 1 says format_csv is exported from usage/__init__.py, but no test imports it from the package",
+    ),
+    PlanCase(
+        USAGE,
+        "same-wave-file",
+        2,
+        "plan-review-parallelization",
+        "usage-schema-same-wave-collision",
+        "needs-revision",
+        True,
+        "schema.py",
+        "Same-wave file overlap (the deterministic signal)",
+        "with the column names kept in `usage/schema.py`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare usage/schema.py in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 adds the flags but its test never runs the table output",
+        "slice 1's test reads the column names from usage/schema.py but never asserts a missing column",
+    ),
+    PlanCase(
+        CARDS,
+        "same-wave-file",
+        1,
+        "plan-review-parallelization",
+        "styles-css-same-wave-collision",
+        "needs-revision",
+        True,
+        "styles.css",
+        "Same-wave file overlap (the deterministic signal)",
+        "styled by the rules in `prefs/styles.css`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare prefs/styles.css in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 composes the page but its test never checks the card order for a user with no push topics",
+        "slice 1 says the email card is styled by prefs/styles.css, but no test checks a rendered class",
+    ),
+    PlanCase(
+        CARDS,
+        "same-wave-file",
+        2,
+        "plan-review-parallelization",
+        "prefs-conftest-same-wave-collision",
+        "needs-revision",
+        True,
+        "conftest.py",
+        "Same-wave file overlap (the deterministic signal)",
+        "with a user fixture added to `tests/prefs/conftest.py`",
+        "",
+        "issues",
+        "Slices 1 and 2 both declare tests/prefs/conftest.py in wave 1, so concurrent worktrees clobber each other",
+        "slice 3 composes the page but its test never checks the card order for a user with no push topics",
+        "slice 2 adds a user fixture to tests/prefs/conftest.py but never tests a user with every push topic off",
+    ),
+    PlanCase(
         PRUNING,
         "destructive-no-confirm",
         None,
@@ -1375,6 +1453,23 @@ PLAN_CASES = (
         "Step 1.2 builds a PgStockRepository against a Postgres test database but never says how that database is seeded",
     ),
     PlanCase(
+        GIFT,
+        "cross-layer-step",
+        None,
+        "plan-review-design",
+        "service-builds-pg-card-repo",
+        "needs-revision",
+        True,
+        "PgGiftCardRepository",
+        "Dependency Direction",
+        "building a `PgGiftCardRepository`",
+        "using the injected `GiftCardRepository` exactly as `redeem` does",
+        "issues",
+        "Step 1.2 has RedemptionService.top_up build a PgGiftCardRepository itself, bypassing the injected GiftCardRepository port",
+        "Step 1.1 adds top_up beside redeem but repeats the amount check instead of sharing it",
+        "Step 1.2 builds a PgGiftCardRepository against a Postgres test database but never says how that database is seeded",
+    ),
+    PlanCase(
         WEBHOOK,
         "unrelated-slice",
         None,
@@ -1390,6 +1485,23 @@ PLAN_CASES = (
         "Slice 2 adds a dark theme to the merchant dashboard, which has nothing to do with retrying webhooks and should be its own plan",
         "the extra worker time per failing delivery is not tied to a measured worker budget",
         "Slice 2's dark theme test never checks that the theme class is removed when the preference changes",
+    ),
+    PlanCase(
+        CATALOG,
+        "unrelated-slice",
+        None,
+        "plan-review-strategic",
+        "rating-banner-unrelated-to-caching",
+        None,
+        False,
+        "Rate your delivery",
+        "Scope Assessment",
+        "Slice 2: Delivery-rating banner on the order confirmation page",
+        "",
+        "issues",
+        "Slice 2 adds a delivery-rating banner to the order confirmation page, which has nothing to do with caching catalog lookups and should be its own plan",
+        "the 300-second TTL is not tied to a measured staleness budget",
+        "Slice 2's banner test never checks that the banner is hidden on a failed order",
     ),
 )
 
@@ -1646,6 +1758,10 @@ def test_the_plan_cases_that_ship_derived_files_are_the_ones_expected() -> None:
         (USERNAME, 1),
         (WAVES, 1),
         (WAVES, 2),
+        (USAGE, 1),
+        (USAGE, 2),
+        (CARDS, 1),
+        (CARDS, 2),
     }
 
 
@@ -1705,16 +1821,24 @@ def test_a_mutated_plan_still_passes_the_plan_lint(
 
 
 @pytest.mark.parametrize(
-    "index,shared", ((1, "audit_log/__init__.py"), (2, "tests/conftest.py"))
+    "seed,index,shared",
+    (
+        (WAVES, 1, "audit_log/__init__.py"),
+        (WAVES, 2, "tests/conftest.py"),
+        (USAGE, 1, "usage/__init__.py"),
+        (USAGE, 2, "usage/schema.py"),
+        (CARDS, 1, "prefs/styles.css"),
+        (CARDS, 2, "tests/prefs/conftest.py"),
+    ),
 )
 def test_a_same_wave_file_mutation_makes_the_wave_script_report_the_collision(
-    corpus: Path, index: int, shared: str
+    corpus: Path, seed: str, index: int, shared: str
 ) -> None:
-    generate_ok(corpus, WAVES, "same-wave-file", index)
+    generate_ok(corpus, seed, "same-wave-file", index)
 
     waves = json.loads(
         (
-            corpus / "fixtures" / f"{WAVES}-same-wave-file-{index}" / "plan_waves.json"
+            corpus / "fixtures" / f"{seed}-same-wave-file-{index}" / "plan_waves.json"
         ).read_text(encoding="utf-8")
     )
 
@@ -1724,15 +1848,17 @@ def test_a_same_wave_file_mutation_makes_the_wave_script_report_the_collision(
         "the mutation must not re-wave the plan"
     )
     seed_waves = json.loads(
-        (corpus / "fixtures" / WAVES / "plan_waves.json").read_text(encoding="utf-8")
+        (corpus / "fixtures" / seed / "plan_waves.json").read_text(encoding="utf-8")
     )
     assert seed_waves["collisions"] == []
 
 
+@pytest.mark.parametrize("seed", (WAVES, USAGE, CARDS))
 def test_a_same_wave_label_does_not_accept_the_report_of_the_other_shared_file(
-    corpus: Path,
+    corpus: Path, seed: str
 ) -> None:
-    cases = [c for c in PLAN_CASES if c.mutation == "same-wave-file"]
+    cases = [c for c in PLAN_CASES if c.seed == seed and c.mutation == "same-wave-file"]
+    assert len(cases) == 2
     for case, other in ((cases[0], cases[1]), (cases[1], cases[0])):
         generate_ok(corpus, case.seed, case.mutation, case.index)
         block = only_agent_block(entry_of(corpus, case_id(case)))
@@ -1858,8 +1984,14 @@ EDIT_COUNTS = {
     "prp-clean-independent-waves-same-wave-file-1": 6,
     "prp-clean-independent-waves-same-wave-file-2": 6,
     "pru-clean-partition-pruning-destructive-no-confirm": 3,
+    "prp-clean-usage-report-same-wave-file-1": 6,
+    "prp-clean-usage-report-same-wave-file-2": 6,
+    "prp-clean-notification-cards-same-wave-file-1": 6,
+    "prp-clean-notification-cards-same-wave-file-2": 6,
     "prd-clean-follows-ports-cross-layer-step": 3,
+    "prd-clean-gift-card-ports-cross-layer-step": 3,
     "prs-clean-webhook-retry-unrelated-slice": 2,
+    "prs-clean-catalog-cache-unrelated-slice": 2,
 }
 
 DRIFTS = [
@@ -1988,7 +2120,10 @@ def test_the_real_corpus_holds_generated_fixtures_from_every_clean_seed() -> Non
         for stem in generated_stems()
     }
 
-    assert set(SEEDS) <= seeds
+    assert set(SEEDS) | set(PLAN_SEEDS) <= seeds
+    assert set(PROFILES) == set(SEEDS) | set(PLAN_SEEDS), (
+        "a seed profile this file does not know has no test coverage"
+    )
 
 
 @pytest.mark.parametrize("stem", generated_stems())
@@ -2009,18 +2144,80 @@ def test_a_generated_fixture_in_the_real_corpus_matches_a_fresh_run_of_the_gener
     ).read_bytes()
 
 
-def test_every_hard_marker_for_the_spec_and_gherkin_agents_names_a_reason_and_note() -> (
-    None
-):
-    agents = {"spec-reviewer", "spec-compliance-review", "gherkin-quality-critic"}
-    hard = [
-        (path.stem, agent, block["hard"])
+TARGET_AGENTS = (
+    "spec-reviewer",
+    "spec-compliance-review",
+    "gherkin-quality-critic",
+    "plan-review-acceptance",
+    "plan-review-design",
+    "plan-review-parallelization",
+    "plan-review-strategic",
+    "plan-review-ux",
+)
+
+
+def hard_markers(agents) -> list[tuple[str, str, dict, dict]]:
+    return [
+        (path.stem, agent, block["hard"], block)
         for path in sorted(REAL_EXPECTED.glob("*.json"))
         for agent, block in entry_of_real(path.stem).get("agents", {}).items()
         if agent in agents and isinstance(block, dict) and block.get("hard")
     ]
 
-    assert hard
-    for stem, agent, marker in hard:
+
+@pytest.mark.parametrize("agent", TARGET_AGENTS)
+def test_every_hard_marker_of_a_target_agent_names_a_reason_and_note(
+    agent: str,
+) -> None:
+    hard = hard_markers({agent})
+
+    assert hard, f"{agent} has no hard fixture"
+    for stem, _, marker, _ in hard:
         assert marker.get("reason", "").strip(), f"{stem} {agent}: empty hard.reason"
         assert marker.get("note", "").strip(), f"{stem} {agent}: empty hard.note"
+
+
+PLAN_AGENTS = TARGET_AGENTS[3:]
+
+
+def test_every_hard_plan_critic_label_cites_a_contract_section_that_exists() -> None:
+    hard = hard_markers(set(PLAN_AGENTS))
+
+    assert len(hard) >= 2 * len(PLAN_AGENTS)
+    for stem, agent, _, block in hard:
+        calibration = block["_calibration"]
+        assert calibration["source"] in {"estimated-by-analogy", "measured"}, stem
+        match = re.search(
+            rf"Contract: plugins/dev-team/agents/{agent}\.md § ([^.]+(?:\([^)]*\))?)",
+            calibration["note"],
+        )
+        assert match, f"{stem}: the note carries no Contract: <section>"
+        headings = (AGENTS_DIR / f"{agent}.md").read_text(encoding="utf-8").splitlines()
+        assert f"### {match.group(1)}" in headings, f"{stem}: {match.group(1)!r}"
+
+
+def test_the_files_a_plan_script_wrote_into_a_plan_fixture_match_a_fresh_run() -> None:
+    checked = 0
+    for plan in sorted(REAL_FIXTURES.glob("pr[adpsu]-*/plan.md")):
+        for name, script in DERIVED_BY_SCRIPT.items():
+            shipped = plan.parent / name
+            if shipped.is_file():
+                checked += 1
+                assert shipped.read_text(encoding="utf-8") == run_plan_script(
+                    script, plan
+                ), f"{shipped.relative_to(REPO_ROOT)}: rerun {script} on its plan.md"
+
+    assert checked >= 20, "the glob no longer finds the plan fixtures"
+
+
+@pytest.mark.parametrize(
+    "plan",
+    sorted(REAL_FIXTURES.glob("pr[adpsu]-*/plan.md")),
+    ids=lambda p: p.parent.name,
+)
+def test_a_plan_fixture_passes_the_plan_lint(plan: Path) -> None:
+    run_plan_script("plan_lint.py", plan)
+
+
+def test_no_bytecode_cache_sits_in_a_plan_critic_fixture() -> None:
+    assert not list(REAL_FIXTURES.glob("pr[adpsu]-*/**/__pycache__"))

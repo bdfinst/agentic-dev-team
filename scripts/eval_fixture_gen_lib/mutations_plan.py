@@ -9,6 +9,8 @@ makes the mutation fail loudly rather than produce a wrong label.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from .core import (
     MutationKind,
     Replace,
@@ -119,42 +121,31 @@ _COLLISION = [
 ]
 
 
-def _share_file(path: str, mention: str, finding_id: str) -> Target:
+class _Slice(NamedTuple):
+    """What a same-wave mutation edits in one slice: its two declared files and the
+    start of its step's IMPLEMENT line, the text the shared file is appended to."""
+
+    source: str
+    test: str
+    implement: str
+
+
+def _share_file(
+    path: str, mention: str, finding_id: str, first: _Slice, second: _Slice
+) -> Target:
     """Slices 1 and 2, both in wave 1, each declare `path` and name it in their step."""
+    edits = []
+    for slice_ in (first, second):
+        files = f"`{slice_.source}`, `{slice_.test}`"
+        shared = f"`{slice_.source}`, `{path}`, `{slice_.test}`"
+        edits += [
+            Replace("plan.md", f"**Files:** {files}", f"**Files:** {shared}"),
+            Replace("plan.md", f"**Files**: {files}", f"**Files**: {shared}"),
+            Replace("plan.md", slice_.implement, f"{slice_.implement}, {mention}"),
+        ]
     return Target(
         f"slices 1 and 2, both in wave 1, both declare `{path}`",
-        edits=(
-            Replace(
-                "plan.md",
-                "**Files:** `audit_log/format_json.py`, `tests/test_format_json.py`",
-                f"**Files:** `audit_log/format_json.py`, `{path}`, `tests/test_format_json.py`",
-            ),
-            Replace(
-                "plan.md",
-                "**Files**: `audit_log/format_json.py`, `tests/test_format_json.py`",
-                f"**Files**: `audit_log/format_json.py`, `{path}`, `tests/test_format_json.py`",
-            ),
-            Replace(
-                "plan.md",
-                "**IMPLEMENT**: Pure function `format_json(entries) -> str`",
-                f"**IMPLEMENT**: Pure function `format_json(entries) -> str`, {mention}",
-            ),
-            Replace(
-                "plan.md",
-                "**Files:** `audit_log/filters.py`, `tests/test_filters.py`",
-                f"**Files:** `audit_log/filters.py`, `{path}`, `tests/test_filters.py`",
-            ),
-            Replace(
-                "plan.md",
-                "**Files**: `audit_log/filters.py`, `tests/test_filters.py`",
-                f"**Files**: `audit_log/filters.py`, `{path}`, `tests/test_filters.py`",
-            ),
-            Replace(
-                "plan.md",
-                "**IMPLEMENT**: Pure function `filter_since(entries, since: str)` parsing ISO dates",
-                f"**IMPLEMENT**: Pure function `filter_since(entries, since: str)` parsing ISO dates, {mention}",
-            ),
-        ),
+        edits=tuple(edits),
         finding_id=finding_id,
         keywords=(path.rsplit("/", 1)[-1],),
         match={"allOf": [_COLLISION], "severityAnyOf": ["blocker"]},
@@ -164,6 +155,17 @@ def _share_file(path: str, mention: str, finding_id: str) -> Target:
         ),
     )
 
+
+_AUDIT_FIRST = _Slice(
+    "audit_log/format_json.py",
+    "tests/test_format_json.py",
+    "**IMPLEMENT**: Pure function `format_json(entries) -> str`",
+)
+_AUDIT_SECOND = _Slice(
+    "audit_log/filters.py",
+    "tests/test_filters.py",
+    "**IMPLEMENT**: Pure function `filter_since(entries, since: str)` parsing ISO dates",
+)
 
 register_seed(
     SeedProfile(
@@ -176,11 +178,91 @@ register_seed(
                     "audit_log/__init__.py",
                     "exported from `audit_log/__init__.py`",
                     "init-py-same-wave-collision",
+                    _AUDIT_FIRST,
+                    _AUDIT_SECOND,
                 ),
                 _share_file(
                     "tests/conftest.py",
                     "with sample entries added to `tests/conftest.py`",
                     "conftest-same-wave-collision",
+                    _AUDIT_FIRST,
+                    _AUDIT_SECOND,
+                ),
+            ),
+        },
+    )
+)
+
+_USAGE_FIRST = _Slice(
+    "usage/format_csv.py",
+    "tests/test_format_csv.py",
+    "**IMPLEMENT**: Pure function `format_csv(rows) -> str`",
+)
+_USAGE_SECOND = _Slice(
+    "usage/filters.py",
+    "tests/test_filters.py",
+    "**IMPLEMENT**: Pure function `filter_min_calls(rows, minimum: int)`",
+)
+
+register_seed(
+    SeedProfile(
+        stem="prp-clean-usage-report",
+        agent="plan-review-parallelization",
+        verdicts=("approve", "needs-revision"),
+        targets={
+            "same-wave-file": (
+                _share_file(
+                    "usage/__init__.py",
+                    "exported from `usage/__init__.py`",
+                    "usage-init-py-same-wave-collision",
+                    _USAGE_FIRST,
+                    _USAGE_SECOND,
+                ),
+                _share_file(
+                    "usage/schema.py",
+                    "with the column names kept in `usage/schema.py`",
+                    "usage-schema-same-wave-collision",
+                    _USAGE_FIRST,
+                    _USAGE_SECOND,
+                ),
+            ),
+        },
+    )
+)
+
+_CARDS_FIRST = _Slice(
+    "prefs/email_card.py",
+    "tests/prefs/test_email_card.py",
+    "**IMPLEMENT**: Add `render_email_card(prefs)` and `save_email_card(user, form)`, "
+    "which writes only the three email topics",
+)
+_CARDS_SECOND = _Slice(
+    "prefs/push_card.py",
+    "tests/prefs/test_push_card.py",
+    "**IMPLEMENT**: Add `render_push_card(prefs)` and `save_push_card(user, form)`, "
+    "which writes only the two push topics",
+)
+
+register_seed(
+    SeedProfile(
+        stem="prp-clean-notification-cards",
+        agent="plan-review-parallelization",
+        verdicts=("approve", "needs-revision"),
+        targets={
+            "same-wave-file": (
+                _share_file(
+                    "prefs/styles.css",
+                    "styled by the rules in `prefs/styles.css`",
+                    "styles-css-same-wave-collision",
+                    _CARDS_FIRST,
+                    _CARDS_SECOND,
+                ),
+                _share_file(
+                    "tests/prefs/conftest.py",
+                    "with a user fixture added to `tests/prefs/conftest.py`",
+                    "prefs-conftest-same-wave-collision",
+                    _CARDS_FIRST,
+                    _CARDS_SECOND,
                 ),
             ),
         },
@@ -312,6 +394,52 @@ register_seed(
     )
 )
 
+register_seed(
+    SeedProfile(
+        stem="prd-clean-gift-card-ports",
+        agent="plan-review-design",
+        verdicts=("approve", "needs-revision"),
+        targets={
+            "cross-layer-step": (
+                Target(
+                    "step 1.2 has the service build the Postgres adapter itself instead of "
+                    "using the injected `GiftCardRepository` port",
+                    edits=(
+                        Replace(
+                            "plan.md",
+                            "using the injected `GiftCardRepository` exactly as `redeem` "
+                            "does (get, mutate, save; `UnknownCard` when missing)",
+                            "building a `PgGiftCardRepository` from "
+                            "`giftcards/adapters/pg_card_repo.py` inside the method to "
+                            "get, mutate and save the card (`UnknownCard` when missing)",
+                        ),
+                        Replace(
+                            "plan.md",
+                            "In-memory `GiftCardRepository` fake; assert the saved balance, "
+                            "and that an unknown code raises and saves nothing",
+                            "Run against a Postgres test database; assert the stored "
+                            "balance, and that an unknown code raises and stores nothing",
+                        ),
+                        Replace(
+                            "plan.md",
+                            "Extract `_load(code)` shared by `redeem` and `top_up`",
+                            "Extract `_open_repository()` that builds the repository",
+                        ),
+                    ),
+                    finding_id="service-builds-pg-card-repo",
+                    keywords=("PgGiftCardRepository", "pg_card_repo", "adapter"),
+                    match={
+                        "textFields": ["description"],
+                        "allOf": [_BYPASSED_PORT],
+                        "severityAnyOf": ["blocker"],
+                    },
+                    provenance=_contract("plan-review-design", "Dependency Direction"),
+                ),
+            ),
+        },
+    )
+)
+
 _THEME_SLICE = """\
 ### Slice 2: Dark theme for the merchant dashboard
 
@@ -392,6 +520,80 @@ register_seed(
                     ),
                     finding_id="dark-theme-unrelated-to-retries",
                     keywords=("dark theme", "theme.css", "dark mode"),
+                    match={"textFields": ["description"], "allOf": [_OFF_TOPIC]},
+                    provenance=_contract("plan-review-strategic", "Scope Assessment"),
+                ),
+            ),
+        },
+    )
+)
+
+_BANNER_SLICE = """\
+### Slice 2: Delivery-rating banner on the order confirmation page
+
+**Depends-on:** none
+**Files:** `orders/confirmation_banner.py`, `tests/orders/test_confirmation_banner.py`
+
+**Behavior:**
+
+```gherkin
+Feature: Order confirmation banner
+
+  Scenario: Banner shown after an order
+    # Still passes if: the banner is dismissed with a cookie
+    Given a customer who has just placed an order
+    When the order confirmation page opens
+    Then the page shows a "Rate your delivery" banner
+```
+
+**Steps:**
+
+#### Step 2.1: Delivery-rating banner
+
+**Complexity**: standard
+**IMPLEMENT**: Add the "Rate your delivery" banner to the order confirmation page in `orders/confirmation_banner.py`
+**TEST**: Render the confirmation page and assert the banner text appears once
+**REFACTOR**: Move the banner text into a constant
+**Files**: `orders/confirmation_banner.py`, `tests/orders/test_confirmation_banner.py`
+**Covers**: AC5
+**Commit**: `feat(orders): add a delivery-rating banner`
+
+"""
+
+register_seed(
+    SeedProfile(
+        stem="prs-clean-catalog-cache",
+        agent="plan-review-strategic",
+        verdicts=("approve", None),
+        targets={
+            "unrelated-slice": (
+                Target(
+                    "slice 2 added, a delivery-rating banner on the order confirmation "
+                    "page that has nothing to do with caching catalog lookups",
+                    edits=(
+                        Replace(
+                            "plan.md",
+                            "- [ ] AC4: The cache is used only when the `catalog_cache` "
+                            "flag is on for the site; with the flag off, every lookup "
+                            "calls the catalog database.\n",
+                            "- [ ] AC4: The cache is used only when the `catalog_cache` "
+                            "flag is on for the site; with the flag off, every lookup "
+                            "calls the catalog database.\n"
+                            '- [ ] AC5: The order confirmation page shows a "Rate your '
+                            'delivery" banner.\n',
+                        ),
+                        Replace(
+                            "plan.md",
+                            _WAVE_TABLE + "| 1 | 1 |\n",
+                            _BANNER_SLICE + _WAVE_TABLE + "| 1 | 1, 2 |\n",
+                        ),
+                    ),
+                    finding_id="rating-banner-unrelated-to-caching",
+                    keywords=(
+                        "rating banner",
+                        "Rate your delivery",
+                        "confirmation_banner",
+                    ),
                     match={"textFields": ["description"], "allOf": [_OFF_TOPIC]},
                     provenance=_contract("plan-review-strategic", "Scope Assessment"),
                 ),

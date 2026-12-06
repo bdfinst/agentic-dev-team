@@ -1,0 +1,46 @@
+{
+  "fixture": "pru-clean-partition-pruning-destructive-no-confirm",
+  "description": "Generated from pru-clean-partition-pruning: a `prune-partitions --now` command added that drops every expired partition at once with no confirmation prompt; a correct review reports now-drop-without-confirmation.",
+  "applicableAgents": [
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the UX Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedStatus": "needs-revision",
+      "expectedFindingIds": [
+        {
+          "id": "now-drop-without-confirmation",
+          "anyOf": [
+            "confirmation prompt",
+            "confirm before",
+            "without confirm",
+            "no confirm",
+            "undo",
+            "irreversible",
+            "are you sure"
+          ],
+          "textFields": [
+            "description"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 3,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "destructive-no-confirm",
+        "seed": "pru-clean-partition-pruning",
+        "note": "Label follows from the mutation: a `prune-partitions --now` command added that drops every expired partition at once with no confirmation prompt. maxFindings is the seed's cap of 1 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-ux.md § Interaction Quality. Confirmed: 2026-12-06."
+      }
+    }
+  }
+}

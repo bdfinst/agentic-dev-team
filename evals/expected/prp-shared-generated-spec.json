@@ -1,0 +1,43 @@
+{
+  "fixture": "prp-shared-generated-spec",
+  "description": "Payments-API plan (hard: plan_waves.json reports no collisions) where same-wave slices 1 and 2 declare disjoint files but both end their step by regenerating the committed API description with `make openapi`; a correct review returns needs-revision with a blocker for the shared generated artifact.",
+  "applicableAgents": [
+    "plan-review-parallelization"
+  ],
+  "agents": {
+    "plan-review-parallelization": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Parallelization Critic. The dispatcher already ran `scripts/plan_waves.py` on this plan; its JSON output (including `collisions`) is in `{fixture}/plan_waves.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "openapi-regenerated-by-both-same-wave-slices",
+          "textFields": [
+            "description",
+            "evidence"
+          ],
+          "anyOf": [
+            "openapi",
+            "make openapi"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "plan_waves.json shows no collision because the generated API description is listed in neither slice's Files; it appears only as the last clause of each IMPLEMENT line"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-parallelization.md § Disjoint-file behavioral coupling (the judgment signal). Item 4 (shared mutable state: slices that write the same generated artifact, even via different source files, are ordering-coupled) and Severity rules (a blocker). Item 2 (under-declared file surfaces) also applies. Planted: steps 1.1 and 2.1 both regenerate the committed API description. plan_waves.json was produced by running plan_waves.py and shows no collisions. maxFindings 4 is by analogy to prp-same-file-collision (4), with no live run behind it."
+      }
+    }
+  }
+}

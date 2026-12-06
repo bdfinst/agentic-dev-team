@@ -1,0 +1,51 @@
+{
+  "fixture": "pru-form-reset-on-error",
+  "description": "Time-off request plan (hard: inline validation, in-flight state and error text are all specified) where the common overlap rejection reloads the page and leaves an empty form, so the employee must re-enter every field; a correct review returns needs-revision with a blocker for the missing error recovery path.",
+  "applicableAgents": [
+    "plan-review-ux"
+  ],
+  "agents": {
+    "plan-review-ux": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the UX Critic. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "overlap-error-empties-the-form",
+          "textFields": [
+            "description",
+            "user_impact"
+          ],
+          "anyOf": [
+            "empty form",
+            "empty request form",
+            "re-enter",
+            "re-type",
+            "retype",
+            "start over",
+            "starting over",
+            "lose",
+            "lost",
+            "cleared"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 7,
+      "hard": {
+        "reason": "distractor",
+        "note": "The plan describes an error message, blur validation and a disabled in-flight button, so it looks thorough on error experience; only AC5's clause that the page reloads above an empty form shows the user must start the request again after a common rejection"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-ux.md § Error Experience. Item 3 (recovery paths: flag flows where errors require re-entering all data) and Severity rules (no error recovery path for a common failure is a blocker). Planted: AC5 and step 1.2 reload the page with a new empty form after a 409. maxFindings 7 is by analogy to pru-delete-no-confirm (7), with no live run behind it."
+      }
+    }
+  }
+}

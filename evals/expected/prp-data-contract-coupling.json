@@ -1,0 +1,52 @@
+{
+  "fixture": "prp-data-contract-coupling",
+  "description": "Sales-by-region plan (hard: plan_waves.json reports no collisions and both slices say Depends-on none) where same-wave slice 2 summarizes the `region` column of the sales export that slice 1 introduces; a correct review returns needs-revision with a blocker saying slice 2 belongs in a later wave.",
+  "applicableAgents": [
+    "plan-review-parallelization"
+  ],
+  "agents": {
+    "plan-review-parallelization": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Parallelization Critic. The dispatcher already ran `scripts/plan_waves.py` on this plan; its JSON output (including `collisions`) is in `{fixture}/plan_waves.json`. No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "region-summary-consumes-same-wave-column",
+          "textFields": [
+            "description",
+            "evidence"
+          ],
+          "allOf": [
+            [
+              "region"
+            ],
+            [
+              "depend",
+              "consum",
+              "coupl",
+              "later wave",
+              "after slice 1",
+              "slice 1"
+            ]
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 4,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The two slices touch disjoint files and declare no dependency; the coupling is that slice 2's step and test read the `region` column of the export slice 1 adds, visible only by comparing the two IMPLEMENT and TEST lines"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-parallelization.md § Disjoint-file behavioral coupling (the judgment signal). Item 3 (runtime dependence despite disjoint files: B consumes a data contract A introduces in the same wave) and Severity rules (a blocker). Planted: slice 2's test summarizes the output of `export_sales`, whose `region` column is added by slice 1. plan_waves.json was produced by running plan_waves.py and shows no collisions. maxFindings 4 is by analogy to prp-same-file-collision (4), with no live run behind it."
+      }
+    }
+  }
+}

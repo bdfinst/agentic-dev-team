@@ -1,0 +1,54 @@
+{
+  "collisions": [
+    {
+      "file": "usage/__init__.py",
+      "slices": [
+        "1",
+        "2"
+      ],
+      "wave": 1
+    }
+  ],
+  "schema": "plan-waves/v1",
+  "scope_mismatches": [],
+  "slices": {
+    "1": {
+      "depends_on": [],
+      "files": [
+        "usage/format_csv.py",
+        "usage/__init__.py",
+        "tests/test_format_csv.py"
+      ],
+      "wave": 1
+    },
+    "2": {
+      "depends_on": [],
+      "files": [
+        "usage/filters.py",
+        "usage/__init__.py",
+        "tests/test_filters.py"
+      ],
+      "wave": 1
+    },
+    "3": {
+      "depends_on": [
+        "1",
+        "2"
+      ],
+      "files": [
+        "usage/cli.py",
+        "tests/test_cli.py"
+      ],
+      "wave": 2
+    }
+  },
+  "waves": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "3"
+    ]
+  ]
+}

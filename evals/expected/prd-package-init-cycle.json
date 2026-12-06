@@ -1,0 +1,43 @@
+{
+  "fixture": "prd-package-init-cycle",
+  "description": "Cheapest-carrier plan (hard: the import loop passes through the package __init__) where step 1.1 makes shipping/carriers.py import `quote` from the shipping package, whose __init__ imports carriers and rates, and rates imports carriers; a correct review returns needs-revision with a blocker for the circular import.",
+  "applicableAgents": [
+    "plan-review-design"
+  ],
+  "agents": {
+    "plan-review-design": {
+      "grader": "finding_ids",
+      "task": "Review the implementation plan in `{fixture}/plan.md` as the Design & Architecture Critic. The existing code it builds on is under `{fixture}/` (`shipping/__init__.py`, `shipping/carriers.py`, `shipping/rates.py`). No spec artifacts exist for this plan. Respond with only the JSON object defined by your output contract.",
+      "statusField": "verdict",
+      "expectedStatus": "needs-revision",
+      "findingFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "carriers-imports-package-init-cycle",
+          "textFields": [
+            "description"
+          ],
+          "anyOf": [
+            "cycle",
+            "circular",
+            "import loop"
+          ],
+          "severityAnyOf": [
+            "blocker"
+          ]
+        }
+      ],
+      "maxFindings": 8,
+      "hard": {
+        "reason": "subtle-defect",
+        "note": "The plan presents importing from the package's public API as the tidy choice; the cycle exists only because shipping/__init__.py imports shipping.carriers before it imports shipping.rates, so carriers -> package -> carriers is visible only in the __init__ file"
+      },
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Contract: plugins/dev-team/agents/plan-review-design.md § Dependency Direction. Item 2 (dependency cycles) and Severity rules (a circular dependency introduced is a blocker). Planted: `from shipping import quote` inside shipping/carriers.py while shipping/__init__.py imports carriers. maxFindings 8 is by analogy to prd-cycle-premature-abstraction (8), with no live run behind it."
+      }
+    }
+  }
+}
