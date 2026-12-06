@@ -16,7 +16,17 @@ Spec fields (one agent block of an `evals/expected` entry)::
     expectedStatus     required value of that key (omit when the agent has no verdict)
     findingFields      output keys holding finding lists; an entry is a key name or
                        {"field": key, "where": {item_key: [allowed values]}}
-    expectedFindingIds [{"id", "anyOf": [keywords], "severityAnyOf": [...]?}]
+    expectedFindingIds [{"id", "anyOf": [keywords]?, "allOf": [keyword | [alternatives]]?,
+                         "fields": [output keys]?, "textFields": [item keys]?,
+                         "severityAnyOf": [...]?}]
+                       A finding matches when it passes every constraint present:
+                       `fields` limits it to findings from those output keys;
+                       `textFields` limits the searched text to those item keys
+                       (default: every string, which includes echo fields such as
+                       `criterion` and `step` that repeat the plan); `anyOf` needs one
+                       keyword; `allOf` needs every entry, an entry being one keyword or
+                       a list of alternatives. An entry with neither keyword key
+                       matches nothing.
     maxFindings        cap on the findings counted
     maxBySeverity      {severity: cap}
 """
@@ -29,16 +39,21 @@ from ._common import check_status, mentions
 def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     """Return a list of check-failure strings; empty list == PASS."""
     fails = check_status(spec, actual)
-    finding_field_names = {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}
+    finding_field_names = {
+        _field_and_filter(f)[0] for f in spec.get("findingFields", [])
+    }
     for field in spec.get("requiredFields", []):
         if actual.get(field) is None:
-            fails.append(f"requiredFields: the output lacks the {field!r} field its contract requires")
+            fails.append(
+                f"requiredFields: the output lacks the {field!r} field its contract requires"
+            )
         elif field in finding_field_names and not isinstance(actual[field], list):
             fails.append(f"requiredFields: {field!r} must be a list of findings")
 
-    findings = collect_findings(actual, spec.get("findingFields", []))
+    located = _collect(actual, spec.get("findingFields", []))
+    findings = [finding for _field, finding in located]
     for expected in spec.get("expectedFindingIds", []):
-        if not any(_matches(finding, expected) for finding in findings):
+        if not any(_matches(field, finding, expected) for field, finding in located):
             fails.append(
                 f"expectedFindingIds: no finding matches {expected['id']!r} "
                 f"(keywords {expected.get('anyOf', [])!r})"
@@ -62,7 +77,12 @@ def collect_findings(actual: dict, finding_fields: list) -> list[dict]:
     A plain-string item becomes `{"text": item}`. Items a `where` filter excludes,
     and fields that are not lists, contribute nothing.
     """
-    findings: list[dict] = []
+    return [finding for _field, finding in _collect(actual, finding_fields)]
+
+
+def _collect(actual: dict, finding_fields: list) -> list[tuple[str, dict]]:
+    """Each finding paired with the output key it came from."""
+    located: list[tuple[str, dict]] = []
     for field_spec in finding_fields:
         field, where = _field_and_filter(field_spec)
         items = actual.get(field)
@@ -71,8 +91,8 @@ def collect_findings(actual: dict, finding_fields: list) -> list[dict]:
         for item in items:
             finding = item if isinstance(item, dict) else {"text": str(item)}
             if _passes_filter(finding, where):
-                findings.append(finding)
-    return findings
+                located.append((field, finding))
+    return located
 
 
 def _field_and_filter(field_spec) -> tuple[str, dict]:
@@ -85,12 +105,27 @@ def _passes_filter(finding: dict, where: dict) -> bool:
     return all(finding.get(key) in allowed for key, allowed in where.items())
 
 
-def _matches(finding: dict, expected: dict) -> bool:
+def _matches(field: str, finding: dict, expected: dict) -> bool:
+    fields = expected.get("fields")
+    if fields is not None and field not in fields:
+        return False
     severities = expected.get("severityAnyOf")
     if severities is not None and finding.get("severity") not in severities:
         return False
-    text = finding_text(finding)
-    return any(mentions(text, keyword) for keyword in expected.get("anyOf", []))
+    if "anyOf" not in expected and "allOf" not in expected:
+        return False
+    text_fields = expected.get("textFields")
+    searched = (
+        finding
+        if text_fields is None
+        else {k: finding[k] for k in text_fields if k in finding}
+    )
+    text = finding_text(searched)
+    if "anyOf" in expected and not any(
+        mentions(text, keyword) for keyword in expected["anyOf"]
+    ):
+        return False
+    return all(mentions(text, keyword) for keyword in expected.get("allOf", []))
 
 
 def finding_text(value) -> str:

@@ -142,7 +142,7 @@ rather than a monolith. Each grader is a module exposing
 | `verdict` | `agents` | a review agent's status / issue counts / severities / keywords |
 | `skill_gate` | `skills` | an advisory skill's gates + pyramid layers + report keywords |
 | `integration` | `integration` | recorded test-command exit codes (#313) |
-| `finding_ids` | none | planted finding IDs matched by keyword (and optional severity) in a critic's finding lists, plus an optional verdict and `requiredFields`, the output keys the agent's contract requires (a missing or null key fails the trial, as does a required finding list that is not a list) |
+| `finding_ids` | none | planted finding IDs matched by keyword (and optional severity) in a critic's finding lists (an ID may be scoped with `fields`, `textFields` and `allOf` so echoed plan text or a sibling defect cannot satisfy it), plus an optional verdict and `requiredFields`, the output keys the agent's contract requires (a missing or null key fails the trial, as does a required finding list that is not a list) |
 | `dispatch_set` | none | the agents a coordinator dispatched, read from the transcript, plus an optional verdict |
 | `tests_pass` | none | recorded exit codes of the fixture's `testCommands` after a write-capable agent's trial |
 | `rubric` | none | a recorded rubric judgement: every rubric criterion and `rubricPoints` entry marked met |

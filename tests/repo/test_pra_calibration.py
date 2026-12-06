@@ -90,7 +90,7 @@ CRITIC_FINDINGS = {
         "criteria_issues",
         {
             "criterion": AC_TEXT[USERNAME_STEM]["AC2"],
-            "issue": "Nothing says which rule wins when both rules apply to a username",
+            "issue": "Nothing says which wins between the length rule and the charset rule",
         },
     ),
     "taken-vs-invalid-precedence": (
@@ -188,13 +188,22 @@ GENERIC_OUTPUTS = {
                     "criterion": AC_TEXT["pra-weasel-criteria"]["AC3"],
                     "issue": "The 403 body is not specified",
                     "severity": "warning",
-                }
+                },
+                {
+                    "criterion": AC_TEXT["pra-weasel-criteria"]["AC4"],
+                    "issue": "The time zone of the ISO dates is not stated",
+                    "severity": "warning",
+                },
             ],
             "step_issues": [
                 {
                     "step": "Step 1.2: Route with ownership check",
                     "issue": "The commit message does not name the endpoint",
-                }
+                },
+                {
+                    "step": "Step 2.1: Filter by from/to",
+                    "issue": "The refactor note covers AC4 but names no concrete change",
+                },
             ],
             "missing_scenarios": [
                 {
@@ -477,3 +486,19 @@ def test_measured_note_names_the_run_and_the_measured_maximum(stem):
     assert OVER_CAP_WORDING in note
     assert "seed-derived" not in note
     assert "maxBySeverity omitted" in note
+
+
+def test_a_finding_on_the_sibling_precedence_defect_does_not_satisfy_the_length_charset_id():
+    sibling = {
+        "verdict": "needs-revision",
+        "criteria_issues": [
+            {
+                "criterion": AC_TEXT[USERNAME_STEM]["AC4"],
+                "issue": "Which rule wins when a legacy invalid name is also taken, both rules apply",
+                "severity": "blocker",
+            }
+        ],
+    }
+    fails = grade_finding_ids(_entry(USERNAME_STEM), sibling)
+    assert any("length-charset-precedence" in fail for fail in fails)
+    assert not any("taken-vs-invalid-precedence" in fail for fail in fails)

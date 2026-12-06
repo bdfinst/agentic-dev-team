@@ -1647,3 +1647,50 @@ def test_paraphrased_untested_findings_satisfy_the_locked_scenario_defect(messag
     answer = _spec_answer(_issue(message, "uncovered-scenario"))
 
     assert _grade_one("spec-scenario-step-mismatch", SPEC_AGENT, answer) == (True, [])
+
+
+def _scoped_spec(**constraints) -> dict:
+    return {
+        "grader": "finding_ids",
+        "findingFields": ["criteria_issues", "step_issues"],
+        "expectedFindingIds": [{"id": "target", **constraints}],
+    }
+
+
+def _grade_scoped(spec: dict, actual: dict) -> list[str]:
+    sys.path.insert(0, str(GRADER.parent))
+    try:
+        from eval_graders.finding_ids import grade_finding_ids
+    finally:
+        sys.path.remove(str(GRADER.parent))
+    return grade_finding_ids(spec, actual)
+
+
+def test_finding_ids_fields_limits_a_match_to_the_named_output_keys() -> None:
+    spec = _scoped_spec(anyOf=["slow"], fields=["step_issues"])
+    in_wrong_field = {"criteria_issues": [{"issue": "too slow"}]}
+    in_right_field = {"step_issues": [{"issue": "too slow"}]}
+    assert _grade_scoped(spec, in_wrong_field)
+    assert _grade_scoped(spec, in_right_field) == []
+
+
+def test_finding_ids_text_fields_ignore_echoed_plan_text() -> None:
+    spec = _scoped_spec(anyOf=["Step 2.1"], textFields=["issue"])
+    echoed = {"step_issues": [{"step": "Step 2.1: Filter", "issue": "unclear"}]}
+    stated = {"step_issues": [{"step": "Step 9", "issue": "Step 2.1 is unclear"}]}
+    assert _grade_scoped(spec, echoed)
+    assert _grade_scoped(spec, stated) == []
+
+
+def test_finding_ids_all_of_needs_every_entry_and_accepts_alternatives() -> None:
+    spec = _scoped_spec(allOf=[["length"], ["charset", "alphabet"]])
+    assert _grade_scoped(spec, {"criteria_issues": [{"issue": "length only"}]})
+    assert (
+        _grade_scoped(spec, {"criteria_issues": [{"issue": "length and alphabet"}]})
+        == []
+    )
+
+
+def test_finding_ids_entry_with_no_keywords_matches_nothing() -> None:
+    spec = _scoped_spec(fields=["criteria_issues"])
+    assert _grade_scoped(spec, {"criteria_issues": [{"issue": "anything"}]})
