@@ -34,6 +34,9 @@ Not covered:
 * Commands the regulator tests pass to the hook in a child process
   (`_run_hook`): the recorder sees only in-process calls.
 * `exec cmd`: bash never calls the stub for it, so it is never logged.
+* A shell or `eval` word anywhere after a wrapper (`env x=1 rm sh`): the
+  stub runs the rest as that shell, so the wrapper's own command is not
+  logged.
 * Wrappers neither the parser nor the stub knows (`chpst -u x cmd`): the stub
   logs them as one command, which the parser reports as one segment.
 """
@@ -66,11 +69,11 @@ _TESTS_DIR = Path(__file__).resolve().parent
 _SEED_MODULES = ("test_bash_segments.py", "test_bash_regulator.py")
 # Kept apart from the parser's own tables, so a shell or wrapper the parser
 # forgets is still run, and its script still logged, by the stub.
-_SHELL_NAMES = "bash | sh | zsh | dash | ksh | mksh | ash | csh | tcsh | rbash | posh | yash | fish | oksh | loksh | pdksh"
-_WRAPPER_NAMES = "env | nice | nohup | timeout | xargs | sudo | doas | setsid | stdbuf | ionice | busybox | chrt | taskset | chroot | flock | caffeinate | unbuffer | watch | strace | ltrace | firejail"
+_SHELL_CASE_PATTERN = "bash | sh | zsh | dash | ksh | mksh | ash | csh | tcsh | rbash | posh | yash | fish | oksh | loksh | pdksh"
+_WRAPPER_CASE_PATTERN = "env | nice | nohup | timeout | xargs | sudo | doas | setsid | stdbuf | ionice | busybox | chrt | taskset | chroot | flock | caffeinate | unbuffer | watch | strace | ltrace | firejail"
 # Commands that may run another one after their own words: the stub's
 # wrappers, and `command`, which the stub's shell turns off as a builtin.
-_PREFIX_COMMANDS = {*_WRAPPER_NAMES.split(" | "), "command"}
+_PREFIX_COMMANDS = {*_WRAPPER_CASE_PATTERN.split(" | "), "command"}
 _RECORD_END = "\x1e"
 _MIN_BASH_MAJOR_VERSION = 4  # `command_not_found_handle` arrived in bash 4.0
 _SEED_RUN_TIMEOUT_SECONDS = 600
@@ -97,12 +100,12 @@ enable -n enable
 command_not_found_handle() {{
   local name="${{1##*/}}" i word
   case "$name" in
-    {_SHELL_NAMES}) @BASH@ --noprofile --norc "${{@:2}}"; return $? ;;
-    {_WRAPPER_NAMES})
+    {_SHELL_CASE_PATTERN}) @BASH@ --noprofile --norc "${{@:2}}"; return $? ;;
+    {_WRAPPER_CASE_PATTERN})
       for ((i = 2; i <= $#; i++)); do
         word="${{!i}}"
         case "${{word##*/}}" in
-          {_SHELL_NAMES}) @BASH@ --noprofile --norc "${{@:i+1}}"; return $? ;;
+          {_SHELL_CASE_PATTERN}) @BASH@ --noprofile --norc "${{@:i+1}}"; return $? ;;
           eval) @BASH@ -c 'eval "$@"' eval "${{@:i+1}}"; return $? ;;
         esac
       done ;;

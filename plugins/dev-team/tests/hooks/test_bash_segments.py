@@ -492,3 +492,7 @@ def test_single_quote_in_a_double_quoted_parameter_is_unparseable():
     """bash reads the `'` as a quote; zsh and POSIX sh read it as text."""
     with pytest.raises(bs.Unparseable):
         bs.parse("x=\"${y:-'}\"; git push #'")
+
+
+def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():
+    assert ["git", "push"] in _argvs('echo "$(echo "${y:-"a)"}"; git push)"')

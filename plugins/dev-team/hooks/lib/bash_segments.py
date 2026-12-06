@@ -743,11 +743,8 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
                 break
             i = end + 1
             continue
-        if ch == '"':
-            i += 1
-            while i < n and command[i] != '"':
-                i += 2 if command[i] == "\\" else 1
-            i += 1
+        if ch == '"':  # the same reader as a word: `${...}` inside it nests
+            i, _ = _double_quoted(command, i, [])
             continue
         # Inside arithmetic, counting depth is enough, and recursing there
         # would rescan each nesting level repeatedly.
