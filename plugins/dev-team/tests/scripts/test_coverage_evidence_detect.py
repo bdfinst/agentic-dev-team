@@ -482,6 +482,10 @@ def test_coverprofile_directory_without_a_hit_reports_no_contexts(tmp_path):
             "mode: set\n" + "x" * 200 + "\n",
             "malformed: line 2: '" + "x" * 120 + "...'",
         ),
+        (
+            "mode: set\na.go:1.1,2.2 1 1\f\nbad block\n",
+            "malformed: line 3: 'bad block'",
+        ),
     ],
     ids=[
         "truncated-block",
@@ -491,6 +495,7 @@ def test_coverprofile_directory_without_a_hit_reports_no_contexts(tmp_path):
         "leading-blank-lines-keep-file-numbering",
         "first-bad-line-wins",
         "long-line-is-cut",
+        "lone-form-feed-is-not-a-line-break",
     ],
 )
 def test_malformed_coverprofile_names_the_line(tmp_path, body, reason):

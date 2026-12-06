@@ -274,7 +274,7 @@ def _coverprofile_has_hits(text: str) -> bool:
     that is neither the mode header nor a block."""
     has_hits = False
     seen_header = False
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(text.split("\n"), start=1):
         stripped = line.strip()
         if not stripped:
             continue
