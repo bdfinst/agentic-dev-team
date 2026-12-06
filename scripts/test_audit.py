@@ -3,8 +3,10 @@
 
 A prose pin is a test whose every assert is a presence check on text read
 from a markdown file. A trivial-assert test has only `callable(x)`,
-`isinstance(x, T)`, or `x is not None` asserts. Every other test is classed
-"behavior". Precedence: prose-pin > trivial-assert > behavior.
+`isinstance(x, T)`, or `x is not None` asserts. A test that calls
+`pytest.raises` or an `assert_*` / `mock.assert_*` helper is never a prose pin
+or a trivial-assert test, whatever its plain asserts check. Every other test
+is classed "behavior". Precedence: prose-pin > trivial-assert > behavior.
 
 A test with a `# contract-pin: <category>: <detail>` comment on the line above
 its `def` (or first decorator) is `marked` when the category is valid and the
@@ -27,7 +29,8 @@ deterministic JSON sorted by (path, line), or a per-file table with
 tests in the --dir directories at REF that are gone now; it needs --dir (or
 no filter) because --glob alone names no directory. `--measure HEADING`
 prints the markdown baseline report (test count, median wall time of three
-runs, prose-pin churn) over the ten directories and ignores the filter flags.
+runs, prose-pin churn) over the ten directories, minus the two files that
+scripts/ci-local.sh ignores, and ignores the filter flags.
 Every bad input exits 2 with a message on stderr and nothing on stdout.
 Stdlib only.
 """
@@ -56,10 +59,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 EXIT_OK = 0
 EXIT_USAGE = 2
 
-CLASS_PROSE_PIN = "prose-pin"
-CLASS_TRIVIAL = "trivial-assert"
-CLASS_BEHAVIOR = "behavior"
-CLASS_CHOICES = (CLASS_PROSE_PIN, CLASS_TRIVIAL, CLASS_BEHAVIOR)
+SHAPE_PROSE_PIN = "prose-pin"
+SHAPE_TRIVIAL = "trivial-assert"
+SHAPE_BEHAVIOR = "behavior"
+SHAPE_CHOICES = (SHAPE_PROSE_PIN, SHAPE_TRIVIAL, SHAPE_BEHAVIOR)
 
 FORMAT_JSON = "json"
 FORMAT_TEXT = "text"
@@ -74,6 +77,11 @@ DEFAULT_DIRS = (
     "tests/skills",
     "tests/scripts",
     "tests/hooks",
+)
+# The files scripts/ci-local.sh leaves out of its pytest run; --measure skips them too.
+DEFAULT_IGNORES = (
+    "tests/scripts/test_csharp_stryker_net_wrapper.py",
+    "tests/scripts/test_csharp_stryker_net_status_loop.py",
 )
 ERROR_PREFIX = "test_audit: "
 
@@ -133,6 +141,8 @@ MEASURE_RUNS = 3
 MEASURE_TIMEOUT_SECONDS = 3600
 COLLECTED_PATTERN = re.compile(r"^(\d+) tests? collected", re.MULTILINE)
 PYTHON_SUFFIX = ".py"
+SECONDS_DECIMAL_PLACES = 1
+OUTPUT_EXCERPT_CHARS = 80
 
 
 class AuditError(Exception):
@@ -162,7 +172,7 @@ class AuditRow:
     path: str
     name: str
     line: int
-    test_class: str
+    shape: str
     marked: bool = False
     marker_error: str | None = None
     repeated_name: bool = False
@@ -172,7 +182,7 @@ class AuditRow:
             "path": self.path,
             "name": self.name,
             "line": self.line,
-            "class": self.test_class,
+            "class": self.shape,
             "repeated_name": self.repeated_name,
             "marked": self.marked,
             "marker_error": self.marker_error,
@@ -438,7 +448,11 @@ def function_scope(func: ast.AST, module_scope: Scope) -> Scope:
 def is_prose_pin(func: ast.AST, module_scope: Scope) -> bool:
     asserts = collect_asserts(func)
     scope = function_scope(func, module_scope)
-    return bool(asserts) and all(is_presence_check(a.test, scope) for a in asserts)
+    return (
+        bool(asserts)
+        and all(is_presence_check(a.test, scope) for a in asserts)
+        and not uses_behavior_helper(func)
+    )
 
 
 # --- loader helpers -------------------------------------------------------
@@ -485,8 +499,8 @@ def imported_module_names(tree: ast.Module) -> set[str]:
 
 
 @cache
-def seeded_module_path(name: str) -> Path | None:
-    return next(iter(sorted((REPO_ROOT / "tests").rglob(f"{name}.py"))), None)
+def seeded_module_path(name: str, repo_root: Path) -> Path | None:
+    return next(iter(sorted((repo_root / "tests").rglob(f"{name}.py"))), None)
 
 
 @cache
@@ -505,17 +519,21 @@ def directory_helper_files(directory: Path) -> tuple[Path, ...]:
     return tuple(sorted({c for c in candidates if c.is_file()}))
 
 
-def helper_files(path: Path, tree: ast.Module) -> list[Path]:
+def helper_files(path: Path, tree: ast.Module, repo_root: Path) -> list[Path]:
     """The test's conftest.py, sibling *_helpers.py files, and seeded modules."""
     imported = imported_module_names(tree)
-    seeded = [seeded_module_path(m) for m in SEEDED_HELPER_MODULES if m in imported]
+    seeded = [
+        seeded_module_path(m, repo_root) for m in SEEDED_HELPER_MODULES if m in imported
+    ]
     candidates = [*directory_helper_files(path.parent), *seeded]
     return sorted({c for c in candidates if c and c.is_file() and c != path})
 
 
-def module_scope_for(path: Path, tree: ast.Module) -> Scope:
+def module_scope_for(path: Path, tree: ast.Module, repo_root: Path) -> Scope:
     known = {
-        name for helper in helper_files(path, tree) for name in file_loaders(helper)
+        name
+        for helper in helper_files(path, tree, repo_root)
+        for name in file_loaders(helper)
     }
     loaders = find_loaders(tree, known)
     return build_scope(tree.body, Scope(loaders=loaders))
@@ -533,10 +551,10 @@ def is_trivial_assert(func: ast.AST) -> bool:
 def classify(func: ast.AST, module_scope: Scope) -> str:
     """Precedence: prose-pin, then trivial-assert, else behavior."""
     if is_prose_pin(func, module_scope):
-        return CLASS_PROSE_PIN
+        return SHAPE_PROSE_PIN
     if is_trivial_assert(func):
-        return CLASS_TRIVIAL
-    return CLASS_BEHAVIOR
+        return SHAPE_TRIVIAL
+    return SHAPE_BEHAVIOR
 
 
 # --- external commands ------------------------------------------------------
@@ -578,28 +596,29 @@ def run_git(
 # --- contract-pin markers -------------------------------------------------
 
 
-def fix_commit_history_error(sha: str) -> str | None:
-    """Why `sha` is not a fix commit reachable from the base ref; None when it is."""
+def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
+    """Why `sha` is not a fix commit reachable from `base_ref`; None when it is."""
     subject_result = run_git(
-        REPO_ROOT, ["show", "-s", "--format=%s", "--end-of-options", sha]
+        repo_root, ["show", "-s", "--format=%s", "--end-of-options", sha]
     )
     if subject_result.returncode != 0:
         return f"fix commit {sha} not found"
     if not FIX_SUBJECT_PATTERN.match(subject_result.stdout.strip()):
         return f"fix commit {sha} subject does not start with fix"
     ancestry = run_git(
-        REPO_ROOT, ["merge-base", "--is-ancestor", "--end-of-options", sha, BASE_REF]
+        repo_root, ["merge-base", "--is-ancestor", "--end-of-options", sha, base_ref]
     )
     if ancestry.returncode != 0:
-        return f"fix commit {sha} is not an ancestor of {BASE_REF}"
+        return f"fix commit {sha} is not an ancestor of {base_ref}"
     return None
 
 
 @cache
-def fix_commit_error(sha: str) -> str | None:
-    """Why `sha` is not a valid fix commit on origin/main; None when it is.
+def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
+    """Why `sha` is not a valid fix commit on `base_ref`; None when it is.
 
-    Git runs from the repo root, never from the audited file's directory.
+    Git runs from `repo_root`, never from the audited file's directory. The
+    repo and the ref are arguments so they are part of the cache key.
     """
     if not SHA_PATTERN.fullmatch(sha):
         return (
@@ -607,7 +626,7 @@ def fix_commit_error(sha: str) -> str | None:
             "lowercase hex characters"
         )
     try:
-        return fix_commit_history_error(sha)
+        return fix_commit_history_error(sha, repo_root, base_ref)
     except CommandError as error:
         return f"fix commit {sha} could not be checked: {error}"
 
@@ -615,13 +634,14 @@ def fix_commit_error(sha: str) -> str | None:
 def marker_comment(func: ast.AST, lines: list[str]) -> str | None:
     """The `# contract-pin:` payload on the line above the def or decorator."""
     first_line = min([func.lineno, *(d.lineno for d in func.decorator_list)])
-    if first_line < 2:
+    first_index = first_line - 1
+    if first_index < 1:
         return None
-    match = MARKER_PATTERN.match(lines[first_line - 2].strip())
+    match = MARKER_PATTERN.match(lines[first_index - 1].strip())
     return match.group(1).strip() if match else None
 
 
-def marker_error(payload: str) -> str | None:
+def marker_error(payload: str, repo_root: Path) -> str | None:
     """Why the marker payload is invalid; None when the marker is valid."""
     category, _, detail = payload.partition(":")
     category, detail = category.strip(), detail.strip()
@@ -631,14 +651,16 @@ def marker_error(payload: str) -> str | None:
         return f"unknown marker category {category!r}"
     if not detail:
         return f"marker category {category!r} has no detail"
-    return fix_commit_error(detail) if category == FIX_CATEGORY else None
+    if category != FIX_CATEGORY:
+        return None
+    return fix_commit_error(detail, repo_root, BASE_REF)
 
 
-def marker_fields(func: ast.AST, lines: list[str]) -> dict:
+def marker_fields(func: ast.AST, lines: list[str], repo_root: Path) -> dict:
     payload = marker_comment(func, lines)
     if payload is None:
         return {"marked": False, "marker_error": None}
-    error = marker_error(payload)
+    error = marker_error(payload, repo_root)
     return {"marked": error is None, "marker_error": error}
 
 
@@ -649,24 +671,26 @@ def parse_module(path: Path, source: str) -> ast.Module:
         raise AuditError(f"cannot parse {display_path(path)}: {error}") from error
 
 
-def classified_functions(path: Path, source: str) -> list[tuple[ast.AST, str]]:
-    """(function node, class) for each test in `source`; reads no git."""
+def classified_functions(
+    path: Path, source: str, repo_root: Path
+) -> list[tuple[ast.AST, str]]:
+    """(function node, shape) for each test in `source`; reads no git."""
     tree = parse_module(path, source)
-    module_scope = module_scope_for(path, tree)
+    module_scope = module_scope_for(path, tree, repo_root)
     return [(func, classify(func, module_scope)) for func in iter_test_functions(tree)]
 
 
-def classify_source(path: Path, source: str) -> list[AuditRow]:
-    """Rows with a class and no marker fields; reads no git."""
+def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
+    """Rows with a shape and no marker fields; reads no git."""
     module_path = display_path(path)
     return [
-        AuditRow(module_path, func.name, func.lineno, test_class)
-        for func, test_class in classified_functions(path, source)
+        AuditRow(module_path, func.name, func.lineno, shape)
+        for func, shape in classified_functions(path, source, repo_root)
     ]
 
 
-def audit_source(path: Path, source: str) -> list[AuditRow]:
-    """Rows with a class and, for marked tests, the marker's verdict."""
+def audit_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
+    """Rows with a shape and, for marked tests, the marker's verdict."""
     module_path = display_path(path)
     lines = source.splitlines()
     return [
@@ -674,10 +698,10 @@ def audit_source(path: Path, source: str) -> list[AuditRow]:
             module_path,
             func.name,
             func.lineno,
-            test_class,
-            **marker_fields(func, lines),
+            shape,
+            **marker_fields(func, lines, repo_root),
         )
-        for func, test_class in classified_functions(path, source)
+        for func, shape in classified_functions(path, source, repo_root)
     ]
 
 
@@ -808,8 +832,12 @@ def read_source(path: Path) -> str:
         raise AuditError(f"cannot read {display_path(path)}: {error}") from error
 
 
-def audit_files(paths: list[Path]) -> list[AuditRow]:
-    tests = [test for path in paths for test in audit_source(path, read_source(path))]
+def audit_files(paths: list[Path], repo_root: Path) -> list[AuditRow]:
+    tests = [
+        test
+        for path in paths
+        for test in audit_source(path, read_source(path), repo_root)
+    ]
     return sorted(tests, key=lambda t: (t.path, t.line))
 
 
@@ -820,12 +848,12 @@ def check_allowlist(path: Path, repeated: set[str], full_scope: bool) -> None:
 
 
 def select_tests(
-    tests: list[AuditRow], only_class: str | None, unmarked: bool
+    tests: list[AuditRow], only_shape: str | None, unmarked: bool
 ) -> list[AuditRow]:
     return [
         t
         for t in tests
-        if only_class in (None, t.test_class) and not (unmarked and t.marked)
+        if only_shape in (None, t.shape) and not (unmarked and t.marked)
     ]
 
 
@@ -868,7 +896,7 @@ def parse_batch_output(output: bytes) -> list[str]:
         header = output[position:header_end].split() if header_end >= 0 else []
         if len(header) != 3 or header[1] != b"blob":
             raise AuditError(
-                f"unexpected git cat-file output: {output[position:][:80]!r}"
+                f"unexpected git cat-file output: {output[position:][:OUTPUT_EXCERPT_CHARS]!r}"
             )
         start = header_end + 1
         end = start + int(header[2])
@@ -925,7 +953,7 @@ def deleted_tests(
 
 
 def format_seconds(seconds: float) -> str:
-    return f"{round(seconds, 1):g}"
+    return f"{round(seconds, SECONDS_DECIMAL_PLACES):g}"
 
 
 def format_measurement_report(
@@ -975,12 +1003,19 @@ def count_churn(log: str, prose_files: set[str], test_dirs: list[str]) -> int:
     )
 
 
-def prose_pin_files_at_ref(ref: str, dirs: list[str]) -> set[str]:
+def prose_pin_files_at_ref(ref: str, dirs: list[str], repo_root: Path) -> set[str]:
+    """Test files in `dirs` that hold a prose pin, read from the blobs at `ref`.
+
+    Only the test sources come from `ref`. The helper modules that resolve
+    loaders (conftest.py, sibling `*_helpers.py`, seeded helpers) are read from
+    the working tree under `repo_root`.
+    """
     return {
         display_path(path)
         for path, source in sources_at_ref(ref, dirs).items()
         if any(
-            row.test_class == CLASS_PROSE_PIN for row in classify_source(path, source)
+            row.shape == SHAPE_PROSE_PIN
+            for row in classify_source(path, source, repo_root)
         )
     }
 
@@ -1008,10 +1043,11 @@ def timed_run(pytest_targets: list[str]) -> float:
     return time.perf_counter() - started
 
 
-def measure(heading: str, dirs: list[str]) -> str:
-    pytest_targets = [display_path(Path(d).resolve()) for d in dirs]
-    pins = prose_pin_files_at_ref(BASE_REF, dirs)
-    churn = count_churn(churn_log(), pins, pytest_targets)
+def measure(heading: str, dirs: list[str], repo_root: Path) -> str:
+    test_dirs = [display_path(Path(d).resolve()) for d in dirs]
+    pytest_targets = [*test_dirs, *(f"--ignore={path}" for path in DEFAULT_IGNORES)]
+    pins = prose_pin_files_at_ref(BASE_REF, dirs, repo_root)
+    churn = count_churn(churn_log(), pins, test_dirs)
     count = parse_collected_count(run_pytest(["--collect-only", "-q"], pytest_targets))
     times = [timed_run(pytest_targets) for _ in range(MEASURE_RUNS)]
     return format_measurement_report(heading, count, times, churn)
@@ -1038,10 +1074,10 @@ def file_table(tests: list[AuditRow]) -> str:
         by_file[test.path].append(test)
     rows = []
     for path in sorted(by_file):
-        classes = Counter(t.test_class for t in by_file[path])
+        shapes = Counter(t.shape for t in by_file[path])
         unmarked = sum(1 for t in by_file[path] if not t.marked)
-        rows.append((path, *(str(classes[c]) for c in CLASS_CHOICES), str(unmarked)))
-    return format_table(("path", *CLASS_CHOICES, "unmarked"), rows)
+        rows.append((path, *(str(shapes[c]) for c in SHAPE_CHOICES), str(unmarked)))
+    return format_table(("path", *SHAPE_CHOICES, "unmarked"), rows)
 
 
 def deleted_lines(deleted: list[DeletedTest]) -> str:
@@ -1077,7 +1113,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = AuditParser(description="Classify tests by assert shape.")
     parser.add_argument("--dir", action="append", default=[], dest="dirs")
     parser.add_argument("--glob", action="append", default=[], dest="globs")
-    parser.add_argument("--class", choices=CLASS_CHOICES, dest="only_class")
+    parser.add_argument("--class", choices=SHAPE_CHOICES, dest="only_shape")
     parser.add_argument("--unmarked", action="store_true")
     parser.add_argument("--count", action="store_true")
     parser.add_argument(
@@ -1093,7 +1129,7 @@ def run(argv: list[str]) -> str:
     """The report for `argv` as stdout text; raises AuditError on bad input."""
     args = parse_args(argv)
     if args.measure is not None:
-        return measure(args.measure, default_dirs())
+        return measure(args.measure, default_dirs(), REPO_ROOT)
     if args.deleted_since is not None and args.globs and not args.dirs:
         raise AuditError(
             "--deleted-since needs --dir: --glob alone names no directory to compare"
@@ -1101,14 +1137,14 @@ def run(argv: list[str]) -> str:
     full_scope = not (args.dirs or args.globs)
     dirs = default_dirs() if full_scope else args.dirs
     check_dirs(dirs)
-    tests = audit_files(discover_files(dirs, args.globs))
+    tests = audit_files(discover_files(dirs, args.globs), REPO_ROOT)
     repeated = repeated_names(tests)
     check_allowlist(args.allowlist, repeated, full_scope)
     tests = flag_repeated(tests, repeated)
     if args.deleted_since is not None:
         deleted = deleted_tests(args.deleted_since, dirs, tests)
         return render(deleted, "deleted", deleted_lines, args)
-    selected = select_tests(tests, args.only_class, args.unmarked)
+    selected = select_tests(tests, args.only_shape, args.unmarked)
     return render(selected, "tests", file_table, args)
 
 

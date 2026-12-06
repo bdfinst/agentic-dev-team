@@ -13,9 +13,11 @@ import functools
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,6 +30,7 @@ SUBPROCESS_TIMEOUT_SECONDS = 60
 PROSE_FIXTURE = str(FIXTURES / "sample_prose.py")
 HELPER_FIXTURE = str(FIXTURES / "sample_helper.py")
 NEAR_MISS_FIXTURE = str(FIXTURES / "sample_near_miss.py")
+PROSE_NEAR_MISS_FIXTURE = str(FIXTURES / "sample_prose_near_miss.py")
 TRIVIAL_FIXTURE = str(FIXTURES / "sample_trivial.py")
 MARKED_FIXTURE = str(FIXTURES / "sample_marked.py")
 TAINT_FIXTURE = str(FIXTURES / "sample_taint.py")
@@ -128,6 +131,17 @@ def test_one_parsed_field_assert_makes_the_test_a_behavior_test():
         "test_name_label_is_in_text": "prose-pin",
         "test_parsed_frontmatter_name_equals_plan": "behavior",
     }
+
+
+@pytest.mark.parametrize(
+    "test_name",
+    [
+        "test_phrase_is_in_text_with_an_assert_helper_call",
+        "test_phrase_is_in_text_inside_a_raises_block",
+    ],
+)
+def test_a_presence_check_beside_a_behavior_helper_is_a_behavior_test(test_name):
+    assert fixture_classes(PROSE_NEAR_MISS_FIXTURE)[test_name] == "behavior"
 
 
 @pytest.mark.parametrize(
@@ -315,7 +329,7 @@ def test_repeated_names_lists_names_defined_in_three_or_more_modules(tmp_path):
         "c": "def test_everywhere():\n    assert 1\n",
     }.items():
         path = write_tests(tmp_path, f"test_{module}.py", source)
-        rows += audit.classify_source(path, source)
+        rows += audit.classify_source(path, source, REPO_ROOT)
     assert audit.repeated_names(rows) == {"test_everywhere"}
 
 
@@ -469,10 +483,9 @@ def test_a_missing_allowlist_exits_2_and_names_the_file(tmp_path):
     assert (result.returncode, "absent.json" in result.stderr) == (2, True)
 
 
-def test_the_shipped_allowlist_loads_and_has_no_glob_or_empty_reason_entries():
-    # A glob run is a subset run, so this does not walk the ten directories.
-    expected_count = f"{len(fixture_rows(TRIVIAL_FIXTURE))}\n"
-    assert audit.run(["--glob", TRIVIAL_FIXTURE, "--count"]) == expected_count
+def test_the_shipped_allowlist_holds_only_exact_names_with_a_reason():
+    entries = audit.load_allowlist(audit.DEFAULT_ALLOWLIST)
+    assert audit.allowlist_errors(entries, set(), False) == []
 
 
 # --- contract-pin markers -----------------------------------------------------
@@ -524,25 +537,22 @@ def test_a_valid_marker_or_no_marker_leaves_marker_error_empty():
 
 def test_a_marker_on_line_one_marks_a_def_on_line_two():
     source = "# contract-pin: path: hooks/py.sh\ndef test_pin():\n    assert 1\n"
-    (row,) = audit.audit_source(Path("test_line_one.py"), source)
+    (row,) = audit.audit_source(Path("test_line_one.py"), source, REPO_ROOT)
     assert (row.marked, row.marker_error) == (True, None)
 
 
 def test_a_def_on_line_one_has_no_marker_above_it():
     (row,) = audit.audit_source(
-        Path("test_line_one.py"), "def test_pin():\n    assert 1\n"
+        Path("test_line_one.py"), "def test_pin():\n    assert 1\n", REPO_ROOT
     )
     assert (row.marked, row.marker_error) == (False, None)
 
 
 def test_classifying_a_source_does_not_check_fix_markers_against_git():
     source = "# contract-pin: fix:abc1234\ndef test_pin():\n    assert 1\n"
-    audit.fix_commit_error.cache_clear()
-    (row,) = audit.classify_source(Path("test_classify_only.py"), source)
-    assert (row.test_class, audit.fix_commit_error.cache_info().misses) == (
-        "behavior",
-        0,
-    )
+    (row,) = audit.classify_source(Path("test_classify_only.py"), source, REPO_ROOT)
+    # audit_source would report "fix commit abc1234 not found" for this marker.
+    assert (row.shape, row.marked, row.marker_error) == ("behavior", False, None)
 
 
 MARKED_TEST_TEMPLATE = """from pathlib import Path
@@ -593,9 +603,7 @@ def fix_repo(tmp_path, monkeypatch, no_inherited_git_env):
     """A temp repo standing in for REPO_ROOT, where fix shas are checked."""
     repo = make_repo(tmp_path)
     monkeypatch.setattr(audit, "REPO_ROOT", repo)
-    audit.fix_commit_error.cache_clear()
-    yield repo
-    audit.fix_commit_error.cache_clear()
+    return repo
 
 
 def audit_marked_test(tmp_path, sha: str) -> dict:
@@ -683,36 +691,72 @@ def test_a_git_timeout_is_reported_apart_from_a_missing_commit(
     assert ("timed out" in error, "not found" in error) == (True, False)
 
 
-def test_one_sha_cited_by_two_tests_is_checked_against_git_once(tmp_path, fix_repo):
+GIT_SHIM = """#!{python}
+import os
+import sys
+
+with open({log!r}, "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+os.execv({git!r}, [{git!r}, *sys.argv[1:]])
+"""
+
+
+@pytest.fixture
+def git_calls(tmp_path, monkeypatch) -> Path:
+    """A `git` ahead on PATH that logs each call's arguments, then runs real git."""
+    log = tmp_path / "git-calls.log"
+    log.touch()
+    shim_dir = tmp_path / "git-shim"
+    shim_dir.mkdir()
+    shim = shim_dir / "git"
+    real_git = shutil.which("git")
+    shim.write_text(
+        GIT_SHIM.format(python=sys.executable, log=str(log), git=real_git),
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    # double-waiver: B1 — a logging wrapper at the git subprocess boundary, delegating to real git
+    monkeypatch.setenv("PATH", f"{shim_dir}{os.pathsep}{os.environ['PATH']}")
+    return log
+
+
+def test_one_sha_cited_by_two_tests_is_checked_against_git_once(
+    tmp_path, fix_repo, git_calls
+):
     sha = commit(fix_repo, "fix: guard branch")
     git(fix_repo, "update-ref", "refs/remotes/origin/main", sha)
     marked = MARKED_TEST_TEMPLATE.format(sha=sha)
     second = marked.split("\n\n\n", 1)[1].replace("test_guard", "test_other_guard")
     write_tests(tmp_path / "suite", "test_twice.py", marked + "\n\n" + second)
     rows = json.loads(audit.run(["--dir", str(tmp_path / "suite")]))["tests"]
-    assert (
-        [row["marked"] for row in rows],
-        audit.fix_commit_error.cache_info().misses,
-    ) == (
-        [True, True],
-        1,
-    )
+    subject_lookups = [
+        line for line in git_calls.read_text().splitlines() if line.startswith("show ")
+    ]
+    assert ([row["marked"] for row in rows], len(subject_lookups)) == ([True, True], 1)
 
 
 # --- CLI contract -------------------------------------------------------------
 
-TEN_DIRECTORIES = [
-    "plugins/dev-team/tests",
-    "tests/repo",
-    "tests/agents",
-    "tests/commands",
-    "tests/docs",
-    "tests/knowledge",
-    "tests/stack_aware",
-    "tests/skills",
-    "tests/scripts",
-    "tests/hooks",
-]
+CI_LOCAL = REPO_ROOT / "scripts" / "ci-local.sh"
+IGNORE_PREFIX = "--ignore="
+
+
+def ci_local_pytest_targets() -> list[str]:
+    """The directories and `--ignore=` flags of ci-local.sh's `_pytest_targets` array."""
+    body = CI_LOCAL.read_text(encoding="utf-8").split("_pytest_targets() {", 1)[1]
+    return body.split("PYTEST_TARGETS=(", 1)[1].split(")", 1)[0].split()
+
+
+def ci_local_directories() -> list[str]:
+    return [t for t in ci_local_pytest_targets() if not t.startswith(IGNORE_PREFIX)]
+
+
+def ci_local_ignores() -> list[str]:
+    return [
+        t.removeprefix(IGNORE_PREFIX)
+        for t in ci_local_pytest_targets()
+        if t.startswith(IGNORE_PREFIX)
+    ]
 
 
 def test_unknown_class_exits_2_and_names_the_class_with_nothing_on_stdout():
@@ -755,9 +799,13 @@ def test_unmarked_keeps_only_tests_without_a_valid_marker():
     )
 
 
-def test_the_default_scope_is_the_ten_directories():
+def test_the_default_scope_is_the_directories_ci_local_runs_pytest_over():
     defaults = [Path(d).relative_to(REPO_ROOT).as_posix() for d in audit.default_dirs()]
-    assert defaults == TEN_DIRECTORIES
+    assert defaults == ci_local_directories()
+
+
+def test_the_ignored_files_are_the_ones_ci_local_ignores():
+    assert list(audit.DEFAULT_IGNORES) == ci_local_ignores()
 
 
 def test_directories_in_a_different_order_with_trailing_slashes_give_identical_output(
@@ -949,13 +997,39 @@ def test_collected_count_without_a_summary_line_is_an_error():
         audit.parse_collected_count("no summary here\n")
 
 
+def log_entry(sha: str, *files: str) -> str:
+    return f"\0{sha}\n\n" + "".join(f"{name}\n" for name in files)
+
+
+PROSE_FILES = {"tests/repo/test_x.py"}
+CHURN_DIRS = ["tests/repo", "tests/docs"]
+MEASURED_CHURN_LOG = (
+    log_entry("a1", "tests/repo/test_x.py")
+    + log_entry("b2", "tests/repo/test_x.py", "README.md")
+    + log_entry("c3", "README.md")
+)
+MEASURED_RUN_SECONDS = [10, 12, 11]
+
+
+def clock_ticking(durations):
+    """A perf_counter whose successive start/stop pairs span `durations`."""
+    ticks = iter(tick for duration in durations for tick in (0, duration))
+    return lambda: next(ticks)
+
+
 @pytest.fixture
 def measure_inputs(monkeypatch):
-    """--measure with its git reads and pytest runs doubled; the pytest targets seen."""
+    """--measure with its git reads, pytest runs, and clock doubled; the targets seen."""
     # double-waiver: B2 — the prose-pin files at origin/main depend on the checkout's remote refs
-    monkeypatch.setattr(audit, "prose_pin_files_at_ref", lambda ref, dirs: set())
+    monkeypatch.setattr(
+        audit, "prose_pin_files_at_ref", lambda ref, dirs, repo_root: PROSE_FILES
+    )
     # double-waiver: B2 — the origin/main git log depends on the checkout's remote refs
-    monkeypatch.setattr(audit, "churn_log", lambda: "")
+    monkeypatch.setattr(audit, "churn_log", lambda: MEASURED_CHURN_LOG)
+    # double-waiver: B2 — wall-clock timing is ambient state
+    monkeypatch.setattr(
+        audit, "time", SimpleNamespace(perf_counter=clock_ticking(MEASURED_RUN_SECONDS))
+    )
     targets_seen: list[list[str]] = []
 
     def run_pytest_collecting_five(pytest_args, pytest_targets):
@@ -967,7 +1041,7 @@ def measure_inputs(monkeypatch):
     return targets_seen
 
 
-def test_measure_ignores_the_filter_flags_and_runs_over_the_ten_directories(
+def test_measure_ignores_the_filter_flags_and_runs_the_suite_ci_local_runs(
     measure_inputs,
 ):
     report = audit.run(
@@ -977,7 +1051,20 @@ def test_measure_ignores_the_filter_flags_and_runs_over_the_ten_directories(
         report.splitlines()[0],
         "- Tests collected: 5" in report.splitlines(),
         set(map(tuple, measure_inputs)),
-    ) == (f"## {REPORT_HEADING}", True, {tuple(TEN_DIRECTORIES)})
+    ) == (f"## {REPORT_HEADING}", True, {tuple(ci_local_pytest_targets())})
+
+
+def test_measure_reports_the_churn_of_the_prose_pin_files(measure_inputs):
+    report = audit.run(["--measure", REPORT_HEADING])
+    assert "- Prose-pin churn (last 90 days): 2" in report.splitlines()
+
+
+def test_measure_reports_the_median_and_each_timed_run(measure_inputs):
+    report = audit.run(["--measure", REPORT_HEADING])
+    assert (
+        "- Median wall time over 3 runs: 11 s (runs: 10, 12, 11 s)"
+        in report.splitlines()
+    )
 
 
 def test_measure_exits_2_when_pytest_fails(measure_inputs, monkeypatch, capsys):
@@ -989,14 +1076,6 @@ def test_measure_exits_2_when_pytest_fails(measure_inputs, monkeypatch, capsys):
     code = audit.main(["--measure", REPORT_HEADING])
     captured = capsys.readouterr()
     assert (code, captured.out, "pytest exited 1" in captured.err) == (2, "", True)
-
-
-def log_entry(sha: str, *files: str) -> str:
-    return f"\0{sha}\n\n" + "".join(f"{name}\n" for name in files)
-
-
-PROSE_FILES = {"tests/repo/test_x.py"}
-CHURN_DIRS = ["tests/repo", "tests/docs"]
 
 
 def test_churn_counts_commits_that_touch_a_prose_pin_file():
@@ -1021,3 +1100,62 @@ def test_churn_keeps_a_commit_that_touches_non_python_files_outside_the_test_dir
 
 def test_churn_of_an_empty_log_is_zero():
     assert audit.count_churn("", PROSE_FILES, CHURN_DIRS) == 0
+
+
+PROSE_PIN_SOURCE = """from pathlib import Path
+
+
+def test_phrase_is_in_skill_text():
+    text = Path("SKILL.md").read_text(encoding="utf-8")
+    assert "phrase" in text
+"""
+BEHAVIOR_SOURCE = "def test_sum():\n    assert 1 + 1 == 2\n"
+
+
+@pytest.fixture
+def repo_at_origin_main(tmp_path, monkeypatch, no_inherited_git_env):
+    """A temp repo standing in for REPO_ROOT; `commit_files` advances origin/main."""
+    repo = make_repo(tmp_path).resolve()
+    monkeypatch.setattr(audit, "REPO_ROOT", repo)
+
+    def commit_files(subject: str, files: dict[str, str]) -> None:
+        write_suite(repo, files)
+        git(repo, "add", "-A")
+        tip = commit(repo, subject)
+        git(repo, "update-ref", "refs/remotes/origin/main", tip)
+
+    return repo, commit_files
+
+
+def test_churn_log_and_count_churn_count_prose_pin_commits_in_a_real_history(
+    repo_at_origin_main,
+):
+    _, commit_files = repo_at_origin_main
+    commit_files("test: add pin", {"tests/repo/test_x.py": PROSE_PIN_SOURCE})
+    commit_files("docs: unrelated", {"README.md": "readme\n"})
+    commit_files(
+        "feat: tool and pin edit",
+        {"tests/repo/test_x.py": PROSE_PIN_SOURCE + "\n", "scripts/tool.py": "x = 1\n"},
+    )
+    assert audit.count_churn(audit.churn_log(), PROSE_FILES, CHURN_DIRS) == 1
+
+
+def test_prose_pin_files_at_ref_lists_only_files_holding_a_prose_pin(
+    repo_at_origin_main,
+):
+    repo, commit_files = repo_at_origin_main
+    commit_files(
+        "test: add suite",
+        {"suite/test_pin.py": PROSE_PIN_SOURCE, "suite/test_sum.py": BEHAVIOR_SOURCE},
+    )
+    pins = audit.prose_pin_files_at_ref(audit.BASE_REF, [str(repo / "suite")], repo)
+    assert pins == {"suite/test_pin.py"}
+
+
+def test_run_pytest_exits_nonzero_as_an_audit_error(tmp_path):
+    failing = write_tests(
+        tmp_path / "failing", "test_fails.py", "def test_fails():\n    assert False\n"
+    )
+    with pytest.raises(audit.AuditError) as raised:
+        audit.run_pytest(["-q"], [str(failing.parent)])
+    assert "exited 1" in raised.value.args[0]
