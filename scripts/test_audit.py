@@ -6,7 +6,7 @@ from a markdown file. A trivial-assert test has only `callable(x)`,
 `isinstance(x, T)`, or `x is not None` asserts. A test that calls
 `pytest.raises` or an `assert_*` / `mock.assert_*` helper is never a prose pin
 or a trivial-assert test, whatever its plain asserts check. Every other test
-is classed "behavior". Precedence: prose-pin > trivial-assert > behavior.
+has the shape "behavior". Precedence: prose-pin > trivial-assert > behavior.
 
 A test with a `# contract-pin: <category>: <detail>` comment on the line above
 its `def` (or first decorator) is `marked` when the category is valid and the

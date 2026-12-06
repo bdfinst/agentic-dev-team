@@ -69,7 +69,7 @@ def audited_tests(*args: str) -> list[dict]:
     return json.loads(result.stdout)["tests"]
 
 
-def classes_by_name(*args: str) -> dict[str, str]:
+def shapes_by_name(*args: str) -> dict[str, str]:
     return {t["name"]: t["class"] for t in audited_tests(*args)}
 
 
@@ -79,7 +79,7 @@ def fixture_rows(glob_pattern: str) -> tuple[dict, ...]:
     return tuple(audited_tests("--glob", glob_pattern))
 
 
-def fixture_classes(glob_pattern: str) -> dict[str, str]:
+def fixture_shapes(glob_pattern: str) -> dict[str, str]:
     return {row["name"]: row["class"] for row in fixture_rows(glob_pattern)}
 
 
@@ -105,7 +105,7 @@ PROSE_PIN_NAMES = [
 
 @pytest.mark.parametrize("test_name", PROSE_PIN_NAMES)
 def test_presence_check_on_directly_read_markdown_is_a_prose_pin(test_name):
-    assert fixture_classes(PROSE_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(PROSE_FIXTURE)[test_name] == "prose-pin"
 
 
 def test_count_prints_the_number_of_audited_tests():
@@ -123,11 +123,11 @@ def test_count_prints_the_number_of_audited_tests():
     ],
 )
 def test_presence_check_on_text_from_a_loader_helper_is_a_prose_pin(test_name):
-    assert fixture_classes(HELPER_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(HELPER_FIXTURE)[test_name] == "prose-pin"
 
 
 def test_one_parsed_field_assert_makes_the_test_a_behavior_test():
-    assert fixture_classes(NEAR_MISS_FIXTURE) == {
+    assert fixture_shapes(NEAR_MISS_FIXTURE) == {
         "test_name_label_is_in_text": "prose-pin",
         "test_parsed_frontmatter_name_equals_plan": "behavior",
     }
@@ -141,7 +141,7 @@ def test_one_parsed_field_assert_makes_the_test_a_behavior_test():
     ],
 )
 def test_a_presence_check_beside_a_behavior_helper_is_a_behavior_test(test_name):
-    assert fixture_classes(PROSE_NEAR_MISS_FIXTURE)[test_name] == "behavior"
+    assert fixture_shapes(PROSE_NEAR_MISS_FIXTURE)[test_name] == "behavior"
 
 
 @pytest.mark.parametrize(
@@ -153,7 +153,7 @@ def test_a_presence_check_beside_a_behavior_helper_is_a_behavior_test(test_name)
     ],
 )
 def test_a_presence_check_on_parsed_data_is_a_behavior_test(test_name):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "behavior"
 
 
 @pytest.mark.parametrize(
@@ -166,7 +166,7 @@ def test_a_presence_check_on_parsed_data_is_a_behavior_test(test_name):
 def test_a_name_bound_to_a_markdown_path_counts_anywhere_in_the_path_expression(
     test_name,
 ):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
 @pytest.mark.parametrize(
@@ -180,7 +180,7 @@ def test_a_name_bound_to_a_markdown_path_counts_anywhere_in_the_path_expression(
 def test_loop_variables_and_unpacked_names_of_markdown_text_are_markdown_text(
     test_name,
 ):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
 @pytest.mark.parametrize(
@@ -191,7 +191,7 @@ def test_loop_variables_and_unpacked_names_of_markdown_text_are_markdown_text(
     ],
 )
 def test_a_presence_check_on_a_validator_result_is_a_behavior_test(test_name):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "behavior"
 
 
 @pytest.mark.parametrize(
@@ -204,7 +204,7 @@ def test_a_presence_check_on_a_validator_result_is_a_behavior_test(test_name):
     ],
 )
 def test_a_presence_check_on_text_through_str_methods_is_a_prose_pin(test_name):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
 @pytest.mark.parametrize(
@@ -217,7 +217,7 @@ def test_a_presence_check_on_text_through_str_methods_is_a_prose_pin(test_name):
 def test_a_presence_check_on_the_result_of_a_text_transform_helper_is_a_prose_pin(
     test_name,
 ):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
 @pytest.mark.parametrize(
@@ -234,7 +234,7 @@ def test_a_presence_check_on_the_result_of_a_text_transform_helper_is_a_prose_pi
     ],
 )
 def test_a_presence_check_on_regex_derived_or_joined_text_is_a_prose_pin(test_name):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "prose-pin"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "prose-pin"
 
 
 @pytest.mark.parametrize(
@@ -248,7 +248,7 @@ def test_a_presence_check_on_regex_derived_or_joined_text_is_a_prose_pin(test_na
 def test_a_presence_check_on_a_list_or_constant_that_is_not_text_is_a_behavior_test(
     test_name,
 ):
-    assert fixture_classes(TAINT_FIXTURE)[test_name] == "behavior"
+    assert fixture_shapes(TAINT_FIXTURE)[test_name] == "behavior"
 
 
 LIST_JOIN_MODULE = """
@@ -273,14 +273,14 @@ def test_phrase_is_in_constant_section():
 def test_list_join_transform_defined_in_conftest_reaches_a_module_constant(tmp_path):
     write_tests(tmp_path, "conftest.py", LIST_JOIN_MODULE)
     write_tests(tmp_path, "test_guide.py", TEST_USING_LIST_JOIN)
-    assert classes_by_name("--dir", str(tmp_path)) == {
+    assert shapes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_constant_section": "prose-pin"
     }
 
 
 def test_a_helper_that_returns_a_linter_result_is_not_a_text_transform():
     name = "test_helper_that_returns_a_linter_result_has_no_error_phrase"
-    assert fixture_classes(TAINT_FIXTURE)[name] == "behavior"
+    assert fixture_shapes(TAINT_FIXTURE)[name] == "behavior"
 
 
 READ_GUIDE = 'Path("docs/guide.md").read_text(encoding="utf-8")'
@@ -378,7 +378,7 @@ def test_a_name_is_markdown_text_only_when_every_binding_in_its_scope_is_text(
     tmp_path, source, expected
 ):
     write_tests(tmp_path, "test_guide.py", source)
-    assert classes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
+    assert shapes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
 
 
 CHECK_MODULE = """
@@ -416,7 +416,7 @@ def test_a_transform_call_matches_a_bare_name_not_a_method_of_another_object(
             f'    assert "bad" not in {call}',
         ),
     )
-    assert classes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
+    assert shapes_by_name("--dir", str(tmp_path)) == {"test_x": expected}
 
 
 @pytest.mark.parametrize(
@@ -443,7 +443,7 @@ def test_a_call_through_an_imported_helper_module_matches_its_loaders_and_transf
             '    assert "p" in guide_helpers.section(text)',
         ),
     )
-    assert classes_by_name("--dir", str(tmp_path)) == {
+    assert shapes_by_name("--dir", str(tmp_path)) == {
         "test_loader": "prose-pin",
         "test_transform": "prose-pin",
     }
@@ -476,13 +476,13 @@ def test_phrase_is_in_section():
 def test_text_transform_defined_in_conftest_is_recognised(tmp_path):
     write_tests(tmp_path, "conftest.py", TRANSFORM_MODULE)
     write_tests(tmp_path, "test_guide.py", TEST_USING_TRANSFORM)
-    assert classes_by_name("--dir", str(tmp_path)) == {
+    assert shapes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_section": "prose-pin"
     }
 
 
 def test_test_methods_of_a_test_class_and_async_tests_are_audited_other_classes_are_not():
-    assert fixture_classes(DISCOVERY_FIXTURE) == {
+    assert fixture_shapes(DISCOVERY_FIXTURE) == {
         "test_method_phrase_is_in_text": "prose-pin",
         "test_async_phrase_is_in_text": "prose-pin",
     }
@@ -514,7 +514,7 @@ def test_loader_defined_in_conftest_or_sibling_helpers_is_recognised(
 ):
     write_tests(tmp_path, helper_name, LOADER_MODULE)
     write_tests(tmp_path, "test_guide.py", import_line + TEST_USING_LOADER)
-    assert classes_by_name("--dir", str(tmp_path)) == {
+    assert shapes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_guide": "prose-pin"
     }
 
@@ -527,7 +527,7 @@ def test_seeded_skill_doc_helper_loader_is_recognised(tmp_path):
         "def test_phrase_is_in_full_text():\n"
         "    assert 'phrase' in skill_doc_helpers.cd_test_architecture_full_text()\n",
     )
-    assert classes_by_name("--dir", str(tmp_path)) == {
+    assert shapes_by_name("--dir", str(tmp_path)) == {
         "test_phrase_is_in_full_text": "prose-pin"
     }
 
@@ -541,7 +541,7 @@ def test_fixture_directories_are_not_audited_when_walking_a_parent(tmp_path):
             tmp_path / fixtures_dir, "test_x.py", "def test_x():\n    assert 1\n"
         )
     write_tests(tmp_path, "test_real.py", "def test_real():\n    assert 1\n")
-    assert list(classes_by_name("--dir", str(tmp_path))) == ["test_real"]
+    assert list(shapes_by_name("--dir", str(tmp_path))) == ["test_real"]
 
 
 def test_a_file_named_with_a_test_suffix_is_audited_and_a_plain_module_is_not(
@@ -550,7 +550,7 @@ def test_a_file_named_with_a_test_suffix_is_audited_and_a_plain_module_is_not(
     source = "def test_it():\n    assert 1 == 1\n"
     write_tests(tmp_path, "guide_test.py", source)
     write_tests(tmp_path, "helper.py", source.replace("test_it", "test_ignored"))
-    assert classes_by_name("--dir", str(tmp_path)) == {"test_it": "behavior"}
+    assert shapes_by_name("--dir", str(tmp_path)) == {"test_it": "behavior"}
 
 
 BROKEN_SOURCE = "def test_never_closes(:\n    assert 1\n"
@@ -573,7 +573,7 @@ def test_a_syntax_error_exits_2_names_the_file_and_prints_nothing_on_stdout(
 
 
 @pytest.mark.parametrize(
-    ("test_name", "expected_class"),
+    ("test_name", "expected_shape"),
     [
         ("test_function_is_callable", "trivial-assert"),
         ("test_value_is_not_none", "trivial-assert"),
@@ -585,8 +585,8 @@ def test_a_syntax_error_exits_2_names_the_file_and_prints_nothing_on_stdout(
         ("test_not_none_with_an_assert_helper_call", "behavior"),
     ],
 )
-def test_assert_shape_decides_trivial_assert_or_behavior(test_name, expected_class):
-    assert fixture_classes(TRIVIAL_FIXTURE)[test_name] == expected_class
+def test_assert_shape_decides_trivial_assert_or_behavior(test_name, expected_shape):
+    assert fixture_shapes(TRIVIAL_FIXTURE)[test_name] == expected_shape
 
 
 def test_a_report_row_has_exactly_the_documented_keys():
@@ -614,7 +614,7 @@ def test_name_in_exactly_two_modules_is_not_repeated():
 
 
 def test_prose_pin_outranks_trivial_assert_when_both_match():
-    assert fixture_classes(REPEATED_GLOB)["test_phrase_search_is_not_none"] == (
+    assert fixture_shapes(REPEATED_GLOB)["test_phrase_search_is_not_none"] == (
         "prose-pin"
     )
 
@@ -1079,7 +1079,7 @@ def test_missing_dir_exits_2_and_names_the_dir_with_nothing_on_stdout(tmp_path):
 
 
 def test_class_filter_keeps_only_tests_of_that_class():
-    assert classes_by_name("--glob", NEAR_MISS_FIXTURE, "--class", "behavior") == {
+    assert shapes_by_name("--glob", NEAR_MISS_FIXTURE, "--class", "behavior") == {
         "test_parsed_frontmatter_name_equals_plan": "behavior"
     }
 
