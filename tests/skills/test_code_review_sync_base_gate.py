@@ -22,6 +22,7 @@ from sync_base_helpers import (
     hermetic_git,
     is_ancestor,
     probe,
+    push_landed_from_another_clone,
     repo,
     resolve,
     start,
@@ -89,12 +90,7 @@ def run_hash_cli(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
 def stale_local_main(repo) -> Repo:
     """A feature commit, ``origin/main`` ahead by a landed file, local ``main`` behind."""
     repo.commit("own.txt")
-    other = repo.path.parent / "other"
-    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
-    (other / "landed.txt").write_text("x\n")
-    repo.git("add", "landed.txt", cwd=other)
-    repo.git("commit", "-q", "-m", "landed", cwd=other)
-    repo.git("push", "-q", "origin", "main", cwd=other)
+    push_landed_from_another_clone(repo)
     return repo
 
 

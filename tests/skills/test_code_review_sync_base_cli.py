@@ -97,14 +97,16 @@ def test_cli_never_asks_gh_when_a_pull_request_cannot_change_the_answer(
     assert not gh_stub.args_file.exists()
 
 
-@pytest.mark.parametrize("command", ["decide", "start"])
+@pytest.mark.parametrize(
+    ("command", "action"), [("decide", "merge"), ("start", "merged")]
+)
 def test_cli_asks_gh_before_rewriting_a_branch_with_an_open_pr(
-    behind_main, gh_stub, command
+    behind_main, gh_stub, command, action
 ):
     behind_main.commit("own.txt")
     gh_stub.answer("open")
     printed = json.loads(run_cli(behind_main, command).stdout)
-    assert printed["action"] in ("merge", "merged")
+    assert printed["action"] == action
     assert gh_stub.args_file.exists()
 
 

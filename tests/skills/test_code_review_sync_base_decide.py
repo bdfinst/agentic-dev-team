@@ -46,6 +46,7 @@ def test_skip_wins_over_dirty_tree(reason):
         ("main", "rebase"),
         ("abc1234", "skip"),
         ("feature/x", "skip"),
+        ("--since=abc12", "skip"),
     ],
 )
 def test_since_updates_only_for_the_default_branch(since_ref, action):

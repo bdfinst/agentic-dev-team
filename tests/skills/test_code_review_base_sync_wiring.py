@@ -8,13 +8,23 @@ vocabulary, so a new result or flag cannot ship without a handler.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import re
 from collections import Counter
 from collections.abc import Iterator
 
 import pytest
-from skill_doc_helpers import PLUGIN_ROOT, frontmatter
-from sync_base_helpers import SCRIPTS_DIR, clean_branch, decide, sync_base
+from skill_doc_helpers import PLUGIN_ROOT, frontmatter_fields
+from sync_base_helpers import (
+    MERGE,
+    OUTCOME,
+    REBASE,
+    SCRIPTS_DIR,
+    SyncResult,
+    clean_branch,
+    decide,
+    sync_base,
+)
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "code-review"
 SKILL = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
@@ -32,12 +42,11 @@ CONTINUES = {"skip", "up-to-date", "rebased", "merged", "finished"}
 ROUTED = {"conflict", "unresolved", "rebased", "merged"}
 PROCEDURE_ORDER = ("Resolve conflicts", "Clean update", "Verify", "Abort")
 RESULT_TYPES = {"Decision", "SyncResult"}
-PROGRESS_LINES = (
-    "Fetching origin...",
-    "Updating the branch...",
-    "Resolving <N> conflicted file(s)...",
-    "Verifying: <test/lint command>...",
-)
+# Printed only by the ``decide`` subcommand, which the skill never runs; ``start``
+# turns each into the outcome of the update it ran.
+DECIDE_ONLY = {REBASE, MERGE}
+# Names a result call may pass as its action, with the value each stands for.
+ACTION_CONSTANTS = {"REBASE": REBASE, "MERGE": MERGE}
 EXPECTED_SKIP_REASONS = {
     "--background": "background",
     "--json": "json",
@@ -64,40 +73,34 @@ NON_SKIP_FLAGS = {
 
 
 def _literals(node: ast.expr) -> set[str]:
-    """String constants an expression can evaluate to: itself, or either branch
-    of a conditional."""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return {node.value}
-    if isinstance(node, ast.IfExp):
-        return _literals(node.body) | _literals(node.orelse)
-    return set()
+    """Actions an expression can evaluate to. Fails on a shape it cannot read, so
+    a new way of building a result cannot drop out of the vocabulary unseen."""
+    match node:
+        case ast.Constant(value=str(value)):
+            return {value}
+        case ast.Name(id=name) if name in ACTION_CONSTANTS:
+            return {ACTION_CONSTANTS[name]}
+        case ast.IfExp(body=body, orelse=orelse):
+            return _literals(body) | _literals(orelse)
+        case ast.Subscript(value=ast.Name(id="OUTCOME")):
+            return set(OUTCOME.values())
+    raise AssertionError(f"unreadable result action: {ast.unparse(node)}")
 
 
 def _result_arguments(tree: ast.Module) -> Iterator[ast.expr]:
-    """The first argument of each ``Decision``/``SyncResult`` call."""
+    """The action argument of each ``Decision``/``SyncResult`` call. A call that
+    only unpacks ``**fields`` passes an earlier result through and adds none."""
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.Call)
             and getattr(node.func, "id", None) in RESULT_TYPES
-            and node.args
         ):
-            yield node.args[0]
-
-
-def _outcome_values(tree: ast.Module) -> Iterator[ast.expr]:
-    """The values of the ``OUTCOME`` mapping."""
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Assign)
-            and any(getattr(t, "id", None) == "OUTCOME" for t in node.targets)
-            and isinstance(node.value, ast.Dict)
-        ):
-            yield from node.value.values
+            yield from node.args[:1]
+            yield from (kw.value for kw in node.keywords if kw.arg == "action")
 
 
 def _result_vocabulary() -> set[str]:
-    """Every action a sync_base subcommand can print: the literal first argument
-    of each result call, plus the update outcomes."""
+    """Every action a sync_base subcommand can print."""
     trees = [
         ast.parse(path.read_text(encoding="utf-8"))
         for path in SCRIPTS_DIR.glob("sync_base*.py")
@@ -105,7 +108,7 @@ def _result_vocabulary() -> set[str]:
     return {
         literal
         for tree in trees
-        for expression in (*_result_arguments(tree), *_outcome_values(tree))
+        for expression in _result_arguments(tree)
         for literal in _literals(expression)
     }
 
@@ -149,7 +152,37 @@ def test_update_step_precedes_target_files_and_staging():
 
 def test_every_result_has_exactly_one_handler_row():
     handlers = Counter(_unquote(row[0]) for row in _table_rows(BASE_SYNC, "## Results"))
-    assert handlers == Counter(dict.fromkeys(_result_vocabulary(), 1))
+    vocabulary = _result_vocabulary()
+    assert vocabulary >= DECIDE_ONLY
+    assert handlers == Counter(dict.fromkeys(vocabulary - DECIDE_ONLY, 1))
+
+
+@pytest.mark.parametrize(
+    ("source", "actions"),
+    [
+        ('Decision("skip")', {"skip"}),
+        ("Decision(MERGE if published else REBASE)", {"merge", "rebase"}),
+        ('SyncResult("finished" if done else "nothing-to-finish")', None),
+        ("SyncResult(OUTCOME[kind])", {"rebased", "merged"}),
+        ('SyncResult(action="error")', {"error"}),
+        ("SyncResult(**fields)", set()),
+    ],
+)
+def test_vocabulary_reads_every_known_way_of_naming_an_action(source, actions):
+    expected = {"finished", "nothing-to-finish"} if actions is None else actions
+    found = set()
+    for expression in _result_arguments(ast.parse(source)):
+        found |= _literals(expression)
+    assert found == expected
+
+
+@pytest.mark.parametrize(
+    "source", ["Decision(chosen)", "SyncResult(pick())", 'Decision(f"{kind}d")']
+)
+def test_vocabulary_rejects_an_action_it_cannot_read(source):
+    (expression,) = _result_arguments(ast.parse(source))
+    with pytest.raises(AssertionError, match="unreadable result action"):
+        _literals(expression)
 
 
 def test_each_flag_maps_to_the_skip_reason_the_script_skips_on():
@@ -287,51 +320,73 @@ def test_failed_verification_and_judgment_calls_abort_without_dispatching_agents
     assert all(re.search(r"\bno agent\b", line, re.IGNORECASE) for line in dispatching)
 
 
-def test_resolved_files_are_reported_in_the_documented_format():
-    assert "`<path>: <kept ours|kept theirs|combined> — <reason>`" in _section(
-        "Resolve conflicts"
-    )
+def _code_spans(text: str) -> list[str]:
+    return re.findall(r"`([^`]+)`", text)
 
 
-def test_stale_state_line_tells_how_to_discard_the_record():
-    stale = _results_table()["stale-state"]["line"]
-    assert "sync_base.py finish" in stale
-    assert "sync_base.py abort" not in stale.replace("`sync_base.py abort` refuses", "")
+def _named_subcommands(text: str) -> list[str]:
+    """``sync_base.py`` subcommands ``text`` names, quoted script path or bare."""
+    return re.findall(r'sync_base\.py"? ([a-z][a-z-]*)', text)
+
+
+def test_resolved_file_lines_offer_exactly_the_three_documented_labels():
+    (template,) = [
+        span
+        for span in _code_spans(_section("Resolve conflicts"))
+        if span.startswith("<path>:")
+    ]
+    fields = re.fullmatch(r"<path>: <([^>]+)> — <reason>", template)
+    assert fields is not None
+    assert fields.group(1).split("|") == ["kept ours", "kept theirs", "combined"]
+
+
+def test_stale_state_line_tells_to_run_finish_and_not_abort():
+    line = _results_table()["stale-state"]["line"]
+    assert re.findall(r"Run `sync_base\.py ([a-z-]+)`", line) == ["finish"]
 
 
 def test_skill_step_defers_conflict_handling_to_the_reference():
     update = UPDATE_HEADING.search(SKILL)
     targets = TARGETS_HEADING.search(SKILL)
     step = SKILL[update.end() : targets.start()]
-    assert "(base-sync.md)" in step
-    assert not set(re.findall(r"sync_base\.py (?:continue|finish|abort)", step))
+    assert re.findall(r"\]\(([^)]+)\)", step) == ["base-sync.md"]
+    assert _named_subcommands(step) == ["start"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["sync_base.py abort", 'python3 "${CLAUDE_PLUGIN_ROOT}/x/sync_base.py" abort'],
+    ids=["bare", "quoted-path"],
+)
+def test_subcommand_extractor_sees_both_ways_of_writing_a_command(command):
+    assert _named_subcommands(command) == ["abort"]
 
 
 def test_procedure_resolves_the_since_ref_before_the_review_lists_files():
-    assert "resolve-since --since" in _section("Procedure")
+    assert _named_subcommands(_section("Procedure")) == ["start", "resolve-since"]
 
 
 def test_every_subcommand_the_skill_names_exists():
-    named = {
-        name
-        for text in (SKILL, BASE_SYNC)
-        for name in re.findall(r'sync_base\.py"? ([a-z][a-z-]*)', text)
-    }
+    named = set(_named_subcommands(SKILL) + _named_subcommands(BASE_SYNC))
     assert {"start", "resolve-since", "continue", "finish", "abort"} <= named
     assert named <= set(sync_base.COMMANDS)
 
 
-@pytest.mark.parametrize("line", PROGRESS_LINES)
-def test_each_phase_has_its_own_progress_line(line):
-    assert line in BASE_SYNC
+def test_every_git_command_that_resolves_a_conflict_is_an_allowed_tool():
+    commands = {
+        " ".join(span.split()[:2])
+        for span in _code_spans(_section("Resolve conflicts"))
+        if span.startswith("git ")
+    }
+    granted = frontmatter_fields(SKILL)["allowed-tools"]
+    assert commands == {"git add"}
+    assert all(f"Bash({command} *)" in granted for command in commands)
 
 
-def test_staging_a_resolved_conflict_is_an_allowed_tool():
-    assert "`git add <path>`" in _section("Resolve conflicts")
-    assert "Bash(git add *)" in frontmatter(SKILL)
-
-
-def test_an_error_without_a_git_exit_code_has_its_own_wording():
-    row = _results_table()["error"]
-    assert "`exit_code` is null" in row["next"]
-    assert "Cannot update: <error>." in row["next"]
+def test_an_error_without_a_git_exit_code_has_its_own_report_line():
+    field, fallback = _code_spans(_results_table()["error"]["next"])
+    assert field in {f.name for f in dataclasses.fields(SyncResult)}
+    assert (field, fallback) == (
+        "exit_code",
+        "Cannot update: <error>. Fix the cause, then re-run.",
+    )

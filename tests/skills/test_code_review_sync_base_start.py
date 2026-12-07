@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 
 import pytest
 from sync_base_helpers import (
@@ -17,6 +16,7 @@ from sync_base_helpers import (
     is_ancestor,
     origin_refs,
     probe,
+    push_landed_from_another_clone,
     record_file,
     repo,
     start,
@@ -86,13 +86,7 @@ def test_start_passes_stop_dirty_through_and_changes_nothing(behind_main):
 
 def test_start_fetches_the_default_branch_before_updating(repo):
     repo.commit("own.txt")
-    other = repo.path.parent / "other"
-    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
-    (other / "landed.txt").write_text("x\n")
-    repo.git("add", "landed.txt", cwd=other)
-    repo.git("commit", "-q", "-m", "landed", cwd=other)
-    repo.git("push", "-q", "origin", "main", cwd=other)
-    landed = repo.git("rev-parse", "HEAD", cwd=other)
+    landed = push_landed_from_another_clone(repo)
     assert start(repo.path).action == "rebased"
     assert is_ancestor(repo, landed)
 
