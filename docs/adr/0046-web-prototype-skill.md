@@ -15,8 +15,8 @@ The delivery pipeline (`/specs`, `/plan`, `/build`) assumes the team already kno
 Add a user-invocable `/web-prototype` skill. It runs a fast, test-free loop for a web UI idea. Its `graduate` mode hands the result to `/specs` as one handoff document and one epic issue per feature.
 
 - Prototypes live on `proto/<name>` branches. On a `proto/*` branch the orchestrator routes code changes to the prototype loop and never runs the Task Size Gate.
-- Prototype code is never merged. Only the handoff documents carry forward. A push guard hook blocks `git push` of `proto/*` refs.
-- Each prototype runs in its own git worktree, a sibling directory of the main checkout. The developer keeps working in the main checkout at the same time, and the skill never switches its branch or writes files there.
+- Prototype code is never merged. Only the handoff documents carry forward. A push guard hook blocks any `git push` that could create or update a `proto/*` ref on a remote.
+- Each prototype runs in its own git worktree, a sibling directory of the main checkout. The developer keeps working in the main checkout at the same time, and the skill never changes the main checkout's working tree or branch.
 
 The limits of v1:
 
@@ -26,7 +26,7 @@ The limits of v1:
 
 ## Consequences
 
-- A prototype costs no test, plan, or review effort. A contributor can discard it by deleting the `proto/<name>` branch.
+- A prototype costs no test, plan, or review effort. v1 has no discard command. A contributor discards a prototype by stopping it and removing its worktree with `/web-prototype stop`, which keeps the branch, and then deleting the `proto/<name>` branch.
 - The orchestrator carries one more routing rule. The rule delegates to the skill.
 - Skipping the Task Size Gate on `proto/*` branches is safe only because prototype code never merges. Merging a `proto/*` branch defeats the design.
 - A developer who pushes outside Claude Code can still publish a `proto/*` branch. Reviewers must refuse to merge one.
