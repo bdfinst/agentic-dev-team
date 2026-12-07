@@ -21,7 +21,7 @@ from skill_doc_helpers import PLUGIN_ROOT
 sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "code-review" / "scripts"))
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
 import sync_base
-from review_gate_hash import default_base_ref
+from review_gate_hash import branch_diff_gate_hash, default_base_ref
 from sync_base import BranchState, SyncRecord, decide, probe, start
 
 HEAD = "a" * 40
@@ -1367,3 +1367,106 @@ def test_continue_fails_closed_when_a_safety_check_cannot_run(
     assert "simulated git failure" in result.error
     assert in_progress(repo)
     assert tree_snapshot(repo) == before
+
+
+def branch_files(repo: Repo, base: str) -> list[str]:
+    """The file list a ``--since <base>`` review would target."""
+    return repo.git("diff", "--name-only", f"{base}...HEAD").splitlines()
+
+
+def gate_hash(repo: Repo) -> str:
+    """The PR-time gate hash, against the base the gate itself resolves."""
+    base = default_base_ref(repo.path)
+    assert base is not None
+    return branch_diff_gate_hash(base, repo.path)
+
+
+@UPDATE_KINDS
+def test_a_clean_update_leaves_the_branch_files_and_gate_hash_unchanged(
+    behind_main, published, outcome
+):
+    repo = behind_main
+    if published:
+        repo.git("push", "-q", "-u", "origin", "feature/x")
+    repo.commit("own.txt")
+    files_before, hash_before = branch_files(repo, "origin/main"), gate_hash(repo)
+    assert files_before == ["own.txt"]
+    assert start(repo.path).action == outcome
+    assert (repo.path / "landed.txt").exists()
+    assert branch_files(repo, "origin/main") == files_before
+    assert gate_hash(repo) == hash_before
+
+
+@UPDATE_KINDS
+def test_a_conflict_resolved_update_changes_the_gate_hash_and_it_is_reproducible(
+    repo, published, outcome
+):
+    conflicting_edits(repo, published)
+    hash_before = gate_hash(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo)
+    assert sync_base.continue_update(repo.path).action == outcome
+    hash_after = gate_hash(repo)
+    writer = run_hash_cli(repo, "--branch-diff")
+    assert hash_after != hash_before
+    assert writer.returncode == 0
+    assert writer.stdout.strip() == hash_after == gate_hash(repo)
+
+
+def run_hash_cli(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
+    """The gate writer's CLI (``review_gate_hash.py``), run inside the clone."""
+    script = PLUGIN_ROOT / "hooks" / "lib" / "review_gate_hash.py"
+    return subprocess.run(
+        [sys.executable, str(script), *args],
+        cwd=repo.path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.fixture
+def stale_local_main(repo) -> Repo:
+    """A feature commit, ``origin/main`` ahead by a landed file, local ``main`` behind."""
+    repo.commit("own.txt")
+    other = repo.path.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
+    (other / "landed.txt").write_text("x\n")
+    repo.git("add", "landed.txt", cwd=other)
+    repo.git("commit", "-q", "-m", "landed", cwd=other)
+    repo.git("push", "-q", "origin", "main", cwd=other)
+    return repo
+
+
+def test_since_the_default_branch_resolves_to_the_remote_base_not_a_stale_local_main(
+    stale_local_main,
+):
+    repo = stale_local_main
+    assert start(repo.path, since_ref="main").action == "rebased"
+    assert repo.git("rev-parse", "main") != repo.git("rev-parse", "origin/main")
+    resolved = sync_base.resolve_since(probe(repo.path), "main")
+    assert resolved == "origin/main"
+    gate_files = branch_files(repo, default_base_ref(repo.path))
+    assert branch_files(repo, resolved) == gate_files == ["own.txt"]
+    assert branch_files(repo, "main") != gate_files
+
+
+@pytest.mark.parametrize(
+    ("since_ref", "resolved"),
+    [
+        ("main", "origin/main"),
+        ("origin/main", "origin/main"),
+        ("abc1234", "abc1234"),
+        ("feature/x", "feature/x"),
+        (None, None),
+    ],
+)
+def test_resolve_since_maps_only_the_default_branch_to_the_remote_base(
+    since_ref, resolved
+):
+    assert sync_base.resolve_since(clean_branch(), since_ref) == resolved
+
+
+def test_resolve_since_leaves_a_ref_alone_when_there_is_no_remote_default():
+    state = clean_branch(default_base="main")
+    assert sync_base.resolve_since(state, "main") == "main"

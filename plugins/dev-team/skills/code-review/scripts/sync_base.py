@@ -162,16 +162,25 @@ def _rule_skip_reason(
     return _skip(skip_reason) if skip_reason else None
 
 
+def _names_default_branch(state: BranchState, since_ref: str | None) -> bool:
+    name = state.default_name
+    return name is not None and since_ref in (name, f"{REMOTE_PREFIX}{name}")
+
+
+def resolve_since(state: BranchState, since_ref: str | None) -> str | None:
+    """The ref a ``--since`` listing must diff against: ``origin/<default>`` when
+    ``since_ref`` names the default branch, so a stale local branch is never
+    used; any other ref is returned unchanged."""
+    return state.default_base if _names_default_branch(state, since_ref) else since_ref
+
+
 def _rule_since_scope(
     state: BranchState, skip_reason: str | None, since_ref: str | None
 ):
     """``--since`` updates only when it names the default branch."""
-    name = state.default_name
-    if since_ref is None or name is None:
+    if since_ref is None or state.default_name is None:
         return None
-    if since_ref in (name, f"{REMOTE_PREFIX}{name}"):
-        return None
-    return _skip("since")
+    return None if _names_default_branch(state, since_ref) else _skip("since")
 
 
 def _rule_detached(state: BranchState, skip_reason: str | None, since_ref: str | None):
