@@ -13,9 +13,8 @@ Contract (docs/python-hook-contract.md):
 
 Best effort. Not covered: a push that runs inside a script or tool the command
 only names (`make deploy`), a script piped into a shell, a git alias set in
-a config file, a push the repository config redirects (`push.default=matching`,
-`remote.<n>.push`, `branch.<n>.pushRemote`; `-c push.default=matching|upstream`
-and `-c remote.<n>.push` are covered), an alias or `GIT_CONFIG_*` set in an
+a config file, a push the repository config redirects (`push.default=matching|upstream`,
+`remote.<n>.push`; the same options passed with `-c` are covered), an alias or `GIT_CONFIG_*` set in an
 earlier tool call, a refspec word built wholly by an expansion (`"$SPEC"` can
 name a prototype destination; only a prototype branch that exists is checked),
 a subcommand built by an expansion, `git send-pack`, and a `cd` the scan cannot
