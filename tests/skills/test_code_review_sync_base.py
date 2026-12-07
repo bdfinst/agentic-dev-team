@@ -950,8 +950,9 @@ def test_continue_refuses_an_unmerged_path_and_leaves_the_update_in_progress(
         "ok\n=======\n",
         "ok\n>>>>>>> main\n",
         "ok\r\n=======\r\n",
+        "ok\n||||||| base\n",
     ],
-    ids=["all-three", "start-only", "middle-only", "end-only", "crlf"],
+    ids=["all-three", "start-only", "middle-only", "end-only", "crlf", "diff3-base"],
 )
 def test_continue_refuses_a_staged_file_with_conflict_markers(repo, marked):
     conflicting_edits(repo)
@@ -1009,11 +1010,12 @@ def test_continue_reports_the_next_commit_that_conflicts(repo):
         ("g.txt",),
         own,
     )
+    assert second.resolved_files == ("f.txt",)
     assert in_progress(repo)
     resolve(repo, "g resolved\n", "g.txt")
     done = sync_base.continue_update(repo.path)
     assert done.action == "rebased"
-    assert done.resolved_files == ("g.txt",)
+    assert done.resolved_files == ("f.txt", "g.txt")
     assert not in_progress(repo)
 
 
@@ -1229,3 +1231,139 @@ def test_cli_continue_then_finish_then_abort_walk_the_whole_update(repo):
     assert aborted["action"] == "aborted"
     assert repo.git("rev-parse", "HEAD") == own
     assert json.loads(run_cli(repo, "finish").stdout)["action"] == "nothing-to-finish"
+
+
+def conflicted_by_hand(repo: Repo, published: bool = False) -> None:
+    """Leave an update in progress that this tool did not start: no state file."""
+    conflicting_edits(repo, published)
+    verb = ("merge", "--no-edit") if published else ("rebase",)
+    done = subprocess.run(
+        ["git", *verb, "origin/main"], cwd=repo.path, capture_output=True, check=False
+    )
+    assert done.returncode != 0
+
+
+def test_continue_finishes_a_resolved_binary_file_without_crashing(repo):
+    def write_and_commit(side: str) -> None:
+        (repo.path / "b.bin").write_bytes(b"\xff\xfe\x00" + side.encode() + b"\x80\n")
+        repo.git("add", "b.bin")
+        repo.git("commit", "-q", "-m", f"{side} bin")
+
+    repo.git("switch", "-q", "main")
+    write_and_commit("base")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "-C", "feature/x")
+    write_and_commit("feature")
+    repo.git("switch", "-q", "main")
+    write_and_commit("main")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "feature/x")
+    assert start(repo.path).action == "conflict"
+    repo.git("checkout", "--theirs", "b.bin")
+    repo.git("add", "b.bin")
+    staged = subprocess.run(
+        ["git", "show", ":b.bin"], cwd=repo.path, capture_output=True, check=True
+    ).stdout
+    with pytest.raises(UnicodeDecodeError):
+        staged.decode()
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.resolved_files) == ("rebased", ("b.bin",))
+
+
+def test_continue_ignores_a_record_of_another_branch(repo):
+    conflicted_by_hand(repo)
+    write_record(repo, repo.path, branch="other", pre_sha="b" * 40)
+    saved = state_file(repo, repo.path).read_text()
+    resolve(repo)
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.pre_sha) == ("rebased", None)
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+def test_abort_leaves_an_update_it_did_not_start_when_the_record_is_another_branchs(
+    repo,
+):
+    conflicted_by_hand(repo)
+    write_record(repo, repo.path, branch="other", pre_sha="b" * 40)
+    saved = state_file(repo, repo.path).read_text()
+    before = tree_snapshot(repo)
+    result = sync_base.abort(repo.path)
+    assert result.action == "stale-state"
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+@UPDATE_KINDS
+def test_abort_leaves_an_update_it_did_not_start_when_nothing_is_recorded(
+    repo, published, outcome
+):
+    conflicted_by_hand(repo, published)
+    before = tree_snapshot(repo)
+    result = sync_base.abort(repo.path)
+    assert result.action == "nothing-to-abort"
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
+
+
+@UPDATE_KINDS
+def test_finish_refuses_while_the_update_is_still_in_progress(repo, published, outcome):
+    conflicting_edits(repo, published)
+    assert start(repo.path).action == "conflict"
+    saved = state_file(repo, repo.path).read_text()
+    result = sync_base.finish(repo.path)
+    assert result.action == "in-progress"
+    assert in_progress(repo)
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+@pytest.mark.parametrize("name", ["-x", "--upload-pack=touch pwned"])
+def test_default_branch_name_starting_with_a_dash_is_not_used_as_a_fetch_argument(
+    repo, monkeypatch, name
+):
+    state = clean_branch(default_base=f"origin/{name}")
+    decision = decide(state, None, None)
+    assert (decision.action, decision.reason) == (
+        "skip",
+        "unsafe default branch name",
+    )
+    monkeypatch.setattr(sync_base, "default_base_ref", lambda cwd: f"origin/{name}")
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path)
+    assert (result.action, result.reason) == ("skip", "unsafe default branch name")
+    assert repo.git("rev-parse", "HEAD") == head
+    assert not state_file(repo, repo.path).exists()
+
+
+def failing_git(monkeypatch, *prefix: str) -> None:
+    """Make ``git <prefix> ...`` exit 1 with a message; other commands run for real."""
+    real = sync_base._git
+
+    def wrapper(cwd, *args):
+        if args[: len(prefix)] == prefix:
+            return subprocess.CompletedProcess(
+                args, 1, stdout="", stderr="simulated git failure"
+            )
+        return real(cwd, *args)
+
+    monkeypatch.setattr(sync_base, "_git", wrapper)
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [("ls-files", "--resolve-undo"), ("rev-parse", "--show-toplevel")],
+    ids=["resolve-undo", "toplevel"],
+)
+def test_continue_fails_closed_when_a_safety_check_cannot_run(
+    repo, monkeypatch, failing
+):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo, "<<<<<<< HEAD\nstill marked\n")
+    before = tree_snapshot(repo)
+    failing_git(monkeypatch, *failing)
+    result = sync_base.continue_update(repo.path)
+    assert result.action == "error"
+    assert "simulated git failure" in result.error
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
