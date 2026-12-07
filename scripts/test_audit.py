@@ -61,10 +61,11 @@ deterministic JSON sorted by (path, line), or a per-file table with
 tests in the --dir directories at REF that are gone now, as JSON under the key
 "deleted" sorted by (path, name); it needs --dir (or no filter) because --glob
 alone names no directory. `--changed-since REF` audits only the tests in the
---dir directories (or the ten) that are new since REF or whose body AST
-differs; a test in a file that `git diff -M` renamed is compared with its old
-file, and whitespace or comment edits and added markers are no change, but a
-removed or invalidated valid marker is. `--gate` (with `--changed-since`)
+--dir directories (or the ten) that are new since the merge-base of REF and
+HEAD or whose body AST differs; a test in a file that `git diff -M` renamed is
+compared with its old file, and whitespace or comment edits and added markers
+are no change, but a removed or invalidated valid marker is. A `fix:` marker
+on a test that is new is invalid. `--gate` (with `--changed-since`)
 exits 1, naming each changed unmarked prose pin and each changed trivial
 assert with the three fixes (docs/test-shape-audit.md); a REF that is not a
 commit exits 2. `--measure HEADING`
@@ -90,7 +91,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, fields, replace
 from fnmatch import fnmatch
 from functools import cache
@@ -1235,13 +1236,7 @@ def run_git(
 
 def resolve_base_ref(repo_root: Path) -> str:
     """The commit `BASE_REF` names in `repo_root`, as a sha; raises AuditError."""
-    resolved = run_git(
-        repo_root,
-        ["rev-parse", "--verify", "--end-of-options", f"{BASE_REF}^{{commit}}"],
-    )
-    if resolved.returncode != 0:
-        raise AuditError(f"{BASE_REF} is not a commit in {display_path(repo_root)}")
-    return resolved.stdout.strip()
+    return verify_ref(repo_root, BASE_REF)
 
 
 def marker_base_ref(repo_root: Path) -> str:
@@ -1277,26 +1272,21 @@ def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | 
 
 
 @cache
-def fix_commit_verdict(sha: str, repo_root: Path, base_ref: str) -> str | None:
-    """The definitive reason `sha` is not a fix commit on `base_ref`; None when it is.
+def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
+    """Why `sha` is not a valid fix commit on `base_ref`; None when it is.
 
     Git runs from `repo_root`, never from the audited file's directory. The
-    repo and the ref are arguments so they are part of the cache key. A
-    CommandError (a timeout) is no verdict: it propagates, and `cache` keeps
-    only returned values.
+    repo and the ref are arguments so they are part of the cache key. A git
+    timeout is cached as the verdict too, so a slow git costs one wait per sha
+    per run.
     """
     if not SHA_PATTERN.fullmatch(sha):
         return (
             f"fix sha {sha!r} is not {SHA_MIN_LENGTH} to {SHA_MAX_LENGTH} "
             "lowercase hex characters"
         )
-    return fix_commit_history_error(sha, repo_root, base_ref)
-
-
-def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
-    """Why `sha` is not a valid fix commit on `base_ref`; None when it is."""
     try:
-        return fix_commit_verdict(sha, repo_root, base_ref)
+        return fix_commit_history_error(sha, repo_root, base_ref)
     except CommandError as error:
         return f"fix commit {sha} could not be checked: {error}"
 
@@ -1311,8 +1301,14 @@ def marker_comment(func: ast.AST, lines: list[str]) -> str | None:
     return match.group(1).strip() if match else None
 
 
-def marker_error(payload: str, repo_root: Path, base_ref: str) -> str | None:
-    """Why the marker payload is invalid; None when the marker is valid."""
+def marker_error(
+    payload: str, repo_root: Path, base_ref: str, is_new: bool = False
+) -> str | None:
+    """Why the marker payload is invalid; None when the marker is valid.
+
+    A `fix:` marker is for a test that already exists on `base_ref`, so on a
+    test that is new in the diff it is invalid whatever the sha.
+    """
     category, _, detail = payload.partition(":")
     category, detail = category.strip(), detail.strip()
     if not category:
@@ -1323,16 +1319,23 @@ def marker_error(payload: str, repo_root: Path, base_ref: str) -> str | None:
         return f"marker category {category!r} has no detail"
     if category != FIX_CATEGORY:
         return None
+    if is_new:
+        names = ", ".join(sorted(STRUCTURAL_CATEGORIES))
+        return f"a new test needs a structural category ({names})"
     return fix_commit_error(detail, repo_root, base_ref)
 
 
 def marker_fields(
-    func: ast.AST, lines: list[str], repo_root: Path, base_ref: str
+    func: ast.AST,
+    lines: list[str],
+    repo_root: Path,
+    base_ref: str,
+    is_new: bool = False,
 ) -> dict:
     payload = marker_comment(func, lines)
     if payload is None:
         return {"marked": False, "marker_error": None}
-    error = marker_error(payload, repo_root, base_ref)
+    error = marker_error(payload, repo_root, base_ref, is_new)
     return {"marked": error is None, "marker_error": error}
 
 
@@ -1361,22 +1364,46 @@ def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     ]
 
 
+def audited_functions(
+    path: Path,
+    source: str,
+    repo_root: Path,
+    base_ref: str,
+    earlier_names: Collection[str] | None = None,
+) -> list[tuple[ast.AST, AuditRow]]:
+    """(function node, row) for each test in `source`: a shape and the marker's verdict.
+
+    `earlier_names` are the tests that exist at the comparison commit; a test
+    outside them is new. None means no comparison, so no test is new.
+    """
+    module_path = display_path(path, repo_root)
+    lines = source.splitlines()
+    return [
+        (
+            func,
+            AuditRow(
+                module_path,
+                func.name,
+                func.lineno,
+                shape,
+                **marker_fields(
+                    func,
+                    lines,
+                    repo_root,
+                    base_ref,
+                    earlier_names is not None and func.name not in earlier_names,
+                ),
+            ),
+        )
+        for func, shape in classified_functions(path, source, repo_root)
+    ]
+
+
 def audit_source(
     path: Path, source: str, repo_root: Path, base_ref: str
 ) -> list[AuditRow]:
     """Rows with a shape and, for marked tests, the marker's verdict."""
-    module_path = display_path(path, repo_root)
-    lines = source.splitlines()
-    return [
-        AuditRow(
-            module_path,
-            func.name,
-            func.lineno,
-            shape,
-            **marker_fields(func, lines, repo_root, base_ref),
-        )
-        for func, shape in classified_functions(path, source, repo_root)
-    ]
+    return [row for _, row in audited_functions(path, source, repo_root, base_ref)]
 
 
 # --- repeated names and the allowlist ------------------------------------
@@ -1531,38 +1558,99 @@ def select_tests(
     ]
 
 
-# --- git history: deleted tests -------------------------------------------
+# --- git history: the reference commit ------------------------------------
+
+FETCH_HINT = "; fetch it first (for origin/main: git fetch origin main)"
+HISTORY_HINT = "; fetch the full history (git fetch --unshallow)"
 
 
-def verify_ref(test_dir: Path, ref: str, hint: str = "") -> None:
-    """Raise unless `ref` names a commit in `test_dir`'s repository."""
+@dataclass(frozen=True)
+class Reference:
+    """The test sources at one commit, and the files `git diff -M` moved since."""
+
+    sources: dict[Path, str]
+    renamed_from: dict[Path, Path] = field(default_factory=dict)
+
+    def source_of(self, path: Path) -> str | None:
+        return self.sources.get(self.renamed_from.get(path, path))
+
+
+def verify_ref(repo_dir: Path, ref: str, hint: str = "") -> str:
+    """The sha of the commit `ref` names in `repo_dir`'s repository; raises AuditError."""
     not_a_commit = AuditError(
-        f"{ref!r} is not a commit in {display_path(test_dir)}{hint}"
+        f"{ref!r} is not a commit in {display_path(repo_dir)}{hint}"
     )
     if ref.startswith("-"):
         raise not_a_commit
     resolved = run_git(
-        test_dir,
+        repo_dir,
         ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
     )
     if resolved.returncode != 0:
         raise not_a_commit
+    return resolved.stdout.strip()
 
 
-def list_test_blobs_at_ref(test_dir: Path, ref: str) -> list[tuple[str, str]]:
-    """(path relative to `test_dir`, object id) of each test file at `ref`, by path."""
+def git_toplevel(repo_dir: Path) -> Path:
+    resolved = run_git(repo_dir, ["rev-parse", "--show-toplevel"])
+    if resolved.returncode != 0:
+        raise AuditError(f"{display_path(repo_dir)} is not in a git repository")
+    return Path(resolved.stdout.strip()).resolve()
+
+
+def merge_base_with_head(git_root: Path, commit: str, ref: str) -> str:
+    """The commit where HEAD left `commit`'s history; raises AuditError when none."""
+    found = run_git(git_root, ["merge-base", "--end-of-options", commit, "HEAD"])
+    if found.returncode != 0:
+        raise AuditError(
+            f"{ref!r} and HEAD have no common commit in "
+            f"{display_path(git_root)}{HISTORY_HINT}"
+        )
+    return found.stdout.strip()
+
+
+def is_scoped_test_file(path: str, scopes: list[str]) -> bool:
+    """True when `path` is a test file under one of the repo-relative `scopes`."""
+    for scope in scopes:
+        prefix = "" if scope == "." else f"{scope}/"
+        if path.startswith(prefix) and is_test_file_name(path[len(prefix) :]):
+            return True
+    return False
+
+
+def scope_of(directory: str, git_root: Path) -> str:
+    """`directory` as a path relative to `git_root`, in POSIX form."""
+    try:
+        return Path(directory).resolve().relative_to(git_root).as_posix()
+    except ValueError as error:
+        raise AuditError(f"{directory} is not inside {git_root}") from error
+
+
+def list_test_blobs(commit: str, dirs: list[str], git_root: Path) -> dict[Path, str]:
+    """Object id of each test file under `dirs` at `commit`, by absolute path."""
+    scopes = [scope_of(directory, git_root) for directory in dirs]
     listing = run_git(
-        test_dir, ["ls-tree", "-r", "-z", "--end-of-options", ref, "--", "."]
+        git_root,
+        [
+            "ls-tree",
+            "-r",
+            "-z",
+            "--full-name",
+            "--end-of-options",
+            commit,
+            "--",
+            *scopes,
+        ],
     )
     if listing.returncode != 0:
-        raise AuditError(f"cannot list {display_path(test_dir)} at {ref}")
-    blobs = []
+        raise AuditError(f"cannot list the test files at {commit}")
+    blobs = {}
     for entry in filter(None, listing.stdout.split(NUL)):
         metadata, _, relative = entry.partition("\t")
         _mode, kind, object_id = metadata.split()
-        if kind == "blob" and is_test_file_name(relative):
-            blobs.append((relative, object_id))
-    return sorted(blobs)
+        if kind == "blob" and is_scoped_test_file(relative, scopes):
+            blobs[git_root / relative] = object_id
+    return blobs
 
 
 def parse_batch_output(output: bytes) -> list[str]:
@@ -1583,83 +1671,29 @@ def parse_batch_output(output: bytes) -> list[str]:
     return contents
 
 
-def read_blobs(test_dir: Path, object_ids: list[str]) -> list[str]:
+def read_blobs(git_root: Path, object_ids: list[str]) -> list[str]:
     """The contents of `object_ids`, read by one `git cat-file --batch` process."""
     if not object_ids:
         return []
     request = "".join(f"{object_id}\n" for object_id in object_ids).encode()
     result = run_command(
         ["git", "cat-file", "--batch"],
-        test_dir,
+        git_root,
         GIT_BULK_TIMEOUT_SECONDS,
         stdin=request,
         text=False,
     )
     if result.returncode != 0:
         raise AuditError(
-            f"cannot read {len(object_ids)} files of {display_path(test_dir)}"
+            f"cannot read {len(object_ids)} files of {display_path(git_root)}"
         )
     return parse_batch_output(result.stdout)
 
 
-def sources_at_ref(ref: str, dirs: list[str]) -> dict[Path, str]:
-    """Source of every in-scope test file at `ref`, keyed by its resolved path."""
-    sources: dict[Path, str] = {}
-    for directory in dirs:
-        test_dir = Path(directory).resolve()
-        verify_ref(test_dir, ref)
-        blobs = list_test_blobs_at_ref(test_dir, ref)
-        contents = read_blobs(test_dir, [object_id for _, object_id in blobs])
-        sources.update(
-            {
-                test_dir / relative: text
-                for (relative, _), text in zip(blobs, contents, strict=True)
-            }
-        )
-    return sources
-
-
-def deleted_tests(
-    ref: str, dirs: list[str], current: list[AuditRow], repo_root: Path
-) -> list[DeletedTest]:
-    """(path, name) of tests in `dirs` at `ref` that no audited test matches now."""
-    now = {(t.path, t.name) for t in current}
-    then = {
-        (display_path(path, repo_root), func.name)
-        for path, source in sources_at_ref(ref, dirs).items()
-        for func in iter_test_functions(parse_module(path, source))
-    }
-    return [DeletedTest(path, name) for path, name in sorted(then - now)]
-
-
-# --- git history: changed tests -------------------------------------------
-
-FETCH_HINT = "; fetch it first (for origin/main: git fetch origin main)"
-
-
-@dataclass(frozen=True)
-class Reference:
-    """The test sources at a ref, and the files `git diff -M` moved since."""
-
-    sources: dict[Path, str]
-    renamed_from: dict[Path, Path]
-
-    def source_of(self, path: Path) -> str | None:
-        return self.sources.get(self.renamed_from.get(path, path))
-
-
-@dataclass(frozen=True)
-class FunctionVersion:
-    name: str
-    line: int
-    digest: str
-    marked: bool
-
-
-def renames_since(ref: str, repo_root: Path) -> dict[Path, Path]:
-    """New path -> old path of each file `git diff -M` reports renamed since `ref`."""
+def renames_since(commit: str, git_root: Path) -> dict[Path, Path]:
+    """New path -> old path of each file `git diff -M` reports renamed since `commit`."""
     diff = run_git(
-        repo_root,
+        git_root,
         [
             "diff",
             "-M",
@@ -1667,109 +1701,139 @@ def renames_since(ref: str, repo_root: Path) -> dict[Path, Path]:
             "-z",
             "--diff-filter=R",
             "--end-of-options",
-            ref,
+            commit,
         ],
         GIT_BULK_TIMEOUT_SECONDS,
     )
     if diff.returncode != 0:
-        raise AuditError(f"cannot list the files renamed since {ref}")
+        raise AuditError(f"cannot list the files renamed since {commit}")
     tokens = list(filter(None, diff.stdout.split(NUL)))
     return {
-        (repo_root / new).resolve(): (repo_root / old).resolve()
+        (git_root / new).resolve(): (git_root / old).resolve()
         for old, new in zip(tokens[1::3], tokens[2::3], strict=True)
     }
 
 
-def read_reference(ref: str, dirs: list[str], repo_root: Path) -> Reference:
-    verify_ref(repo_root, ref, FETCH_HINT)
-    return Reference(sources_at_ref(ref, dirs), renames_since(ref, repo_root))
+def read_reference(
+    ref: str, dirs: list[str], hint: str = "", branch_point: bool = False
+) -> Reference:
+    """The test sources under `dirs` at `ref`, with the ref verified once.
+
+    With `branch_point` the commit read is where HEAD left `ref`'s history, so
+    what `ref` gained since is no change of the branch, and the files `git diff
+    -M` moved since that commit are listed too.
+    """
+    repo_dir = Path(dirs[0]).resolve()
+    commit = verify_ref(repo_dir, ref, hint)
+    git_root = git_toplevel(repo_dir)
+    renamed_from = {}
+    if branch_point:
+        commit = merge_base_with_head(git_root, commit, ref)
+        renamed_from = renames_since(commit, git_root)
+    blobs = list_test_blobs(commit, dirs, git_root)
+    contents = read_blobs(git_root, list(blobs.values()))
+    return Reference(dict(zip(blobs, contents, strict=True)), renamed_from)
 
 
-def function_versions(
-    path: Path, source: str, repo_root: Path, base_ref: str
-) -> list[FunctionVersion]:
-    lines = source.splitlines()
-    return [
-        FunctionVersion(
-            func.name,
-            func.lineno,
-            ast.dump(func),
-            marker_fields(func, lines, repo_root, base_ref)["marked"],
-        )
+# --- git history: deleted tests -------------------------------------------
+
+
+def deleted_tests(
+    reference: Reference, current: list[AuditRow], repo_root: Path
+) -> list[DeletedTest]:
+    """(path, name) of tests in `reference` that no audited test matches now."""
+    now = {(t.path, t.name) for t in current}
+    then = {
+        (display_path(path, repo_root), func.name)
+        for path, source in reference.sources.items()
         for func in iter_test_functions(parse_module(path, source))
-    ]
+    }
+    return [DeletedTest(path, name) for path, name in sorted(then - now)]
 
 
-def is_unchanged(version: FunctionVersion, earlier: list[FunctionVersion]) -> bool:
+# --- git history: changed tests -------------------------------------------
+
+
+@dataclass(frozen=True)
+class FunctionVersion:
+    digest: str
+    marked: bool
+
+
+def earlier_versions(
+    path: Path, source: str, repo_root: Path, marker_history_ref: str
+) -> dict[str, list[FunctionVersion]]:
+    """The versions of each test in `source` by name; a name may repeat."""
+    lines = source.splitlines()
+    versions: dict[str, list[FunctionVersion]] = defaultdict(list)
+    for func in iter_test_functions(parse_module(path, source)):
+        marker = marker_fields(func, lines, repo_root, marker_history_ref)
+        versions[func.name].append(FunctionVersion(ast.dump(func), marker["marked"]))
+    return versions
+
+
+def is_unchanged(digest: str, marked: bool, earlier: list[FunctionVersion]) -> bool:
     """True when an earlier version has the same body and no marker was lost."""
-    return any(
-        old.digest == version.digest and (version.marked or not old.marked)
-        for old in earlier
-    )
+    return any(old.digest == digest and (marked or not old.marked) for old in earlier)
 
 
-def changed_lines(
+def changed_rows(
     path: Path,
     source: str,
     earlier_source: str | None,
     repo_root: Path,
-    base_ref: str,
-) -> set[int]:
-    """Lines of the tests in `source` that are new or changed since `earlier_source`.
+    marker_history_ref: str,
+) -> list[AuditRow]:
+    """Rows of the tests in `source` that are new or changed since `earlier_source`.
 
     A test is new when its name is not in the earlier source, and changed when
     its body (the AST, so whitespace and comments do not count) differs or its
     valid marker is gone. A marker added is no change.
     """
-    if source == earlier_source:
-        return set()
-    earlier: dict[str, list[FunctionVersion]] = defaultdict(list)
-    for version in function_versions(path, earlier_source or "", repo_root, base_ref):
-        earlier[version.name].append(version)
-    return {
-        version.line
-        for version in function_versions(path, source, repo_root, base_ref)
-        if not is_unchanged(version, earlier.get(version.name, []))
-    }
-
-
-def changed_test_lines(
-    reference: Reference, paths: list[Path], repo_root: Path, base_ref: str
-) -> dict[str, set[int]]:
-    """Lines of new or changed tests by module path; unchanged files are left out."""
-    lines_by_module = {}
-    for path in paths:
-        lines = changed_lines(
-            path, read_source(path), reference.source_of(path), repo_root, base_ref
+    earlier = earlier_versions(
+        path, earlier_source or "", repo_root, marker_history_ref
+    )
+    return [
+        row
+        for func, row in audited_functions(
+            path, source, repo_root, marker_history_ref, earlier.keys()
         )
-        if lines:
-            lines_by_module[display_path(path, repo_root)] = lines
-    return lines_by_module
+        if not is_unchanged(ast.dump(func), row.marked, earlier.get(row.name, []))
+    ]
 
 
 def audit_changed_files(
-    paths: list[Path], ref: str, dirs: list[str], base_ref: str
+    paths: list[Path], since_ref: str, dirs: list[str], marker_history_ref: str
 ) -> list[AuditRow]:
-    """Audit rows of the tests in `paths` that are new or changed since `ref`."""
-    reference = read_reference(ref, dirs, REPO_ROOT)
-    changed = changed_test_lines(reference, paths, REPO_ROOT, base_ref)
-    audited = [p for p in paths if display_path(p, REPO_ROOT) in changed]
-    return [
-        test
-        for test in audit_files(audited, REPO_ROOT, base_ref)
-        if test.line in changed[test.path]
-    ]
+    """Audit rows of the tests in `paths` that are new or changed since `since_ref`.
+
+    `since_ref` is the comparison ref; `marker_history_ref` is the commit that
+    fix markers must be reachable from.
+    """
+    reference = read_reference(since_ref, dirs, FETCH_HINT, branch_point=True)
+    rows = []
+    for path in paths:
+        source = read_source(path)
+        earlier_source = reference.source_of(path)
+        if source != earlier_source:
+            rows += changed_rows(
+                path, source, earlier_source, REPO_ROOT, marker_history_ref
+            )
+    return sorted(rows, key=lambda t: (t.path, t.line))
 
 
 # --- the gate -------------------------------------------------------------
 
 
+def is_blocked(test: AuditRow) -> bool:
+    """True for an unmarked prose pin, and for any trivial assert however marked."""
+    if test.shape == SHAPE_TRIVIAL:
+        return True
+    return test.shape == SHAPE_PROSE_PIN and not test.marked
+
+
 def gate_findings(tests: list[AuditRow]) -> list[AuditRow]:
-    """The tests the gate blocks: unmarked prose pins, and every trivial assert."""
-    blocked = select_tests(tests, SHAPE_PROSE_PIN, unmarked=True) + select_tests(
-        tests, SHAPE_TRIVIAL, unmarked=False
-    )
-    return sorted(blocked, key=lambda t: (t.path, t.line))
+    return sorted(filter(is_blocked, tests), key=lambda t: (t.path, t.line))
 
 
 def finding_reason(test: AuditRow) -> str:
@@ -1862,7 +1926,7 @@ def prose_pin_files_at_ref(ref: str, dirs: list[str], repo_root: Path) -> set[st
     """
     return {
         display_path(path, repo_root)
-        for path, source in sources_at_ref(ref, dirs).items()
+        for path, source in read_reference(ref, dirs).sources.items()
         if any(
             row.shape == SHAPE_PROSE_PIN
             for row in classify_source(path, source, repo_root)
@@ -2025,8 +2089,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--changed-since",
         dest="changed_since",
         metavar="REF",
-        help="report only the tests that are new or changed since REF, "
-        "in the --dir directories",
+        help="report only the tests that are new or changed since the merge-base "
+        "of REF and HEAD, in the --dir directories",
     )
     parser.add_argument(
         "--gate",
@@ -2067,6 +2131,15 @@ def run_gate(changed: list[AuditRow]) -> str:
     return "test-shape gate: no new or changed unmarked prose pin or trivial assert\n"
 
 
+def collect_tests(args: argparse.Namespace, dirs: list[str]) -> list[AuditRow]:
+    """Audit rows of the in-scope tests; with --changed-since, only the new or changed."""
+    base_ref = marker_base_ref(REPO_ROOT)
+    paths = discover_files(dirs, args.globs)
+    if args.changed_since is None:
+        return audit_files(paths, REPO_ROOT, base_ref)
+    return audit_changed_files(paths, args.changed_since, dirs, base_ref)
+
+
 def run(argv: list[str]) -> str:
     """The report for `argv` as stdout text; raises AuditError on bad input."""
     args = parse_args(argv)
@@ -2076,17 +2149,13 @@ def run(argv: list[str]) -> str:
     full_scope = not (args.dirs or args.globs or args.changed_since is not None)
     dirs = args.dirs if (args.dirs or args.globs) else default_dirs()
     check_dirs(dirs)
-    base_ref = marker_base_ref(REPO_ROOT)
-    paths = discover_files(dirs, args.globs)
-    if args.changed_since is None:
-        tests = audit_files(paths, REPO_ROOT, base_ref)
-    else:
-        tests = audit_changed_files(paths, args.changed_since, dirs, base_ref)
+    tests = collect_tests(args, dirs)
     repeated = repeated_names(tests)
     check_allowlist(args.allowlist, repeated, full_scope)
     tests = flag_repeated(tests, repeated)
     if args.deleted_since is not None:
-        deleted = deleted_tests(args.deleted_since, dirs, tests, REPO_ROOT)
+        reference = read_reference(args.deleted_since, dirs)
+        deleted = deleted_tests(reference, tests, REPO_ROOT)
         return render(deleted, "deleted", deleted_lines, args)
     if args.gate:
         return run_gate(tests)
