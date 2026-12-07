@@ -50,9 +50,10 @@ def make_repo(
     *,
     default: str = "main",
     base_files: dict[str, str] | None = None,
+    delete: tuple[str, ...] = (),
 ) -> Path:
     """A repository whose `default` branch holds a README (and `base_files`) and
-    whose `proto/x` branch adds `files` on top of it."""
+    whose `proto/x` branch adds `files` on top of it and deletes `delete`."""
     repo = root / "repo"
     repo.mkdir()
     init(repo, default)
@@ -61,7 +62,9 @@ def make_repo(
     git(repo, "commit", "-q", "-m", "base")
     git(repo, "switch", "-q", "-c", "proto/x")
     _write(repo, files)
-    if files:
+    for name in delete:
+        (repo / name).unlink()
+    if files or delete:
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "prototype")
     return repo
@@ -176,7 +179,7 @@ class TestGitFailure:
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert "no-such-ref" in result.stderr or "unknown revision" in result.stderr
+        assert "no-such-ref" in result.stderr
 
     def test_no_default_branch_exits_2(self, tmp_path):
         repo = make_repo(tmp_path, {}, default="trunk")
@@ -186,6 +189,37 @@ class TestGitFailure:
         assert result.returncode == 2
         assert result.stdout == ""
         assert "main" in result.stderr
+
+    def test_a_directory_that_is_not_a_repository_reports_gits_own_error(
+        self, tmp_path
+    ):
+        result = run_inventory(tmp_path)
+
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert "not a git repository" in result.stderr
+
+
+class TestDeletedFiles:
+    def test_a_deleted_fixture_or_component_is_neither_an_entity_nor_a_component(
+        self, tmp_path
+    ):
+        repo = make_repo(
+            tmp_path,
+            react_app({"/a": ("A", "export default () => <p>A</p>;\n")}),
+            base_files={
+                "src/data/old.json": "[]\n",
+                "src/Old.tsx": "export const Old = 1;\n",
+            },
+            delete=("src/data/old.json", "src/Old.tsx"),
+        )
+
+        report = inventory(repo)
+
+        assert report["entities"] == []
+        assert report["components"] == []
+        assert report["files_changed"] == 4
+        assert report["unclassified"] == ["src/Old.tsx", "src/data/old.json"]
 
 
 FRAMEWORK_CASES = [
@@ -285,6 +319,43 @@ class TestFrameworks:
         routes = {r["path"]: r["file"] for r in inventory(repo)["routes"]}
 
         assert routes == {"/": "src/Home.tsx", "/about": "src/About.tsx"}
+
+    def test_vue_route_with_a_meta_object_before_its_component_is_found(self, tmp_path):
+        repo = make_repo(
+            tmp_path,
+            {
+                "src/router.ts": (
+                    'import { createRouter } from "vue-router";\n'
+                    'import Home from "./Home.vue";\n'
+                    "export default createRouter({ routes: [\n"
+                    '  { path: "/", meta: { auth: true }, component: Home },\n'
+                    "] });\n"
+                ),
+                "src/Home.vue": "<template><p>Home</p></template>\n",
+            },
+        )
+
+        routes = {r["path"]: r["file"] for r in inventory(repo)["routes"]}
+
+        assert routes == {"/": "src/Home.vue"}
+
+    def test_a_link_two_imports_away_still_belongs_to_the_screen(self, tmp_path):
+        files = react_app(
+            {
+                "/a": (
+                    "A",
+                    'import Menu from "../Menu";\nexport default () => <Menu />;\n',
+                ),
+                "/b": ("B", "export default () => <p>B</p>;\n"),
+            }
+        )
+        files["src/Menu.tsx"] = (
+            'import Nav from "./Nav";\nexport default () => <Nav />;\n'
+        )
+        files["src/Nav.tsx"] = _link("/b")
+        repo = make_repo(tmp_path, files)
+
+        assert inventory(repo)["flows"] == [{"from": "/a", "to": "/b"}]
 
     def test_next_pages_in_a_project_that_is_not_next_are_not_routes(self, tmp_path):
         files = fixture_files("next-pages")

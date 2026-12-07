@@ -253,9 +253,11 @@ def build_report(
         unclassified=paths,
     )
 
-    detections = detectors.detect_frameworks(paths, reader)
+    # A deleted file is not part of the prototype; it stays unclassified.
+    live = [p for p in paths if reader.exists(p)]
+    detections = detectors.detect_frameworks(live, reader)
     if detections:
-        _describe_stack(report, base, paths, detections, reader)
+        _describe_stack(report, base, live, detections, reader)
     report.counts = {
         "routes": len(report.routes),
         "screens": len(report.screens),
@@ -272,7 +274,7 @@ def build_report(
 def _describe_stack(
     report: Report,
     base: str,
-    paths: list[str],
+    paths: list[str],  # the changed files that still exist at HEAD
     detections: list[tuple[detectors.Framework, list[Route]]],
     reader: InventoryReader,
 ) -> None:
@@ -344,7 +346,7 @@ def _describe_stack(
     report.components = sorted(components, key=lambda c: c["file"])
     report.entities = entities
     report.clusters = _clusters(routes, flows)
-    report.unclassified = sorted(set(paths) - classified)
+    report.unclassified = sorted(set(report.unclassified) - classified)
 
 
 class GitError(Exception):
@@ -377,6 +379,7 @@ class GitReader:
 
     def default_base(self) -> str:
         """The local default branch: `main`, else `master`."""
+        self._git("rev-parse", "--git-dir")  # surfaces git's own "not a repository"
         for name in ("main", "master"):
             try:
                 self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")

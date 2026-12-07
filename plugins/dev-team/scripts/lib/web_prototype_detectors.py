@@ -180,7 +180,7 @@ def detect_react_router(changed: Sequence[str], reader: Reader) -> list[Route]:
 
 
 _OBJ_COMPONENT = re.compile(
-    r"""\bpath\s*:\s*["']([^"']*)["'][^{}]*?\b(?:component|loadComponent)\s*:\s*"""
+    r"""\bpath\s*:\s*["']([^"']*)["'](?:[^{}]|\{[^{}]*\})*?\b(?:component|loadComponent)\s*:\s*"""
     r"""(?:\(\s*\)\s*=>\s*import\(\s*["']([^"']+)["']\s*\)|([A-Z]\w*))"""
 )
 
