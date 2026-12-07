@@ -478,6 +478,13 @@ def _wait_until(predicate, seconds: float = 5.0) -> bool:
     return bool(predicate())
 
 
+def _dead_pid() -> int:
+    """The pid of a process that has exited and been reaped."""
+    proc = subprocess.Popen(["true"])
+    proc.wait()
+    return proc.pid
+
+
 def _read_pid(pid_file: Path) -> int:
     """The pid a fixture server wrote, waiting for the file rather than assuming it."""
     if not _wait_until(lambda: pid_file.exists() and pid_file.read_text().strip()):
@@ -1279,12 +1286,81 @@ class TestStartWhenAServerExists:
 class TestKillProcessGroup:
     @pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
     def test_a_group_that_is_already_gone_is_not_an_error(self, monkeypatch, error):
-        def gone(pid, sig):
+        calls: list[tuple[int, int]] = []
+        gone = _dead_pid()
+
+        def refuse(pid, sig):
+            calls.append((pid, sig))
             raise error
 
-        monkeypatch.setattr(os, "killpg", gone)
+        monkeypatch.setattr(os, "killpg", refuse)
 
-        wps.kill_process_group(4242)
+        wps.kill_process_group(gone)
+
+        assert calls == [(gone, signal.SIGKILL)]
+
+    def test_a_group_that_only_holds_zombies_is_not_an_error(self, monkeypatch):
+        """macOS answers EPERM, not ESRCH, for a group of zombies."""
+        zombie = subprocess.Popen(["true"], start_new_session=True)
+        try:
+            assert _wait_until(lambda: not _alive(zombie.pid))
+
+            def refuse(pid, sig):
+                raise PermissionError
+
+            monkeypatch.setattr(os, "killpg", refuse)
+
+            wps.kill_process_group(zombie.pid)
+        finally:
+            zombie.wait()
+
+    def test_permission_denied_for_a_group_with_live_members_is_a_failure(
+        self, monkeypatch
+    ):
+        leader = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        real_killpg = os.killpg
+
+        def refuse(pid, sig):
+            raise PermissionError
+
+        try:
+            monkeypatch.setattr(os, "killpg", refuse)
+
+            with pytest.raises(wps.ScriptError, match=str(leader.pid)):
+                wps.kill_process_group(leader.pid)
+        finally:
+            real_killpg(leader.pid, signal.SIGKILL)
+            leader.wait()
+
+    def test_stop_keeps_the_state_and_does_not_claim_success_when_signalling_is_denied(
+        self, main_repo, monkeypatch, capsys
+    ):
+        leader = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        real_killpg = os.killpg
+        try:
+            state = _write_state(
+                main_repo,
+                pid=leader.pid,
+                start_epoch=wps.process_start_epoch(leader.pid),
+            )
+
+            def refuse(pid, sig):
+                raise PermissionError
+
+            monkeypatch.setattr(os, "killpg", refuse)
+            code = wps.main(
+                ["stop", "--repo", str(main_repo)],
+                runtime=wps.Runtime(http_get=lambda url: True),
+            )
+        finally:
+            real_killpg(leader.pid, signal.SIGKILL)
+            leader.wait()
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "stopped" not in captured.out
+        assert str(leader.pid) in captured.err
+        assert state.exists()
 
     def test_it_ends_the_leader_and_its_children(self, tmp_path):
         marker = tmp_path / "child.pid"

@@ -27,7 +27,6 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import enum
 import json
 import os
@@ -400,14 +399,48 @@ def process_alive(pid: int) -> bool:
         return False
 
 
+def _group_has_live_members(pgid: int) -> bool:
+    """True when a process other than a zombie is in group `pgid`. When `ps` cannot
+    say, assume so: the caller then reports a failure instead of a success."""
+    try:
+        listing = subprocess.run(
+            ["ps", "-A", "-o", "pgid=", "-o", "stat="],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    for line in listing.splitlines():
+        fields = line.split()
+        if (
+            len(fields) == 2
+            and fields[0] == str(pgid)
+            and not fields[1].startswith("Z")
+        ):
+            return True
+    return False
+
+
 def kill_process_group(pid: int) -> None:
     """Stop every process in the group `pid` leads. Refuses this script's own
-    process and group, whatever the caller believes the pid is."""
+    process and group, whatever the caller believes the pid is.
+
+    A group that is already gone is not an error. macOS answers EPERM, not ESRCH,
+    for a group that holds only zombies, so EPERM is swallowed only when no live
+    member remains; with one, nothing was signalled and the failure is reported."""
     if pid in (os.getpid(), os.getpgrp()):
         raise ScriptError(f"refusing to signal {pid}: it is this script's own group")
-    # macOS answers a group that holds only zombies with EPERM, not ESRCH.
-    with contextlib.suppress(ProcessLookupError, PermissionError):
+    try:
         os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except PermissionError as err:
+        if _group_has_live_members(pid):
+            raise ScriptError(
+                f"not permitted to signal process group {pid}; it was not stopped"
+            ) from err
 
 
 def pick_free_port() -> int:
