@@ -96,6 +96,32 @@ def test_compound_command_is_judged_per_segment():
     assert _decide("echo a | rm -rf x")["decision"] == "ask"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "flock f git push origin x",
+        "taskset 0x1 git push origin x",
+        "caffeinate git push origin x",
+        "chrt -f 10 git push origin x",
+        "unbuffer git push origin x",
+        "chroot root git push origin x",
+        "strace -f git push origin x",
+        "ltrace git push origin x",
+    ],
+)
+def test_a_process_wrapper_does_not_hide_a_role_deny(command):
+    result = _decide(command, "software-engineer")
+    assert result["decision"] == "deny", command
+    assert result["segments"][0]["rule"] == "deny-git-push-subagent", command
+
+
+@pytest.mark.parametrize("command", ["flock lock ls", "strace -o out ls"])
+def test_a_wrapper_file_write_is_denied_to_a_reviewer(command):
+    result = _decide(command, REVIEWER)
+    assert result["decision"] == "deny", command
+    assert result["segments"][0]["rule"] == "reviewer-no-file-write", command
+
+
 def test_wrapped_command_is_judged_by_the_real_command():
     assert _decide("time nice -n 5 rm -rf x")["decision"] == "ask"
     assert _decide("env A=1 git status")["decision"] is None
@@ -536,8 +562,8 @@ def test_empty_heredoc_delimiter_is_unparseable_not_a_crash():
         ("x=1; ls", "allow"),
         ("sed 's/a/b/' -i file.txt", None),
         ("sed 1p -e '1e id' README.md", None),
-        ("printf -v 'a[$(touch /tmp/p)]' x", None),
-        ("test -v 'a[$(id)]'", None),
+        ("printf -v 'a[$(touch /tmp/p)]' x", "ask"),
+        ("test -v 'a[$(id)]'", "ask"),
         ("tsc --noEmit false", None),
         ("(git status) 2>/dev/null", "allow"),
         ("( ls ) > out", None),
@@ -599,8 +625,8 @@ def test_role_deny_on_a_redirect_outranks_the_opaque_ask():
 @pytest.mark.parametrize(
     "command, decision",
     [
-        ("printf '-va[$(touch /tmp/p)]' x", None),
-        ("printf -vPATH /tmp/evil; git status", None),
+        ("printf '-va[$(touch /tmp/p)]' x", "ask"),
+        ("printf -vPATH /tmp/evil; git status", "ask"),
         ("printf '%s' hello", "allow"),
         ("git log --oneline -- path", "allow"),
         ("git diff HEAD -- file", "allow"),
@@ -773,3 +799,143 @@ def test_equals_form_of_listed_options_is_allowed(command):
 )
 def test_double_paren_command_substitution_reaches_role_rules(command):
     assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $'\\'' ; git push #'",
+        "bash -O extglob -c 'git push'",
+        "eval 'git push'",
+        "eval -- 'git push'",
+        "bash -c + 'git push'",
+        "echo $$'\\' ; git push ; #'",
+        "coproc git push",
+    ],
+)
+def test_shell_quoting_and_builtins_cannot_hide_a_subagent_push(command):
+    assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["echo x | bash", "source x.sh", ". ./x.sh", "bash run.sh", "bash -s"],
+)
+def test_shell_running_an_unseen_script_asks(command):
+    assert _decide(command)["decision"] == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sudo git push",
+        "sudo -u bot -n git push",
+        "doas -u bot git push",
+        "setsid -f git push",
+        "stdbuf -oL git push",
+        "ionice -c3 git push",
+        "nice -n5 git push",
+    ],
+)
+def test_privilege_and_scheduling_prefixes_cannot_hide_a_subagent_push(command):
+    assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize("command", ["sudo ls", "doas cat x"])
+def test_running_as_another_user_is_never_auto_allowed(command):
+    assert _decide(command)["decision"] != "allow"
+
+
+@pytest.mark.parametrize("command", ["sudo -Z x git push", "timeout --bogus 5 ls"])
+def test_unknown_wrapper_option_makes_the_command_word_unknown(command):
+    assert _decide(command, "software-engineer")["decision"] in ("ask", "deny")
+
+
+@pytest.mark.parametrize(
+    "command", ["time -o out ls", "time --output=out ls", "eval '' > out"]
+)
+def test_reviewer_cannot_write_a_file_through_a_wrapper(command):
+    assert _decide(command, "security-review")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "coproc X=1 git push",
+        "if true; then X=1 git push; fi",
+        "time X=1 git push",
+        'echo "$$(" ; git push ; echo ")"',
+        "coproc X if git push; then :; fi",
+        "coproc X while git push; do :; done",
+        "timeout 1e3 git push",
+        "timeout -- inf git push",
+        "x+=1 git push",
+        "a[0]=1 git push",
+        "env A-B=1 git push",
+        "ksh -c 'git push'",
+        "csh -c 'git push'",
+        "busybox sh -c 'git push'",
+        "function p { git push; }; p",
+        "trap 'git push' EXIT",
+        "trap -- 'git push' EXIT",
+        "trap -- '-x; git push' EXIT",
+        "env -- 1=2 git push",
+        "env - git push",
+    ],
+)
+def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
+    command,
+):
+    assert _decide(command, "software-engineer")["decision"] == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cat <<$'EOF'\nx\nEOF\ngit push",
+        "bash --rcfile ./e.sh -i -c 'ls'",
+        "bash --init-file ./e.sh -c 'ls'",
+        "eval echo *",
+        "eval ls x?",
+        "bash -c 'echo '*",
+        'eval "echo $X"',
+        "/usr/bin/g?t push",
+        "/usr/bin/gi[t] push",
+        "{g,}it push",
+        "cat <<\nhi\n\ngit push\n",
+        "eval \"echo '\\\\'; git push; #'\"",
+        "cat <<$(true)\n$(true)\ngit push",
+        "cat <<`true`\n`true`\ngit push",
+        'cat < "$(true #)\ngit push\n)"',
+        "cat <<E\n$(true #)\ngit push\n)\nE",
+        'echo "$(echo ${x:-)}\ngit push\n)"',
+        'echo "$(case x in x) true;; esac; git push)"',
+        "cat <<EOF\nEO\\\nF\ngit push",
+        "x=$( (true)# ) <<X\ngit push\n)\nX\ngit status",
+        "x='y[$(git push)]'; a[x]=1; git status",
+        "fish -Cgit -c true",
+        "fish --init-command='git push' -c true",
+        "fish -c true -c 'git push'",
+        "bash --rcfile=./e.sh -i -c ls",
+        "bash -rcfile x -c 'git push'",
+        "bash -init-file x -c 'git push'",
+    ],
+)
+def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
+    assert _decide(command, "software-engineer")["decision"] in ("ask", "deny")
+
+
+@pytest.mark.parametrize(
+    ("command", "agent", "careful", "decision"),
+    [
+        ("git push $((x))", "software-engineer", False, "deny"),
+        ("git push --force origin main $((x))", "", True, "deny"),
+        ("echo $((x))", "", False, "ask"),
+        ("y=$((x))", "", False, "ask"),
+        ("cat <<E\n$((x))\nE", "", False, "ask"),
+    ],
+)
+def test_arithmetic_evaluation_asks_but_never_weakens_a_deny(
+    command, agent, careful, decision
+):
+    assert _decide(command, agent, careful)["decision"] == decision

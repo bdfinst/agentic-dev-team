@@ -1,5 +1,18 @@
 # Changelog
 
+## [15.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.1.0...dev-team-v15.2.0) (2026-12-06)
+
+
+### Features
+
+* **system-test-design:** accept per-test Go coverprofile reports ([#2552](https://github.com/bdfinst/agentic-dev-team/issues/2552)) ([8093856](https://github.com/bdfinst/agentic-dev-team/commit/809385623bbb16be759d204db86596b37ec8543a))
+
+
+### Bug Fixes
+
+* **code-review:** call dev-team:code-review by its qualified name in the PR gate ([#2547](https://github.com/bdfinst/agentic-dev-team/issues/2547)) ([c60e1c0](https://github.com/bdfinst/agentic-dev-team/commit/c60e1c0d2aeeddd189c637bec082d5182ab1690f))
+* **hooks:** close Bash regulator parser bypasses ([#2554](https://github.com/bdfinst/agentic-dev-team/issues/2554)) ([bf9de35](https://github.com/bdfinst/agentic-dev-team/commit/bf9de35839e38de1879811b65b750b143cc6295d))
+
 ## [15.1.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.0.0...dev-team-v15.1.0) (2026-12-05)
 
 
