@@ -73,6 +73,7 @@ VALID_MARKER = "# contract-pin: path: plugins/x.md\n"
 TRIVIAL_SOURCE = "def test_len_is_callable():\n    assert callable(len)\n"
 BEHAVIOR_SOURCE = "def test_sum_adds():\n    assert 1 + 1 == 2\n"
 
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 SUITE_DIR = "tests/repo"
 SUITE_FILE = f"{SUITE_DIR}/test_x.py"
 MOVED_FILE = "tests/hooks/test_x.py"
@@ -135,6 +136,12 @@ class Repo:
     def start_from(self, files: dict[str, str | None]) -> None:
         """Commit `files` and make that commit origin/main."""
         self.set_origin_main(self.commit(files, "test: base"))
+
+    def start_from_unrelated_history(self) -> None:
+        """Make origin/main a parentless commit that shares no history with HEAD."""
+        self.commit({"README.md": "base\n"}, "test: base")
+        orphan = git(self.path, "commit-tree", EMPTY_TREE, "-m", "chore: unrelated")
+        self.set_origin_main(orphan)
 
     def advance_origin_main(self, files: dict[str, str | None], subject: str) -> None:
         """Commit `files` on a side line from HEAD, make it origin/main, then come back.
@@ -627,6 +634,19 @@ def test_the_gate_given_origin_main_as_its_ref_is_the_gate(repo):
         EXIT_FINDINGS,
         True,
     )
+
+
+def test_an_origin_main_that_shares_no_commit_with_head_fails_with_a_message_to_unshallow(
+    repo,
+):
+    repo.start_from_unrelated_history()
+    repo.commit({SUITE_FILE: prose_pin_source("new_pin")}, "test: add pin")
+    result = repo.run_gate()
+    assert (
+        result.returncode,
+        "git fetch --unshallow" in result.stderr,
+        result.stdout,
+    ) == (EXIT_USAGE, True, "")
 
 
 # --- the gate's two exits -------------------------------------------------------
