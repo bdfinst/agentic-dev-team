@@ -27,8 +27,8 @@ NO_UNDO = "none"
 UNDONE_RESULTS = {"rebased", "merged"}
 CONTINUES = {"skip", "up-to-date", "rebased", "merged", "finished"}
 # Results that hand the next step to a section of base-sync.md.
-ROUTED = {"conflict", "unresolved"}
-PROCEDURE_ORDER = ("Resolve conflicts", "Verify", "Abort")
+ROUTED = {"conflict", "unresolved", "rebased", "merged"}
+PROCEDURE_ORDER = ("Resolve conflicts", "Clean update", "Verify", "Abort")
 # `decide` returns these; `start` runs them and prints `rebased` or `merged`.
 NEVER_PRINTED = {"rebase", "merge"}
 EXPECTED_SKIP_REASONS = {
@@ -210,10 +210,11 @@ def test_conflict_procedure_runs_continue_then_verification_then_finish():
     assert order == sorted(order)
 
 
-def test_finish_runs_only_after_the_verification_step():
+def test_finish_runs_after_verification_or_when_nothing_was_resolved():
     assert _subcommands(BASE_SYNC.partition("\n## Results\n")[0]) == ["start"]
     after_procedure = _subcommands(BASE_SYNC.partition("\n## Results\n")[2])
-    assert after_procedure == ["continue", "finish", "abort"]
+    assert after_procedure == ["continue", "finish", "finish", "abort"]
+    assert _subcommands(_section("Clean update")) == ["finish"]
 
 
 def test_verification_uses_the_pr_gate_detection_instead_of_copying_it():

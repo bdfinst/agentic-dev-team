@@ -74,8 +74,8 @@ Print these words for the `skip` reason:
 | --- | --- | --- | --- |
 | `skip` | Not updated: <reason words> | Continue with step 1. | none |
 | `up-to-date` | Branch is up to date with origin/<default>. | Continue with step 1. | none |
-| `rebased` | Updated branch: rebased onto origin/<default> | When `resolved_files` is empty, print the undo line and continue with step 1. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
-| `merged` | Updated branch: merged origin/<default> | When `resolved_files` is empty, print the undo line and continue with step 1. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `rebased` | Updated branch: rebased onto origin/<default> | Go to Clean update when `resolved_files` is empty; it prints the undo line. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `merged` | Updated branch: merged origin/<default> | Go to Clean update when `resolved_files` is empty; it prints the undo line. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
 | `stop-dirty` | Not updated: uncommitted changes | List the `files`. Ask the user to choose "review without updating" or "stop". On "review without updating", print the report line and continue with step 1. On "stop", end the run. Never run `git stash`. | none |
 | `fetch-failed` | Cannot update: fetch of <remote> failed: <error>. Check network or auth, then re-run. | STOP. Run no review. | none |
 | `error` | Cannot update: git exited <exit_code>: <error>. Fix the cause, then re-run. | STOP. Run no review. | none |
@@ -116,6 +116,18 @@ from `continue` is the next commit of the same rebase, so print nothing new.
    for its `files`. On `rebased` or `merged`, go to Verify. Any other row: do its
    Next column. Keep the lines from step 3 across every call. The completed
    result's `resolved_files` is the union, so check that each file has a line.
+
+## Clean update
+
+Runs on `rebased` or `merged` with an empty `resolved_files`. Nothing was resolved,
+so there is nothing to verify. Clear the update record so the next run starts clean:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" finish
+```
+
+Print the undo line of the result, then continue with step 1. Any `finish` result
+other than `finished`: do its Results row.
 
 ## Verify
 
