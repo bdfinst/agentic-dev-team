@@ -21,6 +21,12 @@ State lives under git dirs, so no checkout shows an untracked file: the shared
 config in <git-common-dir>/web-prototype/, and per worktree the server state,
 log, and install marker in <git-dir>/web-prototype/.
 
+`start` records the server's start time (from `ps`) next to its pid. `find` and
+`stop` trust a pid only while its start time still matches, so a pid that a later
+process reused is stale state, never a target. Limits: a script that already sets
+its own port gets exit 3, and the check that the answering socket belongs to the
+spawned process is "it is still alive 0.5 s after the first answer", not proof.
+
 Stdlib-only. See docs/python-hook-contract.md.
 """
 
