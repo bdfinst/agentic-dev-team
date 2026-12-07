@@ -490,6 +490,8 @@ class FakeWorld:
         self.polled: list[str] = []
         self.log_texts: list[str] = []
         self.silent_ports: set[int] = set()
+        self.spawned_procs: list[FakeProc] = []
+        self.dies_when_time_passes: dict[int, int] = {}  # pid -> exit code
 
     def runtime(self) -> wps.Runtime:
         return wps.Runtime(
@@ -513,10 +515,15 @@ class FakeWorld:
         log.parent.mkdir(parents=True, exist_ok=True)
         text = self.log_texts.pop(0) if self.log_texts else ""
         log.write_text(text)
-        return self.procs.pop(0)
+        proc = self.procs.pop(0)
+        self.spawned_procs.append(proc)
+        return proc
 
     def _sleep(self, seconds):
         self.now += seconds
+        for proc in self.spawned_procs:
+            if proc.pid in self.dies_when_time_passes:
+                proc.exit_code = self.dies_when_time_passes[proc.pid]
 
 
 def _configured(repo: Path, *args: str) -> None:
@@ -718,6 +725,50 @@ class TestBindRace:
 
         assert code != 0
         assert len(world.spawned) == 1
+
+    def test_a_stranger_answering_on_the_port_is_not_taken_for_the_server(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(procs=[FakeProc(901), FakeProc(902)])
+        world.log_texts = [self.BIND_RACE_LOG, ""]
+        world.dies_when_time_passes = {901: 1}  # the stranger answers at once
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert [c for c, _ in world.spawned] == ["serve 41001", "serve 41002"]
+        assert capsys.readouterr().out.splitlines()[-1] == "http://localhost:41002"
+        assert world.killed == [901]
+
+    def test_a_real_stranger_holding_the_port_is_not_taken_for_the_server(
+        self, main_repo, stranger, capsys
+    ):
+        _, stranger_url = stranger
+        held_port = int(stranger_url.rsplit(":", 1)[1])
+        free_port = _free_port()
+        ports = iter([held_port, free_port])
+        spawned: list[subprocess.Popen] = []
+
+        def spawn(command, cwd, log):
+            spawned.append(wps.spawn_process(command, cwd, log))
+            return spawned[-1]
+
+        _configured(main_repo, "--cmd", _serve_cmd())
+        rt = wps.Runtime(pick_port=lambda: next(ports), spawn=spawn)
+        try:
+            code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+            out = capsys.readouterr().out
+        finally:
+            for proc in spawned:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+
+        assert code == 0
+        assert len(spawned) == 2
+        assert out.splitlines()[-1] == f"http://localhost:{free_port}"
+        assert str(held_port) not in out.splitlines()[-1]
 
     def test_the_retry_works_against_a_real_server(self, main_repo, reaper, tmp_path):
         reaper.append(main_repo)

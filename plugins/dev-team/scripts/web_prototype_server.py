@@ -60,6 +60,10 @@ DEFAULT_START_TIMEOUT_S = 120
 #: Seconds between HTTP polls while waiting for the server.
 POLL_INTERVAL_S = 0.25
 
+#: Seconds the spawned process must outlive the first HTTP answer. A server that
+#: lost the race for its port dies while another process answers on that port.
+ANSWER_CONFIRM_S = 0.5
+
 #: How far apart two readings of one process's start time may be. `ps` derives
 #: the start time from the current clock and the uptime, so it can drift a second.
 START_TIME_TOLERANCE_S = 2
@@ -466,13 +470,19 @@ def _log_tail(log: Path) -> str:
 
 
 def _wait_for_answer(proc: Process, url: str, timeout_s: int, rt: Runtime) -> str:
-    """Poll until the URL answers, the process exits, or the timeout passes."""
+    """Poll until the URL answers, the process exits, or the timeout passes.
+
+    An answer counts only while the spawned process still lives, and again after
+    `ANSWER_CONFIRM_S`: otherwise a stranger that holds the port would pass for
+    the server. This cannot prove the process owns the socket, but a process that
+    lost the race for the port exits within that time."""
     deadline = rt.clock() + timeout_s
     while True:
-        if rt.http_get(url):
-            return "answered"
         if proc.poll() is not None:
             return "exited"
+        if rt.http_get(url):
+            rt.sleep(ANSWER_CONFIRM_S)
+            return "exited" if proc.poll() is not None else "answered"
         if rt.clock() >= deadline:
             return "timed out"
         rt.sleep(POLL_INTERVAL_S)
