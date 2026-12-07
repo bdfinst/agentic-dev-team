@@ -905,6 +905,31 @@ class TestEntities:
 
         assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
 
+    @pytest.mark.parametrize(
+        "config",
+        [
+            ".vscode/settings.json",
+            ".eslintrc.json",
+            ".prettierrc.json",
+            "vercel.json",
+            "nx.json",
+            "project.json",
+            "turbo.json",
+            "apps/web/.angular/cache.json",
+            "src/app/tsconfig.app.json",
+            "vite.config.json",
+        ],
+    )
+    def test_tooling_json_is_not_a_fixture(self, config):
+        files = react_app({"/cart": ("Cart", CART_WITH_FIXTURE)})
+        files["src/data/orders.json"] = "[]\n"
+        files[config] = "{}\n"
+
+        report = report_for(files)
+
+        assert [e["name"] for e in report["entities"]] == ["orders"]
+        assert config in report["unclassified"]
+
     def test_a_modified_json_fixture_is_not_an_entity(self):
         files = react_app({"/cart": ("Cart", CART_WITH_FIXTURE)})
         files["src/data/orders.json"] = "[1]\n"

@@ -74,10 +74,21 @@ _COMPONENT_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".component.ts")
 _EXPORTED_TYPE = re.compile(
     r"^\s*export\s+(?:declare\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)"
 )
-# JSON that configures tooling rather than holding prototype data.
+# JSON that configures tooling rather than holding prototype data: anything in a
+# dot-directory or named like a dotfile, plus the usual config names.
 _CONFIG_JSON = re.compile(
-    r"^(?:package(?:-lock)?|tsconfig.*|jsconfig.*|angular|components)\.json$"
+    r"^(?:\..*|(?:package(?:-lock)?|npm-shrinkwrap|tsconfig.*|jsconfig.*|angular|"
+    r"components|vercel|nx|project|turbo|lerna|firebase|renovate|biome|deno|"
+    r"composer|ngsw-config|wrangler|workspace|manifest|.+\.config|.+-config)\.json)$"
 )
+
+
+def _is_tooling_json(path: str) -> bool:
+    *directories, name = path.split("/")
+    return bool(
+        _CONFIG_JSON.match(name)
+        or any(d.startswith(".") or d == "node_modules" for d in directories)
+    )
 
 
 @dataclass(frozen=True)
@@ -222,7 +233,7 @@ def _entities(
     found: list[tuple[str, str, str, set[str]]] = []
     for path in paths:
         if path.endswith(".json"):
-            if path not in new_files or _CONFIG_JSON.match(posixpath.basename(path)):
+            if path not in new_files or _is_tooling_json(path):
                 continue
             users = {
                 f
