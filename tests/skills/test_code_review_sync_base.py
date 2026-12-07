@@ -22,7 +22,7 @@ sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "code-review" / "scripts"))
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
 import sync_base
 from review_gate_hash import default_base_ref
-from sync_base import BranchState, SyncRecord, decide, probe
+from sync_base import BranchState, SyncRecord, decide, probe, start
 
 HEAD = "a" * 40
 
@@ -667,3 +667,205 @@ def test_cli_decide_since_a_non_default_ref_skips(behind_main):
 def test_cli_decide_on_a_published_branch_says_merge(behind_main):
     behind_main.git("push", "-q", "-u", "origin", "feature/x")
     assert json.loads(run_cli(behind_main, "decide").stdout)["action"] == "merge"
+
+
+def origin_refs(repo: Repo) -> str:
+    return repo.git("for-each-ref", cwd=repo.origin)
+
+
+def is_ancestor(repo: Repo, older: str, newer: str = "HEAD") -> bool:
+    done = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", older, newer],
+        cwd=repo.path,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def test_start_rebases_a_local_only_branch_onto_origin_main(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    tip = repo.git("rev-parse", "origin/main")
+    before = origin_refs(repo)
+    result = start(repo.path)
+    assert (result.action, result.pre_sha) == ("rebased", own)
+    assert result.post_sha == repo.git("rev-parse", "HEAD") != own
+    assert is_ancestor(repo, tip)
+    assert (repo.path / "own.txt").exists()
+    assert "add own.txt" in repo.git("log", "--format=%s", "origin/main..HEAD")
+    assert origin_refs(repo) == before
+
+
+def test_start_merges_origin_main_into_a_published_branch_without_pushing(behind_main):
+    repo = behind_main
+    repo.git("push", "-q", "-u", "origin", "feature/x")
+    own = repo.commit("own.txt")
+    tip = repo.git("rev-parse", "origin/main")
+    before = origin_refs(repo)
+    result = start(repo.path)
+    assert (result.action, result.pre_sha) == ("merged", own)
+    assert is_ancestor(repo, tip) and is_ancestor(repo, own)
+    assert repo.git("rev-parse", "HEAD^1") == own
+    assert origin_refs(repo) == before
+
+
+def test_start_records_the_update_in_the_state_file(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    result = start(repo.path)
+    assert json.loads(state_file(repo, repo.path).read_text()) == {
+        "branch": "feature/x",
+        "pre_sha": own,
+        "action": "rebase",
+        "base": "origin/main",
+        "post_sha": result.post_sha,
+    }
+
+
+def test_start_passes_a_skip_through_and_changes_nothing(behind_main):
+    repo = behind_main
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path, skip_reason="json")
+    assert (result.action, result.reason) == ("skip", "json")
+    assert repo.git("rev-parse", "HEAD") == head
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_passes_stop_dirty_through_and_changes_nothing(behind_main):
+    repo = behind_main
+    (repo.path / "README.md").write_text("changed\n")
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path)
+    assert (result.action, result.files) == ("stop-dirty", ("README.md",))
+    assert repo.git("rev-parse", "HEAD") == head
+    assert repo.git("diff", "--name-only") == "README.md"
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_fetches_the_default_branch_before_updating(repo):
+    repo.commit("own.txt")
+    other = repo.path.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
+    (other / "landed.txt").write_text("x\n")
+    repo.git("add", "landed.txt", cwd=other)
+    repo.git("commit", "-q", "-m", "landed", cwd=other)
+    repo.git("push", "-q", "origin", "main", cwd=other)
+    landed = repo.git("rev-parse", "HEAD", cwd=other)
+    assert start(repo.path).action == "rebased"
+    assert is_ancestor(repo, landed)
+
+
+def test_start_on_a_branch_that_already_has_origin_main_is_up_to_date(repo):
+    own = repo.commit("own.txt")
+    result = start(repo.path)
+    assert result.action == "up-to-date"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_fast_forwards_a_branch_with_no_commits_of_its_own(behind_main):
+    repo = behind_main
+    result = start(repo.path)
+    assert result.action == "rebased"
+    assert repo.git("rev-parse", "HEAD") == repo.git("rev-parse", "origin/main")
+
+
+def conflicting_edits(repo: Repo, published: bool = False) -> str:
+    """Leave ``feature/x`` and ``origin/main`` with conflicting edits to ``f.txt``.
+
+    Returns the branch tip. The branch is checked out and no update has run.
+    """
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "base\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "-C", "feature/x")
+    own = repo.commit("f.txt", "feature\n")
+    if published:
+        repo.git("push", "-q", "-u", "origin", "feature/x")
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "main\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "feature/x")
+    return own
+
+
+@pytest.mark.parametrize(
+    ("published", "action", "in_progress"),
+    [(False, "rebase", "rebase_in_progress"), (True, "merge", "merge_in_progress")],
+    ids=["rebase", "merge"],
+)
+def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
+    repo, published, action, in_progress
+):
+    own = conflicting_edits(repo, published)
+    result = start(repo.path)
+    assert (result.action, result.files, result.pre_sha) == (
+        "conflict",
+        ("f.txt",),
+        own,
+    )
+    assert result.post_sha is None
+    assert getattr(probe(repo.path), in_progress)
+    assert json.loads(state_file(repo, repo.path).read_text()) == {
+        "branch": "feature/x",
+        "pre_sha": own,
+        "action": action,
+        "base": "origin/main",
+    }
+
+
+def test_start_reports_a_failed_update_without_unmerged_paths_as_an_error(
+    behind_main,
+):
+    repo = behind_main
+    repo.commit("own.txt")
+    hook = repo.path / ".git" / "hooks" / "pre-rebase"
+    hook.write_text("#!/bin/sh\necho hook refuses >&2\nexit 1\n")
+    hook.chmod(0o755)
+    result = start(repo.path)
+    assert result.action == "error"
+    assert result.exit_code == 1
+    assert "hook refuses" in result.error
+    assert result.files == ()
+
+
+def test_start_fetch_failure_names_the_remote_and_leaves_the_branch_alone(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    repo.git("remote", "set-url", "origin", str(repo.path.parent / "no-such-origin"))
+    result = start(repo.path)
+    assert (result.action, result.remote) == ("fetch-failed", "origin")
+    assert "no-such-origin" in result.error
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_cli_start_prints_the_result_as_json(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    done = run_cli(repo, "start")
+    assert done.returncode == 0
+    printed = json.loads(done.stdout)
+    assert (printed["action"], printed["pre_sha"]) == ("rebased", own)
+    assert printed["post_sha"] == repo.git("rev-parse", "HEAD")
+
+
+def test_cli_start_passes_skip_reason_and_since_to_the_decision(behind_main):
+    repo = behind_main
+    head = repo.git("rev-parse", "HEAD")
+    skipped = json.loads(run_cli(repo, "start", "--skip-reason", "json").stdout)
+    assert (skipped["action"], skipped["reason"]) == ("skip", "json")
+    other = json.loads(run_cli(repo, "start", "--since", "abc1234").stdout)
+    assert other["action"] == "skip"
+    assert repo.git("rev-parse", "HEAD") == head
+
+
+def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(repo):
+    own = conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    saved = state_file(repo, repo.path).read_text()
+    again = start(repo.path)
+    assert again.action == "in-progress"
+    assert "sync_base.py continue" in again.guidance
+    assert state_file(repo, repo.path).read_text() == saved
+    assert json.loads(saved)["pre_sha"] == own

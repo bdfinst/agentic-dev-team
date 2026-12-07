@@ -10,6 +10,11 @@ A local-only branch is rebased; a published branch (upstream, ``origin/<branch>`
 open PR, or a PR lookup that errored) gets the base merged in, so nothing is
 ever force-pushed. No push or stash is ever requested.
 
+``start`` runs the update: it fetches, then rebases or merges, recording the
+branch, pre-update SHA and (once clean) post-update SHA in a state file. Results:
+``rebased | merged | up-to-date | conflict | error | fetch-failed``, or a
+non-update decision passed through untouched.
+
 ``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``.
 Every command is an argv list, never a shell string. The default base comes
 only from ``review_gate_hash.default_base_ref()``, so the update base and the
@@ -38,7 +43,8 @@ if str(_HOOKS_LIB_DIR) not in sys.path:
 from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
 from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
 
-REMOTE_PREFIX = "origin/"
+REMOTE = "origin"
+REMOTE_PREFIX = f"{REMOTE}/"
 HEADS_PREFIX = "refs/heads/"
 STATE_FILE = "code-review-sync.json"
 
@@ -110,6 +116,18 @@ class Decision:
     reason: str = ""
     files: tuple[str, ...] = ()
     guidance: str = ""
+
+
+@dataclass(frozen=True)
+class SyncResult(Decision):
+    """What ``start`` did: ``action`` is a ``Decision`` action passed through
+    (the git was left alone) or the outcome of running the update."""
+
+    pre_sha: str | None = None
+    post_sha: str | None = None
+    remote: str | None = None
+    error: str = ""
+    exit_code: int | None = None
 
 
 def _skip(reason: str) -> Decision:
@@ -353,21 +371,96 @@ def probe(cwd: Path | None = None) -> BranchState:
     )
 
 
+def _write_state(cwd: Path | None, **fields: str | None) -> None:
+    path = _git_path(cwd, STATE_FILE)
+    if path is not None:
+        path.write_text(json.dumps(fields))
+
+
+def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
+    done = _git(cwd, "diff", "--name-only", "--diff-filter=U", "-z")
+    return tuple(name for name in done.stdout.split("\0") if name)
+
+
+def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult:
+    """Run the rebase or merge, recording the state first so ``abort`` can undo it."""
+    base, pre_sha = state.default_base, state.head_sha
+    record = {
+        "branch": state.branch,
+        "pre_sha": pre_sha,
+        "action": action,
+        "base": base,
+    }
+    _write_state(cwd, **record)
+    verb = ("rebase",) if action == "rebase" else ("merge", "--no-edit")
+    done = _git(cwd, *verb, base)
+    if done.returncode != 0:
+        files = _unmerged_files(cwd)
+        if files:
+            return SyncResult("conflict", files=files, pre_sha=pre_sha)
+        return SyncResult(
+            "error",
+            error=done.stderr.strip(),
+            exit_code=done.returncode,
+            pre_sha=pre_sha,
+        )
+    post_sha = _git_out(cwd, "rev-parse", "--verify", "-q", "HEAD")
+    _write_state(cwd, **record, post_sha=post_sha)
+    return SyncResult(
+        "rebased" if action == "rebase" else "merged",
+        pre_sha=pre_sha,
+        post_sha=post_sha,
+    )
+
+
+def start(
+    cwd: Path | None = None,
+    skip_reason: str | None = None,
+    since_ref: str | None = None,
+) -> SyncResult:
+    """Bring the branch up to date with ``origin/<default>``; never push or stash.
+
+    A decision other than rebase or merge is passed through and git is left
+    alone. The state file is written only when an update actually runs.
+    """
+    state = probe(cwd)
+    decision = decide(state, skip_reason, since_ref)
+    if decision.action not in ("rebase", "merge"):
+        return SyncResult(**dataclasses.asdict(decision))
+    fetched = _git(cwd, "fetch", REMOTE, state.default_name)
+    if fetched.returncode != 0:
+        return SyncResult("fetch-failed", remote=REMOTE, error=fetched.stderr.strip())
+    if (
+        _git(cwd, "merge-base", "--is-ancestor", state.default_base, "HEAD").returncode
+        == 0
+    ):
+        return SyncResult("up-to-date", pre_sha=state.head_sha, post_sha=state.head_sha)
+    return _run_update(cwd, state, decision.action)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    decide_cmd = commands.add_parser(
-        "decide", help="print the update action for the current branch as JSON"
-    )
-    decide_cmd.add_argument("--skip-reason", default=None)
-    decide_cmd.add_argument("--since", default=None)
+    for name, help_text in (
+        ("decide", "print the update action for the current branch as JSON"),
+        (
+            "start",
+            "update the branch from origin/<default> and print the result as JSON",
+        ),
+    ):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("--skip-reason", default=None)
+        command.add_argument("--since", default=None)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    decision = decide(probe(), args.skip_reason, args.since)
-    print(json.dumps(dataclasses.asdict(decision)))
+    if args.command == "start":
+        outcome = start(None, args.skip_reason, args.since)
+    else:
+        outcome = decide(probe(), args.skip_reason, args.since)
+    print(json.dumps(dataclasses.asdict(outcome)))
     return 0
 
 
