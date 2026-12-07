@@ -1097,8 +1097,12 @@ def test_every_missing_section_is_reported_in_required_order():
         "many-headings",
     ],
 )
-def test_spec_violations_is_total(text):
-    assert isinstance(feature_record.spec_violations(text), list)
+def test_hostile_text_reports_every_section_as_missing(text):
+    assert _spec_keys(text) == [
+        ("spec-missing-section", INTENT),
+        ("spec-missing-section", ARCH),
+        ("spec-missing-section", CRITERIA),
+    ]
 
 
 # ---------------------------------------------------------------------------
