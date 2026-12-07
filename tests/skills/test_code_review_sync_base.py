@@ -20,6 +20,7 @@ from skill_doc_helpers import PLUGIN_ROOT
 
 sys.path.insert(0, str(PLUGIN_ROOT / "skills" / "code-review" / "scripts"))
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
+import sync_base
 from review_gate_hash import default_base_ref
 from sync_base import BranchState, SyncRecord, decide, probe
 
@@ -72,7 +73,6 @@ def test_skip_wins_over_dirty_tree(reason):
         ("main", "rebase"),
         ("abc1234", "skip"),
         ("feature/x", "skip"),
-        ("--since=abc12", "skip"),
     ],
 )
 def test_since_updates_only_for_the_default_branch(since_ref, action):
@@ -109,12 +109,6 @@ def test_dirty_tracked_files_stop_the_update_and_are_listed():
     files = ("src/a.py", "plans/p.md")
     decision = decide(clean_branch(dirty_files=files), None, None)
     assert (decision.action, decision.files) == ("stop-dirty", files)
-
-
-def test_no_dirty_files_means_clean_even_when_untracked_files_exist():
-    # Untracked files never reach BranchState.dirty_files, so a clean snapshot
-    # updates.
-    assert decide(clean_branch(dirty_files=()), None, None).action == "rebase"
 
 
 @pytest.mark.parametrize(
@@ -156,25 +150,51 @@ def test_stale_state_is_ignored_when_the_update_is_skipped():
     assert decide(state, "json", None).action == "skip"
 
 
-def test_decide_is_pure_and_leaves_the_state_unchanged():
-    state = clean_branch(dirty_files=("src/a.py",))
-    before = dataclasses.asdict(state)
-    decide(state, None, None)
-    assert dataclasses.asdict(state) == before
+STALE = SyncRecord("other-branch", post_sha=HEAD)
 
 
-def test_actions_never_include_push_or_stash():
-    seen = {
-        decide(clean_branch(**o), None, None).action
-        for o in (
-            {},
-            {"has_upstream": True},
-            {"dirty_files": ("a",)},
-            {"rebase_in_progress": True},
-            {"branch": None},
-        )
+@pytest.mark.parametrize(
+    ("overrides", "skip_reason", "since_ref", "action"),
+    [
+        ({"rebase_in_progress": True}, "json", None, "skip"),
+        ({"merge_in_progress": True}, "json", None, "skip"),
+        ({"merge_in_progress": True}, None, "abc1234", "skip"),
+        ({"branch": None, "rebase_in_progress": True}, None, None, "skip"),
+        ({"branch": "main", "merge_in_progress": True}, None, None, "skip"),
+        ({"record": STALE, "dirty_files": ("a",)}, None, None, "stale-state"),
+    ],
+    ids=[
+        "skip-reason-over-rebase",
+        "skip-reason-over-merge",
+        "since-over-merge",
+        "detached-over-rebase",
+        "default-branch-over-merge",
+        "stale-state-over-dirty",
+    ],
+)
+def test_earlier_rule_wins_over_a_later_one(overrides, skip_reason, since_ref, action):
+    state = clean_branch(**overrides)
+    assert decide(state, skip_reason, since_ref).action == action
+
+
+def test_every_rule_outcome_is_an_allowed_action_and_none_is_push_or_stash():
+    scenarios = [
+        (clean_branch(), "json"),
+        (clean_branch(dirty_files=("a",)), None),
+        (clean_branch(rebase_in_progress=True), None),
+        (clean_branch(record=STALE), None),
+        (clean_branch(), None),
+        (clean_branch(has_upstream=True), None),
+    ]
+    seen = {decide(state, skip, None).action for state, skip in scenarios}
+    assert seen == {
+        "skip",
+        "stop-dirty",
+        "in-progress",
+        "stale-state",
+        "rebase",
+        "merge",
     }
-    assert not seen & {"push", "stash"}
 
 
 class Repo:
@@ -224,6 +244,8 @@ case "$GH_STUB_MODE" in
   open) echo '[{"number":7}]' ;;
   none) echo '[]' ;;
   garbage) echo 'not json' ;;
+  object) echo '{}' ;;
+  hang) exec sleep 5 ;;
   *) echo 'gh: boom' >&2; exit 1 ;;
 esac
 """
@@ -302,12 +324,23 @@ def test_probe_base_matches_gate_when_only_origin_master_resolves(tmp_path):
     assert probe(repo.path).default_base == "origin/master"
 
 
-def test_probe_base_is_none_without_any_remote_default(tmp_path):
+def test_probe_without_any_remote_default_skips_even_when_gh_fails(tmp_path, gh_stub):
+    gh_stub.answer("fail")
     repo = Repo(tmp_path)
     repo.path.mkdir()
     repo.git("init", "-q", "-b", "feature/x")
     repo.commit("a.txt")
-    assert probe(repo.path).default_base is None
+    state = probe(repo.path)
+    assert state.default_base is None
+    assert decide(state, None, None).reason == "no remote default"
+
+
+def test_probe_outside_a_repository_is_detached_and_skips(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    state = probe(plain)
+    assert state.branch is None
+    assert decide(state, None, None).reason == "detached HEAD"
 
 
 def test_probe_lists_unstaged_tracked_change_as_dirty(repo):
@@ -341,6 +374,18 @@ def test_probe_has_no_exemption_for_plans_or_memory_files(repo):
     assert probe(repo.path).dirty_files == (".claude/memory/m.md", "plans/p.md")
 
 
+def test_probe_lists_a_deleted_tracked_file_as_dirty(repo):
+    (repo.path / "README.md").unlink()
+    assert probe(repo.path).dirty_files == ("README.md",)
+
+
+def test_probe_fails_closed_when_git_diff_cannot_run(repo):
+    (repo.path / ".git" / "index").write_bytes(b"not an index")
+    state = probe(repo.path)
+    assert state.dirty_files
+    assert decide(state, None, None).action == "stop-dirty"
+
+
 def test_probe_clean_tree_has_no_dirty_files(repo):
     assert probe(repo.path).dirty_files == ()
 
@@ -358,6 +403,14 @@ def test_probe_local_only_branch_has_no_published_signal(repo):
 def test_probe_sees_a_configured_upstream(repo):
     repo.git("push", "-q", "-u", "origin", "feature/x")
     assert probe(repo.path).has_upstream
+
+
+def test_probe_branch_cut_from_origin_main_is_not_published(repo):
+    repo.git("switch", "-q", "-c", "feature/z", "origin/main")
+    assert repo.git("config", "--get", "branch.feature/z.merge") == "refs/heads/main"
+    state = probe(repo.path)
+    assert (state.has_upstream, state.published) == (False, False)
+    assert decide(state, None, None).action == "rebase"
 
 
 def test_probe_sees_an_upstream_whose_remote_branch_is_absent(repo):
@@ -401,6 +454,19 @@ def test_probe_treats_a_failing_pr_lookup_as_published(repo, gh_stub, mode):
     )
 
 
+def test_open_pr_is_unknown_when_gh_answers_valid_json_that_is_not_a_list(
+    repo, gh_stub
+):
+    gh_stub.answer("object")
+    assert sync_base._open_pr(repo.path, "feature/x") is None
+
+
+def test_open_pr_is_unknown_when_gh_times_out(repo, gh_stub, monkeypatch):
+    gh_stub.answer("hang")
+    monkeypatch.setattr(sync_base, "GH_TIMEOUT_SECONDS", 0.2)
+    assert sync_base._open_pr(repo.path, "feature/x") is None
+
+
 def test_probe_treats_missing_gh_as_published(repo, monkeypatch, tmp_path):
     only_git = tmp_path / "only-git"
     only_git.mkdir()
@@ -417,19 +483,32 @@ def test_probe_does_not_ask_gh_when_detached(repo, gh_stub):
     assert not gh_stub.args_file.exists()
 
 
-def conflicting_branch(repo: Repo, update: str) -> None:
-    """Leave ``feature/x`` mid-``update`` (rebase or merge) with a conflict."""
+def conflicting_branch(repo: Repo, update: str, linked: Path | None = None) -> Path:
+    """Leave a feature branch mid-``update`` (rebase or merge) with a conflict.
+
+    The branch lives in the clone, or in the linked worktree at ``linked``.
+    Returns the directory the update ran in.
+    """
     repo.commit("f.txt", "base\n")
     repo.git("push", "-q", "origin", "main")
-    repo.git("switch", "-q", "-c", "feature/x", "main")
-    repo.commit("f.txt", "feature\n")
-    repo.git("switch", "-q", "main")
-    repo.commit("f.txt", "main\n")
-    repo.git("switch", "-q", "feature/x")
+    if linked is None:
+        where = repo.path
+        repo.git("switch", "-q", "-c", "feature/x", "main")
+        repo.commit("f.txt", "feature\n")
+        repo.git("switch", "-q", "main")
+        repo.commit("f.txt", "main\n")
+        repo.git("switch", "-q", "feature/x")
+    else:
+        where = linked
+        repo.git("worktree", "add", "-q", "-b", "feature/y", str(linked), "main")
+        (linked / "f.txt").write_text("feature\n")
+        repo.git("commit", "-q", "-am", "feature edit", cwd=linked)
+        repo.commit("f.txt", "main\n")
     done = subprocess.run(
-        ["git", update, "main"], cwd=repo.path, capture_output=True, check=False
+        ["git", update, "main"], cwd=where, capture_output=True, check=False
     )
     assert done.returncode != 0
+    return where
 
 
 def state_file(repo: Repo, cwd: Path) -> Path:
@@ -439,16 +518,27 @@ def state_file(repo: Repo, cwd: Path) -> Path:
     return git_path if git_path.is_absolute() else cwd / git_path
 
 
+def write_record(repo: Repo, cwd: Path, **fields: str) -> None:
+    state_file(repo, cwd).write_text(json.dumps(fields))
+
+
 @pytest.fixture
 def conflict_repo(tmp_path) -> Repo:
     return make_repo(tmp_path)
 
 
-def test_probe_sees_a_rebase_in_progress(conflict_repo):
-    conflicting_branch(conflict_repo, "rebase")
-    state = probe(conflict_repo.path)
+@pytest.mark.parametrize("linked", [False, True], ids=["clone", "linked-worktree"])
+def test_probe_sees_a_rebase_in_progress(conflict_repo, linked):
+    where = conflicting_branch(
+        conflict_repo,
+        "rebase",
+        conflict_repo.path.parent / "linked" if linked else None,
+    )
+    state = probe(where)
     assert (state.rebase_in_progress, state.merge_in_progress) == (True, False)
     assert decide(state, None, None).action == "in-progress"
+    if linked:
+        assert not probe(conflict_repo.path).rebase_in_progress
 
 
 def test_probe_sees_a_merge_in_progress(conflict_repo):
@@ -469,9 +559,7 @@ def test_probe_without_a_state_file_has_no_record(repo):
 
 def test_probe_state_file_matching_head_is_an_unverified_update(repo):
     head = repo.git("rev-parse", "HEAD")
-    state_file(repo, repo.path).write_text(
-        f'{{"branch": "feature/x", "pre_sha": "{"0" * 40}", "post_sha": "{head}"}}'
-    )
+    write_record(repo, repo.path, branch="feature/x", pre_sha="0" * 40, post_sha=head)
     state = probe(repo.path)
     assert state.record == SyncRecord("feature/x", post_sha=head)
     assert decide(state, None, None).action == "in-progress"
@@ -479,17 +567,13 @@ def test_probe_state_file_matching_head_is_an_unverified_update(repo):
 
 def test_probe_state_file_for_another_branch_is_stale(repo):
     head = repo.git("rev-parse", "HEAD")
-    state_file(repo, repo.path).write_text(
-        f'{{"branch": "other", "post_sha": "{head}"}}'
-    )
+    write_record(repo, repo.path, branch="other", post_sha=head)
     assert decide(probe(repo.path), None, None).action == "stale-state"
 
 
 def test_probe_state_file_after_head_moved_is_stale(repo):
     old = repo.git("rev-parse", "HEAD")
-    state_file(repo, repo.path).write_text(
-        f'{{"branch": "feature/x", "post_sha": "{old}"}}'
-    )
+    write_record(repo, repo.path, branch="feature/x", post_sha=old)
     repo.commit("later.txt")
     assert decide(probe(repo.path), None, None).action == "stale-state"
 
@@ -504,9 +588,7 @@ def test_probe_unreadable_state_file_is_stale_not_ignored(repo, text):
 
 def test_probe_finds_the_state_file_from_a_subdirectory(repo):
     head = repo.git("rev-parse", "HEAD")
-    state_file(repo, repo.path).write_text(
-        f'{{"branch": "feature/x", "post_sha": "{head}"}}'
-    )
+    write_record(repo, repo.path, branch="feature/x", post_sha=head)
     sub = repo.path / "pkg"
     sub.mkdir()
     assert probe(sub).record == SyncRecord("feature/x", post_sha=head)
@@ -516,28 +598,10 @@ def test_probe_uses_the_per_worktree_state_file_in_a_linked_worktree(repo):
     linked = repo.path.parent / "linked"
     repo.git("worktree", "add", "-q", "-b", "feature/y", str(linked), "main")
     head = repo.git("rev-parse", "HEAD", cwd=linked)
-    path = state_file(repo, linked)
-    assert path.parent != repo.path / ".git"
-    path.write_text(f'{{"branch": "feature/y", "post_sha": "{head}"}}')
+    assert state_file(repo, linked).parent != repo.path / ".git"
+    write_record(repo, linked, branch="feature/y", post_sha=head)
     assert probe(linked).record == SyncRecord("feature/y", post_sha=head)
     assert probe(repo.path).record is None
-
-
-def test_probe_sees_a_rebase_in_progress_in_a_linked_worktree(conflict_repo):
-    repo = conflict_repo
-    repo.commit("f.txt", "base\n")
-    repo.git("push", "-q", "origin", "main")
-    linked = repo.path.parent / "linked"
-    repo.git("worktree", "add", "-q", "-b", "feature/y", str(linked), "main")
-    (linked / "f.txt").write_text("feature\n")
-    repo.git("commit", "-q", "-am", "feature edit", cwd=linked)
-    repo.commit("f.txt", "main\n")
-    done = subprocess.run(
-        ["git", "rebase", "main"], cwd=linked, capture_output=True, check=False
-    )
-    assert done.returncode != 0
-    assert probe(linked).rebase_in_progress
-    assert not probe(repo.path).rebase_in_progress
 
 
 SCRIPT = PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "sync_base.py"

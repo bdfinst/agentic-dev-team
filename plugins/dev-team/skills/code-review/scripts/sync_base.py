@@ -21,6 +21,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import subprocess
 import sys
@@ -43,6 +44,9 @@ STATE_FILE = "code-review-sync.json"
 
 GH_TIMEOUT_SECONDS = 30
 
+# Listed as a dirty file when ``git diff`` fails, so the tree never reads clean.
+DIFF_FAILED = "(git diff failed)"
+
 CONTINUE_CMD = "sync_base.py continue"
 ABORT_CMD = "sync_base.py abort"
 
@@ -53,6 +57,14 @@ class SyncRecord:
 
     branch: str
     post_sha: str | None = None
+
+    def matches(self, branch: str | None, head_sha: str | None) -> bool:
+        """True when this record describes an update completed on ``branch`` at ``head_sha``."""
+        return (
+            self.post_sha is not None
+            and self.post_sha == head_sha
+            and self.branch == branch
+        )
 
 
 @dataclass(frozen=True)
@@ -89,7 +101,7 @@ class BranchState:
         base = self.default_base
         if base is None or not base.startswith(REMOTE_PREFIX):
             return None
-        return base[len(REMOTE_PREFIX) :]
+        return base.removeprefix(REMOTE_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -145,11 +157,8 @@ def _rule_in_progress(
         which = "rebase"
     elif state.merge_in_progress:
         which = "merge"
-    elif (
-        state.record is not None
-        and state.record.post_sha is not None
-        and state.record.post_sha == state.head_sha
-        and state.record.branch == state.branch
+    elif state.record is not None and state.record.matches(
+        state.branch, state.head_sha
     ):
         which = "unverified update"
     else:
@@ -164,11 +173,10 @@ def _rule_in_progress(
 def _rule_stale_state(
     state: BranchState, skip_reason: str | None, since_ref: str | None
 ):
-    return (
-        Decision("stale-state", "state file does not match this branch or HEAD")
-        if (state.record is not None)
-        else None
-    )
+    record = state.record
+    if record is None or record.matches(state.branch, state.head_sha):
+        return None
+    return Decision("stale-state", "state file does not match this branch or HEAD")
 
 
 def _rule_dirty(state: BranchState, skip_reason: str | None, since_ref: str | None):
@@ -221,16 +229,28 @@ def _git_out(cwd: Path | None, *args: str) -> str | None:
 
 
 def _dirty_files(cwd: Path | None) -> tuple[str, ...]:
-    """Tracked files with staged or unstaged changes; untracked files are not dirty."""
+    """Tracked files with staged or unstaged changes; untracked files are not dirty.
+
+    A failing ``git diff`` adds ``DIFF_FAILED`` so the tree is never read as clean.
+    """
     names: set[str] = set()
     for target in ("--cached", None):
         done = run_safe_git_diff(["--name-only", "-z"], cwd, text=True, target=target)
+        if done.returncode != 0:
+            names.add(DIFF_FAILED)
         names.update(name for name in done.stdout.split("\0") if name)
     return tuple(sorted(names))
 
 
 def _has_upstream(cwd: Path | None, branch: str) -> bool:
-    return _git_out(cwd, "config", "--get", f"branch.{branch}.merge") is not None
+    """True when the upstream names this branch on a real remote.
+
+    A branch cut from ``origin/main`` tracks it but was never pushed, so a
+    merge ref naming another branch, or a ``.`` (local) remote, does not count.
+    """
+    remote = _git_out(cwd, "config", "--get", f"branch.{branch}.remote")
+    merge = _git_out(cwd, "config", "--get", f"branch.{branch}.merge")
+    return remote not in (None, ".") and merge == f"{HEADS_PREFIX}{branch}"
 
 
 def _has_remote_branch(cwd: Path | None, branch: str) -> bool:
@@ -291,7 +311,9 @@ def _current_branch(cwd: Path | None, rebasing: bool) -> str | None:
         path = _git_path(cwd, name)
         if path is not None and path.is_file():
             ref = path.read_text().strip()
-            return ref[len(HEADS_PREFIX) :] if ref.startswith(HEADS_PREFIX) else None
+            return (
+                ref.removeprefix(HEADS_PREFIX) if ref.startswith(HEADS_PREFIX) else None
+            )
     return None
 
 
@@ -345,16 +367,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     decision = decide(probe(), args.skip_reason, args.since)
-    print(
-        json.dumps(
-            {
-                "action": decision.action,
-                "reason": decision.reason,
-                "files": list(decision.files),
-                "guidance": decision.guidance,
-            }
-        )
-    )
+    print(json.dumps(dataclasses.asdict(decision)))
     return 0
 
 
