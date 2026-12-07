@@ -60,6 +60,10 @@ DEFAULT_START_TIMEOUT_S = 120
 #: Seconds between HTTP polls while waiting for the server.
 POLL_INTERVAL_S = 0.25
 
+#: How far apart two readings of one process's start time may be. `ps` derives
+#: the start time from the current clock and the uptime, so it can drift a second.
+START_TIME_TOLERANCE_S = 2
+
 #: Lines of the server log shown when a start fails.
 LOG_TAIL_LINES = 40
 
@@ -339,6 +343,27 @@ def spawn_process(command: str, cwd: Path, log: Path) -> subprocess.Popen:
         )
 
 
+def process_start_epoch(pid: int) -> int | None:
+    """When `pid` started, in epoch seconds, from `ps -o lstart=` (the same on
+    Linux and macOS); None when there is no such process or `ps` cannot say.
+
+    Recorded next to a pid, it tells the process that was started from one that
+    later reused the pid, for example after a reboot."""
+    try:
+        result = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},  # month and day names in English
+        )
+        started = time.strptime(result.stdout.strip(), "%a %b %d %H:%M:%S %Y")
+        return int(time.mktime(started))
+    except (OSError, ValueError, OverflowError, subprocess.TimeoutExpired):
+        return None
+
+
 def process_alive(pid: int) -> bool:
     """True when `pid` is a live process group leader, which is what `start`
     makes every server. A process that is not a leader is a stranger that reused
@@ -357,7 +382,10 @@ def process_alive(pid: int) -> bool:
 
 
 def kill_process_group(pid: int) -> None:
-    """Stop every process in the group `pid` leads."""
+    """Stop every process in the group `pid` leads. Refuses this script's own
+    process and group, whatever the caller believes the pid is."""
+    if pid in (os.getpid(), os.getpgrp()):
+        raise ScriptError(f"refusing to signal {pid}: it is this script's own group")
     # macOS answers a group that holds only zombies with EPERM, not ESRCH.
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(pid, signal.SIGKILL)
@@ -397,6 +425,7 @@ class Runtime:
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     pid_alive: Callable[[int], bool] = process_alive
+    start_time: Callable[[int], int | None] = process_start_epoch
     run_install: Callable[[str, Path], tuple[int, str]] = run_shell
 
 
@@ -450,10 +479,16 @@ def _wait_for_answer(proc: Process, url: str, timeout_s: int, rt: Runtime) -> st
 
 
 def _write_state(
-    where: Paths, proc: Process, port: int, url: str, command: str
+    where: Paths,
+    proc: Process,
+    port: int,
+    url: str,
+    command: str,
+    start_epoch: int | None,
 ) -> None:
     state = {
         "pid": proc.pid,
+        "start_epoch": start_epoch,
         "port": port,
         "url": url,
         "command": command,
@@ -489,6 +524,20 @@ class ServerStatus(enum.Enum):
     UNRESPONSIVE = "unresponsive"  # the process lives but the URL does not answer
 
 
+def is_our_server(state: dict, rt: Runtime) -> bool:
+    """True only for the process `start` recorded: a live group leader that is not
+    this script's own group and still has the start time recorded with its pid.
+    Anything else is a stranger that reused the pid and must never be signalled."""
+    pid = state["pid"]
+    if pid in (os.getpid(), os.getpgrp()) or not rt.pid_alive(pid):
+        return False
+    recorded = state.get("start_epoch")
+    if isinstance(recorded, bool) or not isinstance(recorded, int):
+        return False
+    actual = rt.start_time(pid)
+    return actual is not None and abs(actual - recorded) <= START_TIME_TOLERANCE_S
+
+
 def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     """Confirm the recorded server is alive and answering. State left by a dead
     process is removed. State of a live process that does not answer is kept: only
@@ -496,7 +545,7 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     state = read_state(where)
     if state is None:
         return ServerStatus.NONE, None
-    if not rt.pid_alive(state["pid"]):
+    if not is_our_server(state, rt):
         where.state.unlink(missing_ok=True)
         return ServerStatus.NONE, None
     if not rt.http_get(state["url"]):
@@ -526,7 +575,7 @@ def stop_command(repo: Path, rt: Runtime, out: TextIO) -> int:
     if state is None:
         print("no server running", file=out)
         return EXIT_OK
-    if rt.pid_alive(state["pid"]):
+    if is_our_server(state, rt):
         rt.kill_group(state["pid"])
         print(f"stopped the dev server (process group {state['pid']})", file=out)
     else:
@@ -556,8 +605,14 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
         port = rt.pick_port()
         url = f"http://localhost:{port}"
         proc = rt.spawn(command.replace(PORT_PLACEHOLDER, str(port)), repo, where.log)
+        start_epoch = rt.start_time(proc.pid)
         _write_state(
-            where, proc, port, url, command.replace(PORT_PLACEHOLDER, str(port))
+            where,
+            proc,
+            port,
+            url,
+            command.replace(PORT_PLACEHOLDER, str(port)),
+            start_epoch,
         )
         print(
             f"waiting up to {timeout_s} s for the dev server on port {port}",
@@ -566,6 +621,15 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
         )
         outcome = _wait_for_answer(proc, url, timeout_s, rt)
         if outcome == "answered":
+            if start_epoch is None:
+                rt.kill_group(proc.pid)
+                proc.wait()
+                where.state.unlink(missing_ok=True)
+                raise ScriptError(
+                    f"cannot read the start time of process {proc.pid} with ps, so "
+                    "a later process with the same pid could not be told from the "
+                    "server; stopped it"
+                )
             print(url, file=out, flush=True)
             return EXIT_OK
         rt.kill_group(proc.pid)

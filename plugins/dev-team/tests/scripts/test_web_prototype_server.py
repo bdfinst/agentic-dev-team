@@ -36,6 +36,9 @@ posix_only = pytest.mark.skipif(
     sys.platform.startswith("win"), reason="the server script is POSIX only"
 )
 
+#: The start time fakes report for every pid, and `_write_state` records.
+START_EPOCH = 1_700_000_000
+
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype"
 SCRIPT = SCRIPTS_DIR / "web_prototype_server.py"
 SERVE = FIXTURES / "serve.py"
@@ -496,6 +499,7 @@ class FakeWorld:
             pick_port=lambda: self.ports.pop(0),
             clock=lambda: self.now,
             sleep=self._sleep,
+            start_time=lambda pid: START_EPOCH,
         )
 
     def _http_get(self, url):
@@ -905,14 +909,18 @@ def _write_state(repo: Path, **fields) -> Path:
         "port": 41500,
         "url": "http://localhost:41500",
         "command": "serve",
+        "start_epoch": START_EPOCH,
     }
     where.state.write_text(json.dumps({**state, **fields}))
     return where.state
 
 
-def _runtime(*, alive=True, answers=True, killed=None) -> wps.Runtime:
+def _runtime(
+    *, alive=True, answers=True, killed=None, start_time=START_EPOCH
+) -> wps.Runtime:
     return wps.Runtime(
         pid_alive=lambda pid: alive,
+        start_time=lambda pid: start_time,
         http_get=lambda url: answers,
         kill_group=(killed if killed is not None else []).append,
     )
@@ -1081,7 +1089,10 @@ class TestStartWhenAServerExists:
         _write_state(main_repo)
         world = FakeWorld()
         rt = wps.Runtime(
-            pid_alive=lambda pid: True, http_get=lambda url: True, spawn=world._spawn
+            pid_alive=lambda pid: True,
+            start_time=lambda pid: START_EPOCH,
+            http_get=lambda url: True,
+            spawn=world._spawn,
         )
 
         code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
@@ -1097,7 +1108,10 @@ class TestStartWhenAServerExists:
         _write_state(main_repo)
         world = FakeWorld()
         rt = wps.Runtime(
-            pid_alive=lambda pid: True, http_get=lambda url: False, spawn=world._spawn
+            pid_alive=lambda pid: True,
+            start_time=lambda pid: START_EPOCH,
+            http_get=lambda url: False,
+            spawn=world._spawn,
         )
 
         code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
@@ -1189,3 +1203,212 @@ class TestAliveHelper:
             assert not _alive(proc.pid)
         finally:
             proc.wait()
+
+
+@pytest.fixture
+def stranger(main_repo):
+    """A live server that is a process group leader but is not what the state file
+    says it is: what a recorded pid becomes after a reboot reuses it."""
+    port = _free_port()
+    proc = subprocess.Popen(
+        [sys.executable, str(SERVE), str(port)], start_new_session=True
+    )
+    url = f"http://localhost:{port}"
+    try:
+        assert _wait_until(lambda: _answers(url)), "the stranger never answered"
+        yield proc, url
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _answers(url: str) -> bool:
+    try:
+        return _fetch(url) == 200
+    except OSError:
+        return False
+
+
+@posix_only
+class TestPidReuse:
+    """A recorded pid is trusted only while the process still has the start time
+    recorded beside it. Otherwise it is somebody else's and is never signalled."""
+
+    def _record(self, repo: Path, proc, url: str, start_epoch) -> None:
+        _write_state(repo, pid=proc.pid, url=url, start_epoch=start_epoch)
+
+    def test_stop_never_signals_a_live_leader_whose_start_time_differs(
+        self, main_repo, stranger
+    ):
+        proc, url = stranger
+        self._record(main_repo, proc, url, 1_000_000_000)
+
+        stopped = _cli("stop", "--repo", str(main_repo))
+
+        assert stopped.returncode == 0, stopped.stderr
+        assert "no server running" in stopped.stdout
+        assert _alive(proc.pid)
+        assert _answers(url)
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_find_reports_no_server_for_a_reused_pid_and_removes_the_state(
+        self, main_repo, stranger
+    ):
+        proc, url = stranger
+        self._record(main_repo, proc, url, 1_000_000_000)
+
+        found = _cli("find", "--repo", str(main_repo))
+
+        assert found.returncode != 0
+        assert "no server running" in found.stdout
+        assert url not in found.stdout
+        assert not wps.paths(main_repo).state.exists()
+
+    def test_start_replaces_the_state_of_a_reused_pid_and_leaves_the_stranger_alone(
+        self, main_repo, stranger, reaper
+    ):
+        reaper.append(main_repo)
+        proc, url = stranger
+        self._record(main_repo, proc, url, 1_000_000_000)
+        _configured(main_repo, "--cmd", _serve_cmd())
+
+        started = _cli("start", "--repo", str(main_repo))
+
+        assert started.returncode == 0, started.stderr
+        assert started.stdout.splitlines()[-1] != url
+        assert _alive(proc.pid)
+        assert _server_pids(main_repo)[0] != proc.pid
+
+    def test_a_state_without_a_start_time_is_not_trusted(self, main_repo, stranger):
+        proc, url = stranger
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.state.write_text(json.dumps({"pid": proc.pid, "url": url}))
+
+        stopped = _cli("stop", "--repo", str(main_repo))
+
+        assert stopped.returncode == 0, stopped.stderr
+        assert _alive(proc.pid)
+
+
+class TestIdentityRules:
+    """The identity rules over injected process facts, with no real process."""
+
+    @pytest.mark.parametrize(
+        "start_time", [START_EPOCH, START_EPOCH + 2, START_EPOCH - 2]
+    )
+    def test_a_start_time_within_the_tolerance_is_the_same_process(
+        self, main_repo, start_time
+    ):
+        _write_state(main_repo, pid=4242)
+        killed: list[int] = []
+
+        wps.main(
+            ["stop", "--repo", str(main_repo)],
+            runtime=_runtime(killed=killed, start_time=start_time),
+        )
+
+        assert killed == [4242]
+
+    @pytest.mark.parametrize("start_time", [START_EPOCH + 3, START_EPOCH - 3, None])
+    def test_any_other_start_time_is_a_stranger(self, main_repo, start_time):
+        state = _write_state(main_repo, pid=4242)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)],
+            runtime=_runtime(killed=killed, start_time=start_time),
+        )
+
+        assert code == 0
+        assert killed == []
+        assert not state.exists()
+
+    @pytest.mark.parametrize("own", ["pid", "group"])
+    def test_this_scripts_own_process_and_group_are_never_signalled(
+        self, main_repo, own
+    ):
+        pid = os.getpid() if own == "pid" else os.getpgrp()
+        state = _write_state(main_repo, pid=pid)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)], runtime=_runtime(killed=killed)
+        )
+
+        assert code == 0
+        assert killed == []
+        assert not state.exists()
+
+    @pytest.mark.parametrize("own", ["pid", "group"])
+    def test_the_signalling_function_itself_refuses_this_scripts_own_group(
+        self, monkeypatch, own
+    ):
+        calls: list[tuple[int, int]] = []
+        monkeypatch.setattr(os, "killpg", lambda pid, sig: calls.append((pid, sig)))
+
+        with pytest.raises(wps.ScriptError):
+            wps.kill_process_group(os.getpid() if own == "pid" else os.getpgrp())
+
+        assert calls == []
+
+    def test_start_records_the_start_time_beside_the_pid(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld()
+
+        wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        state = json.loads(wps.paths(main_repo).state.read_text())
+        assert (state["pid"], state["start_epoch"]) == (900, START_EPOCH)
+
+    def test_start_stops_a_server_whose_start_time_cannot_be_read(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld()
+        rt = dataclasses.replace(world.runtime(), start_time=lambda pid: None)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "start time" in captured.err
+        assert "http://" not in captured.out
+        assert world.killed == [900]
+        assert not wps.paths(main_repo).state.exists()
+
+
+@posix_only
+class TestProcessStartEpoch:
+    def test_it_reads_the_start_time_of_a_live_process(self):
+        before = int(time.time()) - 2
+
+        epoch = wps.process_start_epoch(os.getpid())
+
+        assert epoch is not None
+        assert 0 < epoch <= before + 4
+        assert epoch == wps.process_start_epoch(os.getpid())  # stable across reads
+
+    def test_it_is_a_fresh_process_start_for_a_fresh_process(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        try:
+            epoch = wps.process_start_epoch(proc.pid)
+        finally:
+            proc.kill()
+            proc.wait()
+
+        assert epoch is not None
+        assert abs(epoch - time.time()) < 10
+
+    def test_it_is_none_for_a_pid_that_does_not_exist(self):
+        proc = subprocess.Popen(["true"])
+        proc.wait()
+
+        assert wps.process_start_epoch(proc.pid) is None
