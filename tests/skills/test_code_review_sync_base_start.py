@@ -1,0 +1,187 @@
+"""start() fetches and then rebases or merges the branch onto origin/<default>."""
+
+# ruff: noqa: F401, F811 (fixtures are imported from sync_base_helpers)
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+import pytest
+from sync_base_helpers import (
+    behind_main,
+    conflicting_edits,
+    gh_stub,
+    hermetic_git,
+    is_ancestor,
+    origin_refs,
+    probe,
+    repo,
+    start,
+    state_file,
+    sync_base_probe,
+)
+
+
+def test_start_rebases_a_local_only_branch_onto_origin_main(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    tip = repo.git("rev-parse", "origin/main")
+    before = origin_refs(repo)
+    result = start(repo.path)
+    assert (result.action, result.pre_sha) == ("rebased", own)
+    assert result.post_sha == repo.git("rev-parse", "HEAD") != own
+    assert is_ancestor(repo, tip)
+    assert (repo.path / "own.txt").exists()
+    assert "add own.txt" in repo.git("log", "--format=%s", "origin/main..HEAD")
+    assert origin_refs(repo) == before
+
+
+def test_start_merges_origin_main_into_a_published_branch_without_pushing(behind_main):
+    repo = behind_main
+    repo.git("push", "-q", "-u", "origin", "feature/x")
+    own = repo.commit("own.txt")
+    tip = repo.git("rev-parse", "origin/main")
+    before = origin_refs(repo)
+    result = start(repo.path)
+    assert (result.action, result.pre_sha) == ("merged", own)
+    assert is_ancestor(repo, tip) and is_ancestor(repo, own)
+    assert repo.git("rev-parse", "HEAD^1") == own
+    assert origin_refs(repo) == before
+
+
+def test_start_records_the_update_in_the_state_file(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    result = start(repo.path)
+    assert json.loads(state_file(repo, repo.path).read_text()) == {
+        "branch": "feature/x",
+        "pre_sha": own,
+        "action": "rebase",
+        "base": "origin/main",
+        "post_sha": result.post_sha,
+    }
+
+
+def test_start_passes_a_skip_through_and_changes_nothing(behind_main):
+    repo = behind_main
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path, skip_reason="json")
+    assert (result.action, result.reason) == ("skip", "json")
+    assert repo.git("rev-parse", "HEAD") == head
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_passes_stop_dirty_through_and_changes_nothing(behind_main):
+    repo = behind_main
+    (repo.path / "README.md").write_text("changed\n")
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path)
+    assert (result.action, result.files) == ("stop-dirty", ("README.md",))
+    assert repo.git("rev-parse", "HEAD") == head
+    assert repo.git("diff", "--name-only") == "README.md"
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_fetches_the_default_branch_before_updating(repo):
+    repo.commit("own.txt")
+    other = repo.path.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
+    (other / "landed.txt").write_text("x\n")
+    repo.git("add", "landed.txt", cwd=other)
+    repo.git("commit", "-q", "-m", "landed", cwd=other)
+    repo.git("push", "-q", "origin", "main", cwd=other)
+    landed = repo.git("rev-parse", "HEAD", cwd=other)
+    assert start(repo.path).action == "rebased"
+    assert is_ancestor(repo, landed)
+
+
+def test_start_on_a_branch_that_already_has_origin_main_is_up_to_date(repo):
+    own = repo.commit("own.txt")
+    result = start(repo.path)
+    assert result.action == "up-to-date"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_fast_forwards_a_branch_with_no_commits_of_its_own(behind_main):
+    repo = behind_main
+    result = start(repo.path)
+    assert result.action == "rebased"
+    assert repo.git("rev-parse", "HEAD") == repo.git("rev-parse", "origin/main")
+
+
+@pytest.mark.parametrize(
+    ("published", "action", "in_progress"),
+    [(False, "rebase", "rebase_in_progress"), (True, "merge", "merge_in_progress")],
+    ids=["rebase", "merge"],
+)
+def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
+    repo, published, action, in_progress
+):
+    own = conflicting_edits(repo, published)
+    result = start(repo.path)
+    assert (result.action, result.files, result.pre_sha) == (
+        "conflict",
+        ("f.txt",),
+        own,
+    )
+    assert result.post_sha is None
+    assert getattr(probe(repo.path), in_progress)
+    assert json.loads(state_file(repo, repo.path).read_text()) == {
+        "branch": "feature/x",
+        "pre_sha": own,
+        "action": action,
+        "base": "origin/main",
+    }
+
+
+def test_start_reports_a_failed_update_without_unmerged_paths_as_an_error(
+    behind_main,
+):
+    repo = behind_main
+    repo.commit("own.txt")
+    hook = repo.path / ".git" / "hooks" / "pre-rebase"
+    hook.write_text("#!/bin/sh\necho hook refuses >&2\nexit 1\n")
+    hook.chmod(0o755)
+    result = start(repo.path)
+    assert result.action == "error"
+    assert result.exit_code == 1
+    assert "hook refuses" in result.error
+    assert result.files == ()
+
+
+def test_start_fetch_failure_names_the_remote_and_leaves_the_branch_alone(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    repo.git("remote", "set-url", "origin", str(repo.path.parent / "no-such-origin"))
+    result = start(repo.path)
+    assert (result.action, result.remote) == ("fetch-failed", "origin")
+    assert "no-such-origin" in result.error
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(repo):
+    own = conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    saved = state_file(repo, repo.path).read_text()
+    again = start(repo.path)
+    assert again.action == "in-progress"
+    assert "sync_base.py continue" in again.guidance
+    assert state_file(repo, repo.path).read_text() == saved
+    assert json.loads(saved)["pre_sha"] == own
+
+
+@pytest.mark.parametrize("name", ["-x", "--upload-pack=touch pwned"])
+def test_default_branch_name_starting_with_a_dash_is_not_used_as_a_fetch_argument(
+    repo, monkeypatch, name
+):
+    monkeypatch.setattr(
+        sync_base_probe, "default_base_ref", lambda cwd: f"origin/{name}"
+    )
+    head = repo.git("rev-parse", "HEAD")
+    result = start(repo.path)
+    assert (result.action, result.reason) == ("skip", "unsafe default branch name")
+    assert repo.git("rev-parse", "HEAD") == head
+    assert not state_file(repo, repo.path).exists()
