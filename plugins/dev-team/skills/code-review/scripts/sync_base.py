@@ -10,15 +10,38 @@ A local-only branch is rebased; a published branch (upstream, ``origin/<branch>`
 open PR, or a PR lookup that errored) gets the base merged in, so nothing is
 ever force-pushed. No push or stash is ever requested.
 
+``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``.
+Every command is an argv list, never a shell string. The default base comes
+only from ``review_gate_hash.default_base_ref()``, so the update base and the
+review gate base cannot disagree.
+
 Stdlib-only. See docs/python-hook-contract.md.
 """
 
 from __future__ import annotations
 
+import argparse
+import json
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
+
+# skills/code-review/scripts -> skills/code-review -> skills -> plugin root
+# -> hooks/lib
+_HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_HOOKS_LIB_DIR))
+
+from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
+from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
 
 REMOTE_PREFIX = "origin/"
+HEADS_PREFIX = "refs/heads/"
+STATE_FILE = "code-review-sync.json"
+
+GH_TIMEOUT_SECONDS = 30
 
 CONTINUE_CMD = "sync_base.py continue"
 ABORT_CMD = "sync_base.py abort"
@@ -182,3 +205,158 @@ def decide(
         if decision is not None:
             return decision
     raise AssertionError("_rule_update always decides")
+
+
+def _git(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def _git_out(cwd: Path | None, *args: str) -> str | None:
+    done = _git(cwd, *args)
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip() or None
+
+
+def _dirty_files(cwd: Path | None) -> tuple[str, ...]:
+    """Tracked files with staged or unstaged changes; untracked files are not dirty."""
+    names: set[str] = set()
+    for target in ("--cached", None):
+        done = run_safe_git_diff(["--name-only", "-z"], cwd, text=True, target=target)
+        names.update(name for name in done.stdout.split("\0") if name)
+    return tuple(sorted(names))
+
+
+def _has_upstream(cwd: Path | None, branch: str) -> bool:
+    return _git_out(cwd, "config", "--get", f"branch.{branch}.merge") is not None
+
+
+def _has_remote_branch(cwd: Path | None, branch: str) -> bool:
+    ref = f"refs/remotes/{REMOTE_PREFIX}{branch}"
+    return _git_out(cwd, "rev-parse", "--verify", "-q", ref) is not None
+
+
+def _open_pr(cwd: Path | None, branch: str) -> bool | None:
+    """True or False when ``gh`` answers; None when it is missing, fails or is unreadable."""
+    try:
+        done = subprocess.run(
+            [
+                "gh",
+                "pr",
+                "list",
+                "--head",
+                branch,
+                "--state",
+                "open",
+                "--json",
+                "number",
+            ],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GH_TIMEOUT_SECONDS,
+        )
+        if done.returncode != 0:
+            return None
+        prs = json.loads(done.stdout)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+    return bool(prs) if isinstance(prs, list) else None
+
+
+def _git_path(cwd: Path | None, name: str) -> Path | None:
+    """Resolve a path inside the git dir; correct in linked worktrees."""
+    out = _git_out(cwd, "rev-parse", "--git-path", name)
+    if out is None:
+        return None
+    path = Path(out)
+    return path if path.is_absolute() else (cwd or Path.cwd()) / path
+
+
+def _exists(cwd: Path | None, name: str) -> bool:
+    path = _git_path(cwd, name)
+    return path is not None and path.exists()
+
+
+def _current_branch(cwd: Path | None, rebasing: bool) -> str | None:
+    """The branch HEAD is on; during a rebase HEAD is detached, so read the
+    branch being rebased from the rebase state instead."""
+    branch = _git_out(cwd, "symbolic-ref", "--short", "-q", "HEAD")
+    if branch is not None or not rebasing:
+        return branch
+    for name in ("rebase-merge/head-name", "rebase-apply/head-name"):
+        path = _git_path(cwd, name)
+        if path is not None and path.is_file():
+            ref = path.read_text().strip()
+            return ref[len(HEADS_PREFIX) :] if ref.startswith(HEADS_PREFIX) else None
+    return None
+
+
+def _read_record(cwd: Path | None) -> SyncRecord | None:
+    """The persisted sync record; an unreadable file reads as a record that
+    matches nothing, so it surfaces as stale-state rather than vanishing."""
+    path = _git_path(cwd, STATE_FILE)
+    if path is None or not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text())
+        branch, post_sha = data["branch"], data.get("post_sha")
+        if not isinstance(branch, str) or not isinstance(post_sha, str | None):
+            raise TypeError("state file fields have the wrong type")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return SyncRecord(branch="")
+    return SyncRecord(branch, post_sha)
+
+
+def probe(cwd: Path | None = None) -> BranchState:
+    """Read the branch state of the repository at ``cwd`` (default: the CWD)."""
+    rebasing = _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply")
+    branch = _current_branch(cwd, rebasing)
+    pr = None if branch is None else _open_pr(cwd, branch)
+    return BranchState(
+        branch=branch,
+        default_base=default_base_ref(cwd),
+        head_sha=_git_out(cwd, "rev-parse", "--verify", "-q", "HEAD"),
+        dirty_files=_dirty_files(cwd),
+        has_upstream=branch is not None and _has_upstream(cwd, branch),
+        has_remote_branch=branch is not None and _has_remote_branch(cwd, branch),
+        has_open_pr=pr is True,
+        pr_lookup_failed=branch is not None and pr is None,
+        rebase_in_progress=rebasing,
+        merge_in_progress=_exists(cwd, "MERGE_HEAD"),
+        record=_read_record(cwd),
+    )
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    decide_cmd = commands.add_parser(
+        "decide", help="print the update action for the current branch as JSON"
+    )
+    decide_cmd.add_argument("--skip-reason", default=None)
+    decide_cmd.add_argument("--since", default=None)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    decision = decide(probe(), args.skip_reason, args.since)
+    print(
+        json.dumps(
+            {
+                "action": decision.action,
+                "reason": decision.reason,
+                "files": list(decision.files),
+                "guidance": decision.guidance,
+            }
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
