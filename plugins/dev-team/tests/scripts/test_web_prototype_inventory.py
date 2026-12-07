@@ -643,6 +643,38 @@ class TestCallForms:
 
         assert report["flows"] == [{"from": "/login", "to": "/"}]
 
+    @pytest.mark.parametrize(
+        ("fixture", "path", "text"),
+        [
+            pytest.param(
+                "angular-routes",
+                "src/app/login.component.ts",
+                '@Component({ template: "" })\nexport class LoginComponent {\n'
+                '  go(id) { this.router.navigate(["/orders", id]); }\n}\n',
+                id="angular-navigate-array",
+            ),
+            pytest.param(
+                "angular-routes",
+                "src/app/login.component.html",
+                "<a [routerLink]=\"['/orders', order.id]\">o</a>\n",
+                id="angular-router-link-array",
+            ),
+            pytest.param(
+                "react-router",
+                "src/pages/Login.tsx",
+                'export default () => navigate("/orders/" + id);\n',
+                id="react-navigate-concatenation",
+            ),
+        ],
+    )
+    def test_a_link_with_a_dynamic_part_reaches_the_dynamic_route(
+        self, fixture, path, text
+    ):
+        report = report_for({**fixture_files(fixture), path: text})
+
+        edges = {(f["from"], f["to"]) for f in report["flows"]}
+        assert ("/login", "/orders/:id") in edges
+
 
 LINK_FORMS = [
     pytest.param("react-router", '<Link to="/a">x</Link>', ["/a"], id="react-link"),
@@ -718,6 +750,42 @@ LINK_FORMS = [
     ),
     pytest.param("sveltekit", '<a href="/a">x</a>', ["/a"], id="svelte-anchor"),
     pytest.param("sveltekit", "goto('/b');", ["/b"], id="svelte-goto"),
+    pytest.param(
+        "angular-routes",
+        "<a [routerLink]=\"['/orders', order.id]\">x</a>",
+        ["/orders/${}"],
+        id="angular-link-array-with-a-param",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/orders', id, 'edit'], { replaceUrl: true });",
+        ["/orders/${}/edit"],
+        id="angular-navigate-array-with-a-param-and-a-literal",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/a'], { queryParams: { x: id } });",
+        ["/a"],
+        id="angular-navigate-extras-are-not-segments",
+    ),
+    pytest.param(
+        "react-router",
+        'navigate("/orders/" + id);',
+        ["/orders/${}"],
+        id="react-navigate-concatenation",
+    ),
+    pytest.param(
+        "react-router",
+        "navigate('/orders' + '/' + id + '/edit');",
+        ["/orders/${}/edit"],
+        id="react-navigate-chained-concatenation",
+    ),
+    pytest.param(
+        "react-router",
+        'navigate("/a", { replace: true });',
+        ["/a"],
+        id="react-navigate-options-are-not-segments",
+    ),
 ]
 
 

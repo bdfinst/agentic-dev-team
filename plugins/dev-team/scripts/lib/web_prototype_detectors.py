@@ -426,10 +426,10 @@ FRAMEWORKS = (
         "a|button",
         (
             _p(r"""\brouterLink\s*=\s*"(/[^"]*)\""""),
-            _p(rf"\[routerLink\]\s*=\s*\"\s*\[?\s*{_S}"),
+            _p(rf"\[routerLink\]\s*=\s*\"\s*(?:\[\s*)?{_S}(?P<array>)"),
         ),
         (
-            _p(rf"\bnavigate\(\s*\[\s*{_S}"),
+            _p(rf"\bnavigate\(\s*\[\s*{_S}(?P<array>)"),
             _p(rf"\bnavigateByUrl\(\s*{_S}"),
         ),
     ),
@@ -451,14 +451,44 @@ def detect_frameworks(
     return [(fw, routes) for fw, routes in found if routes]
 
 
+_CONCAT_TERM = re.compile(rf"\s*\+\s*(?:{_S}|([\w$.]+(?:\([^()]*\))?))")
+_ARRAY_TERM = re.compile(rf"\s*,\s*(?:{_S}|([\w$.]+))")
+_PLACEHOLDER = "${}"  # an expression whose value is unknown; matches a dynamic segment
+
+
+def _link_target(match: re.Match[str], text: str) -> str:
+    """The first literal of a link, joined with the terms that follow it.
+
+    `"/orders/" + id` and `['/orders', id]` both become `/orders/${}`. A pattern
+    with an empty `array` group after its literal reads the comma-separated
+    elements of an array; an argument after the closing bracket is not a term.
+    """
+    target = match.group(1)
+    array = "array" in match.groupdict()
+    term = _ARRAY_TERM if array else _CONCAT_TERM
+    pos = match.end()
+    while found := term.match(text, pos):
+        literal = found.group(1)
+        if literal is None:
+            target += f"/{_PLACEHOLDER}" if array else _PLACEHOLDER
+        else:
+            target += f"/{literal.strip('/')}" if array else literal
+        pos = found.end()
+    return target
+
+
 def extract_links(frameworks: Sequence[Framework], text: str) -> list[str]:
-    """Absolute link targets in `text`, as written (query and hash kept)."""
+    """Absolute link targets in `text`, as written (query and hash kept).
+
+    A target built from an array (Angular) or a `+` chain keeps its literal
+    parts and shows each expression as `${}`.
+    """
     targets: set[str] = set()
     for fw in frameworks:
         for attrs in _tag_attrs(text, fw.link_tags):
             for pattern in fw.link_attrs:
-                targets.update(m.group(1) for m in pattern.finditer(attrs))
+                targets.update(_link_target(m, attrs) for m in pattern.finditer(attrs))
         for pattern in fw.link_calls:
-            targets.update(m.group(1) for m in pattern.finditer(text))
-    targets.update(m.group(1) for m in _HREF.finditer(text))
+            targets.update(_link_target(m, text) for m in pattern.finditer(text))
+    targets.update(_link_target(m, text) for m in _HREF.finditer(text))
     return sorted(t for t in targets if t.startswith("/") and not t.startswith("//"))
