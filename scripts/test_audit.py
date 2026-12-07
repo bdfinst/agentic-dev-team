@@ -1509,6 +1509,20 @@ def is_test_file_name(relative: str) -> bool:
     )
 
 
+def is_under_dirs_test_file(path: Path, dirs: list[str]) -> bool:
+    """True when `path` is a test file, outside any `fixtures` directory, under one of `dirs`.
+
+    These are the files a reference commit lists for `dirs`; a --glob match
+    outside them has no reference to compare with.
+    """
+    for directory in dirs:
+        with contextlib.suppress(ValueError):
+            relative = path.relative_to(Path(directory).resolve())
+            if is_test_file_name(relative.as_posix()):
+                return True
+    return False
+
+
 def walk_test_files(root: Path) -> set[Path]:
     """Test files under `root`; a `fixtures` directory is pruned, not entered."""
     found: set[Path] = set()
@@ -1661,6 +1675,7 @@ def list_test_blobs(commit: str, dirs: list[str], git_root: Path) -> dict[Path, 
             "--",
             *scopes,
         ],
+        GIT_BULK_TIMEOUT_SECONDS,
     )
     if listing.returncode != 0:
         raise AuditError(f"cannot list the test files at {commit}")
@@ -1710,8 +1725,13 @@ def read_blobs(git_root: Path, object_ids: list[str]) -> list[str]:
     return parse_batch_output(result.stdout)
 
 
-def renames_since(commit: str, git_root: Path) -> dict[Path, Path]:
-    """New path -> old path of each file `git diff -M` reports renamed since `commit`."""
+def renames_since(commit: str, dirs: list[str], git_root: Path) -> dict[Path, Path]:
+    """New path -> old path of each file `git diff -M` reports renamed since `commit`.
+
+    Only the paths under `dirs` are diffed, so a rename across directories where
+    one end is outside them is not found.
+    """
+    scopes = [scope_of(directory, git_root) for directory in dirs]
     diff = run_git(
         git_root,
         [
@@ -1722,6 +1742,8 @@ def renames_since(commit: str, git_root: Path) -> dict[Path, Path]:
             "--diff-filter=R",
             "--end-of-options",
             commit,
+            "--",
+            *scopes,
         ],
         GIT_BULK_TIMEOUT_SECONDS,
     )
@@ -1762,7 +1784,7 @@ def read_branch_reference(ref: str, dirs: list[str], hint: str = "") -> Referenc
     branch_point = merge_base_with_head(git_root, commit, ref)
     return Reference(
         read_commit_sources(branch_point, dirs, git_root),
-        renames_since(branch_point, git_root),
+        renames_since(branch_point, dirs, git_root),
     )
 
 
@@ -2183,7 +2205,8 @@ def collect_tests(args: argparse.Namespace, dirs: list[str]) -> list[AuditRow]:
     paths = discover_files(dirs, args.globs)
     if args.changed_since is None:
         return audit_files(paths, REPO_ROOT, marker_base_ref)
-    return audit_changed_files(paths, args.changed_since, dirs, marker_base_ref)
+    in_scope = [path for path in paths if is_under_dirs_test_file(path, dirs)]
+    return audit_changed_files(in_scope, args.changed_since, dirs, marker_base_ref)
 
 
 def run(argv: list[str]) -> str:

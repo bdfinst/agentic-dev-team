@@ -439,6 +439,27 @@ def test_a_pin_moved_to_another_file_without_a_marker_is_still_blocked(repo):
     )
 
 
+# --- --glob in the changed-since mode ------------------------------------------
+
+GLOB_TARGETS = {
+    "outside-the-dir": "tests/hooks/test_old.py",
+    "in-a-fixtures-dir": "tests/repo/fixtures/test_old.py",
+    "not-named-as-a-test-file": "tests/repo/old_cases.py",
+}
+
+
+@pytest.mark.parametrize("target", GLOB_TARGETS.values(), ids=GLOB_TARGETS)
+def test_a_glob_match_the_reference_does_not_list_is_not_audited_as_all_new(
+    repo, target
+):
+    repo.start_from({target: prose_pin_source("old_pin"), "README.md": "base\n"})
+    repo.commit({"README.md": "changed\n"}, "docs: edit")
+    result = repo.run_gate(
+        "--dir", SUITE_DIR, "--glob", target, "--changed-since", "origin/main", "--gate"
+    )
+    assert outcome(result) == CLEAR
+
+
 # --- a branch behind main -----------------------------------------------------
 
 MAIN_CHANGES = {

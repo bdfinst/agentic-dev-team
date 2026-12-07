@@ -1958,3 +1958,38 @@ def test_a_repo_without_origin_main_exits_2_with_nothing_on_stdout(
     code = audit.main([a.format(suite=suite) for a in argv])
     captured = capsys.readouterr()
     assert (code, captured.out, "origin/main" in captured.err) == (2, "", True)
+
+
+# --- reading the reference commit ----------------------------------------------
+
+
+def test_renames_since_lists_only_the_renames_inside_the_audited_dirs(fix_repo):
+    suite = fix_repo / "suite"
+    source = "def test_a():\n    assert 1\n"
+    write_tests(suite, "test_a.py", source)
+    write_tests(fix_repo / "docs", "a.md", "text\n")
+    base = commit_all(fix_repo, "chore: base")
+    git(fix_repo, "mv", "suite/test_a.py", "suite/test_b.py")
+    git(fix_repo, "mv", "docs/a.md", "docs/b.md")
+    renamed = audit.renames_since(base, [str(suite)], fix_repo.resolve())
+    assert renamed == {
+        (fix_repo / "suite" / "test_b.py").resolve(): (
+            fix_repo / "suite" / "test_a.py"
+        ).resolve()
+    }
+
+
+def test_the_test_file_listing_runs_under_the_bulk_git_timeout(fix_repo, monkeypatch):
+    suite = fix_repo / "suite"
+    write_tests(suite, "test_a.py", "def test_a():\n    assert 1\n")
+    commit_all(fix_repo, "chore: base")
+    timeouts = {}
+    real_run_git = audit.run_git
+
+    def recording_run_git(cwd, args, timeout=None):
+        timeouts[args[0]] = timeout
+        return real_run_git(cwd, args, timeout)
+
+    monkeypatch.setattr(audit, "run_git", recording_run_git)
+    audit.list_test_blobs("HEAD", [str(suite)], fix_repo.resolve())
+    assert timeouts["ls-tree"] == audit.GIT_BULK_TIMEOUT_SECONDS
