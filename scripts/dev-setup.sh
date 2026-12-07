@@ -273,6 +273,13 @@ else
   warn "node or npm not found — chk_eslint_templates will skip locally until you install Node (see .nvmrc), then run: bash scripts/dev-setup.sh"
 fi
 
+# --- bash 4+ (Bash regulator differential test) ----------------------------
+# The test needs `command_not_found_handle`, new in bash 4. macOS ships 3.2.
+if ! { command -v bash >/dev/null 2>&1 && bash -c '(( BASH_VERSINFO[0] >= 4 ))'; } \
+  && ! [ -x /opt/homebrew/bin/bash ]; then
+  warn "bash 4 or later not found — the Bash regulator differential test will skip locally until you install it (brew install bash)"
+fi
+
 # --- Graphify (code knowledge graph) ---------------------------------------
 # Graphify turns the repo into a queryable multi-modal knowledge graph. We use
 # its native Claude integration: `graphify install --project` writes the
