@@ -24,6 +24,9 @@ update. They act on the state file only when it names the current branch;
 merged | conflict | unresolved | error | nothing-to-continue``, ``finished |
 in-progress | nothing-to-finish``, ``aborted | stale-state | nothing-to-abort``.
 
+``resolve_since`` maps ``--since main`` to ``origin/<default>`` so a listing never
+uses a stale local branch; the ``resolve-since`` subcommand prints that ref.
+
 ``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``.
 Every command is an argv list, never a shell string. The default base comes
 only from ``review_gate_hash.default_base_ref()``, so the update base and the
@@ -57,6 +60,7 @@ __all__ = [
     "COMMANDS",
     "BranchState",
     "Decision",
+    "ResolvedSince",
     "SyncRecord",
     "SyncResult",
     "abort",
@@ -71,12 +75,19 @@ __all__ = [
 
 
 @dataclass(frozen=True)
+class ResolvedSince:
+    """The ref a ``--since`` listing diffs against; None when none was given."""
+
+    since: str | None
+
+
+@dataclass(frozen=True)
 class Command:
     """One subcommand: its help text, whether it takes the decision flags, and
     how it runs. A new subcommand is one entry in ``COMMANDS``."""
 
     help: str
-    run: Callable[[argparse.Namespace], Decision]
+    run: Callable[[argparse.Namespace], Decision | ResolvedSince]
     takes_decision_flags: bool = False
 
 
@@ -89,6 +100,11 @@ COMMANDS: dict[str, Command] = {
     "start": Command(
         "update the branch from origin/<default> and print the result as JSON",
         lambda args: start(None, args.skip_reason, args.since),
+        takes_decision_flags=True,
+    ),
+    "resolve-since": Command(
+        "print the ref a --since listing must diff against as JSON (uses --since)",
+        lambda args: ResolvedSince(resolve_since(probe(), args.since)),
         takes_decision_flags=True,
     ),
     "continue": Command(

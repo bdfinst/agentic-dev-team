@@ -14,7 +14,8 @@ allowed-tools: >-
   Bash(pnpm *), Bash(yarn *), Bash(tsc *), Bash(eslint *),
   Bash(git log *), Bash(gh run *), Bash(semgrep *),
   Bash(gitleaks *), Bash(lizard *), Bash(jscpd *),
-  Bash(ruff *), Bash(mypy *), Skill(review-agent *)
+  Bash(ruff *), Bash(mypy *), Skill(review-agent *),
+  Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" *)
 ---
 
 # Code Review
@@ -70,9 +71,12 @@ Arguments: $ARGUMENTS
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
 
+Step 1a updates the branch from `origin/<default>` first. `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip that update. See [`base-sync.md`](base-sync.md).
+
 ## Progress tracking
 
 ```text
+- [ ] Branch brought up to date (or skipped)
 - [ ] Target files determined
 - [ ] Documentation-only check (short-circuit if all docs)
 - [ ] Pre-flight gates passed
@@ -88,6 +92,10 @@ Arguments: $ARGUMENTS
 ```
 
 ## Steps
+
+### 1a. Bring the branch up to date
+
+Run this step before step 1, so the target list and the staging in step 1 use the current base. Read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/base-sync.md` ([`base-sync.md`](base-sync.md)) and follow it. It maps the flags to `--skip-reason`, runs `sync_base.py start`, and gives a fixed report line and next action for every result. Do not run `git stash`. Stop the review when the update cannot finish.
 
 ### 1. Determine target files
 

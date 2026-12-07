@@ -99,3 +99,21 @@ def test_cli_continue_then_finish_then_abort_walk_the_whole_update(repo):
     assert aborted["action"] == "aborted"
     assert repo.git("rev-parse", "HEAD") == own
     assert json.loads(run_cli(repo, "finish").stdout)["action"] == "nothing-to-finish"
+
+
+@pytest.mark.parametrize(
+    ("since", "resolved"),
+    [
+        ("main", "origin/main"),
+        ("origin/main", "origin/main"),
+        ("abc1234", "abc1234"),
+        (None, None),
+    ],
+)
+def test_cli_resolve_since_prints_the_ref_the_listing_must_diff_against(
+    behind_main, since, resolved
+):
+    args = ["--since", since] if since else []
+    done = run_cli(behind_main, "resolve-since", *args)
+    assert done.returncode == 0
+    assert json.loads(done.stdout) == {"since": resolved}

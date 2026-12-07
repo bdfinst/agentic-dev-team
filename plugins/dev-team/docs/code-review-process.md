@@ -32,11 +32,13 @@ See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugi
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#dbeafe', 'primaryTextColor': '#1e3a5f', 'primaryBorderColor': '#3b82f6', 'lineColor': '#64748b', 'secondaryColor': '#f1f5f9', 'tertiaryColor': '#e0f2fe', 'background': '#ffffff', 'mainBkg': '#dbeafe', 'nodeBorder': '#2563eb', 'clusterBkg': '#eff6ff', 'clusterBorder': '#bfdbfe', 'titleColor': '#1e3a5f', 'edgeLabelBackground': '#f8fafc'}}}%%
 flowchart TD
-    A[/code-review invoked/] --> B[1. Determine target files]
+    A[/code-review invoked/] --> U[1a. Bring the branch up to date]
+    U -->|updated, skipped, or up to date| B[1. Determine target files]
+    U -->|cannot update| XU[Stop — no review]
     B --> C{Auto-scope}
     C -->|dirty tree| D1[Uncommitted files]
     C -->|clean tree| D2[Full repo]
-    D1 --> DC{1a. All files docs-only?}
+    D1 --> DC{1d. All files docs-only?}
     D2 --> DC
     DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>write .pr-review-passed if auto-scoped + stop]
     DC -->|no| E[1b. REVIEW-CONTEXT.md]
@@ -61,6 +63,18 @@ flowchart TD
     S --> T[9. Write .pr-review-passed if applicable]
 ```
 
+### 1a. Bring the branch up to date
+
+Before it lists or stages any file, `/code-review` updates the branch from `origin/<default>`. A stale base makes reviewers report findings the default branch already fixed. The review-fix loop edits the real branch, so the branch must contain the current base.
+
+- A local-only branch (no upstream, no remote branch, no open PR) is rebased.
+- A published branch gets `origin/<default>` merged in, so nothing is force-pushed.
+- The step never pushes and never stashes. A dirty tree stops the step and asks you to review without updating or stop.
+- A failed fetch, an unfinished earlier update, or a conflict stops the review with a fixed message that names the next action. A conflict is aborted and the branch is restored.
+- `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip the update.
+
+After a rebase or merge the report prints an undo line, `git reset --hard <pre_sha>`. It is valid only before the review adds commits. The procedure and the result table are in [`base-sync.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/base-sync.md).
+
 ### 1. Determine target files
 
 File scope is resolved with this priority: `--path` → `--since` → `--all` → **auto-scope**.
@@ -73,7 +87,7 @@ Auto-scope (the default) runs `git diff --name-only` plus `git diff --cached --n
 | 201–500 | Warn, proceed |
 | > 500 | Warn and request confirmation |
 
-### 1a. Documentation-only short-circuit
+### 1d. Documentation-only short-circuit
 
 After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When auto-scoped to uncommitted changes, it writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked (#1886). It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
 
@@ -99,7 +113,7 @@ Deterministic checks run before any AI agent is invoked. Cheaper checks block ex
 | 4 | Semgrep SAST | `semgrep scan --config auto` | ERROR-severity findings |
 | 5 | Pipeline-red check | `gh run list` on current branch | failing CI (warn only) |
 
-The pipeline skips missing tools silently. Gate failures stop the pipeline, and no agents run. `--force --reason "<text>"` skips all gates (and the step-1a documentation-only short-circuit) and logs an entry to `.claude/metrics/override-audit.jsonl`. `--background` skips gates entirely.
+The pipeline skips missing tools silently. Gate failures stop the pipeline, and no agents run. `--force --reason "<text>"` skips all gates (and the step-1d documentation-only short-circuit) and logs an entry to `.claude/metrics/override-audit.jsonl`. `--background` skips gates entirely.
 
 ### 2b. Static analysis pre-pass
 
