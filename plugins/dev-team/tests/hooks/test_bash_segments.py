@@ -82,6 +82,56 @@ def test_wrappers_are_stripped(wrapped):
     assert _argvs(wrapped) == [["ls"]]
 
 
+@pytest.mark.parametrize(
+    ("command", "redirects"),
+    [
+        ("flock f git push", ["> f"]),
+        ("flock -n -w 5 lock git push", ["> lock"]),
+        ("flock -- f git push", ["> f"]),
+        ("taskset 0x1 git push", []),
+        ("taskset -c 0-2 git push", []),
+        ("caffeinate -i -t 9 git push", []),
+        ("chrt -f 10 git push", []),
+        ("unbuffer -p git push", []),
+        ("ltrace -f git push", []),
+    ],
+)
+def test_process_wrappers_are_stripped(command, redirects):
+    segment = bs.parse(command)[0]
+    assert segment.argv == ["git", "push"], command
+    assert segment.redirects == redirects and not segment.opaque_reason
+
+
+@pytest.mark.parametrize(
+    ("command", "redirects"),
+    [
+        ("chroot root git push", []),
+        ("firejail git push", []),
+        ("strace -f -o out git push", ["> out"]),
+    ],
+)
+def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
+    segment = bs.parse(command)[0]
+    assert segment.argv == ["git", "push"], command
+    assert segment.redirects == redirects and segment.untrusted_reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "flock -c 'git push' f",
+        "taskset -p 1 123",
+        "chrt -p 10 123",
+        "strace -p 123",
+        "watch git push",
+        "firejail --net=none git push",
+        "flock -xn f git push",
+    ],
+)
+def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
+    assert bs.parse(command)[0].opaque_reason, command
+
+
 def test_xargs_wrapper_is_stripped_with_its_flags():
     assert _argvs("ls | xargs -I {} -n 1 rm {}") == [["ls"], ["rm", "{}"]]
 
