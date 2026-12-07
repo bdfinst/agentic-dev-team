@@ -311,6 +311,17 @@ class TestGitFailure:
         assert result.stdout == ""
         assert result.stderr.strip()
 
+    @pytest.mark.parametrize("base", ["--output=pwned", "-x", "--stat"])
+    def test_a_base_that_looks_like_a_git_option_is_rejected(self, tmp_path, base):
+        repo = make_repo(tmp_path, {"a.txt": "x\n"})
+
+        result = run_inventory(repo, f"--base={base}")
+
+        assert result.returncode == 2
+        assert result.stdout == ""
+        assert result.stderr.strip()
+        assert not any(repo.glob("pwned*"))
+
     def test_no_default_branch_exits_2(self, tmp_path):
         repo = make_repo(tmp_path, {}, default="trunk")
 

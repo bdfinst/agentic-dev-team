@@ -462,6 +462,13 @@ class GitReader:
             "no default branch: origin/HEAD, main, and master all fail to resolve"
         )
 
+    def verify_base(self, base: str) -> None:
+        """Raise `GitError` unless `base` names a commit; stops it reading as an option."""
+        try:
+            self._git("rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}")
+        except GitError as exc:
+            raise GitError(f"invalid base ref {base!r}: {exc}") from exc
+
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
         out = self._git("diff", "--numstat", "--no-renames", "-z", span)
@@ -550,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
     reader = GitReader(args.repo)
     try:
         base = args.base or reader.default_base()
+        reader.verify_base(base)
         report = build_report(base, reader.changed(base), reader).to_dict()
     except GitError as exc:
         print(f"web_prototype_inventory: {exc}", file=sys.stderr)
