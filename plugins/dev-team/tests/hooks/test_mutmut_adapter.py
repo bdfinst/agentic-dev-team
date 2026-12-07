@@ -36,6 +36,7 @@ def _write_recorded_results(root: Path = Path(".")) -> None:
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ADAPTER_TIMEOUT", raising=False)
     monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc/core.py")
     monkeypatch.setattr(mutmut3, "argv", lambda: ["mutmut"])
     return tmp_path
@@ -372,3 +373,40 @@ def test_main_delegates_first_arg_as_output_path(monkeypatch) -> None:
     rc = mm.main(["result.json", "extra.json"])
     assert rc == 0
     assert captured["out"] == mm.Path("result.json")
+
+
+def test_a_second_run_leaves_the_first_runs_results_alone(tmp_path):
+    with mutmut3.fresh_results(tmp_path):
+        (tmp_path / "mutants").mkdir()
+        with pytest.raises(mutmut3.ResultsLocked), mutmut3.fresh_results(tmp_path):
+            pass
+        assert (tmp_path / "mutants").is_dir()
+
+    assert not (tmp_path / ".mutmut.lock").exists()
+
+
+def test_the_gate_skips_while_another_run_holds_the_lock(project, monkeypatch):
+    calls = _stub_mutmut(monkeypatch)
+    (project / ".mutmut.lock").mkdir()
+    (project / "mutants").mkdir()
+
+    assert mm.mutmut_run(project / "out.json") == 0
+
+    assert calls == []
+    assert (project / "mutants").is_dir()
+    assert json.loads((project / "out.json").read_text()) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "statuses"), [(4, ["Killed"]), (34, []), (None, [])], ids=str
+)
+def test_unlisted_exit_codes_count_and_non_results_do_not(tmp_path, code, statuses):
+    (tmp_path / "m.py").touch()
+    (tmp_path / "mutants").mkdir()
+    (tmp_path / "mutants" / "m.py.meta").write_text(
+        json.dumps({"exit_code_by_key": {"m.x_f__mutmut_1": code}})
+    )
+
+    files = mutmut3.read_results(tmp_path)["files"]
+
+    assert [m["status"] for f in files.values() for m in f["mutants"]] == statuses

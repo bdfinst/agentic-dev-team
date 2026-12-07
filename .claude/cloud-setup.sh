@@ -101,9 +101,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 # --- mutmut: the Python mutation lane (/mutation-testing) -------------------
 # The shipped adapter requires mutmut 3.9 or later.
-if ! command -v mutmut >/dev/null 2>&1; then
-  uv tool install "mutmut>=3.9" >/dev/null 2>&1 || true
-fi
+# Not guarded on presence: this also replaces a 2.x tool install.
+uv tool install "mutmut>=3.9" >/dev/null 2>&1 || true
 
 # --- adr-tools: /adr-tools + the adr-author agent ---------------------------
 # There is no apt package on Ubuntu. The scripts resolve their siblings through

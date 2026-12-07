@@ -104,7 +104,7 @@ def mutmut_run(output_file: Path) -> int:
         for file, info in results["files"].items()
         if not src_file or file == src_file
         for mutant in info["mutants"]
-        if mutant["status"] in ("Survived", "NoCoverage")
+        if mutant["status"] in mutmut3.UNKILLED_STATUSES
     ]
     output_file.write_text(json.dumps(zero_kills))
     return 0

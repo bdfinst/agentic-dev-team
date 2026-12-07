@@ -55,7 +55,6 @@ coupling entirely.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import subprocess
 import sys
 import time
@@ -120,38 +119,7 @@ MISSING_CLAUDE_MESSAGE = (
 _MUTMUT_LOCK_TIMEOUT_S = _timeout_from_env(
     "DEV_TEAM_MUTATION_MUTMUT_LOCK_TIMEOUT_S", 300
 )
-_MUTMUT_LOCK_POLL_INTERVAL_S = 0.1
 _MUTMUT_RUN_TIMEOUT_S = _timeout_from_env("DEV_TEAM_MUTATION_MUTMUT_TIMEOUT_S", 3600)
-
-
-def _acquire_mutmut_lock(
-    root: Path, *, timeout: float = _MUTMUT_LOCK_TIMEOUT_S
-) -> Path:
-    """Acquire a mutex directory guarding ``mutants/`` for one scoped run.
-
-    Concurrent runs in one checkout share that directory. ``Path.mkdir()`` is
-    atomic on POSIX and Windows, unlike ``fcntl``/``msvcrt`` file locks.
-    """
-    lock_dir = root / ".mutmut.lock"
-    deadline = time.monotonic() + timeout
-    while True:
-        try:
-            lock_dir.mkdir()
-            return lock_dir
-        except FileExistsError:
-            if time.monotonic() >= deadline:
-                raise RuntimeError(
-                    f"timed out after {timeout}s waiting for the mutmut lock at "
-                    f"{lock_dir} — a concurrent run may be stuck holding it "
-                    "(remove the directory if no run is in flight)"
-                ) from None
-            time.sleep(_MUTMUT_LOCK_POLL_INTERVAL_S)
-
-
-def _release_mutmut_lock(lock_dir: Path) -> None:
-    """Release the lock; never mask an exception the run is already raising."""
-    with contextlib.suppress(OSError):
-        lock_dir.rmdir()
 
 
 def run_scoped_mutmut(source_file: str, *, cwd: Path | None = None) -> dict:
@@ -169,9 +137,8 @@ def run_scoped_mutmut(source_file: str, *, cwd: Path | None = None) -> dict:
         raise RuntimeError(problem)
     root = cwd or Path(".")
     key = mutmut3.source_key(root, source_file)
-    lock_dir = _acquire_mutmut_lock(root)
     try:
-        with mutmut3.fresh_results(root):
+        with mutmut3.fresh_results(root, lock_timeout=_MUTMUT_LOCK_TIMEOUT_S):
             try:
                 proc = subprocess.run(
                     [*mutmut3.argv(), "run", mutmut3.mutant_filter(key)],
@@ -199,8 +166,8 @@ def run_scoped_mutmut(source_file: str, *, cwd: Path | None = None) -> dict:
                 )
             files = mutmut3.read_results(root)["files"]
             return {"files": {key: files[key]} if key in files else {}}
-    finally:
-        _release_mutmut_lock(lock_dir)
+    except mutmut3.ResultsLocked as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def extract_survivors(report: dict, source_file: str) -> list[dict]:
@@ -209,14 +176,25 @@ def extract_survivors(report: dict, source_file: str) -> list[dict]:
     Includes ``NoCoverage``: mutmut reports a function no test reaches that
     way, and it needs a test as much as a survivor does.
     """
-    unkilled = (mutation_report.STATUS_SURVIVED, mutation_report.STATUS_NO_COVERAGE)
     return [
         mutant
         for file, info in report["files"].items()
         if Path(file).name == Path(source_file).name
         for mutant in info["mutants"]
-        if mutant["status"] in unkilled
+        if mutant["status"] in mutmut3.UNKILLED_STATUSES
     ]
+
+
+def _only_file(report: dict, source_file: str) -> dict:
+    """Narrow a report to one file: its exact key, else its first basename match.
+
+    A seeded report can cover many files; the others must not reach the score.
+    """
+    files = report["files"]
+    name = Path(source_file).name
+    matches = [source_file] if source_file in files else []
+    matches += [key for key in files if Path(key).name == name]
+    return {"files": {matches[0]: files[matches[0]]} if matches else {}}
 
 
 # =============================================================================
@@ -371,7 +349,7 @@ def _score_round(
     previous round.
     """
     if ctx.initial_report is not None and round_num == 1:
-        report = ctx.initial_report
+        report = _only_file(ctx.initial_report, source_file)
     else:
         report = run_scoped_mutmut(source_file, cwd=ctx.cwd)
 

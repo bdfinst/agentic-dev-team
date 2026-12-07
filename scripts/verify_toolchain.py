@@ -36,7 +36,9 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
+from pathlib import Path
 
 TIMEOUT_SECONDS = 120
 
@@ -108,13 +110,14 @@ def _first_line(text: str) -> str:
     return ""
 
 
-def _run(argv: Sequence[str]) -> tuple[bool, str]:
+def _run(argv: Sequence[str], cwd: str | None = None) -> tuple[bool, str]:
     """Execute argv. Return (ok, detail). Never raises."""
     if shutil.which(argv[0]) is None:
         return False, "not on PATH"
     try:
         proc = subprocess.run(
             list(argv),
+            cwd=cwd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=TIMEOUT_SECONDS,
@@ -139,7 +142,11 @@ def _run(argv: Sequence[str]) -> tuple[bool, str]:
 def check_commands() -> list[Result]:
     results = []
     for label, argv, required, why in COMMAND_CHECKS:
-        ok, detail = _run(argv)
+        # mutmut 3 loads its configuration before it parses arguments, so it
+        # needs a directory with a guessable src/ to answer at all.
+        with tempfile.TemporaryDirectory() as scratch:
+            Path(scratch, "src").mkdir()
+            ok, detail = _run(argv, cwd=scratch if label == "mutmut" else None)
         results.append(Result(label, ok, required, why, detail))
     return results
 

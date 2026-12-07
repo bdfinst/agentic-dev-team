@@ -135,18 +135,25 @@ def test_run_scoped_mutmut_refuses_an_unsupported_version(tmp_path: Path, monkey
     assert calls == []
 
 
-def test_acquire_mutmut_lock_times_out_when_already_held(tmp_path: Path):
-    held = loop._acquire_mutmut_lock(tmp_path)
-    try:
-        with pytest.raises(RuntimeError, match="timed out"):
-            loop._acquire_mutmut_lock(tmp_path, timeout=0.3)
-    finally:
-        loop._release_mutmut_lock(held)
+def test_run_scoped_mutmut_gives_up_on_a_held_lock(tmp_path: Path, monkeypatch, mutmut):
+    calls = _fake_run(monkeypatch)
+    monkeypatch.setattr(loop, "_MUTMUT_LOCK_TIMEOUT_S", 0.2)
+    (tmp_path / ".mutmut.lock").mkdir()
+
+    with pytest.raises(RuntimeError, match="holds"):
+        loop.run_scoped_mutmut("src/a.py", cwd=tmp_path)
+
+    assert calls == []
 
 
-def test_acquire_mutmut_lock_succeeds_once_released(tmp_path: Path):
-    loop._release_mutmut_lock(loop._acquire_mutmut_lock(tmp_path))
-    loop._release_mutmut_lock(loop._acquire_mutmut_lock(tmp_path, timeout=1))
+def test_a_seeded_report_is_narrowed_to_the_exact_target_file():
+    report = _report(
+        _survived("1", "a/utils.py", 5),
+        _survived("2", "b/utils.py", 9),
+    )
+
+    assert list(loop._only_file(report, "b/utils.py")["files"]) == ["b/utils.py"]
+    assert loop._only_file(report, "c/other.py") == {"files": {}}
 
 
 # =============================================================================
@@ -163,18 +170,6 @@ def test_extract_survivors_filters_to_target_file():
     assert len(survivors) == 1
     assert survivors[0]["location"]["start"]["line"] == 5
     assert survivors[0]["mutatorName"] == "mutmut"
-
-
-# =============================================================================
-# Scenario: _release_mutmut_lock swallows a release-time OSError rather
-# than masking whatever exception the run itself was raising (#1584 review).
-# =============================================================================
-def test_release_mutmut_lock_swallows_a_missing_directory(tmp_path: Path):
-    lock_dir = tmp_path / ".mutmut.lock"
-    lock_dir.mkdir()
-    lock_dir.rmdir()  # already gone — simulates a race/double-release
-
-    loop._release_mutmut_lock(lock_dir)  # must not raise
 
 
 # =============================================================================

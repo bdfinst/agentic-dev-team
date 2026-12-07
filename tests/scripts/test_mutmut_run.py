@@ -41,6 +41,8 @@ def test_build_config_limits_mutmut_to_one_module():
 
 
 def test_copy_tree_skips_ignored_files(tmp_path: Path, monkeypatch):
+    for key in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX"):
+        monkeypatch.delenv(key, raising=False)
     for key, value in hermetic_git_env().items():
         monkeypatch.setenv(key, value)
     repo, copy = tmp_path / "repo", tmp_path / "copy"

@@ -103,7 +103,7 @@ def _summary(results: dict) -> tuple[dict[str, int], list[str]]:
         for mutant in info["mutants"]:
             status = mutant["status"]
             counts[status] = counts.get(status, 0) + 1
-            if status != "Killed":
+            if status != "Killed":  # timeouts are listed too
                 line = mutant["location"]["start"]["line"]
                 survivors.append(f"{status} {file}:{line} {mutant['id']}")
     return counts, survivors

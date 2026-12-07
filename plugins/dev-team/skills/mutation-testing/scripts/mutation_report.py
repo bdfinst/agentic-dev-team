@@ -299,8 +299,7 @@ def has_static_field(data: dict, file_path: str) -> bool:
 
     Data-based (takes an already-parsed ``data`` dict) rather than
     ``Path``-based. This module's public API is not uniformly ``Path``-based
-    — ``parse_mutmut_junitxml``/``score_mutmut_junitxml``/
-    ``survivors_from_mutmut_junitxml`` already take raw input — so this is
+    — ``score_data``/``survivors_from_data`` already take parsed input — so this is
     an established shape, not a new one. It exists to serve the CLI's
     pre-dispatch diagnostic, which already holds the parsed report; a
     ``Path``-based signature would force the ``--skip-static`` path to
@@ -335,9 +334,7 @@ def _resolve_survivor_line(mutant: dict) -> int | None:
     non-int value, or a ``bool`` — ``bool`` is an ``int`` subclass in
     Python but is never a real line number) all resolve to ``None``. This
     matches the module's never-raise-on-bad-input posture (see the module
-    docstring, ``load_report``'s "never raises" note, and
-    ``parse_mutmut_junitxml``'s "malformed input returns empty rather than
-    raising"). Extracted from ``_survivors_by_line_from_data``'s original
+    docstring and ``load_report``'s "never raises" note). Extracted from ``_survivors_by_line_from_data``'s original
     inline unwrap so ``_accepted_static_survivors_from_data`` can reuse the
     same hardened logic instead of duplicating it.
     """
@@ -388,9 +385,7 @@ def _survivors_by_line_from_data(
       but is never a real line number), or a missing/non-dict ``location``/
       ``start`` value of any shape — such a survivor never forms or joins a
       cluster. This matches the module's never-raise-on-bad-input posture
-      (see the module docstring, ``load_report``'s "never raises" note, and
-      ``parse_mutmut_junitxml``'s "malformed input returns empty rather
-      than raising"): no ``location``/``start``/``line`` shape, however
+      (see the module docstring and ``load_report``'s "never raises" note): no ``location``/``start``/``line`` shape, however
       malformed, raises ``AttributeError``/``TypeError`` here.
     - Returns ``{"clusters": [], "unclustered": []}`` when the file is not in
       the report or has no survivors.
