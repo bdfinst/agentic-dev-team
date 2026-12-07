@@ -536,8 +536,8 @@ def test_empty_heredoc_delimiter_is_unparseable_not_a_crash():
         ("x=1; ls", "allow"),
         ("sed 's/a/b/' -i file.txt", None),
         ("sed 1p -e '1e id' README.md", None),
-        ("printf -v 'a[$(touch /tmp/p)]' x", None),
-        ("test -v 'a[$(id)]'", None),
+        ("printf -v 'a[$(touch /tmp/p)]' x", "ask"),
+        ("test -v 'a[$(id)]'", "ask"),
         ("tsc --noEmit false", None),
         ("(git status) 2>/dev/null", "allow"),
         ("( ls ) > out", None),
@@ -599,8 +599,8 @@ def test_role_deny_on_a_redirect_outranks_the_opaque_ask():
 @pytest.mark.parametrize(
     "command, decision",
     [
-        ("printf '-va[$(touch /tmp/p)]' x", None),
-        ("printf -vPATH /tmp/evil; git status", None),
+        ("printf '-va[$(touch /tmp/p)]' x", "ask"),
+        ("printf -vPATH /tmp/evil; git status", "ask"),
         ("printf '%s' hello", "allow"),
         ("git log --oneline -- path", "allow"),
         ("git diff HEAD -- file", "allow"),
@@ -897,3 +897,19 @@ def test_assignments_pid_quotes_and_named_coprocs_cannot_hide_a_subagent_push(
 )
 def test_script_the_parser_cannot_see_is_never_auto_allowed(command):
     assert _decide(command, "software-engineer")["decision"] in ("ask", "deny")
+
+
+@pytest.mark.parametrize(
+    ("command", "agent", "careful", "decision"),
+    [
+        ("git push $((x))", "software-engineer", False, "deny"),
+        ("git push --force origin main $((x))", "", True, "deny"),
+        ("echo $((x))", "", False, "ask"),
+        ("y=$((x))", "", False, "ask"),
+        ("cat <<E\n$((x))\nE", "", False, "ask"),
+    ],
+)
+def test_arithmetic_evaluation_asks_but_never_weakens_a_deny(
+    command, agent, careful, decision
+):
+    assert _decide(command, agent, careful)["decision"] == decision

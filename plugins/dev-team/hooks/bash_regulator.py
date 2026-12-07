@@ -378,7 +378,9 @@ def _redirect_only_rule(segment, rules, agent_type: str) -> dict | None:
 def evaluate_segment(segment, rules, agent_type: str, careful: bool) -> dict | None:
     """The deciding rule for one segment, or None to fall through."""
     if not segment.argv:
-        return _redirect_only_rule(segment, rules, agent_type)
+        return _redirect_only_rule(segment, rules, agent_type) or _evaluated_ask(
+            segment
+        )
     if segment.opaque_reason:
         # A role deny on the redirect holds whatever the command turns out to be.
         return _redirect_only_rule(segment, rules, agent_type) or {
@@ -387,13 +389,12 @@ def evaluate_segment(segment, rules, agent_type: str, careful: bool) -> dict | N
             "reason": segment.opaque_reason,
         }
     argv = _normalized_argv(segment)
-    untrusted = bool(segment.untrusted_reason) or "/" in segment.argv[0]
+    untrusted = (
+        bool(segment.untrusted_reason or segment.evaluated_reason)
+        or "/" in segment.argv[0]
+    )
     if segment.cmd == "git" and len(argv) > 1 and argv[1].startswith("-"):
         untrusted = True
-    if (segment.cmd == "printf" and any(w.startswith("-v") for w in argv[1:])) or (
-        segment.cmd in ("test", "[") and "-v" in argv[1:]
-    ):
-        untrusted = True  # the variable operand is evaluated as an array subscript
     destructive = _destructive_rule(argv, careful)
     matched = None
     for rule in rules:
@@ -406,7 +407,19 @@ def evaluate_segment(segment, rules, agent_type: str, careful: bool) -> dict | N
     # still wins when it also denies (careful mode) or no rule matched.
     if matched and matched["decision"] == "deny":
         return matched
-    return destructive or matched
+    return destructive or _evaluated_ask(segment) or matched
+
+
+def _evaluated_ask(segment) -> dict | None:
+    """Ask for a segment that evaluates a variable as arithmetic, once no
+    deny or destructive rule has decided it: the value can run a command."""
+    if not segment.evaluated_reason:
+        return None
+    return {
+        "id": "evaluated-variable",
+        "decision": "ask",
+        "reason": segment.evaluated_reason,
+    }
 
 
 def decide(
