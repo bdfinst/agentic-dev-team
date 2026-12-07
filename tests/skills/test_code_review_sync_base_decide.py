@@ -119,8 +119,16 @@ def test_interrupted_update_outranks_the_dirty_check():
         SyncRecord("other-branch", post_sha=HEAD),
         SyncRecord("feature/x", post_sha="b" * 40),
         SyncRecord("feature/x", post_sha=None),
+        SyncRecord("feature/x", pre_sha="b" * 40),
+        SyncRecord("other-branch", pre_sha=HEAD),
     ],
-    ids=["other-branch", "head-moved", "no-post-sha"],
+    ids=[
+        "other-branch",
+        "head-moved",
+        "no-shas",
+        "never-completed-head-moved",
+        "never-completed-other-branch",
+    ],
 )
 def test_state_file_that_no_longer_matches_is_stale(record):
     assert decide(clean_branch(record=record), None, None).action == "stale-state"

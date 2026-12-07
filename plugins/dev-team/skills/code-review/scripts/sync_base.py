@@ -10,7 +10,8 @@ A local-only branch is rebased; a published branch (upstream, ``origin/<branch>`
 open PR, or a PR lookup that errored) gets the base merged in, so nothing is
 ever force-pushed. No push or stash is ever requested.
 
-``start`` runs the update: it fetches (bounded, never prompting), refuses with
+``start`` runs the update: it fetches (with a timeout and git's own terminal
+prompts disabled), refuses with
 ``error`` if the branch or HEAD changed meanwhile, then rebases or merges, recording the
 branch, pre-update SHA and (once clean) post-update SHA in an update record. Results:
 ``rebased | merged | up-to-date | conflict | error | fetch-failed``, or a

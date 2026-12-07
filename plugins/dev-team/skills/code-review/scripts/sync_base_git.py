@@ -40,7 +40,8 @@ def _git(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
 def _git_fetch(
     cwd: Path | None, remote: str, branch: str, timeout: float
 ) -> subprocess.CompletedProcess[str]:
-    """Fetch without ever prompting; raises ``TimeoutExpired`` after ``timeout``."""
+    """Fetch with git's own terminal prompts disabled (a helper such as ssh may
+    still prompt); raises ``TimeoutExpired`` after ``timeout``."""
     return subprocess.run(
         ["git", "fetch", "--end-of-options", remote, branch],
         cwd=cwd,

@@ -249,6 +249,26 @@ def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(r
     assert json.loads(saved)["pre_sha"] == own
 
 
+@pytest.mark.parametrize(
+    ("published", "verb"),
+    [(False, "rebase"), (True, "merge")],
+    ids=["rebase", "merge"],
+)
+def test_start_after_a_hand_abort_points_to_abort_which_clears_the_record(
+    repo, published, verb
+):
+    own = conflicting_edits(repo, published)
+    assert start(repo.path).action == "conflict"
+    repo.git(verb, "--abort")
+    again = start(repo.path)
+    assert (again.action, again.reason) == ("in-progress", "unfinished update")
+    assert "sync_base.py abort" in again.guidance
+    assert "sync_base.py continue" not in again.guidance
+    aborted = sync_base.abort(repo.path)
+    assert (aborted.action, aborted.pre_sha) == ("aborted", own)
+    assert start(repo.path).action == "conflict"
+
+
 # A ref name cannot hold a space, so the second name is the closest legal form
 # of a ``--upload-pack=<command>`` option.
 @pytest.mark.parametrize("name", ["-x", "--upload-pack=touch-pwned"])

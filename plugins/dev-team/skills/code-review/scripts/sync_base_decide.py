@@ -26,6 +26,9 @@ UNVERIFIED_GUIDANCE = (
     f"Verify with the tests and lint, then run {FINISH_CMD}, "
     f"or restore the branch with {ABORT_CMD}."
 )
+# For an update that stopped without completing and is no longer running, such as
+# after a hand-run ``git rebase --abort``: only the record is left.
+UNFINISHED_GUIDANCE = f"Run {ABORT_CMD} to clear the update record, then re-run."
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,15 @@ class SyncRecord:
     post_sha: str | None = None
     pre_sha: str | None = None
     resolved: tuple[str, ...] = ()
+
+    def never_completed_at(self, branch: str | None, head_sha: str | None) -> bool:
+        """True when an update of ``branch`` started at ``head_sha`` and left it there."""
+        return (
+            self.post_sha is None
+            and self.pre_sha is not None
+            and self.pre_sha == head_sha
+            and self.branch == branch
+        )
 
     def matches(self, branch: str | None, head_sha: str | None) -> bool:
         """True when this record describes an update completed on ``branch`` at ``head_sha``."""
@@ -170,6 +182,12 @@ def _rule_in_progress(
     if state.record is not None and state.record.matches(state.branch, state.head_sha):
         return Decision(
             "in-progress", "unverified update", guidance=UNVERIFIED_GUIDANCE
+        )
+    if state.record is not None and state.record.never_completed_at(
+        state.branch, state.head_sha
+    ):
+        return Decision(
+            "in-progress", "unfinished update", guidance=UNFINISHED_GUIDANCE
         )
     return None
 
