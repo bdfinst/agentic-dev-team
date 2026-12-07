@@ -457,6 +457,8 @@ def test_substitution_inside_parameter_expansion_is_lifted():
         "RANDOM+=x",
         "RANDOM[0]='a[x]'; true",
         "SRANDOM=x",
+        "HISTCMD='a[x]'; true",
+        "OPTIND=x",
         "y=${(P)x}",
     ],
 )
@@ -472,6 +474,7 @@ def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
         "echo $(( ((1))+2 ))",
         'echo "$((2*3))" "$((1?2:3))"',
         "RANDOM=5",
+        "OPTIND=1",
         "echo ${a[0]}",
         "echo ${#a[@]}",
         "[[ -f x ]]",

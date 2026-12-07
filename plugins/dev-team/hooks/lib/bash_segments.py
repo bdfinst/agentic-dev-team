@@ -62,9 +62,11 @@ _ARITHMETIC_VARIABLE_RE = re.compile(
     r"|\$\{[^}]*@P"
     r"|\$\{\([^}]*[eP]"
 )
-# `RANDOM` and `SRANDOM` have the integer attribute, so a value assigned to
-# them, or to an element of them, is arithmetic.
-_INTEGER_ASSIGNMENT_RE = re.compile(r"^S?RANDOM(?:\[[^\]]*\])?\+?=(.*)", re.DOTALL)
+# bash's writable integer variables (`declare -p` in a bare bash 5.3): a
+# value assigned to them, or to an element of them, is arithmetic.
+_INTEGER_ASSIGNMENT_RE = re.compile(
+    r"^(?:S?RANDOM|HISTCMD|OPTIND|BASHPID)(?:\[[^\]]*\])?\+?=(.*)", re.DOTALL
+)
 _DECLARE_BUILTINS = {"declare", "typeset", "local", "export", "readonly"}
 # Builtins whose arguments are variable names: a subscript in one is arithmetic.
 _VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
