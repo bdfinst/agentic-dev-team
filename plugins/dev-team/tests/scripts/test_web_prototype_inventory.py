@@ -24,6 +24,8 @@ sys.path.insert(0, str(_SCRIPTS / "lib"))
 # importlib import mode does not put this directory on sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import web_prototype_detectors as detectors
+import web_prototype_inventory as inventory_module
 from git_fixtures import git, init, isolate_git
 
 SCRIPT = _SCRIPTS / "web_prototype_inventory.py"
@@ -53,6 +55,15 @@ def make_repo(root: Path, files: dict[str, str], *, default: str = "main") -> Pa
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "prototype")
     return repo
+
+
+def fixture_files(name: str) -> dict[str, str]:
+    root = FIXTURES / name
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
 
 
 def run_inventory(repo: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -147,3 +158,225 @@ class TestGitFailure:
         assert result.returncode == 2
         assert result.stdout == ""
         assert "main" in result.stderr
+
+
+FRAMEWORK_CASES = [
+    pytest.param(
+        "react-router",
+        ["/", "/login", "/orders/:id"],
+        [("/login", "/"), ("/", "/orders/:id")],
+        id="react-router",
+    ),
+    pytest.param(
+        "next-app",
+        ["/", "/login", "/orders/[id]"],
+        [("/login", "/")],
+        id="next-app",
+    ),
+    pytest.param("next-pages", ["/", "/login"], [("/login", "/")], id="next-pages"),
+    pytest.param(
+        "vue-router",
+        ["/", "/login", "/orders/:id"],
+        [("/login", "/")],
+        id="vue-router",
+    ),
+    pytest.param(
+        "angular-routes",
+        ["/", "/login", "/orders/:id"],
+        [("/login", "/")],
+        id="angular-routes",
+    ),
+    pytest.param(
+        "sveltekit",
+        ["/", "/login", "/orders/[id]"],
+        [("/login", "/")],
+        id="sveltekit",
+    ),
+]
+
+
+class TestFrameworks:
+    @pytest.mark.parametrize(("fixture", "routes", "edges"), FRAMEWORK_CASES)
+    def test_reports_routes_one_screen_per_route_and_edges(
+        self, tmp_path, fixture, routes, edges
+    ):
+        repo = make_repo(tmp_path, fixture_files(fixture))
+
+        report = inventory(repo)
+
+        assert report["stack"] == [fixture]
+        assert [r["path"] for r in report["routes"]] == sorted(routes)
+        assert sorted(s["route"] for s in report["screens"]) == sorted(routes)
+        assert sorted((f["from"], f["to"]) for f in report["flows"]) == sorted(edges)
+
+    def test_screens_point_at_their_files(self, tmp_path):
+        repo = make_repo(tmp_path, fixture_files("react-router"))
+
+        screens = {s["route"]: s["file"] for s in inventory(repo)["screens"]}
+
+        assert screens == {
+            "/": "src/pages/Home.tsx",
+            "/login": "src/pages/Login.tsx",
+            "/orders/:id": "src/pages/Order.tsx",
+        }
+
+    def test_route_files_are_not_unclassified(self, tmp_path):
+        repo = make_repo(tmp_path, fixture_files("next-pages"))
+
+        report = inventory(repo)
+
+        assert report["unclassified"] == ["package.json", "pages/_app.tsx"]
+
+    def test_angular_follows_the_template_url_of_a_screen(self, tmp_path):
+        repo = make_repo(tmp_path, fixture_files("angular-routes"))
+
+        flows = inventory(repo)["flows"]
+
+        assert flows == [{"from": "/login", "to": "/"}]
+
+    def test_react_router_object_routes_and_index_routes(self, tmp_path):
+        repo = make_repo(
+            tmp_path,
+            {
+                "src/router.tsx": (
+                    'import { createBrowserRouter } from "react-router-dom";\n'
+                    'import Home from "./Home";\nimport About from "./About";\n'
+                    "export default createBrowserRouter([\n"
+                    "  { index: true, element: <Home /> },\n"
+                    '  { path: "about", element: <About /> },\n'
+                    "]);\n"
+                ),
+                "src/Home.tsx": "export default () => <p>Home</p>;\n",
+                "src/About.tsx": "export default () => <p>About</p>;\n",
+            },
+        )
+
+        routes = {r["path"]: r["file"] for r in inventory(repo)["routes"]}
+
+        assert routes == {"/": "src/Home.tsx", "/about": "src/About.tsx"}
+
+    def test_next_pages_in_a_project_that_is_not_next_are_not_routes(self, tmp_path):
+        files = fixture_files("next-pages")
+        del files["package.json"]
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        assert report["stack"] == []
+        assert report["routes"] == []
+        assert len(report["unclassified"]) == 3
+
+
+LINK_FORMS = [
+    pytest.param("react-router", '<Link to="/a">x</Link>', ["/a"], id="react-link"),
+    pytest.param(
+        "react-router",
+        "<NavLink className={c} to={`/b`}>x</NavLink>",
+        ["/b"],
+        id="react-navlink",
+    ),
+    pytest.param(
+        "react-router",
+        '<Navigate to="/c" replace />',
+        ["/c"],
+        id="react-navigate-element",
+    ),
+    pytest.param(
+        "react-router",
+        'go(); navigate("/d?x=1");',
+        ["/d?x=1"],
+        id="react-navigate-call",
+    ),
+    pytest.param("next-app", '<Link href="/a">x</Link>', ["/a"], id="next-link"),
+    pytest.param(
+        "next-app",
+        'router.push("/b"); router.replace("/c");',
+        ["/b", "/c"],
+        id="next-router",
+    ),
+    pytest.param(
+        "vue-router",
+        '<router-link to="/a">x</router-link>',
+        ["/a"],
+        id="vue-router-link",
+    ),
+    pytest.param(
+        "vue-router",
+        "<RouterLink :to=\"'/b'\">x</RouterLink>",
+        ["/b"],
+        id="vue-bound-literal",
+    ),
+    pytest.param(
+        "vue-router",
+        "<router-link :to=\"{ path: '/c' }\">x</router-link>",
+        ["/c"],
+        id="vue-bound-object",
+    ),
+    pytest.param(
+        "vue-router",
+        "router.push('/d'); router.push({ path: '/e' });",
+        ["/d", "/e"],
+        id="vue-router-push",
+    ),
+    pytest.param(
+        "angular-routes", '<a routerLink="/a">x</a>', ["/a"], id="angular-router-link"
+    ),
+    pytest.param(
+        "angular-routes",
+        "<a [routerLink]=\"['/b', id]\">x</a>",
+        ["/b"],
+        id="angular-link-array",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigate(['/c', id]);",
+        ["/c"],
+        id="angular-navigate-array",
+    ),
+    pytest.param(
+        "angular-routes",
+        "this.router.navigateByUrl('/d');",
+        ["/d"],
+        id="angular-navigate-by-url",
+    ),
+    pytest.param("sveltekit", '<a href="/a">x</a>', ["/a"], id="svelte-anchor"),
+    pytest.param("sveltekit", "goto('/b');", ["/b"], id="svelte-goto"),
+]
+
+
+class TestLinkForms:
+    @pytest.mark.parametrize(("framework", "text", "expected"), LINK_FORMS)
+    def test_each_framework_link_form_is_found(self, framework, text, expected):
+        chosen = [fw for fw in detectors.FRAMEWORKS if fw.name == framework]
+
+        assert detectors.extract_links(chosen, text) == expected
+
+    def test_relative_external_and_protocol_relative_targets_are_ignored(self):
+        text = '<a href="orders">a</a><a href="https://x.dev/y">b</a><a href="//cdn.dev/z">c</a>'
+
+        assert detectors.extract_links(list(detectors.FRAMEWORKS), text) == []
+
+    def test_another_frameworks_link_form_is_not_followed(self):
+        react = [fw for fw in detectors.FRAMEWORKS if fw.name == "react-router"]
+
+        assert detectors.extract_links(react, "router.push('/x');") == []
+
+
+MATCH_ROUTES = ["/", "/orders/:id", "/orders/new", "/files/[name]"]
+
+
+class TestMatchRoute:
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [
+            ("/", "/"),
+            ("/orders/42", "/orders/:id"),
+            ("/orders/42?tab=items#top", "/orders/:id"),
+            ("/orders/new", "/orders/new"),
+            ("/orders/${id}", "/orders/:id"),
+            ("/files/a.txt/", "/files/[name]"),
+            ("/nowhere", None),
+        ],
+    )
+    def test_target_resolves_to_the_most_specific_route(self, target, expected):
+        assert inventory_module.match_route(target, MATCH_ROUTES) == expected
