@@ -300,7 +300,7 @@ _NO_COMMAND_FLAGS = {
 }
 # Wrappers that join their arguments into a shell command string.
 _SHELL_STRING_WRAPPERS = {"watch"}
-_CHRT_PRIORITY_RE = re.compile(r"\s*[+-]?\d+")
+_CHRT_PRIORITY_RE = re.compile(r"[ \t\n\v\f\r]*[+-]?[0-9]+")
 
 
 class Unparseable(ValueError):
@@ -953,7 +953,7 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)  # env takes any `x=y` word as an assignment
         elif name == "nice" and re.fullmatch(r"-\d+", head):
             rest.pop(0)
-        elif operands and not head.startswith("-"):
+        elif operands and (head == "-" or not head.startswith("-")):
             opaque = _take_operands(name, rest, operands, added)
             break
         elif flag in _NO_COMMAND_FLAGS.get(name, ()):
@@ -974,6 +974,8 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)
         elif head.startswith("-") and len(head) > 1:
             opaque = f"{name} has an unrecognized option"
+        elif head == "-":
+            opaque = f"{name} takes `-` as an operand, not a command"
         else:
             break
     return _Stripped(rest, untrusted, opaque, added)

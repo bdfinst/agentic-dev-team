@@ -88,6 +88,7 @@ def test_wrappers_are_stripped(wrapped):
         ("flock f git push", ["> f"]),
         ("flock -n -w 5 lock git push", ["> lock"]),
         ("flock -- f git push", ["> f"]),
+        ("flock - git push", ["> -"]),
         ("taskset 0x1 git push", []),
         ("taskset -c 0-2 git push", []),
         ("caffeinate -i -t 9 git push", []),
@@ -139,6 +140,7 @@ def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
         "flock -- f -c 'git push'",
         "strace -o{x,'|git push'} true",
         'P="|git push"; strace -o "$P" true',
+        "nohup - git push",
     ],
 )
 def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
@@ -605,3 +607,8 @@ def test_bare_brace_in_a_parameter_is_unparseable():
 
 def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():
     assert ["git", "push"] in _argvs('echo "$(echo "${y:-"a)"}"; git push)"')
+
+
+def test_chrt_priority_is_an_ascii_number():
+    """strtol reads no other digits, so chrt 2.41+ runs `٣` as the command."""
+    assert bs.parse("chrt -o ٣ git push")[0].argv[0] == "٣"
