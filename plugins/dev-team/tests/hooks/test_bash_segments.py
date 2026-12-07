@@ -96,6 +96,9 @@ def test_wrappers_are_stripped(wrapped):
         ("ltrace -f git push", []),
         ("ltrace -x main -w 5 git push", []),
         ("chrt --other git push", []),
+        ("chrt -o -- git push", []),
+        ("chrt -o +0 git push", []),
+        ("chrt -o ' 0' git push", []),
     ],
 )
 def test_process_wrappers_are_stripped(command, redirects):
@@ -132,6 +135,10 @@ def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
         "flock -n 9 --command 'git push'",
         "strace -o '|git push' true",
         "strace -o'!git push' true",
+        "strace --output='|git push' true",
+        "flock -- f -c 'git push'",
+        "strace -o{x,'|git push'} true",
+        'P="|git push"; strace -o "$P" true',
     ],
 )
 def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):

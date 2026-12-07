@@ -300,6 +300,7 @@ _NO_COMMAND_FLAGS = {
 }
 # Wrappers that join their arguments into a shell command string.
 _SHELL_STRING_WRAPPERS = {"watch"}
+_CHRT_PRIORITY_RE = re.compile(r"\s*[+-]?\d+")
 
 
 class Unparseable(ValueError):
@@ -941,8 +942,7 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
         if head == "--":
             rest.pop(0)
             if operands:
-                added.extend(_operand_redirects(name, rest[:operands]))
-                del rest[:operands]
+                opaque = _take_operands(name, rest, operands, added)
             while name == "env" and rest and "=" in rest[0]:
                 rest.pop(0)
             break
@@ -954,14 +954,7 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
         elif name == "nice" and re.fullmatch(r"-\d+", head):
             rest.pop(0)
         elif operands and not head.startswith("-"):
-            # The operands, then the command (timeout's duration is strtod:
-            # `1e3`, `inf`, `0x10`, ...). chrt 2.41+ takes no priority for
-            # a policy without one, so a non-numeric word is the command.
-            if name != "chrt" or head.isdigit():
-                added.extend(_operand_redirects(name, rest[:operands]))
-                del rest[:operands]
-            if name == "flock" and rest[:1] in (["-c"], ["--command"]):
-                opaque = "flock FILE -c runs a command string"
+            opaque = _take_operands(name, rest, operands, added)
             break
         elif flag in _NO_COMMAND_FLAGS.get(name, ()):
             opaque = f"{name} {flag} runs no plain command word"
@@ -970,8 +963,8 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
                 untrusted = untrusted or f"{name} {flag} writes a file"
                 values = [head[len(flag) :].lstrip("=")] if inline else rest[1:2]
                 added.extend(f"> {v}" for v in values)
-                if any(v.startswith(("|", "!")) for v in values):
-                    opaque = f"{name} {flag} pipes its output to a command"
+                if any(_may_pipe_to_a_command(v) for v in values):
+                    opaque = f"{name} {flag} can pipe its output to a command"
             if flag in _SPLIT_STRING_FLAGS and name == "env":
                 opaque = "env -S runs a command string"
             rest = rest[1:] if inline else rest[2:]
@@ -984,6 +977,29 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
         else:
             break
     return _Stripped(rest, untrusted, opaque, added)
+
+
+def _take_operands(name: str, rest: list[str], count: int, added: list[str]) -> str:
+    """Remove a wrapper's operands from `rest`; the opaque reason, if any.
+
+    timeout's duration is strtod (`1e3`, `inf`, `0x10`, ...). chrt 2.41+
+    takes no priority for a policy without one, so a word that is not a
+    number (strtol: `+0`, ` 7`) is the command. `flock FILE -c` runs a
+    command string."""
+    if name != "chrt" or _CHRT_PRIORITY_RE.fullmatch(rest[0] if rest else ""):
+        added.extend(_operand_redirects(name, rest[:count]))
+        del rest[:count]
+    if name == "flock" and rest[:1] in (["-c"], ["--command"]):
+        return "flock FILE -c runs a command string"
+    return ""
+
+
+def _may_pipe_to_a_command(value: str) -> bool:
+    """strace/ltrace pipe output to a command named by `|cmd` or `!cmd`; an
+    expansion or glob can build either."""
+    return value.startswith(("|", "!")) or bool(
+        _DYNAMIC_WORD_RE.search(value) or _LIVE_GLOB_RE.search(value)
+    )
 
 
 def _operand_redirects(name: str, operands: list[str]) -> list[str]:
