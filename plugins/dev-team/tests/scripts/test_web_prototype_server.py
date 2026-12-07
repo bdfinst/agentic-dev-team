@@ -118,6 +118,22 @@ class TestDevCommandByScript:
 
         assert found.needs_command
 
+    @pytest.mark.parametrize(
+        "body", ["vite-node server.js", "node vite-server.js", "vitest"]
+    )
+    def test_a_tool_that_only_resembles_vite_is_not_vite(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+
+    @pytest.mark.parametrize(
+        "body", ["vite --host", "npx vite", "./node_modules/.bin/vite"]
+    )
+    def test_vite_is_found_however_it_is_invoked(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.dev_command == "npm run dev -- --port {port} --strictPort"
+
     def test_precedence_is_dev_prototype_then_dev_then_start(self):
         scripts = {"dev:prototype": "vite", "dev": "vite", "start": "vite"}
 
@@ -1077,6 +1093,33 @@ class TestStartWhenAServerExists:
 
         assert code == 0
         assert json.loads(wps.paths(main_repo).state.read_text())["pid"] == 900
+
+
+class TestKillProcessGroup:
+    @pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
+    def test_a_group_that_is_already_gone_is_not_an_error(self, monkeypatch, error):
+        def gone(pid, sig):
+            raise error
+
+        monkeypatch.setattr(os, "killpg", gone)
+
+        wps.kill_process_group(4242)
+
+    def test_it_ends_the_leader_and_its_children(self, tmp_path):
+        marker = tmp_path / "child.pid"
+        shell = subprocess.Popen(
+            f"sleep 30 & echo $! > {marker}; wait", shell=True, start_new_session=True
+        )
+        try:
+            assert _wait_gone_by(lambda: not marker.exists())
+            child = int(marker.read_text())
+
+            wps.kill_process_group(shell.pid)
+
+            assert _wait_gone(child)
+        finally:
+            wps.kill_process_group(shell.pid)
+            shell.wait()
 
 
 class TestProcessAlive:

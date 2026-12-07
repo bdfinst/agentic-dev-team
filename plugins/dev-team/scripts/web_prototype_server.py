@@ -13,6 +13,14 @@ Usage:
     web_prototype_server.py find   [--repo DIR]
     web_prototype_server.py stop   [--repo DIR]
 
+Exit codes: 0 success; 1 failure; 3 no dev command known, so the caller must
+ask the user for one that contains {port}. `find` exits 1 when no server
+answers. `stop` exits 0 when nothing runs.
+
+State lives under git dirs, so no checkout shows an untracked file: the shared
+config in <git-common-dir>/web-prototype/, and per worktree the server state,
+log, and install marker in <git-dir>/web-prototype/.
+
 Stdlib-only. See docs/python-hook-contract.md.
 """
 
@@ -71,7 +79,11 @@ SCRIPT_PRECEDENCE = ("dev:prototype", "dev", "start")
 #: (body pattern, environment prefix, arguments after `npm run <script> --`).
 #: A body that only builds (`vite build`, `react-scripts build`) must not match.
 PORT_FORMS = (
-    (re.compile(r"\bvite\b(?!\s+build\b)"), "", "--port {port} --strictPort"),
+    (
+        re.compile(r"(?<![\w-])vite(?![\w-])(?!\s+build\b)"),
+        "",
+        "--port {port} --strictPort",
+    ),
     (re.compile(r"\bnext\s+dev\b"), "", "-p {port}"),
     (re.compile(r"\bng\s+serve\b"), "", "--port {port}"),
     (re.compile(r"\breact-scripts\s+start\b"), "PORT={port} ", ""),
@@ -346,7 +358,8 @@ def process_alive(pid: int) -> bool:
 
 def kill_process_group(pid: int) -> None:
     """Stop every process in the group `pid` leads."""
-    with contextlib.suppress(ProcessLookupError):
+    # macOS answers a group that holds only zombies with EPERM, not ESRCH.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(pid, signal.SIGKILL)
 
 
