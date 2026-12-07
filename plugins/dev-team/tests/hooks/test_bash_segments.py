@@ -383,3 +383,162 @@ def test_test_brackets_are_a_command_not_a_glob(command):
 def test_wrapper_end_of_options_marker_is_not_an_unknown_option(command, expected):
     segment = bs.parse(command)[0]
     assert segment.argv == expected and not segment.opaque_reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "x=${y:- #}; rm -rf q",
+        "x=${y:-<<X }; rm -rf q",
+        "echo ${y:- #}; rm -rf q",
+        "ls > ${y:- #}; rm -rf q",
+    ],
+)
+def test_parameter_expansion_is_one_word(command):
+    assert ["rm", "-rf", "q"] in _argvs(command)
+
+
+def test_substitution_inside_parameter_expansion_is_lifted():
+    assert ["rm", "q"] in _argvs("echo ${y:-$(rm q)}")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "x='a[$(rm -rf q)]'; y=$((x))",
+        "x='a[$(rm -rf q)]'; echo $((x))",
+        "echo $[x]",
+        "echo ${a[x]}",
+        "let x",
+        "[[ x -eq 1 ]]",
+        "test -v 'a[$(id)]'",
+        "printf -vPATH x",
+        'y="${a[x]}"',
+        'y="$[x]"',
+        "cat < ${a[x]}",
+        "cat <<< $[x]",
+        "cat <<E\n$((x))\nE",
+        "y=${s:x}",
+        "y=${s:0:x}",
+        "[[ -v a[x] ]]",
+        "unset a[x]",
+        "read a[x] <<<1",
+        "declare a[x]=1",
+        "declare -i n=x",
+        "echo $(($1))",
+        "echo $[$1]",
+        "echo ${@:x}",
+        "echo ${a[@]:x}",
+        "echo $((\nx))",
+        "echo $(( (1)+x ))",
+        "echo ${!r}",
+        "read 'a[$(/???/??)]' <<<1",
+        'unset "$x"',
+        "declare -n r=a",
+        "[[ -n a && x -eq 1 ]]",
+        "[[ ( x -eq 1 ) ]]",
+        "[[ -n a && -v a[x] ]]",
+        "y=$(( ((1))+x ))",
+        'cat <<< "$(( ((1))+x ))"',
+        "y=${$:x}",
+        "y=${?:x}",
+        "[[ 1 && -v x && 1 ]]",
+        "[[ 1 && test -eq 1 ]]",
+        "if [[ 1 && -v x && 1 ]]; then :; fi",
+        "! [[ 1 && test -eq 1 && 1 ]]",
+        "[[ ( -v x ) ]]",
+        "[[ ']]' && test -eq 1 ]]",
+        "[[ ( test -eq 1 ) ]]",
+        "echo ${x@P}",
+        "cat < ${x@P}",
+        "cat <<EOF\n${x@P}\nEOF",
+        "echo ${(e)x}",
+        "RANDOM='a[x]'; ls",
+        "RANDOM+=x",
+        "RANDOM[0]='a[x]'; true",
+        "SRANDOM=x",
+        "HISTCMD='a[x]'; true",
+        "OPTIND=x",
+        "y=${(P)x}",
+    ],
+)
+def test_arithmetic_on_a_variable_is_flagged_as_evaluated(command):
+    assert any(s.evaluated_reason for s in bs.parse(command)), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $((1+2))",
+        "echo $(( (1) + (2) ))",
+        "echo $(( ((1))+2 ))",
+        'echo "$((2*3))" "$((1?2:3))"',
+        "RANDOM=5",
+        "OPTIND=1",
+        "echo ${a[0]}",
+        "echo ${#a[@]}",
+        "[[ -f x ]]",
+        "echo ${y:-x}",
+        "echo ${s:1:2}",
+        "echo '${a[x]}'",
+        "[ $x -eq 1 ]",
+        "grep -v x f",
+        "read -r line",
+    ],
+)
+def test_arithmetic_on_constants_is_not_flagged(command):
+    segments = bs.parse(command)
+    assert not any(s.opaque_reason or s.evaluated_reason for s in segments), command
+
+
+@pytest.mark.parametrize(
+    "command", ["printf 'a[b]\\n'", "[ a[b] = x ]", "test a[b] = x"]
+)
+def test_bracket_text_outside_a_variable_name_is_not_flagged(command):
+    assert not any(s.evaluated_reason for s in bs.parse(command)), command
+
+
+def test_evaluated_segment_keeps_its_command_word():
+    [segment] = bs.parse("git push $((x))")
+    assert segment.argv[:2] == ["git", "push"] and not segment.opaque_reason
+
+
+@pytest.mark.parametrize(
+    "command", ["{r..r}m -rf q", "r{m..m} -rf q", "{1..9..2}; rm -rf q"]
+)
+def test_letter_and_stepped_brace_ranges_are_expansions(command):
+    assert bs.parse(command)[0].opaque_reason
+
+
+def test_double_quoted_parameter_expansion_nests_its_quotes():
+    assert ["git", "push"] in _argvs('x="${y:-"\'"}"; git push #\'')
+
+
+@pytest.mark.parametrize(
+    "command", ["x=\"${y:-'}\"; git push #'", 'x="${y:-$\'}"; git push #\'}"']
+)
+def test_single_quote_in_a_double_quoted_parameter_is_unparseable(command):
+    """bash reads the `'` as a quote; zsh and POSIX sh read it as text."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    ['echo "$\\\n(git push)"', "cat < ${x:-$\\\n(id)}", "echo $(( $\\\n(id) ))"],
+)
+def test_line_continuation_in_quotes_or_a_parameter_is_unparseable(command):
+    """bash joins the lines before it reads `$(`, so the substitution runs."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse(command)
+
+
+def test_bare_brace_in_a_parameter_is_unparseable():
+    """zsh pairs the `{` with the next `}`, so `git push` runs there; bash
+    ends the expansion at the first `}` and reads the rest as a comment."""
+    with pytest.raises(bs.Unparseable):
+        bs.parse("echo ${y:-{} #}; git push")
+
+
+def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():
+    assert ["git", "push"] in _argvs('echo "$(echo "${y:-"a)"}"; git push)"')
