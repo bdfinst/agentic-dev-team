@@ -177,6 +177,21 @@ def test_a_glob_refspec_that_sends_a_prototype_source_elsewhere_passes(
     assert guard.decide(command, str(repo)) is None
 
 
+@pytest.mark.parametrize("command", ["git push fork :", "git push fork +:"])
+def test_a_matching_refspec_is_a_bulk_push(command: str, tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    _assert_blocks_proto_push(command, repo)
+
+
+def test_a_matching_refspec_passes_when_no_prototype_branch_exists(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    assert guard.decide("git push fork :", str(repo)) is None
+
+
 def test_a_refspec_destination_built_by_expansion_fails_closed(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "feature/x", with_proto=False)
 

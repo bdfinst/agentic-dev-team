@@ -307,6 +307,9 @@ def _refspec_block(
 ) -> str | None:
     spec = spec.removeprefix("+")
     source, colon, destination = spec.partition(":")
+    if colon and not source and not destination:
+        # `:` is the matching refspec: every branch the remote also has.
+        return _existing_proto_block(probe, directories)
     if colon and ("$" in destination or "`" in destination):
         return _unknown_message("a refspec destination is built by an expansion")
     if "*" in source:
