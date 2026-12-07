@@ -129,6 +129,10 @@ def test_the_blocked_row_assertions_fail_when_the_decision_is_forced_to_allow(
         "git status",
         "ls $(pwd)",
         "echo $(date)",
+        # `push` is a word here, not the git subcommand.
+        "echo push $(date)",
+        "git commit --allow-empty -m push $(date)",
+        'git log --grep=push "$(date)"',
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:

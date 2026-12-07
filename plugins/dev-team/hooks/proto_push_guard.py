@@ -433,7 +433,12 @@ def _segment_block(
     if push is not None and (message := _push_block(push, bases, probe)) is not None:
         return message
     uncertain = segment.opaque_reason or segment.untrusted_reason
-    if uncertain and ("push" in segment.argv or _runs_unseen_script(segment)):
+    # `push` as a word only matters where git runs it: a git segment that
+    # `push_targets` read as a push, or one whose command word is hidden.
+    mentions_push = push is not None or (
+        bool(segment.opaque_reason) and "push" in segment.argv
+    )
+    if uncertain and (mentions_push or _runs_unseen_script(segment)):
         # A push the scan cannot read can only send a prototype branch that exists.
         directories = bases if push is None else _effective_dirs(bases, push)
         return _existing_proto_block(probe, directories, uncertain)
