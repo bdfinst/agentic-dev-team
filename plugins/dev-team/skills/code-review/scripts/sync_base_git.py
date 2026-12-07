@@ -1,4 +1,4 @@
-"""Git plumbing for base sync: running git, repository state, the state file.
+"""Git plumbing for base sync: running git, repository state, the update record.
 
 Every command is an argv list, never a shell string. Other ``sync_base_*``
 modules call these helpers through this module so a test can patch the seam.
@@ -18,10 +18,10 @@ if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
 from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
-from sync_base_decide import SyncRecord, SyncResult
+from sync_base_decide import MERGE, REBASE, SyncRecord, SyncResult
 
 HEADS_PREFIX = "refs/heads/"
-STATE_FILE = "code-review-sync.json"
+RECORD_FILE = "code-review-sync.json"
 
 # Listed as a dirty file when ``git diff`` fails, so the tree never reads clean.
 DIFF_FAILED = "(git diff failed)"
@@ -78,11 +78,11 @@ def _rebasing(cwd: Path | None) -> bool:
     return _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply")
 
 
-def _in_progress(cwd: Path | None) -> str | None:
-    """``"rebase"``, ``"merge"`` or None."""
+def _in_progress_kind(cwd: Path | None) -> str | None:
+    """``REBASE``, ``MERGE`` or None."""
     if _rebasing(cwd):
-        return "rebase"
-    return "merge" if _exists(cwd, "MERGE_HEAD") else None
+        return REBASE
+    return MERGE if _exists(cwd, "MERGE_HEAD") else None
 
 
 def _current_branch(cwd: Path | None, rebasing: bool) -> str | None:
@@ -127,14 +127,14 @@ def _dirty_files(cwd: Path | None) -> tuple[str, ...]:
     return tuple(sorted({*names, DIFF_FAILED})) if failed else names
 
 
-def _state_path(cwd: Path | None) -> Path | None:
-    return _git_path(cwd, STATE_FILE)
+def _record_path(cwd: Path | None) -> Path | None:
+    return _git_path(cwd, RECORD_FILE)
 
 
 def _read_record(cwd: Path | None) -> SyncRecord | None:
     """The persisted sync record; an unreadable file reads as a record that
     matches nothing, so it surfaces as stale-state rather than vanishing."""
-    path = _state_path(cwd)
+    path = _record_path(cwd)
     if path is None or not path.is_file():
         return None
     try:
@@ -148,14 +148,14 @@ def _read_record(cwd: Path | None) -> SyncRecord | None:
             or not isinstance(resolved, list)
             or not all(isinstance(path, str) for path in resolved)
         ):
-            raise TypeError("state file fields have the wrong type")
+            raise TypeError("update record fields have the wrong type")
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return SyncRecord(branch="")
     return SyncRecord(branch, post_sha, pre_sha, tuple(resolved))
 
 
 def _own_record(cwd: Path | None) -> SyncRecord | None:
-    """The state record, only when it names the branch being updated; a record
+    """The persisted record, only when it names the branch being updated; a record
     of another branch is not this update's and must not steer it."""
     record = _read_record(cwd)
     if record is None:
@@ -163,15 +163,15 @@ def _own_record(cwd: Path | None) -> SyncRecord | None:
     return record if record.branch == _current_branch(cwd, _rebasing(cwd)) else None
 
 
-def _write_state(cwd: Path | None, **fields: str | None) -> None:
-    path = _state_path(cwd)
+def _write_record(cwd: Path | None, **fields: str | None) -> None:
+    path = _record_path(cwd)
     if path is not None:
         path.write_text(json.dumps(fields))
 
 
-def _update_state(cwd: Path | None, **fields: str | list[str] | None) -> None:
-    """Merge ``fields`` into an existing, readable state file; never create one."""
-    path = _state_path(cwd)
+def _update_record(cwd: Path | None, **fields: str | list[str] | None) -> None:
+    """Merge ``fields`` into an existing, readable record file; never create one."""
+    path = _record_path(cwd)
     if path is None or not path.is_file():
         return
     try:
@@ -182,9 +182,9 @@ def _update_state(cwd: Path | None, **fields: str | list[str] | None) -> None:
     path.write_text(json.dumps(data))
 
 
-def clear_state(cwd: Path | None) -> bool:
-    """Delete the state file; True when there was one to delete."""
-    path = _state_path(cwd)
+def clear_record(cwd: Path | None) -> bool:
+    """Delete the record file; True when there was one to delete."""
+    path = _record_path(cwd)
     if path is None or not path.is_file():
         return False
     path.unlink()

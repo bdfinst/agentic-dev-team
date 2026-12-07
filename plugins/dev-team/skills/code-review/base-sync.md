@@ -12,7 +12,7 @@ never stashes.
 
 The script is a facade over sibling modules in the same directory:
 `sync_base_decide.py` (the pure decision), `sync_base_git.py` (git helpers and the
-state file), `sync_base_probe.py` (reads branch state from git and `gh`),
+update record), `sync_base_probe.py` (reads branch state from git and `gh`),
 `sync_base_update.py` (`start` and `continue`), and `sync_base_undo.py` (`finish`
 and `abort`).
 

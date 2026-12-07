@@ -24,7 +24,7 @@ UNDO_LINE = (
     "Undo (before review commits; discards later commits): git reset --hard <pre_sha>"
 )
 NO_UNDO = "none"
-UNDONE_RESULTS = {"rebased", "merged"}
+RESULTS_WITH_UNDO_LINE = {"rebased", "merged"}
 CONTINUES = {"skip", "up-to-date", "rebased", "merged", "finished"}
 # Results that hand the next step to a section of base-sync.md.
 ROUTED = {"conflict", "unresolved", "rebased", "merged"}
@@ -135,8 +135,8 @@ def test_undo_line_is_printed_only_for_updates_that_changed_the_branch():
     undo = {result: row["undo"] for result, row in _results_table().items()}
     assert {
         result for result, cell in undo.items() if cell != NO_UNDO
-    } == UNDONE_RESULTS
-    assert {undo[result] for result in UNDONE_RESULTS} == {UNDO_LINE}
+    } == RESULTS_WITH_UNDO_LINE
+    assert {undo[result] for result in RESULTS_WITH_UNDO_LINE} == {UNDO_LINE}
 
 
 def test_git_stash_appears_only_in_a_prohibition():
@@ -184,7 +184,7 @@ def _subcommands(text: str) -> list[str]:
     return re.findall(r'sync_base\.py" ([a-z-]+)', text)
 
 
-def _gate_link_target() -> str:
+def _gate_link() -> str:
     link = re.search(r"\[[^\]]*\]\((\.\./pr/SKILL\.md)#([^)]+)\)", _section("Verify"))
     assert link is not None, "Verify must link to the /pr quality gate"
     return link.group(0)
@@ -205,7 +205,7 @@ def test_conflict_procedure_runs_continue_then_verification_then_finish():
     assert _subcommands(_section("Resolve conflicts")) == ["continue"]
     verify = _section("Verify")
     assert _subcommands(verify) == ["finish"]
-    assert verify.index(_gate_link_target()) < verify.index('sync_base.py" finish')
+    assert verify.index(_gate_link()) < verify.index('sync_base.py" finish')
     order = [BASE_SYNC.index(f"\n## {name}\n") for name in PROCEDURE_ORDER]
     assert order == sorted(order)
 
@@ -219,7 +219,7 @@ def test_finish_runs_after_verification_or_when_nothing_was_resolved():
 
 def test_verification_uses_the_pr_gate_detection_instead_of_copying_it():
     verify = _section("Verify")
-    link = _gate_link_target()
+    link = _gate_link()
     target, anchor = re.search(r"\((\.\./pr/SKILL\.md)#([^)]+)\)", link).groups()
     pr_skill = (SKILL_DIR / target).read_text(encoding="utf-8")
     slugs = {

@@ -21,25 +21,19 @@ SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "code-review" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
 import sync_base
-import sync_base_git
-import sync_base_probe
 from review_gate_hash import branch_diff_gate_hash, default_base_ref
 from sync_base import BranchState, SyncRecord, SyncResult, decide, probe, start
 
 # Importing the code under test here, after the sys.path setup above, lets a test
 # module take it from this module and so never import it before the path is set.
 __all__ = [
-    "BranchState",
     "SyncRecord",
-    "SyncResult",
     "branch_diff_gate_hash",
     "decide",
     "default_base_ref",
     "probe",
     "start",
     "sync_base",
-    "sync_base_git",
-    "sync_base_probe",
 ]
 
 
@@ -183,7 +177,7 @@ def conflicting_branch(repo: Repo, update: str, linked: Path | None = None) -> P
     return where
 
 
-def state_file(repo: Repo, cwd: Path) -> Path:
+def record_file(repo: Repo, cwd: Path) -> Path:
     git_path = Path(
         repo.git("rev-parse", "--git-path", "code-review-sync.json", cwd=cwd)
     )
@@ -191,11 +185,11 @@ def state_file(repo: Repo, cwd: Path) -> Path:
 
 
 def write_record(repo: Repo, cwd: Path, **fields: str) -> None:
-    state_file(repo, cwd).write_text(json.dumps(fields))
+    record_file(repo, cwd).write_text(json.dumps(fields))
 
 
 @pytest.fixture
-def conflict_repo(tmp_path) -> Repo:
+def main_repo(tmp_path) -> Repo:
     return make_repo(tmp_path)
 
 
@@ -273,7 +267,9 @@ def in_progress(repo: Repo) -> bool:
     return state.rebase_in_progress or state.merge_in_progress
 
 
-PUBLISHED = pytest.mark.parametrize("published", [False, True], ids=["rebase", "merge"])
+BOTH_PUBLICATION_STATES = pytest.mark.parametrize(
+    "published", [False, True], ids=["rebase", "merge"]
+)
 
 UPDATE_KINDS = pytest.mark.parametrize(
     ("published", "outcome"),

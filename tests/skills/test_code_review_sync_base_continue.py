@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 from sync_base_helpers import (
-    PUBLISHED,
+    BOTH_PUBLICATION_STATES,
     UPDATE_KINDS,
     Repo,
     conflicted_by_hand,
@@ -21,10 +21,10 @@ from sync_base_helpers import (
     in_progress,
     is_ancestor,
     origin_refs,
+    record_file,
     repo,
     resolve,
     start,
-    state_file,
     sync_base,
     tree_snapshot,
     write_record,
@@ -51,7 +51,7 @@ def test_continue_finishes_a_resolved_conflict_and_lists_the_resolved_files(
     assert is_ancestor(repo, tip)
     assert (repo.path / "f.txt").read_text() == "resolved\n"
     assert origin_refs(repo) == refs
-    saved = json.loads(state_file(repo, repo.path).read_text())
+    saved = json.loads(record_file(repo, repo.path).read_text())
     assert (saved["pre_sha"], saved["post_sha"]) == (own, result.post_sha)
 
 
@@ -63,19 +63,19 @@ def test_continue_names_files_relative_to_the_repository_root_from_a_subdirector
     assert (result.action, result.resolved_files) == ("rebased", ("d/f.txt",))
 
 
-@PUBLISHED
+@BOTH_PUBLICATION_STATES
 def test_continue_refuses_an_unmerged_path_and_leaves_the_update_in_progress(
     repo, published
 ):
     conflicting_edits(repo, published)
     assert start(repo.path).action == "conflict"
     before = tree_snapshot(repo)
-    saved = state_file(repo, repo.path).read_text()
+    saved = record_file(repo, repo.path).read_text()
     result = sync_base.continue_update(repo.path)
     assert (result.action, result.files) == ("unresolved", ("f.txt",))
     assert in_progress(repo)
     assert tree_snapshot(repo) == before
-    assert state_file(repo, repo.path).read_text() == saved
+    assert record_file(repo, repo.path).read_text() == saved
 
 
 @pytest.mark.parametrize(
@@ -160,7 +160,7 @@ def test_continue_with_nothing_in_progress_changes_nothing(repo):
     result = sync_base.continue_update(repo.path)
     assert result.action == "nothing-to-continue"
     assert tree_snapshot(repo) == before
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_continue_after_the_update_already_completed_is_nothing_to_continue(repo):
@@ -168,9 +168,9 @@ def test_continue_after_the_update_already_completed_is_nothing_to_continue(repo
     start(repo.path)
     resolve(repo)
     sync_base.continue_update(repo.path)
-    saved = state_file(repo, repo.path).read_text()
+    saved = record_file(repo, repo.path).read_text()
     assert sync_base.continue_update(repo.path).action == "nothing-to-continue"
-    assert state_file(repo, repo.path).read_text() == saved
+    assert record_file(repo, repo.path).read_text() == saved
 
 
 def test_continue_reports_a_failed_finish_without_unmerged_paths_as_an_error(repo):
@@ -184,7 +184,7 @@ def test_continue_reports_a_failed_finish_without_unmerged_paths_as_an_error(rep
     assert result.action == "error"
     assert "commit refused" in result.error
     assert in_progress(repo)
-    assert "post_sha" not in json.loads(state_file(repo, repo.path).read_text())
+    assert "post_sha" not in json.loads(record_file(repo, repo.path).read_text())
 
 
 def test_continue_finishes_a_resolved_binary_file_without_crashing(repo):
@@ -217,11 +217,11 @@ def test_continue_finishes_a_resolved_binary_file_without_crashing(repo):
 def test_continue_ignores_a_record_of_another_branch(repo):
     conflicted_by_hand(repo)
     write_record(repo, repo.path, branch="other", pre_sha="b" * 40)
-    saved = state_file(repo, repo.path).read_text()
+    saved = record_file(repo, repo.path).read_text()
     resolve(repo)
     result = sync_base.continue_update(repo.path)
     assert (result.action, result.pre_sha) == ("rebased", None)
-    assert state_file(repo, repo.path).read_text() == saved
+    assert record_file(repo, repo.path).read_text() == saved
 
 
 def test_continue_fails_closed_when_the_index_cannot_be_read(repo):
@@ -257,8 +257,8 @@ def test_continue_fails_closed_when_unmerged_paths_cannot_be_listed(repo):
 def test_continue_with_an_unreadable_state_file_finishes_and_leaves_it_alone(repo):
     conflicting_edits(repo)
     assert start(repo.path).action == "conflict"
-    state_file(repo, repo.path).write_text("not json")
+    record_file(repo, repo.path).write_text("not json")
     resolve(repo)
     result = sync_base.continue_update(repo.path)
     assert (result.action, result.pre_sha) == ("rebased", None)
-    assert state_file(repo, repo.path).read_text() == "not json"
+    assert record_file(repo, repo.path).read_text() == "not json"

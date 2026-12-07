@@ -11,15 +11,15 @@ open PR, or a PR lookup that errored) gets the base merged in, so nothing is
 ever force-pushed. No push or stash is ever requested.
 
 ``start`` runs the update: it fetches, then rebases or merges, recording the
-branch, pre-update SHA and (once clean) post-update SHA in a state file. Results:
+branch, pre-update SHA and (once clean) post-update SHA in an update record. Results:
 ``rebased | merged | up-to-date | conflict | error | fetch-failed``, or a
 non-update decision passed through untouched.
 
 ``continue_update`` finishes a resolved rebase or merge (or reports the next
-conflicting commit), ``finish`` drops the state file once the caller verified
+conflicting commit), ``finish`` drops the record once the caller verified
 the result, and ``abort`` restores the pre-update commit from any state: native
 abort while a rebase or merge is in progress, ``reset --hard`` for a completed
-update. They act on the state file only when it names the current branch;
+update. They act on the record only when it names the current branch;
 ``finish`` refuses while an update is in progress. Results: ``rebased |
 merged | conflict | unresolved | error | nothing-to-continue``, ``finished |
 in-progress | nothing-to-finish``, ``aborted | stale-state | nothing-to-abort``.
@@ -112,7 +112,7 @@ COMMANDS: dict[str, Command] = {
         lambda args: continue_update(),
     ),
     "finish": Command(
-        "drop the state file after the update was verified",
+        "drop the update record after the update was verified",
         lambda args: finish(),
     ),
     "abort": Command(

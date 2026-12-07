@@ -16,9 +16,9 @@ from sync_base_helpers import (
     is_ancestor,
     origin_refs,
     probe,
+    record_file,
     repo,
     start,
-    state_file,
 )
 
 
@@ -53,7 +53,7 @@ def test_start_records_the_update_in_the_state_file(behind_main):
     repo = behind_main
     own = repo.commit("own.txt")
     result = start(repo.path)
-    assert json.loads(state_file(repo, repo.path).read_text()) == {
+    assert json.loads(record_file(repo, repo.path).read_text()) == {
         "branch": "feature/x",
         "pre_sha": own,
         "action": "rebase",
@@ -68,7 +68,7 @@ def test_start_passes_a_skip_through_and_changes_nothing(behind_main):
     result = start(repo.path, skip_reason="json")
     assert (result.action, result.reason) == ("skip", "json")
     assert repo.git("rev-parse", "HEAD") == head
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_start_passes_stop_dirty_through_and_changes_nothing(behind_main):
@@ -79,7 +79,7 @@ def test_start_passes_stop_dirty_through_and_changes_nothing(behind_main):
     assert (result.action, result.files) == ("stop-dirty", ("README.md",))
     assert repo.git("rev-parse", "HEAD") == head
     assert repo.git("diff", "--name-only") == "README.md"
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_start_fetches_the_default_branch_before_updating(repo):
@@ -100,7 +100,7 @@ def test_start_on_a_branch_that_already_has_origin_main_is_up_to_date(repo):
     result = start(repo.path)
     assert result.action == "up-to-date"
     assert repo.git("rev-parse", "HEAD") == own
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_start_fast_forwards_a_branch_with_no_commits_of_its_own(behind_main):
@@ -129,7 +129,7 @@ def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
     assert result.post_sha is None
     assert origin_refs(repo) == refs
     assert getattr(probe(repo.path), in_progress)
-    assert json.loads(state_file(repo, repo.path).read_text()) == {
+    assert json.loads(record_file(repo, repo.path).read_text()) == {
         "branch": "feature/x",
         "pre_sha": own,
         "action": action,
@@ -160,17 +160,17 @@ def test_start_fetch_failure_names_the_remote_and_leaves_the_branch_alone(behind
     assert (result.action, result.remote) == ("fetch-failed", "origin")
     assert "no-such-origin" in result.error
     assert repo.git("rev-parse", "HEAD") == own
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(repo):
     own = conflicting_edits(repo)
     assert start(repo.path).action == "conflict"
-    saved = state_file(repo, repo.path).read_text()
+    saved = record_file(repo, repo.path).read_text()
     again = start(repo.path)
     assert again.action == "in-progress"
     assert "sync_base.py continue" in again.guidance
-    assert state_file(repo, repo.path).read_text() == saved
+    assert record_file(repo, repo.path).read_text() == saved
     assert json.loads(saved)["pre_sha"] == own
 
 
@@ -186,7 +186,7 @@ def test_default_branch_name_starting_with_a_dash_is_not_used_as_a_fetch_argumen
     result = start(repo.path)
     assert (result.action, result.reason) == ("skip", "unsafe default branch name")
     assert repo.git("rev-parse", "HEAD") == head
-    assert not state_file(repo, repo.path).exists()
+    assert not record_file(repo, repo.path).exists()
 
 
 def test_start_reports_the_update_error_when_unmerged_paths_cannot_be_listed(

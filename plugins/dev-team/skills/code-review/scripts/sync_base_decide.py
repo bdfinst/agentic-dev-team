@@ -11,6 +11,10 @@ from dataclasses import dataclass
 REMOTE = "origin"
 REMOTE_PREFIX = f"{REMOTE}/"
 
+# The two ways an update runs; each is also the git subcommand that runs it.
+REBASE = "rebase"
+MERGE = "merge"
+
 CONTINUE_CMD = "sync_base.py continue"
 ABORT_CMD = "sync_base.py abort"
 
@@ -151,9 +155,9 @@ def _rule_in_progress(
     state: BranchState, skip_reason: str | None, since_ref: str | None
 ):
     if state.rebase_in_progress:
-        which = "rebase"
+        which = REBASE
     elif state.merge_in_progress:
-        which = "merge"
+        which = MERGE
     elif state.record is not None and state.record.matches(
         state.branch, state.head_sha
     ):
@@ -173,7 +177,9 @@ def _rule_stale_state(
     record = state.record
     if record is None or record.matches(state.branch, state.head_sha):
         return None
-    return Decision("stale-state", "state file does not match this branch or HEAD")
+    return Decision(
+        "stale-state", "the update record does not match this branch or HEAD"
+    )
 
 
 def _rule_dirty(state: BranchState, skip_reason: str | None, since_ref: str | None):
@@ -183,7 +189,7 @@ def _rule_dirty(state: BranchState, skip_reason: str | None, since_ref: str | No
 
 
 def _rule_update(state: BranchState, skip_reason: str | None, since_ref: str | None):
-    return Decision("merge" if state.published else "rebase")
+    return Decision(MERGE if state.published else REBASE)
 
 
 # Order is the contract: skips run before the dirty check so a skipped mode

@@ -11,17 +11,17 @@ import pytest
 from sync_base_helpers import (
     Repo,
     SyncRecord,
-    conflict_repo,
     conflicting_branch,
     conflicting_edits,
     decide,
     default_base_ref,
     gh_stub,
     hermetic_git,
+    main_repo,
     make_repo,
     probe,
+    record_file,
     repo,
-    state_file,
     write_record,
 )
 
@@ -211,22 +211,22 @@ def test_probe_does_not_ask_gh_when_detached(repo, gh_stub):
 
 
 @pytest.mark.parametrize("linked", [False, True], ids=["clone", "linked-worktree"])
-def test_probe_sees_a_rebase_in_progress(conflict_repo, linked):
+def test_probe_sees_a_rebase_in_progress(main_repo, linked):
     where = conflicting_branch(
-        conflict_repo,
+        main_repo,
         "rebase",
-        conflict_repo.path.parent / "linked" if linked else None,
+        main_repo.path.parent / "linked" if linked else None,
     )
     state = probe(where)
     assert (state.rebase_in_progress, state.merge_in_progress) == (True, False)
     assert decide(state, None, None).action == "in-progress"
     if linked:
-        assert not probe(conflict_repo.path).rebase_in_progress
+        assert not probe(main_repo.path).rebase_in_progress
 
 
-def test_probe_sees_a_merge_in_progress(conflict_repo):
-    conflicting_branch(conflict_repo, "merge")
-    state = probe(conflict_repo.path)
+def test_probe_sees_a_merge_in_progress(main_repo):
+    conflicting_branch(main_repo, "merge")
+    state = probe(main_repo.path)
     assert (state.rebase_in_progress, state.merge_in_progress) == (False, True)
     assert decide(state, None, None).action == "in-progress"
 
@@ -265,7 +265,7 @@ def test_probe_state_file_after_head_moved_is_stale(repo):
     "text", ["not json", "[]", '{"post_sha": "abc"}', '{"branch": 3}']
 )
 def test_probe_unreadable_state_file_is_stale_not_ignored(repo, text):
-    state_file(repo, repo.path).write_text(text)
+    record_file(repo, repo.path).write_text(text)
     assert decide(probe(repo.path), None, None).action == "stale-state"
 
 
@@ -281,7 +281,7 @@ def test_probe_uses_the_per_worktree_state_file_in_a_linked_worktree(repo):
     linked = repo.path.parent / "linked"
     repo.git("worktree", "add", "-q", "-b", "feature/y", str(linked), "main")
     head = repo.git("rev-parse", "HEAD", cwd=linked)
-    assert state_file(repo, linked).parent != repo.path / ".git"
+    assert record_file(repo, linked).parent != repo.path / ".git"
     write_record(repo, linked, branch="feature/y", post_sha=head)
     assert probe(linked).record == SyncRecord("feature/y", post_sha=head)
     assert probe(repo.path).record is None
