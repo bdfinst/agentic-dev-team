@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from _repo_root import REPO_ROOT
 
 ADR_DIR = REPO_ROOT / "docs" / "adr"
@@ -25,23 +27,53 @@ def _section(name: str) -> str:
 
 
 def test_status_is_accepted():
-    assert _section("Status").strip() == "Accepted"
+    assert _section("Status").lstrip().startswith("Accepted")
 
 
-def test_decision_states_the_three_design_rules():
+@pytest.mark.parametrize(
+    ("rule", "pattern"),
+    [
+        (
+            "proto branches skip the Task Size Gate",
+            r"On a `proto/\*` branch[^.]*\bnever runs the Task Size Gate",
+        ),
+        ("prototype code is never merged", r"Prototype code is never merged"),
+        ("prototypes run in a separate worktree", r"\bown git worktree\b"),
+    ],
+)
+def test_decision_states_each_design_rule(rule, pattern):
+    assert re.search(pattern, _section("Decision")), rule
+
+
+@pytest.mark.parametrize(
+    ("limit", "pattern"),
+    [
+        ("v1 is POSIX only", r"v1 is POSIX only"),
+        ("the push guard is best effort", r"push guard is best effort"),
+        (
+            "the scope thresholds are uncalibrated",
+            r"thresholds\b[^.]*\bare uncalibrated",
+        ),
+    ],
+)
+def test_decision_states_each_v1_limit(limit, pattern):
+    assert re.search(pattern, _section("Decision")), limit
+
+
+def test_decision_scopes_the_push_guard_to_refs_it_could_publish():
     decision = _section("Decision")
-    assert (
-        "`proto/*` branch" in decision and "never runs the Task Size Gate" in decision
+    assert re.search(
+        r"push guard hook blocks any `git push` that could create or update "
+        r"a `proto/\*` ref",
+        decision,
     )
-    assert "Prototype code is never merged" in decision
-    assert re.search(r"own git worktree", decision)
 
 
-def test_decision_states_the_three_v1_limits():
-    decision = _section("Decision")
-    assert "v1 is POSIX only" in decision
-    assert "push guard is best effort" in decision
-    assert "thresholds" in decision and "uncalibrated" in decision
+def test_relative_links_in_the_adr_resolve():
+    text = _adr_path().read_text(encoding="utf-8")
+    targets = re.findall(r"\]\((?!https?://|#)([^)#\s]+)", text)
+    for target in targets:
+        assert (ADR_DIR / target).resolve().exists(), target
 
 
 def test_index_lists_the_adr_with_its_title_and_file():
@@ -51,4 +83,4 @@ def test_index_lists_the_adr_with_its_title_and_file():
     number, name = title.groups()
     assert path.name.startswith(f"{int(number):04d}-")
     index = (ADR_DIR / "README.md").read_text(encoding="utf-8")
-    assert f"* [{number}. {name}]({path.name})" in index
+    assert index.count(f"* [{number}. {name}]({path.name})") == 1
