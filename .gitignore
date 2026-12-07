@@ -263,3 +263,8 @@ memory/
 
 # Personal scratchpad for exploratory notes and drafts — never committed.
 /scratchpad/
+
+# mutmut 3 working copy
+mutants/
+.mutants-saved-*/
+.mutmut.lock/

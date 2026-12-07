@@ -1,220 +1,292 @@
-"""Tests for the mutmut (Python) adapter's real-CLI contract.
+"""Tests for the mutmut adapter and the shared mutmut 3 contract.
 
-The shipped adapter shipped with two latent bugs, confirmed by running the
-real `mutmut` 2.x CLI against this repo's own code while dogfooding the
-mutation-testing pipeline (issue tracking: mutmut/python-setup epic):
-
-1. `mutmut_detect()`'s fallback probe used `python3 -m mutmut --version` — a
-   flag that does not exist on the real CLI (it is a `version` subcommand)
-   and always exits nonzero, so the fallback always read as "not installed".
-2. `mutmut_run()` treated any exit code `>= 2` as a tool error to skip. The
-   real CLI's exit code is a bitmask (1=fatal error, 2=survived, 4=timeout,
-   8=slow); a run with survivors — the common, expected case — legitimately
-   returns 2 (or higher combined with other bits), so the gate silently
-   discarded every real survivor list. It also read results via
-   `mutmut results --json`, a flag the CLI does not support at all — the
-   call always failed and fell back to an empty list regardless of the real
-   exit code.
-
-These tests pin the fixed behavior against the real CLI's documented/
-observed contract (exit-code bitmask, `mutmut junitxml` output shape).
+Results are asserted against ``fixtures/mutmut3/src/calc/core.py.meta``,
+recorded from a real mutmut 3.10.0 run: 1 killed, 4 survived, 2 with no
+covering test.
 """
 
 from __future__ import annotations
 
+import json
+import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+import pytest
 
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _PLUGIN_ROOT = _REPO_ROOT / "plugins" / "dev-team"
 sys.path.insert(0, str(_PLUGIN_ROOT / "hooks"))
 
+import mutmut3
 from mutation_adapters import mutmut as mm
 
-_JUNIT_ALL_KILLED = """<?xml version="1.0" ?>
-<testsuites disabled="0" errors="0" failures="0" tests="2" time="0.0">
-\t<testsuite disabled="0" errors="0" failures="0" name="mutmut" tests="2" time="0">
-\t\t<testcase name="Mutant #1" file="src/calc.py" line="5">
-\t\t\t<system-out>x = 1</system-out>
-\t\t</testcase>
-\t\t<testcase name="Mutant #2" file="src/calc.py" line="6">
-\t\t\t<system-out>y = 2</system-out>
-\t\t</testcase>
-\t</testsuite>
-</testsuites>
-"""
-
-_JUNIT_ONE_SURVIVOR = """<?xml version="1.0" ?>
-<testsuites disabled="0" errors="0" failures="1" tests="2" time="0.0">
-\t<testsuite disabled="0" errors="0" failures="1" name="mutmut" tests="2" time="0">
-\t\t<testcase name="Mutant #1" file="src/calc.py" line="5">
-\t\t\t<system-out>x = 1</system-out>
-\t\t</testcase>
-\t\t<testcase name="Mutant #2" file="src/calc.py" line="12">
-\t\t\t<failure type="failure" message="bad_survived">--- diff ---</failure>
-\t\t\t<system-out>y = 2</system-out>
-\t\t</testcase>
-\t</testsuite>
-</testsuites>
-"""
+_FIXTURE = Path(__file__).parent / "fixtures" / "mutmut3"
 
 
-def _stub_run_with_timeout(returncode: int, stderr: str = ""):
-    def fake_run(_seconds, argv, **_kwargs):
-        return subprocess.CompletedProcess(
-            args=argv, returncode=returncode, stderr=stderr
-        )
-
-    return fake_run
+def _write_recorded_results(root: Path = Path(".")) -> None:
+    shutil.copytree(_FIXTURE, root / "mutants")
+    source = root / "src" / "calc" / "core.py"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.touch()
 
 
-def _stub_subprocess_run(stdout: str):
-    def fake_run(_argv, **_kwargs):
-        return subprocess.CompletedProcess(args=_argv, returncode=0, stdout=stdout)
-
-    return fake_run
-
-
-# ---------------------------------------------------------------------------
-# mutmut_detect() — the `version` subcommand fallback (not `--version`)
-# ---------------------------------------------------------------------------
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc/core.py")
+    monkeypatch.setattr(mutmut3, "argv", lambda: ["mutmut"])
+    return tmp_path
 
 
-def test_detect_true_when_console_script_on_path(monkeypatch) -> None:
-    monkeypatch.setattr(mm.shutil, "which", lambda _name: "/usr/local/bin/mutmut")
-    assert mm.mutmut_detect() is True
-
-
-def test_detect_true_via_version_subcommand_fallback(monkeypatch) -> None:
-    monkeypatch.setattr(mm.shutil, "which", lambda _name: None)
+def _stub_mutmut(monkeypatch, returncode: int = 0, stdout: str = "", write=True):
     calls = []
 
-    def fake_run(argv, **_kwargs):
+    def fake_run(_seconds, argv, **_kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(args=argv, returncode=0)
+        if write:
+            _write_recorded_results()
+        return subprocess.CompletedProcess(argv, returncode, stdout=stdout)
 
-    monkeypatch.setattr(mm.subprocess, "run", fake_run)
+    monkeypatch.setattr(mm.lib, "run_with_timeout", fake_run)
+    return calls
+
+
+def _stub_version(monkeypatch, outputs: dict[str, str]) -> None:
+    def fake_run(argv, **_kwargs):
+        probe = argv[-1]
+        if probe not in outputs:
+            return subprocess.CompletedProcess(argv, 2, stdout="")
+        return subprocess.CompletedProcess(argv, 0, stdout=outputs[probe])
+
+    monkeypatch.setattr(mutmut3.subprocess, "run", fake_run)
+
+
+# --- version detection ------------------------------------------------------
+
+
+@pytest.mark.parametrize("version", ["3.9.0", "3.10.0", "4.0.0"])
+def test_detect_accepts_the_minimum_version_and_later(monkeypatch, version) -> None:
+    _stub_version(monkeypatch, {"--version": f"mutmut, version {version}\n"})
     assert mm.mutmut_detect() is True
-    assert calls == [["python3", "-m", "mutmut", "version"]]
 
 
-def test_detect_false_and_advisory_when_absent(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(mm.shutil, "which", lambda _name: None)
-    monkeypatch.setattr(
-        mm.subprocess,
-        "run",
-        lambda argv, **_kwargs: subprocess.CompletedProcess(args=argv, returncode=2),
-    )
+def test_detect_treats_an_unlaunchable_mutmut_as_absent(monkeypatch, capsys) -> None:
+    def fail(*_args, **_kwargs):
+        raise FileNotFoundError("mutmut")
+
+    monkeypatch.setattr(mutmut3.subprocess, "run", fail)
     assert mm.mutmut_detect() is False
     assert "not installed" in capsys.readouterr().out
 
 
-# ---------------------------------------------------------------------------
-# mutmut_run() — exit-code bitmask + junitxml parsing
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("outputs", "found"),
+    [
+        ({"version": "mutmut version 2.5.1\n"}, "mutmut 2.5 is not supported"),
+        ({"--version": "mutmut, version 3.8.1\n"}, "mutmut 3.8 is not supported"),
+        ({}, "mutmut not installed"),
+    ],
+)
+def test_detect_rejects_and_names_the_required_version(
+    monkeypatch, capsys, outputs, found
+) -> None:
+    _stub_version(monkeypatch, outputs)
+    assert mm.mutmut_detect() is False
+    out = capsys.readouterr().out
+    assert found in out
+    assert "mutmut>=3.9" in out
 
 
-def test_run_all_killed_writes_empty_zero_kills(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(0))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(_JUNIT_ALL_KILLED))
-
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
-
-    assert rc == 0
-    assert out_file.read_text() == "[]"
+# --- run --------------------------------------------------------------------
 
 
-def test_run_with_survivors_bit_still_parses_results(tmp_path, monkeypatch) -> None:
-    """Exit code 2 (survived bit) is the expected, common outcome — not an
-    error — and must still yield the survivor from junitxml."""
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(2))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(_JUNIT_ONE_SURVIVOR))
+def test_run_reports_survivors_from_recorded_results(project, monkeypatch) -> None:
+    calls = _stub_mutmut(monkeypatch)
+    out_file = project / "z.json"
 
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
+    assert mm.mutmut_run(out_file) == 0
 
-    assert rc == 0
-    import json
-
+    assert calls == [["mutmut", "run", "calc.core.*"]]
     zero_kills = json.loads(out_file.read_text())
-    assert zero_kills == [
-        {"name": "mutant_Mutant #2", "file": "src/calc.py", "line": 12, "covered": 0}
+    assert [(z["file"], z["line"]) for z in zero_kills] == [
+        ("src/calc/core.py", 6),
+        ("src/calc/core.py", 6),
+        ("src/calc/core.py", 11),
+        ("src/calc/core.py", 11),
+        ("src/calc/core.py", 15),
+        ("src/calc/core.py", 15),
     ]
+    assert zero_kills[0]["name"] == "mutant_calc.core.x_is_adult__mutmut_1"
+    assert not (project / "mutants").exists()
 
 
-def test_run_survived_plus_slow_bits_still_parses_results(
-    tmp_path, monkeypatch
+def test_run_discards_results_left_by_an_earlier_run(project, monkeypatch) -> None:
+    _write_recorded_results()
+    _stub_mutmut(monkeypatch, write=False)
+    out_file = project / "z.json"
+
+    mm.mutmut_run(out_file)
+
+    assert out_file.read_text() == "[]"
+
+
+def test_run_restores_a_mutants_directory_that_was_already_there(
+    project, monkeypatch
 ) -> None:
-    """Real observed exit code: 10 = survived (2) | slow (8) — no fatal bit."""
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(10))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(_JUNIT_ONE_SURVIVOR))
+    (project / "mutants").mkdir()
+    (project / "mutants" / "mine.txt").write_text("keep")
+    _stub_mutmut(monkeypatch, write=False)
 
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
+    mm.mutmut_run(project / "z.json")
 
-    assert rc == 0
-    import json
-
-    assert len(json.loads(out_file.read_text())) == 1
+    assert (project / "mutants" / "mine.txt").read_text() == "keep"
+    assert not list(project.glob(".mutants-saved-*"))
 
 
-def test_run_fatal_error_bit_skips_gate(tmp_path, monkeypatch, capsys) -> None:
-    """Exit code 1 (fatal error only) must skip — the baseline run itself
-    failed, so there is nothing valid to parse."""
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(1))
-
-    called = []
-
-    def fake_run(argv, **_kwargs):
-        called.append(argv)
-        return subprocess.CompletedProcess(args=argv, returncode=0, stdout="")
-
-    monkeypatch.setattr(mm.subprocess, "run", fake_run)
-
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
-
-    assert rc == 0
-    assert out_file.read_text() == "[]"
-    assert not called, "must not attempt to read junitxml after a fatal error"
-    assert "MUTATION GATE ADVISORY" in capsys.readouterr().out
-
-
-def test_run_timeout_skips_gate(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(124))
-
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
-
-    assert rc == 0
-    assert out_file.read_text() == "[]"
-
-
-def test_run_malformed_junitxml_yields_empty_list_not_a_crash(
-    tmp_path, monkeypatch
+def test_run_removes_partial_output_that_has_no_result_files(
+    project, monkeypatch
 ) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(2))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run("not xml at all"))
+    def die_after_copying(_seconds, argv, **_kwargs):
+        Path("mutants", "tests").mkdir(parents=True)
+        return subprocess.CompletedProcess(argv, 124, stdout="")
 
-    out_file = tmp_path / "zero-kills.json"
-    rc = mm.mutmut_run(out_file)
+    monkeypatch.setattr(mm.lib, "run_with_timeout", die_after_copying)
 
-    assert rc == 0
+    mm.mutmut_run(project / "z.json")
+
+    assert not (project / "mutants").exists()
+
+
+def _write_second_source_results() -> None:
+    Path("other.py").touch()
+    Path("mutants", "other.py.meta").write_text(
+        '{"exit_code_by_key": {"other.x_f__mutmut_1": 0}}'
+    )
+
+
+@pytest.mark.parametrize(
+    ("changed", "argv", "other_reported"),
+    [
+        ("src/calc/core.py", ["mutmut", "run", "calc.core.*"], False),
+        ("", ["mutmut", "run"], True),
+    ],
+)
+def test_run_scopes_the_report_to_the_changed_file(
+    project, monkeypatch, changed, argv, other_reported
+) -> None:
+    monkeypatch.setattr(mm, "_changed_python_source", lambda: changed)
+    calls = []
+
+    def fake_run(_seconds, args, **_kwargs):
+        calls.append(args)
+        _write_recorded_results()
+        _write_second_source_results()
+        return subprocess.CompletedProcess(args, 0, stdout="")
+
+    monkeypatch.setattr(mm.lib, "run_with_timeout", fake_run)
+    out_file = project / "z.json"
+
+    mm.mutmut_run(out_file)
+
+    assert calls == [argv]
+    files = {z["file"] for z in json.loads(out_file.read_text())}
+    assert ("other.py" in files) is other_reported
+
+
+@pytest.mark.parametrize(
+    ("returncode", "message"),
+    [
+        (124, "timed out after 120s"),
+        (1, "exited with code 1. Skipping mutation gate. Failed to run clean test"),
+    ],
+)
+def test_run_skips_the_gate_when_mutmut_fails(
+    project, monkeypatch, capsys, returncode, message
+) -> None:
+    _stub_mutmut(monkeypatch, returncode, stdout="Failed to run clean test\n")
+    out_file = project / "z.json"
+
+    assert mm.mutmut_run(out_file) == 0
+
     assert out_file.read_text() == "[]"
+    assert message in capsys.readouterr().out
+    assert not (project / "mutants").exists()
+
+
+# --- shared contract --------------------------------------------------------
+
+
+def test_read_results_maps_recorded_exit_codes_to_statuses(tmp_path) -> None:
+    _write_recorded_results(tmp_path)
+    mutants = mutmut3.read_results(tmp_path)["files"]["src/calc/core.py"]["mutants"]
+    statuses = [m["status"] for m in mutants]
+    assert (
+        statuses.count("Killed"),
+        statuses.count("Survived"),
+        statuses.count("NoCoverage"),
+    ) == (1, 4, 2)
+
+
+def test_read_results_skips_result_files_without_a_project_source(tmp_path) -> None:
+    shutil.copytree(_FIXTURE, tmp_path / "mutants" / "tests" / "fixtures")
+    assert mutmut3.read_results(tmp_path) == {"files": {}}
+
+
+def test_read_results_ignores_unreadable_and_unchecked_entries(tmp_path) -> None:
+    mutants = tmp_path / "mutants"
+    mutants.mkdir()
+    (mutants / "bad.py.meta").write_text("not json")
+    (tmp_path / "a.py").touch()
+    (tmp_path / "bad.py").touch()
+    (mutants / "a.py.meta").write_text(
+        '{"exit_code_by_key": {"a.x_f__mutmut_1": null}}'
+    )
+    assert mutmut3.read_results(tmp_path) == {"files": {}}
+
+
+# Expected values come from mutmut 3.10.0's own status table.
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        (0, "Survived"),
+        (1, "Killed"),
+        (3, "Killed"),
+        (35, "Killed"),
+        (37, "Killed"),
+        (-11, "Killed"),
+        (-9, "Killed"),
+        (5, "NoCoverage"),
+        (33, "NoCoverage"),
+        (24, "Timeout"),
+        (-24, "Timeout"),
+        (36, "Timeout"),
+        (152, "Timeout"),
+        (255, "Timeout"),
+    ],
+)
+def test_read_results_status_for_each_exit_code(tmp_path, code, status) -> None:
+    (tmp_path / "a.py").touch()
+    (tmp_path / "mutants").mkdir()
+    (tmp_path / "mutants" / "a.py.meta").write_text(
+        json.dumps({"exit_code_by_key": {"a.x_f__mutmut_1": code}})
+    )
+    [mutant] = mutmut3.read_results(tmp_path)["files"]["a.py"]["mutants"]
+    assert (mutant["status"], mutant["location"]["start"]["line"]) == (status, None)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("src/calc/core.py", "calc.core.*"),
+        ("pkg/mod.py", "pkg.mod.*"),
+        ("src/calc/__init__.py", "calc.x*"),
+    ],
+)
+def test_mutant_filter_matches_mutmut_module_naming(source, expected) -> None:
+    assert mutmut3.mutant_filter(source) == expected
 
 
 # ---------------------------------------------------------------------------
@@ -276,126 +348,6 @@ def test_derive_python_source_falls_back_to_input_when_no_source(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert mm._derive_python_source("test_absent.py") == "test_absent.py"
-
-
-# ---------------------------------------------------------------------------
-# _mutmut_argv() — console-script vs module-form fallback
-# ---------------------------------------------------------------------------
-
-
-def test_mutmut_argv_uses_console_script_when_on_path(monkeypatch) -> None:
-    monkeypatch.setattr(
-        mm.shutil,
-        "which",
-        lambda name: "/usr/local/bin/mutmut" if name == "mutmut" else None,
-    )
-    assert mm._mutmut_argv() == ["mutmut"]
-
-
-def test_mutmut_argv_falls_back_to_python_module_form(monkeypatch) -> None:
-    monkeypatch.setattr(mm.shutil, "which", lambda _name: None)
-    assert mm._mutmut_argv() == ["python3", "-m", "mutmut"]
-
-
-# ---------------------------------------------------------------------------
-# mutmut_detect() — exact program name + full advisory text
-# ---------------------------------------------------------------------------
-
-
-def test_detect_probes_the_exact_program_name(monkeypatch) -> None:
-    monkeypatch.setattr(
-        mm.shutil, "which", lambda name: "/bin/mutmut" if name == "mutmut" else None
-    )
-    monkeypatch.setattr(
-        mm.subprocess,
-        "run",
-        lambda argv, **_kwargs: subprocess.CompletedProcess(args=argv, returncode=2),
-    )
-    assert mm.mutmut_detect() is True
-
-
-def test_detect_advisory_names_setup_and_pip_install(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(mm.shutil, "which", lambda _name: None)
-    monkeypatch.setattr(
-        mm.subprocess,
-        "run",
-        lambda argv, **_kwargs: subprocess.CompletedProcess(args=argv, returncode=2),
-    )
-    assert mm.mutmut_detect() is False
-    out = capsys.readouterr().out
-    assert "Run /setup to install it, or: pip install mutmut" in out
-
-
-# ---------------------------------------------------------------------------
-# mutmut_run() — advisory text on the timeout and fatal-error paths
-# ---------------------------------------------------------------------------
-
-
-def test_run_timeout_advisory_names_seconds_and_env_override(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(124))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(""))
-
-    out_file = tmp_path / "z.json"
-    assert mm.mutmut_run(out_file) == 0
-    out = capsys.readouterr().out
-    assert "120s. Or: MUTATION_GATE_TIMEOUT=<seconds> to extend the limit." in out
-
-
-def test_run_timeout_no_source_advisory_names_missing_scope(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(124))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(""))
-
-    out_file = tmp_path / "z.json"
-    assert mm.mutmut_run(out_file) == 0
-    assert "120s. No source file detected" in capsys.readouterr().out
-
-
-def test_run_fatal_error_advisory_names_exit_code_and_skip(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(mm.lib, "run_with_timeout", _stub_run_with_timeout(1))
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(""))
-
-    out_file = tmp_path / "z.json"
-    assert mm.mutmut_run(out_file) == 0
-    assert "exited with code 1. Skipping mutation gate." in capsys.readouterr().out
-
-
-def test_run_fatal_error_names_python_314_pickle_crash_when_detected(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    """mutmut<3 crashes with `TypeError: cannot pickle 'itertools.count'
-    object` on Python 3.13+ (a parso/pony-ORM deepcopy incompatibility,
-    #1359) — a real, reproducible fatal error, not a generic one. The
-    advisory should name the known cause and the fix (install mutmut into
-    a <=3.12 venv) rather than leaving the operator to rediscover it."""
-    monkeypatch.setattr(mm, "_changed_python_source", lambda: "src/calc.py")
-    monkeypatch.setattr(mm, "_mutmut_argv", lambda: ["mutmut"])
-    monkeypatch.setattr(
-        mm.lib,
-        "run_with_timeout",
-        _stub_run_with_timeout(
-            1, stderr="TypeError: cannot pickle 'itertools.count' object"
-        ),
-    )
-    monkeypatch.setattr(mm.subprocess, "run", _stub_subprocess_run(""))
-
-    out_file = tmp_path / "z.json"
-    assert mm.mutmut_run(out_file) == 0
-    out = capsys.readouterr().out
-    assert "exited with code 1. Skipping mutation gate." in out
-    assert "Python 3.13+" in out
-    assert "<=3.12" in out
 
 
 # ---------------------------------------------------------------------------

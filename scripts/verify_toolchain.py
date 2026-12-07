@@ -59,7 +59,7 @@ COMMAND_CHECKS: list[tuple[str, Sequence[str], bool, str]] = [
     ("gh", ["gh", "--version"], False, "PR/issue skills"),
     (
         "mutmut",
-        ["mutmut", "version"],
+        ["mutmut", "--version"],
         False,
         "Python mutation lane (/mutation-testing)",
     ),

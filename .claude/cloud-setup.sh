@@ -100,18 +100,9 @@ fi
 export PATH="$HOME/.local/bin:$PATH"
 
 # --- mutmut: the Python mutation lane (/mutation-testing) -------------------
-# MUST be `mutmut<3`: mutmut 3.x changed its config/CLI contract (source_paths
-# in a [mutmut] setup.cfg section, no --paths-to-mutate) and the shipped
-# adapter (plugins/dev-team/hooks/mutation_adapters/mutmut.py) does not speak it.
-#
-# MUST go through uv, not pip: mutmut 2.x depends on glob2 0.7, whose setup.py
-# uses `install_layout` and fails to build against setuptools >= 60 with
-# `AttributeError: install_layout`. uv's build isolation supplies a compatible
-# setuptools; a bare `pip install "mutmut<3"` fails outright on a modern image.
-# The adapter resolves it via shutil.which("mutmut"), so uv's isolated
-# console-script install is exactly what it looks for.
+# The shipped adapter requires mutmut 3.9 or later.
 if ! command -v mutmut >/dev/null 2>&1; then
-  uv tool install "mutmut<3" >/dev/null 2>&1 || true
+  uv tool install "mutmut>=3.9" >/dev/null 2>&1 || true
 fi
 
 # --- adr-tools: /adr-tools + the adr-author agent ---------------------------

@@ -3,11 +3,10 @@
 Python/mutmut, the Python counterpart to ``mutation_kill_loop.py`` (#1357).
 
 mutmut has no project/solution structure to load from a config file the way
-Stryker.NET does — a scoped run only needs the source file and a test
-command, so there is no config-file abstraction here (unlike
-``mutation_kill_loop.py``'s ``LoopConfig``/``stryker-config.json``). Scoring
-and survivor extraction reuse ``mutation_report``'s mutmut-junitxml support
-(#1357).
+Stryker.NET does — mutmut reads the project's own configuration and a scoped
+run only needs the source file, so there is no config-file abstraction here
+(unlike ``mutation_kill_loop.py``'s ``LoopConfig``/``stryker-config.json``).
+Results come from ``hooks/lib/mutmut3`` and are scored by ``mutation_report``.
 
 **Generation is a seam, not a mechanism** (same contract as the C# loop):
 the loop never decides *what* tests to write — a caller supplies a
@@ -30,7 +29,7 @@ invocation glue and the generic (non-language-specific) helpers
 (#1601) and are reused, not duplicated, here — only the Python-flavored
 prompt (``build_generation_prompt``/``build_survivor_summary``) and the
 ``--headless`` CLI argument parsing for THIS loop stay local, since mutmut's
-CLI args (``--test-command``, no ``--config``/``--stryker-bin``) genuinely
+CLI args (no ``--config``/``--stryker-bin``) genuinely
 differ from the C# loop's.
 
 **Shared mechanics (#1583).** ``_timeout_from_env``, ``git_revert``,
@@ -57,13 +56,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import shutil
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hooks" / "lib"))
 
 # typing, not collections.abc: the `Generator` alias below is a real runtime
 # expression, so `from __future__ import annotations` cannot defer it — it
@@ -72,6 +72,7 @@ from pathlib import Path
 import mutation_kill_shared
 import mutation_report
 import mutation_safety_gate
+import mutmut3
 from mutation_kill_insert_python import apply_generated_tests, count_tests
 from mutation_kill_retry import (
     EXIT_GENERATION_EXHAUSTED,
@@ -112,55 +113,26 @@ MISSING_CLAUDE_MESSAGE = (
 
 
 # =============================================================================
-# Scoped mutmut run — mutmut has no native JSON report; junitxml is it.
+# Scoped mutmut run
 # =============================================================================
-def _mutmut_argv() -> list[str]:
-    """Return the argv prefix for invoking mutmut — `mutmut` or `python3 -m mutmut`."""
-    if shutil.which("mutmut") is not None:
-        return ["mutmut"]
-    return [sys.executable, "-m", "mutmut"]
-
-
-# Bounds how long a caller waits to acquire the `.mutmut-cache` lock before
-# giving up loudly rather than hanging forever behind a stuck/crashed holder.
-# An override is legitimate for a large repo whose mutmut-cache lock is held
-# longer than 300s by a slow, in-flight concurrent run.
-_MUTMUT_CACHE_LOCK_TIMEOUT_S = _timeout_from_env(
+# Bounds how long a caller waits to acquire the `mutants/` lock before giving
+# up loudly rather than hanging forever behind a stuck/crashed holder.
+_MUTMUT_LOCK_TIMEOUT_S = _timeout_from_env(
     "DEV_TEAM_MUTATION_MUTMUT_LOCK_TIMEOUT_S", 300
 )
-
-# How often _acquire_mutmut_cache_lock re-checks the lock directory while
-# waiting. Small enough to notice a release promptly; large enough not to
-# busy-loop.
-_MUTMUT_CACHE_LOCK_POLL_INTERVAL_S = 0.1
-
-# Timeouts for the mutmut subprocesses themselves (#1605) — previously
-# unbounded, unlike the C# loop's DOTNET_BUILD_TIMEOUT_S/DOTNET_TEST_TIMEOUT_S
-# equivalents. The scoped `mutmut run` mutates and re-tests every mutant for
-# one file, so its budget mirrors STRYKER_RUN_TIMEOUT_S's order of magnitude;
-# `mutmut junitxml` only reformats already-computed results, so it gets a
-# short budget instead.
+_MUTMUT_LOCK_POLL_INTERVAL_S = 0.1
 _MUTMUT_RUN_TIMEOUT_S = _timeout_from_env("DEV_TEAM_MUTATION_MUTMUT_TIMEOUT_S", 3600)
-_MUTMUT_JUNITXML_TIMEOUT_S = _timeout_from_env(
-    "DEV_TEAM_MUTATION_MUTMUT_JUNITXML_TIMEOUT_S", 60
-)
 
 
-def _acquire_mutmut_cache_lock(
-    root: Path, *, timeout: float = _MUTMUT_CACHE_LOCK_TIMEOUT_S
+def _acquire_mutmut_lock(
+    root: Path, *, timeout: float = _MUTMUT_LOCK_TIMEOUT_S
 ) -> Path:
-    """Acquire a simple, cross-platform mutex directory guarding
-    ``.mutmut-cache`` for the duration of one scoped mutmut run (#1584).
+    """Acquire a mutex directory guarding ``mutants/`` for one scoped run.
 
-    Two concurrent ``run_scoped_mutmut`` invocations sharing the same repo
-    race on the single, fixed ``.mutmut-cache`` path — one run's cache
-    delete/mutmut-run/revert sequence can corrupt or invalidate another's
-    in-flight run. ``Path.mkdir()`` is atomic on both POSIX and Windows,
-    unlike ``fcntl``/``msvcrt`` file locks (only one of which is available on
-    any given platform), so a lock *directory* — created, then removed on
-    release — is the portable, stdlib-only mutex.
+    Concurrent runs in one checkout share that directory. ``Path.mkdir()`` is
+    atomic on POSIX and Windows, unlike ``fcntl``/``msvcrt`` file locks.
     """
-    lock_dir = root / ".mutmut-cache.lock"
+    lock_dir = root / ".mutmut.lock"
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -169,115 +141,47 @@ def _acquire_mutmut_cache_lock(
         except FileExistsError:
             if time.monotonic() >= deadline:
                 raise RuntimeError(
-                    f"timed out after {timeout}s waiting for the .mutmut-cache "
-                    f"lock at {lock_dir} — a concurrent run may be stuck "
-                    "holding it (remove the directory manually to recover if "
-                    "no run is actually in flight)"
+                    f"timed out after {timeout}s waiting for the mutmut lock at "
+                    f"{lock_dir} — a concurrent run may be stuck holding it "
+                    "(remove the directory if no run is in flight)"
                 ) from None
-            time.sleep(_MUTMUT_CACHE_LOCK_POLL_INTERVAL_S)
+            time.sleep(_MUTMUT_LOCK_POLL_INTERVAL_S)
 
 
-def _release_mutmut_cache_lock(lock_dir: Path) -> None:
-    """Release the lock directory acquired by :func:`_acquire_mutmut_cache_lock`.
-
-    Called from a ``finally`` block — swallows ``OSError``/``FileNotFoundError``
-    (e.g. the directory was already removed) so a release-time failure never
-    masks whatever exception the run itself was raising (#1598/#1584 review).
-    """
-    with contextlib.suppress(OSError, FileNotFoundError):
+def _release_mutmut_lock(lock_dir: Path) -> None:
+    """Release the lock; never mask an exception the run is already raising."""
+    with contextlib.suppress(OSError):
         lock_dir.rmdir()
 
 
-def _revert_file_for_cleanup(path: Path, *, cwd: Path | None) -> bool:
-    """Revert ``path`` for :func:`run_scoped_mutmut`'s cleanup ``finally``.
+def run_scoped_mutmut(source_file: str, *, cwd: Path | None = None) -> dict:
+    """Run mutmut on one file; return that file's parsed results.
 
-    ``git_revert`` only converts ``subprocess.TimeoutExpired`` to False; any
-    other unexpected exception (e.g. ``FileNotFoundError`` if git isn't on
-    PATH) would otherwise propagate straight out of the caller's ``finally``
-    block, skipping the second revert attempt entirely. Treat it the same as
-    a False return so both reverts are genuinely attempted unconditionally.
+    The run starts with an empty ``mutants/``, so no earlier result is reused
+    (see :func:`mutmut3.fresh_results`). A file mutmut has no mutant for gives
+    an empty report.
+
+    Raises ``RuntimeError`` when mutmut is unsupported, does not start, times
+    out, or exits non-zero.
     """
-    try:
-        return git_revert(path, cwd=cwd)
-    except OSError:
-        return False
-
-
-def run_scoped_mutmut(
-    source_file: str,
-    *,
-    test_command: str,
-    test_file: Path | None = None,
-    cwd: Path | None = None,
-) -> str:
-    """Run mutmut scoped to one file; return the ``mutmut junitxml`` output.
-
-    Clears any stale ``.mutmut-cache`` first — a cache from a *different*
-    scope (a prior run against another file, or a stale run from before this
-    file changed) is silently reused otherwise, which was a real trap hit
-    manually while dogfooding this loop by hand (#1354): every run must see
-    its own fresh baseline, not a leftover one.
-
-    **Always reverts ``source_file`` (and ``test_file``, when given) in a
-    ``finally``.** mutmut mutates the real source file on disk for the
-    duration of each mutant's test run and restores it when that mutant
-    finishes — but an internal mutmut crash (a real, reproducible one: mutmut
-    2.5.1's own cache layer raises ``AssertionError``/``ValueError`` on some
-    files, confirmed while dogfooding this exact function against
-    ``hooks/mutation_adapters/mutmut.py`` — see #1357) skips that restore
-    and leaves the mutated content on disk. Unlike Stryker.NET (which
-    instruments a separate build, never the real file), mutmut's crash
-    failure mode is "corrupt the file under test," so every scoped run must
-    unconditionally `git checkout --` it afterward — succeeding, failing, or
-    raising.
-
-    The **test file** the ``--runner`` command exercises is exposed to the
-    same failure mode — mutmut 2.5.1 has also been observed to truncate the
-    runner's test file to empty via a crashed ``.bak``-restore (#1359),
-    which silently breaks the *next* round's baseline (mutmut then reports
-    zero mutants — a false "converged" positive, not real coverage). Passing
-    ``test_file`` reverts it alongside ``source_file`` in the same
-    ``finally``; each round's ``git checkout --`` restores exactly the
-    state committed at the end of the previous round, which is always the
-    correct baseline for the round about to run.
-
-    **Lock-guarded end to end** (#1584): the cache delete, the mutmut run
-    itself, and the revert are all held under ``.mutmut-cache.lock`` — not
-    just the delete — because mutmut's cache is shared, fixed-path state for
-    the whole repo; a second concurrent invocation reading/writing it
-    mid-run is exactly as corrupting as racing the delete alone.
-
-    Raises :class:`mutation_kill_shared.RevertFailed` when either cleanup
-    revert fails. Both cleanup reverts are attempted first regardless of
-    which one fails; the raised message names every file that failed to
-    revert.
-    """
+    problem = mutmut3.version_problem()
+    if problem is not None:
+        raise RuntimeError(problem)
     root = cwd or Path(".")
-    lock_dir = _acquire_mutmut_cache_lock(root)
+    key = mutmut3.source_key(root, source_file)
+    lock_dir = _acquire_mutmut_lock(root)
     try:
-        (root / ".mutmut-cache").unlink(missing_ok=True)
-
-        prefix = _mutmut_argv()
-        argv = [
-            *prefix,
-            "run",
-            f"--paths-to-mutate={source_file}",
-            "--runner",
-            test_command,
-            "--no-progress",
-            "--simple-output",
-        ]
-        try:
+        with mutmut3.fresh_results(root):
             try:
-                subprocess.run(
-                    argv,
+                proc = subprocess.run(
+                    [*mutmut3.argv(), "run", mutmut3.mutant_filter(key)],
                     cwd=cwd,
                     capture_output=True,
                     text=True,
                     check=False,
                     timeout=_MUTMUT_RUN_TIMEOUT_S,
                 )
-            except (FileNotFoundError, OSError) as exc:
+            except OSError as exc:
                 raise RuntimeError(f"mutmut run failed to start: {exc}") from exc
             except subprocess.TimeoutExpired as exc:
                 raise RuntimeError(
@@ -285,56 +189,34 @@ def run_scoped_mutmut(
                     f"{source_file} (set DEV_TEAM_MUTATION_MUTMUT_TIMEOUT_S to "
                     "raise it)"
                 ) from exc
-
-            try:
-                junit = subprocess.run(
-                    [*prefix, "junitxml"],
-                    cwd=cwd,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                    timeout=_MUTMUT_JUNITXML_TIMEOUT_S,
-                )
-            except subprocess.TimeoutExpired as exc:
+            if proc.returncode != 0:
+                output = proc.stdout + proc.stderr
+                if "nothing matches" in output:
+                    return {"files": {}}
+                tail = "\n".join(output.strip().splitlines()[-10:])
                 raise RuntimeError(
-                    "mutmut junitxml extraction timed out after "
-                    f"{_MUTMUT_JUNITXML_TIMEOUT_S}s (set "
-                    "DEV_TEAM_MUTATION_MUTMUT_JUNITXML_TIMEOUT_S to raise it)"
-                ) from exc
-            return junit.stdout or ""
-        finally:
-            source_reverted = _revert_file_for_cleanup(Path(source_file), cwd=cwd)
-            test_reverted = True
-            if test_file is not None:
-                test_reverted = _revert_file_for_cleanup(test_file, cwd=cwd)
-            failed = [
-                str(p)
-                for p, ok in (
-                    (source_file, source_reverted),
-                    (test_file, test_reverted),
+                    f"mutmut run exited {proc.returncode} for {source_file}:\n{tail}"
                 )
-                if p is not None and not ok
-            ]
-            if failed:
-                raise mutation_kill_shared.RevertFailed(
-                    "cleanup revert failed for "
-                    f"{', '.join(failed)} after run_scoped_mutmut — the "
-                    "working tree is left in an unknown state (mutated "
-                    "content may still be on disk, uncommitted)"
-                )
+            files = mutmut3.read_results(root)["files"]
+            return {"files": {key: files[key]} if key in files else {}}
     finally:
-        _release_mutmut_cache_lock(lock_dir)
+        _release_mutmut_lock(lock_dir)
 
 
-def extract_survivors(junitxml_text: str, source_file: str) -> list[dict]:
-    """Return the surviving mutants for one source file (flattened).
+def extract_survivors(report: dict, source_file: str) -> list[dict]:
+    """Return one file's mutants that no test killed.
 
-    Delegates parsing to :func:`mutation_report.survivors_from_mutmut_junitxml`
-    — mutmut names no per-mutation operator, so every survivor's
-    ``mutatorName`` is the fixed literal ``"mutmut"`` (a single group).
+    Includes ``NoCoverage``: mutmut reports a function no test reaches that
+    way, and it needs a test as much as a survivor does.
     """
-    grouped = mutation_report.survivors_from_mutmut_junitxml(junitxml_text, source_file)
-    return [mutant for mutants in grouped.values() for mutant in mutants]
+    unkilled = (mutation_report.STATUS_SURVIVED, mutation_report.STATUS_NO_COVERAGE)
+    return [
+        mutant
+        for file, info in report["files"].items()
+        if Path(file).name == Path(source_file).name
+        for mutant in info["mutants"]
+        if mutant["status"] in unkilled
+    ]
 
 
 # =============================================================================
@@ -459,10 +341,9 @@ class RunContext:
 
     test_file: Path
     source_path: Path
-    test_command: str
     cwd: Path | None = None
     log: Callable[[str], None] = print
-    initial_junitxml: str | None = None
+    initial_report: dict | None = None
     generator_label: str | None = None
     label_override_provider: Callable[[], str | None] | None = None
     # #2030 stop controls, both default-off: with these None the loop's stop
@@ -489,19 +370,14 @@ def _score_round(
     convergence — see below), no survivors, or no improvement over the
     previous round.
     """
-    if ctx.initial_junitxml is not None and round_num == 1:
-        junitxml_text = ctx.initial_junitxml
+    if ctx.initial_report is not None and round_num == 1:
+        report = ctx.initial_report
     else:
-        junitxml_text = run_scoped_mutmut(
-            source_file,
-            test_command=ctx.test_command,
-            test_file=ctx.test_file,
-            cwd=ctx.cwd,
-        )
+        report = run_scoped_mutmut(source_file, cwd=ctx.cwd)
 
-    survivors = extract_survivors(junitxml_text, source_file)
+    survivors = extract_survivors(report, source_file)
     survivor_count = len(survivors)
-    summary = mutation_report.score_mutmut_junitxml(junitxml_text)
+    summary = mutation_report.score_data(report)
     ctx.log(
         f"  round {round_num}: honest={summary.honest_score:.1f}% "
         f"survivors={survivor_count}"
@@ -513,11 +389,9 @@ def _score_round(
     if total_mutants == 0:
         ctx.log(
             "  zero mutants generated — this is NOT convergence. mutmut "
-            "produced no results at all (a real internal crash — e.g. "
-            "the known Python 3.13+ pickle incompatibility, 'TypeError: "
-            "cannot pickle itertools.count object' — or a file with no "
-            "executable statements). Stopping without declaring "
-            "survivors == 0 (#1359)."
+            "produced no results for this file (it is outside source_paths, "
+            "or has no mutable statements). Stopping without declaring "
+            "survivors == 0."
         )
         return None
 
@@ -683,8 +557,7 @@ def run_for_file(
     :func:`mutation_kill_loop.run_for_file`'s contract exactly.
 
     A failed revert (after a compile failure, a test failure, a failed
-    commit, or a failed mutmut cleanup revert inside
-    :func:`run_scoped_mutmut`) is fatal: it raises
+    commit) is fatal: it raises
     :class:`mutation_kill_shared.RevertFailed` rather than returning
     silently, because a revert that can't be verified as having succeeded
     means the working tree is left in an unknown, possibly-mutated state
@@ -827,11 +700,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
         ),
     )
     p.add_argument("--file", required=False, help="Source file to target")
-    p.add_argument(
-        "--test-command",
-        default=None,
-        help="Scoped pytest command mutmut runs per mutant (required)",
-    )
     p.add_argument("--max-rounds", type=int, default=5, help="Max rounds per file")
     p.add_argument(
         "--headless",
@@ -891,10 +759,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"error: {MISSING_CLAUDE_MESSAGE}\n")
         return 3
 
-    if not (args.file and args.test_file and args.source_path and args.test_command):
+    if not (args.file and args.test_file and args.source_path):
         sys.stderr.write(
-            "error: --headless requires --file, --test-file, --source-path, "
-            "and --test-command\n"
+            "error: --headless requires --file, --test-file, and --source-path\n"
         )
         return 2
 
@@ -906,7 +773,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             RunContext(
                 test_file=Path(args.test_file),
                 source_path=Path(args.source_path),
-                test_command=args.test_command,
                 generator_label=f"headless ({model or 'default'})",
                 label_override_provider=get_label_override,
                 target_honest_score=args.target_honest_score,
@@ -926,9 +792,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # generation precedes insertion within a round, and a prior round's
         # own insertion-revert failure (compile/test/commit paths, via
         # _revert_or_raise) is itself fatal — raised as RevertFailed, never
-        # swallowed. run_scoped_mutmut's post-mutmut-crash cleanup revert
-        # (its own ``finally``) is also checked (#1928/#1939) and raises
-        # RevertFailed on its own failure. What isn't independently
+        # swallowed. mutmut itself never edits the working tree. What isn't independently
         # re-verified here is that a revert git reports as successful
         # actually left the tree clean (#1955) — so callers
         # (stryker_shard_pipeline.py's shard driver) can log this file as
@@ -945,13 +809,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_REVERT_FAILED
     except RuntimeError as exc:
-        # Every other RuntimeError this loop raises (a mutmut-run timeout,
-        # a mutmut-start/junitxml-extraction failure, etc.) is clean:
-        # run_scoped_mutmut's cleanup-revert gap is closed (#1928/#1939) —
-        # a failed cleanup revert now raises RevertFailed instead of being
-        # silently discarded, so reaching this branch means the cleanup
-        # revert itself succeeded, same as the GenerationExhausted case
-        # above. Not a retry-budget exhaustion — reuses exit 5 (#1956: this
+        # Every other RuntimeError this loop raises (a mutmut-run timeout or
+        # failure, etc.) is clean, same as the GenerationExhausted case above.
+        # Not a retry-budget exhaustion — reuses exit 5 (#1956: this
         # is the OUTCOME class, not a specific cause) because the shard
         # driver only distinguishes "fatal, stop" (4) from "clean, continue"
         # (5), not why a file wasn't fixed.

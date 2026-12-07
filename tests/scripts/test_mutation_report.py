@@ -816,7 +816,7 @@ def test_is_file_in_report_false_when_file_does_not_match(tmp_path: Path):
 
 # =============================================================================
 # Scenario: skip_static never becomes a parameter of the scoring or
-# mutmut-parsing functions (structural proof, not just behavioral)
+# parsed-data functions (structural proof, not just behavioral)
 # =============================================================================
 def test_score_report_has_no_skip_static_parameter():
     assert (
@@ -831,12 +831,10 @@ def test_score_report_for_file_has_no_skip_static_parameter():
     )
 
 
-def test_survivors_from_mutmut_junitxml_has_no_skip_static_parameter():
+def test_survivors_from_data_has_no_skip_static_parameter():
     assert (
         "skip_static"
-        not in inspect.signature(
-            mutation_report.survivors_from_mutmut_junitxml
-        ).parameters
+        not in inspect.signature(mutation_report.survivors_from_data).parameters
     )
 
 
