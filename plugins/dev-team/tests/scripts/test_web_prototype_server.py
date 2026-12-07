@@ -223,10 +223,34 @@ class TestDevCommandByMarker:
         assert found.dev_command == expected
         assert found.script is None
 
-    def test_markers_inside_node_modules_are_not_considered(self):
-        found = wps.detect(FakeFiles({"node_modules/vite/vite.config.ts": ""}))
+    def test_markers_inside_node_modules_are_not_considered(self, tmp_path):
+        nested = tmp_path / "node_modules" / "vite" / "vite.config.ts"
+        nested.parent.mkdir(parents=True)
+        nested.write_text("")
+
+        found = wps.detect(wps.DiskFiles(tmp_path))
 
         assert found.needs_command
+
+    def test_a_sveltekit_project_runs_vite_dev_not_plain_vite(self):
+        found = wps.detect(FakeFiles({"svelte.config.js": "", "vite.config.ts": ""}))
+
+        assert found.dev_command == "npx vite dev --port {port} --strictPort"
+
+    def test_a_package_json_with_only_build_and_test_scripts_falls_to_the_markers(
+        self,
+    ):
+        files = FakeFiles(
+            {
+                "package.json": _pkg(build="vite build", test="vitest"),
+                "vite.config.ts": "",
+            }
+        )
+
+        found = wps.detect(files)
+
+        assert found.dev_command == "npx vite --port {port} --strictPort"
+        assert found.script is None
 
     def test_a_project_with_no_signal_needs_a_configured_command(self):
         assert wps.detect(FakeFiles({})).needs_command
@@ -247,6 +271,23 @@ class TestInstallCommand:
 
         assert wps.detect(FakeFiles(files)).install_command == expected
 
+    def test_a_bun_lockfile_gives_no_install_command(self):
+        assert wps.detect(FakeFiles({"bun.lockb": ""})).install_command is None
+
+    @pytest.mark.parametrize(
+        ("lockfiles", "expected"),
+        [
+            (["yarn.lock", "package-lock.json"], "npm ci"),
+            (["yarn.lock", "pnpm-lock.yaml"], "pnpm install --frozen-lockfile"),
+        ],
+    )
+    def test_with_two_lockfiles_npm_wins_over_pnpm_wins_over_yarn(
+        self, lockfiles, expected
+    ):
+        files = FakeFiles(dict.fromkeys(lockfiles, ""))
+
+        assert wps.detect(files).install_command == expected
+
 
 class TestDetectOnDisk:
     def test_detect_cli_reports_json_for_a_project_directory(self, capsys):
@@ -262,14 +303,40 @@ class TestDetectOnDisk:
 
 
 class TestWindows:
-    @pytest.mark.parametrize("command", ["detect", "start", "install", "find", "stop"])
-    def test_windows_exits_non_zero_and_starts_nothing(self, capsys, command):
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["detect"],
+            ["start"],
+            ["install"],
+            ["find"],
+            ["stop"],
+            ["config", "set", "--cmd", "serve {port}"],
+        ],
+        ids=lambda argv: " ".join(argv[:2]),
+    )
+    def test_windows_exits_non_zero_and_starts_nothing(self, capsys, main_repo, argv):
         def refuse(*_args):
             raise AssertionError("nothing may run on Windows")
 
         runtime = wps.Runtime(spawn=refuse, run_install=refuse, kill_group=refuse)
 
-        code = wps.main([command], platform="win32", runtime=runtime)
+        code = wps.main(
+            [*argv, "--repo", str(main_repo)], platform="win32", runtime=runtime
+        )
+
+        captured = capsys.readouterr()
+        assert code != 0
+        assert "not supported yet" in captured.err
+        assert captured.out == ""
+        assert not wps.paths(main_repo).config.exists()
+
+    def test_the_platform_defaults_to_sys_platform(
+        self, monkeypatch, capsys, main_repo
+    ):
+        monkeypatch.setattr(sys, "platform", "win32")
+
+        code = wps.main(["detect", "--repo", str(main_repo)])
 
         captured = capsys.readouterr()
         assert code != 0
@@ -289,6 +356,17 @@ class TestConfig:
         assert code != 0
         assert "{port}" in captured.err
         assert not wps.paths(main_repo).config.exists()
+
+    def test_a_refused_command_leaves_a_valid_saved_config_untouched(self, main_repo):
+        repo = str(main_repo)
+        wps.main(["config", "set", "--repo", repo, "--cmd", "serve {port}"])
+        config = wps.paths(main_repo).config
+        before = config.read_text()
+
+        code = wps.main(["config", "set", "--repo", repo, "--cmd", "npm run dev"])
+
+        assert code != 0
+        assert config.read_text() == before
 
     def test_a_saved_command_and_timeout_are_read_back(self, main_repo):
         wps.main(
@@ -373,28 +451,6 @@ class TestPaths:
             wps.load_config(wps.paths(two))["dev_command"]
             == "python3 -m http.server {port}"
         )
-
-    def test_the_script_leaves_every_checkout_clean(self, main_repo, worktrees):
-        one, two = worktrees
-        wps.main(
-            [
-                "config",
-                "set",
-                "--repo",
-                str(one),
-                "--cmd",
-                "serve {port}",
-                "--timeout",
-                "9",
-            ]
-        )
-        for repo in (one, two):
-            paths = wps.paths(repo)
-            paths.state_dir.mkdir(parents=True, exist_ok=True)
-            paths.log.write_text("log\n")
-
-        for checkout in (main_repo, one, two):
-            assert _git(checkout, "status", "--porcelain") == ""
 
     def test_outside_a_git_repository_is_a_clear_error(self, tmp_path, capsys):
         plain = tmp_path / "plain"
@@ -604,8 +660,10 @@ class TestStart:
 
         assert result.returncode != 0
         assert "refusing to listen" in result.stderr
-        assert "http://" not in result.stdout
-        assert not wps.paths(main_repo).state.exists()
+        assert not re.search(r"localhost:\d+", result.stdout)
+        found = _cli("find", "--repo", str(main_repo))
+        assert found.returncode != 0
+        assert "no server running" in found.stdout
 
     def test_a_server_that_answers_too_late_is_stopped_and_reported(
         self, main_repo, reaper, tmp_path
@@ -627,7 +685,7 @@ class TestStart:
 
         assert result.returncode != 0
         assert "did not answer within 1 s" in result.stderr
-        assert "http://" not in result.stdout
+        assert not re.search(r"localhost:\d+", result.stdout)
         server_pid = _read_pid(pid_file)
         child_pid = _read_pid(child_file)
         try:
@@ -701,6 +759,23 @@ class TestStart:
         assert world.spawned == []
         assert "already sets a port" in captured.err
         assert "config set --cmd" in captured.err
+
+    @pytest.mark.parametrize("timeout", [0, "5", True, 1.5])
+    def test_a_hand_edited_start_timeout_that_is_not_whole_seconds_is_refused(
+        self, main_repo, capsys, timeout
+    ):
+        config = wps.paths(main_repo).config
+        config.parent.mkdir(parents=True)
+        config.write_text(
+            json.dumps({"dev_command": "serve {port}", "start_timeout_s": timeout})
+        )
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code != 0
+        assert world.spawned == []
+        assert "start_timeout_s" in capsys.readouterr().err
 
     def test_a_hand_edited_config_command_without_a_port_is_refused(
         self, main_repo, capsys
@@ -906,23 +981,41 @@ class TestServersCoexist:
         self, worktrees, reaper
     ):
         one, two = worktrees
-        reaper.extend([one, two])
+        reaper.append(one)
         _configured(one, "--cmd", _serve_cmd())
+        spawned: list[subprocess.Popen] = []
+
+        def spawn(command, cwd, log):
+            spawned.append(wps.spawn_process(command, cwd, log))
+            return spawned[-1]
+
         with socket.socket() as holder:
             holder.bind(("127.0.0.1", 0))
             holder.listen()
             held_port = holder.getsockname()[1]
+            # The second start is offered the held port first, as a race would.
+            offers = iter([held_port, _free_port()])
+            rt = wps.Runtime(pick_port=lambda: next(offers), spawn=spawn)
 
             first = _cli("start", "--repo", str(one))
-            second = _cli("start", "--repo", str(two))
+            try:
+                second_code = wps.main(["start", "--repo", str(two)], runtime=rt)
+                second_url = json.loads(wps.paths(two).state.read_text())["url"]
+                urls = [first.stdout.splitlines()[-1], second_url]
+                answers = [_fetch(u) for u in urls]
+            finally:
+                for proc in spawned:
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
 
         assert first.returncode == 0, first.stderr
-        assert second.returncode == 0, second.stderr
-        urls = [r.stdout.splitlines()[-1] for r in (first, second)]
-        ports = {int(u.rsplit(":", 1)[1]) for u in urls}
-        assert len(ports) == 2
+        assert second_code == 0
+        assert len(spawned) == 2  # the held port was tried and lost
+        ports = [int(u.rsplit(":", 1)[1]) for u in urls]
+        assert len(set(ports)) == 2
         assert held_port not in ports
-        assert [_fetch(u) for u in urls] == [200, 200]
+        assert answers == [200, 200]
 
     def test_the_saved_command_runs_from_a_second_worktree_and_every_checkout_stays_clean(
         self, main_repo, worktrees, reaper
