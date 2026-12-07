@@ -426,10 +426,15 @@ def test_sleep_inhibitor_windows_calls_set_thread_execution_state(
     )  # one on enter (with ES_SYSTEM_REQUIRED), one on exit (reset)
 
 
-def test_sleep_inhibitor_unknown_platform_without_tools_notes() -> None:
+def test_sleep_inhibitor_unknown_platform_without_tools_names_the_platform_in_its_note() -> (
+    None
+):
     inhibitor = nightwatch.SleepInhibitor(system_name="Plan9", which=lambda name: None)
     with inhibitor:
-        assert inhibitor.note is not None
+        assert inhibitor.method is None
+        assert inhibitor.note and inhibitor.note.startswith(
+            "NOTE: sleep inhibition unavailable on Plan9"
+        )
 
 
 # =============================================================================
