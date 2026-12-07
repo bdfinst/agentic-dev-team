@@ -20,14 +20,14 @@ Add a user-invocable `/web-prototype` skill. It runs a fast, test-free loop for 
 
 The limits of v1:
 
-- v1 is POSIX only (macOS and Linux). On Windows the scripts stop with a "not supported yet" message.
+- v1 is POSIX only (macOS and Linux). On Windows the scripts stop with a "not supported yet" message. This is a deliberate, temporary exception to the cross-OS rule in [ADR 0014](0014-python-for-cross-os-scripts.md).
 - The push guard is best effort. It blocks what the shared Bash segment parser can read and blocks when it cannot tell. It does not stop a push from outside Claude Code.
 - The scope thresholds that trigger the split warning (more than 3 routes, more than 2 clusters, or more than 2 isolated entities) are uncalibrated. They are a starting guess to tune from use.
 
 ## Consequences
 
-- A prototype costs no test, plan, or review effort. v1 has no discard command. A contributor discards a prototype by stopping it and removing its worktree with `/web-prototype stop`, which keeps the branch, and then deleting the `proto/<name>` branch.
-- The orchestrator carries one more routing rule. The rule delegates to the skill.
+- A prototype costs no test, plan, or review effort. This is outside the single build cadence of [ADR 0017](0017-single-build-cadence-remove-classic-tdd-opt-in.md), which governs code that can merge. Prototype code never merges. v1 has no discard command. A contributor discards a prototype by stopping it and removing its worktree with `/web-prototype stop`, which keeps the branch, and then deleting the `proto/<name>` branch.
+- The [orchestrator](../../plugins/dev-team/agents/orchestrator.md) carries one more routing rule. The rule delegates to the skill.
 - Skipping the Task Size Gate on `proto/*` branches is safe only because prototype code never merges. Merging a `proto/*` branch defeats the design.
 - A developer who pushes outside Claude Code can still publish a `proto/*` branch. Reviewers must refuse to merge one.
 - The thresholds might warn too early or too late until someone calibrates them.
