@@ -1,8 +1,8 @@
-"""#223 / #1329 — the parallelization-review persona is a registered agent
-(`agents/plan-review-parallelization.md`), not a frontmatter-less prompt
-template (issue #1329 converted all five plan-review personas to agents).
-Asserts it covers the three required signals: same-wave file overlap,
-disjoint-file behavioral coupling, and residual cycles/mis-layering.
+"""Executable contract of the parallelization-review persona
+(`agents/plan-review-parallelization.md`): a registered agent with native
+model/effort frontmatter, the JSON verdict fields the graders read, only
+shipped `plan_waves` script references, and a listing in the plan skill's
+review-persona set.
 
 Ported from tests/agents/plan_review_parallelization_prompt_tests.bats
 (issue #675: bats -> pytest); rewritten for #1329.
@@ -50,7 +50,7 @@ def test_emits_approve_or_needs_revision_verdict() -> None:
     assert '"verdict": "approve | needs-revision"' in text
 
 
-def test_covers_same_wave_file_overlap_collisions() -> None:
+def test_references_only_shipped_plan_waves_scripts() -> None:
     text = AGENT.read_text(encoding="utf-8")
     named = set(re.findall(r"\bplan[_-]waves\.\w+", text))
     shipped = {p.name for p in WAVE_SCRIPT_DIR.glob("plan_waves.*")}

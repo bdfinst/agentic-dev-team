@@ -164,9 +164,6 @@ def test_no_coverage_is_first_class_prioritized_signal(text: str) -> None:
     )
 
 
-# --- Issue #1369: per-mutant accepted-survivor deferral + raw/adjusted score
-
-
 def test_loop_starts_with_fresh_build_prohibits_no_build(text: str, flat: str) -> None:
     assert re.search(r"dotnet build", text)
     assert re.search(

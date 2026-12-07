@@ -14,6 +14,8 @@ The schema is documented in three places that must stay in sync: the
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from _repo_root import REPO_ROOT
@@ -70,7 +72,7 @@ class TestSeverityBreakdown:
 class TestSourceProvenance:
     # contract-pin: schema-field: source / build-checkpoint provenance in review-value.jsonl
     def test_documented_in_telemetry_schema(self, telemetry):
-        assert "source" in telemetry
+        assert re.search(r"^\| `source` \|", telemetry, re.MULTILINE)
         assert "build-checkpoint" in telemetry
         assert "code-review" in telemetry
 

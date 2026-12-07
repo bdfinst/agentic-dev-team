@@ -35,7 +35,8 @@ def test_bdd_value_guide_md_exists() -> None:
 
 # contract-pin: schema-field: binding_mode values none|xunit-with-annotations|bdd-runner
 def test_recommendation_mapping_defines_all_three_binding_modes(text: str) -> None:
-    assert "bdd-runner" in text
-    assert "xunit-with-annotations" in text
-    # the third mode is plain xunit / none
-    assert re.search(r"`none`|\bnone\b", text)
+    # The score-band table maps each yes-count to one backticked binding mode.
+    modes = set(
+        re.findall(r"^\|[^|\n]*\byes\b[^|\n]*\| `([^`]+)` \|", text, re.MULTILINE)
+    )
+    assert modes == {"bdd-runner", "xunit-with-annotations", "none"}

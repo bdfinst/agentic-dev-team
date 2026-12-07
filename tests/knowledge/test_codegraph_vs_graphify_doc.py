@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 
 import pytest
+from _plugin_dirs import frontmatter_block, frontmatter_field
 
 from _repo_root import REPO_ROOT
 
@@ -125,10 +126,8 @@ REFERENCING_AGENTS = (
 
 def _tools_frontmatter(agent: str) -> set[str]:
     """The agent's `tools:` frontmatter entries."""
-    text = (AGENTS_DIR / f"{agent}.md").read_text(encoding="utf-8")
-    frontmatter = text.split("---", 2)[1]
-    (line,) = [ln for ln in frontmatter.splitlines() if ln.startswith("tools:")]
-    return {tool.strip() for tool in line.removeprefix("tools:").split(",")}
+    frontmatter = frontmatter_block(AGENTS_DIR / f"{agent}.md")
+    return {t.strip() for t in frontmatter_field(frontmatter, "tools").split(",")}
 
 
 @pytest.mark.parametrize("agent", REFERENCING_AGENTS)

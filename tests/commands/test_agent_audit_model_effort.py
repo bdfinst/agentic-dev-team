@@ -18,8 +18,7 @@ TEMPLATES_DIR = REPO_ROOT / "plugins" / "dev-team" / "templates" / "agents"
 
 
 def test_agent_audit_runs_the_shared_contract_validator() -> None:
-    text = AUDIT.read_text(encoding="utf-8")
-    assert not missing_refs(text, {"validate_agent_contract.py"}, "scripts")
+    assert not missing_refs(AUDIT, {"validate_agent_contract.py"}, "scripts")
 
 
 def test_no_shipped_agent_body_carries_model_tier_line() -> None:

@@ -1,7 +1,6 @@
-"""#226 — /plan step 6 must gate GitHub issue creation on a GitHub origin:
-classify via git_origin_host.py, prompt only on github, show the count,
-default No, consent-gate /issues-from-plan, and skip non-interactively. Doc
-gate.
+"""Executable contract of /plan's post-approval GitHub issue gate: the skill
+names the shipped `git_origin_host.py` script and `issues-from-plan` skill, and
+its consent prompt defaults to No.
 
 Ported from tests/commands/plan_origin_gate_doc_tests.bats (issue #675:
 bats -> pytest).
@@ -22,9 +21,17 @@ def text() -> str:
     return SKILL.read_text(encoding="utf-8")
 
 
-def test_step_6_classifies_origin_via_git_origin_host(text: str) -> None:
-    assert not missing_refs(text, {"git_origin_host.py"}, "scripts")
+# contract-pin: command: /plan prompts [y/N] with default No before invoking /issues-from-plan
+def test_default_is_no(text: str) -> None:
+    bullet = next((x for x in text.splitlines() if x.startswith("- **`github`**")), "")
+    assert "[y/N]" in bullet
+    assert "default is **no**" in bullet.lower()
+    assert "/issues-from-plan" in bullet
 
 
-def test_invokes_issues_from_plan_only_on_explicit_consent(text: str) -> None:
-    assert not missing_refs(text, {"issues-from-plan"}, "skills")
+def test_plan_skill_names_the_shipped_git_origin_host_script() -> None:
+    assert not missing_refs(SKILL, {"git_origin_host.py"}, "scripts")
+
+
+def test_plan_skill_names_the_shipped_issues_from_plan_skill() -> None:
+    assert not missing_refs(SKILL, {"issues-from-plan"}, "skills")

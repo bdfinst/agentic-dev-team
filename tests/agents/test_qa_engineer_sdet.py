@@ -43,10 +43,11 @@ def test_routing_table_references_four_primary_test_skills(qa_text: str) -> None
 def test_orchestrator_routes_strategic_test_design_via_qa_engineer_to_test_health(
     orch_text: str,
 ) -> None:
-    section = orch_text.split("### Test-review request routing", 1)[1].split(
-        "\n## ", 1
-    )[0]
+    heading = "### Test-review request routing"
+    assert heading in orch_text, f"orchestrator.md lost the heading {heading!r}"
+    section = orch_text.split(heading, 1)[1].split("\n## ", 1)[0]
     routed = set(re.findall(r"`/?([a-z][a-z-]+)`", section))
+    assert {"qa-engineer", "test-health"} <= routed
     unresolved = sorted(
         name
         for name in routed

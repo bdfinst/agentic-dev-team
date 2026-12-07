@@ -142,7 +142,7 @@ def test_contract_offers_no_plain_text_advisory_channel(text: str, phrase: str) 
     assert phrase not in text
 
 
-def test_contract_names_python_authoring_rules(text: str) -> None:
+def test_contract_python_floor_matches_the_ruff_target_version(text: str) -> None:
     ruff = tomllib.loads((REPO_ROOT / "ruff.toml").read_text(encoding="utf-8"))
     floor = ruff["per-file-target-version"]["plugins/dev-team/**"]  # e.g. "py310"
     stated = re.search(

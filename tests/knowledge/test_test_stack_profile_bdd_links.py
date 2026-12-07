@@ -1,4 +1,4 @@
-"""Each test-stack profile with a BDD entry links the decision guide and the
+"""Each listed test-stack profile links the BDD decision guide and the BDD
 install reference, and both links resolve to files that exist."""
 
 from __future__ import annotations

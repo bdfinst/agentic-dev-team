@@ -1,6 +1,5 @@
-"""#225 — /issues-from-plan must create a spec parent + slice children with
-DAG-derived dependency links, and handle a missing spec and partial failure.
-Documentation gate.
+"""Executable contract of the /issues-from-plan skill doc: the skill exists
+and names the shipped `issue_deps.py` script that derives dependency links.
 
 Ported from tests/commands/issues_from_plan_doc_tests.bats (issue #675:
 bats -> pytest).
@@ -8,22 +7,15 @@ bats -> pytest).
 
 from __future__ import annotations
 
-import pytest
-
 from _repo_root import REPO_ROOT
 from tests.commands._doc_refs import missing_refs
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "issues-from-plan" / "SKILL.md"
 
 
-@pytest.fixture(scope="module")
-def text() -> str:
-    return SKILL.read_text(encoding="utf-8")
-
-
 def test_skill_exists() -> None:
     assert SKILL.is_file()
 
 
-def test_derives_dependency_links_from_dag_not_file_order(text: str) -> None:
-    assert not missing_refs(text, {"issue_deps.py"}, "scripts")
+def test_skill_names_the_shipped_issue_deps_script() -> None:
+    assert not missing_refs(SKILL, {"issue_deps.py"}, "scripts")

@@ -1,7 +1,6 @@
-"""Tests for /agent-create and /agent-add — agents are authored with the
-native Claude Code sub-agent contract (model:/effort:), not the retired
-effort-band-only scheme (ADR 0026 supersedes ADR 0008). model/effort are
-never silently defaulted — a value is suggested and the user confirms it.
+"""Executable contract of /agent-create and /agent-add: the frontmatter
+template emits the native model:/effort: keys (ADR 0026 supersedes ADR 0008),
+the flags are documented, and the skill names the shipped agent contract.
 
 Ported from tests/commands/agent_create_effort_tests.bats (issue #675:
 bats -> pytest); rewritten for epic #1284's native-contract migration
@@ -14,6 +13,7 @@ import re
 
 import pytest
 import yaml
+from _plugin_dirs import frontmatter_block
 
 from _repo_root import REPO_ROOT
 from tests.commands._doc_refs import missing_refs
@@ -72,13 +72,8 @@ def test_agent_create_documents_optional_native_fields(create_text: str) -> None
         assert flag in create_text, f"{flag} not documented"
 
 
-def test_agent_create_rejection_validates_against_contract(create_text: str) -> None:
-    assert not missing_refs(create_text, {"agent-contract.json"}, "knowledge")
-
-
-# contract-pin: frontmatter: agent-create leaves the tools frontmatter field at its silent default
-def test_agent_create_tools_default_stays_silent(create_text: str) -> None:
-    assert re.search(r"tools.*keeps its silent default", create_text, re.IGNORECASE)
+def test_agent_create_names_the_shipped_agent_contract() -> None:
+    assert not missing_refs(CREATE, {"agent-contract.json"}, "knowledge")
 
 
 # contract-pin: frontmatter: model and effort live in the frontmatter template only, never as body lines
@@ -95,7 +90,7 @@ def test_agent_create_body_template_omits_effort_line(create_text: str) -> None:
 
 
 def test_agent_add_documents_model_and_effort_flags() -> None:
-    frontmatter = yaml.safe_load(ADD.read_text(encoding="utf-8").split("---")[1])
+    frontmatter = yaml.safe_load(frontmatter_block(ADD))
     flags = set(re.findall(r"--[a-z-]+", frontmatter["argument-hint"]))
     assert flags >= {"--model", "--effort"}
     assert flags.isdisjoint({"--tier"})

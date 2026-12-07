@@ -62,9 +62,13 @@ def test_write_instruction_pattern_matches_verbs_and_paths():
 
 
 # contract-pin: path: scripts/claude_setup_review.py must be named through ${CLAUDE_PLUGIN_ROOT}
-def test_setup_review_agent_names_its_script_with_the_plugin_root_or_no_path():
+def test_setup_review_agent_names_its_script_through_the_plugin_root():
     agent = (AGENTS / "claude-setup-review.md").read_text(encoding="utf-8")
-    assert "`scripts/claude_setup_review.py`" not in agent
+    script = "scripts/claude_setup_review.py"
+    assert agent.count(script) >= 1
+    assert len(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/" + re.escape(script), agent)) == (
+        agent.count(script)
+    )
 
 
 def test_a_read_only_agent_with_a_write_bullet_is_flagged(tmp_path):

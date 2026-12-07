@@ -50,7 +50,7 @@ def test_pre_existing_the_rule_in_one_line_section_survives(text: str) -> None:
     assert "## The rule in one line" in text
 
 
-def test_remedy_division_section_states_under_test_design_rule(text: str) -> None:
+def test_every_slash_command_the_doc_names_is_a_shipped_skill(text: str) -> None:
     # Every slash command the doc names must be a real skill, and the
     # advisor rule is stated under /test-design.
     commands = set(re.findall(r"`/([a-z][a-z0-9-]*)`", text))

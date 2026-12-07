@@ -38,7 +38,7 @@ def test_adr_contains_standard_sections(adr_text: str) -> None:
     assert re.search(r"^## Consequences", adr_text, re.MULTILINE)
 
 
-def test_adr_decision_records_pretooluse_hook_vs_orchestrator_instruction(
+def test_pretooluse_hook_is_registered_and_adr_mentions_it(
     adr_text: str,
 ) -> None:
     # The hook event the ADR weighs is a real hook event the plugin registers.

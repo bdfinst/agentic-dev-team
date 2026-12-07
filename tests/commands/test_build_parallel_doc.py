@@ -1,7 +1,7 @@
-"""#224 — the /build skill + orchestrator + CLAUDE.md must document
-wave-aware concurrent build: worktree fan-out, the configurable bound,
-sequential fallback, the barrier+reconcile, the loud halt, and the cost
-caveat. Documentation gate.
+"""Executable contract of the wave-aware concurrent build docs: the /build
+skill names the shipped wave and jobs scripts, its environment variable is the
+one `build_jobs.py` reads, per-slice worktree isolation stays, and the
+orchestrator keeps the Wave-Aware Build Dispatch anchor and reconcile script.
 
 Ported from tests/commands/build_parallel_doc_tests.bats (issue #675:
 bats -> pytest).
@@ -46,12 +46,12 @@ def req_flow_text() -> str:
     return REQFLOW.read_text(encoding="utf-8")
 
 
-def test_build_skill_drives_wave_schedule_and_jobs_scripts(build_text: str) -> None:
+def test_build_skill_drives_wave_schedule_and_jobs_scripts() -> None:
     scripts = {"build_wave.py", "build_jobs.py", "build_wave_reconcile.py"}
-    assert not missing_refs(build_text, scripts, "scripts")
+    assert not missing_refs(BUILD, scripts, "scripts")
 
 
-def test_build_skill_documents_configurable_bound_and_sequential_fallback(
+def test_build_skill_env_var_matches_the_one_build_jobs_reads(
     build_text: str,
 ) -> None:
     assert set(re.findall(r"DEV_TEAM_MAX_[A-Z_]+", build_text)) == {ENV_VAR}
@@ -79,7 +79,7 @@ def test_build_inline_checkpoints_gate_lenses_via_resolver(build_text: str) -> N
 
 
 # contract-pin: anchor: orchestrator.md Wave-Aware Build Dispatch heading cited by software-engineer.md and quality-reviewer.md
-def test_orchestrator_documents_wave_dispatch_worktree_reconcile(
+def test_orchestrator_keeps_wave_dispatch_anchor_and_reconcile_script(
     orch_text: str,
 ) -> None:
     assert "wave-aware build dispatch" in orch_text.lower()

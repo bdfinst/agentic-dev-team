@@ -45,9 +45,8 @@ def test_names_both_inheritance_symptoms(text: str) -> None:
 
 
 def test_references_isolation_recipe_precedent(text: str) -> None:
-    """Points at scripts/run_tdd_experiment.py as the existing isolation
-    precedent (fresh HOME/CLAUDE_CONFIG_DIR, --output-format json, no
-    --resume)."""
+    """Names scripts/run_tdd_experiment.py as the isolation precedent, and
+    every `scripts/*.py` path the doc names exists."""
     scripts = re.findall(r"`(scripts/[\w./-]+\.py)`", text)
     assert [s for s in scripts if not (REPO_ROOT / s).is_file()] == []
     assert (REPO_ROOT / "scripts" / "run_tdd_experiment.py").is_file()

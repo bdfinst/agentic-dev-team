@@ -1,6 +1,6 @@
-"""Documentation gate for issue #1609: the orchestrator's parallel
-implementation-dispatch guidance lives in `knowledge/three-phase-workflow.md`
-§ Phase 3: Implement, which `agents/orchestrator.md` loads on demand (#2011).
+"""Documentation gate: the orchestrator's parallel implementation-dispatch
+guidance lives in `knowledge/three-phase-workflow.md` § Phase 3: Implement,
+which `agents/orchestrator.md` loads on demand.
 Pins the Agent tool's `isolation: "worktree"` parameter and the orchestrator's
 anchor at that section, so the on-demand path still resolves.
 

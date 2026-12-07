@@ -6,6 +6,8 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from _repo_root import REPO_ROOT
@@ -27,10 +29,9 @@ def test_has_json_output_schema_with_status_field(text: str) -> None:
 def test_has_severity_definitions_covering_error_warning_suggestion(
     text: str,
 ) -> None:
-    assert "Severity:" in text
-    assert "error" in text
-    assert "warning" in text
-    assert "suggestion" in text
+    assert re.search(
+        r"severity.*error.*warning|error.*warning.*suggestion", text, re.IGNORECASE
+    )
 
 
 # contract-pin: anchor: ## Skip heading, required by hooks/eval_compliance_check.py

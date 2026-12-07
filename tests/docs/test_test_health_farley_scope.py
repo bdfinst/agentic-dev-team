@@ -1,6 +1,6 @@
-"""Regression guard for #533: /test-health must pass its --path through
-to /test-design explicitly and render the scope label in its Output
-block, so a subtree audit never inherits a whole-repo score.
+"""Executable contract of /test-health's call into /test-design: the --path
+flag is passed explicitly, and every flag passed is one /test-design declares,
+so a subtree audit never inherits a whole-repo score.
 
 Ported from tests/docs/test_health_farley_scope_tests.bats (issue #675:
 bats -> pytest).
@@ -24,7 +24,7 @@ def text() -> str:
     return SKILL.read_text(encoding="utf-8")
 
 
-def test_documents_scoped_test_design_invocation_with_metavariable(
+def test_test_health_passes_only_flags_test_design_declares(
     text: str,
 ) -> None:
     # Every flag test-health passes to /test-design must be one /test-design

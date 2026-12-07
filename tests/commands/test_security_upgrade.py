@@ -43,8 +43,9 @@ def test_upgrade_frontmatter_declares_name_and_user_invocable(text: str) -> None
 def test_upgrade_targets_correct_plugin_id(text: str) -> None:
     # The detection block's PLUGIN constant must be this plugin's manifest name.
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-    declared = re.search(r'PLUGIN\s*=\s*"([^"]+)"', text).group(1)
-    assert declared == manifest["name"]
+    match = re.search(r'PLUGIN\s*=\s*"([^"]+)"', text)
+    assert match is not None, "upgrade.md lost its PLUGIN constant"
+    assert match.group(1) == manifest["name"]
 
 
 # contract-pin: command: claude plugin update --scope {scope} security-assessment@{marketplace}
@@ -55,6 +56,15 @@ def test_upgrade_uses_scope_on_plugin_update(text: str) -> None:
         r"claude plugin update --scope \{scope\} security-assessment@\{marketplace\}",
         text,
     )
+
+
+# contract-pin: command: consent prompt guarding the auto-update enable block of /upgrade
+def test_upgrade_asks_before_enabling_auto_update(text: str) -> None:
+    prompt = text.find("Would you like to enable auto-update")
+    gate = text.find("**Enable block** (run only if the user consents)")
+    assert prompt != -1, "upgrade.md lost the auto-update consent prompt"
+    assert gate != -1, "upgrade.md lost the consent gate on the enable block"
+    assert prompt < gate
 
 
 # contract-pin: command: claude plugin install --scope {scope} dev-team@{marketplace}
@@ -72,13 +82,16 @@ def test_upgrade_registered_in_claude_md_dispatch_table() -> None:
     commands = {p.stem for p in (PLUGIN_DIR / "commands").glob("*.md")}
     registered = set(re.findall(r"^\| `/([\w-]+)", claude_md, re.MULTILINE))
     assert "upgrade" in commands
+    assert "upgrade" in registered
     assert commands <= registered
-    listed = int(re.search(r"\*\*Commands\*\* \((\d+)\)", claude_md).group(1))
-    assert listed == len(commands)
+    count = re.search(r"\*\*Commands\*\* \((\d+)\)", claude_md)
+    assert count is not None, "CLAUDE.md lost its **Commands** (N) count"
+    assert int(count.group(1)) == len(commands)
 
 
 def test_upgrade_documented_in_readme() -> None:
     readme = (PLUGIN_DIR / "README.md").read_text(encoding="utf-8")
     commands = {p.stem for p in (PLUGIN_DIR / "commands").glob("*.md")}
     listed = set(re.findall(r"^\| `/([\w-]+)", readme, re.MULTILINE))
+    assert "upgrade" in listed
     assert commands <= listed

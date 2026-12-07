@@ -50,6 +50,10 @@ def waves() -> dict:
     return json.loads(result.stdout)
 
 
+def _wave_members(waves: dict) -> dict[int, set[str]]:
+    return {n: set(w) for n, w in enumerate(waves["waves"], start=1)}
+
+
 def test_plan_skill_exists() -> None:
     assert SKILL.is_file()
 
@@ -68,19 +72,18 @@ def test_slice_template_declares_slice_level_files_surface(waves: dict) -> None:
     }
 
 
-def test_parallelization_section_references_wave_computer(
-    template_text: str,
-) -> None:
-    skill_text = SKILL.read_text(encoding="utf-8")
-    assert not missing_refs(template_text + skill_text, {"plan_waves.py"}, "scripts")
+def test_plan_skill_names_the_shipped_wave_computer() -> None:
+    assert not missing_refs(SKILL, {"plan_waves.py"}, "scripts")
 
 
 def test_parallelization_section_contains_mermaid_dag_and_wave_table(
     template_text: str, waves: dict
 ) -> None:
-    section = re.search(
+    match = re.search(
         r"^## Parallelization\n(.*?)^## ", template_text, re.MULTILINE | re.DOTALL
-    ).group(1)
+    )
+    assert match is not None, "plan-template.md lost its ## Parallelization section"
+    section = match.group(1)
     edges = set(re.findall(r"S(\d+)\[[^\]]*\]\s*-->\s*S(\d+)", section))
     assert edges == {
         (dep, sid) for sid, s in waves["slices"].items() for dep in s["depends_on"]
@@ -91,7 +94,7 @@ def test_parallelization_section_contains_mermaid_dag_and_wave_table(
             r"^\| (\d+) \| ([\d, ]+) \|", section, re.MULTILINE
         )
     }
-    assert table == {n: set(w) for n, w in enumerate(waves["waves"], start=1)}
+    assert table == _wave_members(waves)
 
 
 def test_build_progress_groups_slices_by_wave(template_text: str, waves: dict) -> None:
@@ -104,4 +107,4 @@ def test_build_progress_groups_slices_by_wave(template_text: str, waves: dict) -
             re.MULTILINE | re.DOTALL,
         )
     }
-    assert grouped == {n: set(w) for n, w in enumerate(waves["waves"], start=1)}
+    assert grouped == _wave_members(waves)

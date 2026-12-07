@@ -1,9 +1,6 @@
-"""Contract for the Godog BDD entry in the Go test stack profile (epic
-#443, issue #437)."""
+"""The Go test stack profile tells agents to run Godog through `go test`."""
 
 from __future__ import annotations
-
-import re
 
 import pytest
 
@@ -23,4 +20,4 @@ def text() -> str:
 def test_go_profile_notes_godog_runs_inside_go_test_via_testsuite(
     text: str,
 ) -> None:
-    assert re.search(r"godog\.TestSuite|inside .*go test|go test", text, re.IGNORECASE)
+    assert "godog.TestSuite{}.Run(t)" in text

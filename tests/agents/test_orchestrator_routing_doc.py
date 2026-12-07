@@ -39,7 +39,9 @@ def test_orchestrator_contains_model_effort_resolution_section(orch_text: str) -
 
 @pytest.mark.parametrize("doc", [ORCH, CLAUDE_MD], ids=lambda path: path.name)
 def test_plugin_files_a_doc_names_exist(doc: Path) -> None:
-    named = set(PLUGIN_FILE_RE.findall(doc.read_text(encoding="utf-8")))
+    text = doc.read_text(encoding="utf-8").replace("${CLAUDE_PLUGIN_ROOT}/", "")
+    named = set(PLUGIN_FILE_RE.findall(text))
+    assert named, f"{doc.name} names no plugin files"
     missing = sorted(
         name
         for name in named
