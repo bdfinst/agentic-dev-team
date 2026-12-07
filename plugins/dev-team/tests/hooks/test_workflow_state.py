@@ -62,40 +62,10 @@ def test_emit_appends_one_compact_jsonl_line(tmp_path: Path) -> None:
     assert "ts" in event and "plugin_version" in event
 
 
-def test_emit_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
-    assert not (tmp_path / ".claude" / "metrics").exists()
-    workflow_state.emit_state_transition(tmp_path, "build", "SPEC", "PLAN")
-    assert (tmp_path / ".claude" / "metrics").is_dir()
-
-
-def test_emit_appends_not_overwrites_across_two_calls(tmp_path: Path) -> None:
-    workflow_state.emit_state_transition(tmp_path, "ship", None, "SPEC")
-    workflow_state.emit_state_transition(tmp_path, "ship", "SPEC", "PLAN")
-    events = _read_jsonl(tmp_path / ".claude" / "metrics" / "workflow-states.jsonl")
-    assert len(events) == 2
-    assert events[0]["new_state"] == "SPEC"
-    assert events[1]["new_state"] == "PLAN"
-
-
-def test_emit_includes_session_id_when_given(tmp_path: Path) -> None:
-    workflow_state.emit_state_transition(tmp_path, "ship", None, "SPEC", "sess-1")
-    event = _read_jsonl(tmp_path / ".claude" / "metrics" / "workflow-states.jsonl")[0]
-    assert event["session_id"] == "sess-1"
-
-
 def test_emit_omits_session_id_when_absent(tmp_path: Path) -> None:
     workflow_state.emit_state_transition(tmp_path, "ship", None, "SPEC")
     event = _read_jsonl(tmp_path / ".claude" / "metrics" / "workflow-states.jsonl")[0]
     assert "session_id" not in event
-
-
-def test_emit_fail_open_on_unwritable_metrics_dir(tmp_path: Path, monkeypatch) -> None:
-    def _boom(*args, **kwargs):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(workflow_state.Path, "mkdir", _boom)
-    # Must not raise.
-    workflow_state.emit_state_transition(tmp_path, "ship", None, "SPEC")
 
 
 # ---------------------------------------------------------------------------

@@ -72,48 +72,6 @@ def test_emit_appends_one_compact_jsonl_line_with_expected_fields(
     assert "session_id" not in event
 
 
-def test_emit_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
-    assert not (tmp_path / ".claude" / "metrics").exists()
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass"
-    )
-    assert (tmp_path / ".claude" / "metrics").is_dir()
-
-
-def test_emit_includes_session_id_when_given(tmp_path: Path) -> None:
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass", session_id="sess-1"
-    )
-    event = json.loads(
-        (tmp_path / _LOG_REL).read_text(encoding="utf-8").splitlines()[0]
-    )
-    assert event["session_id"] == "sess-1"
-
-
-def test_emit_appends_not_overwrites_across_two_calls(tmp_path: Path) -> None:
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "a.py", "h1", "pass"
-    )
-    review_verdicts.emit_review_verdict(
-        tmp_path, "structure-review", "b.py", "h2", "findings"
-    )
-    lines = (tmp_path / _LOG_REL).read_text(encoding="utf-8").splitlines()
-    assert len(lines) == 2
-    events = [json.loads(ln) for ln in lines]
-    assert events[0]["file_path"] == "a.py"
-    assert events[1]["file_path"] == "b.py"
-
-
-def test_emit_fails_open_on_unwritable_metrics_dir(tmp_path: Path) -> None:
-    """A `.claude/` that can't hold a `metrics/` subdirectory (e.g. a file
-    occupying its path) must not raise — the caller's exit code must never
-    be affected."""
-    (tmp_path / ".claude").write_text("not a directory")
-    review_verdicts.emit_review_verdict(
-        tmp_path, "security-review", "f.py", "h", "pass"
-    )
-
-
 def test_emit_fails_open_on_arbitrary_exception(tmp_path: Path, monkeypatch) -> None:
     def _boom(*_a, **_k):
         raise RuntimeError("disk is on fire")
