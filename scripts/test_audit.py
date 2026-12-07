@@ -912,12 +912,15 @@ def is_test_function(node: ast.AST) -> bool:
     )
 
 
-def iter_test_functions(tree: ast.Module):
+def iter_qualified_tests(tree: ast.Module):
+    """(qualified name, function node) of each test: `Class.method`, or the bare name."""
     for node in tree.body:
         if is_test_function(node):
-            yield node
+            yield node.name, node
         elif isinstance(node, ast.ClassDef) and node.name.startswith(TEST_CLASS_PREFIX):
-            yield from (n for n in node.body if is_test_function(n))
+            yield from (
+                (f"{node.name}.{n.name}", n) for n in node.body if is_test_function(n)
+            )
 
 
 def collect_asserts(func: ast.AST) -> list[ast.Assert]:
@@ -1351,11 +1354,14 @@ def parse_module(path: Path, source: str) -> ast.Module:
 
 def classified_functions(
     path: Path, source: str, repo_root: Path
-) -> list[tuple[ast.AST, str]]:
-    """(function node, shape) for each test in `source`; reads no git."""
+) -> list[tuple[str, ast.AST, str]]:
+    """(qualified name, function node, shape) for each test in `source`; reads no git."""
     tree = parse_module(path, source)
     module_scope = module_scope_for(path, tree, repo_root)
-    return [(func, classify(func, module_scope)) for func in iter_test_functions(tree)]
+    return [
+        (qualified, func, classify(func, module_scope))
+        for qualified, func in iter_qualified_tests(tree)
+    ]
 
 
 def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
@@ -1363,8 +1369,13 @@ def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     module_path = display_path(path, repo_root)
     return [
         AuditRow(module_path, func.name, func.lineno, shape)
-        for func, shape in classified_functions(path, source, repo_root)
+        for _, func, shape in classified_functions(path, source, repo_root)
     ]
+
+
+def is_new_test(qualified: str, reference_names: Collection[str] | None) -> bool:
+    """True when `qualified` is absent from the comparison; no comparison makes none new."""
+    return reference_names is not None and qualified not in reference_names
 
 
 def audited_functions(
@@ -1372,17 +1383,19 @@ def audited_functions(
     source: str,
     repo_root: Path,
     marker_base_ref: str,
-    earlier_names: Collection[str] | None = None,
-) -> list[tuple[ast.AST, AuditRow]]:
-    """(function node, row) for each test in `source`: a shape and the marker's verdict.
+    reference_names: Collection[str] | None = None,
+) -> list[tuple[str, ast.AST, AuditRow]]:
+    """(qualified name, function node, row) for each test in `source`.
 
-    `earlier_names` are the tests that exist at the comparison commit; a test
+    A row has a shape and the marker's verdict. `reference_names` are the
+    qualified names of the tests that exist at the comparison commit; a test
     outside them is new. None means no comparison, so no test is new.
     """
     module_path = display_path(path, repo_root)
     lines = source.splitlines()
     return [
         (
+            qualified,
             func,
             AuditRow(
                 module_path,
@@ -1394,11 +1407,11 @@ def audited_functions(
                     lines,
                     repo_root,
                     marker_base_ref,
-                    earlier_names is not None and func.name not in earlier_names,
+                    is_new_test(qualified, reference_names),
                 ),
             ),
         )
-        for func, shape in classified_functions(path, source, repo_root)
+        for qualified, func, shape in classified_functions(path, source, repo_root)
     ]
 
 
@@ -1407,7 +1420,7 @@ def audit_source(
 ) -> list[AuditRow]:
     """Rows with a shape and, for marked tests, the marker's verdict."""
     return [
-        row for _, row in audited_functions(path, source, repo_root, marker_base_ref)
+        row for _, _, row in audited_functions(path, source, repo_root, marker_base_ref)
     ]
 
 
@@ -1764,7 +1777,7 @@ def deleted_tests(
     then = {
         (display_path(path, repo_root), func.name)
         for path, source in reference.sources.items()
-        for func in iter_test_functions(parse_module(path, source))
+        for _, func in iter_qualified_tests(parse_module(path, source))
     }
     return [DeletedTest(path, name) for path, name in sorted(then - now)]
 
@@ -1781,12 +1794,12 @@ class FunctionVersion:
 def earlier_versions(
     path: Path, source: str, repo_root: Path, marker_base_ref: str
 ) -> dict[str, list[FunctionVersion]]:
-    """The versions of each test in `source` by name; a name may repeat."""
+    """The versions of each test in `source` by qualified name; a name may repeat."""
     lines = source.splitlines()
     versions: dict[str, list[FunctionVersion]] = defaultdict(list)
-    for func in iter_test_functions(parse_module(path, source)):
+    for qualified, func in iter_qualified_tests(parse_module(path, source)):
         marker = marker_fields(func, lines, repo_root, marker_base_ref)
-        versions[func.name].append(FunctionVersion(ast.dump(func), marker["marked"]))
+        versions[qualified].append(FunctionVersion(ast.dump(func), marker["marked"]))
     return versions
 
 
@@ -1795,26 +1808,37 @@ def is_unchanged(digest: str, marked: bool, earlier: list[FunctionVersion]) -> b
     return any(old.digest == digest and (marked or not old.marked) for old in earlier)
 
 
+def reference_test_names(reference: Reference) -> frozenset[str]:
+    """The qualified name of each test in any file of `reference`."""
+    return frozenset(
+        qualified
+        for path, source in reference.sources.items()
+        for qualified, _ in iter_qualified_tests(parse_module(path, source))
+    )
+
+
 def changed_rows(
     path: Path,
     source: str,
     earlier_source: str | None,
+    reference_names: Collection[str],
     repo_root: Path,
     marker_base_ref: str,
 ) -> list[AuditRow]:
     """Rows of the tests in `source` that are new or changed since `earlier_source`.
 
-    A test is new when its name is not in the earlier source, and changed when
-    its body (the AST, so whitespace and comments do not count) differs or its
-    valid marker is gone. A marker added is no change.
+    A test is changed when its body (the AST, so whitespace and comments do not
+    count) differs from the same-named test of `earlier_source`, or its valid
+    marker is gone. A marker added is no change. A test is new, for the
+    fix-marker rule, when no file of the reference holds its qualified name.
     """
     earlier = earlier_versions(path, earlier_source or "", repo_root, marker_base_ref)
     return [
         row
-        for func, row in audited_functions(
-            path, source, repo_root, marker_base_ref, earlier.keys()
+        for qualified, func, row in audited_functions(
+            path, source, repo_root, marker_base_ref, reference_names
         )
-        if not is_unchanged(ast.dump(func), row.marked, earlier.get(row.name, []))
+        if not is_unchanged(ast.dump(func), row.marked, earlier.get(qualified, []))
     ]
 
 
@@ -1823,17 +1847,23 @@ def audit_changed_files(
 ) -> list[AuditRow]:
     """Audit rows of the tests in `paths` that are new or changed since `since_ref`.
 
-    `since_ref` is the comparison ref; `marker_base_ref` is the commit that
-    fix markers must be reachable from.
+    `since_ref` is the comparison ref; `marker_base_ref` is the commit that fix
+    markers must be reachable from.
     """
     reference = read_branch_reference(since_ref, dirs, FETCH_HINT)
+    reference_names = reference_test_names(reference)
     rows = []
     for path in paths:
         source = read_source(path)
         earlier_source = reference.source_of(path)
         if source != earlier_source:
             rows += changed_rows(
-                path, source, earlier_source, REPO_ROOT, marker_base_ref
+                path,
+                source,
+                earlier_source,
+                reference_names,
+                REPO_ROOT,
+                marker_base_ref,
             )
     return sorted(rows, key=lambda t: (t.path, t.line))
 

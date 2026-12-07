@@ -82,6 +82,20 @@ def prose_pin_source(name: str, phrase: str = "old phrase", marker: str = "") ->
     return marker + PIN_TEMPLATE.format(name=name, phrase=phrase)
 
 
+CLASS_PIN_TEMPLATE = """\
+class {cls}:
+{marker}    def test_x(self):
+        text = Path("SKILL.md").read_text(encoding="utf-8")
+        assert "{phrase}" in text
+"""
+
+
+def method_pin_source(cls: str, phrase: str = "old phrase", marker: str = "") -> str:
+    """A prose-pin `test_x` method in class `cls`; the marker sits one level in."""
+    indented = "".join(f"    {line}\n" for line in marker.splitlines())
+    return CLASS_PIN_TEMPLATE.format(cls=cls, phrase=phrase, marker=indented)
+
+
 class Repo:
     """A temp repo with a copy of the audit script; `main` is its origin/main."""
 
@@ -344,6 +358,85 @@ def test_changing_only_whitespace_or_comments_inside_an_old_prose_pin_does_not_b
     )
     repo.commit({SUITE_FILE: reformatted}, "style: reformat")
     assert outcome(repo.run_gate()) == CLEAR
+
+
+# --- identity is the qualified name -------------------------------------------
+
+
+def test_a_new_method_beside_a_same_named_method_of_another_class_is_new(repo):
+    fix_sha = repo.commit({"README.md": "seed\n"}, "fix: guard branch")
+    repo.start_from({SUITE_FILE: method_pin_source("TestA")})
+    repo.commit(
+        {
+            SUITE_FILE: method_pin_source("TestA")
+            + "\n\n"
+            + method_pin_source("TestB", marker=f"# contract-pin: fix:{fix_sha}\n")
+        },
+        "test: add a same-named method",
+    )
+    result = repo.run_gate()
+    assert (
+        result.returncode,
+        "a new test needs a structural category" in result.stderr,
+    ) == (EXIT_FINDINGS, True)
+
+
+def test_a_changed_method_cannot_match_the_identical_body_of_a_same_named_sibling(
+    repo,
+):
+    repo.start_from(
+        {
+            SUITE_FILE: method_pin_source("TestA", phrase="one")
+            + "\n\n"
+            + method_pin_source("TestB", phrase="two")
+        }
+    )
+    repo.commit(
+        {
+            SUITE_FILE: method_pin_source("TestA", phrase="one")
+            + "\n\n"
+            + method_pin_source("TestB", phrase="one")
+        },
+        "test: change one method to match its sibling",
+    )
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_x")) == (EXIT_FINDINGS, True)
+
+
+# --- a test moved to another file ----------------------------------------------
+
+
+def moved_pin_repo(repo, marker: str) -> None:
+    """A pin leaves SUITE_FILE for MOVED_FILE; the old file stays, so git sees no rename."""
+    repo.start_from(
+        {
+            SUITE_FILE: prose_pin_source("moved_pin", marker=marker)
+            + "\n\n"
+            + BEHAVIOR_SOURCE
+        }
+    )
+    repo.commit(
+        {
+            SUITE_FILE: BEHAVIOR_SOURCE,
+            MOVED_FILE: prose_pin_source("moved_pin", marker=marker),
+        },
+        "test: move the pin to another file",
+    )
+
+
+def test_a_pin_moved_to_another_file_keeps_its_valid_fix_marker(repo):
+    fix_sha = repo.commit({"README.md": "seed\n"}, "fix: guard branch")
+    moved_pin_repo(repo, f"# contract-pin: fix:{fix_sha}\n")
+    assert outcome(repo.run_gate()) == CLEAR
+
+
+def test_a_pin_moved_to_another_file_without_a_marker_is_still_blocked(repo):
+    moved_pin_repo(repo, "")
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_moved_pin")) == (
+        EXIT_FINDINGS,
+        True,
+    )
 
 
 # --- a branch behind main -----------------------------------------------------
