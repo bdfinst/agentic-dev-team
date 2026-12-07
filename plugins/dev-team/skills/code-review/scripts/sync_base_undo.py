@@ -74,12 +74,13 @@ def _abort_completed(cwd: Path | None, record: SyncRecord) -> SyncResult:
     """Reset a completed update, only while the branch still sits where it left it.
 
     ``pre_sha`` must look like a commit id: it becomes a git argument. A record
-    naming the default branch is not one ``start`` wrote, so it is refused.
+    naming the default branch is not one ``start`` wrote, so it is refused. So
+    is any record while no remote default names that branch.
     """
     state = branch_probe.probe(cwd, look_up_pr=False)
-    if record.branch == state.default_name:
+    if state.default_name is None or record.branch == state.default_name:
         return _stale_record_result(
-            record, "the update record names the default branch"
+            record, "the update record may name the default branch"
         )
     if not COMMIT_ID.fullmatch(record.pre_sha or "") or not record.completed_at(
         state.branch, state.head_sha

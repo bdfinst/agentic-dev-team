@@ -195,7 +195,10 @@ def test_abort_refuses_a_never_completed_record_the_repository_has_left(repo, mo
     assert record_file(repo, repo.path).read_text() == saved
 
 
-def test_abort_never_resets_the_default_branch(main_repo):
+@pytest.mark.parametrize("remote_default", [True, False])
+def test_abort_never_resets_the_default_branch(main_repo, remote_default):
+    if not remote_default:
+        main_repo.git("remote", "remove", "origin")
     older = main_repo.git("rev-parse", "HEAD")
     tip = main_repo.commit("kept.txt")
     write_record(main_repo, main_repo.path, branch="main", pre_sha=older, post_sha=tip)

@@ -343,6 +343,8 @@ def test_resolved_file_lines_offer_exactly_the_three_documented_labels():
 def test_stale_state_line_tells_to_run_finish_and_not_abort():
     line = _results_table()["stale-state"]["line"]
     assert re.findall(r"Run `sync_base\.py ([a-z-]+)`", line) == ["finish"]
+    # The one other mention of abort is the sentence saying that it refuses.
+    assert re.findall(r"sync_base\.py\"? ([a-z-]+)", line) == ["abort", "finish"]
 
 
 def test_skill_step_defers_conflict_handling_to_the_reference():
