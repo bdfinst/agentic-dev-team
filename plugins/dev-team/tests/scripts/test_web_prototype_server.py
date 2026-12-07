@@ -746,6 +746,55 @@ class TestBindRace:
         assert "http://localhost:41002" in capsys.readouterr().out
         assert world.killed == [901]
 
+    @pytest.mark.parametrize(
+        "log",
+        [
+            "Error: listen EADDRINUSE: address already in use :::41001\n",
+            "Error: listen EADDRINUSE: address already in use 127.0.0.1:41001\n",
+            "Something is already running on port 41001.\n",
+            "Error: Port 41001 is already in use\n",
+            "OSError: [Errno 98] Address already in use\n",
+            "OSError: [Errno 48] Address already in use\n",
+            "12:30:45 listen EADDRINUSE: address already in use :::41001\n",
+        ],
+    )
+    def test_a_log_that_says_the_chosen_port_was_taken_is_a_lost_race(self, log):
+        assert wps.lost_port_race(log, 41001)
+
+    @pytest.mark.parametrize(
+        "log",
+        [
+            "Port 24678 is in use, trying another one...\n",
+            "Error: listen EADDRINUSE: address already in use :::24678\n",
+            "Something is already running on port 3000.\n",
+            "TypeError: cannot read properties of undefined\n",
+            "",
+        ],
+    )
+    def test_a_log_about_another_port_or_another_failure_is_not_a_lost_race(self, log):
+        assert not wps.lost_port_race(log, 41001)
+
+    def test_react_scripts_losing_the_race_is_retried(self, main_repo, capsys):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(procs=[FakeProc(901, exit_code=1), FakeProc(902)])
+        world.log_texts = ["Something is already running on port 41001.\n", ""]
+        world.silent_ports = {41001}
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert [c for c, _ in world.spawned] == ["serve 41001", "serve 41002"]
+
+    def test_a_secondary_port_message_does_not_cause_a_retry(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=1e9, procs=[FakeProc(901, exit_code=1)])
+        world.log_texts = ["Port 24678 is in use, trying another one...\nboom\n"]
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code != 0
+        assert len(world.spawned) == 1
+
     def test_a_second_lost_race_is_a_failure(self, main_repo):
         _configured(main_repo, "--cmd", "serve {port}")
         world = FakeWorld(

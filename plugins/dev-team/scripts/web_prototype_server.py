@@ -71,11 +71,17 @@ START_TIME_TOLERANCE_S = 2
 #: Lines of the server log shown when a start fails.
 LOG_TAIL_LINES = 40
 
-#: How a server's log says it lost the race for its port.
+#: How a server's log says some port was taken: Node, Vite, react-scripts, and
+#: Python's `OSError: [Errno 48|98]`.
 BIND_RACE = re.compile(
-    r"address already in use|EADDRINUSE|port \d+ is (?:already )?in use|errno (?:48|98)",
+    r"address already in use|EADDRINUSE|port \d+ is (?:already )?in use"
+    r"|already running on port \d+|errno (?:48|98)",
     re.IGNORECASE,
 )
+
+#: A port a log line names: "port 3000", ":::3000", "127.0.0.1:3000". Four or five
+#: digits, so clock times such as 12:30:45 do not count.
+PORT_IN_LOG_LINE = re.compile(r"(?:\bport\s+|:)(\d{4,5})\b", re.IGNORECASE)
 
 #: Directory name under a git dir for everything the script writes.
 TOOL_DIR = "web-prototype"
@@ -470,6 +476,19 @@ def resolve_command(repo: Path, config: dict) -> str:
     return found.dev_command
 
 
+def lost_port_race(log_text: str, port: int) -> bool:
+    """True when the log says `port`, the one this script chose, was taken. A line
+    about another port (Vite's HMR port, say) is no reason to retry; a line that
+    names no port (Python's `Errno 98`) is taken to be about the only one chosen."""
+    for line in log_text.splitlines():
+        if not BIND_RACE.search(line):
+            continue
+        named = {int(found) for found in PORT_IN_LOG_LINE.findall(line)}
+        if not named or port in named:
+            return True
+    return False
+
+
 def _log_tail(log: Path) -> str:
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -657,7 +676,7 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
         if not (
             outcome == "exited"
             and attempt == 1
-            and BIND_RACE.search(_log_tail(where.log))
+            and lost_port_race(_log_tail(where.log), port)
         ):
             break
     reason = (
