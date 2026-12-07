@@ -96,6 +96,21 @@ def test_compound_command_is_judged_per_segment():
     assert _decide("echo a | rm -rf x")["decision"] == "ask"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "flock f git push origin x",
+        "taskset 0x1 git push origin x",
+        "caffeinate git push origin x",
+        "chrt -f 10 git push origin x",
+        "unbuffer git push origin x",
+        "chroot root git push origin x",
+    ],
+)
+def test_a_process_wrapper_does_not_hide_a_role_deny(command):
+    assert _decide(command, "software-engineer")["decision"] == "deny", command
+
+
 def test_wrapped_command_is_judged_by_the_real_command():
     assert _decide("time nice -n 5 rm -rf x")["decision"] == "ask"
     assert _decide("env A=1 git status")["decision"] is None
