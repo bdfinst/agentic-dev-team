@@ -316,7 +316,7 @@ chk_python_only() {
 # or only assert callable/isinstance/is-not-None. Compares against origin/main
 # and fails when that ref is missing, so it needs full history (fetch-depth: 0).
 chk_test_shape() {
-  python3 scripts/test_audit.py --changed-since origin/main --gate
+  python3 scripts/test_audit.py --gate
 }
 # ADR 0014 puts shipped plugin code on Python, stdlib only; ADR 0031 pins the
 # floor at 3.10. This check proves that floor by

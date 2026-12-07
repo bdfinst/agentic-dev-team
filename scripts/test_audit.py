@@ -51,7 +51,7 @@ It validates entries only: an allowlisted name still has `repeated_name: true`.
 Usage:
     python3 scripts/test_audit.py [--dir DIR ...] [--glob PATTERN ...]
         [--class CLASS] [--unmarked] [--count] [--format json|text]
-        [--allowlist PATH] [--deleted-since REF] [--changed-since REF [--gate]]
+        [--allowlist PATH] [--deleted-since REF] [--changed-since REF | --gate]
         [--measure HEADING]
 
 With neither --dir nor --glob the ten test directories are audited; that full
@@ -65,10 +65,12 @@ alone names no directory. `--changed-since REF` audits only the tests in the
 HEAD or whose body AST differs; a test in a file that `git diff -M` renamed is
 compared with its old file, and whitespace or comment edits and added markers
 are no change, but a removed or invalidated valid marker is. A `fix:` marker
-on a test that is new is invalid. `--gate` (with `--changed-since`)
-exits 1, naming each changed unmarked prose pin and each changed trivial
+on a test that is new is invalid. `--gate` is `--changed-since origin/main`
+that exits 1, naming each changed unmarked prose pin and each changed trivial
 assert with the three fixes (docs/test-shape-audit.md); a REF that is not a
-commit exits 2. `--measure HEADING`
+commit exits 2, and so does `--gate` with another `--changed-since` REF. `--glob`
+matches outside the --dir directories or in a `fixtures` directory are left out
+of `--changed-since`. `--measure HEADING`
 prints the markdown baseline report (test count, median wall time of three
 runs, prose-pin churn) over the ten directories, minus the two files that
 scripts/ci-local.sh ignores, and ignores the filter flags.
@@ -2158,13 +2160,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         dest="changed_since",
         metavar="REF",
         help="report only the tests that are new or changed since the merge-base "
-        "of REF and HEAD, in the --dir directories",
+        "of REF and HEAD, in the --dir directories; with --gate, REF can only "
+        "be origin/main",
     )
     parser.add_argument(
         "--gate",
         action="store_true",
-        help="with --changed-since: exit 1 and explain how to fix each changed "
-        "unmarked prose pin and trivial-assert test; ignores --class/--unmarked",
+        help="--changed-since origin/main, then exit 1 and explain how to fix each "
+        "changed unmarked prose pin and trivial-assert test; ignores "
+        "--class/--unmarked",
     )
     parser.add_argument(
         "--measure",
@@ -2174,17 +2178,28 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def apply_gate_ref(args: argparse.Namespace) -> None:
+    """Make `BASE_REF` the comparison ref of --gate; raise for any other --changed-since."""
+    if not args.gate:
+        return
+    if args.changed_since not in (None, BASE_REF):
+        raise AuditError(
+            f"--gate compares against {BASE_REF}, so --changed-since "
+            f"{args.changed_since} is not allowed"
+        )
+    args.changed_since = BASE_REF
+
+
 def check_comparison_flags(args: argparse.Namespace) -> None:
-    """Raise unless --deleted-since, --changed-since and --gate are used soundly."""
+    """Raise unless --deleted-since and --changed-since or --gate are used soundly."""
+    since_flag = "--gate" if args.gate else "--changed-since"
     refs = {
         "--deleted-since": args.deleted_since,
-        "--changed-since": args.changed_since,
+        since_flag: args.changed_since,
     }
     given = [flag for flag, ref in refs.items() if ref is not None]
     if len(given) > 1:
         raise AuditError(f"{' and '.join(given)} cannot be combined")
-    if args.gate and args.changed_since is None:
-        raise AuditError("--gate needs --changed-since")
     if given and args.globs and not args.dirs:
         raise AuditError(
             f"{given[0]} needs --dir: --glob alone names no directory to compare"
@@ -2214,6 +2229,7 @@ def run(argv: list[str]) -> str:
     args = parse_args(argv)
     if args.measure is not None:
         return measure(args.measure, default_dirs(), REPO_ROOT)
+    apply_gate_ref(args)
     check_comparison_flags(args)
     full_scope = not (args.dirs or args.globs or args.changed_since is not None)
     dirs = args.dirs if (args.dirs or args.globs) else default_dirs()

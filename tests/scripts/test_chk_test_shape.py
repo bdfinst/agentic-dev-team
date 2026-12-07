@@ -1,4 +1,4 @@
-"""Tests for the test-shape gate: scripts/test_audit.py --changed-since --gate.
+"""Tests for the test-shape gate: scripts/test_audit.py --gate.
 
 Each scenario builds a temp git repo that holds a copy of the audit script, so
 the script's own repo root is the temp repo, then runs it as a subprocess and
@@ -580,6 +580,55 @@ def test_a_checkout_without_origin_main_fails_with_a_message_to_fetch_it(repo):
     ) == (EXIT_USAGE, True, "")
 
 
+# --- usage errors ---------------------------------------------------------------
+
+USAGE_ERRORS = {
+    "gate-with-another-ref": (
+        ["--gate", "--changed-since", "HEAD"],
+        "--gate compares against origin/main",
+    ),
+    "gate-with-deleted-since": (
+        ["--gate", "--deleted-since", "origin/main"],
+        "--deleted-since and --gate cannot be combined",
+    ),
+    "changed-since-with-deleted-since": (
+        ["--changed-since", "origin/main", "--deleted-since", "origin/main"],
+        "--deleted-since and --changed-since cannot be combined",
+    ),
+    "gate-with-a-glob-and-no-dir": (
+        ["--gate", "--glob", SUITE_FILE],
+        "--gate needs --dir",
+    ),
+    "changed-since-with-a-glob-and-no-dir": (
+        ["--changed-since", "origin/main", "--glob", SUITE_FILE],
+        "--changed-since needs --dir",
+    ),
+}
+
+
+@pytest.mark.parametrize(("args", "reason"), USAGE_ERRORS.values(), ids=USAGE_ERRORS)
+def test_a_misused_comparison_flag_exits_2_names_the_reason_and_prints_nothing_on_stdout(
+    repo, args, reason
+):
+    repo.start_from({"README.md": "base\n"})
+    result = repo.run_gate(*args)
+    assert (result.returncode, result.stdout, reason in result.stderr) == (
+        EXIT_USAGE,
+        "",
+        True,
+    )
+
+
+def test_the_gate_given_origin_main_as_its_ref_is_the_gate(repo):
+    repo.start_from({"README.md": "base\n"})
+    repo.commit({SUITE_FILE: prose_pin_source("new_pin")}, "test: add pin")
+    result = repo.run_gate("--gate", "--changed-since", "origin/main")
+    assert (result.returncode, names_test(result, "test_new_pin")) == (
+        EXIT_FINDINGS,
+        True,
+    )
+
+
 # --- the gate's two exits -------------------------------------------------------
 
 
@@ -638,13 +687,8 @@ def test_the_gate_is_a_ci_local_check_and_a_function_it_defines():
     )
 
 
-def test_the_gate_function_runs_the_audit_against_origin_main_with_the_gate_flag():
-    assert shipped_gate_command() == [
-        *SHIPPED_COMMAND,
-        "--changed-since",
-        "origin/main",
-        "--gate",
-    ]
+def test_the_gate_function_runs_the_audit_with_the_gate_flag_alone():
+    assert shipped_gate_command() == [*SHIPPED_COMMAND, "--gate"]
 
 
 def test_the_gate_runs_in_the_shell_tests_job_that_fetches_full_history():
