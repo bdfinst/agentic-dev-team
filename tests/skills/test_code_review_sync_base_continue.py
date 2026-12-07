@@ -177,6 +177,45 @@ def test_continue_reports_the_next_commit_that_conflicts(repo):
     assert not in_progress(repo)
 
 
+def modify_delete_conflict(repo: Repo, published: bool) -> None:
+    """``feature/x`` deletes a file that ``origin/main`` edits."""
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "base\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "-C", "feature/x")
+    repo.git("rm", "-q", "f.txt")
+    repo.git("commit", "-q", "-m", "delete f.txt")
+    if published:
+        repo.git("push", "-q", "-u", "origin", "feature/x")
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "main\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "feature/x")
+
+
+@UPDATE_KINDS
+def test_continue_finishes_a_modify_delete_conflict_resolved_by_removal(
+    repo, published, outcome
+):
+    modify_delete_conflict(repo, published)
+    assert start(repo.path).action == "conflict"
+    repo.git("rm", "-q", "f.txt")
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.resolved_files) == (outcome, ("f.txt",))
+    assert not (repo.path / "f.txt").exists()
+    assert not in_progress(repo)
+
+
+def test_continue_finishes_a_rebase_whose_resolution_leaves_the_commit_empty(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo, "main\n")
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.resolved_files) == ("rebased", ("f.txt",))
+    assert result.post_sha == repo.git("rev-parse", "origin/main")
+    assert not in_progress(repo)
+
+
 def test_continue_with_nothing_in_progress_changes_nothing(repo):
     before = tree_snapshot(repo)
     result = sync_base.continue_update(repo.path)

@@ -100,8 +100,10 @@ def test_abort_names_the_uncommitted_edits_it_discards(repo):
     resolve(repo)
     sync_base.continue_update(repo.path)
     (repo.path / "README.md").write_text("edited while fixing tests\n")
-    repo.git("add", "f.txt")
+    repo.git("add", "README.md")
     (repo.path / "f.txt").write_text("also edited\n")
+    assert repo.git("diff", "--cached", "--name-only") == "README.md"
+    assert repo.git("diff", "--name-only") == "f.txt"
     result = sync_base.abort(repo.path)
     assert (result.action, result.discarded_files) == (
         "aborted",

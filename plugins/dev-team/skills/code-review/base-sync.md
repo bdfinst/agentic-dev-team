@@ -33,8 +33,8 @@ and `abort`).
    the run has no `--since`. Pass the `--since` ref unchanged.
 4. Find the row for `action` in Results. Print its report line with the
    `<placeholders>` filled from the JSON fields. Do what its Next column says.
-5. If the command exits non-zero or prints no JSON, print `Cannot update:
-   sync_base.py exited <exit code>: <stderr>. Fix the cause, then re-run.` and
+5. If the command exits non-zero or prints no JSON, print `Cannot update: the
+   update script exited <exit code>: <stderr>. Fix the cause, then re-run.` and
    STOP.
 6. On every path that continues with step 1 of the review, updated or not, when
    the run has `--since <ref>`, first run

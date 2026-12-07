@@ -75,7 +75,19 @@ class Repo:
 
 @pytest.fixture(autouse=True)
 def hermetic_git(monkeypatch):
+    # A hook that runs the suite (pre-push) exports these, which would point
+    # every git command below at the outer repository.
+    for key in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_PREFIX",
+    ):
+        monkeypatch.delenv(key, raising=False)
     for key, value in {
+        # Tests assert on git's own messages.
+        "LC_ALL": "C",
         "GIT_AUTHOR_NAME": "t",
         "GIT_AUTHOR_EMAIL": "t@example.com",
         "GIT_COMMITTER_NAME": "t",

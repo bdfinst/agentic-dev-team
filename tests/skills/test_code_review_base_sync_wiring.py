@@ -10,9 +10,11 @@ from __future__ import annotations
 import ast
 import re
 from collections import Counter
+from collections.abc import Iterator
 
-from skill_doc_helpers import PLUGIN_ROOT
-from sync_base_helpers import SCRIPTS_DIR, clean_branch, decide
+import pytest
+from skill_doc_helpers import PLUGIN_ROOT, frontmatter
+from sync_base_helpers import SCRIPTS_DIR, clean_branch, decide, sync_base
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "code-review"
 SKILL = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
@@ -29,14 +31,35 @@ CONTINUES = {"skip", "up-to-date", "rebased", "merged", "finished"}
 # Results that hand the next step to a section of base-sync.md.
 ROUTED = {"conflict", "unresolved", "rebased", "merged"}
 PROCEDURE_ORDER = ("Resolve conflicts", "Clean update", "Verify", "Abort")
-# `decide` returns these; `start` runs them and prints `rebased` or `merged`.
-NEVER_PRINTED = {"rebase", "merge"}
+RESULT_TYPES = {"Decision", "SyncResult"}
+PROGRESS_LINES = (
+    "Fetching origin...",
+    "Updating the branch...",
+    "Resolving <N> conflicted file(s)...",
+    "Verifying: <test/lint command>...",
+)
 EXPECTED_SKIP_REASONS = {
     "--background": "background",
     "--json": "json",
     "--internal": "internal",
     "--path": "path",
     "--all": "all",
+}
+# Skill flags that never skip the update by being present. `--since` skips only
+# by the ref it names, which the script decides.
+NON_SKIP_FLAGS = {
+    "--agent",
+    "--since",
+    "--slice",
+    "--resume",
+    "--no-slice",
+    "--expand",
+    "--pdf",
+    "--init-risks",
+    "--force",
+    "--reason",
+    "--static-analysis",
+    "--no-static-analysis",
 }
 
 
@@ -50,26 +73,41 @@ def _literals(node: ast.expr) -> set[str]:
     return set()
 
 
+def _result_arguments(tree: ast.Module) -> Iterator[ast.expr]:
+    """The first argument of each ``Decision``/``SyncResult`` call."""
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and getattr(node.func, "id", None) in RESULT_TYPES
+            and node.args
+        ):
+            yield node.args[0]
+
+
+def _outcome_values(tree: ast.Module) -> Iterator[ast.expr]:
+    """The values of the ``OUTCOME`` mapping."""
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Assign)
+            and any(getattr(t, "id", None) == "OUTCOME" for t in node.targets)
+            and isinstance(node.value, ast.Dict)
+        ):
+            yield from node.value.values
+
+
 def _result_vocabulary() -> set[str]:
-    """Every action a sync_base subcommand can print: the first argument of each
-    ``Decision``/``SyncResult`` call, plus the update outcomes."""
-    found: set[str] = set()
-    for path in SCRIPTS_DIR.glob("sync_base*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (
-                isinstance(node, ast.Call)
-                and getattr(node.func, "id", None) in {"Decision", "SyncResult"}
-                and node.args
-            ):
-                found |= _literals(node.args[0])
-            if (
-                isinstance(node, ast.Assign)
-                and any(getattr(t, "id", None) == "OUTCOME" for t in node.targets)
-                and isinstance(node.value, ast.Dict)
-            ):
-                for value in node.value.values:
-                    found |= _literals(value)
-    return found - NEVER_PRINTED
+    """Every action a sync_base subcommand can print: the literal first argument
+    of each result call, plus the update outcomes."""
+    trees = [
+        ast.parse(path.read_text(encoding="utf-8"))
+        for path in SCRIPTS_DIR.glob("sync_base*.py")
+    ]
+    return {
+        literal
+        for tree in trees
+        for expression in (*_result_arguments(tree), *_outcome_values(tree))
+        for literal in _literals(expression)
+    }
 
 
 def _table_rows(text: str, heading: str) -> list[list[str]]:
@@ -125,7 +163,8 @@ def test_each_flag_maps_to_the_skip_reason_the_script_skips_on():
         for row in _table_rows(SKILL, "## Parse Arguments")
         for match in re.findall(r"--[a-z-]+", row[0])
     }
-    assert set(flags) <= skill_flags
+    assert not set(flags) & NON_SKIP_FLAGS
+    assert skill_flags == set(flags) | NON_SKIP_FLAGS
     for reason in flags.values():
         decision = decide(clean_branch(), reason, None)
         assert (decision.action, decision.reason) == ("skip", reason)
@@ -266,3 +305,33 @@ def test_skill_step_defers_conflict_handling_to_the_reference():
     step = SKILL[update.end() : targets.start()]
     assert "(base-sync.md)" in step
     assert not set(re.findall(r"sync_base\.py (?:continue|finish|abort)", step))
+
+
+def test_procedure_resolves_the_since_ref_before_the_review_lists_files():
+    assert "resolve-since --since" in _section("Procedure")
+
+
+def test_every_subcommand_the_skill_names_exists():
+    named = {
+        name
+        for text in (SKILL, BASE_SYNC)
+        for name in re.findall(r'sync_base\.py"? ([a-z][a-z-]*)', text)
+    }
+    assert {"start", "resolve-since", "continue", "finish", "abort"} <= named
+    assert named <= set(sync_base.COMMANDS)
+
+
+@pytest.mark.parametrize("line", PROGRESS_LINES)
+def test_each_phase_has_its_own_progress_line(line):
+    assert line in BASE_SYNC
+
+
+def test_staging_a_resolved_conflict_is_an_allowed_tool():
+    assert "`git add <path>`" in _section("Resolve conflicts")
+    assert "Bash(git add *)" in frontmatter(SKILL)
+
+
+def test_an_error_without_a_git_exit_code_has_its_own_wording():
+    row = _results_table()["error"]
+    assert "`exit_code` is null" in row["next"]
+    assert "Cannot update: <error>." in row["next"]
