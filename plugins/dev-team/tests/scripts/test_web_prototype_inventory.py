@@ -429,6 +429,52 @@ class TestFrameworks:
 
         assert routes == {"/": "src/Home.tsx", "/about": "src/About.tsx"}
 
+    def test_react_router_layout_route_is_not_a_screen_and_its_index_child_is(self):
+        pages = {
+            f"src/{n}.tsx": f"export default () => <p>{n}</p>;\n"
+            for n in ("Layout", "Home", "Login", "AdminLayout", "Dash", "Users")
+        }
+        imports = "".join(
+            f'import {n} from "./{n}";\n'
+            for n in ("Layout", "Home", "Login", "AdminLayout", "Dash", "Users")
+        )
+        jsx = (
+            'import { Route, Routes } from "react-router-dom";\n'
+            f"{imports}export default () => (\n<Routes>\n"
+            '<Route path="/" element={<Layout />}>\n'
+            "  <Route index element={<Home />} />\n"
+            '  <Route path="login" element={<Login />} />\n'
+            '  <Route path="/admin" element={<AdminLayout />}>\n'
+            "    <Route index element={<Dash />} />\n"
+            '    <Route path="users" element={<Users />} />\n'
+            "  </Route>\n"
+            "</Route>\n</Routes>);\n"
+        )
+        obj = (
+            'import { createBrowserRouter } from "react-router-dom";\n'
+            f"{imports}export default createBrowserRouter([\n"
+            '{ path: "/", element: <Layout />, children: [\n'
+            "  { index: true, element: <Home /> },\n"
+            '  { path: "login", element: <Login /> },\n'
+            '  { path: "/admin", element: <AdminLayout />, children: [\n'
+            "    { index: true, element: <Dash /> },\n"
+            '    { path: "users", element: <Users /> },\n'
+            "  ] },\n"
+            "] }]);\n"
+        )
+        expected = {
+            "/": "src/Home.tsx",
+            "/login": "src/Login.tsx",
+            "/admin": "src/Dash.tsx",
+            "/admin/users": "src/Users.tsx",
+        }
+
+        for form in (jsx, obj):
+            report = report_for({**pages, "src/router.tsx": form})
+
+            routes = {r["path"]: r["file"] for r in report["routes"]}
+            assert routes == expected
+
     def test_vue_route_with_a_meta_object_before_its_component_is_found(self):
         report = report_for(
             {

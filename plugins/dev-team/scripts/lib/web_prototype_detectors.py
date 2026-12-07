@@ -6,9 +6,12 @@ prototype into routes; a per-framework table lists the link forms to look for.
 Everything reads through a `Reader`, so the functions run on any file source.
 
 Known limits, by design: a framework is recognised from the files the
-prototype changed (plus a root `package.json` for Next), route definitions are
-read as flat lists (nested `children` routes are not joined into paths), and
-only absolute link targets are followed.
+prototype changed (plus a root `package.json` for Next), and only absolute link
+targets are followed. React Router nesting is resolved (JSX `<Route>` children
+and `children:` arrays): a route that has children is a layout, not a screen,
+and child paths are joined to their parent's. Vue and Angular route lists are
+read flat: `children` routes are not joined into paths, and a layout route that
+names a component still counts as a screen.
 """
 
 from __future__ import annotations
@@ -98,25 +101,30 @@ def _imports_by_name(text: str) -> dict[str, str]:
     return names
 
 
+def _attrs_at(text: str, start: int) -> str:
+    """The attribute text of the tag whose name ends at `start`, braces and quotes aware."""
+    i = start
+    depth, quote = 0, ""
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        elif ch == ">" and depth <= 0:
+            break
+        i += 1
+    return text[start:i]
+
+
 def _tag_attrs(text: str, names: str) -> Iterator[str]:
-    """The attribute text of each `<name ...>` tag, braces and quotes aware."""
+    """The attribute text of each `<name ...>` tag."""
     for match in re.finditer(rf"<(?:{names})\b", text):
-        start = i = match.end()
-        depth, quote = 0, ""
-        while i < len(text):
-            ch = text[i]
-            if quote:
-                quote = "" if ch == quote else quote
-            elif ch in "\"'`":
-                quote = ch
-            elif ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-            elif ch == ">" and depth <= 0:
-                break
-            i += 1
-        yield text[start:i]
+        yield _attrs_at(text, match.end())
 
 
 def _screen_file(
@@ -145,37 +153,151 @@ _JSX_PATH = re.compile(r"""\bpath\s*=\s*["']([^"']*)["']""")
 _JSX_COMPONENT = re.compile(
     r"""(?:\belement\s*=\s*\{\s*<\s*|\bComponent\s*=\s*\{\s*)([A-Z]\w*)"""
 )
-_OBJ_REACT = re.compile(
-    r"""(?:\bpath\s*:\s*["']([^"']*)["']|\b(index)\s*:\s*true)[^{}]*?"""
-    r"""(?:\belement\s*:\s*<\s*|\bComponent\s*:\s*)([A-Z]\w*)"""
-)
+_ROUTE_TAG = re.compile(r"<Route\b|</Route\s*>")
+_RR_PATH = re.compile(r"""\bpath\s*:\s*["']([^"']*)["']""")
+_RR_INDEX = re.compile(r"\bindex\s*:\s*true\b")
+_RR_COMPONENT = re.compile(r"""(?:\belement\s*:\s*<\s*|\bComponent\s*:\s*)([A-Z]\w*)""")
+_RR_CHILDREN = re.compile(r"\bchildren\s*:")
+
+
+@dataclass
+class _RouteNode:
+    """One React Router route as written, before nesting is resolved."""
+
+    raw: str | None  # the `path` as written; None for an index or pathless route
+    index: bool
+    component: str | None
+    parent: int | None  # the enclosing route's position in the node list
+    has_children: bool = False
+
+
+def _join_path(parent: str, raw: str) -> str:
+    return as_route_path(raw if raw.startswith("/") else f"{parent}/{raw}")
+
+
+def _jsx_route_nodes(text: str) -> list[_RouteNode]:
+    nodes: list[_RouteNode] = []
+    open_tags: list[int] = []
+    for tag in _ROUTE_TAG.finditer(text):
+        if tag.group().startswith("</"):
+            if open_tags:
+                open_tags.pop()
+            continue
+        attrs = _attrs_at(text, tag.end())
+        found = _JSX_PATH.search(attrs)
+        component = _JSX_COMPONENT.search(attrs)
+        parent = open_tags[-1] if open_tags else None
+        if parent is not None:
+            nodes[parent].has_children = True
+        nodes.append(
+            _RouteNode(
+                found.group(1) if found else None,
+                bool(re.search(r"\bindex\b", attrs)),
+                component.group(1) if component else None,
+                parent,
+            )
+        )
+        if not attrs.rstrip().endswith("/"):
+            open_tags.append(len(nodes) - 1)
+    return nodes
+
+
+def _skip_literal(text: str, start: int) -> int:
+    """The position after the string or comment that starts at `start`, or `start`."""
+    if text.startswith("//", start):
+        end = text.find("\n", start)
+        return len(text) if end < 0 else end
+    if text.startswith("/*", start):
+        end = text.find("*/", start + 2)
+        return len(text) if end < 0 else end + 2
+    quote = text[start]
+    if quote not in "\"'`":
+        return start
+    i = start + 1
+    while i < len(text) and text[i] != quote:
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+def _brace_blocks(text: str) -> list[tuple[int | None, str]]:
+    """Each `{...}` block as (enclosing block, its own text minus nested blocks).
+
+    A brace inside a string or a comment does not count. Strings stay in the
+    block's text; comments are dropped. Outer blocks come before inner ones.
+    """
+    blocks: list[tuple[int | None, list[str]]] = []
+    open_blocks: list[int] = []
+    i = 0
+    while i < len(text):
+        skipped = _skip_literal(text, i)
+        if skipped != i:
+            if open_blocks and not text.startswith(("//", "/*"), i):
+                blocks[open_blocks[-1]][1].append(text[i:skipped])
+            i = skipped
+            continue
+        ch = text[i]
+        if ch == "{":
+            if open_blocks:
+                blocks[open_blocks[-1]][1].append(" ")
+            blocks.append((open_blocks[-1] if open_blocks else None, []))
+            open_blocks.append(len(blocks) - 1)
+        elif ch == "}" and open_blocks:
+            open_blocks.pop()
+        elif open_blocks:
+            blocks[open_blocks[-1]][1].append(ch)
+        i += 1
+    return [(parent, "".join(chunks)) for parent, chunks in blocks]
+
+
+def _object_route_nodes(text: str) -> list[_RouteNode]:
+    blocks = _brace_blocks(text)
+    nodes: list[_RouteNode] = []
+    node_of: dict[int, int] = {}  # block position -> node position
+    for position, (parent, own) in enumerate(blocks):
+        found = _RR_PATH.search(own)
+        index = bool(_RR_INDEX.search(own))
+        if not (found or index):
+            continue
+        enclosing = parent
+        while enclosing is not None and enclosing not in node_of:
+            enclosing = blocks[enclosing][0]
+        component = _RR_COMPONENT.search(own)
+        parent_node = node_of[enclosing] if enclosing is not None else None
+        if parent_node is not None:
+            nodes[parent_node].has_children = True
+        node_of[position] = len(nodes)
+        nodes.append(
+            _RouteNode(
+                found.group(1) if found else None,
+                index,
+                component.group(1) if component else None,
+                parent_node,
+                bool(_RR_CHILDREN.search(own)),
+            )
+        )
+    return nodes
+
+
+def _screens_of(nodes: list[_RouteNode], file: str, reader: Reader) -> list[Route]:
+    """A route per leaf that renders a component; a layout route is no screen."""
+    paths: list[str] = []
+    for node in nodes:
+        base = paths[node.parent] if node.parent is not None else "/"
+        paths.append(base if node.raw is None else _join_path(base, node.raw))
+    return [
+        Route(path, _screen_file(file, node.component, None, reader), file)
+        for node, path in zip(nodes, paths, strict=True)
+        if node.component
+        and not node.has_children
+        and (node.raw is not None or node.index)
+    ]
 
 
 def detect_react_router(changed: Sequence[str], reader: Reader) -> list[Route]:
     routes = []
     for path, text in _read_scripts(changed, reader, "react-router"):
-        for attrs in _tag_attrs(text, "Route"):
-            component = _JSX_COMPONENT.search(attrs)
-            if not component:
-                continue
-            found = _JSX_PATH.search(attrs)
-            route = as_route_path(found.group(1)) if found else "/"
-            if found or re.search(r"\bindex\b", attrs):
-                routes.append(
-                    Route(
-                        route,
-                        _screen_file(path, component.group(1), None, reader),
-                        path,
-                    )
-                )
-        for raw, index, name in _OBJ_REACT.findall(text):
-            routes.append(
-                Route(
-                    as_route_path(raw) if not index else "/",
-                    _screen_file(path, name, None, reader),
-                    path,
-                )
-            )
+        for nodes in (_jsx_route_nodes(text), _object_route_nodes(text)):
+            routes.extend(_screens_of(nodes, path, reader))
     return routes
 
 
