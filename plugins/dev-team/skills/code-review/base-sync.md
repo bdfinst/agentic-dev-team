@@ -6,9 +6,10 @@ or staged. A stale base makes reviewers report findings the default branch
 already fixed.
 
 `scripts/sync_base.py` does the git work and prints one JSON object. Its `action`
-field is the result. The command always exits 0. A local-only branch is rebased.
-A published branch gets `origin/<default>` merged in. The script never pushes and
-never stashes.
+field is the result. The command exits 0 for every result, failures included. An
+argument error or an unexpected exception exits non-zero. A local-only branch is
+rebased. A published branch gets `origin/<default>` merged in. The script never
+pushes and never stashes.
 
 The script is a facade over sibling modules in the same directory:
 `sync_base_decide.py` (the pure decision), `sync_base_git.py` (git helpers and the
@@ -20,7 +21,8 @@ and `abort`).
 
 1. Map the skill flags to `--skip-reason` with the table under Flags. When
    several flags apply, use the first row that matches.
-2. When no skip reason applies, print `Fetching origin and updating the branch...`.
+2. When no skip reason applies, print one line per phase: `Fetching origin...`,
+   then `Updating the branch...`. The `start` command does both.
 3. Run:
 
    ```bash
@@ -31,15 +33,16 @@ and `abort`).
    the run has no `--since`. Pass the `--since` ref unchanged.
 4. Find the row for `action` in Results. Print its report line with the
    `<placeholders>` filled from the JSON fields. Do what its Next column says.
-5. If the command exits non-zero or prints no JSON, print `Cannot update: git
-   exited <exit code>: <stderr>. Fix the cause, then re-run.` and STOP.
-6. After `rebased`, `merged`, or `up-to-date`, when the run has `--since <ref>`,
-   run `sync_base.py resolve-since --since <ref>` with the same script path. Use the
+5. If the command exits non-zero or prints no JSON, print `Cannot update:
+   sync_base.py exited <exit code>: <stderr>. Fix the cause, then re-run.` and
+   STOP.
+6. On every path that continues with step 1 of the review, updated or not, when
+   the run has `--since <ref>`, first run
+   `sync_base.py resolve-since --since <ref>` with the same script path. Use the
    `since` value it prints wherever the later steps use `<ref>`. For the default
    branch it prints `origin/<default>`, so a stale local branch is never used.
 
-Print every report line before step 1 of the review starts. Print the undo line
-right after the report line of a `rebased` or `merged` result.
+Print every report line before step 1 of the review starts.
 
 ## Flags
 
@@ -74,11 +77,11 @@ Print these words for the `skip` reason:
 | --- | --- | --- | --- |
 | `skip` | Not updated: <reason words> | Continue with step 1. | none |
 | `up-to-date` | Branch is up to date with origin/<default>. | Continue with step 1. | none |
-| `rebased` | Updated branch: rebased onto origin/<default> | Go to Clean update when `resolved_files` is empty; it prints the undo line. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
-| `merged` | Updated branch: merged origin/<default> | Go to Clean update when `resolved_files` is empty; it prints the undo line. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `rebased` | Updated branch: rebased onto origin/<default> | Go to Clean update when `resolved_files` is empty. Otherwise go to Verify. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `merged` | Updated branch: merged origin/<default> | Go to Clean update when `resolved_files` is empty. Otherwise go to Verify. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
 | `stop-dirty` | Not updated: uncommitted changes | List the `files`. Ask the user to choose "review without updating" or "stop". On "review without updating", print the report line and continue with step 1. On "stop", end the run. Never run `git stash`. | none |
 | `fetch-failed` | Cannot update: fetch of <remote> failed: <error>. Check network or auth, then re-run. | STOP. Run no review. | none |
-| `error` | Cannot update: git exited <exit_code>: <error>. Fix the cause, then re-run. | STOP. Run no review. | none |
+| `error` | Cannot update: git exited <exit_code>: <error>. Fix the cause, then re-run. | When `exit_code` is null, the script itself refused: print `Cannot update: <error>. Fix the cause, then re-run.` instead. STOP. Run no review. | none |
 | `in-progress` | Update unfinished: <reason>. <guidance> | STOP. Run no review. The `guidance` field differs by `reason`: a running rebase or merge is continued or aborted; an `unverified update` is verified and finished, or aborted. | none |
 | `stale-state` | Cannot update: the saved update record belongs to another branch or commit, so `sync_base.py abort` refuses it and changes nothing. Run `sync_base.py finish` to discard the record, then re-run. If a rebase or merge is in progress, end it with git first. | STOP. Run no review. | none |
 | `conflict` | Resolving <N> conflicted file(s)... | Go to Resolve conflicts. | none |
@@ -89,8 +92,13 @@ Print these words for the `skip` reason:
 | `nothing-to-continue` | Cannot update: no rebase or merge is in progress. Check the branch with `git status`, then re-run. | STOP. Run no review. | none |
 | `nothing-to-finish` | Cannot update: no update record is left to finish. Check the branch with `git status`, then re-run. | STOP. Run no review. | none |
 
-The undo line is valid only before the review adds commits. Its `<pre_sha>` is
-the `pre_sha` field of the `rebased` or `merged` result.
+Print the undo line once, after `finish` returns `finished`, never earlier. It is
+valid only before the review adds commits. Its `<pre_sha>` is the `pre_sha` field
+of the `rebased` or `merged` result.
+
+The script sets a null `exit_code` on an `error` it raises itself: the branch or
+HEAD changed while fetching, so nothing was updated, or an abort did not restore
+the pre-update state.
 
 ## Resolve conflicts
 

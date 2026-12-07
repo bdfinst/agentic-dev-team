@@ -70,7 +70,8 @@ Before it lists or stages any file, `/code-review` updates the branch from `orig
 - A local-only branch (no upstream, no remote branch, no open PR) is rebased.
 - A published branch gets `origin/<default>` merged in, so nothing is force-pushed.
 - The step never pushes and never stashes. A dirty tree stops the step and asks you to review without updating or stop.
-- A failed fetch, an unfinished earlier update, or a conflict stops the review with a fixed message that names the next action. A conflict is aborted and the branch is restored.
+- A failed fetch or an unfinished earlier update stops the review with a fixed message that names the next action.
+- Conflicts are resolved, and the detected tests and lint must then pass before any agent runs. A conflict that needs a judgment call, or a failing test or lint, aborts the update, restores the branch, and stops the review.
 - `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip the update.
 
 After a rebase or merge the report prints an undo line, `git reset --hard <pre_sha>`. It is valid only before the review adds commits. The procedure and the result table are in [`base-sync.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/base-sync.md).
