@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
@@ -65,11 +66,18 @@ _PROBE_TIMEOUT_SECONDS = 10
 Probe = Callable[[str | None, list[str]], str | None]
 
 # git options that take the next word as their value.
-_GIT_VALUE_OPTIONS = {"--namespace", "--super-prefix", "--config-env", "--exec-path"}
+_GIT_VALUE_OPTIONS = {"--namespace", "--super-prefix", "--exec-path"}
 _GIT_REDIRECTING_OPTIONS = {"--git-dir", "--work-tree"}
 # `git push` options that take the next word as their value.
 _PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
 _BULK_OPTIONS = {"--all", "--branches", "--mirror"}
+_MAX_ALIAS_DEPTH = 10
+# An alias whose expansion the scan cannot read (a shell command, or the environment).
+_UNREADABLE_ALIAS = "!"
+# `GIT_CONFIG_KEY_<n>=alias.p` and `GIT_CONFIG_PARAMETERS='alias.p=...'` in the command text.
+_ENV_ALIAS_RE = re.compile(
+    r"GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=['\"]*alias\.([^\s='\"]+)", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -84,10 +92,16 @@ class Push:
     unseen: bool = False  # an alias the scan cannot expand
 
 
-def push_targets(argv: list[str]) -> Push | None:
-    """The push `argv` asks for, or None when it is not `git ... push`."""
+def push_targets(
+    argv: list[str], env_aliases: frozenset[str] = frozenset()
+) -> Push | None:
+    """The push `argv` asks for, or None when it is not `git ... push`.
+
+    `env_aliases` names aliases the environment defines; the scan cannot read
+    their expansion.
+    """
     dirs: list[str] = []
-    aliases: dict[str, str] = {}
+    aliases: dict[str, str] = dict.fromkeys(env_aliases, _UNREADABLE_ALIAS)
     redirected = bulk = False
     i = 1
     while i < len(argv):
@@ -102,6 +116,12 @@ def push_targets(argv: list[str]) -> Push | None:
             elif _config_pushes_many_branches(key, value):
                 bulk = True
             i += 2
+        elif word == "--config-env" and i + 1 < len(argv):
+            _note_config_env_alias(argv[i + 1], aliases)
+            i += 2
+        elif word.startswith("--config-env="):
+            _note_config_env_alias(word.partition("=")[2], aliases)
+            i += 1
         elif word in _GIT_REDIRECTING_OPTIONS:
             redirected = True
             i += 2
@@ -119,17 +139,40 @@ def push_targets(argv: list[str]) -> Push | None:
     if i >= len(argv):
         return None
     subcommand, rest = argv[i], argv[i + 1 :]
-    if subcommand in aliases:
-        expansion = aliases[subcommand]
-        if expansion.startswith("!"):
+    for _ in range(_MAX_ALIAS_DEPTH):
+        expansion = aliases.get(subcommand.lower())
+        if expansion is None:
+            break
+        words = _alias_words(expansion)
+        if words is None:
             return Push(tuple(dirs), redirected, unseen=True)
-        words = expansion.split()
-        if not words or words[0] != "push":
+        if not words:
             return None
-        rest = [*words[1:], *rest]
-    elif subcommand != "push":
+        subcommand, rest = words[0], [*words[1:], *rest]
+    else:
+        # More levels than any sane alias chain: a loop, or too deep to follow.
+        return Push(tuple(dirs), redirected, unseen=True)
+    if subcommand != "push":
         return None
     return _parse_push_arguments(rest, tuple(dirs), redirected, bulk)
+
+
+def _note_config_env_alias(setting: str, aliases: dict[str, str]) -> None:
+    """`--config-env=alias.<name>=<VAR>` reads the expansion from the environment."""
+    key = setting.partition("=")[0].lower()
+    if key.startswith("alias."):
+        aliases[key[len("alias.") :]] = _UNREADABLE_ALIAS
+
+
+def _alias_words(expansion: str) -> list[str] | None:
+    """The words an alias expands to, or None when a shell command or a quote
+    the scan cannot read hides them."""
+    if expansion.startswith("!"):
+        return None
+    try:
+        return shlex.split(expansion)
+    except ValueError:
+        return None
 
 
 def _config_pushes_many_branches(key: str, value: str) -> bool:
@@ -356,10 +399,26 @@ def _runs_unseen_script(segment: bash_segments.Segment) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class _CommandEnv:
+    """What the command text sets in the environment of the git it runs."""
+
+    aliases: frozenset[str] = frozenset()
+
+
+def _command_env(command: str) -> _CommandEnv:
+    return _CommandEnv(
+        frozenset(name.lower() for name in _ENV_ALIAS_RE.findall(command))
+    )
+
+
 def _segment_block(
-    segment: bash_segments.Segment, bases: list[str | None], probe: Probe
+    segment: bash_segments.Segment,
+    bases: list[str | None],
+    probe: Probe,
+    env: _CommandEnv,
 ) -> str | None:
-    push = push_targets(segment.argv) if segment.cmd == "git" else None
+    push = push_targets(segment.argv, env.aliases) if segment.cmd == "git" else None
     if push is not None and (message := _push_block(push, bases, probe)) is not None:
         return message
     uncertain = segment.opaque_reason or segment.untrusted_reason
@@ -380,10 +439,11 @@ def decide(command: str, cwd: str, probe: Probe = git_probe) -> str | None:
     # A `cd` may sit in a subshell that ends before a later push, so a bare
     # push is checked in the starting directory and in every directory so far.
     bases: list[str | None] = [cwd]
+    env = _command_env(command)
     for segment in segments:
         if segment.cmd in ("cd", "pushd") and not segment.opaque_reason:
             bases.append(_resolve_dir(bases[-1], _cd_target(segment.argv)))
-        elif (message := _segment_block(segment, bases, probe)) is not None:
+        elif (message := _segment_block(segment, bases, probe, env)) is not None:
             return message
     return None
 

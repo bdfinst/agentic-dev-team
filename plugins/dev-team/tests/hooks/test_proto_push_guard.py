@@ -320,6 +320,85 @@ def test_push_targets_reads_the_push_a_command_line_asks_for(
     assert guard.push_targets(argv) == expected
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -c alias.a=p -c alias.p=push a fork proto/login",
+        "git -c alias.p=push P fork proto/login",
+        "git -c alias.p='push fork' p proto/login",
+    ],
+)
+def test_an_alias_chain_or_alias_case_still_names_the_pushed_prototype_ref(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    _assert_blocks_proto_push(command, repo)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git --config-env=alias.p=PUSH_ALIAS p fork proto/login",
+        "git --config-env alias.p=PUSH_ALIAS p fork proto/login",
+        (
+            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push "
+            "git p fork proto/login"
+        ),
+        "env GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p fork proto/login",
+        "git -c alias.a=b -c alias.b=a a fork proto/login",
+    ],
+)
+def test_an_alias_the_scan_cannot_expand_fails_closed(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    message = guard.decide(command, str(repo))
+
+    assert message is not None
+    assert "could not be checked" in message
+    assert "alias" in message
+
+
+def test_an_environment_alias_does_not_block_a_command_that_never_uses_it(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    command = "GIT_CONFIG_KEY_0=alias.p git status"
+
+    assert guard.decide(command, str(repo)) is None
+
+
+@pytest.mark.parametrize(
+    ("argv", "env_aliases", "expected"),
+    [
+        (
+            ["git", "-c", "alias.a=p", "-c", "alias.p=push", "a", "fork", "x"],
+            frozenset(),
+            guard.Push(refspecs=("x",)),
+        ),
+        (
+            ["git", "-c", "alias.p=push", "P", "fork", "x"],
+            frozenset(),
+            guard.Push(refspecs=("x",)),
+        ),
+        (
+            ["git", "--config-env=alias.p=V", "p", "fork", "x"],
+            frozenset(),
+            guard.Push(unseen=True),
+        ),
+        (["git", "p", "fork", "x"], frozenset({"p"}), guard.Push(unseen=True)),
+        (["git", "p", "fork", "x"], frozenset(), None),
+    ],
+)
+def test_push_targets_expands_aliases_the_command_line_defines(
+    argv: list[str], env_aliases: frozenset[str], expected: guard.Push | None
+) -> None:
+    assert guard.push_targets(argv, env_aliases) == expected
+
+
 def _run_hook(stdin: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(_HOOK)],
