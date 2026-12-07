@@ -80,6 +80,34 @@ def test_cli_start_passes_skip_reason_and_since_to_the_decision(behind_main):
     assert repo.git("rev-parse", "HEAD") == head
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("decide", "--skip-reason", "json"),
+        ("start", "--skip-reason", "json"),
+        ("start", "--since", "abc1234"),
+        ("resolve-since", "--since", "main"),
+    ],
+    ids=["decide-skip", "start-skip", "start-other-since", "resolve-since"],
+)
+def test_cli_never_asks_gh_when_a_pull_request_cannot_change_the_answer(
+    behind_main, gh_stub, args
+):
+    assert run_cli(behind_main, *args).returncode == 0
+    assert not gh_stub.args_file.exists()
+
+
+@pytest.mark.parametrize("command", ["decide", "start"])
+def test_cli_asks_gh_before_rewriting_a_branch_with_an_open_pr(
+    behind_main, gh_stub, command
+):
+    behind_main.commit("own.txt")
+    gh_stub.answer("open")
+    printed = json.loads(run_cli(behind_main, command).stdout)
+    assert printed["action"] in ("merge", "merged")
+    assert gh_stub.args_file.exists()
+
+
 @pytest.mark.parametrize("command", ["continue", "finish", "abort"])
 def test_cli_lifecycle_commands_with_nothing_to_do_print_json_and_exit_zero(
     repo, command

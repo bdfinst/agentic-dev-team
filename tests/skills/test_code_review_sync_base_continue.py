@@ -55,6 +55,20 @@ def test_continue_finishes_a_resolved_conflict_and_lists_the_resolved_files(
     assert (saved["pre_sha"], saved["post_sha"]) == (own, result.post_sha)
 
 
+def test_the_record_is_replaced_whole_and_never_rewritten_in_place(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    record = record_file(repo, repo.path)
+    before = record.read_text()
+    held = record.with_name("held-record")
+    held.hardlink_to(record)
+    resolve(repo)
+    assert sync_base.continue_update(repo.path).action == "rebased"
+    assert record.read_text() != before
+    assert held.read_text() == before
+    assert list(record.parent.glob(f"{record.name}.*")) == []
+
+
 def test_continue_names_files_relative_to_the_repository_root_from_a_subdirectory(repo):
     conflicting_edits(repo, name="d/f.txt")
     assert start(repo.path).action == "conflict"
@@ -83,12 +97,11 @@ def test_continue_refuses_an_unmerged_path_and_leaves_the_update_in_progress(
     [
         "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n",
         "ok\n<<<<<<< HEAD\n",
-        "ok\n=======\n",
         "ok\n>>>>>>> main\n",
-        "ok\r\n=======\r\n",
+        "ok\r\n<<<<<<<\r\n",
         "ok\n||||||| base\n",
     ],
-    ids=["all-three", "start-only", "middle-only", "end-only", "crlf", "diff3-base"],
+    ids=["all-three", "start-only", "end-only", "crlf", "diff3-base"],
 )
 def test_continue_refuses_a_staged_file_with_conflict_markers(repo, marked):
     conflicting_edits(repo)
@@ -111,10 +124,19 @@ def test_continue_refuses_when_the_working_file_regained_markers_after_staging(r
     assert in_progress(repo)
 
 
-def test_continue_does_not_mistake_marker_like_text_for_a_conflict(repo):
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a ======= b\n<<<<<<<<\n  >>>>>>> indented\n",
+        "Title\n=======\n",
+        "Title\r\n=======\r\n",
+    ],
+    ids=["inline-and-indented", "setext-heading", "setext-heading-crlf"],
+)
+def test_continue_does_not_mistake_marker_like_text_for_a_conflict(repo, text):
     conflicting_edits(repo)
     assert start(repo.path).action == "conflict"
-    resolve(repo, "a ======= b\n<<<<<<<<\n  >>>>>>> indented\n")
+    resolve(repo, text)
     assert sync_base.continue_update(repo.path).action == "rebased"
 
 

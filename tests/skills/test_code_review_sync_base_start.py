@@ -11,6 +11,7 @@ import pytest
 from sync_base_helpers import (
     behind_main,
     conflicting_edits,
+    during_fetch,
     gh_stub,
     hermetic_git,
     is_ancestor,
@@ -19,6 +20,7 @@ from sync_base_helpers import (
     record_file,
     repo,
     start,
+    sync_base,
 )
 
 
@@ -137,6 +139,14 @@ def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
     }
 
 
+def test_start_sees_a_conflict_outside_the_cwd_when_diff_relative_is_set(repo):
+    conflicting_edits(repo)
+    (repo.path / "sub").mkdir()
+    repo.git("config", "diff.relative", "true")
+    result = start(repo.path / "sub")
+    assert (result.action, result.files) == ("conflict", ("f.txt",))
+
+
 def test_start_reports_a_failed_update_without_unmerged_paths_as_an_error(
     behind_main,
 ):
@@ -152,6 +162,51 @@ def test_start_reports_a_failed_update_without_unmerged_paths_as_an_error(
     assert result.files == ()
 
 
+def refusing_hook(repo, name: str) -> None:
+    hook = repo.path / ".git" / "hooks" / name
+    hook.write_text("#!/bin/sh\necho hook refuses >&2\nexit 1\n")
+    hook.chmod(0o755)
+
+
+def test_a_refused_update_leaves_no_record_so_the_next_run_retries(behind_main):
+    repo = behind_main
+    repo.commit("own.txt")
+    refusing_hook(repo, "pre-rebase")
+    assert start(repo.path).action == "error"
+    assert not record_file(repo, repo.path).exists()
+    assert start(repo.path).action == "error"
+
+
+def test_a_refused_merge_commit_keeps_the_record_so_abort_can_undo_it(behind_main):
+    repo = behind_main
+    repo.git("push", "-q", "-u", "origin", "feature/x")
+    own = repo.commit("own.txt")
+    refusing_hook(repo, "pre-merge-commit")
+    assert start(repo.path).action == "error"
+    assert probe(repo.path).merge_in_progress
+    assert record_file(repo, repo.path).exists()
+    result = sync_base.abort(repo.path)
+    assert (result.action, result.pre_sha) == ("aborted", own)
+    assert not probe(repo.path).merge_in_progress
+    assert repo.git("status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize(
+    "move",
+    ["commit -q --allow-empty -m concurrent", "switch -q -c other"],
+    ids=["head-moved", "branch-switched"],
+)
+def test_start_refuses_when_the_branch_moves_while_fetching(behind_main, move):
+    repo = behind_main
+    repo.commit("own.txt")
+    during_fetch(repo, f'env -u GIT_DIR git -C "{repo.path}" {move}')
+    result = start(repo.path)
+    assert result.action == "error"
+    assert "changed while fetching" in result.error
+    assert not record_file(repo, repo.path).exists()
+    assert not is_ancestor(repo, "origin/main")
+
+
 def test_start_fetch_failure_names_the_remote_and_leaves_the_branch_alone(behind_main):
     repo = behind_main
     own = repo.commit("own.txt")
@@ -161,6 +216,26 @@ def test_start_fetch_failure_names_the_remote_and_leaves_the_branch_alone(behind
     assert "no-such-origin" in result.error
     assert repo.git("rev-parse", "HEAD") == own
     assert not record_file(repo, repo.path).exists()
+
+
+def test_start_gives_up_on_a_fetch_that_hangs(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    during_fetch(repo, "exec sleep 5")
+    result = start(repo.path, fetch_timeout=0.5)
+    assert (result.action, result.remote) == ("fetch-failed", "origin")
+    assert result.error == "timed out after 0.5 seconds"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not record_file(repo, repo.path).exists()
+
+
+def test_start_fetches_with_terminal_prompts_disabled(behind_main, monkeypatch):
+    repo = behind_main
+    seen = repo.path.parent / "terminal-prompt.txt"
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "1")
+    during_fetch(repo, f'printf %s "$GIT_TERMINAL_PROMPT" > "{seen}"')
+    assert start(repo.path).action == "rebased"
+    assert seen.read_text() == "0"
 
 
 def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(repo):

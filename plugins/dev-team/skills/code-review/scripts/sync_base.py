@@ -10,7 +10,8 @@ A local-only branch is rebased; a published branch (upstream, ``origin/<branch>`
 open PR, or a PR lookup that errored) gets the base merged in, so nothing is
 ever force-pushed. No push or stash is ever requested.
 
-``start`` runs the update: it fetches, then rebases or merges, recording the
+``start`` runs the update: it fetches (bounded, never prompting), refuses with
+``error`` if the branch or HEAD changed meanwhile, then rebases or merges, recording the
 branch, pre-update SHA and (once clean) post-update SHA in an update record. Results:
 ``rebased | merged | up-to-date | conflict | error | fetch-failed``, or a
 non-update decision passed through untouched.
@@ -27,7 +28,8 @@ in-progress | nothing-to-finish``, ``aborted | stale-state | nothing-to-abort``.
 ``resolve_since`` maps ``--since main`` to ``origin/<default>`` so a listing never
 uses a stale local branch; the ``resolve-since`` subcommand prints that ref.
 
-``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``.
+``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``;
+``gh`` is asked only when an open pull request could change the answer.
 Every command is an argv list, never a shell string. The default base comes
 only from ``review_gate_hash.default_base_ref()``, so the update base and the
 review gate base cannot disagree.
@@ -52,7 +54,7 @@ from sync_base_decide import (
     decide,
     resolve_since,
 )
-from sync_base_probe import probe
+from sync_base_probe import probe, probe_and_decide
 from sync_base_undo import abort, finish
 from sync_base_update import continue_update, start
 
@@ -94,7 +96,7 @@ class Command:
 COMMANDS: dict[str, Command] = {
     "decide": Command(
         "print the update action for the current branch as JSON",
-        lambda args: decide(probe(), args.skip_reason, args.since),
+        lambda args: probe_and_decide(None, args.skip_reason, args.since)[1],
         takes_decision_flags=True,
     ),
     "start": Command(
@@ -104,7 +106,7 @@ COMMANDS: dict[str, Command] = {
     ),
     "resolve-since": Command(
         "print the ref a --since listing must diff against as JSON (uses --since)",
-        lambda args: ResolvedSince(resolve_since(probe(), args.since)),
+        lambda args: ResolvedSince(resolve_since(probe(look_up_pr=False), args.since)),
         takes_decision_flags=True,
     ),
     "continue": Command(

@@ -153,13 +153,10 @@ def test_abort_with_nothing_recorded_changes_nothing(repo):
     assert tree_snapshot(repo) == before
 
 
-def test_abort_clears_the_state_left_by_an_update_that_never_started(behind_main):
-    repo = behind_main
-    own = repo.commit("own.txt")
-    hook = repo.path / ".git" / "hooks" / "pre-rebase"
-    hook.write_text("#!/bin/sh\nexit 1\n")
-    hook.chmod(0o755)
-    assert start(repo.path).action == "error"
+def test_abort_clears_the_record_left_by_an_update_that_never_completed(repo):
+    own = conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    repo.git("rebase", "--abort")
     result = sync_base.abort(repo.path)
     assert result.action == "aborted"
     assert repo.git("rev-parse", "HEAD") == own

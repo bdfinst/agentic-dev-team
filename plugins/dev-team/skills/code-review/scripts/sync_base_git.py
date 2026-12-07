@@ -7,8 +7,10 @@ modules call these helpers through this module so a test can patch the seam.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # skills/code-review/scripts -> skills/code-review -> skills -> plugin root
@@ -30,6 +32,21 @@ DIFF_FAILED = "(git diff failed)"
 def _git(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def _git_fetch(
+    cwd: Path | None, remote: str, branch: str, timeout: float
+) -> subprocess.CompletedProcess[str]:
+    """Fetch without ever prompting; raises ``TimeoutExpired`` after ``timeout``."""
+    return subprocess.run(
+        ["git", "fetch", "--end-of-options", remote, branch],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=timeout,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
 
 
@@ -163,10 +180,22 @@ def _own_record(cwd: Path | None) -> SyncRecord | None:
     return record if record.branch == _current_branch(cwd, _rebasing(cwd)) else None
 
 
+def _replace_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` atomically: a reader sees the old or the new
+    content, never a partial file."""
+    handle, temp = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.")
+    try:
+        with os.fdopen(handle, "w") as out:
+            out.write(text)
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def _write_record(cwd: Path | None, **fields: str | None) -> None:
     path = _record_path(cwd)
     if path is not None:
-        path.write_text(json.dumps(fields))
+        _replace_text(path, json.dumps(fields))
 
 
 def _update_record(cwd: Path | None, **fields: str | list[str] | None) -> None:
@@ -179,7 +208,7 @@ def _update_record(cwd: Path | None, **fields: str | list[str] | None) -> None:
         data.update(fields)
     except (OSError, ValueError, AttributeError):
         return
-    path.write_text(json.dumps(data))
+    _replace_text(path, json.dumps(data))
 
 
 def clear_record(cwd: Path | None) -> bool:

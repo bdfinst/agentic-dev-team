@@ -89,15 +89,23 @@ def test_dirty_tracked_files_stop_the_update_and_are_listed():
     [
         ({"rebase_in_progress": True}, "rebase"),
         ({"merge_in_progress": True}, "merge"),
-        ({"record": SyncRecord("feature/x", post_sha=HEAD)}, "unverified update"),
     ],
-    ids=["rebase", "merge", "completed-unverified"],
+    ids=["rebase", "merge"],
 )
 def test_interrupted_update_names_what_and_how_to_continue_or_abort(overrides, which):
     decision = decide(clean_branch(**overrides), None, None)
     assert (decision.action, decision.reason) == ("in-progress", which)
     assert "sync_base.py continue" in decision.guidance
     assert "sync_base.py abort" in decision.guidance
+
+
+def test_unverified_update_is_guided_to_finish_or_abort_never_to_continue():
+    state = clean_branch(record=SyncRecord("feature/x", post_sha=HEAD))
+    decision = decide(state, None, None)
+    assert (decision.action, decision.reason) == ("in-progress", "unverified update")
+    assert "sync_base.py finish" in decision.guidance
+    assert "sync_base.py abort" in decision.guidance
+    assert "sync_base.py continue" not in decision.guidance
 
 
 def test_interrupted_update_outranks_the_dirty_check():

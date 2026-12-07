@@ -17,6 +17,15 @@ MERGE = "merge"
 
 CONTINUE_CMD = "sync_base.py continue"
 ABORT_CMD = "sync_base.py abort"
+FINISH_CMD = "sync_base.py finish"
+
+# For a rebase or merge that is still running.
+RESUME_GUIDANCE = f"Resume with {CONTINUE_CMD} or restore the branch with {ABORT_CMD}."
+# For an update that completed but was never verified: there is nothing to continue.
+UNVERIFIED_GUIDANCE = (
+    f"Verify with the tests and lint, then run {FINISH_CMD}, "
+    f"or restore the branch with {ABORT_CMD}."
+)
 
 
 @dataclass(frozen=True)
@@ -155,20 +164,14 @@ def _rule_in_progress(
     state: BranchState, skip_reason: str | None, since_ref: str | None
 ):
     if state.rebase_in_progress:
-        which = REBASE
-    elif state.merge_in_progress:
-        which = MERGE
-    elif state.record is not None and state.record.matches(
-        state.branch, state.head_sha
-    ):
-        which = "unverified update"
-    else:
-        return None
-    return Decision(
-        "in-progress",
-        which,
-        guidance=f"Resume with {CONTINUE_CMD} or restore the branch with {ABORT_CMD}.",
-    )
+        return Decision("in-progress", REBASE, guidance=RESUME_GUIDANCE)
+    if state.merge_in_progress:
+        return Decision("in-progress", MERGE, guidance=RESUME_GUIDANCE)
+    if state.record is not None and state.record.matches(state.branch, state.head_sha):
+        return Decision(
+            "in-progress", "unverified update", guidance=UNVERIFIED_GUIDANCE
+        )
+    return None
 
 
 def _rule_stale_state(

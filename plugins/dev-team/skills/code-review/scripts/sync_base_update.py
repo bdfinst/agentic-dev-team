@@ -10,22 +10,33 @@ from __future__ import annotations
 import dataclasses
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+# skills/code-review/scripts -> skills/code-review -> skills -> plugin root
+# -> hooks/lib
+_HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
 import sync_base_git as git_ops
 import sync_base_probe as branch_probe
+from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
 from sync_base_decide import (
     MERGE,
     REBASE,
     REMOTE,
     BranchState,
     SyncResult,
-    decide,
 )
 
-# A conflict marker at a line start: git writes ``<<<<<<< <ours>``, a bare
-# ``=======`` and ``>>>>>>> <theirs>``, plus ``||||||| <base>`` under diff3.
-CONFLICT_MARKER = re.compile(r"^(?:<{7}|={7}|>{7}|\|{7})(?:[ \r]|$)", re.MULTILINE)
+# A conflict marker at a line start: git writes ``<<<<<<< <ours>``,
+# ``>>>>>>> <theirs>`` and, under diff3, ``||||||| <base>``. The bare ``=======``
+# divider is not listed: alone it is ordinary text (a Markdown setext heading),
+# and in a real conflict the other markers are already found.
+CONFLICT_MARKER = re.compile(r"^(?:<{7}|>{7}|\|{7})(?:[ \r]|$)", re.MULTILINE)
+
+FETCH_TIMEOUT_SECONDS = 120
 
 # What a finished update reports, keyed by the update that ran.
 OUTCOME = {REBASE: "rebased", MERGE: "merged"}
@@ -40,7 +51,9 @@ class _SafetyCheckFailed(Exception):
 
 
 def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
-    done = git_ops._git(cwd, "diff", "--name-only", "--diff-filter=U", "-z")
+    done = run_safe_git_diff(
+        ["--name-only", "--diff-filter=U", "-z"], cwd, text=True, target=None
+    )
     if done.returncode != 0:
         raise _SafetyCheckFailed(done)
     return tuple(git_ops._nul_names(done.stdout))
@@ -60,6 +73,11 @@ def _failed_update(
     return git_ops._git_failed(done, pre_sha)
 
 
+def _left_no_trace(cwd: Path | None, pre_sha: str | None) -> bool:
+    """No rebase or merge is running and HEAD never moved: nothing to undo."""
+    return git_ops._in_progress_kind(cwd) is None and git_ops._head(cwd) == pre_sha
+
+
 def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult:
     """Run the rebase or merge, writing the record first so ``abort`` can undo it."""
     base, pre_sha = state.default_base, state.head_sha
@@ -73,29 +91,52 @@ def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult
     verb = (REBASE,) if action == REBASE else (MERGE, "--no-edit")
     done = git_ops._git(cwd, *verb, "--end-of-options", base)
     if done.returncode != 0:
-        return _failed_update(cwd, done, pre_sha)
+        failed = _failed_update(cwd, done, pre_sha)
+        if failed.action == "error" and _left_no_trace(cwd, pre_sha):
+            git_ops.clear_record(cwd)
+        return failed
     post_sha = git_ops._head(cwd)
     git_ops._write_record(cwd, **record, post_sha=post_sha)
     return SyncResult(OUTCOME[action], pre_sha=pre_sha, post_sha=post_sha)
+
+
+def _fetch_error(cwd: Path | None, branch: str, timeout: float) -> str | None:
+    """Fetch ``branch`` from the remote; None on success, else what went wrong."""
+    try:
+        fetched = git_ops._git_fetch(cwd, REMOTE, branch, timeout)
+    except subprocess.TimeoutExpired:
+        return f"timed out after {timeout:g} seconds"
+    return None if fetched.returncode == 0 else fetched.stderr.strip()
+
+
+def _moved_since_probe(cwd: Path | None, state: BranchState) -> bool:
+    """The decision and the recorded ``pre_sha`` describe a branch that is gone."""
+    now = (git_ops._current_branch(cwd, False), git_ops._head(cwd))
+    return now != (state.branch, state.head_sha)
 
 
 def start(
     cwd: Path | None = None,
     skip_reason: str | None = None,
     since_ref: str | None = None,
+    fetch_timeout: float = FETCH_TIMEOUT_SECONDS,
 ) -> SyncResult:
     """Bring the branch up to date with ``origin/<default>``; never push or stash.
 
     A decision other than rebase or merge is passed through and git is left
     alone. The record is written only when an update actually runs.
     """
-    state = branch_probe.probe(cwd)
-    decision = decide(state, skip_reason, since_ref)
+    state, decision = branch_probe.probe_and_decide(cwd, skip_reason, since_ref)
     if decision.action not in (REBASE, MERGE):
         return SyncResult(**dataclasses.asdict(decision))
-    fetched = git_ops._git(cwd, "fetch", "--end-of-options", REMOTE, state.default_name)
-    if fetched.returncode != 0:
-        return SyncResult("fetch-failed", remote=REMOTE, error=fetched.stderr.strip())
+    fetch_error = _fetch_error(cwd, state.default_name, fetch_timeout)
+    if fetch_error is not None:
+        return SyncResult("fetch-failed", remote=REMOTE, error=fetch_error)
+    if _moved_since_probe(cwd, state):
+        return SyncResult(
+            "error",
+            error="the branch or HEAD changed while fetching; nothing was updated",
+        )
     if (
         git_ops._git(
             cwd, "merge-base", "--is-ancestor", state.default_base, "HEAD"

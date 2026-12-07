@@ -216,6 +216,14 @@ def behind_main(repo) -> Repo:
     return repo
 
 
+def during_fetch(repo: Repo, script: str) -> None:
+    """Run ``script`` in a shell while the clone fetches, then serve the fetch."""
+    wrapper = repo.path.parent / "upload-pack.sh"
+    wrapper.write_text(f'#!/bin/sh\n{script}\nexec git-upload-pack "$@"\n')
+    wrapper.chmod(0o755)
+    repo.git("config", "remote.origin.uploadpack", str(wrapper))
+
+
 def origin_refs(repo: Repo) -> str:
     return repo.git("for-each-ref", cwd=repo.origin)
 

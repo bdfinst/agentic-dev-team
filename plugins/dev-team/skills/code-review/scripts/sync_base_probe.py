@@ -6,6 +6,7 @@ the update base and the review gate base cannot disagree.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 import sys
@@ -19,7 +20,13 @@ if str(_HOOKS_LIB_DIR) not in sys.path:
 
 import sync_base_git as git_ops
 from review_gate_hash import default_base_ref  # type: ignore[import-not-found]
-from sync_base_decide import REMOTE_PREFIX, BranchState
+from sync_base_decide import (
+    REBASE,
+    REMOTE_PREFIX,
+    BranchState,
+    Decision,
+    decide,
+)
 
 GH_TIMEOUT_SECONDS = 30
 
@@ -69,26 +76,52 @@ def _lookup_open_pr(cwd: Path | None, branch: str, timeout: float) -> bool | Non
     return bool(prs) if isinstance(prs, list) else None
 
 
+def _with_pr_signal(
+    cwd: Path | None, state: BranchState, gh_timeout: float
+) -> BranchState:
+    """``state`` plus what ``gh`` says about an open pull request."""
+    if state.branch is None:
+        return state
+    found = _lookup_open_pr(cwd, state.branch, gh_timeout)
+    return dataclasses.replace(
+        state, has_open_pr=found is True, pr_lookup_failed=found is None
+    )
+
+
 def probe(
-    cwd: Path | None = None, gh_timeout: float = GH_TIMEOUT_SECONDS
+    cwd: Path | None = None,
+    gh_timeout: float = GH_TIMEOUT_SECONDS,
+    look_up_pr: bool = True,
 ) -> BranchState:
     """Read the branch state of the repository at ``cwd`` (default: the CWD).
 
     ``gh_timeout`` bounds the pull-request lookup; a lookup that runs out reads
-    as a failed lookup, which counts as published."""
+    as a failed lookup, which counts as published. ``look_up_pr=False`` leaves
+    ``gh`` alone, for a caller whose answer cannot depend on a pull request."""
     rebasing = git_ops._rebasing(cwd)
     branch = git_ops._current_branch(cwd, rebasing)
-    pr = None if branch is None else _lookup_open_pr(cwd, branch, gh_timeout)
-    return BranchState(
+    state = BranchState(
         branch=branch,
         default_base=default_base_ref(cwd),
         head_sha=git_ops._head(cwd),
         dirty_files=git_ops._dirty_files(cwd),
         has_upstream=branch is not None and _has_upstream(cwd, branch),
         has_remote_branch=branch is not None and _has_remote_branch(cwd, branch),
-        has_open_pr=pr is True,
-        pr_lookup_failed=branch is not None and pr is None,
         rebase_in_progress=rebasing,
         merge_in_progress=git_ops._exists(cwd, "MERGE_HEAD"),
         record=git_ops._read_record(cwd),
     )
+    return _with_pr_signal(cwd, state, gh_timeout) if look_up_pr else state
+
+
+def probe_and_decide(
+    cwd: Path | None, skip_reason: str | None, since_ref: str | None
+) -> tuple[BranchState, Decision]:
+    """Decide from local state, asking ``gh`` only when the answer is a rebase:
+    an open pull request is the one thing that can turn it into a merge."""
+    state = probe(cwd, look_up_pr=False)
+    decision = decide(state, skip_reason, since_ref)
+    if decision.action != REBASE:
+        return state, decision
+    state = _with_pr_signal(cwd, state, GH_TIMEOUT_SECONDS)
+    return state, decide(state, skip_reason, since_ref)

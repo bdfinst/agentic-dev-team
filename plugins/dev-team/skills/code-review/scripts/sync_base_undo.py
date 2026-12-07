@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 import sync_base_git as git_ops
-from sync_base_decide import ABORT_CMD, CONTINUE_CMD, SyncRecord, SyncResult
+from sync_base_decide import RESUME_GUIDANCE, SyncRecord, SyncResult
 
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -23,11 +23,7 @@ def finish(cwd: Path | None = None) -> SyncResult:
     """
     kind = git_ops._in_progress_kind(cwd)
     if kind is not None:
-        return SyncResult(
-            "in-progress",
-            kind,
-            guidance=f"Resume with {CONTINUE_CMD} or restore the branch with {ABORT_CMD}.",
-        )
+        return SyncResult("in-progress", kind, guidance=RESUME_GUIDANCE)
     return SyncResult("finished" if git_ops.clear_record(cwd) else "nothing-to-finish")
 
 

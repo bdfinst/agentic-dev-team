@@ -79,7 +79,7 @@ Print these words for the `skip` reason:
 | `stop-dirty` | Not updated: uncommitted changes | List the `files`. Ask the user to choose "review without updating" or "stop". On "review without updating", print the report line and continue with step 1. On "stop", end the run. Never run `git stash`. | none |
 | `fetch-failed` | Cannot update: fetch of <remote> failed: <error>. Check network or auth, then re-run. | STOP. Run no review. | none |
 | `error` | Cannot update: git exited <exit_code>: <error>. Fix the cause, then re-run. | STOP. Run no review. | none |
-| `in-progress` | Update unfinished: <reason>. <guidance> | STOP. Run no review. | none |
+| `in-progress` | Update unfinished: <reason>. <guidance> | STOP. Run no review. The `guidance` field differs by `reason`: a running rebase or merge is continued or aborted; an `unverified update` is verified and finished, or aborted. | none |
 | `stale-state` | Cannot update: the saved update record belongs to another branch or commit, so `sync_base.py abort` refuses it and changes nothing. Run `sync_base.py finish` to discard the record, then re-run. If a rebase or merge is in progress, end it with git first. | STOP. Run no review. | none |
 | `conflict` | Resolving <N> conflicted file(s)... | Go to Resolve conflicts. | none |
 | `unresolved` | Still unresolved: <files>. | Go to Resolve conflicts; keep resolving the listed files. | none |
