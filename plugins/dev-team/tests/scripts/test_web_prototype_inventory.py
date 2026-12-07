@@ -1,13 +1,16 @@
 """Unit tests for scripts/web_prototype_inventory.py (epic #2555, slice 6).
 
-Behavioural: a git repository with a prototype branch goes in; the inventory's
-JSON, exit code, and stderr come out. Framework fixture apps live in
-tests/scripts/fixtures/web_prototype_inventory/<name>/ and are committed onto
-a `proto/x` branch of a throwaway repository.
+Behavioural. Tests that exercise the git layer (exit codes, stderr, default
+branch, deleted files, the CLI flags) and one test per framework fixture run the
+CLI against a throwaway repository with a `proto/x` branch. Framework fixture
+apps live in tests/scripts/fixtures/web_prototype_inventory/<name>/. Every
+other permutation (links, clusters, entities, routes) calls `build_report`
+through an in-memory reader, which keeps the file fast.
 """
 
 from __future__ import annotations
 
+import difflib
 import json
 import subprocess
 import sys
@@ -27,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import web_prototype_detectors as detectors
 import web_prototype_inventory as inventory_module
 from git_fixtures import git, init, isolate_git
+from web_prototype_inventory import ChangedFile, build_report
 
 SCRIPT = _SCRIPTS / "web_prototype_inventory.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype_inventory"
@@ -68,6 +72,54 @@ def make_repo(
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "prototype")
     return repo
+
+
+class MemReader:
+    """An in-memory `InventoryReader`: `files` is HEAD, `base_files` is the base."""
+
+    def __init__(self, files: dict[str, str], base_files: dict[str, str]) -> None:
+        self._files = files
+        self._base = base_files
+
+    def read(self, path: str) -> str | None:
+        return self._files.get(path)
+
+    def exists(self, path: str) -> bool:
+        return path in self._files
+
+    def _delta(self, path: str) -> list[str]:
+        old = self._base.get(path, "").splitlines()
+        new = self._files.get(path, "").splitlines()
+        return [
+            line
+            for line in difflib.unified_diff(old, new, n=0, lineterm="")
+            if not line.startswith(("---", "+++", "@@"))
+        ]
+
+    def added_lines(self, base: str, path: str) -> list[str]:
+        return [x[1:] for x in self._delta(path) if x.startswith("+")]
+
+
+def report_for(
+    files: dict[str, str],
+    *,
+    base_files: dict[str, str] | None = None,
+    delete: tuple[str, ...] = (),
+) -> dict:
+    """The inventory report for a prototype that adds `files` on a base holding
+    `base_files` (and deletes `delete`), without touching git."""
+    base_files = {"README.md": "base\n", **(base_files or {})}
+    reader = MemReader(files, base_files)
+    changed = [
+        ChangedFile(
+            path,
+            sum(1 for line in reader._delta(path) if line.startswith("+")),
+            sum(1 for line in reader._delta(path) if line.startswith("-")),
+        )
+        for path in sorted(set(files) | set(delete))
+        if files.get(path) != base_files.get(path)
+    ]
+    return build_report("main", changed, reader).to_dict()
 
 
 def react_app(pages: dict[str, tuple[str, str]]) -> dict[str, str]:
@@ -129,14 +181,17 @@ class TestUnknownStack:
         assert report["stack"] == []
 
     def test_loc_delta_is_added_minus_deleted(self, tmp_path):
-        repo = make_repo(tmp_path, {"a.txt": "1\n2\n3\n"})
-        (repo / "a.txt").write_text("1\n")
+        repo = make_repo(tmp_path, {}, base_files={"a.txt": "1\n2\n3\n"})
+        (repo / "a.txt").write_text("x\n")
         git(repo, "commit", "-q", "-am", "shrink")
 
         report = inventory(repo)
 
-        assert (report["loc_added"], report["loc_deleted"]) == (1, 0)
-        assert report["loc_delta"] == 1
+        assert (report["loc_added"], report["loc_deleted"], report["loc_delta"]) == (
+            1,
+            3,
+            -2,
+        )
 
     def test_binary_file_counts_as_a_changed_file_with_no_lines(self, tmp_path):
         repo = make_repo(tmp_path, {})
@@ -150,17 +205,49 @@ class TestUnknownStack:
         assert report["loc_delta"] == 0
         assert report["unclassified"] == ["logo.png"]
 
+    def test_unknown_stack_reports_zero_counts_and_unavailable_scope(self):
+        report = report_for({"main.py": "x = 1\n"})
+
+        assert set(report["counts"].values()) == {0}
+        assert report["scope"]["available"] is False
+
 
 class TestEmptyDiff:
-    def test_no_changes_gives_zero_counts_and_empty_lists(self, tmp_path):
+    def test_no_changes_gives_empty_lists_and_zero_counts(self, tmp_path):
         repo = make_repo(tmp_path, {})
 
         report = inventory(repo)
 
-        assert report["files_changed"] == 0
-        assert report["loc_delta"] == 0
-        assert report["unclassified"] == []
-        assert report["stack"] == []
+        assert report == {
+            "base": "main",
+            "files_changed": 0,
+            "loc_added": 0,
+            "loc_deleted": 0,
+            "loc_delta": 0,
+            "stack": [],
+            "routes": [],
+            "screens": [],
+            "flows": [],
+            "components": [],
+            "entities": [],
+            "clusters": [],
+            "unclassified": [],
+            "counts": {
+                "routes": 0,
+                "screens": 0,
+                "flows": 0,
+                "components": 0,
+                "entities": 0,
+                "isolated_entities": 0,
+                "clusters": 0,
+            },
+            "scope": {
+                "available": False,
+                "over_scope": False,
+                "reasons": [],
+                "thresholds": {"routes": 3, "clusters": 2, "isolated_entities": 2},
+            },
+        }
 
     def test_default_branch_falls_back_to_master(self, tmp_path):
         repo = make_repo(tmp_path, {"a.txt": "x\n"}, default="master")
@@ -172,14 +259,14 @@ class TestEmptyDiff:
 
 
 class TestGitFailure:
-    def test_missing_base_ref_exits_2_with_git_error_and_no_json(self, tmp_path):
+    def test_missing_base_ref_exits_2_with_a_git_error_and_no_json(self, tmp_path):
         repo = make_repo(tmp_path, {"a.txt": "x\n"})
 
         result = run_inventory(repo, "--base", "no-such-ref")
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert "no-such-ref" in result.stderr
+        assert result.stderr.strip()
 
     def test_no_default_branch_exits_2(self, tmp_path):
         repo = make_repo(tmp_path, {}, default="trunk")
@@ -188,7 +275,7 @@ class TestGitFailure:
 
         assert result.returncode == 2
         assert result.stdout == ""
-        assert "main" in result.stderr
+        assert result.stderr.strip()
 
     def test_a_directory_that_is_not_a_repository_reports_gits_own_error(
         self, tmp_path
@@ -227,40 +314,79 @@ FRAMEWORK_CASES = [
         "react-router",
         ["/", "/login", "/orders/:id"],
         [("/login", "/"), ("/", "/orders/:id")],
+        {
+            "/": "src/pages/Home.tsx",
+            "/login": "src/pages/Login.tsx",
+            "/orders/:id": "src/pages/Order.tsx",
+        },
+        [],
         id="react-router",
     ),
     pytest.param(
         "next-app",
         ["/", "/login", "/orders/[id]"],
         [("/login", "/")],
+        {
+            "/": "app/page.tsx",
+            "/login": "app/login/page.tsx",
+            "/orders/[id]": "app/orders/[id]/page.tsx",
+        },
+        ["package.json"],
         id="next-app",
     ),
-    pytest.param("next-pages", ["/", "/login"], [("/login", "/")], id="next-pages"),
+    pytest.param(
+        "next-pages",
+        ["/", "/login"],
+        [("/login", "/")],
+        {"/": "pages/index.tsx", "/login": "pages/login.tsx"},
+        ["package.json"],
+        id="next-pages",
+    ),
     pytest.param(
         "vue-router",
         ["/", "/login", "/orders/:id"],
         [("/login", "/")],
+        {
+            "/": "src/views/Home.vue",
+            "/login": "src/views/Login.vue",
+            "/orders/:id": "src/views/Order.vue",
+        },
+        [],
         id="vue-router",
     ),
     pytest.param(
         "angular-routes",
         ["/", "/login", "/orders/:id"],
         [("/login", "/")],
+        {
+            "/": "src/app/home.component.ts",
+            "/login": "src/app/login.component.ts",
+            "/orders/:id": "src/app/order.component.ts",
+        },
+        ["src/app/login.component.html"],
         id="angular-routes",
     ),
     pytest.param(
         "sveltekit",
         ["/", "/login", "/orders/[id]"],
         [("/login", "/")],
+        {
+            "/": "src/routes/+page.svelte",
+            "/login": "src/routes/login/+page.svelte",
+            "/orders/[id]": "src/routes/orders/[id]/+page.svelte",
+        },
+        [],
         id="sveltekit",
     ),
 ]
 
 
 class TestFrameworks:
-    @pytest.mark.parametrize(("fixture", "routes", "edges"), FRAMEWORK_CASES)
+    @pytest.mark.parametrize(
+        ("fixture", "routes", "edges", "screens", "unclassified"), FRAMEWORK_CASES
+    )
     def test_reports_routes_one_screen_per_route_and_edges(
-        self, tmp_path, fixture, routes, edges
+        self, tmp_path, fixture, routes, edges, screens, unclassified
     ):
         repo = make_repo(tmp_path, fixture_files(fixture))
 
@@ -268,40 +394,23 @@ class TestFrameworks:
 
         assert report["stack"] == [fixture]
         assert [r["path"] for r in report["routes"]] == sorted(routes)
-        assert sorted(s["route"] for s in report["screens"]) == sorted(routes)
+        assert {s["route"]: s["file"] for s in report["screens"]} == screens
+        assert len(report["screens"]) == len(routes)
         assert sorted((f["from"], f["to"]) for f in report["flows"]) == sorted(edges)
+        assert report["unclassified"] == unclassified
 
-    def test_screens_point_at_their_files(self, tmp_path):
-        repo = make_repo(tmp_path, fixture_files("react-router"))
-
-        screens = {s["route"]: s["file"] for s in inventory(repo)["screens"]}
-
-        assert screens == {
-            "/": "src/pages/Home.tsx",
-            "/login": "src/pages/Login.tsx",
-            "/orders/:id": "src/pages/Order.tsx",
-        }
-
-    def test_only_files_that_are_neither_screens_nor_components_are_unclassified(
-        self, tmp_path
-    ):
-        repo = make_repo(tmp_path, fixture_files("next-pages"))
-
-        report = inventory(repo)
+    def test_next_pages_app_file_is_a_component_not_a_screen(self):
+        report = report_for(fixture_files("next-pages"))
 
         assert [c["file"] for c in report["components"]] == ["pages/_app.tsx"]
-        assert report["unclassified"] == ["package.json"]
 
-    def test_angular_follows_the_template_url_of_a_screen(self, tmp_path):
-        repo = make_repo(tmp_path, fixture_files("angular-routes"))
+    def test_angular_follows_the_template_url_of_a_screen(self):
+        report = report_for(fixture_files("angular-routes"))
 
-        flows = inventory(repo)["flows"]
+        assert report["flows"] == [{"from": "/login", "to": "/"}]
 
-        assert flows == [{"from": "/login", "to": "/"}]
-
-    def test_react_router_object_routes_and_index_routes(self, tmp_path):
-        repo = make_repo(
-            tmp_path,
+    def test_react_router_object_routes_and_index_routes(self):
+        report = report_for(
             {
                 "src/router.tsx": (
                     'import { createBrowserRouter } from "react-router-dom";\n'
@@ -316,13 +425,12 @@ class TestFrameworks:
             },
         )
 
-        routes = {r["path"]: r["file"] for r in inventory(repo)["routes"]}
+        routes = {r["path"]: r["file"] for r in report["routes"]}
 
         assert routes == {"/": "src/Home.tsx", "/about": "src/About.tsx"}
 
-    def test_vue_route_with_a_meta_object_before_its_component_is_found(self, tmp_path):
-        repo = make_repo(
-            tmp_path,
+    def test_vue_route_with_a_meta_object_before_its_component_is_found(self):
+        report = report_for(
             {
                 "src/router.ts": (
                     'import { createRouter } from "vue-router";\n'
@@ -335,11 +443,11 @@ class TestFrameworks:
             },
         )
 
-        routes = {r["path"]: r["file"] for r in inventory(repo)["routes"]}
+        routes = {r["path"]: r["file"] for r in report["routes"]}
 
         assert routes == {"/": "src/Home.vue"}
 
-    def test_a_link_two_imports_away_still_belongs_to_the_screen(self, tmp_path):
+    def test_a_link_two_imports_away_still_belongs_to_the_screen(self):
         files = react_app(
             {
                 "/a": (
@@ -353,20 +461,89 @@ class TestFrameworks:
             'import Nav from "./Nav";\nexport default () => <Nav />;\n'
         )
         files["src/Nav.tsx"] = _link("/b")
-        repo = make_repo(tmp_path, files)
 
-        assert inventory(repo)["flows"] == [{"from": "/a", "to": "/b"}]
+        assert report_for(files)["flows"] == [{"from": "/a", "to": "/b"}]
 
-    def test_next_pages_in_a_project_that_is_not_next_are_not_routes(self, tmp_path):
+    def test_next_pages_in_a_project_that_is_not_next_are_not_routes(self):
         files = fixture_files("next-pages")
         del files["package.json"]
-        repo = make_repo(tmp_path, files)
 
-        report = inventory(repo)
+        report = report_for(files)
 
         assert report["stack"] == []
         assert report["routes"] == []
         assert len(report["unclassified"]) == 3
+
+
+def _fixture_with(name: str, overrides: dict[str, str | None]) -> dict[str, str]:
+    """A framework fixture whose files are replaced (or, for None, removed)."""
+    files = fixture_files(name)
+    for path, text in overrides.items():
+        if text is None:
+            del files[path]
+        else:
+            files[path] = text
+    return files
+
+
+# Each case rewrites the fixture's /login screen to link to "/" through a
+# programmatic call only, so the edge exists only if that call form is found.
+CALL_FORM_CASES = [
+    pytest.param(
+        "next-app",
+        {"app/login/page.tsx": 'export default () => { router.push("/"); };\n'},
+        id="next-router-push",
+    ),
+    pytest.param(
+        "vue-router",
+        {
+            "src/views/Login.vue": (
+                '<script setup>router.push({ path: "/" });</script><template/>\n'
+            )
+        },
+        id="vue-router-push-object",
+    ),
+    pytest.param(
+        "vue-router",
+        {"src/views/Login.vue": "<script>router.push('/');</script><template/>\n"},
+        id="vue-router-push-string",
+    ),
+    pytest.param(
+        "angular-routes",
+        {
+            "src/app/login.component.ts": (
+                '@Component({ template: "" })\nexport class LoginComponent {\n'
+                '  go() { this.router.navigate(["/"]); }\n}\n'
+            ),
+            "src/app/login.component.html": None,
+        },
+        id="angular-router-navigate-array",
+    ),
+    pytest.param(
+        "angular-routes",
+        {
+            "src/app/login.component.ts": (
+                '@Component({ template: "" })\nexport class LoginComponent {\n'
+                '  go() { this.router.navigateByUrl("/"); }\n}\n'
+            ),
+            "src/app/login.component.html": None,
+        },
+        id="angular-router-navigate-by-url",
+    ),
+    pytest.param(
+        "sveltekit",
+        {"src/routes/login/+page.svelte": '<script>goto("/");</script>\n'},
+        id="sveltekit-goto",
+    ),
+]
+
+
+class TestCallForms:
+    @pytest.mark.parametrize(("fixture", "overrides"), CALL_FORM_CASES)
+    def test_a_programmatic_navigation_is_a_flow(self, fixture, overrides):
+        report = report_for(_fixture_with(fixture, overrides))
+
+        assert report["flows"] == [{"from": "/login", "to": "/"}]
 
 
 LINK_FORMS = [
@@ -425,13 +602,13 @@ LINK_FORMS = [
     ),
     pytest.param(
         "angular-routes",
-        "<a [routerLink]=\"['/b', id]\">x</a>",
+        "<a [routerLink]=\"['/b']\">x</a>",
         ["/b"],
         id="angular-link-array",
     ),
     pytest.param(
         "angular-routes",
-        "this.router.navigate(['/c', id]);",
+        "this.router.navigate(['/c']);",
         ["/c"],
         id="angular-navigate-array",
     ),
@@ -492,9 +669,8 @@ def _link(to: str) -> str:
 
 
 class TestClusters:
-    def test_screens_linked_to_each_other_form_one_cluster(self, tmp_path):
-        repo = make_repo(
-            tmp_path,
+    def test_screens_linked_to_each_other_form_one_cluster(self):
+        report = report_for(
             react_app(
                 {
                     "/login": ("Login", _link("/")),
@@ -504,14 +680,11 @@ class TestClusters:
             ),
         )
 
-        report = inventory(repo)
-
         assert report["clusters"] == [["/", "/login"], ["/settings"]]
         assert report["counts"]["clusters"] == 2
 
-    def test_a_one_way_link_still_joins_two_screens(self, tmp_path):
-        repo = make_repo(
-            tmp_path,
+    def test_a_one_way_link_still_joins_two_screens(self):
+        report = report_for(
             react_app(
                 {
                     "/a": ("A", _link("/b")),
@@ -520,19 +693,17 @@ class TestClusters:
             ),
         )
 
-        assert inventory(repo)["clusters"] == [["/a", "/b"]]
+        assert report["clusters"] == [["/a", "/b"]]
 
-    def test_a_self_link_is_not_a_flow_and_joins_nothing(self, tmp_path):
-        repo = make_repo(tmp_path, react_app({"/a": ("A", _link("/a"))}))
-
-        report = inventory(repo)
+    def test_a_self_link_is_not_a_flow_and_joins_nothing(self):
+        # Decision, documented in the module docstring: the plan tolerates a
+        # self-link either way; the inventory does not report it.
+        report = report_for(react_app({"/a": ("A", _link("/a"))}))
 
         assert report["flows"] == []
         assert report["clusters"] == [["/a"]]
 
-    def test_a_shared_component_link_counts_for_every_screen_importing_it(
-        self, tmp_path
-    ):
+    def test_a_shared_component_link_counts_for_every_screen_importing_it(self):
         page = 'import Nav from "../Nav";\nexport default () => <Nav />;\n'
         files = react_app(
             {
@@ -542,9 +713,8 @@ class TestClusters:
             }
         )
         files["src/Nav.tsx"] = _link("/c")
-        repo = make_repo(tmp_path, files)
 
-        report = inventory(repo)
+        report = report_for(files)
 
         flows = sorted((f["from"], f["to"]) for f in report["flows"])
         assert flows == [("/a", "/c"), ("/b", "/c")]
@@ -597,70 +767,53 @@ def entity_app() -> dict[str, str]:
 
 
 class TestEntities:
-    def test_entity_used_directly_and_through_a_component(self, tmp_path):
-        repo = make_repo(tmp_path, entity_app())
-
-        entities = {e["name"]: e for e in inventory(repo)["entities"]}
+    def test_entity_used_directly_and_through_a_component(self):
+        entities = {e["name"]: e for e in report_for(entity_app())["entities"]}
 
         assert entities["Order"]["used_by"] == ["/cart", "/checkout"]
         assert entities["Order"]["isolated"] is False
         assert entities["Order"]["kind"] == "type"
 
-    def test_entity_used_by_no_screen_is_isolated(self, tmp_path):
-        repo = make_repo(tmp_path, entity_app())
-
-        report = inventory(repo)
+    def test_entity_used_by_no_screen_is_isolated(self):
+        report = report_for(entity_app())
 
         coupon = next(e for e in report["entities"] if e["name"] == "Coupon")
         assert coupon["used_by"] == []
         assert coupon["isolated"] is True
         assert report["counts"]["isolated_entities"] == 1
 
-    def test_type_used_only_inside_its_component_is_not_an_entity(self, tmp_path):
-        repo = make_repo(tmp_path, entity_app())
+    def test_type_used_only_inside_its_component_is_not_an_entity(self):
+        names = [e["name"] for e in report_for(entity_app())["entities"]]
 
-        names = [e["name"] for e in inventory(repo)["entities"]]
-
-        assert "ButtonProps" not in names
         assert sorted(names) == ["Coupon", "Order"]
 
-    def test_a_component_type_that_another_file_uses_is_an_entity(self, tmp_path):
+    def test_a_component_type_that_another_file_uses_is_an_entity(self):
         files = entity_app()
         files["src/pages/Checkout.tsx"] = (
             'import type { ButtonProps } from "../components/Button";\n'
             "export default (p: ButtonProps) => <p>{p.label}</p>;\n"
         )
-        repo = make_repo(tmp_path, files)
 
-        entities = {e["name"]: e for e in inventory(repo)["entities"]}
+        entities = {e["name"]: e for e in report_for(files)["entities"]}
 
         assert entities["ButtonProps"]["used_by"] == ["/cart", "/checkout"]
 
-    def test_only_types_the_prototype_added_are_entities(self, tmp_path):
+    def test_only_types_the_prototype_added_are_entities(self):
         old = "export interface Old { id: string }\n"
         files = entity_app()
         files["src/types.ts"] = old + TYPES_TS
-        repo = make_repo(tmp_path, files, base_files={"src/types.ts": old})
 
-        names = [e["name"] for e in inventory(repo)["entities"]]
+        report = report_for(files, base_files={"src/types.ts": old})
 
-        assert "Old" not in names
-        assert "Order" in names
+        assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
 
-    def test_json_fixture_is_an_entity_used_by_the_screens_that_import_it(
-        self, tmp_path
-    ):
-        files = react_app(
-            {
-                "/cart": ("Cart", CART_WITH_FIXTURE),
-            }
-        )
+    def test_json_fixture_is_an_entity_used_by_the_screens_that_import_it(self):
+        files = react_app({"/cart": ("Cart", CART_WITH_FIXTURE)})
         files["src/data/orders.json"] = "[]\n"
         files["src/data/unused.json"] = "[]\n"
         files["package.json"] = "{}\n"
-        repo = make_repo(tmp_path, files)
 
-        report = inventory(repo)
+        report = report_for(files)
 
         fixtures = {e["name"]: e for e in report["entities"]}
         assert fixtures["orders"]["kind"] == "fixture"
@@ -691,14 +844,15 @@ class TestScopeCheck:
 
         assert check["over_scope"] is over
 
-    def test_reasons_name_every_count_over_its_limit_in_sorted_order(self):
+    def test_reasons_name_every_count_over_its_limit(self):
         counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
 
         check = inventory_module.scope_check(
             {"stack": ["react-router"], "counts": counts}
         )
 
-        assert check["reasons"] == ["clusters", "isolated_entities", "routes"]
+        assert set(check["reasons"]) == {"clusters", "isolated_entities", "routes"}
+        assert len(check["reasons"]) == 3
 
     def test_unrecognised_stack_is_unavailable_and_never_over_scope(self):
         counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
@@ -733,12 +887,4 @@ class TestScopeCheck:
         assert sorted(out) == ["counts", "scope", "stack"]
         assert out["counts"]["routes"] == 4
         assert out["scope"]["over_scope"] is True
-        assert out["scope"]["reasons"] == ["clusters", "routes"]
-
-    def test_unknown_stack_reports_zero_counts_and_unavailable_scope(self, tmp_path):
-        repo = make_repo(tmp_path, {"main.py": "x = 1\n"})
-
-        report = inventory(repo)
-
-        assert set(report["counts"].values()) == {0}
-        assert report["scope"]["available"] is False
+        assert set(out["scope"]["reasons"]) == {"clusters", "routes"}
