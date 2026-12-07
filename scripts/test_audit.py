@@ -51,7 +51,8 @@ It validates entries only: an allowlisted name still has `repeated_name: true`.
 Usage:
     python3 scripts/test_audit.py [--dir DIR ...] [--glob PATTERN ...]
         [--class CLASS] [--unmarked] [--count] [--format json|text]
-        [--allowlist PATH] [--deleted-since REF] [--measure HEADING]
+        [--allowlist PATH] [--deleted-since REF] [--changed-since REF [--gate]]
+        [--measure HEADING]
 
 With neither --dir nor --glob the ten test directories are audited; that full
 scope is the only one where a stale allowlist entry is an error. Stdout is
@@ -59,7 +60,14 @@ deterministic JSON sorted by (path, line), or a per-file table with
 `--format text`; `--count` prints a bare integer. `--deleted-since REF` lists
 tests in the --dir directories at REF that are gone now, as JSON under the key
 "deleted" sorted by (path, name); it needs --dir (or no filter) because --glob
-alone names no directory. `--measure HEADING`
+alone names no directory. `--changed-since REF` audits only the tests in the
+--dir directories (or the ten) that are new since REF or whose body AST
+differs; a test in a file that `git diff -M` renamed is compared with its old
+file, and whitespace or comment edits and added markers are no change, but a
+removed or invalidated valid marker is. `--gate` (with `--changed-since`)
+exits 1, naming each changed unmarked prose pin and each changed trivial
+assert with the three fixes (docs/test-shape-audit.md); a REF that is not a
+commit exits 2. `--measure HEADING`
 prints the markdown baseline report (test count, median wall time of three
 runs, prose-pin churn) over the ten directories, minus the two files that
 scripts/ci-local.sh ignores, and ignores the filter flags.
@@ -92,6 +100,7 @@ from typing import NamedTuple
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 EXIT_OK = 0
+EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 
 SHAPE_PROSE_PIN = "prose-pin"
@@ -119,6 +128,7 @@ DEFAULT_IGNORES = (
     "tests/scripts/test_csharp_stryker_net_status_loop.py",
 )
 ERROR_PREFIX = "test_audit: "
+GATE_DOC = "docs/test-shape-audit.md"
 
 REPEATED_NAME_MIN_MODULES = 3
 DEFAULT_ALLOWLIST = REPO_ROOT / "scripts" / "test_audit_allowlist.json"
@@ -206,6 +216,10 @@ class AuditError(Exception):
 
 class CommandError(AuditError):
     """An external command could not start or ran out of time."""
+
+
+class GateFailure(AuditError):
+    """The gate found tests it blocks; each arg is one stderr message."""
 
 
 @dataclass
@@ -1304,7 +1318,7 @@ def marker_error(payload: str, repo_root: Path, base_ref: str) -> str | None:
     if not category:
         return "marker has no category"
     if category != FIX_CATEGORY and category not in STRUCTURAL_CATEGORIES:
-        return f"unknown marker category {category!r}"
+        return f"unknown category {category!r}"
     if not detail:
         return f"marker category {category!r} has no detail"
     if category != FIX_CATEGORY:
@@ -1520,9 +1534,11 @@ def select_tests(
 # --- git history: deleted tests -------------------------------------------
 
 
-def verify_ref(test_dir: Path, ref: str) -> None:
+def verify_ref(test_dir: Path, ref: str, hint: str = "") -> None:
     """Raise unless `ref` names a commit in `test_dir`'s repository."""
-    not_a_commit = AuditError(f"{ref!r} is not a commit in {display_path(test_dir)}")
+    not_a_commit = AuditError(
+        f"{ref!r} is not a commit in {display_path(test_dir)}{hint}"
+    )
     if ref.startswith("-"):
         raise not_a_commit
     resolved = run_git(
@@ -1614,6 +1630,173 @@ def deleted_tests(
         for func in iter_test_functions(parse_module(path, source))
     }
     return [DeletedTest(path, name) for path, name in sorted(then - now)]
+
+
+# --- git history: changed tests -------------------------------------------
+
+FETCH_HINT = "; fetch it first (for origin/main: git fetch origin main)"
+
+
+@dataclass(frozen=True)
+class Reference:
+    """The test sources at a ref, and the files `git diff -M` moved since."""
+
+    sources: dict[Path, str]
+    renamed_from: dict[Path, Path]
+
+    def source_of(self, path: Path) -> str | None:
+        return self.sources.get(self.renamed_from.get(path, path))
+
+
+@dataclass(frozen=True)
+class FunctionVersion:
+    name: str
+    line: int
+    digest: str
+    marked: bool
+
+
+def renames_since(ref: str, repo_root: Path) -> dict[Path, Path]:
+    """New path -> old path of each file `git diff -M` reports renamed since `ref`."""
+    diff = run_git(
+        repo_root,
+        [
+            "diff",
+            "-M",
+            "--name-status",
+            "-z",
+            "--diff-filter=R",
+            "--end-of-options",
+            ref,
+        ],
+        GIT_BULK_TIMEOUT_SECONDS,
+    )
+    if diff.returncode != 0:
+        raise AuditError(f"cannot list the files renamed since {ref}")
+    tokens = list(filter(None, diff.stdout.split(NUL)))
+    return {
+        (repo_root / new).resolve(): (repo_root / old).resolve()
+        for old, new in zip(tokens[1::3], tokens[2::3], strict=True)
+    }
+
+
+def read_reference(ref: str, dirs: list[str], repo_root: Path) -> Reference:
+    verify_ref(repo_root, ref, FETCH_HINT)
+    return Reference(sources_at_ref(ref, dirs), renames_since(ref, repo_root))
+
+
+def function_versions(
+    path: Path, source: str, repo_root: Path, base_ref: str
+) -> list[FunctionVersion]:
+    lines = source.splitlines()
+    return [
+        FunctionVersion(
+            func.name,
+            func.lineno,
+            ast.dump(func),
+            marker_fields(func, lines, repo_root, base_ref)["marked"],
+        )
+        for func in iter_test_functions(parse_module(path, source))
+    ]
+
+
+def is_unchanged(version: FunctionVersion, earlier: list[FunctionVersion]) -> bool:
+    """True when an earlier version has the same body and no marker was lost."""
+    return any(
+        old.digest == version.digest and (version.marked or not old.marked)
+        for old in earlier
+    )
+
+
+def changed_lines(
+    path: Path,
+    source: str,
+    earlier_source: str | None,
+    repo_root: Path,
+    base_ref: str,
+) -> set[int]:
+    """Lines of the tests in `source` that are new or changed since `earlier_source`.
+
+    A test is new when its name is not in the earlier source, and changed when
+    its body (the AST, so whitespace and comments do not count) differs or its
+    valid marker is gone. A marker added is no change.
+    """
+    if source == earlier_source:
+        return set()
+    earlier: dict[str, list[FunctionVersion]] = defaultdict(list)
+    for version in function_versions(path, earlier_source or "", repo_root, base_ref):
+        earlier[version.name].append(version)
+    return {
+        version.line
+        for version in function_versions(path, source, repo_root, base_ref)
+        if not is_unchanged(version, earlier.get(version.name, []))
+    }
+
+
+def changed_test_lines(
+    reference: Reference, paths: list[Path], repo_root: Path, base_ref: str
+) -> dict[str, set[int]]:
+    """Lines of new or changed tests by module path; unchanged files are left out."""
+    lines_by_module = {}
+    for path in paths:
+        lines = changed_lines(
+            path, read_source(path), reference.source_of(path), repo_root, base_ref
+        )
+        if lines:
+            lines_by_module[display_path(path, repo_root)] = lines
+    return lines_by_module
+
+
+def audit_changed_files(
+    paths: list[Path], ref: str, dirs: list[str], base_ref: str
+) -> list[AuditRow]:
+    """Audit rows of the tests in `paths` that are new or changed since `ref`."""
+    reference = read_reference(ref, dirs, REPO_ROOT)
+    changed = changed_test_lines(reference, paths, REPO_ROOT, base_ref)
+    audited = [p for p in paths if display_path(p, REPO_ROOT) in changed]
+    return [
+        test
+        for test in audit_files(audited, REPO_ROOT, base_ref)
+        if test.line in changed[test.path]
+    ]
+
+
+# --- the gate -------------------------------------------------------------
+
+
+def gate_findings(tests: list[AuditRow]) -> list[AuditRow]:
+    """The tests the gate blocks: unmarked prose pins, and every trivial assert."""
+    blocked = select_tests(tests, SHAPE_PROSE_PIN, unmarked=True) + select_tests(
+        tests, SHAPE_TRIVIAL, unmarked=False
+    )
+    return sorted(blocked, key=lambda t: (t.path, t.line))
+
+
+def finding_reason(test: AuditRow) -> str:
+    if test.shape == SHAPE_TRIVIAL:
+        return "trivial assert: every assert only checks callable, isinstance, or is not None"
+    if test.marker_error:
+        return f"prose pin with a rejected contract-pin marker ({test.marker_error})"
+    return "unmarked prose pin: every assert only checks that text appears in a markdown file"
+
+
+def fix_guidance() -> str:
+    categories = ", ".join([*sorted(STRUCTURAL_CATEGORIES), f"{FIX_CATEGORY}:<sha>"])
+    return "\n".join(
+        [
+            "Fix each test one of three ways:",
+            "  delete   remove the test",
+            "  rewrite  assert a parsed field, path, command, or schema value, not prose",
+            "  mark     (prose pins only) add '# contract-pin: <category>: <detail>' on the line",
+            f"           above the def; allowed categories: {categories}",
+            f"See {GATE_DOC}",
+        ]
+    )
+
+
+def gate_messages(findings: list[AuditRow]) -> list[str]:
+    lines = [f"{t.path}::{t.name}: {finding_reason(t)}" for t in findings]
+    return [*lines, fix_guidance()]
 
 
 # --- measurement report ---------------------------------------------------
@@ -1839,6 +2022,19 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="list the tests in the --dir directories at REF that are gone now",
     )
     parser.add_argument(
+        "--changed-since",
+        dest="changed_since",
+        metavar="REF",
+        help="report only the tests that are new or changed since REF, "
+        "in the --dir directories",
+    )
+    parser.add_argument(
+        "--gate",
+        action="store_true",
+        help="with --changed-since: exit 1 and explain how to fix each changed "
+        "unmarked prose pin and trivial-assert test; ignores --class/--unmarked",
+    )
+    parser.add_argument(
         "--measure",
         metavar="HEADING",
         help="print the markdown baseline report under HEADING; ignores the filter flags",
@@ -1846,26 +2042,54 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def check_comparison_flags(args: argparse.Namespace) -> None:
+    """Raise unless --deleted-since, --changed-since and --gate are used soundly."""
+    refs = {
+        "--deleted-since": args.deleted_since,
+        "--changed-since": args.changed_since,
+    }
+    given = [flag for flag, ref in refs.items() if ref is not None]
+    if len(given) > 1:
+        raise AuditError(f"{' and '.join(given)} cannot be combined")
+    if args.gate and args.changed_since is None:
+        raise AuditError("--gate needs --changed-since")
+    if given and args.globs and not args.dirs:
+        raise AuditError(
+            f"{given[0]} needs --dir: --glob alone names no directory to compare"
+        )
+
+
+def run_gate(changed: list[AuditRow]) -> str:
+    """The all-clear line; raises GateFailure when a changed test is blocked."""
+    findings = gate_findings(changed)
+    if findings:
+        raise GateFailure(*gate_messages(findings))
+    return "test-shape gate: no new or changed unmarked prose pin or trivial assert\n"
+
+
 def run(argv: list[str]) -> str:
     """The report for `argv` as stdout text; raises AuditError on bad input."""
     args = parse_args(argv)
     if args.measure is not None:
         return measure(args.measure, default_dirs(), REPO_ROOT)
-    if args.deleted_since is not None and args.globs and not args.dirs:
-        raise AuditError(
-            "--deleted-since needs --dir: --glob alone names no directory to compare"
-        )
-    full_scope = not (args.dirs or args.globs)
-    dirs = default_dirs() if full_scope else args.dirs
+    check_comparison_flags(args)
+    full_scope = not (args.dirs or args.globs or args.changed_since is not None)
+    dirs = args.dirs if (args.dirs or args.globs) else default_dirs()
     check_dirs(dirs)
     base_ref = marker_base_ref(REPO_ROOT)
-    tests = audit_files(discover_files(dirs, args.globs), REPO_ROOT, base_ref)
+    paths = discover_files(dirs, args.globs)
+    if args.changed_since is None:
+        tests = audit_files(paths, REPO_ROOT, base_ref)
+    else:
+        tests = audit_changed_files(paths, args.changed_since, dirs, base_ref)
     repeated = repeated_names(tests)
     check_allowlist(args.allowlist, repeated, full_scope)
     tests = flag_repeated(tests, repeated)
     if args.deleted_since is not None:
         deleted = deleted_tests(args.deleted_since, dirs, tests, REPO_ROOT)
         return render(deleted, "deleted", deleted_lines, args)
+    if args.gate:
+        return run_gate(tests)
     selected = select_tests(tests, args.only_shape, args.unmarked)
     return render(selected, "tests", file_table, args)
 
@@ -1873,6 +2097,9 @@ def run(argv: list[str]) -> str:
 def main(argv: list[str] | None = None) -> int:
     try:
         stdout = run(sys.argv[1:] if argv is None else argv)
+    except GateFailure as failure:
+        emit("", failure.args)
+        return EXIT_FINDINGS
     except AuditError as error:
         emit("", error.args)
         return EXIT_USAGE

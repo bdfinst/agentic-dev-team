@@ -312,6 +312,12 @@ chk_python_only() {
     python3 scripts/check-python-only.py  # defaults to origin/main, blocking
   fi
 }
+# Blocks tests a diff adds or changes that only pin prose in a markdown file
+# or only assert callable/isinstance/is-not-None. Compares against origin/main
+# and fails when that ref is missing, so it needs full history (fetch-depth: 0).
+chk_test_shape() {
+  python3 scripts/test_audit.py --changed-since origin/main --gate
+}
 # ADR 0014 puts shipped plugin code on Python, stdlib only; ADR 0031 pins the
 # floor at 3.10. This check proves that floor by
 # asking a real 3.10 interpreter, never by pattern-matching source for
@@ -897,6 +903,7 @@ CHECKS=(
   "red-team harness scope enforcement (scope_enforcement_test.py)::chk_harness_scope"
   "rules-vs-prompts audit (audit-rules-vs-prompts.sh)::chk_rules_vs_prompts"
   "prefer-Python-over-bash audit (check-python-only.py)::chk_python_only"
+  "test-shape gate: no new prose-pin or trivial-assert tests (test_audit.py --gate)::chk_test_shape"
   "eval corpus integrity (eval_grade.py --check-corpus)::chk_eval_corpus"
   "OE scoring staleness (advisory; oe_scoring_staleness.py)::chk_oe_staleness"
   "citation drift lint (citation_lint.py, advisory)::chk_citation_lint"
