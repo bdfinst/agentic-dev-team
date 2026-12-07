@@ -403,6 +403,30 @@ def test_push_targets_expands_aliases_the_command_line_defines(
     assert guard.push_targets(argv, env_aliases) == expected
 
 
+def _track(repo: Path, branch: str, upstream: str) -> None:
+    _git(repo, "config", f"branch.{branch}.remote", "fork")
+    _git(repo, "config", f"branch.{branch}.merge", f"refs/heads/{upstream}")
+
+
+@pytest.mark.parametrize("default", ["upstream", "tracking"])
+def test_an_upstream_push_to_a_prototype_branch_is_blocked(
+    default: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+    _track(repo, "feature/x", _BRANCH)
+
+    _assert_blocks_proto_push(f"git -c push.default={default} push fork", repo)
+
+
+@pytest.mark.parametrize("tracked", [None, "handoff/x"])
+def test_an_upstream_push_elsewhere_passes(tracked: str | None, tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "feature/x")
+    if tracked is not None:
+        _track(repo, "feature/x", tracked)
+
+    assert guard.decide("git -c push.default=upstream push fork", str(repo)) is None
+
+
 def _other_repo(tmp_path: Path) -> Path:
     """A repository with no prototype branch, to run the command from."""
     other = tmp_path / "other"

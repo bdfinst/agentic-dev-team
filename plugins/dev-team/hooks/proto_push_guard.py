@@ -96,6 +96,7 @@ class Push:
     bulk: bool = False  # --all, --branches, --mirror
     tags: bool = False
     unseen: bool = False  # an alias the scan cannot expand
+    upstream: bool = False  # -c push.default=upstream: a bare push follows the upstream
 
 
 def push_targets(
@@ -108,7 +109,7 @@ def push_targets(
     """
     dirs: list[str] = []
     aliases: dict[str, str] = dict.fromkeys(env_aliases, _UNREADABLE_ALIAS)
-    redirected = bulk = False
+    redirected = bulk = upstream = False
     i = 1
     while i < len(argv):
         word = argv[i]
@@ -121,6 +122,8 @@ def push_targets(
                 aliases[key[len("alias.") :].lower()] = value
             elif _config_pushes_many_branches(key, value):
                 bulk = True
+            elif key.lower() == "push.default" and value in ("upstream", "tracking"):
+                upstream = True
             i += 2
         elif word == "--config-env" and i + 1 < len(argv):
             _note_config_env_alias(argv[i + 1], aliases)
@@ -160,7 +163,7 @@ def push_targets(
         return Push(tuple(dirs), redirected, unseen=True)
     if subcommand != "push":
         return None
-    return _parse_push_arguments(rest, tuple(dirs), redirected, bulk)
+    return _parse_push_arguments(rest, tuple(dirs), redirected, bulk, upstream)
 
 
 def _note_config_env_alias(setting: str, aliases: dict[str, str]) -> None:
@@ -191,7 +194,11 @@ def _config_pushes_many_branches(key: str, value: str) -> bool:
 
 
 def _parse_push_arguments(
-    args: list[str], dirs: tuple[str, ...], redirected: bool, bulk: bool
+    args: list[str],
+    dirs: tuple[str, ...],
+    redirected: bool,
+    bulk: bool,
+    upstream: bool,
 ) -> Push:
     positionals: list[str] = []
     tags = repo_option = False
@@ -215,7 +222,7 @@ def _parse_push_arguments(
             positionals.append(word)
     # The first positional is the repository unless `--repo` named it.
     refspecs = positionals if repo_option else positionals[1:]
-    return Push(dirs, redirected, tuple(refspecs), bulk, tags)
+    return Push(dirs, redirected, tuple(refspecs), bulk, tags, upstream=upstream)
 
 
 # --- git probes -------------------------------------------------------------
@@ -311,6 +318,18 @@ def _branch_block(probe: Probe, directories: list[str | None]) -> str | None:
     return None
 
 
+def _upstream_block(probe: Probe, directories: list[str | None]) -> str | None:
+    """Block when the current branch's upstream is a prototype branch."""
+    if (message := _branch_block(probe, directories)) is not None:
+        return message
+    for directory in directories:
+        branch = _current_branch(probe, directory)
+        merge = probe(directory, ["config", "--get", f"branch.{branch}.merge"])
+        if merge is not None and is_proto_ref(merge):
+            return _proto_message(merge.removeprefix(_HEADS))
+    return None
+
+
 def _existing_proto_block(
     probe: Probe, directories: list[str | None], unseen: str = ""
 ) -> str | None:
@@ -390,6 +409,8 @@ def _push_block(push: Push, bases: list[str | None], probe: Probe) -> str | None
     if push.bulk:
         return _existing_proto_block(probe, directories)
     if not push.refspecs and not push.tags:
+        if push.upstream:
+            return _upstream_block(probe, directories)
         return _branch_block(probe, directories)
     return None
 
