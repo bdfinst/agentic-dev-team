@@ -266,9 +266,9 @@ _WRAPPERS.update(
         ),
         "ltrace": (
             {"-o", "-e", "-p", "-s", "-u", "-a", "-A", "-D", "-F", "-l", "-n"}
-            | {"--output"},
+            | {"-w", "-x", "--output", "--where"},
             {"-b", "-c", "-C", "-f", "-i", "-r", "-S", "-t", "-tt", "-ttt", "-T"}
-            | {"-w", "-x", "--demangle"},
+            | {"--demangle"},
         ),
         "watch": (set(), set()),
         "firejail": (set(), set()),
@@ -955,9 +955,13 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)
         elif operands and not head.startswith("-"):
             # The operands, then the command (timeout's duration is strtod:
-            # `1e3`, `inf`, `0x10`, ...).
-            added.extend(_operand_redirects(name, rest[:operands]))
-            del rest[:operands]
+            # `1e3`, `inf`, `0x10`, ...). chrt 2.41+ takes no priority for
+            # a policy without one, so a non-numeric word is the command.
+            if name != "chrt" or head.isdigit():
+                added.extend(_operand_redirects(name, rest[:operands]))
+                del rest[:operands]
+            if name == "flock" and rest[:1] in (["-c"], ["--command"]):
+                opaque = "flock FILE -c runs a command string"
             break
         elif flag in _NO_COMMAND_FLAGS.get(name, ()):
             opaque = f"{name} {flag} runs no plain command word"
@@ -966,6 +970,8 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
                 untrusted = untrusted or f"{name} {flag} writes a file"
                 values = [head[len(flag) :].lstrip("=")] if inline else rest[1:2]
                 added.extend(f"> {v}" for v in values)
+                if any(v.startswith(("|", "!")) for v in values):
+                    opaque = f"{name} {flag} pipes its output to a command"
             if flag in _SPLIT_STRING_FLAGS and name == "env":
                 opaque = "env -S runs a command string"
             rest = rest[1:] if inline else rest[2:]

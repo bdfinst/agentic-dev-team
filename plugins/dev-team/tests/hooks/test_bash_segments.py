@@ -94,6 +94,8 @@ def test_wrappers_are_stripped(wrapped):
         ("chrt -f 10 git push", []),
         ("unbuffer -p git push", []),
         ("ltrace -f git push", []),
+        ("ltrace -x main -w 5 git push", []),
+        ("chrt --other git push", []),
     ],
 )
 def test_process_wrappers_are_stripped(command, redirects):
@@ -126,6 +128,10 @@ def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
         "watch git push",
         "firejail --net=none git push",
         "flock -xn f git push",
+        "flock f -c 'git push'",
+        "flock -n 9 --command 'git push'",
+        "strace -o '|git push' true",
+        "strace -o'!git push' true",
     ],
 )
 def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
