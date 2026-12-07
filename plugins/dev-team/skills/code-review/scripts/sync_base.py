@@ -279,6 +279,11 @@ def _git(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _git_bytes(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Run git without decoding its output, for content that may not be text."""
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=False)
+
+
 def _git_out(cwd: Path | None, *args: str) -> str | None:
     done = _git(cwd, *args)
     if done.returncode != 0:
@@ -290,18 +295,30 @@ def _head(cwd: Path | None) -> str | None:
     return _git_out(cwd, "rev-parse", "--verify", "-q", "HEAD")
 
 
+def _nul_names(stdout: str) -> list[str]:
+    """The names in NUL-separated git output, without the empty trailing entry."""
+    return [name for name in stdout.split("\0") if name]
+
+
+def _changed_tracked(cwd: Path | None) -> tuple[tuple[str, ...], bool]:
+    """Tracked files with staged or unstaged changes, sorted, and whether any
+    ``git diff`` failed."""
+    names: set[str] = set()
+    failed = False
+    for target in ("--cached", None):
+        done = run_safe_git_diff(["--name-only", "-z"], cwd, text=True, target=target)
+        failed = failed or done.returncode != 0
+        names.update(_nul_names(done.stdout))
+    return tuple(sorted(names)), failed
+
+
 def _dirty_files(cwd: Path | None) -> tuple[str, ...]:
     """Tracked files with staged or unstaged changes; untracked files are not dirty.
 
     A failing ``git diff`` adds ``DIFF_FAILED`` so the tree is never read as clean.
     """
-    names: set[str] = set()
-    for target in ("--cached", None):
-        done = run_safe_git_diff(["--name-only", "-z"], cwd, text=True, target=target)
-        if done.returncode != 0:
-            names.add(DIFF_FAILED)
-        names.update(name for name in done.stdout.split("\0") if name)
-    return tuple(sorted(names))
+    names, failed = _changed_tracked(cwd)
+    return tuple(sorted({*names, DIFF_FAILED})) if failed else names
 
 
 def _has_upstream(cwd: Path | None, branch: str) -> bool:
@@ -363,6 +380,10 @@ def _exists(cwd: Path | None, name: str) -> bool:
     return path is not None and path.exists()
 
 
+def _rebasing(cwd: Path | None) -> bool:
+    return _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply")
+
+
 def _current_branch(cwd: Path | None, rebasing: bool) -> str | None:
     """The branch HEAD is on; during a rebase HEAD is detached, so read the
     branch being rebased from the rebase state instead."""
@@ -379,10 +400,14 @@ def _current_branch(cwd: Path | None, rebasing: bool) -> str | None:
     return None
 
 
+def _state_path(cwd: Path | None) -> Path | None:
+    return _git_path(cwd, STATE_FILE)
+
+
 def _read_record(cwd: Path | None) -> SyncRecord | None:
     """The persisted sync record; an unreadable file reads as a record that
     matches nothing, so it surfaces as stale-state rather than vanishing."""
-    path = _git_path(cwd, STATE_FILE)
+    path = _state_path(cwd)
     if path is None or not path.is_file():
         return None
     try:
@@ -408,19 +433,18 @@ def _own_record(cwd: Path | None) -> SyncRecord | None:
     record = _read_record(cwd)
     if record is None:
         return None
-    rebasing = _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply")
-    return record if record.branch == _current_branch(cwd, rebasing) else None
+    return record if record.branch == _current_branch(cwd, _rebasing(cwd)) else None
 
 
 def probe(cwd: Path | None = None) -> BranchState:
     """Read the branch state of the repository at ``cwd`` (default: the CWD)."""
-    rebasing = _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply")
+    rebasing = _rebasing(cwd)
     branch = _current_branch(cwd, rebasing)
     pr = None if branch is None else _open_pr(cwd, branch)
     return BranchState(
         branch=branch,
         default_base=default_base_ref(cwd),
-        head_sha=_git_out(cwd, "rev-parse", "--verify", "-q", "HEAD"),
+        head_sha=_head(cwd),
         dirty_files=_dirty_files(cwd),
         has_upstream=branch is not None and _has_upstream(cwd, branch),
         has_remote_branch=branch is not None and _has_remote_branch(cwd, branch),
@@ -433,14 +457,23 @@ def probe(cwd: Path | None = None) -> BranchState:
 
 
 def _write_state(cwd: Path | None, **fields: str | None) -> None:
-    path = _git_path(cwd, STATE_FILE)
+    path = _state_path(cwd)
     if path is not None:
         path.write_text(json.dumps(fields))
 
 
+def clear_state(cwd: Path | None) -> bool:
+    """Delete the state file; True when there was one to delete."""
+    path = _state_path(cwd)
+    if path is None or not path.is_file():
+        return False
+    path.unlink()
+    return True
+
+
 def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
     done = _git(cwd, "diff", "--name-only", "--diff-filter=U", "-z")
-    return tuple(name for name in done.stdout.split("\0") if name)
+    return tuple(_nul_names(done.stdout))
 
 
 def _git_failed(
@@ -511,7 +544,7 @@ def start(
 
 def _in_progress(cwd: Path | None) -> str | None:
     """``"rebase"``, ``"merge"`` or None."""
-    if _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply"):
+    if _rebasing(cwd):
         return "rebase"
     return "merge" if _exists(cwd, "MERGE_HEAD") else None
 
@@ -530,7 +563,7 @@ def _resolved_paths(cwd: Path | None) -> tuple[str, ...]:
     done = _git(cwd, "ls-files", "--resolve-undo", "--full-name", "-z")
     if done.returncode != 0:
         raise _SafetyCheckFailed(done)
-    entries = (entry.partition("\t")[2] for entry in done.stdout.split("\0"))
+    entries = (entry.partition("\t")[2] for entry in _nul_names(done.stdout))
     return tuple(sorted({path for path in entries if path}))
 
 
@@ -547,9 +580,7 @@ def _files_with_markers(cwd: Path | None, paths: tuple[str, ...]) -> tuple[str, 
     marked = []
     for path in paths:
         # Bytes, not text: a resolved binary file is not valid UTF-8.
-        staged = subprocess.run(
-            ["git", "show", f":{path}"], cwd=top, capture_output=True, check=False
-        )
+        staged = _git_bytes(top, "show", f":{path}")
         try:
             working = (top / path).read_bytes().decode(errors="replace")
         except OSError:
@@ -564,7 +595,7 @@ def _files_with_markers(cwd: Path | None, paths: tuple[str, ...]) -> tuple[str, 
 
 def _update_state(cwd: Path | None, **fields: str | list[str] | None) -> None:
     """Merge ``fields`` into an existing, readable state file; never create one."""
-    path = _git_path(cwd, STATE_FILE)
+    path = _state_path(cwd)
     if path is None or not path.is_file():
         return
     try:
@@ -573,6 +604,17 @@ def _update_state(cwd: Path | None, **fields: str | list[str] | None) -> None:
     except (OSError, ValueError, AttributeError):
         return
     path.write_text(json.dumps(data))
+
+
+def _unresolved(cwd: Path | None, resolved: tuple[str, ...]) -> tuple[str, ...]:
+    """Paths still unmerged, or staged as resolved but still holding markers."""
+    return tuple(sorted({*_unmerged_files(cwd), *_files_with_markers(cwd, resolved)}))
+
+
+def _continue_verb(kind: str) -> tuple[str, ...]:
+    if kind == "rebase":
+        return ("-c", "core.editor=true", "rebase", "--continue")
+    return ("commit", "--no-edit")
 
 
 def continue_update(cwd: Path | None = None) -> SyncResult:
@@ -587,9 +629,7 @@ def continue_update(cwd: Path | None = None) -> SyncResult:
         return SyncResult("nothing-to-continue", "no rebase or merge in progress")
     try:
         resolved = _resolved_paths(cwd)
-        unresolved = tuple(
-            sorted({*_unmerged_files(cwd), *_files_with_markers(cwd, resolved)})
-        )
+        unresolved = _unresolved(cwd, resolved)
     except _SafetyCheckFailed as failure:
         return _git_failed(failure.done, None)
     if unresolved:
@@ -599,12 +639,7 @@ def continue_update(cwd: Path | None = None) -> SyncResult:
     record = _own_record(cwd)
     pre_sha = record.pre_sha if record is not None else None
     earlier = record.resolved if record is not None else ()
-    verb = (
-        ("-c", "core.editor=true", "rebase", "--continue")
-        if kind == "rebase"
-        else ("commit", "--no-edit")
-    )
-    done = _git(cwd, *verb)
+    done = _git(cwd, *_continue_verb(kind))
     if done.returncode != 0:
         failed = _failed_update(cwd, done, pre_sha)
         if failed.action != "conflict":
@@ -636,16 +671,7 @@ def finish(cwd: Path | None = None) -> SyncResult:
             kind,
             guidance=f"Resume with {CONTINUE_CMD} or restore the branch with {ABORT_CMD}.",
         )
-    path = _git_path(cwd, STATE_FILE)
-    if path is None or not path.is_file():
-        return SyncResult("nothing-to-finish")
-    path.unlink()
-    return SyncResult("finished")
-
-
-def _tracked_changes(cwd: Path | None) -> tuple[str, ...]:
-    done = _git(cwd, "diff", "--name-only", "-z", "HEAD")
-    return tuple(sorted(name for name in done.stdout.split("\0") if name))
+    return SyncResult("finished" if clear_state(cwd) else "nothing-to-finish")
 
 
 def _restored(cwd: Path | None, pre_sha: str | None) -> bool:
@@ -663,7 +689,7 @@ def _aborted(
             error="HEAD or the working tree differs from the pre-update state",
             pre_sha=pre_sha,
         )
-    finish(cwd)
+    clear_state(cwd)
     return SyncResult("aborted", pre_sha=pre_sha, discarded_files=discarded)
 
 
@@ -689,9 +715,9 @@ def _abort_recorded(cwd: Path | None, record: SyncRecord) -> SyncResult:
             post_sha=record.post_sha,
         )
     if record.post_sha is None:
-        finish(cwd)
+        clear_state(cwd)
         return SyncResult("aborted", pre_sha=record.pre_sha)
-    discarded = _tracked_changes(cwd)
+    discarded, _ = _changed_tracked(cwd)
     done = _git(cwd, "reset", "--hard", record.pre_sha)
     if done.returncode != 0:
         return _git_failed(done, record.pre_sha)
