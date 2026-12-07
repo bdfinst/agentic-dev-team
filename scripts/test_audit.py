@@ -1239,7 +1239,7 @@ def resolve_base_ref(repo_root: Path) -> str:
     return verify_ref(repo_root, BASE_REF)
 
 
-def marker_base_ref(repo_root: Path) -> str:
+def resolve_marker_base_ref(repo_root: Path) -> str:
     """`BASE_REF` as a sha, or the name itself when it does not resolve.
 
     An audit with no fix markers needs no `origin/main`, so a missing ref or a
@@ -1254,8 +1254,10 @@ def marker_base_ref(repo_root: Path) -> str:
 # --- contract-pin markers -------------------------------------------------
 
 
-def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
-    """Why `sha` is not a fix commit reachable from `base_ref`; None when it is."""
+def fix_commit_history_error(
+    sha: str, repo_root: Path, marker_base_ref: str
+) -> str | None:
+    """Why `sha` is not a fix commit reachable from `marker_base_ref`; None when it is."""
     subject_result = run_git(
         repo_root, ["show", "-s", "--format=%s", "--end-of-options", sha]
     )
@@ -1264,7 +1266,8 @@ def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | 
     if not FIX_SUBJECT_PATTERN.match(subject_result.stdout.strip()):
         return f"fix commit {sha} subject does not start with fix"
     ancestry = run_git(
-        repo_root, ["merge-base", "--is-ancestor", "--end-of-options", sha, base_ref]
+        repo_root,
+        ["merge-base", "--is-ancestor", "--end-of-options", sha, marker_base_ref],
     )
     if ancestry.returncode != 0:
         return f"fix commit {sha} is not an ancestor of {BASE_REF}"
@@ -1272,8 +1275,8 @@ def fix_commit_history_error(sha: str, repo_root: Path, base_ref: str) -> str | 
 
 
 @cache
-def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
-    """Why `sha` is not a valid fix commit on `base_ref`; None when it is.
+def fix_commit_error(sha: str, repo_root: Path, marker_base_ref: str) -> str | None:
+    """Why `sha` is not a valid fix commit on `marker_base_ref`; None when it is.
 
     Git runs from `repo_root`, never from the audited file's directory. The
     repo and the ref are arguments so they are part of the cache key. A git
@@ -1286,7 +1289,7 @@ def fix_commit_error(sha: str, repo_root: Path, base_ref: str) -> str | None:
             "lowercase hex characters"
         )
     try:
-        return fix_commit_history_error(sha, repo_root, base_ref)
+        return fix_commit_history_error(sha, repo_root, marker_base_ref)
     except CommandError as error:
         return f"fix commit {sha} could not be checked: {error}"
 
@@ -1302,11 +1305,11 @@ def marker_comment(func: ast.AST, lines: list[str]) -> str | None:
 
 
 def marker_error(
-    payload: str, repo_root: Path, base_ref: str, is_new: bool = False
+    payload: str, repo_root: Path, marker_base_ref: str, is_new: bool = False
 ) -> str | None:
     """Why the marker payload is invalid; None when the marker is valid.
 
-    A `fix:` marker is for a test that already exists on `base_ref`, so on a
+    A `fix:` marker is for a test that already exists on `marker_base_ref`, so on a
     test that is new in the diff it is invalid whatever the sha.
     """
     category, _, detail = payload.partition(":")
@@ -1322,20 +1325,20 @@ def marker_error(
     if is_new:
         names = ", ".join(sorted(STRUCTURAL_CATEGORIES))
         return f"a new test needs a structural category ({names})"
-    return fix_commit_error(detail, repo_root, base_ref)
+    return fix_commit_error(detail, repo_root, marker_base_ref)
 
 
 def marker_fields(
     func: ast.AST,
     lines: list[str],
     repo_root: Path,
-    base_ref: str,
+    marker_base_ref: str,
     is_new: bool = False,
 ) -> dict:
     payload = marker_comment(func, lines)
     if payload is None:
         return {"marked": False, "marker_error": None}
-    error = marker_error(payload, repo_root, base_ref, is_new)
+    error = marker_error(payload, repo_root, marker_base_ref, is_new)
     return {"marked": error is None, "marker_error": error}
 
 
@@ -1368,7 +1371,7 @@ def audited_functions(
     path: Path,
     source: str,
     repo_root: Path,
-    base_ref: str,
+    marker_base_ref: str,
     earlier_names: Collection[str] | None = None,
 ) -> list[tuple[ast.AST, AuditRow]]:
     """(function node, row) for each test in `source`: a shape and the marker's verdict.
@@ -1390,7 +1393,7 @@ def audited_functions(
                     func,
                     lines,
                     repo_root,
-                    base_ref,
+                    marker_base_ref,
                     earlier_names is not None and func.name not in earlier_names,
                 ),
             ),
@@ -1400,10 +1403,12 @@ def audited_functions(
 
 
 def audit_source(
-    path: Path, source: str, repo_root: Path, base_ref: str
+    path: Path, source: str, repo_root: Path, marker_base_ref: str
 ) -> list[AuditRow]:
     """Rows with a shape and, for marked tests, the marker's verdict."""
-    return [row for _, row in audited_functions(path, source, repo_root, base_ref)]
+    return [
+        row for _, row in audited_functions(path, source, repo_root, marker_base_ref)
+    ]
 
 
 # --- repeated names and the allowlist ------------------------------------
@@ -1533,11 +1538,13 @@ def read_source(path: Path) -> str:
         raise AuditError(f"cannot read {display_path(path)}: {error}") from error
 
 
-def audit_files(paths: list[Path], repo_root: Path, base_ref: str) -> list[AuditRow]:
+def audit_files(
+    paths: list[Path], repo_root: Path, marker_base_ref: str
+) -> list[AuditRow]:
     tests = [
         test
         for path in paths
-        for test in audit_source(path, read_source(path), repo_root, base_ref)
+        for test in audit_source(path, read_source(path), repo_root, marker_base_ref)
     ]
     return sorted(tests, key=lambda t: (t.path, t.line))
 
@@ -1714,25 +1721,36 @@ def renames_since(commit: str, git_root: Path) -> dict[Path, Path]:
     }
 
 
-def read_reference(
-    ref: str, dirs: list[str], hint: str = "", branch_point: bool = False
-) -> Reference:
-    """The test sources under `dirs` at `ref`, with the ref verified once.
+def read_commit_sources(
+    commit: str, dirs: list[str], git_root: Path
+) -> dict[Path, str]:
+    """The test sources under `dirs` at `commit`, by absolute path."""
+    blobs = list_test_blobs(commit, dirs, git_root)
+    contents = read_blobs(git_root, list(blobs.values()))
+    return dict(zip(blobs, contents, strict=True))
 
-    With `branch_point` the commit read is where HEAD left `ref`'s history, so
-    what `ref` gained since is no change of the branch, and the files `git diff
-    -M` moved since that commit are listed too.
+
+def read_reference(ref: str, dirs: list[str], hint: str = "") -> Reference:
+    """The test sources under `dirs` at `ref`, with the ref verified once."""
+    repo_dir = Path(dirs[0]).resolve()
+    commit = verify_ref(repo_dir, ref, hint)
+    return Reference(read_commit_sources(commit, dirs, git_toplevel(repo_dir)))
+
+
+def read_branch_reference(ref: str, dirs: list[str], hint: str = "") -> Reference:
+    """The test sources under `dirs` at the commit where HEAD left `ref`'s history.
+
+    What `ref` gained since is no change of the branch. The files `git diff -M`
+    moved since that commit are listed too.
     """
     repo_dir = Path(dirs[0]).resolve()
     commit = verify_ref(repo_dir, ref, hint)
     git_root = git_toplevel(repo_dir)
-    renamed_from = {}
-    if branch_point:
-        commit = merge_base_with_head(git_root, commit, ref)
-        renamed_from = renames_since(commit, git_root)
-    blobs = list_test_blobs(commit, dirs, git_root)
-    contents = read_blobs(git_root, list(blobs.values()))
-    return Reference(dict(zip(blobs, contents, strict=True)), renamed_from)
+    branch_point = merge_base_with_head(git_root, commit, ref)
+    return Reference(
+        read_commit_sources(branch_point, dirs, git_root),
+        renames_since(branch_point, git_root),
+    )
 
 
 # --- git history: deleted tests -------------------------------------------
@@ -1761,13 +1779,13 @@ class FunctionVersion:
 
 
 def earlier_versions(
-    path: Path, source: str, repo_root: Path, marker_history_ref: str
+    path: Path, source: str, repo_root: Path, marker_base_ref: str
 ) -> dict[str, list[FunctionVersion]]:
     """The versions of each test in `source` by name; a name may repeat."""
     lines = source.splitlines()
     versions: dict[str, list[FunctionVersion]] = defaultdict(list)
     for func in iter_test_functions(parse_module(path, source)):
-        marker = marker_fields(func, lines, repo_root, marker_history_ref)
+        marker = marker_fields(func, lines, repo_root, marker_base_ref)
         versions[func.name].append(FunctionVersion(ast.dump(func), marker["marked"]))
     return versions
 
@@ -1782,7 +1800,7 @@ def changed_rows(
     source: str,
     earlier_source: str | None,
     repo_root: Path,
-    marker_history_ref: str,
+    marker_base_ref: str,
 ) -> list[AuditRow]:
     """Rows of the tests in `source` that are new or changed since `earlier_source`.
 
@@ -1790,34 +1808,32 @@ def changed_rows(
     its body (the AST, so whitespace and comments do not count) differs or its
     valid marker is gone. A marker added is no change.
     """
-    earlier = earlier_versions(
-        path, earlier_source or "", repo_root, marker_history_ref
-    )
+    earlier = earlier_versions(path, earlier_source or "", repo_root, marker_base_ref)
     return [
         row
         for func, row in audited_functions(
-            path, source, repo_root, marker_history_ref, earlier.keys()
+            path, source, repo_root, marker_base_ref, earlier.keys()
         )
         if not is_unchanged(ast.dump(func), row.marked, earlier.get(row.name, []))
     ]
 
 
 def audit_changed_files(
-    paths: list[Path], since_ref: str, dirs: list[str], marker_history_ref: str
+    paths: list[Path], since_ref: str, dirs: list[str], marker_base_ref: str
 ) -> list[AuditRow]:
     """Audit rows of the tests in `paths` that are new or changed since `since_ref`.
 
-    `since_ref` is the comparison ref; `marker_history_ref` is the commit that
+    `since_ref` is the comparison ref; `marker_base_ref` is the commit that
     fix markers must be reachable from.
     """
-    reference = read_reference(since_ref, dirs, FETCH_HINT, branch_point=True)
+    reference = read_branch_reference(since_ref, dirs, FETCH_HINT)
     rows = []
     for path in paths:
         source = read_source(path)
         earlier_source = reference.source_of(path)
         if source != earlier_source:
             rows += changed_rows(
-                path, source, earlier_source, REPO_ROOT, marker_history_ref
+                path, source, earlier_source, REPO_ROOT, marker_base_ref
             )
     return sorted(rows, key=lambda t: (t.path, t.line))
 
@@ -2133,11 +2149,11 @@ def run_gate(changed: list[AuditRow]) -> str:
 
 def collect_tests(args: argparse.Namespace, dirs: list[str]) -> list[AuditRow]:
     """Audit rows of the in-scope tests; with --changed-since, only the new or changed."""
-    base_ref = marker_base_ref(REPO_ROOT)
+    marker_base_ref = resolve_marker_base_ref(REPO_ROOT)
     paths = discover_files(dirs, args.globs)
     if args.changed_since is None:
-        return audit_files(paths, REPO_ROOT, base_ref)
-    return audit_changed_files(paths, args.changed_since, dirs, base_ref)
+        return audit_files(paths, REPO_ROOT, marker_base_ref)
+    return audit_changed_files(paths, args.changed_since, dirs, marker_base_ref)
 
 
 def run(argv: list[str]) -> str:
