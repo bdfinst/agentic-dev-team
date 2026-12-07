@@ -44,7 +44,7 @@ class Emitter:
     marker_field: str
     emit: Callable[..., None]
 
-    def log(self, root: Path) -> Path:
+    def log_path(self, root: Path) -> Path:
         return root / ".claude" / "metrics" / self.log_name
 
 
@@ -90,11 +90,14 @@ emitter_param = pytest.mark.parametrize(
 )
 
 
+_BLOCKING_FILE_TEXT = "not a directory"
+
+
 @pytest.fixture
 def unwritable_root(tmp_path: Path) -> Path:
     """A root whose `.claude` path is a file, so `.claude/metrics` cannot be
     created."""
-    (tmp_path / ".claude").write_text("not a directory", encoding="utf-8")
+    (tmp_path / ".claude").write_text(_BLOCKING_FILE_TEXT, encoding="utf-8")
     return tmp_path
 
 
@@ -106,9 +109,9 @@ def test_creates_missing_metrics_dir(emitter: Emitter, tmp_path: Path) -> None:
     emitter.emit(tmp_path, "m1")
 
     assert metrics_dir.is_dir()
-    assert [r[emitter.marker_field] for r in _read_jsonl(emitter.log(tmp_path))] == [
-        "m1"
-    ]
+    assert [
+        r[emitter.marker_field] for r in _read_jsonl(emitter.log_path(tmp_path))
+    ] == ["m1"]
 
 
 @emitter_param
@@ -116,7 +119,7 @@ def test_appends_across_two_calls(emitter: Emitter, tmp_path: Path) -> None:
     emitter.emit(tmp_path, "first")
     emitter.emit(tmp_path, "second")
 
-    rows = _read_jsonl(emitter.log(tmp_path))
+    rows = _read_jsonl(emitter.log_path(tmp_path))
     assert [r[emitter.marker_field] for r in rows] == ["first", "second"]
 
 
@@ -124,7 +127,7 @@ def test_appends_across_two_calls(emitter: Emitter, tmp_path: Path) -> None:
 def test_records_session_id_when_given(emitter: Emitter, tmp_path: Path) -> None:
     emitter.emit(tmp_path, "m1", session_id="sess-1")
 
-    rows = _read_jsonl(emitter.log(tmp_path))
+    rows = _read_jsonl(emitter.log_path(tmp_path))
     assert [r["session_id"] for r in rows] == ["sess-1"]
 
 
@@ -134,7 +137,7 @@ def test_fails_open_on_unwritable_metrics_dir(
 ) -> None:
     emitter.emit(unwritable_root, "m1")  # must not raise
 
-    assert (unwritable_root / ".claude").read_text(encoding="utf-8") == (
-        "not a directory"
-    )
-    assert not emitter.log(unwritable_root).exists()
+    assert (unwritable_root / ".claude").read_text(
+        encoding="utf-8"
+    ) == _BLOCKING_FILE_TEXT
+    assert [p.name for p in unwritable_root.iterdir()] == [".claude"]
