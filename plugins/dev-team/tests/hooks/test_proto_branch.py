@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 import sys
@@ -17,8 +18,9 @@ sys.path.insert(0, str(_LIB))
 import proto_branch as pb
 
 
-def test_prefix_ends_with_a_slash():
-    assert pb.PROTO_PREFIX.endswith("/")
+def test_the_prototype_prefix_is_proto_slash():
+    # Literal on purpose: the module's own constant is not the oracle.
+    assert pb.PROTO_PREFIX == "proto/"
 
 
 @pytest.mark.parametrize(
@@ -62,20 +64,38 @@ def test_proto_source_to_other_destination_is_not_proto():
     assert not pb.is_proto_ref("refs/heads/proto/login:refs/heads/handoff/login")
 
 
-def test_cli_exits_zero_for_a_proto_ref_and_one_otherwise():
-    def run(ref):
-        return subprocess.run(
-            [sys.executable, str(_LIB / "proto_branch.py"), "is-proto", ref],
-            capture_output=True,
-            check=False,
-        ).returncode
+def _cli(*args):
+    return subprocess.run(
+        [sys.executable, str(_LIB / "proto_branch.py"), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
-    assert run("refs/heads/proto/login") == 0
-    assert run("handoff/login") == 1
+
+def test_cli_exits_zero_for_a_proto_ref_and_one_otherwise():
+    assert _cli("is-proto", "refs/heads/proto/login").returncode == 0
+    assert _cli("is-proto", "handoff/login").returncode == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [(), ("is-proto",), ("is-proto", "a", "b"), ("other", "proto/login")],
+    ids=["no-args", "no-ref", "extra-ref", "unknown-command"],
+)
+def test_cli_rejects_a_bad_command_line_with_a_usage_error(args):
+    done = _cli(*args)
+
+    assert done.returncode == 2
+    assert done.stdout == ""
+    assert "usage: proto_branch.py is-proto <ref>" in done.stderr
 
 
 _PLUGIN = _REPO_ROOT / "plugins" / "dev-team"
-_PREFIX_LITERAL = re.compile(r"(?<![\w/.-])proto/")
+# Any `proto/`, wherever it sits: `refs/heads/proto/`, `x-proto/` and `.proto/`
+# all spell the prefix. No shipped script has a path-like `proto/` today; a
+# future one that does goes in an allow-list here, with the reason.
+_PREFIX_LITERAL = re.compile(r"proto/")
 
 
 def _shipped_python() -> list[Path]:
@@ -90,12 +110,48 @@ def _shipped_python() -> list[Path]:
     return sorted(found)
 
 
+def _imports_the_prefix(source):
+    """True when `source` runs `from proto_branch import ... PROTO_PREFIX`, in
+    any layout (parenthesised, multi-line, among other names)."""
+    return any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "proto_branch"
+        and any(alias.name == "PROTO_PREFIX" for alias in node.names)
+        for node in ast.walk(ast.parse(source))
+    )
+
+
 def test_the_push_guard_takes_the_prefix_from_the_shared_module():
     source = (_PLUGIN / "hooks" / "proto_push_guard.py").read_text(encoding="utf-8")
 
-    assert re.search(
-        r"^from proto_branch import .*\bPROTO_PREFIX\b", source, re.MULTILINE
-    )
+    assert _imports_the_prefix(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from proto_branch import PROTO_PREFIX\n",
+        "from proto_branch import is_proto_ref, PROTO_PREFIX\n",
+        "from proto_branch import (\n    is_proto_ref,\n    PROTO_PREFIX,\n)\n",
+    ],
+)
+def test_the_import_check_accepts_every_layout_of_the_import(source):
+    assert _imports_the_prefix(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "import proto_branch\n",
+        "from proto_branch import is_proto_ref\n",
+        "# from proto_branch import PROTO_PREFIX\n",
+        "from other import PROTO_PREFIX\n",
+        "PROTO_PREFIX = 'x'\n",
+    ],
+)
+def test_the_import_check_can_fail(source):
+    assert not _imports_the_prefix(source)
 
 
 def _spelling_the_prefix(paths: list[Path]) -> list[Path]:
@@ -110,8 +166,26 @@ def test_no_shipped_script_spells_the_prototype_prefix():
     assert _spelling_the_prefix(_shipped_python()) == []
 
 
-def test_the_prefix_scan_can_fail(tmp_path):
+@pytest.mark.parametrize(
+    "literal",
+    [
+        "proto/login",
+        "refs/heads/proto/",
+        "x-proto/y",
+        ".proto/y",
+        "heads/proto/y",
+    ],
+)
+def test_the_prefix_scan_can_fail(tmp_path, literal):
     script = tmp_path / "script.py"
-    script.write_text('BRANCH = "proto/login"\n', encoding="utf-8")
+    script.write_text(f"BRANCH = {literal!r}\n", encoding="utf-8")
 
     assert _spelling_the_prefix([script]) == [script]
+
+
+@pytest.mark.parametrize("text", ["protocol-fix", "proto", "proto_branch", "prototype"])
+def test_the_prefix_scan_ignores_words_that_only_start_with_proto(tmp_path, text):
+    script = tmp_path / "script.py"
+    script.write_text(f"NAME = {text!r}\n", encoding="utf-8")
+
+    assert _spelling_the_prefix([script]) == []
