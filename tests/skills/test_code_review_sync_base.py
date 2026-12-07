@@ -561,7 +561,7 @@ def test_probe_state_file_matching_head_is_an_unverified_update(repo):
     head = repo.git("rev-parse", "HEAD")
     write_record(repo, repo.path, branch="feature/x", pre_sha="0" * 40, post_sha=head)
     state = probe(repo.path)
-    assert state.record == SyncRecord("feature/x", post_sha=head)
+    assert state.record == SyncRecord("feature/x", head, "0" * 40)
     assert decide(state, None, None).action == "in-progress"
 
 
@@ -770,20 +770,20 @@ def test_start_fast_forwards_a_branch_with_no_commits_of_its_own(behind_main):
     assert repo.git("rev-parse", "HEAD") == repo.git("rev-parse", "origin/main")
 
 
-def conflicting_edits(repo: Repo, published: bool = False) -> str:
-    """Leave ``feature/x`` and ``origin/main`` with conflicting edits to ``f.txt``.
+def conflicting_edits(repo: Repo, published: bool = False, name: str = "f.txt") -> str:
+    """Leave ``feature/x`` and ``origin/main`` with conflicting edits to ``name``.
 
     Returns the branch tip. The branch is checked out and no update has run.
     """
     repo.git("switch", "-q", "main")
-    repo.commit("f.txt", "base\n")
+    repo.commit(name, "base\n")
     repo.git("push", "-q", "origin", "main")
     repo.git("switch", "-q", "-C", "feature/x")
-    own = repo.commit("f.txt", "feature\n")
+    own = repo.commit(name, "feature\n")
     if published:
         repo.git("push", "-q", "-u", "origin", "feature/x")
     repo.git("switch", "-q", "main")
-    repo.commit("f.txt", "main\n")
+    repo.commit(name, "main\n")
     repo.git("push", "-q", "origin", "main")
     repo.git("switch", "-q", "feature/x")
     return own
@@ -869,3 +869,363 @@ def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(r
     assert "sync_base.py continue" in again.guidance
     assert state_file(repo, repo.path).read_text() == saved
     assert json.loads(saved)["pre_sha"] == own
+
+
+def resolve(repo: Repo, text: str = "resolved\n", name: str = "f.txt") -> None:
+    (repo.path / name).write_text(text)
+    repo.git("add", name)
+
+
+def tree_snapshot(repo: Repo) -> tuple[str, str, str]:
+    """HEAD, the index (with modes and SHAs) and the working-tree status."""
+    return (
+        repo.git("rev-parse", "HEAD"),
+        repo.git("ls-files", "-s"),
+        repo.git("status", "--porcelain"),
+    )
+
+
+def in_progress(repo: Repo) -> bool:
+    state = probe(repo.path)
+    return state.rebase_in_progress or state.merge_in_progress
+
+
+UPDATE_KINDS = pytest.mark.parametrize(
+    ("published", "outcome"),
+    [(False, "rebased"), (True, "merged")],
+    ids=["rebase", "merge"],
+)
+
+
+@UPDATE_KINDS
+def test_continue_finishes_a_resolved_conflict_and_lists_the_resolved_files(
+    repo, published, outcome
+):
+    own = conflicting_edits(repo, published)
+    assert start(repo.path).action == "conflict"
+    tip = repo.git("rev-parse", "origin/main")
+    resolve(repo)
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.resolved_files, result.pre_sha) == (
+        outcome,
+        ("f.txt",),
+        own,
+    )
+    assert result.post_sha == repo.git("rev-parse", "HEAD")
+    assert not in_progress(repo)
+    assert is_ancestor(repo, tip)
+    assert (repo.path / "f.txt").read_text() == "resolved\n"
+    saved = json.loads(state_file(repo, repo.path).read_text())
+    assert (saved["pre_sha"], saved["post_sha"]) == (own, result.post_sha)
+
+
+def test_continue_names_files_relative_to_the_repository_root_from_a_subdirectory(repo):
+    conflicting_edits(repo, name="d/f.txt")
+    assert start(repo.path).action == "conflict"
+    resolve(repo, name="d/f.txt")
+    result = sync_base.continue_update(repo.path / "d")
+    assert (result.action, result.resolved_files) == ("rebased", ("d/f.txt",))
+
+
+@UPDATE_KINDS
+def test_continue_refuses_an_unmerged_path_and_leaves_the_update_in_progress(
+    repo, published, outcome
+):
+    conflicting_edits(repo, published)
+    assert start(repo.path).action == "conflict"
+    before = tree_snapshot(repo)
+    saved = state_file(repo, repo.path).read_text()
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.files) == ("unresolved", ("f.txt",))
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+@pytest.mark.parametrize(
+    "marked",
+    [
+        "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> main\n",
+        "ok\n<<<<<<< HEAD\n",
+        "ok\n=======\n",
+        "ok\n>>>>>>> main\n",
+        "ok\r\n=======\r\n",
+    ],
+    ids=["all-three", "start-only", "middle-only", "end-only", "crlf"],
+)
+def test_continue_refuses_a_staged_file_with_conflict_markers(repo, marked):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo, marked)
+    before = tree_snapshot(repo)
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.files) == ("unresolved", ("f.txt",))
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
+
+
+def test_continue_refuses_when_the_working_file_regained_markers_after_staging(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo)
+    (repo.path / "f.txt").write_text("<<<<<<< HEAD\nback\n")
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.files) == ("unresolved", ("f.txt",))
+    assert in_progress(repo)
+
+
+def test_continue_does_not_mistake_marker_like_text_for_a_conflict(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo, "a ======= b\n<<<<<<<<\n  >>>>>>> indented\n")
+    assert sync_base.continue_update(repo.path).action == "rebased"
+
+
+def two_commit_conflict(repo: Repo) -> str:
+    """A branch whose two commits each conflict with ``origin/main``."""
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "base\n")
+    repo.commit("g.txt", "base\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "-C", "feature/x")
+    repo.commit("f.txt", "feature f\n")
+    own = repo.commit("g.txt", "feature g\n")
+    repo.git("switch", "-q", "main")
+    repo.commit("f.txt", "main f\n")
+    repo.commit("g.txt", "main g\n")
+    repo.git("push", "-q", "origin", "main")
+    repo.git("switch", "-q", "feature/x")
+    return own
+
+
+def test_continue_reports_the_next_commit_that_conflicts(repo):
+    own = two_commit_conflict(repo)
+    first = start(repo.path)
+    assert (first.action, first.files) == ("conflict", ("f.txt",))
+    resolve(repo, "f resolved\n", "f.txt")
+    second = sync_base.continue_update(repo.path)
+    assert (second.action, second.files, second.pre_sha) == (
+        "conflict",
+        ("g.txt",),
+        own,
+    )
+    assert in_progress(repo)
+    resolve(repo, "g resolved\n", "g.txt")
+    done = sync_base.continue_update(repo.path)
+    assert done.action == "rebased"
+    assert done.resolved_files == ("g.txt",)
+    assert not in_progress(repo)
+
+
+def test_continue_with_nothing_in_progress_changes_nothing(repo):
+    before = tree_snapshot(repo)
+    result = sync_base.continue_update(repo.path)
+    assert result.action == "nothing-to-continue"
+    assert tree_snapshot(repo) == before
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_continue_after_the_update_already_completed_is_nothing_to_continue(repo):
+    conflicting_edits(repo)
+    start(repo.path)
+    resolve(repo)
+    sync_base.continue_update(repo.path)
+    saved = state_file(repo, repo.path).read_text()
+    assert sync_base.continue_update(repo.path).action == "nothing-to-continue"
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+def test_continue_reports_a_failed_finish_without_unmerged_paths_as_an_error(repo):
+    conflicting_edits(repo, published=True)
+    assert start(repo.path).action == "conflict"
+    resolve(repo)
+    hook = repo.path / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho commit refused >&2\nexit 1\n")
+    hook.chmod(0o755)
+    result = sync_base.continue_update(repo.path)
+    assert result.action == "error"
+    assert "commit refused" in result.error
+    assert in_progress(repo)
+    assert "post_sha" not in json.loads(state_file(repo, repo.path).read_text())
+
+
+def test_finish_clears_the_state_and_the_next_decision_is_not_in_progress(repo):
+    conflicting_edits(repo)
+    start(repo.path)
+    resolve(repo)
+    sync_base.continue_update(repo.path)
+    assert decide(probe(repo.path), None, None).action == "in-progress"
+    result = sync_base.finish(repo.path)
+    assert result.action == "finished"
+    assert not state_file(repo, repo.path).exists()
+    assert decide(probe(repo.path), None, None).action != "in-progress"
+    assert start(repo.path).action == "up-to-date"
+
+
+def test_finish_with_no_state_file_is_nothing_to_finish(repo):
+    result = sync_base.finish(repo.path)
+    assert result.action == "nothing-to-finish"
+
+
+@pytest.mark.parametrize(
+    ("published", "update"),
+    [(False, "rebase"), (True, "merge")],
+    ids=["rebase", "merge"],
+)
+def test_abort_during_a_conflict_restores_head_and_tree_exactly(
+    repo, published, update
+):
+    own = conflicting_edits(repo, published)
+    before = tree_snapshot(repo)
+    assert start(repo.path).action == "conflict"
+    assert in_progress(repo)
+    result = sync_base.abort(repo.path)
+    assert (result.action, result.pre_sha) == ("aborted", own)
+    assert tree_snapshot(repo) == before
+    assert repo.git("branch", "--show-current") == "feature/x"
+    assert not in_progress(repo)
+    assert not state_file(repo, repo.path).exists()
+
+
+@UPDATE_KINDS
+def test_abort_after_a_completed_update_restores_the_pre_update_commit(
+    repo, published, outcome
+):
+    own = conflicting_edits(repo, published)
+    before = tree_snapshot(repo)
+    start(repo.path)
+    resolve(repo)
+    assert sync_base.continue_update(repo.path).action == outcome
+    result = sync_base.abort(repo.path)
+    assert (result.action, result.discarded_files) == ("aborted", ())
+    assert tree_snapshot(repo) == before
+    assert repo.git("rev-parse", "HEAD") == own
+    assert repo.git("branch", "--show-current") == "feature/x"
+    assert not state_file(repo, repo.path).exists()
+    assert (repo.path / "f.txt").read_text() == "feature\n"
+
+
+def test_abort_after_a_clean_update_restores_the_pre_update_commit(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    assert start(repo.path).action == "rebased"
+    assert sync_base.abort(repo.path).action == "aborted"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not (repo.path / "landed.txt").exists()
+
+
+def test_abort_names_the_uncommitted_edits_it_discards(repo):
+    own = conflicting_edits(repo)
+    start(repo.path)
+    resolve(repo)
+    sync_base.continue_update(repo.path)
+    (repo.path / "README.md").write_text("edited while fixing tests\n")
+    repo.git("add", "f.txt")
+    (repo.path / "f.txt").write_text("also edited\n")
+    result = sync_base.abort(repo.path)
+    assert (result.action, result.discarded_files) == (
+        "aborted",
+        ("README.md", "f.txt"),
+    )
+    assert repo.git("rev-parse", "HEAD") == own
+    assert repo.git("status", "--porcelain") == ""
+
+
+def completed_update(repo: Repo) -> sync_base.SyncResult:
+    conflicting_edits(repo)
+    start(repo.path)
+    resolve(repo)
+    return sync_base.continue_update(repo.path)
+
+
+def test_abort_refuses_when_a_commit_was_made_after_the_update(repo):
+    completed = completed_update(repo)
+    newer = repo.commit("review-fix.txt")
+    saved = state_file(repo, repo.path).read_text()
+    result = sync_base.abort(repo.path)
+    assert result.action == "stale-state"
+    assert completed.post_sha in result.reason
+    assert repo.git("rev-parse", "HEAD") == newer
+    assert (repo.path / "review-fix.txt").exists()
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+def test_abort_refuses_when_a_different_branch_is_checked_out_at_the_same_commit(repo):
+    completed = completed_update(repo)
+    repo.git("switch", "-q", "-c", "other")
+    before = tree_snapshot(repo)
+    saved = state_file(repo, repo.path).read_text()
+    result = sync_base.abort(repo.path)
+    assert result.action == "stale-state"
+    assert completed.post_sha in result.reason
+    assert tree_snapshot(repo) == before
+    assert repo.git("branch", "--show-current") == "other"
+    assert state_file(repo, repo.path).read_text() == saved
+
+
+def test_abort_refuses_a_state_file_whose_pre_sha_is_not_a_commit_id(repo):
+    completed_update(repo)
+    path = state_file(repo, repo.path)
+    saved = json.loads(path.read_text())
+    path.write_text(json.dumps({**saved, "pre_sha": "--help"}))
+    head = repo.git("rev-parse", "HEAD")
+    assert sync_base.abort(repo.path).action == "stale-state"
+    assert repo.git("rev-parse", "HEAD") == head
+
+
+def test_abort_with_nothing_recorded_changes_nothing(repo):
+    before = tree_snapshot(repo)
+    result = sync_base.abort(repo.path)
+    assert result.action == "nothing-to-abort"
+    assert tree_snapshot(repo) == before
+
+
+def test_abort_clears_the_state_left_by_an_update_that_never_started(behind_main):
+    repo = behind_main
+    own = repo.commit("own.txt")
+    hook = repo.path / ".git" / "hooks" / "pre-rebase"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    assert start(repo.path).action == "error"
+    result = sync_base.abort(repo.path)
+    assert result.action == "aborted"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert not state_file(repo, repo.path).exists()
+
+
+def test_abort_in_a_linked_worktree_leaves_the_main_clone_alone(conflict_repo):
+    linked = conflict_repo.path.parent / "linked"
+    where = conflicting_branch(conflict_repo, "rebase", linked)
+    main_head = conflict_repo.git("rev-parse", "HEAD")
+    write_record(
+        conflict_repo,
+        where,
+        branch="feature/y",
+        pre_sha=conflict_repo.git("rev-parse", "feature/y", cwd=where),
+        action="rebase",
+        base="origin/main",
+    )
+    assert sync_base.abort(where).action == "aborted"
+    assert conflict_repo.git("rev-parse", "HEAD") == main_head
+    assert not probe(where).rebase_in_progress
+
+
+@pytest.mark.parametrize("command", ["continue", "finish", "abort"])
+def test_cli_lifecycle_commands_with_nothing_to_do_print_json_and_exit_zero(
+    repo, command
+):
+    done = run_cli(repo, command)
+    assert done.returncode == 0
+    assert json.loads(done.stdout)["action"] == f"nothing-to-{command}"
+
+
+def test_cli_continue_then_finish_then_abort_walk_the_whole_update(repo):
+    own = conflicting_edits(repo)
+    assert json.loads(run_cli(repo, "start").stdout)["action"] == "conflict"
+    resolve(repo)
+    finished = json.loads(run_cli(repo, "continue").stdout)
+    assert (finished["action"], finished["resolved_files"]) == ("rebased", ["f.txt"])
+    aborted = json.loads(run_cli(repo, "abort").stdout)
+    assert aborted["action"] == "aborted"
+    assert repo.git("rev-parse", "HEAD") == own
+    assert json.loads(run_cli(repo, "finish").stdout)["action"] == "nothing-to-finish"

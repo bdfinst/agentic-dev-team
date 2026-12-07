@@ -15,6 +15,14 @@ branch, pre-update SHA and (once clean) post-update SHA in a state file. Results
 ``rebased | merged | up-to-date | conflict | error | fetch-failed``, or a
 non-update decision passed through untouched.
 
+``continue_update`` finishes a resolved rebase or merge (or reports the next
+conflicting commit), ``finish`` drops the state file once the caller verified
+the result, and ``abort`` restores the pre-update commit from any state: native
+abort while a rebase or merge is in progress, ``reset --hard`` for a completed
+update. Results: ``rebased | merged | conflict | unresolved | error |
+nothing-to-continue``, ``finished | nothing-to-finish``, ``aborted |
+stale-state | nothing-to-abort``.
+
 ``probe`` is the I/O boundary: it reads that snapshot from git and ``gh``.
 Every command is an argv list, never a shell string. The default base comes
 only from ``review_gate_hash.default_base_ref()``, so the update base and the
@@ -28,6 +36,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -53,6 +62,14 @@ GH_TIMEOUT_SECONDS = 30
 # Listed as a dirty file when ``git diff`` fails, so the tree never reads clean.
 DIFF_FAILED = "(git diff failed)"
 
+# A conflict marker at a line start: git writes ``<<<<<<< <ours>``, a bare
+# ``=======`` and ``>>>>>>> <theirs>``.
+CONFLICT_MARKER = re.compile(r"^(?:<{7}|={7}|>{7})(?:[ \r]|$)", re.MULTILINE)
+COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+# What a finished update reports, keyed by the update that ran.
+OUTCOME = {"rebase": "rebased", "merge": "merged"}
+
 CONTINUE_CMD = "sync_base.py continue"
 ABORT_CMD = "sync_base.py abort"
 
@@ -63,6 +80,7 @@ class SyncRecord:
 
     branch: str
     post_sha: str | None = None
+    pre_sha: str | None = None
 
     def matches(self, branch: str | None, head_sha: str | None) -> bool:
         """True when this record describes an update completed on ``branch`` at ``head_sha``."""
@@ -128,6 +146,8 @@ class SyncResult(Decision):
     remote: str | None = None
     error: str = ""
     exit_code: int | None = None
+    resolved_files: tuple[str, ...] = ()
+    discarded_files: tuple[str, ...] = ()
 
 
 def _skip(reason: str) -> Decision:
@@ -246,6 +266,10 @@ def _git_out(cwd: Path | None, *args: str) -> str | None:
     return done.stdout.strip() or None
 
 
+def _head(cwd: Path | None) -> str | None:
+    return _git_out(cwd, "rev-parse", "--verify", "-q", "HEAD")
+
+
 def _dirty_files(cwd: Path | None) -> tuple[str, ...]:
     """Tracked files with staged or unstaged changes; untracked files are not dirty.
 
@@ -343,12 +367,15 @@ def _read_record(cwd: Path | None) -> SyncRecord | None:
         return None
     try:
         data = json.loads(path.read_text())
-        branch, post_sha = data["branch"], data.get("post_sha")
-        if not isinstance(branch, str) or not isinstance(post_sha, str | None):
+        branch = data["branch"]
+        post_sha, pre_sha = data.get("post_sha"), data.get("pre_sha")
+        if not isinstance(branch, str) or not all(
+            isinstance(sha, str | None) for sha in (post_sha, pre_sha)
+        ):
             raise TypeError("state file fields have the wrong type")
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return SyncRecord(branch="")
-    return SyncRecord(branch, post_sha)
+    return SyncRecord(branch, post_sha, pre_sha)
 
 
 def probe(cwd: Path | None = None) -> BranchState:
@@ -382,6 +409,28 @@ def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
     return tuple(name for name in done.stdout.split("\0") if name)
 
 
+def _git_failed(
+    done: subprocess.CompletedProcess[str], pre_sha: str | None
+) -> SyncResult:
+    return SyncResult(
+        "error",
+        error=done.stderr.strip(),
+        exit_code=done.returncode,
+        pre_sha=pre_sha,
+    )
+
+
+def _failed_update(
+    cwd: Path | None, done: subprocess.CompletedProcess[str], pre_sha: str | None
+) -> SyncResult:
+    """A rebase or merge step that exited non-zero: ``conflict`` when paths are
+    unmerged, otherwise ``error``."""
+    files = _unmerged_files(cwd)
+    if files:
+        return SyncResult("conflict", files=files, pre_sha=pre_sha)
+    return _git_failed(done, pre_sha)
+
+
 def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult:
     """Run the rebase or merge, recording the state first so ``abort`` can undo it."""
     base, pre_sha = state.default_base, state.head_sha
@@ -395,22 +444,10 @@ def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult
     verb = ("rebase",) if action == "rebase" else ("merge", "--no-edit")
     done = _git(cwd, *verb, base)
     if done.returncode != 0:
-        files = _unmerged_files(cwd)
-        if files:
-            return SyncResult("conflict", files=files, pre_sha=pre_sha)
-        return SyncResult(
-            "error",
-            error=done.stderr.strip(),
-            exit_code=done.returncode,
-            pre_sha=pre_sha,
-        )
-    post_sha = _git_out(cwd, "rev-parse", "--verify", "-q", "HEAD")
+        return _failed_update(cwd, done, pre_sha)
+    post_sha = _head(cwd)
     _write_state(cwd, **record, post_sha=post_sha)
-    return SyncResult(
-        "rebased" if action == "rebase" else "merged",
-        pre_sha=pre_sha,
-        post_sha=post_sha,
-    )
+    return SyncResult(OUTCOME[action], pre_sha=pre_sha, post_sha=post_sha)
 
 
 def start(
@@ -438,6 +475,185 @@ def start(
     return _run_update(cwd, state, decision.action)
 
 
+def _in_progress(cwd: Path | None) -> str | None:
+    """``"rebase"``, ``"merge"`` or None."""
+    if _exists(cwd, "rebase-merge") or _exists(cwd, "rebase-apply"):
+        return "rebase"
+    return "merge" if _exists(cwd, "MERGE_HEAD") else None
+
+
+def _resolved_paths(cwd: Path | None) -> tuple[str, ...]:
+    """Paths that were unmerged and have since been staged, relative to the
+    repository root; git keeps them in the index as resolve-undo entries."""
+    done = _git(cwd, "ls-files", "--resolve-undo", "--full-name", "-z")
+    entries = (entry.partition("\t")[2] for entry in done.stdout.split("\0"))
+    return tuple(sorted({path for path in entries if path}))
+
+
+def _has_markers(text: str) -> bool:
+    return CONFLICT_MARKER.search(text) is not None
+
+
+def _files_with_markers(cwd: Path | None, paths: tuple[str, ...]) -> tuple[str, ...]:
+    """Paths whose staged blob or working file still contains conflict markers."""
+    top = _git_out(cwd, "rev-parse", "--show-toplevel")
+    if top is None:
+        return ()
+    marked = []
+    for path in paths:
+        staged = _git(Path(top), "show", f":{path}")
+        try:
+            working = (Path(top) / path).read_bytes().decode(errors="replace")
+        except OSError:
+            working = ""
+        if _has_markers(staged.stdout if staged.returncode == 0 else "") or (
+            _has_markers(working)
+        ):
+            marked.append(path)
+    return tuple(marked)
+
+
+def _update_state(cwd: Path | None, **fields: str | None) -> None:
+    """Merge ``fields`` into an existing, readable state file; never create one."""
+    path = _git_path(cwd, STATE_FILE)
+    if path is None or not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text())
+        data.update(fields)
+    except (OSError, ValueError, AttributeError):
+        return
+    path.write_text(json.dumps(data))
+
+
+def continue_update(cwd: Path | None = None) -> SyncResult:
+    """Finish a rebase or merge whose conflicts the caller resolved and staged.
+
+    Refuses while any path is unmerged or a resolved file still holds conflict
+    markers; the update then stays in progress. A later commit of a rebase may
+    conflict again, which is reported as ``conflict`` for the caller to loop on.
+    """
+    kind = _in_progress(cwd)
+    if kind is None:
+        return SyncResult("nothing-to-continue", "no rebase or merge in progress")
+    resolved = _resolved_paths(cwd)
+    unresolved = tuple(
+        sorted({*_unmerged_files(cwd), *_files_with_markers(cwd, resolved)})
+    )
+    if unresolved:
+        return SyncResult(
+            "unresolved", "unmerged paths or conflict markers remain", files=unresolved
+        )
+    record = _read_record(cwd)
+    pre_sha = record.pre_sha if record is not None else None
+    verb = (
+        ("-c", "core.editor=true", "rebase", "--continue")
+        if kind == "rebase"
+        else ("commit", "--no-edit")
+    )
+    done = _git(cwd, *verb)
+    if done.returncode != 0:
+        return _failed_update(cwd, done, pre_sha)
+    post_sha = _head(cwd)
+    _update_state(cwd, post_sha=post_sha)
+    return SyncResult(
+        OUTCOME[kind], pre_sha=pre_sha, post_sha=post_sha, resolved_files=resolved
+    )
+
+
+def finish(cwd: Path | None = None) -> SyncResult:
+    """Drop the state file once the caller verified the update (tests, lint)."""
+    path = _git_path(cwd, STATE_FILE)
+    if path is None or not path.is_file():
+        return SyncResult("nothing-to-finish")
+    path.unlink()
+    return SyncResult("finished")
+
+
+def _tracked_changes(cwd: Path | None) -> tuple[str, ...]:
+    done = _git(cwd, "diff", "--name-only", "-z", "HEAD")
+    return tuple(sorted(name for name in done.stdout.split("\0") if name))
+
+
+def _restored(cwd: Path | None, pre_sha: str | None) -> bool:
+    """HEAD is the pre-update commit (when known) and no tracked file is dirty."""
+    return (pre_sha is None or _head(cwd) == pre_sha) and not _dirty_files(cwd)
+
+
+def _aborted(
+    cwd: Path | None, pre_sha: str | None, discarded: tuple[str, ...] = ()
+) -> SyncResult:
+    """Confirm the pre-update state is back, then drop the state file."""
+    if not _restored(cwd, pre_sha):
+        return SyncResult(
+            "error",
+            error="HEAD or the working tree differs from the pre-update state",
+            pre_sha=pre_sha,
+        )
+    finish(cwd)
+    return SyncResult("aborted", pre_sha=pre_sha, discarded_files=discarded)
+
+
+def _abort_recorded(cwd: Path | None, record: SyncRecord) -> SyncResult:
+    """Undo an update that is no longer in progress, if the branch still sits
+    where the update left it."""
+    # An update that never moved HEAD (it errored) has only its pre-update
+    # commit to compare against.
+    expected = record.post_sha or record.pre_sha
+    resettable = record.post_sha is None or bool(
+        COMMIT_ID.fullmatch(record.pre_sha or "")
+    )
+    if (
+        expected is None
+        or not resettable
+        or _current_branch(cwd, False) != record.branch
+        or _head(cwd) != expected
+    ):
+        return SyncResult(
+            "stale-state",
+            f"branch or HEAD moved since the update recorded {expected}",
+            pre_sha=record.pre_sha,
+            post_sha=record.post_sha,
+        )
+    if record.post_sha is None:
+        finish(cwd)
+        return SyncResult("aborted", pre_sha=record.pre_sha)
+    discarded = _tracked_changes(cwd)
+    done = _git(cwd, "reset", "--hard", record.pre_sha)
+    if done.returncode != 0:
+        return _git_failed(done, record.pre_sha)
+    return _aborted(cwd, record.pre_sha, discarded)
+
+
+def abort(cwd: Path | None = None) -> SyncResult:
+    """Restore the branch to its pre-update commit and tree, then drop the state.
+
+    In progress: the native abort. Completed: ``reset --hard <pre_sha>``, only
+    when the branch and HEAD are still where the update left them; otherwise
+    ``stale-state`` and nothing changes.
+    """
+    kind = _in_progress(cwd)
+    record = _read_record(cwd)
+    if kind is None:
+        return (
+            SyncResult("nothing-to-abort")
+            if record is None
+            else _abort_recorded(cwd, record)
+        )
+    pre_sha = record.pre_sha if record is not None else None
+    done = _git(cwd, kind, "--abort")
+    if done.returncode != 0:
+        return _git_failed(done, pre_sha)
+    return _aborted(cwd, pre_sha)
+
+
+LIFECYCLE: dict[str, Callable[[], SyncResult]] = {
+    "continue": continue_update,
+    "finish": finish,
+    "abort": abort,
+}
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -451,6 +667,12 @@ def _build_parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--skip-reason", default=None)
         command.add_argument("--since", default=None)
+    for name, help_text in (
+        ("continue", "finish a resolved rebase or merge and print the result as JSON"),
+        ("finish", "drop the state file after the update was verified"),
+        ("abort", "restore the pre-update branch and print the result as JSON"),
+    ):
+        commands.add_parser(name, help=help_text)
     return parser
 
 
@@ -458,8 +680,10 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     if args.command == "start":
         outcome = start(None, args.skip_reason, args.since)
-    else:
+    elif args.command == "decide":
         outcome = decide(probe(), args.skip_reason, args.since)
+    else:
+        outcome = LIFECYCLE[args.command]()
     print(json.dumps(dataclasses.asdict(outcome)))
     return 0
 
