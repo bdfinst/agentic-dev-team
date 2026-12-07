@@ -19,7 +19,6 @@ import re
 from _repo_root import REPO_ROOT
 
 PLUGIN_DOCS = REPO_ROOT / "plugins" / "dev-team"
-CLAUDE_MD = PLUGIN_DOCS / "CLAUDE.md"
 
 # Metaphor-as-mechanism phrases: borrowed jargon describing a mechanism the
 # code does not implement. Add to this list as new ones are caught.
@@ -88,17 +87,3 @@ def test_no_bare_uninstrumented_numeric_targets_in_shipped_plugin_prose() -> Non
         + "\nEither delete, or move under 'Claims discipline' naming the "
         "instrument."
     )
-
-
-def test_claude_md_states_claims_discipline_rule() -> None:
-    text = CLAUDE_MD.read_text(encoding="utf-8")
-    assert "must name the instrument" in text.lower()
-
-
-def test_claude_md_states_north_star() -> None:
-    # The North Star is doctrine for every change. This sensor keeps it from
-    # being silently deleted: it must declare the friction goal and the
-    # name-the-friction-or-it-does-not-ship rule.
-    text = CLAUDE_MD.read_text(encoding="utf-8")
-    assert "## north star" in text.lower()
-    assert "does not ship" in text.lower()

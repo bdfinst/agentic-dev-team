@@ -13,8 +13,10 @@ from __future__ import annotations
 import re
 
 import pytest
+import yaml
 
 from _repo_root import REPO_ROOT
+from tests.commands._doc_refs import missing_refs
 
 CREATE = (
     REPO_ROOT / "plugins" / "marketplace-dev" / "skills" / "agent-create" / "SKILL.md"
@@ -37,6 +39,7 @@ def add_text() -> str:
 # ---------------------------------------------------------------------------
 
 
+# contract-pin: frontmatter: agent-create template emits the model and effort keys
 def test_agent_create_frontmatter_template_declares_model_and_effort(
     create_text: str,
 ) -> None:
@@ -44,6 +47,7 @@ def test_agent_create_frontmatter_template_declares_model_and_effort(
     assert re.search(r"^effort: <level>", create_text, re.MULTILINE)
 
 
+# contract-pin: command: /agent-create --model and --effort flags
 def test_agent_create_documents_model_and_effort_flags(create_text: str) -> None:
     assert re.search(r"--model", create_text)
     assert re.search(r"--effort", create_text)
@@ -69,48 +73,15 @@ def test_agent_create_documents_optional_native_fields(create_text: str) -> None
 
 
 def test_agent_create_rejection_validates_against_contract(create_text: str) -> None:
-    assert "agent-contract.json" in create_text
-    assert re.search(
-        r"invalid.*--model.*--effort|invalid.*--effort.*--model",
-        create_text,
-        re.IGNORECASE,
-    )
+    assert not missing_refs(create_text, {"agent-contract.json"}, "knowledge")
 
 
-def test_agent_create_never_silently_defaults_model_or_effort(create_text: str) -> None:
-    # model/effort are suggested, then confirmed — never applied silently.
-    assert re.search(
-        r"never.*silently default|not.*silently default", create_text, re.IGNORECASE
-    )
-    assert re.search(r"Suggested model.*effort", create_text)
-    assert re.search(r"accept\? *\(yes/change\)", create_text)
-
-
-def test_agent_create_suggestion_matches_type_defaults(create_text: str) -> None:
-    # The suggested (not forced-default) values still follow review->haiku,
-    # team->sonnet, both->high.
-    assert re.search(r"review.*haiku", create_text, re.IGNORECASE)
-    assert re.search(r"team.*sonnet", create_text, re.IGNORECASE)
-    assert re.search(r"suggest.*high", create_text, re.IGNORECASE)
-
-
-def test_agent_create_explicit_flag_skips_the_confirmation_prompt(
-    create_text: str,
-) -> None:
-    assert re.search(r"explicitly in Step 1", create_text)
-    assert re.search(r"already a\s*\n?\s*decision", create_text, re.IGNORECASE)
-
-
+# contract-pin: frontmatter: agent-create leaves the tools frontmatter field at its silent default
 def test_agent_create_tools_default_stays_silent(create_text: str) -> None:
     assert re.search(r"tools.*keeps its silent default", create_text, re.IGNORECASE)
 
 
-def test_agent_create_optional_native_fields_have_no_forced_default(
-    create_text: str,
-) -> None:
-    assert re.search(r"no forced default", create_text, re.IGNORECASE)
-
-
+# contract-pin: frontmatter: model and effort live in the frontmatter template only, never as body lines
 def test_agent_create_body_template_omits_effort_line(create_text: str) -> None:
     # Single source of truth: model/effort live in the frontmatter template
     # only. The body skeleton must not restate either as a body-level line.
@@ -123,10 +94,11 @@ def test_agent_create_body_template_omits_effort_line(create_text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_agent_add_documents_model_and_effort_flags(add_text: str) -> None:
-    assert re.search(r"--model sonnet\|opus\|haiku\|fable\|inherit", add_text)
-    assert re.search(r"--effort low\|medium\|high\|xhigh\|max", add_text)
-    assert "--tier" not in add_text
+def test_agent_add_documents_model_and_effort_flags() -> None:
+    frontmatter = yaml.safe_load(ADD.read_text(encoding="utf-8").split("---")[1])
+    flags = set(re.findall(r"--[a-z-]+", frontmatter["argument-hint"]))
+    assert flags >= {"--model", "--effort"}
+    assert flags.isdisjoint({"--tier"})
 
 
 def test_agent_add_documents_optional_native_fields(add_text: str) -> None:

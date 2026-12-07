@@ -18,10 +18,12 @@ def text() -> str:
     return AGENT.read_text(encoding="utf-8")
 
 
+# contract-pin: schema-field: status pass|warn|fail|skip output field, required by hooks/eval_compliance_check.py
 def test_has_json_output_schema_with_status_field(text: str) -> None:
     assert '"status": "pass|warn|fail|skip"' in text
 
 
+# contract-pin: schema-field: error/warning/suggestion severity values, required by hooks/eval_compliance_check.py
 def test_has_severity_definitions_covering_error_warning_suggestion(
     text: str,
 ) -> None:
@@ -31,9 +33,11 @@ def test_has_severity_definitions_covering_error_warning_suggestion(
     assert "suggestion" in text
 
 
+# contract-pin: anchor: ## Skip heading, required by hooks/eval_compliance_check.py
 def test_has_skip_section(text: str) -> None:
     assert "## Skip" in text
 
 
+# contract-pin: schema-field: Context needs, read by hooks/eval_compliance_check.py
 def test_has_context_needs_full_file_line(text: str) -> None:
     assert "Context needs: full-file" in text

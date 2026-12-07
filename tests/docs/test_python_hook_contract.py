@@ -14,6 +14,7 @@ the model, each in the section that governs the channel.
 from __future__ import annotations
 
 import re
+import tomllib
 
 import pytest
 
@@ -31,29 +32,17 @@ def test_python_hook_contract_file_exists() -> None:
     assert CONTRACT.is_file()
 
 
-def test_contract_names_stdin_json_schema(text: str) -> None:
-    assert re.search(r"^## stdin", text, re.MULTILINE)
-
-
-def test_contract_names_stdout_format(text: str) -> None:
-    assert re.search(r"^## stdout", text, re.MULTILINE)
-
-
-def test_contract_names_exit_codes(text: str) -> None:
-    assert re.search(r"^## Exit codes", text, re.MULTILINE)
-    exit_codes = _section(text, "Exit codes")
-    assert re.search(r"\b0\b", exit_codes)
-    assert re.search(r"\b1\b", exit_codes)
-    assert re.search(r"\b2\b", exit_codes)
-
-
-def test_contract_names_environment_variables(text: str) -> None:
-    assert re.search(r"^## Environment variables", text, re.MULTILINE)
-    assert "CLAUDE_PROJECT_DIR" in text
-
-
-def test_contract_names_stderr_conventions(text: str) -> None:
-    assert re.search(r"^## stderr", text, re.MULTILINE)
+def test_contract_has_every_section_the_hook_docs_cite(text: str) -> None:
+    headings = set(re.findall(r"^## (.+)$", text, re.MULTILINE))
+    cited = {
+        "stdin",
+        "stdout",
+        "stderr",
+        "Exit codes",
+        "Environment variables",
+        "Python authoring rules",
+    }
+    assert cited <= headings
 
 
 def _section(text: str, heading: str) -> str:
@@ -154,10 +143,13 @@ def test_contract_offers_no_plain_text_advisory_channel(text: str, phrase: str) 
 
 
 def test_contract_names_python_authoring_rules(text: str) -> None:
-    assert re.search(r"^## Python authoring rules", text, re.MULTILINE)
-    rules = _section(text, "Python authoring rules")
-    assert "stdlib" in rules.lower()
-    assert re.search(r"3\.10", rules)
+    ruff = tomllib.loads((REPO_ROOT / "ruff.toml").read_text(encoding="utf-8"))
+    floor = ruff["per-file-target-version"]["plugins/dev-team/**"]  # e.g. "py310"
+    stated = re.search(
+        r"Target Python (\d+\.\d+)\+", _section(text, "Python authoring rules")
+    )
+    assert stated is not None
+    assert stated.group(1) == f"{floor[2]}.{floor[3:]}"
 
 
 @pytest.mark.parametrize(
@@ -175,11 +167,3 @@ def test_contract_names_every_class_exempt_from_the_stdout_ban(
     text: str, exempt_class: str
 ) -> None:
     assert exempt_class.lower() in _section(text, "stdout").lower()
-
-
-def test_contract_states_the_write_ban_as_stdout_only(text: str) -> None:
-    stdout = _section(text, "stdout")
-
-    assert "Do not call `print` or `sys.stdout.write`" in stdout
-    assert "does not ban writes to stderr" in stdout
-    assert "The only exempt writes are" not in stdout

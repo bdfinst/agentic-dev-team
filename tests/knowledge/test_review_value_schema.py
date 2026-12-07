@@ -47,9 +47,11 @@ def audit() -> str:
 
 
 class TestSeverityBreakdown:
+    # contract-pin: schema-field: severity_breakdown in review-value.jsonl
     def test_documented_in_telemetry_schema(self, telemetry):
         assert "severity_breakdown" in telemetry
 
+    # contract-pin: schema-field: severity_breakdown in review-value.jsonl
     def test_documented_in_performance_metrics(self, perf):
         assert "severity_breakdown" in perf
 
@@ -60,22 +62,27 @@ class TestSeverityBreakdown:
         for bucket in ("errors", "warnings", "suggestions"):
             assert bucket in build
 
+    # contract-pin: schema-field: severity_breakdown in review-value.jsonl
     def test_harness_audit_consumes_it(self, audit):
         assert "severity_breakdown" in audit
 
 
 class TestSourceProvenance:
+    # contract-pin: schema-field: source / build-checkpoint provenance in review-value.jsonl
     def test_documented_in_telemetry_schema(self, telemetry):
         assert "source" in telemetry
         assert "build-checkpoint" in telemetry
         assert "code-review" in telemetry
 
+    # contract-pin: schema-field: source / build-checkpoint provenance in review-value.jsonl
     def test_documented_in_performance_metrics(self, perf):
         assert "build-checkpoint" in perf
 
+    # contract-pin: schema-field: source / build-checkpoint provenance in review-value.jsonl
     def test_emitted_by_build(self, build):
         assert "build-checkpoint" in build
 
+    # contract-pin: schema-field: source / build-checkpoint provenance in review-value.jsonl
     def test_harness_audit_excludes_readonly_from_fix_rate(self, audit):
         # Step 4 filters to build-checkpoint rows before the drop-candidate
         # fix-rate computation, and reports finding-rate for read-only rows.

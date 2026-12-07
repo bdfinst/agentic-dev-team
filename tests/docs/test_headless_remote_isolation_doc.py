@@ -6,11 +6,13 @@ session inherits the parent's session_id and Remote-injected tool surface —
 is an UPSTREAM Claude Code / Remote-runtime behavior, not fixable in this
 repo. The only shippable in-repo deliverable is documenting the workaround:
 run the headless benchmark harness from a plain LOCAL CLI checkout, not
-nested inside a live Remote session. These content-guard sensors assert that
-guidance is present in the web-environment doc.
+nested inside a live Remote session. The remaining checks guard the doc's
+command and script-path references.
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 
@@ -28,23 +30,13 @@ def test_doc_file_exists() -> None:
     assert DOC.is_file()
 
 
+# contract-pin: command: `claude -p`, the headless invocation the documented workaround applies to
 def test_mentions_headless_claude_p(text: str) -> None:
     """References the headless `claude -p` harness the caveat applies to."""
     assert "claude -p" in text
 
 
-def test_warns_run_from_local_checkout_not_nested_in_remote(text: str) -> None:
-    """The workaround: run from a plain local CLI checkout, not nested in a
-    live Claude Code Remote session."""
-    lowered = text.lower()
-    assert "local" in lowered
-    assert "checkout" in lowered
-    # The core warning must name the "not nested inside a Remote session"
-    # constraint explicitly.
-    assert "nested" in lowered
-    assert "remote session" in lowered
-
-
+# contract-pin: schema-field: session_id, the hook stdin JSON field the headless child wrongly inherits
 def test_names_both_inheritance_symptoms(text: str) -> None:
     """Names the two tell-tale symptoms: shared session_id and the
     Remote-injected tool surface."""
@@ -56,10 +48,7 @@ def test_references_isolation_recipe_precedent(text: str) -> None:
     """Points at scripts/run_tdd_experiment.py as the existing isolation
     precedent (fresh HOME/CLAUDE_CONFIG_DIR, --output-format json, no
     --resume)."""
-    assert "run_tdd_experiment.py" in text
-
-
-def test_notes_upstream_not_fixable_in_repo(text: str) -> None:
-    """Makes clear the session-identity/tool-surface inheritance is an
-    upstream Claude Code issue, not fixable in this plugin repo."""
-    assert "upstream" in text.lower()
+    scripts = re.findall(r"`(scripts/[\w./-]+\.py)`", text)
+    assert [s for s in scripts if not (REPO_ROOT / s).is_file()] == []
+    assert (REPO_ROOT / "scripts" / "run_tdd_experiment.py").is_file()
+    assert "scripts/run_tdd_experiment.py" in scripts

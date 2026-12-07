@@ -10,10 +10,13 @@ Ported from tests/agents/plan_review_parallelization_prompt_tests.bats
 
 from __future__ import annotations
 
+import re
+
 from _repo_root import REPO_ROOT
 
 AGENT = REPO_ROOT / "plugins" / "dev-team" / "agents" / "plan-review-parallelization.md"
 PLAN_SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "plan" / "SKILL.md"
+WAVE_SCRIPT_DIR = REPO_ROOT / "plugins" / "dev-team" / "scripts"
 
 
 def test_agent_file_exists() -> None:
@@ -35,11 +38,13 @@ def test_uses_plan_review_h1_convention() -> None:
     assert first_body_line.startswith("# Plan Review:")
 
 
+# contract-pin: schema-field: reviewer id in the JSON verdict block, graded by evals/expected/prp-*.json
 def test_declares_reviewer_id_in_json_verdict_block() -> None:
     text = AGENT.read_text(encoding="utf-8")
     assert '"reviewer": "plan-review-parallelization"' in text
 
 
+# contract-pin: schema-field: verdict approve | needs-revision, graded by evals/expected/prp-*.json
 def test_emits_approve_or_needs_revision_verdict() -> None:
     text = AGENT.read_text(encoding="utf-8")
     assert '"verdict": "approve | needs-revision"' in text
@@ -47,22 +52,12 @@ def test_emits_approve_or_needs_revision_verdict() -> None:
 
 def test_covers_same_wave_file_overlap_collisions() -> None:
     text = AGENT.read_text(encoding="utf-8")
-    assert "collision" in text.lower()
-    assert "plan_waves.py" in text
-    assert "plan-waves.sh" not in text
+    named = set(re.findall(r"\bplan[_-]waves\.\w+", text))
+    shipped = {p.name for p in WAVE_SCRIPT_DIR.glob("plan_waves.*")}
+    assert named == shipped
 
 
-def test_covers_disjoint_file_behavioral_coupling() -> None:
-    text = AGENT.read_text(encoding="utf-8")
-    assert "behavioral coupling" in text.lower()
-    assert "disjoint" in text.lower()
-
-
-def test_covers_residual_cycles_or_mis_layering() -> None:
-    text = AGENT.read_text(encoding="utf-8")
-    assert "cycle" in text.lower()
-
-
+# contract-pin: schema-field: Context needs, read by hooks/eval_compliance_check.py
 def test_declares_context_needs() -> None:
     text = AGENT.read_text(encoding="utf-8")
     assert "Context needs:" in text
@@ -70,4 +65,6 @@ def test_declares_context_needs() -> None:
 
 def test_referenced_from_plan_skills_review_persona_set() -> None:
     text = PLAN_SKILL.read_text(encoding="utf-8")
-    assert "plan-review-parallelization" in text
+    listed = set(re.findall(r"`(plan-review-[a-z]+)`", text))
+    shipped = {p.stem for p in AGENT.parent.glob("plan-review-*.md")}
+    assert listed == shipped

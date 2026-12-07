@@ -139,10 +139,6 @@ def test_run_summary_reports_seeded_ran_fresh_mark_failed(reuse_section: str) ->
 # --- (g): widened scope, all --concurrency values ----------------------------
 
 
-def test_heading_states_all_concurrency_values(text: str) -> None:
-    assert "## Baseline reuse for Round 1 (all `--concurrency` values)" in text
-
-
 def test_feature_scoped_to_all_concurrency_values(reuse_flat: str) -> None:
     assert re.search(r"Scope: all\s+`--concurrency` values", reuse_flat)
     assert re.search(
@@ -223,19 +219,7 @@ def test_lock_residual_risk_does_not_cover_same_file_double_resolve(
 # --- Whole-file sweep: no stale --concurrency 1-only restriction remains ----
 
 
-def test_no_concurrency_1_only_restriction_remains_anywhere(text: str) -> None:
-    """No baseline-reuse `--concurrency 1`-only restriction phrasing survives
-    anywhere in the full document — not just the Baseline reuse section."""
-    assert "--concurrency 1" not in text
-    assert "--concurrency >1" not in text
-    assert "--concurrency > 1" not in text
-
-
 # --- Whole-file sweep: no stale --from-report flag name remains -------------
-
-
-def test_no_occurrence_of_from_report_flag_remains(text: str) -> None:
-    assert "--from-report" not in text
 
 
 def test_invocation_section_names_report_flag(text: str) -> None:

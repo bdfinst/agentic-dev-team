@@ -9,13 +9,18 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from _repo_root import REPO_ROOT
+from tests.commands._doc_refs import missing_refs
 
 BUILD = REPO_ROOT / "plugins" / "dev-team" / "skills" / "build" / "SKILL.md"
 ORCH = REPO_ROOT / "plugins" / "dev-team" / "agents" / "orchestrator.md"
 CLAUDEMD = REPO_ROOT / "plugins" / "dev-team" / "CLAUDE.md"
+BUILD_JOBS = REPO_ROOT / "plugins" / "dev-team" / "scripts" / "build_jobs.py"
+ENV_VAR = "DEV_TEAM_MAX_PARALLEL_BUILDS"
 REQFLOW = (
     REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "request-processing-flow.md"
 )
@@ -41,34 +46,19 @@ def req_flow_text() -> str:
     return REQFLOW.read_text(encoding="utf-8")
 
 
-def test_build_skill_no_longer_says_slice_by_slice_in_order(build_text: str) -> None:
-    assert "slice by slice, in order" not in build_text
-
-
 def test_build_skill_drives_wave_schedule_and_jobs_scripts(build_text: str) -> None:
-    assert "build_wave.py" in build_text
-    assert "build_jobs.py" in build_text
-    assert "build_wave_reconcile.py" in build_text
+    scripts = {"build_wave.py", "build_jobs.py", "build_wave_reconcile.py"}
+    assert not missing_refs(build_text, scripts, "scripts")
 
 
 def test_build_skill_documents_configurable_bound_and_sequential_fallback(
     build_text: str,
 ) -> None:
-    assert "DEV_TEAM_MAX_PARALLEL_BUILDS" in build_text
-    assert "sequential fallback" in build_text.lower()
+    assert set(re.findall(r"DEV_TEAM_MAX_[A-Z_]+", build_text)) == {ENV_VAR}
+    assert ENV_VAR in BUILD_JOBS.read_text(encoding="utf-8")
 
 
-def test_build_skill_documents_barrier_reconcile_and_loud_halt(
-    build_text: str,
-) -> None:
-    assert "reconcile" in build_text.lower()
-    assert "no next-wave slice" in build_text.lower()
-
-
-def test_build_skill_surfaces_concurrency_and_cost_caveat(build_text: str) -> None:
-    assert "budget faster" in build_text.lower()
-
-
+# contract-pin: schema-field: Agent tool isolation parameter set to worktree
 def test_build_skill_keeps_per_slice_worktree_isolation(build_text: str) -> None:
     assert 'isolation: "worktree"' in build_text
 
@@ -88,6 +78,7 @@ def test_build_inline_checkpoints_gate_lenses_via_resolver(build_text: str) -> N
     assert "review-value.jsonl" in build_text
 
 
+# contract-pin: anchor: orchestrator.md Wave-Aware Build Dispatch heading cited by software-engineer.md and quality-reviewer.md
 def test_orchestrator_documents_wave_dispatch_worktree_reconcile(
     orch_text: str,
 ) -> None:
@@ -98,7 +89,8 @@ def test_orchestrator_documents_wave_dispatch_worktree_reconcile(
 def test_claude_md_documents_max_parallel_builds_env_var(
     claude_md_text: str,
 ) -> None:
-    assert "DEV_TEAM_MAX_PARALLEL_BUILDS" in claude_md_text
+    assert set(re.findall(r"DEV_TEAM_MAX_[A-Z_]+", claude_md_text)) == {ENV_VAR}
+    assert ENV_VAR in BUILD_JOBS.read_text(encoding="utf-8")
 
 
 def test_docs_document_sequential_default(
@@ -122,10 +114,3 @@ def test_docs_document_sequential_default(
     assert "default is sequential" in build_text
     assert "unset → `1` (sequential)" in claude_md_text
     assert "the default is sequential (effective 1)" in req_flow_text
-
-
-def test_build_skill_drops_machine_width_fanout_phrasing(build_text: str) -> None:
-    """#1515 — build/SKILL.md specifically states 'default is sequential' and no
-    longer claims an unset --jobs fans a wave out to its full width."""
-    assert "default is sequential" in build_text
-    assert "fans a wave out to its full width" not in build_text

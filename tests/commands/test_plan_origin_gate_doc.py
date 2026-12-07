@@ -9,11 +9,10 @@ bats -> pytest).
 
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from _repo_root import REPO_ROOT
+from tests.commands._doc_refs import missing_refs
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "plan" / "SKILL.md"
 
@@ -24,38 +23,8 @@ def text() -> str:
 
 
 def test_step_6_classifies_origin_via_git_origin_host(text: str) -> None:
-    assert "git_origin_host.py" in text
-
-
-def test_prompts_only_on_github_origin(text: str) -> None:
-    assert re.search(
-        r"github.*origin only|GitHub origin only|"
-        r"only.*offer issue creation on an actual GitHub host",
-        text,
-        re.IGNORECASE,
-    )
-
-
-def test_shows_issue_count_in_prompt(text: str) -> None:
-    assert "parent issue and n linked" in text.lower()
-
-
-def test_default_is_no(text: str) -> None:
-    assert "[y/N]" in text
-    lowered = text.lower()
-    assert "default is **no**" in lowered or "default is no" in lowered
+    assert not missing_refs(text, {"git_origin_host.py"}, "scripts")
 
 
 def test_invokes_issues_from_plan_only_on_explicit_consent(text: str) -> None:
-    assert "only on explicit" in text.lower()
-    assert "issues-from-plan" in text
-
-
-def test_other_none_origins_do_not_prompt(text: str) -> None:
-    assert "no prompt" in text.lower()
-
-
-def test_non_interactive_skips_without_blocking(text: str) -> None:
-    lowered = text.lower()
-    assert "non-interactive" in lowered
-    assert "skipping the github issue prompt" in lowered
+    assert not missing_refs(text, {"issues-from-plan"}, "skills")

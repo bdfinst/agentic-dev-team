@@ -170,6 +170,7 @@ def test_skipped_slice_blocker_is_driven_by_the_skipped_with_scenarios_field() -
     assert "`skipped_with_scenarios`" in sentence
 
 
+# contract-pin: schema-field: skipped_with_scenarios, the field plan_falsifiers.py reports
 def test_critic_text_names_skipped_with_scenarios() -> None:
     assert "skipped_with_scenarios" in _text()
 

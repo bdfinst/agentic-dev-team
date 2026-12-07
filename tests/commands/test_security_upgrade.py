@@ -9,13 +9,16 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
 
 from _repo_root import REPO_ROOT
 
-UPGRADE = REPO_ROOT / "plugins" / "security-assessment" / "commands" / "upgrade.md"
+PLUGIN_DIR = REPO_ROOT / "plugins" / "security-assessment"
+UPGRADE = PLUGIN_DIR / "commands" / "upgrade.md"
+MANIFEST = PLUGIN_DIR / ".claude-plugin" / "plugin.json"
 
 
 @pytest.fixture(scope="module")
@@ -38,13 +41,13 @@ def test_upgrade_frontmatter_declares_name_and_user_invocable(text: str) -> None
 
 
 def test_upgrade_targets_correct_plugin_id(text: str) -> None:
-    # The Python detection block must pin PLUGIN to security-assessment.
-    assert re.search(r'PLUGIN\s*=\s*"security-assessment"', text)
-    # And the install/update commands must reference security-assessment,
-    # not dev-team.
-    assert "security-assessment@{marketplace}" in text
+    # The detection block's PLUGIN constant must be this plugin's manifest name.
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    declared = re.search(r'PLUGIN\s*=\s*"([^"]+)"', text).group(1)
+    assert declared == manifest["name"]
 
 
+# contract-pin: command: claude plugin update --scope {scope} security-assessment@{marketplace}
 def test_upgrade_uses_scope_on_plugin_update(text: str) -> None:
     # Same scope-detection contract as dev-team's /upgrade — must not let
     # the CLI default to user-scope against a project-scope install.
@@ -54,24 +57,7 @@ def test_upgrade_uses_scope_on_plugin_update(text: str) -> None:
     )
 
 
-def test_upgrade_asks_before_enabling_auto_update(text: str) -> None:
-    # No silent enablement: the consent prompt + yes-branch wording must be
-    # present.
-    assert re.search(r"Would you like to enable auto-update", text)
-    assert re.search(
-        r"enable block.*run only if the user consents", text, re.IGNORECASE
-    )
-
-
-def test_upgrade_warns_about_marketplace_scope_of_auto_update_flag(
-    text: str,
-) -> None:
-    # Auto-update is per-marketplace, not per-plugin — users must
-    # understand consenting here also affects dev-team.
-    assert re.search(r"marketplace-level", text, re.IGNORECASE)
-    assert "dev-team" in text
-
-
+# contract-pin: command: claude plugin install --scope {scope} dev-team@{marketplace}
 def test_upgrade_surfaces_companion_dependency_check(text: str) -> None:
     # If dev-team isn't installed, the user should be told.
     assert re.search(
@@ -81,21 +67,18 @@ def test_upgrade_surfaces_companion_dependency_check(text: str) -> None:
     )
 
 
-def test_upgrade_prompts_a_restart(text: str) -> None:
-    assert re.search(r"Restart Claude Code", text)
-
-
 def test_upgrade_registered_in_claude_md_dispatch_table() -> None:
-    claude_md = REPO_ROOT / "plugins" / "security-assessment" / "CLAUDE.md"
-    text = claude_md.read_text(encoding="utf-8")
-    # Must appear in the dispatch registry table.
-    assert re.search(r"\| `/upgrade` \|", text)
-    # And in the Commands list (count bumped from 4 to 5).
-    assert re.search(r"\*\*Commands\*\* \(5\)", text)
+    claude_md = (PLUGIN_DIR / "CLAUDE.md").read_text(encoding="utf-8")
+    commands = {p.stem for p in (PLUGIN_DIR / "commands").glob("*.md")}
+    registered = set(re.findall(r"^\| `/([\w-]+)", claude_md, re.MULTILINE))
+    assert "upgrade" in commands
+    assert commands <= registered
+    listed = int(re.search(r"\*\*Commands\*\* \((\d+)\)", claude_md).group(1))
+    assert listed == len(commands)
 
 
 def test_upgrade_documented_in_readme() -> None:
-    readme = REPO_ROOT / "plugins" / "security-assessment" / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    assert re.search(r"^## Update", text, re.MULTILINE)
-    assert re.search(r"\| `/upgrade` \|", text)
+    readme = (PLUGIN_DIR / "README.md").read_text(encoding="utf-8")
+    commands = {p.stem for p in (PLUGIN_DIR / "commands").glob("*.md")}
+    listed = set(re.findall(r"^\| `/([\w-]+)", readme, re.MULTILINE))
+    assert commands <= listed

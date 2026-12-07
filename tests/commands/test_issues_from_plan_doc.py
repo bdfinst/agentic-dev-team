@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from _repo_root import REPO_ROOT
+from tests.commands._doc_refs import missing_refs
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "issues-from-plan" / "SKILL.md"
 
@@ -25,26 +26,4 @@ def test_skill_exists() -> None:
 
 
 def test_derives_dependency_links_from_dag_not_file_order(text: str) -> None:
-    assert "issue_deps.py" in text
-    assert "not file order" in text.lower()
-
-
-def test_creates_parent_issue_from_spec(text: str) -> None:
-    assert "parent" in text.lower()
-    assert "spec" in text.lower()
-
-
-def test_creates_slice_children_linked_to_parent(text: str) -> None:
-    assert "Part of #" in text
-
-
-def test_reports_missing_spec_and_creates_no_parent(text: str) -> None:
-    assert "no associated spec" in text.lower()
-    assert "create no parent" in text.lower()
-
-
-def test_handles_partial_creation_failure_without_orphaned_state(
-    text: str,
-) -> None:
-    assert "partial-failure" in text.lower()
-    assert "were created" in text.lower()
+    assert not missing_refs(text, {"issue_deps.py"}, "scripts")

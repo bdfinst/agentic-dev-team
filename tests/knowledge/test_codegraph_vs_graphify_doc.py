@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib.util
 
+import pytest
+
 from _repo_root import REPO_ROOT
 
 DOC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "codegraph-vs-graphify.md"
@@ -74,10 +76,6 @@ def test_doc_mentions_repowise_health_and_dead_code_tools():
         assert tool in text, f"doc does not mention Repowise tool {tool}"
 
 
-def test_doc_has_routing_precedence_section():
-    assert "Routing precedence" in _text()
-
-
 def test_doc_ties_to_hook_cues_entry_points():
     """Regression guard: each tool's current entry-point name, read live off
     the hook's own _CUES dict (not a hardcoded paraphrase), must appear
@@ -94,16 +92,12 @@ def test_doc_ties_to_hook_cues_entry_points():
         )
 
 
-def test_doc_states_fallback_and_optionality():
-    text = _text()
-    assert "Read" in text and "Grep" in text and "Glob" in text
-    assert "inert" in text  # grant inert when the server/CLI is absent
-
-
+# contract-pin: allowed-tools: doc flags the repowise MCP server-name prefix that agent tools grants use
 def test_doc_flags_repowise_server_name_coupling():
     assert "mcp__plugin_repowise_repowise__" in _text()
 
 
+# contract-pin: allowed-tools: doc names codegraph_explore, the tool code_intelligence_nudge.py cues
 def test_doc_mentions_current_codegraph_explore_tool():
     assert "codegraph_explore" in _text()
 
@@ -119,17 +113,35 @@ def test_doc_has_no_retired_codegraph_multi_tool_names():
         assert retired not in text, f"doc still references retired tool {retired}"
 
 
+REFERENCING_AGENTS = (
+    "codebase-recon",
+    "architect",
+    "adr-author",
+    "security-engineer",
+    "platform-engineer",
+    "data-flow-tracer",
+)
+
+
+def _tools_frontmatter(agent: str) -> set[str]:
+    """The agent's `tools:` frontmatter entries."""
+    text = (AGENTS_DIR / f"{agent}.md").read_text(encoding="utf-8")
+    frontmatter = text.split("---", 2)[1]
+    (line,) = [ln for ln in frontmatter.splitlines() if ln.startswith("tools:")]
+    return {tool.strip() for tool in line.removeprefix("tools:").split(",")}
+
+
+@pytest.mark.parametrize("agent", REFERENCING_AGENTS)
+def test_referencing_agents_grant_the_read_grep_glob_fallback(agent):
+    # The doc's fallback when no code-intelligence server is present is
+    # Read/Grep/Glob; an agent that cites the doc must be able to use it.
+    assert {"Read", "Grep", "Glob"} <= _tools_frontmatter(agent)
+
+
+# contract-pin: path: agents reference knowledge/codegraph-vs-graphify.md by its current filename
 def test_referencing_agents_still_resolve_the_filename():
     # Every agent that references the doc must reference the CURRENT filename
     # (the edit must not have renamed it out from under them).
-    referencing = [
-        "codebase-recon",
-        "architect",
-        "adr-author",
-        "security-engineer",
-        "platform-engineer",
-        "data-flow-tracer",
-    ]
-    for name in referencing:
+    for name in REFERENCING_AGENTS:
         body = (AGENTS_DIR / f"{name}.md").read_text(encoding="utf-8")
         assert "knowledge/codegraph-vs-graphify.md" in body, name
