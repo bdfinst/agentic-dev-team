@@ -267,8 +267,15 @@ def test_main_defaults_to_todays_date(
     )
 
 
-def test_today_is_a_valid_local_date() -> None:
-    assert datetime.date.fromisoformat(report_slug._today_iso()) is not None
+def _local_today_iso() -> str:
+    return datetime.datetime.now().astimezone().date().isoformat()
+
+
+def test_today_is_the_local_date() -> None:
+    before = _local_today_iso()
+    today = report_slug._today_iso()
+    after = _local_today_iso()
+    assert before <= today <= after
 
 
 @pytest.mark.parametrize(

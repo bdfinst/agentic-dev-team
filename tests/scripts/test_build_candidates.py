@@ -51,7 +51,7 @@ def test_validate_flags_accepts_a_speculative_run() -> None:
 
 def test_validate_flags_prints_max_cost_as_a_number_not_a_string() -> None:
     r = run_cli("validate-flags", "--candidates", "2", "--max-cost-usd", "5")
-    assert isinstance(json.loads(r.stdout)["max_cost_usd"], float)
+    assert '"max_cost_usd": 5.0,' in r.stdout
 
 
 @pytest.mark.parametrize("jobs", ["abc", "1"], ids=["not-a-number", "one"])
@@ -572,7 +572,7 @@ def test_from_dict_names_the_id_of_the_failing_candidate() -> None:
 
 def test_from_dict_normalizes_an_integer_cost_to_float() -> None:
     c = build_candidates.Candidate.from_dict(make_candidate(1, cost_usd=2))
-    assert isinstance(c.cost_usd, float)
+    assert repr(c.cost_usd) == "2.0"
 
 
 def test_disqualified_is_true_for_a_red_suite_and_false_for_green_ok() -> None:

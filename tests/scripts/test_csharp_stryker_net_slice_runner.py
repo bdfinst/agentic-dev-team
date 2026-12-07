@@ -319,12 +319,6 @@ class TestBuildSliceStrykerConfig:
         )
         assert cfg["coverage-analysis"] == "off"
 
-    def test_wraps_string_mutate_glob_in_a_list(self):
-        cfg = runner.build_slice_stryker_config(
-            {}, {"name": "x", "mutate": "**/X/**/*.cs"}
-        )
-        assert isinstance(cfg["mutate"], list)
-
     def test_preserves_base_config_keys(self):
         cfg = runner.build_slice_stryker_config(
             {"reporters": ["dots", "json"]}, {"name": "x", "mutate": "**/X/**/*.cs"}

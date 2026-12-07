@@ -37,11 +37,34 @@ def _init_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-# --- API surface -----------------------------------------------------------
+# --- exact output ----------------------------------------------------------
 
 
-def test_module_exposes_review_gate_hash() -> None:
-    assert callable(gate.review_gate_hash)
+def test_hash_of_a_staged_file_is_the_sha256_of_its_cached_diff(
+    tmp_path: Path,
+) -> None:
+    _init_repo(tmp_path)
+    (tmp_path / "a.ts").write_text("hello\n")
+    subprocess.run(
+        ["git", "add", "a.ts"],
+        cwd=tmp_path,
+        env=hermetic_git_env(home=tmp_path),
+        check=True,
+    )
+    blob = hashlib.sha1(b"blob 6\0hello\n").hexdigest()[:7]
+    expected_diff = (
+        "diff --git a/a.ts b/a.ts\n"
+        "new file mode 100644\n"
+        f"index 0000000..{blob}\n"
+        "--- /dev/null\n"
+        "+++ b/a.ts\n"
+        "@@ -0,0 +1 @@\n"
+        "+hello\n"
+    )
+    assert (
+        gate.review_gate_hash(cwd=tmp_path)
+        == hashlib.sha256(expected_diff.encode()).hexdigest()
+    )
 
 
 # --- behavioral invariants -------------------------------------------------

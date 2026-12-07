@@ -731,8 +731,10 @@ def test_loader_defined_in_conftest_or_sibling_helpers_is_recognised(
 
 
 @pytest.mark.parametrize("module", audit.SEEDED_HELPER_MODULES)
-def test_every_seeded_helper_module_resolves_to_a_file_in_the_repo(module):
-    assert audit.seeded_module_path(module, REPO_ROOT) is not None
+def test_every_seeded_helper_module_resolves_to_its_own_file_in_the_repo(module):
+    path = audit.seeded_module_path(module, REPO_ROOT)
+    assert path.name == f"{module}.py"
+    assert path.is_file()
 
 
 def test_seeded_skill_doc_helper_loader_is_recognised(tmp_path):
