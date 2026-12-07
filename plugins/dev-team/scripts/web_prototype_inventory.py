@@ -85,12 +85,15 @@ class ChangedFile:
     path: str
     added: int
     deleted: int
+    is_new: bool = True  # the prototype created the file; False when it edited one
 
 
 class InventoryReader(detectors.Reader, Protocol):
-    """A `Reader` that can also say which lines the prototype added to a file."""
+    """A `Reader` that can also say which lines the prototype added or removed."""
 
     def added_lines(self, base: str, path: str) -> list[str]: ...
+
+    def removed_lines(self, base: str, path: str) -> list[str]: ...
 
 
 @dataclass
@@ -209,6 +212,7 @@ def _clusters(
 def _entities(
     base: str,
     paths: list[str],
+    new_files: set[str],
     sources: Mapping[str, str],
     raw_imports: Mapping[str, set[str]],
     ui_files: set[str],
@@ -217,7 +221,9 @@ def _entities(
     """(name, kind, file, user files) for each entity the prototype added."""
     found: list[tuple[str, str, str, set[str]]] = []
     for path in paths:
-        if path.endswith(".json") and not _CONFIG_JSON.match(posixpath.basename(path)):
+        if path.endswith(".json"):
+            if path not in new_files or _CONFIG_JSON.match(posixpath.basename(path)):
+                continue
             users = {
                 f
                 for f, text in sources.items()
@@ -226,10 +232,15 @@ def _entities(
             stem = posixpath.basename(path)[: -len(".json")]
             found.append((stem, "fixture", path, users))
         elif path.endswith(_TYPE_SUFFIXES):
+            removed = {
+                m.group(1)
+                for line in reader.removed_lines(base, path)
+                if (m := _EXPORTED_TYPE.match(line))
+            }
             for line in reader.added_lines(base, path):
                 declared = _EXPORTED_TYPE.match(line)
-                if not declared:
-                    continue
+                if not declared or declared.group(1) in removed:
+                    continue  # not a declaration, or an existing type that was edited
                 name = declared.group(1)
                 word = re.compile(rf"(?<![\w$]){re.escape(name)}(?![\w$])")
                 users = {
@@ -263,7 +274,7 @@ def build_report(
     live = [p for p in paths if reader.exists(p)]
     detections = detectors.detect_frameworks(live, reader)
     if detections:
-        _describe_stack(report, base, live, detections, reader)
+        _describe_stack(report, base, changed, live, detections, reader)
     report.counts = {
         "routes": len(report.routes),
         "screens": len(report.screens),
@@ -280,6 +291,7 @@ def build_report(
 def _describe_stack(
     report: Report,
     base: str,
+    changed: list[ChangedFile],
     paths: list[str],  # the changed files that still exist at HEAD
     detections: list[tuple[detectors.Framework, list[Route]]],
     reader: InventoryReader,
@@ -324,8 +336,9 @@ def _describe_stack(
 
     ui_files = screen_files | component_files
     entities = []
+    new_files = {c.path for c in changed if c.is_new}
     for name, kind, file, users in _entities(
-        base, paths, sources, raw_imports, ui_files, reader
+        base, paths, new_files, sources, raw_imports, ui_files, reader
     ):
         if kind == "type" and file in component_files and users <= {file}:
             continue  # local to one component, like ButtonProps
@@ -367,6 +380,7 @@ class GitReader:
         self._repo = repo
         self._tracked: set[str] | None = None
         self._texts: dict[str, str | None] = {}
+        self._diffs: dict[str, tuple[list[str], list[str]]] = {}
 
     def _git(self, *args: str) -> str:
         try:
@@ -396,7 +410,16 @@ class GitReader:
         raise GitError("no local default branch: neither main nor master exists")
 
     def changed(self, base: str) -> list[ChangedFile]:
-        out = self._git("diff", "--numstat", "--no-renames", "-z", f"{base}...HEAD")
+        span = f"{base}...HEAD"
+        out = self._git("diff", "--numstat", "--no-renames", "-z", span)
+        created = set(
+            filter(
+                None,
+                self._git(
+                    "diff", "--name-only", "--diff-filter=A", "--no-renames", "-z", span
+                ).split("\0"),
+            )
+        )
         changed = []
         for record in filter(None, out.split("\0")):
             added, deleted, path = record.split("\t", 2)
@@ -406,22 +429,40 @@ class GitReader:
                     path,
                     int(added) if added.isdigit() else 0,
                     int(deleted) if deleted.isdigit() else 0,
+                    path in created,
                 )
             )
         return changed
 
+    def _diff_lines(self, base: str, path: str) -> tuple[list[str], list[str]]:
+        if path not in self._diffs:
+            diff = self._git(
+                "diff",
+                "-U0",
+                "--no-color",
+                "--no-renames",
+                f"{base}...HEAD",
+                "--",
+                path,
+            )
+            in_hunk = False
+            added: list[str] = []
+            removed: list[str] = []
+            for line in diff.splitlines():
+                if line.startswith("@@"):
+                    in_hunk = True
+                elif in_hunk and line.startswith("+"):
+                    added.append(line[1:])
+                elif in_hunk and line.startswith("-"):
+                    removed.append(line[1:])
+            self._diffs[path] = (added, removed)
+        return self._diffs[path]
+
     def added_lines(self, base: str, path: str) -> list[str]:
-        diff = self._git(
-            "diff", "-U0", "--no-color", "--no-renames", f"{base}...HEAD", "--", path
-        )
-        in_hunk = False
-        added = []
-        for line in diff.splitlines():
-            if line.startswith("@@"):
-                in_hunk = True
-            elif in_hunk and line.startswith("+"):
-                added.append(line[1:])
-        return added
+        return self._diff_lines(base, path)[0]
+
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        return self._diff_lines(base, path)[1]
 
     def exists(self, path: str) -> bool:
         if self._tracked is None:

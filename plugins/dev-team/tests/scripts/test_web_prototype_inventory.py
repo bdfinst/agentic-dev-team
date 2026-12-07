@@ -99,6 +99,9 @@ class MemReader:
     def added_lines(self, base: str, path: str) -> list[str]:
         return [x[1:] for x in self._delta(path) if x.startswith("+")]
 
+    def removed_lines(self, base: str, path: str) -> list[str]:
+        return [x[1:] for x in self._delta(path) if x.startswith("-")]
+
 
 def report_for(
     files: dict[str, str],
@@ -115,6 +118,7 @@ def report_for(
             path,
             sum(1 for line in reader._delta(path) if line.startswith("+")),
             sum(1 for line in reader._delta(path) if line.startswith("-")),
+            path not in base_files,
         )
         for path in sorted(set(files) | set(delete))
         if files.get(path) != base_files.get(path)
@@ -285,6 +289,26 @@ class TestGitFailure:
         assert result.returncode == 2
         assert result.stdout == ""
         assert "not a git repository" in result.stderr
+
+
+class TestNewVersusEditedFiles:
+    def test_the_git_layer_tells_a_created_file_from_an_edited_one(self, tmp_path):
+        files = react_app({"/a": ("A", "export default () => <p>A</p>;\n")})
+        files["src/data/old.json"] = "[1]\n"
+        files["src/data/fresh.json"] = "[]\n"
+        files["src/types.ts"] = "export interface Old extends B { id: string }\n"
+        repo = make_repo(
+            tmp_path,
+            files,
+            base_files={
+                "src/data/old.json": "[]\n",
+                "src/types.ts": "export interface Old { id: string }\n",
+            },
+        )
+
+        report = inventory(repo)
+
+        assert [e["name"] for e in report["entities"]] == ["fresh"]
 
 
 class TestDeletedFiles:
@@ -880,6 +904,27 @@ class TestEntities:
         report = report_for(files, base_files={"src/types.ts": old})
 
         assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
+
+    def test_a_modified_json_fixture_is_not_an_entity(self):
+        files = react_app({"/cart": ("Cart", CART_WITH_FIXTURE)})
+        files["src/data/orders.json"] = "[1]\n"
+        files["src/data/fresh.json"] = "[]\n"
+
+        report = report_for(files, base_files={"src/data/orders.json": "[]\n"})
+
+        assert [e["name"] for e in report["entities"]] == ["fresh"]
+
+    def test_a_changed_type_declaration_is_not_a_new_entity(self):
+        files = entity_app()
+        files["src/types.ts"] = (
+            "export interface Order extends Base { id: string }\n"
+            "export interface Coupon { code: string }\n"
+        )
+        base_files = {"src/types.ts": "export interface Order { id: string }\n"}
+
+        report = report_for(files, base_files=base_files)
+
+        assert [e["name"] for e in report["entities"]] == ["Coupon"]
 
     def test_json_fixture_is_an_entity_used_by_the_screens_that_import_it(self):
         files = react_app({"/cart": ("Cart", CART_WITH_FIXTURE)})
