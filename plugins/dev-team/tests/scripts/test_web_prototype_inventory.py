@@ -905,6 +905,16 @@ class TestEntities:
 
         assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
 
+    def test_a_type_reexported_through_a_barrel_is_still_used_by_its_screens(self):
+        files = react_app({"/checkout": ("Checkout", CHECKOUT)})
+        files["src/types/order.ts"] = "export interface Order { id: string }\n"
+        files["src/types/index.ts"] = 'export * from "./order";\n'
+
+        entities = {e["name"]: e for e in report_for(files)["entities"]}
+
+        assert entities["Order"]["used_by"] == ["/checkout"]
+        assert entities["Order"]["isolated"] is False
+
     @pytest.mark.parametrize(
         "config",
         [

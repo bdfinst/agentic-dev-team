@@ -22,7 +22,10 @@ Definitions:
   or a new JSON fixture. A type declared in a component file and used nowhere
   outside it is that component's own (for example `ButtonProps`), not an entity.
   An entity lists the screens that use it directly or through imported files; an
-  isolated entity is used by no screen.
+  isolated entity is used by no screen. A file uses a type when it names the
+  type and its imports (through re-exporting barrels) reach the declaring file;
+  only files the prototype changed are followed, so an unchanged barrel hides
+  a use.
 
 Scope check: a prototype is over scope when it has MORE than `MAX_ROUTES`
 routes, MORE than `MAX_CLUSTERS` clusters, or MORE than `MAX_ISOLATED_ENTITIES`
@@ -226,10 +229,19 @@ def _entities(
     new_files: set[str],
     sources: Mapping[str, str],
     raw_imports: Mapping[str, set[str]],
+    closures: Mapping[str, set[str]],
     ui_files: set[str],
     reader: InventoryReader,
 ) -> list[tuple[str, str, str, set[str]]]:
-    """(name, kind, file, user files) for each entity the prototype added."""
+    """(name, kind, file, user files) for each entity the prototype added.
+
+    A file uses an entity when its text names it and its import closure reaches
+    the declaring file, so a re-export (barrel) does not hide the use.
+    """
+
+    def reaches(user: str, target: str) -> bool:
+        return any(target in raw_imports[c] for c in closures[user])
+
     found: list[tuple[str, str, str, set[str]]] = []
     for path in paths:
         if path.endswith(".json"):
@@ -238,7 +250,7 @@ def _entities(
             users = {
                 f
                 for f, text in sources.items()
-                if path in raw_imports[f] or posixpath.basename(path) in text
+                if reaches(f, path) or posixpath.basename(path) in text
             }
             stem = posixpath.basename(path)[: -len(".json")]
             found.append((stem, "fixture", path, users))
@@ -257,7 +269,7 @@ def _entities(
                 users = {
                     f
                     for f, text in sources.items()
-                    if f != path and path in raw_imports[f] and word.search(text)
+                    if f != path and reaches(f, path) and word.search(text)
                 }
                 if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
                     users.add(path)  # a screen or component that uses its own type
@@ -325,7 +337,8 @@ def _describe_stack(
 
     defining = {r.defined_in for r in ordered}
     stop = screen_files | defining
-    reach = {r.path: _closure(r.file, imports, stop) for r in ordered if r.file}
+    closures = {p: _closure(p, imports, stop - {p}) for p in sources}
+    reach = {r.path: closures[r.file] for r in ordered if r.file}
     flows = {
         (route, destination)
         for route, files in reach.items()
@@ -349,7 +362,7 @@ def _describe_stack(
     entities = []
     new_files = {c.path for c in changed if c.is_new}
     for name, kind, file, users in _entities(
-        base, paths, new_files, sources, raw_imports, ui_files, reader
+        base, paths, new_files, sources, raw_imports, closures, ui_files, reader
     ):
         if kind == "type" and file in component_files and users <= {file}:
             continue  # local to one component, like ButtonProps
