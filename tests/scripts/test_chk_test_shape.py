@@ -8,6 +8,7 @@ The subprocess runs the command line that scripts/ci-local.sh ships.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import shlex
@@ -28,16 +29,35 @@ SUBPROCESS_TIMEOUT_SECONDS = 120
 GATE_CHECK = "chk_test_shape"
 
 
-def gate_command() -> list[str]:
-    """The words of the one command in ci-local.sh's `chk_test_shape` function."""
+SHIPPED_SCRIPT = "scripts/test_audit.py"
+SHIPPED_COMMAND = ["python3", SHIPPED_SCRIPT]
+
+
+@functools.cache
+def shipped_gate_command() -> list[str]:
+    """The words of the one command in ci-local.sh's `chk_test_shape` function.
+
+    Read on first use, so a ci-local.sh that changes shape fails the tests that
+    need it, not the import of this module.
+    """
     script = CI_LOCAL.read_text(encoding="utf-8")
-    body = script.split(f"\n{GATE_CHECK}() {{\n", 1)[1].split("\n}\n", 1)[0]
+    opening = f"\n{GATE_CHECK}() {{\n"
+    assert opening in script, f"{CI_LOCAL.name} defines no {GATE_CHECK} function"
+    body = script.split(opening, 1)[1].split("\n}\n", 1)[0]
     code = [line for line in body.splitlines() if not line.lstrip().startswith("#")]
-    return shlex.split(" ".join(code))
+    words = shlex.split(" ".join(code))
+    assert words[: len(SHIPPED_COMMAND)] == SHIPPED_COMMAND, (
+        f"{GATE_CHECK} in {CI_LOCAL.name} runs {words}, "
+        f"not a command that starts with {SHIPPED_COMMAND}"
+    )
+    return words
 
 
-SHIPPED_COMMAND = ["python3", "scripts/test_audit.py"]
-GATE_ARGS = gate_command()[len(SHIPPED_COMMAND) :]
+def shipped_gate_args() -> list[str]:
+    """The arguments ci-local.sh passes to the audit script."""
+    return shipped_gate_command()[len(SHIPPED_COMMAND) :]
+
+
 DEFAULT_TEST_DIRS = load_audit_module().DEFAULT_DIRS
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -49,7 +69,7 @@ def test_{name}():
     text = Path("SKILL.md").read_text(encoding="utf-8")
     assert "{phrase}" in text
 """
-MARKER = "# contract-pin: path: plugins/x.md\n"
+VALID_MARKER = "# contract-pin: path: plugins/x.md\n"
 TRIVIAL_SOURCE = "def test_len_is_callable():\n    assert callable(len)\n"
 BEHAVIOR_SOURCE = "def test_sum_adds():\n    assert 1 + 1 == 2\n"
 
@@ -58,7 +78,7 @@ SUITE_FILE = f"{SUITE_DIR}/test_x.py"
 MOVED_FILE = "tests/hooks/test_x.py"
 
 
-def pin(name: str, phrase: str = "old phrase", marker: str = "") -> str:
+def prose_pin_source(name: str, phrase: str = "old phrase", marker: str = "") -> str:
     return marker + PIN_TEMPLATE.format(name=name, phrase=phrase)
 
 
@@ -113,9 +133,10 @@ class Repo:
         self.set_origin_main(self.commit(files, subject))
         git(self.path, "checkout", "-q", branch)
 
-    def gate(self, *args: str) -> subprocess.CompletedProcess:
+    def run_gate(self, *args: str) -> subprocess.CompletedProcess:
+        """Run the audit script; with no arguments, the ones ci-local.sh ships."""
         return subprocess.run(
-            [sys.executable, SHIPPED_COMMAND[1], *(args or GATE_ARGS)],
+            [sys.executable, SHIPPED_SCRIPT, *(args or shipped_gate_args())],
             check=False,
             capture_output=True,
             text=True,
@@ -130,8 +151,8 @@ def repo(tmp_path) -> Repo:
     return Repo(tmp_path / "repo")
 
 
-def named(result: subprocess.CompletedProcess, test_name: str) -> bool:
-    return f"::test_{test_name}:" in result.stderr
+def names_test(result: subprocess.CompletedProcess, test_name: str) -> bool:
+    return f"::{test_name}:" in result.stderr
 
 
 def outcome(result: subprocess.CompletedProcess) -> tuple[int, str, str]:
@@ -148,20 +169,20 @@ def test_a_diff_that_adds_unmarked_prose_pins_fails_and_names_only_those_tests(r
     repo.start_from({"README.md": "base\n"})
     repo.commit(
         {
-            SUITE_FILE: pin("first_unmarked")
+            SUITE_FILE: prose_pin_source("first_unmarked")
             + "\n\n"
-            + pin("second_unmarked")
+            + prose_pin_source("second_unmarked")
             + "\n\n"
-            + pin("marked_one", marker=MARKER)
+            + prose_pin_source("marked_one", marker=VALID_MARKER)
         },
         "test: add pins",
     )
-    result = repo.gate()
+    result = repo.run_gate()
     assert (
         result.returncode,
-        named(result, "first_unmarked"),
-        named(result, "second_unmarked"),
-        named(result, "marked_one"),
+        names_test(result, "test_first_unmarked"),
+        names_test(result, "test_second_unmarked"),
+        names_test(result, "test_marked_one"),
     ) == (EXIT_FINDINGS, True, True, False)
 
 
@@ -179,15 +200,18 @@ def test_a_diff_that_adds_a_trivial_assert_fails_and_names_the_test(repo, assert
         {SUITE_FILE: f"def test_trivial():\n    assert {assertion}\n"},
         "test: add trivial assert",
     )
-    result = repo.gate()
-    assert (result.returncode, named(result, "trivial")) == (EXIT_FINDINGS, True)
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_trivial")) == (
+        EXIT_FINDINGS,
+        True,
+    )
 
 
 def test_a_trivial_assert_with_a_valid_marker_still_fails(repo):
     repo.start_from({"README.md": "base\n"})
-    repo.commit({SUITE_FILE: MARKER + TRIVIAL_SOURCE}, "test: add marked trivial")
-    result = repo.gate()
-    assert (result.returncode, named(result, "len_is_callable")) == (
+    repo.commit({SUITE_FILE: VALID_MARKER + TRIVIAL_SOURCE}, "test: add marked trivial")
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_len_is_callable")) == (
         EXIT_FINDINGS,
         True,
     )
@@ -199,20 +223,24 @@ def test_a_new_prose_pin_with_a_valid_fix_marker_fails_and_asks_for_a_structural
     fix_sha = repo.commit({"README.md": "seed\n"}, "fix: guard branch")
     repo.start_from({"README.md": "base\n"})
     repo.commit(
-        {SUITE_FILE: pin("new_pin", marker=f"# contract-pin: fix:{fix_sha}\n")},
+        {
+            SUITE_FILE: prose_pin_source(
+                "new_pin", marker=f"# contract-pin: fix:{fix_sha}\n"
+            )
+        },
         "test: add fix-marked pin",
     )
-    result = repo.gate()
+    result = repo.run_gate()
     assert (
         result.returncode,
-        named(result, "new_pin"),
+        names_test(result, "test_new_pin"),
         "a new test needs a structural category" in result.stderr,
     ) == (EXIT_FINDINGS, True, True)
 
 
 # --- old tests are not blocked unless they change ------------------------------
 
-OLD_PIN_FILE = pin("old_pin") + "\n\n" + BEHAVIOR_SOURCE
+OLD_PIN_FILE = prose_pin_source("old_pin") + "\n\n" + BEHAVIOR_SOURCE
 
 
 def test_an_old_prose_pin_in_an_edited_file_does_not_block(repo):
@@ -220,15 +248,16 @@ def test_an_old_prose_pin_in_an_edited_file_does_not_block(repo):
     repo.commit(
         {SUITE_FILE: OLD_PIN_FILE.replace("1 + 1 == 2", "2 + 2 == 4")}, "test: edit"
     )
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 def test_an_old_prose_pin_that_moves_within_its_file_does_not_block(repo):
     repo.start_from({SUITE_FILE: OLD_PIN_FILE})
     repo.commit(
-        {SUITE_FILE: BEHAVIOR_SOURCE + "\n\n" + pin("old_pin")}, "test: reorder"
+        {SUITE_FILE: BEHAVIOR_SOURCE + "\n\n" + prose_pin_source("old_pin")},
+        "test: reorder",
     )
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 def test_changing_the_assert_of_an_old_prose_pin_brings_it_under_the_gate(repo):
@@ -236,8 +265,11 @@ def test_changing_the_assert_of_an_old_prose_pin_brings_it_under_the_gate(repo):
     repo.commit(
         {SUITE_FILE: OLD_PIN_FILE.replace("old phrase", "other phrase")}, "test: edit"
     )
-    result = repo.gate()
-    assert (result.returncode, named(result, "old_pin")) == (EXIT_FINDINGS, True)
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_old_pin")) == (
+        EXIT_FINDINGS,
+        True,
+    )
 
 
 @pytest.mark.parametrize(
@@ -248,29 +280,35 @@ def test_changing_the_assert_of_an_old_prose_pin_brings_it_under_the_gate(repo):
 def test_removing_or_invalidating_the_marker_of_an_old_prose_pin_brings_it_under_the_gate(
     repo, replacement_marker
 ):
-    repo.start_from({SUITE_FILE: pin("old_pin", marker=MARKER)})
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin", marker=VALID_MARKER)})
     repo.commit(
-        {SUITE_FILE: pin("old_pin", marker=replacement_marker)}, "test: drop marker"
+        {SUITE_FILE: prose_pin_source("old_pin", marker=replacement_marker)},
+        "test: drop marker",
     )
-    result = repo.gate()
-    assert (result.returncode, named(result, "old_pin")) == (EXIT_FINDINGS, True)
+    result = repo.run_gate()
+    assert (result.returncode, names_test(result, "test_old_pin")) == (
+        EXIT_FINDINGS,
+        True,
+    )
 
 
 def test_adding_a_marker_to_an_old_prose_pin_does_not_block(repo):
-    repo.start_from({SUITE_FILE: pin("old_pin")})
-    repo.commit({SUITE_FILE: pin("old_pin", marker=MARKER)}, "test: mark pin")
-    assert outcome(repo.gate()) == CLEAR
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin")})
+    repo.commit(
+        {SUITE_FILE: prose_pin_source("old_pin", marker=VALID_MARKER)}, "test: mark pin"
+    )
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 def test_editing_an_old_prose_pin_that_has_a_valid_fix_marker_does_not_block(repo):
     fix_sha = repo.commit({"README.md": "seed\n"}, "fix: guard branch")
     marker = f"# contract-pin: fix:{fix_sha}\n"
-    repo.start_from({SUITE_FILE: pin("old_pin", marker=marker)})
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin", marker=marker)})
     repo.commit(
-        {SUITE_FILE: pin("old_pin", phrase="other phrase", marker=marker)},
+        {SUITE_FILE: prose_pin_source("old_pin", phrase="other phrase", marker=marker)},
         "test: edit",
     )
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 MOVED_FILES = [MOVED_FILE, "tests/hooks/sub/test_x.py"]
@@ -280,9 +318,9 @@ MOVED_FILES = [MOVED_FILE, "tests/hooks/sub/test_x.py"]
 def test_renaming_the_file_of_an_old_prose_pin_with_no_edit_does_not_block(
     repo, destination
 ):
-    repo.start_from({SUITE_FILE: pin("old_pin")})
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin")})
     repo.rename(SUITE_FILE, destination)
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 @pytest.mark.parametrize("destination", MOVED_FILES)
@@ -294,22 +332,24 @@ def test_renaming_the_file_of_an_old_prose_pin_with_an_edit_elsewhere_does_not_b
     repo.commit(
         {destination: OLD_PIN_FILE.replace("1 + 1 == 2", "2 + 2 == 4")}, "test: edit"
     )
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 def test_changing_only_whitespace_or_comments_inside_an_old_prose_pin_does_not_block(
     repo,
 ):
-    repo.start_from({SUITE_FILE: pin("old_pin")})
-    reformatted = pin("old_pin").replace("    assert", "\n    # note\n    assert  ")
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin")})
+    reformatted = prose_pin_source("old_pin").replace(
+        "    assert", "\n    # note\n    assert  "
+    )
     repo.commit({SUITE_FILE: reformatted}, "style: reformat")
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 # --- a branch behind main -----------------------------------------------------
 
 MAIN_CHANGES = {
-    "marks-the-pin": {SUITE_FILE: pin("old_pin", marker=MARKER)},
+    "marks-the-pin": {SUITE_FILE: prose_pin_source("old_pin", marker=VALID_MARKER)},
     "deletes-the-pin": {SUITE_FILE: BEHAVIOR_SOURCE},
 }
 
@@ -318,10 +358,10 @@ MAIN_CHANGES = {
 def test_a_branch_not_rebased_onto_main_is_not_blocked_by_what_main_did_to_an_old_pin(
     repo, main_change
 ):
-    repo.start_from({SUITE_FILE: pin("old_pin")})
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin")})
     repo.advance_origin_main(main_change, "test: change the pin on main")
     repo.commit({"tests/hooks/test_y.py": BEHAVIOR_SOURCE}, "test: add behavior")
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 # --- the finding text ----------------------------------------------------------
@@ -343,24 +383,30 @@ def test_the_gate_prints_each_finding_with_its_reason_and_the_three_fixes(repo):
     repo.start_from({"README.md": "base\n"})
     repo.commit(
         {
-            SUITE_FILE: pin("bad_marker", marker="# contract-pin: important: keep\n")
+            SUITE_FILE: prose_pin_source(
+                "bad_marker", marker="# contract-pin: important: keep\n"
+            )
             + "\n\n"
-            + pin("no_marker")
+            + prose_pin_source("no_marker")
             + "\n\n"
             + "def test_trivial():\n    assert callable(len)\n"
         },
         "test: add low-value tests",
     )
-    assert repo.gate().stderr == FINDING_TEXT
+    assert repo.run_gate().stderr == FINDING_TEXT
 
 
 def test_a_rejected_marker_names_the_reason_the_allowed_categories_and_the_doc(repo):
     repo.start_from({"README.md": "base\n"})
     repo.commit(
-        {SUITE_FILE: pin("bad_marker", marker="# contract-pin: important: keep\n")},
+        {
+            SUITE_FILE: prose_pin_source(
+                "bad_marker", marker="# contract-pin: important: keep\n"
+            )
+        },
         "test: add pin",
     )
-    result = repo.gate()
+    result = repo.run_gate()
     assert (
         result.returncode,
         "unknown category" in result.stderr,
@@ -390,12 +436,17 @@ def test_an_edited_old_prose_pin_with_a_rejected_marker_fails_and_names_the_reas
 ):
     seed = repo.commit({"README.md": "seed\n"}, "chore: seed")
     marker = marker.format(seed=seed)
-    repo.start_from({SUITE_FILE: pin("old_pin", marker=marker)})
+    repo.start_from({SUITE_FILE: prose_pin_source("old_pin", marker=marker)})
     repo.commit(
-        {SUITE_FILE: pin("old_pin", phrase="other phrase", marker=marker)}, "test: edit"
+        {SUITE_FILE: prose_pin_source("old_pin", phrase="other phrase", marker=marker)},
+        "test: edit",
     )
-    result = repo.gate()
-    assert (result.returncode, named(result, "old_pin"), reason in result.stderr) == (
+    result = repo.run_gate()
+    assert (
+        result.returncode,
+        names_test(result, "test_old_pin"),
+        reason in result.stderr,
+    ) == (
         EXIT_FINDINGS,
         True,
         True,
@@ -406,8 +457,8 @@ def test_an_edited_old_prose_pin_with_a_rejected_marker_fails_and_names_the_reas
 
 
 def test_a_checkout_without_origin_main_fails_with_a_message_to_fetch_it(repo):
-    repo.commit({SUITE_FILE: pin("new_pin")}, "test: add pin")
-    result = repo.gate()
+    repo.commit({SUITE_FILE: prose_pin_source("new_pin")}, "test: add pin")
+    result = repo.run_gate()
     assert (
         result.returncode,
         "git fetch origin main" in result.stderr,
@@ -420,17 +471,21 @@ def test_a_checkout_without_origin_main_fails_with_a_message_to_fetch_it(repo):
 
 def test_the_gate_exits_1_when_a_new_prose_pin_is_unmarked(repo):
     repo.start_from({"README.md": "base\n"})
-    repo.commit({SUITE_FILE: pin("new_pin")}, "test: add pin")
-    assert repo.gate().returncode == EXIT_FINDINGS
+    repo.commit({SUITE_FILE: prose_pin_source("new_pin")}, "test: add pin")
+    assert repo.run_gate().returncode == EXIT_FINDINGS
 
 
 def test_the_gate_exits_zero_when_every_new_test_is_behavior_or_marked(repo):
     repo.start_from({"README.md": "base\n"})
     repo.commit(
-        {SUITE_FILE: BEHAVIOR_SOURCE + "\n\n" + pin("marked_pin", marker=MARKER)},
+        {
+            SUITE_FILE: BEHAVIOR_SOURCE
+            + "\n\n"
+            + prose_pin_source("marked_pin", marker=VALID_MARKER)
+        },
         "test: add tests",
     )
-    assert outcome(repo.gate()) == CLEAR
+    assert outcome(repo.run_gate()) == CLEAR
 
 
 # --- wiring -----------------------------------------------------------------------
@@ -470,7 +525,7 @@ def test_the_gate_is_a_ci_local_check_and_a_function_it_defines():
 
 
 def test_the_gate_function_runs_the_audit_against_origin_main_with_the_gate_flag():
-    assert gate_command() == [
+    assert shipped_gate_command() == [
         *SHIPPED_COMMAND,
         "--changed-since",
         "origin/main",
