@@ -32,6 +32,10 @@ from git_fixtures import commit as _commit
 from git_fixtures import git as _git
 from git_fixtures import isolate_git
 
+posix_only = pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="the server script is POSIX only"
+)
+
 FIXTURES = Path(__file__).parent / "fixtures" / "web_prototype"
 SCRIPT = SCRIPTS_DIR / "web_prototype_server.py"
 SERVE = FIXTURES / "serve.py"
@@ -415,20 +419,40 @@ def reaper():
 
 
 def _alive(pid: int) -> bool:
+    """True while `pid` runs. A zombie counts as gone: where PID 1 does not reap
+    orphans (a container), a killed server stays a zombie, and `os.kill(pid, 0)`
+    still succeeds for it."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    return True
+    except PermissionError:
+        return True
+    ps = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    stat = ps.stdout.strip()
+    return bool(stat) and not stat.startswith("Z")
 
 
-def _wait_gone(pid: int, seconds: float = 5.0) -> bool:
+def _wait_until(predicate, seconds: float = 5.0) -> bool:
+    """Poll `predicate` until it is true or `seconds` pass; return its last answer."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        if not _alive(pid):
+        if predicate():
             return True
         time.sleep(0.05)
-    return False
+    return bool(predicate())
+
+
+def _read_pid(pid_file: Path) -> int:
+    """The pid a fixture server wrote, waiting for the file rather than assuming it."""
+    if not _wait_until(lambda: pid_file.exists() and pid_file.read_text().strip()):
+        pytest.fail(f"{pid_file} was not written with a pid within 5 s")
+    return int(pid_file.read_text())
 
 
 def _fetch(url: str) -> int:
@@ -495,6 +519,7 @@ def _configured(repo: Path, *args: str) -> None:
     assert wps.main(["config", "set", "--repo", str(repo), *args]) == 0
 
 
+@posix_only
 class TestStart:
     def test_the_url_is_reported_only_after_the_server_answers(self, main_repo, reaper):
         reaper.append(main_repo)
@@ -545,7 +570,8 @@ class TestStart:
         assert result.returncode != 0
         assert "did not answer within 1 s" in result.stderr
         assert "http://" not in result.stdout
-        assert _wait_gone(int(pid_file.read_text()))
+        server_pid = _read_pid(pid_file)
+        assert _wait_until(lambda: not _alive(server_pid))
         assert not wps.paths(main_repo).state.exists()
 
     def test_the_start_timeout_comes_from_the_config(self, main_repo, capsys):
@@ -649,6 +675,7 @@ class TestStart:
         assert "line 60\n" not in err
 
 
+@posix_only
 class TestBindRace:
     BIND_RACE_LOG = "Error: listen EADDRINUSE: address already in use :::41001\n"
 
@@ -700,9 +727,10 @@ class TestBindRace:
         assert _fetch(result.stdout.splitlines()[-1]) == 200
 
 
+@posix_only
 class TestServersCoexist:
     def test_two_worktrees_run_two_servers_beside_an_occupied_port(
-        self, main_repo, worktrees, reaper
+        self, worktrees, reaper
     ):
         one, two = worktrees
         reaper.extend([one, two])
@@ -769,7 +797,7 @@ def _with_lockfile(repo: Path, lockfile: str = "package-lock.json") -> None:
 
 
 class TestInstall:
-    def test_the_marker_follows_the_install_result(self, main_repo, capsys):
+    def test_the_marker_follows_the_install_result(self, main_repo):
         _with_lockfile(main_repo)
         installer = FakeInstaller(
             main_repo, (1, "npm ERR! it broke\n"), (0, "added 3 packages\n")
@@ -890,15 +918,7 @@ def _runtime(*, alive=True, answers=True, killed=None) -> wps.Runtime:
     )
 
 
-def _wait_gone_by(alive, seconds: float = 5.0) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if not alive():
-            return True
-        time.sleep(0.05)
-    return False
-
-
+@posix_only
 class TestFind:
     def test_find_reports_the_url_of_a_running_server(self, main_repo, reaper):
         reaper.append(main_repo)
@@ -930,11 +950,12 @@ class TestFind:
         assert not state.exists()
 
     def test_a_server_killed_behind_the_scripts_back_is_stale(self, main_repo, reaper):
+        reaper.append(main_repo)
         _configured(main_repo, "--cmd", _serve_cmd())
         assert _cli("start", "--repo", str(main_repo)).returncode == 0
         pid = _server_pids(main_repo)[0]
         os.killpg(pid, signal.SIGKILL)
-        assert _wait_gone(pid)
+        assert _wait_until(lambda: not _alive(pid))
 
         found = _cli("find", "--repo", str(main_repo))
 
@@ -960,6 +981,39 @@ class TestFind:
         assert state.exists()
         assert killed == []
 
+    def test_a_corrupt_state_file_is_discarded(self, main_repo):
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True)
+        where.state.write_text("{not json")
+
+        code = wps.main(["find", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code != 0
+        assert not where.state.exists()
+
+
+@posix_only
+class TestStop:
+    def test_stop_ends_the_whole_process_group_and_find_then_reports_no_server(
+        self, main_repo, reaper, tmp_path
+    ):
+        reaper.append(main_repo)
+        pid_file = tmp_path / "server.pid"
+        _configured(main_repo, "--cmd", _serve_cmd("--pid-file", str(pid_file)))
+        assert _cli("start", "--repo", str(main_repo)).returncode == 0
+        server_pid = _read_pid(pid_file)
+        shell_pid = _server_pids(main_repo)[0]
+
+        stopped = _cli("stop", "--repo", str(main_repo))
+        found = _cli("find", "--repo", str(main_repo))
+
+        assert stopped.returncode == 0, stopped.stderr
+        assert _wait_until(lambda: not _alive(server_pid))
+        assert _wait_until(lambda: not _alive(shell_pid))
+        assert found.returncode != 0
+        assert "no server running" in found.stdout
+        assert not wps.paths(main_repo).state.exists()
+
     @pytest.mark.parametrize("pid", [0, 1, -5, "12", None])
     def test_a_state_file_with_an_unusable_pid_is_discarded_never_signalled(
         self, main_repo, pid
@@ -974,38 +1028,6 @@ class TestFind:
         assert code == 0
         assert killed == []
         assert not state.exists()
-
-    def test_a_corrupt_state_file_is_discarded(self, main_repo):
-        where = wps.paths(main_repo)
-        where.state_dir.mkdir(parents=True)
-        where.state.write_text("{not json")
-
-        code = wps.main(["find", "--repo", str(main_repo)], runtime=_runtime())
-
-        assert code != 0
-        assert not where.state.exists()
-
-
-class TestStop:
-    def test_stop_ends_the_whole_process_group_and_find_then_reports_no_server(
-        self, main_repo, reaper, tmp_path
-    ):
-        reaper.append(main_repo)
-        pid_file = tmp_path / "server.pid"
-        _configured(main_repo, "--cmd", _serve_cmd("--pid-file", str(pid_file)))
-        assert _cli("start", "--repo", str(main_repo)).returncode == 0
-        server_pid = int(pid_file.read_text())
-        shell_pid = _server_pids(main_repo)[0]
-
-        stopped = _cli("stop", "--repo", str(main_repo))
-        found = _cli("find", "--repo", str(main_repo))
-
-        assert stopped.returncode == 0, stopped.stderr
-        assert _wait_gone(server_pid)
-        assert _wait_gone(shell_pid)
-        assert found.returncode != 0
-        assert "no server running" in found.stdout
-        assert not wps.paths(main_repo).state.exists()
 
     def test_stop_with_nothing_running_exits_zero(self, main_repo, capsys):
         code = wps.main(["stop", "--repo", str(main_repo)], runtime=_runtime())
@@ -1051,6 +1073,7 @@ class TestStop:
         assert log.read_text() == "server output\n"
 
 
+@posix_only
 class TestStartWhenAServerExists:
     def test_start_reports_the_running_server_and_spawns_nothing(
         self, main_repo, capsys
@@ -1095,6 +1118,7 @@ class TestStartWhenAServerExists:
         assert json.loads(wps.paths(main_repo).state.read_text())["pid"] == 900
 
 
+@posix_only
 class TestKillProcessGroup:
     @pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
     def test_a_group_that_is_already_gone_is_not_an_error(self, monkeypatch, error):
@@ -1111,24 +1135,24 @@ class TestKillProcessGroup:
             f"sleep 30 & echo $! > {marker}; wait", shell=True, start_new_session=True
         )
         try:
-            assert _wait_gone_by(lambda: not marker.exists())
-            child = int(marker.read_text())
+            child = _read_pid(marker)
 
             wps.kill_process_group(shell.pid)
 
-            assert _wait_gone(child)
+            assert _wait_until(lambda: not _alive(child))
         finally:
             wps.kill_process_group(shell.pid)
             shell.wait()
 
 
+@posix_only
 class TestProcessAlive:
     def test_a_group_leader_is_alive_until_it_dies(self):
         proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
         try:
             assert wps.process_alive(proc.pid)
             os.killpg(proc.pid, signal.SIGKILL)
-            assert _wait_gone_by(lambda: wps.process_alive(proc.pid))
+            assert _wait_until(lambda: not wps.process_alive(proc.pid))
         finally:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -1140,4 +1164,28 @@ class TestProcessAlive:
             assert not wps.process_alive(proc.pid)
         finally:
             proc.kill()
+            proc.wait()
+
+
+@posix_only
+class TestAliveHelper:
+    def test_a_zombie_counts_as_gone_though_the_kernel_still_knows_its_pid(self):
+        proc = subprocess.Popen(["true"])  # exits at once and stays unreaped
+        try:
+            assert _wait_until(
+                lambda: (
+                    subprocess.run(
+                        ["ps", "-o", "stat=", "-p", str(proc.pid)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    .stdout.strip()
+                    .startswith("Z")
+                )
+            )
+            os.kill(proc.pid, 0)  # still answers: this is why `_alive` asks ps
+
+            assert not _alive(proc.pid)
+        finally:
             proc.wait()
