@@ -142,14 +142,14 @@ class TestRunAll:
     def test_run_all_concatenates_the_findings_of_every_registered_check_in_order(
         self, monkeypatch
     ):
-        seen = []
+        received_changed_files = []
 
         def first(changed_files):
-            seen.append(changed_files)
+            received_changed_files.append(changed_files)
             return [{"invariant": "first"}]
 
         def second(changed_files):
-            seen.append(changed_files)
+            received_changed_files.append(changed_files)
             return [{"invariant": "second-a"}, {"invariant": "second-b"}]
 
         monkeypatch.setattr(repo_invariants, "CHECKS", [first, second])
@@ -159,7 +159,7 @@ class TestRunAll:
             {"invariant": "second-a"},
             {"invariant": "second-b"},
         ]
-        assert seen == [["x.md"], ["x.md"]]
+        assert received_changed_files == [["x.md"], ["x.md"]]
 
     def test_main_prints_json_findings_object(self, capsys):
         exit_code = repo_invariants.main([])

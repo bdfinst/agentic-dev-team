@@ -61,16 +61,14 @@ def test_tlg_fixture_field_matches_the_file_stem() -> None:
         )
 
 
-def test_tlg_skills_block_lists_four_fields_and_grades_at_least_one_mustmention() -> (
-    None
-):
+def test_tlg_skills_block_fields_are_lists_and_mustmention_is_graded() -> None:
     fields = ["expectedGates", "expectedLayers", "mustMention", "mustNotMention"]
     for expected in _tlg_expected():
         data = json.loads(expected.read_text())
         skill = data["skills"]["test-design-advisor"]
-        assert [type(skill[field]).__name__ for field in fields] == ["list"] * 4, (
-            f"bad skills block: {expected}"
-        )
+        assert [type(skill[field]).__name__ for field in fields] == ["list"] * len(
+            fields
+        ), f"bad skills block: {expected}"
         assert skill["mustMention"], f"no mustMention term to grade in {expected}"
 
 
