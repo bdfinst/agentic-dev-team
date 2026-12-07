@@ -464,6 +464,34 @@ class TestFrameworks:
 
         assert report_for(files)["flows"] == [{"from": "/a", "to": "/b"}]
 
+    def test_a_screen_importing_the_router_does_not_inherit_every_views_links(self):
+        report = report_for(
+            {
+                "src/router/index.ts": (
+                    'import { createRouter } from "vue-router";\n'
+                    'import Home from "@/views/Home.vue";\n'
+                    'import Login from "@/views/Login.vue";\n'
+                    'import Order from "@/views/Order.vue";\n'
+                    "export default createRouter({ routes: [\n"
+                    '  { path: "/", component: Home },\n'
+                    '  { path: "/login", component: Login },\n'
+                    '  { path: "/orders/:id", component: Order },\n'
+                    "] });\n"
+                ),
+                "src/views/Home.vue": (
+                    '<template><router-link to="/orders/1">o</router-link></template>\n'
+                ),
+                "src/views/Login.vue": (
+                    '<script>import router from "@/router";\nrouter.go(0);</script>\n'
+                    "<template><p>Login</p></template>\n"
+                ),
+                "src/views/Order.vue": "<template><p>Order</p></template>\n",
+            }
+        )
+
+        assert report["flows"] == [{"from": "/", "to": "/orders/:id"}]
+        assert report["clusters"] == [["/", "/orders/:id"], ["/login"]]
+
     def test_next_pages_in_a_project_that_is_not_next_are_not_routes(self):
         files = fixture_files("next-pages")
         del files["package.json"]

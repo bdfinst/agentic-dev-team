@@ -168,13 +168,19 @@ def match_route(target: str, route_paths: Iterable[str]) -> str | None:
     return best[1] if best else None
 
 
-def _closure(start: str, imports: Mapping[str, set[str]]) -> set[str]:
-    """`start` and every file it reaches through imports."""
+def _closure(
+    start: str, imports: Mapping[str, set[str]], stop: set[str] = frozenset()
+) -> set[str]:
+    """`start` and every file it reaches through imports, not entering `stop`.
+
+    `stop` holds the route-defining files and the screens: a screen that imports
+    the router (or another screen) does not own what those files reach.
+    """
     seen = {start}
     pending = [start]
     while pending:
         for nxt in imports.get(pending.pop(), ()):
-            if nxt not in seen:
+            if nxt not in seen and nxt not in stop:
                 seen.add(nxt)
                 pending.append(nxt)
     return seen
@@ -294,7 +300,9 @@ def _describe_stack(
     frameworks = [fw for fw, _ in detections]
     links = {p: detectors.extract_links(frameworks, t) for p, t in sources.items()}
 
-    reach = {r.path: _closure(r.file, imports) for r in ordered if r.file}
+    defining = {r.defined_in for r in ordered}
+    stop = screen_files | defining
+    reach = {r.path: _closure(r.file, imports, stop) for r in ordered if r.file}
     flows = {
         (route, destination)
         for route, files in reach.items()
@@ -303,7 +311,6 @@ def _describe_stack(
         if (destination := match_route(target, routes)) and destination != route
     }
 
-    defining = {r.defined_in for r in ordered}
     components = [
         {
             "name": posixpath.basename(p).split(".")[0],
