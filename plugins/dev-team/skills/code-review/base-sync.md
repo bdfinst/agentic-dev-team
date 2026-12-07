@@ -10,6 +10,12 @@ field is the result. The command always exits 0. A local-only branch is rebased.
 A published branch gets `origin/<default>` merged in. The script never pushes and
 never stashes.
 
+The script is a facade over sibling modules in the same directory:
+`sync_base_decide.py` (the pure decision), `sync_base_git.py` (git helpers and the
+state file), `sync_base_probe.py` (reads branch state from git and `gh`),
+`sync_base_update.py` (`start` and `continue`), and `sync_base_undo.py` (`finish`
+and `abort`).
+
 ## Procedure
 
 1. Map the skill flags to `--skip-reason` with the table under Flags. When
@@ -68,20 +74,85 @@ Print these words for the `skip` reason:
 | --- | --- | --- | --- |
 | `skip` | Not updated: <reason words> | Continue with step 1. | none |
 | `up-to-date` | Branch is up to date with origin/<default>. | Continue with step 1. | none |
-| `rebased` | Updated branch: rebased onto origin/<default> | Print the undo line. Continue with step 1. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
-| `merged` | Updated branch: merged origin/<default> | Print the undo line. Continue with step 1. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `rebased` | Updated branch: rebased onto origin/<default> | When `resolved_files` is empty, print the undo line and continue with step 1. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
+| `merged` | Updated branch: merged origin/<default> | When `resolved_files` is empty, print the undo line and continue with step 1. Otherwise go to Verify; it prints the undo line. | `Undo (before review commits; discards later commits): git reset --hard <pre_sha>` |
 | `stop-dirty` | Not updated: uncommitted changes | List the `files`. Ask the user to choose "review without updating" or "stop". On "review without updating", print the report line and continue with step 1. On "stop", end the run. Never run `git stash`. | none |
 | `fetch-failed` | Cannot update: fetch of <remote> failed: <error>. Check network or auth, then re-run. | STOP. Run no review. | none |
 | `error` | Cannot update: git exited <exit_code>: <error>. Fix the cause, then re-run. | STOP. Run no review. | none |
 | `in-progress` | Update unfinished: <reason>. <guidance> | STOP. Run no review. | none |
-| `stale-state` | Cannot update: the saved update record does not match this branch. Run `sync_base.py abort`, then re-run. | STOP. Run no review. | none |
-| `conflict` | Cannot update: conflicts in <files>. | Run `sync_base.py abort`. Print this line, then the `aborted` line. STOP. Dispatch no agent. | none |
+| `stale-state` | Cannot update: the saved update record belongs to another branch or commit, so `sync_base.py abort` refuses it and changes nothing. Run `sync_base.py finish` to discard the record, then re-run. If a rebase or merge is in progress, end it with git first. | STOP. Run no review. | none |
+| `conflict` | Resolving <N> conflicted file(s)... | Go to Resolve conflicts. | none |
+| `unresolved` | Still unresolved: <files>. | Go to Resolve conflicts; keep resolving the listed files. | none |
+| `finished` | Update verified. | Print the report line, the resolved-file lines, and the undo line of the `rebased` or `merged` result. Continue with step 1. | none |
 | `aborted` | Update aborted: branch restored to <pre_sha>. | When `discarded_files` is not empty, add the line `Discarded uncommitted edits: <discarded_files>`. STOP. | none |
 | `nothing-to-abort` | Nothing to restore: no update is recorded. | STOP. Run no review. | none |
-| `unresolved` | Cannot update: unexpected result <reason>. Check the branch with `git status`, then re-run. | Not reached before conflict resolution exists. STOP. | none |
-| `nothing-to-continue` | Cannot update: unexpected result <reason>. Check the branch with `git status`, then re-run. | Not reached before conflict resolution exists. STOP. | none |
-| `finished` | Cannot update: unexpected result <reason>. Check the branch with `git status`, then re-run. | Not reached before conflict resolution exists. STOP. | none |
-| `nothing-to-finish` | Cannot update: unexpected result <reason>. Check the branch with `git status`, then re-run. | Not reached before conflict resolution exists. STOP. | none |
+| `nothing-to-continue` | Cannot update: no rebase or merge is in progress. Check the branch with `git status`, then re-run. | STOP. Run no review. | none |
+| `nothing-to-finish` | Cannot update: no update record is left to finish. Check the branch with `git status`, then re-run. | STOP. Run no review. | none |
 
 The undo line is valid only before the review adds commits. Its `<pre_sha>` is
-the `pre_sha` field of the result.
+the `pre_sha` field of the `rebased` or `merged` result.
+
+## Resolve conflicts
+
+Runs on a `conflict` result. The rebase or merge is paused in the work tree. Print
+the report line once, at the first `conflict` of the update; a later `conflict`
+from `continue` is the next commit of the same rebase, so print nothing new.
+
+1. For each file in `files`, read both sides and decide first. A conflict is a
+   judgment call when both sides changed the same logic. Adjacent edits and
+   import lines are not. On a judgment call, go to Abort. Edit no further file.
+2. Otherwise edit the file so it keeps both sides' intent. In a rebase, git swaps
+   the labels: here "ours" is this branch's change and "theirs" is
+   origin/<default>'s change. Remove every conflict marker. Run `git add <path>`.
+3. Keep one line per file: `<path>: <kept ours|kept theirs|combined> — <reason>`.
+4. When every file is staged, run:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" continue
+   ```
+
+5. Find the row for `action` in Results. On `conflict` (the next commit of a
+   rebase) repeat from step 1 with its `files`. On `unresolved` repeat from step 2
+   for its `files`. On `rebased` or `merged`, go to Verify. Any other row: do its
+   Next column. Keep the lines from step 3 across every call. The completed
+   result's `resolved_files` is the union, so check that each file has a line.
+
+## Verify
+
+Runs on `rebased` or `merged` with a non-empty `resolved_files`. The update is
+complete but unverified, and no review agent runs yet.
+
+1. Detect the test and lint commands with the detection in
+   [`/pr` Step 2](../pr/SKILL.md#2-run-quality-gate): its Tests and Lint items.
+   Skip its type check and code review items.
+2. Print `Verifying: <test/lint command>...` with the detected commands. When none
+   are detected, print `Verifying: no test or lint command found` and go to step 4.
+3. Run the commands in order. Stop at the first non-zero exit and go to Abort.
+4. Run:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" finish
+   ```
+
+5. Find the row for `action` in Results and do its Next column.
+
+## Abort
+
+Runs on a judgment-call conflict, or on a failing test or lint after resolution.
+Dispatch no agent.
+
+1. Run:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" abort
+   ```
+
+   It restores the exact pre-update commit, also after a completed update.
+2. Print the cause. For a conflict: `Cannot update: conflicts in <files> need a
+   decision: both sides changed the same logic in <judgment-call files>. Resolve
+   them yourself, then re-run.` For failing tests or lint: `Cannot update:
+   <command> failed after resolving conflicts: <failing tests or output>. Fix
+   them on the base branch, then re-run.`
+3. Find the row for `action` in Results and print its report line. On
+   `stale-state` the abort changed nothing. Do its Next column.
+4. STOP. Dispatch no agent.

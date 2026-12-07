@@ -25,7 +25,10 @@ UNDO_LINE = (
 )
 NO_UNDO = "none"
 UNDONE_RESULTS = {"rebased", "merged"}
-CONTINUES = {"skip", "up-to-date", "rebased", "merged"}
+CONTINUES = {"skip", "up-to-date", "rebased", "merged", "finished"}
+# Results that hand the next step to a section of base-sync.md.
+ROUTED = {"conflict", "unresolved"}
+PROCEDURE_ORDER = ("Resolve conflicts", "Verify", "Abort")
 # `decide` returns these; `start` runs them and prints `rebased` or `merged`.
 NEVER_PRINTED = {"rebase", "merge"}
 EXPECTED_SKIP_REASONS = {
@@ -166,4 +169,99 @@ def test_report_lines_show_no_internal_result_token():
 def test_only_successful_results_let_the_review_continue():
     table = _results_table()
     stops = {result for result, row in table.items() if "STOP" in row["next"]}
-    assert stops == set(table) - CONTINUES - {"stop-dirty"}
+    assert stops == set(table) - CONTINUES - ROUTED - {"stop-dirty"}
+
+
+def _section(heading: str) -> str:
+    """Body of the ``## heading`` section of base-sync.md."""
+    _, found, after = BASE_SYNC.partition(f"\n## {heading}\n")
+    assert found, f"missing section: {heading}"
+    return re.split(r"^## ", after, maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def _subcommands(text: str) -> list[str]:
+    """``sync_base.py`` subcommands run in the fenced commands of ``text``, in order."""
+    return re.findall(r'sync_base\.py" ([a-z-]+)', text)
+
+
+def _gate_link_target() -> str:
+    link = re.search(r"\[[^\]]*\]\((\.\./pr/SKILL\.md)#([^)]+)\)", _section("Verify"))
+    assert link is not None, "Verify must link to the /pr quality gate"
+    return link.group(0)
+
+
+def test_each_result_row_names_a_next_action():
+    headings = set(re.findall(r"^## (.+)$", BASE_SYNC, re.MULTILINE))
+    for result, row in _results_table().items():
+        routed = [name for name in headings if f"Go to {name}" in row["next"]]
+        stops_or_continues = "STOP" in row["next"] or "step 1" in row["next"]
+        assert stops_or_continues or routed, result
+    assert {
+        r for r, row in _results_table().items() if "Go to" in row["next"]
+    } == ROUTED
+
+
+def test_conflict_procedure_runs_continue_then_verification_then_finish():
+    assert _subcommands(_section("Resolve conflicts")) == ["continue"]
+    verify = _section("Verify")
+    assert _subcommands(verify) == ["finish"]
+    assert verify.index(_gate_link_target()) < verify.index('sync_base.py" finish')
+    order = [BASE_SYNC.index(f"\n## {name}\n") for name in PROCEDURE_ORDER]
+    assert order == sorted(order)
+
+
+def test_finish_runs_only_after_the_verification_step():
+    assert _subcommands(BASE_SYNC.partition("\n## Results\n")[0]) == ["start"]
+    after_procedure = _subcommands(BASE_SYNC.partition("\n## Results\n")[2])
+    assert after_procedure == ["continue", "finish", "abort"]
+
+
+def test_verification_uses_the_pr_gate_detection_instead_of_copying_it():
+    verify = _section("Verify")
+    link = _gate_link_target()
+    target, anchor = re.search(r"\((\.\./pr/SKILL\.md)#([^)]+)\)", link).groups()
+    pr_skill = (SKILL_DIR / target).read_text(encoding="utf-8")
+    slugs = {
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).replace(" ", "-")
+        for heading in re.findall(r"^#+ (.+)$", pr_skill, re.MULTILINE)
+    }
+    assert anchor in slugs
+    assert not re.search(r"\b(pytest|npm test|go test|cargo test|mvn test)\b", verify)
+
+
+def test_failed_verification_and_judgment_calls_abort_without_dispatching_agents():
+    verify, resolve, abort_section = (
+        _section(name) for name in ("Verify", "Resolve conflicts", "Abort")
+    )
+    assert _subcommands(abort_section) == ["abort"]
+    assert re.search(r"non-zero exit.*go to Abort", verify, re.DOTALL)
+    assert "go to Abort" in resolve
+    assert abort_section.rstrip().splitlines()[-1].count("STOP") == 1
+    conflict_procedure = BASE_SYNC.partition("\n## Resolve conflicts\n")[2]
+    dispatching = [
+        line
+        for line in conflict_procedure.splitlines()
+        if re.search(r"dispatch", line, re.IGNORECASE)
+    ]
+    assert dispatching
+    assert all(re.search(r"\bno agent\b", line, re.IGNORECASE) for line in dispatching)
+
+
+def test_resolved_files_are_reported_in_the_documented_format():
+    assert "`<path>: <kept ours|kept theirs|combined> — <reason>`" in _section(
+        "Resolve conflicts"
+    )
+
+
+def test_stale_state_line_tells_how_to_discard_the_record():
+    stale = _results_table()["stale-state"]["line"]
+    assert "sync_base.py finish" in stale
+    assert "sync_base.py abort" not in stale.replace("`sync_base.py abort` refuses", "")
+
+
+def test_skill_step_defers_conflict_handling_to_the_reference():
+    update = UPDATE_HEADING.search(SKILL)
+    targets = TARGETS_HEADING.search(SKILL)
+    step = SKILL[update.end() : targets.start()]
+    assert "(base-sync.md)" in step
+    assert not set(re.findall(r"sync_base\.py (?:continue|finish|abort)", step))

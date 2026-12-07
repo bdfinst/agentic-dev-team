@@ -95,7 +95,7 @@ Step 1a updates the branch from `origin/<default>` first. `--background`, `--jso
 
 ### 1a. Bring the branch up to date
 
-Run this step before step 1, so the target list and the staging in step 1 use the current base. Read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/base-sync.md` ([`base-sync.md`](base-sync.md)) and follow it. It maps the flags to `--skip-reason`, runs `sync_base.py start`, and gives a fixed report line and next action for every result. Do not run `git stash`. Stop the review when the update cannot finish.
+Run this step before step 1, so the target list and the staging in step 1 use the current base. Read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/base-sync.md` ([`base-sync.md`](base-sync.md)) and follow it. It maps the flags to `--skip-reason`, runs `sync_base.py start`, and gives a fixed report line and next action for every result, including conflict resolution and the test and lint check that must pass before any agent runs. Do not run `git stash`. Stop the review when the update cannot finish.
 
 ### 1. Determine target files
 
