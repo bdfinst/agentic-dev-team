@@ -114,6 +114,10 @@ def test_process_wrappers_are_stripped(command, redirects):
         ("chroot root git push", []),
         ("firejail git push", []),
         ("strace -f -o out git push", ["> out"]),
+        ("strace -oout git push", ["> out"]),
+        ("strace --output=out git push", ["> out"]),
+        ("strace --output out git push", ["> out"]),
+        ("ltrace -o out git push", ["> out"]),
     ],
 )
 def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
@@ -141,6 +145,8 @@ def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
         "strace -o{x,'|git push'} true",
         'P="|git push"; strace -o "$P" true',
         "nohup - git push",
+        "strace -o ?git true",
+        "ltrace -o [|]git true",
     ],
 )
 def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
@@ -612,3 +618,26 @@ def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():
 def test_chrt_priority_is_an_ascii_number():
     """strtol reads no other digits, so chrt 2.41+ runs `٣` as the command."""
     assert bs.parse("chrt -o ٣ git push")[0].argv[0] == "٣"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "strace -p 123 git push",
+        "ltrace -p 1 git push",
+        "taskset -p 1 git push",
+        "chrt -p 10 git push",
+        "chrt -m git push",
+    ],
+)
+def test_a_pid_or_query_option_hides_no_command(command):
+    """After `-p PID` the rest names no command bash would run."""
+    assert "runs no plain command word" in bs.parse(command)[0].opaque_reason
+
+
+def test_chrt_without_a_command_after_end_of_options_is_opaque():
+    assert bs.parse("chrt -f --")[0].opaque_reason
+
+
+def test_chrt_priority_does_not_take_trailing_whitespace():
+    assert bs.parse("chrt -o '0 ' git push")[0].argv[0] == "0 "
