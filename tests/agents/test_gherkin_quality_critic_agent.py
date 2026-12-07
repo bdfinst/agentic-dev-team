@@ -57,7 +57,7 @@ def test_agent_file_exists() -> None:
 def test_declares_fleet_wide_required_frontmatter() -> None:
     fm, _ = frontmatter_and_body(AGENT)
     assert frontmatter_field(fm, "name") == "gherkin-quality-critic"
-    assert frontmatter_field(fm, "model") == "sonnet"
+    assert frontmatter_field(fm, "model") == "haiku"
     assert frontmatter_field(fm, "effort") == "high"
     assert frontmatter_field(fm, "color") == "cyan"
     tools = frontmatter_field(fm, "tools")

@@ -6,6 +6,7 @@
   ],
   "agents": {
     "spec-compliance-review": {
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
       "expectedStatus": "pass",
       "issueCount": {
         "min": 0,

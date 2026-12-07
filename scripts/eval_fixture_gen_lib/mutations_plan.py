@@ -329,6 +329,13 @@ register_seed(
                     ),
                     match={"textFields": ["description"], "severityAnyOf": ["blocker"]},
                     provenance=_contract("plan-review-ux", "Interaction Quality"),
+                    cap_allowance=6,
+                    cap_basis=(
+                        "The 2026-12-06 pilot (plan-review-ux, sonnet/high, 2 trials) "
+                        "returned 6 and 5 findings with recall and verdict correct, so "
+                        "the cap matches the sibling fixture pru-delete-no-confirm. "
+                        "Two trials only, not a full measured run."
+                    ),
                 ),
             ),
         },
