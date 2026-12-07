@@ -25,6 +25,9 @@ CLAUDE_MD = PLUGIN_DIR / "CLAUDE.md"
 PLUGIN_FILE_RE = re.compile(
     r"(?<![\w./-])((?:hooks|knowledge|agents|skills|scripts)/[a-z0-9_./-]*\.(?:py|json|md))"
 )
+PLUGIN_ROOT_REF_RE = re.compile(
+    r"\$\{CLAUDE_PLUGIN_ROOT\}/((?:hooks|knowledge|agents|skills|scripts)/[a-z0-9_./-]*\.(?:py|json|md))"
+)
 
 
 @pytest.fixture(scope="module")
@@ -39,13 +42,20 @@ def test_orchestrator_contains_model_effort_resolution_section(orch_text: str) -
 
 @pytest.mark.parametrize("doc", [ORCH, CLAUDE_MD], ids=lambda path: path.name)
 def test_plugin_files_a_doc_names_exist(doc: Path) -> None:
-    text = doc.read_text(encoding="utf-8").replace("${CLAUDE_PLUGIN_ROOT}/", "")
-    named = set(PLUGIN_FILE_RE.findall(text))
-    assert named, f"{doc.name} names no plugin files"
+    text = doc.read_text(encoding="utf-8")
+    # A ${CLAUDE_PLUGIN_ROOT}/ reference must resolve inside the plugin. A bare
+    # one (the lookbehind skips prefixed ones) may also resolve from the repo
+    # root, where CLAUDE.md's dev tools live.
+    rooted = set(PLUGIN_ROOT_REF_RE.findall(text))
+    bare = set(PLUGIN_FILE_RE.findall(text))
+    assert rooted | bare, f"{doc.name} names no plugin files"
     missing = sorted(
-        name
-        for name in named
-        if not (PLUGIN_DIR / name).exists() and not (REPO_ROOT / name).exists()
+        [name for name in rooted if not (PLUGIN_DIR / name).exists()]
+        + [
+            name
+            for name in bare
+            if not (PLUGIN_DIR / name).exists() and not (REPO_ROOT / name).exists()
+        ]
     )
     assert missing == []
 

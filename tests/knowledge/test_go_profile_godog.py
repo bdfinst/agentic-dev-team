@@ -20,4 +20,4 @@ def text() -> str:
 def test_go_profile_notes_godog_runs_inside_go_test_via_testsuite(
     text: str,
 ) -> None:
-    assert "godog.TestSuite{}.Run(t)" in text
+    assert "`godog.TestSuite{}.Run(t)` inside `go test`" in text

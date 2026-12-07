@@ -32,6 +32,7 @@ def test_has_severity_definitions_covering_error_warning_suggestion(
     assert re.search(
         r"severity.*error.*warning|error.*warning.*suggestion", text, re.IGNORECASE
     )
+    assert re.search(r"error.*warning.*suggestion", text, re.IGNORECASE)
 
 
 # contract-pin: anchor: ## Skip heading, required by hooks/eval_compliance_check.py
