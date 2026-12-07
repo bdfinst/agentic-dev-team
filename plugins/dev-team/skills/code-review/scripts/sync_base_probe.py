@@ -34,7 +34,7 @@ def _has_remote_branch(cwd: Path | None, branch: str) -> bool:
     return g._git_out(cwd, "rev-parse", "--verify", "-q", ref) is not None
 
 
-def _open_pr(cwd: Path | None, branch: str) -> bool | None:
+def _open_pr(cwd: Path | None, branch: str, timeout: float) -> bool | None:
     """True or False when ``gh`` answers; None when it is missing, fails or is unreadable."""
     try:
         done = subprocess.run(
@@ -53,7 +53,7 @@ def _open_pr(cwd: Path | None, branch: str) -> bool | None:
             capture_output=True,
             text=True,
             check=False,
-            timeout=GH_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
         if done.returncode != 0:
             return None
@@ -63,11 +63,16 @@ def _open_pr(cwd: Path | None, branch: str) -> bool | None:
     return bool(prs) if isinstance(prs, list) else None
 
 
-def probe(cwd: Path | None = None) -> BranchState:
-    """Read the branch state of the repository at ``cwd`` (default: the CWD)."""
+def probe(
+    cwd: Path | None = None, gh_timeout: float = GH_TIMEOUT_SECONDS
+) -> BranchState:
+    """Read the branch state of the repository at ``cwd`` (default: the CWD).
+
+    ``gh_timeout`` bounds the pull-request lookup; a lookup that runs out reads
+    as a failed lookup, which counts as published."""
     rebasing = g._rebasing(cwd)
     branch = g._current_branch(cwd, rebasing)
-    pr = None if branch is None else _open_pr(cwd, branch)
+    pr = None if branch is None else _open_pr(cwd, branch, gh_timeout)
     return BranchState(
         branch=branch,
         default_base=default_base_ref(cwd),

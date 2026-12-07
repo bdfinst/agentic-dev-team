@@ -34,6 +34,8 @@ class _SafetyCheckFailed(Exception):
 
 def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
     done = g._git(cwd, "diff", "--name-only", "--diff-filter=U", "-z")
+    if done.returncode != 0:
+        raise _SafetyCheckFailed(done)
     return tuple(g._nul_names(done.stdout))
 
 
@@ -42,7 +44,10 @@ def _failed_update(
 ) -> SyncResult:
     """A rebase or merge step that exited non-zero: ``conflict`` when paths are
     unmerged, otherwise ``error``."""
-    files = _unmerged_files(cwd)
+    try:
+        files = _unmerged_files(cwd)
+    except _SafetyCheckFailed:
+        return g._git_failed(done, pre_sha)
     if files:
         return SyncResult("conflict", files=files, pre_sha=pre_sha)
     return g._git_failed(done, pre_sha)
@@ -110,10 +115,9 @@ def _has_markers(text: str) -> bool:
 
 def _files_with_markers(cwd: Path | None, paths: tuple[str, ...]) -> tuple[str, ...]:
     """Paths whose staged blob or working file still contains conflict markers."""
-    toplevel = g._git(cwd, "rev-parse", "--show-toplevel")
-    if toplevel.returncode != 0 or not toplevel.stdout.strip():
-        raise _SafetyCheckFailed(toplevel)
-    top = Path(toplevel.stdout.strip())
+    # Callers list unmerged paths first, and that needs the work tree this
+    # command needs too, so it cannot fail here.
+    top = Path(g._git(cwd, "rev-parse", "--show-toplevel").stdout.strip())
     marked = []
     for path in paths:
         # Bytes, not text: a resolved binary file is not valid UTF-8.

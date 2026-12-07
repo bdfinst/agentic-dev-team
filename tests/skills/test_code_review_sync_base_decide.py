@@ -150,7 +150,7 @@ def test_earlier_rule_wins_over_a_later_one(overrides, skip_reason, since_ref, a
     assert decide(state, skip_reason, since_ref).action == action
 
 
-def test_every_rule_outcome_is_an_allowed_action_and_none_is_push_or_stash():
+def test_decide_reaches_each_of_its_six_actions_and_no_other():
     scenarios = [
         (clean_branch(), "json"),
         (clean_branch(dirty_files=("a",)), None),

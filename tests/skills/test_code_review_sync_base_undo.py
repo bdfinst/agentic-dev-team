@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import json
 
-import pytest
 from sync_base_helpers import (
+    PUBLISHED,
     UPDATE_KINDS,
-    Repo,
     behind_main,
+    completed_update,
     conflict_repo,
     conflicted_by_hand,
     conflicting_branch,
@@ -19,6 +19,7 @@ from sync_base_helpers import (
     gh_stub,
     hermetic_git,
     in_progress,
+    origin_refs,
     probe,
     repo,
     resolve,
@@ -48,21 +49,17 @@ def test_finish_with_no_state_file_is_nothing_to_finish(repo):
     assert result.action == "nothing-to-finish"
 
 
-@pytest.mark.parametrize(
-    ("published", "update"),
-    [(False, "rebase"), (True, "merge")],
-    ids=["rebase", "merge"],
-)
-def test_abort_during_a_conflict_restores_head_and_tree_exactly(
-    repo, published, update
-):
+@PUBLISHED
+def test_abort_during_a_conflict_restores_head_and_tree_exactly(repo, published):
     own = conflicting_edits(repo, published)
     before = tree_snapshot(repo)
+    refs = origin_refs(repo)
     assert start(repo.path).action == "conflict"
     assert in_progress(repo)
     result = sync_base.abort(repo.path)
     assert (result.action, result.pre_sha) == ("aborted", own)
     assert tree_snapshot(repo) == before
+    assert origin_refs(repo) == refs
     assert repo.git("branch", "--show-current") == "feature/x"
     assert not in_progress(repo)
     assert not state_file(repo, repo.path).exists()
@@ -74,12 +71,14 @@ def test_abort_after_a_completed_update_restores_the_pre_update_commit(
 ):
     own = conflicting_edits(repo, published)
     before = tree_snapshot(repo)
+    refs = origin_refs(repo)
     start(repo.path)
     resolve(repo)
     assert sync_base.continue_update(repo.path).action == outcome
     result = sync_base.abort(repo.path)
     assert (result.action, result.discarded_files) == ("aborted", ())
     assert tree_snapshot(repo) == before
+    assert origin_refs(repo) == refs
     assert repo.git("rev-parse", "HEAD") == own
     assert repo.git("branch", "--show-current") == "feature/x"
     assert not state_file(repo, repo.path).exists()
@@ -110,13 +109,6 @@ def test_abort_names_the_uncommitted_edits_it_discards(repo):
     )
     assert repo.git("rev-parse", "HEAD") == own
     assert repo.git("status", "--porcelain") == ""
-
-
-def completed_update(repo: Repo) -> sync_base.SyncResult:
-    conflicting_edits(repo)
-    start(repo.path)
-    resolve(repo)
-    return sync_base.continue_update(repo.path)
 
 
 def test_abort_refuses_when_a_commit_was_made_after_the_update(repo):
@@ -205,9 +197,9 @@ def test_abort_leaves_an_update_it_did_not_start_when_the_record_is_another_bran
     assert state_file(repo, repo.path).read_text() == saved
 
 
-@UPDATE_KINDS
+@PUBLISHED
 def test_abort_leaves_an_update_it_did_not_start_when_nothing_is_recorded(
-    repo, published, outcome
+    repo, published
 ):
     conflicted_by_hand(repo, published)
     before = tree_snapshot(repo)
@@ -217,8 +209,8 @@ def test_abort_leaves_an_update_it_did_not_start_when_nothing_is_recorded(
     assert tree_snapshot(repo) == before
 
 
-@UPDATE_KINDS
-def test_finish_refuses_while_the_update_is_still_in_progress(repo, published, outcome):
+@PUBLISHED
+def test_finish_refuses_while_the_update_is_still_in_progress(repo, published):
     conflicting_edits(repo, published)
     assert start(repo.path).action == "conflict"
     saved = state_file(repo, repo.path).read_text()

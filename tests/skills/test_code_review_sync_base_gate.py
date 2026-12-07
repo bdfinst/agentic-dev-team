@@ -20,6 +20,7 @@ from sync_base_helpers import (
     default_base_ref,
     gh_stub,
     hermetic_git,
+    is_ancestor,
     probe,
     repo,
     resolve,
@@ -97,14 +98,33 @@ def stale_local_main(repo) -> Repo:
     return repo
 
 
-def test_since_the_default_branch_resolves_to_the_remote_base_not_a_stale_local_main(
+def test_since_main_updates_the_branch_onto_the_remote_default(stale_local_main):
+    repo = stale_local_main
+    assert start(repo.path, since_ref="main").action == "rebased"
+    assert is_ancestor(repo, "origin/main")
+
+
+def test_since_main_resolves_to_the_remote_base_not_the_stale_local_main(
+    stale_local_main,
+):
+    resolved = sync_base.resolve_since(probe(stale_local_main.path), "main")
+    assert resolved == "origin/main"
+
+
+def test_the_resolved_since_base_lists_the_files_the_gate_base_lists(
     stale_local_main,
 ):
     repo = stale_local_main
-    assert start(repo.path, since_ref="main").action == "rebased"
-    assert repo.git("rev-parse", "main") != repo.git("rev-parse", "origin/main")
+    start(repo.path, since_ref="main")
     resolved = sync_base.resolve_since(probe(repo.path), "main")
-    assert resolved == "origin/main"
-    gate_files = branch_files(repo, default_base_ref(repo.path))
-    assert branch_files(repo, resolved) == gate_files == ["own.txt"]
-    assert branch_files(repo, "main") != gate_files
+    assert branch_files(repo, resolved) == branch_files(
+        repo, default_base_ref(repo.path)
+    )
+
+
+def test_a_stale_local_main_would_list_the_landed_file_as_a_branch_change(
+    stale_local_main,
+):
+    repo = stale_local_main
+    start(repo.path, since_ref="main")
+    assert branch_files(repo, "main") == ["landed.txt", "own.txt"]

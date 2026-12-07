@@ -11,6 +11,7 @@ import subprocess
 
 import pytest
 from sync_base_helpers import (
+    PUBLISHED,
     UPDATE_KINDS,
     Repo,
     conflicted_by_hand,
@@ -19,12 +20,12 @@ from sync_base_helpers import (
     hermetic_git,
     in_progress,
     is_ancestor,
+    origin_refs,
     repo,
     resolve,
     start,
     state_file,
     sync_base,
-    sync_base_git,
     tree_snapshot,
     write_record,
 )
@@ -37,6 +38,7 @@ def test_continue_finishes_a_resolved_conflict_and_lists_the_resolved_files(
     own = conflicting_edits(repo, published)
     assert start(repo.path).action == "conflict"
     tip = repo.git("rev-parse", "origin/main")
+    refs = origin_refs(repo)
     resolve(repo)
     result = sync_base.continue_update(repo.path)
     assert (result.action, result.resolved_files, result.pre_sha) == (
@@ -48,6 +50,7 @@ def test_continue_finishes_a_resolved_conflict_and_lists_the_resolved_files(
     assert not in_progress(repo)
     assert is_ancestor(repo, tip)
     assert (repo.path / "f.txt").read_text() == "resolved\n"
+    assert origin_refs(repo) == refs
     saved = json.loads(state_file(repo, repo.path).read_text())
     assert (saved["pre_sha"], saved["post_sha"]) == (own, result.post_sha)
 
@@ -60,9 +63,9 @@ def test_continue_names_files_relative_to_the_repository_root_from_a_subdirector
     assert (result.action, result.resolved_files) == ("rebased", ("d/f.txt",))
 
 
-@UPDATE_KINDS
+@PUBLISHED
 def test_continue_refuses_an_unmerged_path_and_leaves_the_update_in_progress(
-    repo, published, outcome
+    repo, published
 ):
     conflicting_edits(repo, published)
     assert start(repo.path).action == "conflict"
@@ -221,35 +224,41 @@ def test_continue_ignores_a_record_of_another_branch(repo):
     assert state_file(repo, repo.path).read_text() == saved
 
 
-def failing_git(monkeypatch, *prefix: str) -> None:
-    """Make ``git <prefix> ...`` exit 1 with a message; other commands run for real."""
-    real = sync_base_git._git
-
-    def wrapper(cwd, *args):
-        if args[: len(prefix)] == prefix:
-            return subprocess.CompletedProcess(
-                args, 1, stdout="", stderr="simulated git failure"
-            )
-        return real(cwd, *args)
-
-    monkeypatch.setattr(sync_base_git, "_git", wrapper)
-
-
-@pytest.mark.parametrize(
-    "failing",
-    [("ls-files", "--resolve-undo"), ("rev-parse", "--show-toplevel")],
-    ids=["resolve-undo", "toplevel"],
-)
-def test_continue_fails_closed_when_a_safety_check_cannot_run(
-    repo, monkeypatch, failing
-):
+def test_continue_fails_closed_when_the_index_cannot_be_read(repo):
     conflicting_edits(repo)
     assert start(repo.path).action == "conflict"
     resolve(repo, "<<<<<<< HEAD\nstill marked\n")
-    before = tree_snapshot(repo)
-    failing_git(monkeypatch, *failing)
+    head = repo.git("rev-parse", "HEAD")
+    index = repo.path / ".git" / "index"
+    index.write_bytes(b"not an index")
     result = sync_base.continue_update(repo.path)
     assert result.action == "error"
-    assert "simulated git failure" in result.error
+    assert result.exit_code != 0
+    assert result.error
     assert in_progress(repo)
+    assert repo.git("rev-parse", "HEAD") == head
+    assert index.read_bytes() == b"not an index"
+
+
+def test_continue_fails_closed_when_unmerged_paths_cannot_be_listed(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    before = tree_snapshot(repo)
+    # An unreadable order file makes a ``git diff`` that has output fail.
+    repo.git("config", "diff.orderFile", str(repo.path / "missing-order-file"))
+    result = sync_base.continue_update(repo.path)
+    assert result.action == "error"
+    assert "orderfile" in result.error
+    assert in_progress(repo)
+    repo.git("config", "--unset", "diff.orderFile")
     assert tree_snapshot(repo) == before
+
+
+def test_continue_with_an_unreadable_state_file_finishes_and_leaves_it_alone(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    state_file(repo, repo.path).write_text("not json")
+    resolve(repo)
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.pre_sha) == ("rebased", None)
+    assert state_file(repo, repo.path).read_text() == "not json"

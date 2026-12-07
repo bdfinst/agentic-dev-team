@@ -19,7 +19,6 @@ from sync_base_helpers import (
     repo,
     start,
     state_file,
-    sync_base_probe,
 )
 
 
@@ -120,6 +119,7 @@ def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
     repo, published, action, in_progress
 ):
     own = conflicting_edits(repo, published)
+    refs = origin_refs(repo)
     result = start(repo.path)
     assert (result.action, result.files, result.pre_sha) == (
         "conflict",
@@ -127,6 +127,7 @@ def test_start_reports_a_conflict_with_files_and_leaves_it_in_progress(
         own,
     )
     assert result.post_sha is None
+    assert origin_refs(repo) == refs
     assert getattr(probe(repo.path), in_progress)
     assert json.loads(state_file(repo, repo.path).read_text()) == {
         "branch": "feature/x",
@@ -173,15 +174,37 @@ def test_start_again_during_a_conflict_reports_in_progress_and_keeps_the_state(r
     assert json.loads(saved)["pre_sha"] == own
 
 
-@pytest.mark.parametrize("name", ["-x", "--upload-pack=touch pwned"])
+# A ref name cannot hold a space, so the second name is the closest legal form
+# of a ``--upload-pack=<command>`` option.
+@pytest.mark.parametrize("name", ["-x", "--upload-pack=touch-pwned"])
 def test_default_branch_name_starting_with_a_dash_is_not_used_as_a_fetch_argument(
-    repo, monkeypatch, name
+    repo, name
 ):
-    monkeypatch.setattr(
-        sync_base_probe, "default_base_ref", lambda cwd: f"origin/{name}"
-    )
     head = repo.git("rev-parse", "HEAD")
+    repo.git("update-ref", f"refs/remotes/origin/{name}", head)
+    repo.git("symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{name}")
     result = start(repo.path)
     assert (result.action, result.reason) == ("skip", "unsafe default branch name")
     assert repo.git("rev-parse", "HEAD") == head
     assert not state_file(repo, repo.path).exists()
+
+
+def test_start_reports_the_update_error_when_unmerged_paths_cannot_be_listed(
+    behind_main,
+):
+    repo = behind_main
+    repo.commit("own.txt")
+    hook = repo.path / ".git" / "hooks" / "pre-rebase"
+    # The hook refuses the rebase and leaves the clone without a work tree, so the
+    # follow-up ``git diff`` for unmerged paths fails too.
+    hook.write_text(
+        "#!/bin/sh\ngit config core.bare true\necho hook refuses >&2\nexit 1\n"
+    )
+    hook.chmod(0o755)
+    try:
+        result = start(repo.path)
+    finally:
+        repo.git("config", "core.bare", "false")
+    assert result.action == "error"
+    assert "hook refuses" in result.error
+    assert result.files == ()

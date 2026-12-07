@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 
 import pytest
 from sync_base_helpers import (
@@ -12,6 +13,7 @@ from sync_base_helpers import (
     SyncRecord,
     conflict_repo,
     conflicting_branch,
+    conflicting_edits,
     decide,
     default_base_ref,
     gh_stub,
@@ -20,7 +22,6 @@ from sync_base_helpers import (
     probe,
     repo,
     state_file,
-    sync_base_probe,
     write_record,
 )
 
@@ -170,7 +171,9 @@ def test_probe_sees_an_open_pr_and_asks_gh_by_branch_with_argv(repo, gh_stub):
     ]
 
 
-@pytest.mark.parametrize("mode", ["fail", "garbage"])
+@pytest.mark.parametrize(
+    "mode", ["fail", "garbage", "object"], ids=["exit-1", "not-json", "not-a-list"]
+)
 def test_probe_treats_a_failing_pr_lookup_as_published(repo, gh_stub, mode):
     gh_stub.answer(mode)
     state = probe(repo.path)
@@ -181,17 +184,14 @@ def test_probe_treats_a_failing_pr_lookup_as_published(repo, gh_stub, mode):
     )
 
 
-def test_open_pr_is_unknown_when_gh_answers_valid_json_that_is_not_a_list(
-    repo, gh_stub
-):
-    gh_stub.answer("object")
-    assert sync_base_probe._open_pr(repo.path, "feature/x") is None
-
-
-def test_open_pr_is_unknown_when_gh_times_out(repo, gh_stub, monkeypatch):
+def test_probe_treats_a_pr_lookup_that_times_out_as_published(repo, gh_stub):
     gh_stub.answer("hang")
-    monkeypatch.setattr(sync_base_probe, "GH_TIMEOUT_SECONDS", 0.2)
-    assert sync_base_probe._open_pr(repo.path, "feature/x") is None
+    state = probe(repo.path, gh_timeout=0.2)
+    assert (state.pr_lookup_failed, state.has_open_pr, state.published) == (
+        True,
+        False,
+        True,
+    )
 
 
 def test_probe_treats_missing_gh_as_published(repo, monkeypatch, tmp_path):
@@ -285,3 +285,31 @@ def test_probe_uses_the_per_worktree_state_file_in_a_linked_worktree(repo):
     write_record(repo, linked, branch="feature/y", post_sha=head)
     assert probe(linked).record == SyncRecord("feature/y", post_sha=head)
     assert probe(repo.path).record is None
+
+
+def interrupted_rebase(repo: Repo, backend: str, detached: bool) -> None:
+    """Leave a conflicting rebase with the given backend in progress."""
+    conflicting_edits(repo)
+    if detached:
+        repo.git("checkout", "-q", "--detach")
+    done = subprocess.run(
+        ["git", "rebase", backend, "origin/main"],
+        cwd=repo.path,
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode != 0
+
+
+@pytest.mark.parametrize("backend", ["--apply", "--merge"])
+def test_probe_reads_the_branch_from_the_state_of_the_rebase_backend(repo, backend):
+    interrupted_rebase(repo, backend, detached=False)
+    state = probe(repo.path)
+    assert (state.branch, state.rebase_in_progress) == ("feature/x", True)
+
+
+@pytest.mark.parametrize("backend", ["--apply", "--merge"])
+def test_probe_reads_no_branch_from_a_rebase_of_a_detached_head(repo, backend):
+    interrupted_rebase(repo, backend, detached=True)
+    state = probe(repo.path)
+    assert (state.branch, state.rebase_in_progress) == (None, True)

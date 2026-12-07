@@ -102,7 +102,7 @@ case "$GH_STUB_MODE" in
   none) echo '[]' ;;
   garbage) echo 'not json' ;;
   object) echo '{}' ;;
-  hang) exec sleep 5 ;;
+  hang) printf '%s' '[{"number":7}]'; exec sleep 5 ;;
   *) echo 'gh: boom' >&2; exit 1 ;;
 esac
 """
@@ -273,6 +273,8 @@ def in_progress(repo: Repo) -> bool:
     return state.rebase_in_progress or state.merge_in_progress
 
 
+PUBLISHED = pytest.mark.parametrize("published", [False, True], ids=["rebase", "merge"])
+
 UPDATE_KINDS = pytest.mark.parametrize(
     ("published", "outcome"),
     [(False, "rebased"), (True, "merged")],
@@ -280,11 +282,22 @@ UPDATE_KINDS = pytest.mark.parametrize(
 )
 
 
-def conflicted_by_hand(repo: Repo, published: bool = False) -> None:
-    """Leave an update in progress that this tool did not start: no state file."""
-    conflicting_edits(repo, published)
+def conflicted_by_hand(repo: Repo, published: bool = False) -> str:
+    """Leave an update in progress that this tool did not start: no state file.
+
+    Returns the branch tip from before the update."""
+    own = conflicting_edits(repo, published)
     verb = ("merge", "--no-edit") if published else ("rebase",)
     done = subprocess.run(
         ["git", *verb, "origin/main"], cwd=repo.path, capture_output=True, check=False
     )
     assert done.returncode != 0
+    return own
+
+
+def completed_update(repo: Repo) -> SyncResult:
+    """A conflict-resolved rebase that ``continue`` finished; the state file stays."""
+    conflicting_edits(repo)
+    start(repo.path)
+    resolve(repo)
+    return sync_base.continue_update(repo.path)
