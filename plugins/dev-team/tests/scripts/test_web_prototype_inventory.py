@@ -253,6 +253,45 @@ class TestEmptyDiff:
             },
         }
 
+    def _clone_with_upstream_ahead(self, root: Path) -> Path:
+        """A clone whose proto/x branches off an origin/main that is ahead of the
+        clone's own (stale) local main."""
+        upstream = root / "upstream"
+        upstream.mkdir()
+        init(upstream)
+        _write(upstream, {"README.md": "base\n"})
+        git(upstream, "add", "-A")
+        git(upstream, "commit", "-q", "-m", "base")
+        git(root, "clone", "-q", str(upstream), "clone")
+        repo = root / "clone"
+        git(repo, "config", "user.email", "test@test.com")
+        git(repo, "config", "user.name", "Test")
+        _write(upstream, {"upstream.txt": "u\n"})
+        git(upstream, "add", "-A")
+        git(upstream, "commit", "-q", "-m", "upstream moved")
+        git(repo, "fetch", "-q", "origin")
+        git(repo, "switch", "-q", "-c", "proto/x", "origin/main")
+        _write(repo, {"a.txt": "x\n"})
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "prototype")
+        return repo
+
+    def test_default_branch_is_the_one_origin_head_names(self, tmp_path):
+        repo = self._clone_with_upstream_ahead(tmp_path)
+
+        report = inventory(repo)
+
+        assert report["base"] == "origin/main"
+        assert report["unclassified"] == ["a.txt"]
+
+    def test_a_dangling_origin_head_falls_back_to_the_local_main(self, tmp_path):
+        repo = self._clone_with_upstream_ahead(tmp_path)
+        git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+
+        report = inventory(repo)
+
+        assert report["base"] == "main"
+
     def test_default_branch_falls_back_to_master(self, tmp_path):
         repo = make_repo(tmp_path, {"a.txt": "x\n"}, default="master")
 

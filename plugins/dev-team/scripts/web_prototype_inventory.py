@@ -442,15 +442,25 @@ class GitReader:
         return result.stdout
 
     def default_base(self) -> str:
-        """The local default branch: `main`, else `master`."""
+        """The default branch: what `origin/HEAD` names, else local `main`, else `master`."""
         self._git("rev-parse", "--git-dir")  # surfaces git's own "not a repository"
-        for name in ("main", "master"):
+        try:
+            head = self._git(
+                "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"
+            ).strip()
+        except GitError:
+            head = ""
+        candidates = [head] if head.startswith("refs/remotes/") else []
+        candidates += ["refs/heads/main", "refs/heads/master"]
+        for ref in candidates:
             try:
-                self._git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}")
+                self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
             except GitError:
                 continue
-            return name
-        raise GitError("no local default branch: neither main nor master exists")
+            return ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+        raise GitError(
+            "no default branch: origin/HEAD, main, and master all fail to resolve"
+        )
 
     def changed(self, base: str) -> list[ChangedFile]:
         span = f"{base}...HEAD"
@@ -527,7 +537,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--repo", default=".", help="repository to inspect (default: .)"
     )
-    parser.add_argument("--base", help="base ref (default: the local main or master)")
+    parser.add_argument(
+        "--base", help="base ref (default: origin/HEAD, else local main, else master)"
+    )
     parser.add_argument(
         "--scope",
         action="store_true",
