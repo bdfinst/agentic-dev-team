@@ -173,28 +173,48 @@ def _is_dynamic(segment: str) -> bool:
     )
 
 
+def _catch_all(segment: str) -> int | None:
+    """The fewest segments a catch-all takes (1 for `[...x]`, 0 for `[[...x]]`), or None."""
+    if segment.startswith("[[...") and segment.endswith("]]"):
+        return 0
+    if segment.startswith("[...") and segment.endswith("]"):
+        return 1
+    return None
+
+
+def _match_cost(parts: list[str], segments: list[str]) -> tuple[int, int] | None:
+    """(catch-alls used, dynamic segments used) when `parts` match `segments`."""
+    if not parts:
+        return (0, 0) if not segments else None
+    head, rest = parts[0], parts[1:]
+    least = _catch_all(head)
+    if least is not None:
+        costs = [
+            _match_cost(rest, segments[taken:])
+            for taken in range(least, len(segments) + 1)
+        ]
+        return min(((c[0] + 1, c[1]) for c in costs if c), default=None)
+    if not segments:
+        return None
+    cost = _match_cost(rest, segments[1:])
+    if cost is None or not (_is_dynamic(head) or head == segments[0]):
+        return None
+    return (cost[0], cost[1] + _is_dynamic(head))
+
+
 def match_route(target: str, route_paths: Iterable[str]) -> str | None:
     """The route a link target reaches, or None.
 
     The query string and fragment are dropped. A static route beats a dynamic
-    one, and a `${...}` placeholder in the target matches a dynamic segment.
+    one, a dynamic one beats a catch-all (`[...slug]`, `[[...slug]]`), and a
+    `${...}` placeholder in the target matches a dynamic segment.
     """
-    path = "/" + re.split(r"[?#]", target, maxsplit=1)[0].strip("/")
-    segments = path.split("/")
-    best: tuple[int, str] | None = None
+    segments = [s for s in re.split(r"[?#]", target, maxsplit=1)[0].split("/") if s]
+    best: tuple[tuple[int, int], str] | None = None
     for route in route_paths:
-        parts = route.split("/")
-        if len(parts) != len(segments):
-            continue
-        dynamic = 0
-        for part, segment in zip(parts, segments, strict=True):
-            if _is_dynamic(part):
-                dynamic += 1
-            elif part != segment:
-                break
-        else:
-            if best is None or dynamic < best[0]:
-                best = (dynamic, route)
+        cost = _match_cost([p for p in route.split("/") if p], segments)
+        if cost is not None and (best is None or cost < best[0]):
+            best = (cost, route)
     return best[1] if best else None
 
 

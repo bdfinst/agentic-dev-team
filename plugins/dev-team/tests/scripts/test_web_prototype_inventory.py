@@ -876,6 +876,30 @@ class TestMatchRoute:
     def test_target_resolves_to_the_most_specific_route(self, target, expected):
         assert inventory_module.match_route(target, MATCH_ROUTES) == expected
 
+    @pytest.mark.parametrize(
+        ("target", "expected"),
+        [
+            ("/docs/a", "/docs/[...slug]"),
+            ("/docs/a/b/c", "/docs/[...slug]"),
+            ("/docs", None),  # a required catch-all needs at least one segment
+            ("/docs/new", "/docs/new"),  # static beats catch-all
+            ("/blog", "/blog/[[...slug]]"),  # an optional catch-all takes none
+            ("/blog/a/b", "/blog/[[...slug]]"),
+            ("/shop/a", "/shop/[id]"),  # dynamic beats catch-all
+            ("/shop/a/b", "/shop/[...rest]"),
+        ],
+    )
+    def test_catch_all_segments_match_the_rest_of_the_path(self, target, expected):
+        routes = [
+            "/docs/[...slug]",
+            "/docs/new",
+            "/blog/[[...slug]]",
+            "/shop/[id]",
+            "/shop/[...rest]",
+        ]
+
+        assert inventory_module.match_route(target, routes) == expected
+
 
 def _link(to: str) -> str:
     return (
