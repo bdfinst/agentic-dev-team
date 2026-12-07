@@ -23,10 +23,15 @@ sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
 import sync_base
 from review_gate_hash import branch_diff_gate_hash, default_base_ref
 from sync_base import BranchState, SyncRecord, SyncResult, decide, probe, start
+from sync_base_decide import MERGE, REBASE
+from sync_base_update import OUTCOME
 
 # Importing the code under test here, after the sys.path setup above, lets a test
 # module take it from this module and so never import it before the path is set.
 __all__ = [
+    "MERGE",
+    "OUTCOME",
+    "REBASE",
     "SyncRecord",
     "branch_diff_gate_hash",
     "decide",
@@ -83,6 +88,8 @@ def hermetic_git(monkeypatch):
         "GIT_INDEX_FILE",
         "GIT_COMMON_DIR",
         "GIT_PREFIX",
+        # Outranks any editor config, so a test sets it deliberately or not at all.
+        "GIT_EDITOR",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in {
@@ -220,6 +227,19 @@ def run_cli(
     )
 
 
+def push_landed_from_another_clone(repo: Repo) -> str:
+    """Land ``landed.txt`` on ``origin/main`` without the working clone seeing it.
+
+    Returns the landed commit."""
+    other = repo.path.parent / "other"
+    subprocess.run(["git", "clone", "-q", str(repo.origin), str(other)], check=True)
+    (other / "landed.txt").write_text("x\n")
+    repo.git("add", "landed.txt", cwd=other)
+    repo.git("commit", "-q", "-m", "landed", cwd=other)
+    repo.git("push", "-q", "origin", "main", cwd=other)
+    return repo.git("rev-parse", "HEAD", cwd=other)
+
+
 @pytest.fixture
 def behind_main(repo) -> Repo:
     """``feature/x`` sits one commit behind ``origin/main``."""
@@ -305,9 +325,12 @@ def conflicted_by_hand(repo: Repo, published: bool = False) -> str:
 
     Returns the branch tip from before the update."""
     own = conflicting_edits(repo, published)
-    verb = ("merge", "--no-edit") if published else ("rebase",)
+    git_args = ("merge", "--no-edit") if published else ("rebase",)
     done = subprocess.run(
-        ["git", *verb, "origin/main"], cwd=repo.path, capture_output=True, check=False
+        ["git", *git_args, "origin/main"],
+        cwd=repo.path,
+        capture_output=True,
+        check=False,
     )
     assert done.returncode != 0
     return own

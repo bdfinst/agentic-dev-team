@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from sync_base_helpers import (
     BOTH_PUBLICATION_STATES,
     UPDATE_KINDS,
@@ -163,6 +164,47 @@ def test_abort_clears_the_record_left_by_an_update_that_never_completed(repo):
     assert result.action == "aborted"
     assert repo.git("rev-parse", "HEAD") == own
     assert not record_file(repo, repo.path).exists()
+
+
+def hand_aborted_update(repo) -> str:
+    """A record of an update that never completed; HEAD is back at ``pre_sha``."""
+    own = conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    repo.git("rebase", "--abort")
+    return own
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        lambda repo: repo.commit("later.txt"),
+        lambda repo: repo.git("switch", "-q", "-c", "other"),
+    ],
+    ids=["head-moved", "other-branch"],
+)
+def test_abort_refuses_a_never_completed_record_the_repository_has_left(repo, move):
+    own = hand_aborted_update(repo)
+    move(repo)
+    before = tree_snapshot(repo)
+    branch = repo.git("branch", "--show-current")
+    saved = record_file(repo, repo.path).read_text()
+    result = sync_base.abort(repo.path)
+    assert (result.action, result.pre_sha) == ("stale-state", own)
+    assert tree_snapshot(repo) == before
+    assert repo.git("branch", "--show-current") == branch
+    assert record_file(repo, repo.path).read_text() == saved
+
+
+def test_abort_never_resets_the_default_branch(main_repo):
+    older = main_repo.git("rev-parse", "HEAD")
+    tip = main_repo.commit("kept.txt")
+    write_record(main_repo, main_repo.path, branch="main", pre_sha=older, post_sha=tip)
+    saved = record_file(main_repo, main_repo.path).read_text()
+    result = sync_base.abort(main_repo.path)
+    assert result.action == "stale-state"
+    assert main_repo.git("rev-parse", "HEAD") == tip
+    assert (main_repo.path / "kept.txt").exists()
+    assert record_file(main_repo, main_repo.path).read_text() == saved
 
 
 def test_abort_in_a_linked_worktree_leaves_the_main_clone_alone(main_repo):

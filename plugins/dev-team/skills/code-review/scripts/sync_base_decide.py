@@ -5,6 +5,8 @@ No git, no network, no filesystem; ``sync_base`` documents the whole tool.
 
 from __future__ import annotations
 
+import dataclasses
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -31,14 +33,46 @@ UNVERIFIED_GUIDANCE = (
 UNFINISHED_GUIDANCE = f"Run {ABORT_CMD} to clear the update record, then re-run."
 
 
+# The record's field for the update kind is persisted under another key.
+_KIND_KEY = "action"
+
+
 @dataclass(frozen=True)
 class SyncRecord:
-    """The persisted record of an update that has started."""
+    """The persisted record of an update that has started. ``to_json`` and
+    ``from_json`` are the only code that knows its stored shape."""
 
     branch: str
     post_sha: str | None = None
     pre_sha: str | None = None
-    resolved: tuple[str, ...] = ()
+    resolved_files: tuple[str, ...] = ()
+    kind: str | None = None
+    base: str | None = None
+
+    def to_json(self) -> str:
+        """The stored text; a field with no value is left out."""
+        fields = dataclasses.asdict(self)
+        fields[_KIND_KEY] = fields.pop("kind")
+        return json.dumps({k: v for k, v in fields.items() if v not in (None, ())})
+
+    @classmethod
+    def from_json(cls, text: str) -> SyncRecord:
+        """Read stored text; raises ``ValueError`` or ``TypeError`` otherwise."""
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            raise TypeError("the update record is not an object")
+        branch = data.get("branch")
+        optional = [data.get(k) for k in ("post_sha", "pre_sha", _KIND_KEY, "base")]
+        resolved = data.get("resolved_files", [])
+        if (
+            not isinstance(branch, str)
+            or not all(isinstance(value, str | None) for value in optional)
+            or not isinstance(resolved, list)
+            or not all(isinstance(name, str) for name in resolved)
+        ):
+            raise TypeError("update record fields have the wrong type")
+        post_sha, pre_sha, kind, base = optional
+        return cls(branch, post_sha, pre_sha, tuple(resolved), kind, base)
 
     def never_completed_at(self, branch: str | None, head_sha: str | None) -> bool:
         """True when an update of ``branch`` started at ``head_sha`` and left it there."""
@@ -49,7 +83,7 @@ class SyncRecord:
             and self.branch == branch
         )
 
-    def matches(self, branch: str | None, head_sha: str | None) -> bool:
+    def completed_at(self, branch: str | None, head_sha: str | None) -> bool:
         """True when this record describes an update completed on ``branch`` at ``head_sha``."""
         return (
             self.post_sha is not None
@@ -179,7 +213,9 @@ def _rule_in_progress(
         return Decision("in-progress", REBASE, guidance=RESUME_GUIDANCE)
     if state.merge_in_progress:
         return Decision("in-progress", MERGE, guidance=RESUME_GUIDANCE)
-    if state.record is not None and state.record.matches(state.branch, state.head_sha):
+    if state.record is not None and state.record.completed_at(
+        state.branch, state.head_sha
+    ):
         return Decision(
             "in-progress", "unverified update", guidance=UNVERIFIED_GUIDANCE
         )
@@ -196,7 +232,7 @@ def _rule_stale_state(
     state: BranchState, skip_reason: str | None, since_ref: str | None
 ):
     record = state.record
-    if record is None or record.matches(state.branch, state.head_sha):
+    if record is None or record.completed_at(state.branch, state.head_sha):
         return None
     return Decision(
         "stale-state", "the update record does not match this branch or HEAD"

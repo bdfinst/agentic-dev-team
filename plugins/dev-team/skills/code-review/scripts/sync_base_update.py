@@ -27,6 +27,7 @@ from sync_base_decide import (
     REBASE,
     REMOTE,
     BranchState,
+    SyncRecord,
     SyncResult,
 )
 
@@ -59,7 +60,7 @@ def _unmerged_files(cwd: Path | None) -> tuple[str, ...]:
     return tuple(git_ops._nul_names(done.stdout))
 
 
-def _failed_update(
+def _update_failure_result(
     cwd: Path | None, done: subprocess.CompletedProcess[str], pre_sha: str | None
 ) -> SyncResult:
     """A rebase or merge step that exited non-zero: ``conflict`` when paths are
@@ -67,10 +68,10 @@ def _failed_update(
     try:
         files = _unmerged_files(cwd)
     except _SafetyCheckFailed:
-        return git_ops._git_failed(done, pre_sha)
+        return git_ops._git_error_result(done, pre_sha)
     if files:
         return SyncResult("conflict", files=files, pre_sha=pre_sha)
-    return git_ops._git_failed(done, pre_sha)
+    return git_ops._git_error_result(done, pre_sha)
 
 
 def _left_no_trace(cwd: Path | None, pre_sha: str | None) -> bool:
@@ -78,26 +79,21 @@ def _left_no_trace(cwd: Path | None, pre_sha: str | None) -> bool:
     return git_ops._in_progress_kind(cwd) is None and git_ops._head(cwd) == pre_sha
 
 
-def _run_update(cwd: Path | None, state: BranchState, action: str) -> SyncResult:
+def _run_update(cwd: Path | None, state: BranchState, kind: str) -> SyncResult:
     """Run the rebase or merge, writing the record first so ``abort`` can undo it."""
     base, pre_sha = state.default_base, state.head_sha
-    record = {
-        "branch": state.branch,
-        "pre_sha": pre_sha,
-        "action": action,
-        "base": base,
-    }
-    git_ops._write_record(cwd, **record)
-    verb = (REBASE,) if action == REBASE else (MERGE, "--no-edit")
-    done = git_ops._git(cwd, *verb, "--end-of-options", base)
+    record = SyncRecord(state.branch, pre_sha=pre_sha, kind=kind, base=base)
+    git_ops._write_record(cwd, record)
+    git_args = (REBASE,) if kind == REBASE else (MERGE, "--no-edit")
+    done = git_ops._git(cwd, *git_args, "--end-of-options", base)
     if done.returncode != 0:
-        failed = _failed_update(cwd, done, pre_sha)
+        failed = _update_failure_result(cwd, done, pre_sha)
         if failed.action == "error" and _left_no_trace(cwd, pre_sha):
             git_ops.clear_record(cwd)
         return failed
     post_sha = git_ops._head(cwd)
-    git_ops._write_record(cwd, **record, post_sha=post_sha)
-    return SyncResult(OUTCOME[action], pre_sha=pre_sha, post_sha=post_sha)
+    git_ops._write_record(cwd, dataclasses.replace(record, post_sha=post_sha))
+    return SyncResult(OUTCOME[kind], pre_sha=pre_sha, post_sha=post_sha)
 
 
 def _fetch_error(cwd: Path | None, branch: str, timeout: float) -> str | None:
@@ -148,7 +144,7 @@ def start(
     return _run_update(cwd, state, decision.action)
 
 
-def _resolved_paths(cwd: Path | None) -> tuple[str, ...]:
+def _staged_resolutions(cwd: Path | None) -> tuple[str, ...]:
     """Paths that were unmerged and have since been staged, relative to the
     repository root; git keeps them in the index as resolve-undo entries."""
     done = git_ops._git(cwd, "ls-files", "--resolve-undo", "--full-name", "-z")
@@ -186,10 +182,12 @@ def _unresolved(cwd: Path | None, resolved: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(sorted({*_unmerged_files(cwd), *_files_with_markers(cwd, resolved)}))
 
 
-def _continue_verb(kind: str) -> tuple[str, ...]:
+def _continue_step(cwd: Path | None, kind: str) -> subprocess.CompletedProcess[str]:
+    """Commit the resolution without opening an editor."""
     if kind == REBASE:
-        return ("-c", "core.editor=true", REBASE, "--continue")
-    return ("commit", "--no-edit")
+        # GIT_EDITOR outranks every editor setting, so it is the one to set.
+        return git_ops._git(cwd, REBASE, "--continue", env={"GIT_EDITOR": "true"})
+    return git_ops._git(cwd, "commit", "--no-edit")
 
 
 def continue_update(cwd: Path | None = None) -> SyncResult:
@@ -204,31 +202,34 @@ def continue_update(cwd: Path | None = None) -> SyncResult:
     if kind is None:
         return SyncResult("nothing-to-continue", "no rebase or merge in progress")
     try:
-        resolved = _resolved_paths(cwd)
-        unresolved = _unresolved(cwd, resolved)
+        staged = _staged_resolutions(cwd)
+        unresolved = _unresolved(cwd, staged)
     except _SafetyCheckFailed as failure:
-        return git_ops._git_failed(failure.done, None)
+        return git_ops._git_error_result(failure.done, None)
     if unresolved:
         return SyncResult(
             "unresolved", "unmerged paths or conflict markers remain", files=unresolved
         )
     record = git_ops._own_record(cwd)
     pre_sha = record.pre_sha if record is not None else None
-    earlier = record.resolved if record is not None else ()
-    done = git_ops._git(cwd, *_continue_verb(kind))
+    earlier = record.resolved_files if record is not None else ()
+    resolved_files = tuple(sorted({*earlier, *staged}))
+    done = _continue_step(cwd, kind)
     if done.returncode != 0:
-        failed = _failed_update(cwd, done, pre_sha)
+        failed = _update_failure_result(cwd, done, pre_sha)
         if failed.action != "conflict":
             return failed
         if record is not None:
-            git_ops._update_record(cwd, resolved=sorted({*earlier, *resolved}))
-        return dataclasses.replace(failed, resolved_files=resolved)
+            git_ops._write_record(
+                cwd, dataclasses.replace(record, resolved_files=resolved_files)
+            )
+        return dataclasses.replace(failed, resolved_files=staged)
     post_sha = git_ops._head(cwd)
     if record is not None:
-        git_ops._update_record(cwd, post_sha=post_sha)
+        git_ops._write_record(cwd, dataclasses.replace(record, post_sha=post_sha))
     return SyncResult(
         OUTCOME[kind],
         pre_sha=pre_sha,
         post_sha=post_sha,
-        resolved_files=tuple(sorted({*earlier, *resolved})),
+        resolved_files=resolved_files,
     )

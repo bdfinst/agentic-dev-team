@@ -140,6 +140,30 @@ def test_continue_does_not_mistake_marker_like_text_for_a_conflict(repo, text):
     assert sync_base.continue_update(repo.path).action == "rebased"
 
 
+def test_continue_refuses_markers_that_remain_only_in_the_staged_blob(repo):
+    conflicting_edits(repo)
+    assert start(repo.path).action == "conflict"
+    resolve(repo, "<<<<<<< HEAD\nstill staged\n")
+    (repo.path / "f.txt").write_text("clean\n")
+    before = tree_snapshot(repo)
+    result = sync_base.continue_update(repo.path)
+    assert (result.action, result.files) == ("unresolved", ("f.txt",))
+    assert in_progress(repo)
+    assert tree_snapshot(repo) == before
+
+
+@UPDATE_KINDS
+def test_continue_never_opens_the_editor_the_environment_names(
+    repo, monkeypatch, published, outcome
+):
+    conflicting_edits(repo, published)
+    assert start(repo.path).action == "conflict"
+    resolve(repo)
+    monkeypatch.setenv("GIT_EDITOR", "false")
+    assert sync_base.continue_update(repo.path).action == outcome
+    assert not in_progress(repo)
+
+
 def two_commit_conflict(repo: Repo) -> str:
     """A branch whose two commits each conflict with ``origin/main``."""
     repo.git("switch", "-q", "main")

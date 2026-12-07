@@ -8,7 +8,6 @@ modules call these helpers through this module so a test can patch the seam.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -31,9 +30,17 @@ RECORD_FILE = "code-review-sync.json"
 DIFF_FAILED = "(git diff failed)"
 
 
-def _git(cwd: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
+def _git(
+    cwd: Path | None, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run git; ``env`` adds variables to the inherited environment."""
     return subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=False
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=None if env is None else {**os.environ, **env},
     )
 
 
@@ -65,7 +72,7 @@ def _git_out(cwd: Path | None, *args: str) -> str | None:
     return done.stdout.strip() or None
 
 
-def _git_failed(
+def _git_error_result(
     done: subprocess.CompletedProcess[str], pre_sha: str | None
 ) -> SyncResult:
     return SyncResult(
@@ -164,20 +171,9 @@ def _read_record(cwd: Path | None) -> SyncRecord | None:
     if path is None or not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text())
-        branch = data["branch"]
-        post_sha, pre_sha = data.get("post_sha"), data.get("pre_sha")
-        resolved = data.get("resolved", [])
-        if (
-            not isinstance(branch, str)
-            or not all(isinstance(sha, str | None) for sha in (post_sha, pre_sha))
-            or not isinstance(resolved, list)
-            or not all(isinstance(path, str) for path in resolved)
-        ):
-            raise TypeError("update record fields have the wrong type")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return SyncRecord.from_json(path.read_text())
+    except (OSError, ValueError, TypeError):
         return SyncRecord(branch="")
-    return SyncRecord(branch, post_sha, pre_sha, tuple(resolved))
 
 
 def _own_record(cwd: Path | None) -> SyncRecord | None:
@@ -201,23 +197,10 @@ def _replace_text(path: Path, text: str) -> None:
         Path(temp).unlink(missing_ok=True)
 
 
-def _write_record(cwd: Path | None, **fields: str | None) -> None:
+def _write_record(cwd: Path | None, record: SyncRecord) -> None:
     path = _record_path(cwd)
     if path is not None:
-        _replace_text(path, json.dumps(fields))
-
-
-def _update_record(cwd: Path | None, **fields: str | list[str] | None) -> None:
-    """Merge ``fields`` into an existing, readable record file; never create one."""
-    path = _record_path(cwd)
-    if path is None or not path.is_file():
-        return
-    try:
-        data = json.loads(path.read_text())
-        data.update(fields)
-    except (OSError, ValueError, AttributeError):
-        return
-    _replace_text(path, json.dumps(data))
+        _replace_text(path, record.to_json())
 
 
 def clear_record(cwd: Path | None) -> bool:

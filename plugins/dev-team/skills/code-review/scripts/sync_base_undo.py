@@ -1,7 +1,7 @@
 """Close out an update: ``finish`` drops the record, ``abort`` undoes the update.
 
-``abort`` acts on the record only when it names the current branch, and
-``finish`` refuses while an update is in progress.
+``abort`` acts on the record only when it names the current branch, and never
+resets the default branch. ``finish`` refuses while an update is in progress.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import sync_base_git as git_ops
+import sync_base_probe as branch_probe
 from sync_base_decide import RESUME_GUIDANCE, SyncRecord, SyncResult
 
 COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
@@ -49,16 +50,12 @@ def _confirm_abort(
     return SyncResult("aborted", pre_sha=pre_sha, discarded_files=discarded)
 
 
-def _sits_at(cwd: Path | None, branch: str, sha: str) -> bool:
-    """``branch`` is checked out and HEAD is ``sha``."""
-    return git_ops._current_branch(cwd, False) == branch and git_ops._head(cwd) == sha
-
-
-def _moved_since(record: SyncRecord) -> SyncResult:
+def _stale_record_result(record: SyncRecord, reason: str = "") -> SyncResult:
+    """The refusal to act on ``record``; by default because the branch left it."""
     expected = record.post_sha or record.pre_sha
     return SyncResult(
         "stale-state",
-        f"branch or HEAD moved since the update recorded {expected}",
+        reason or f"branch or HEAD moved since the update recorded {expected}",
         pre_sha=record.pre_sha,
         post_sha=record.post_sha,
     )
@@ -66,8 +63,9 @@ def _moved_since(record: SyncRecord) -> SyncResult:
 
 def _abort_never_completed(cwd: Path | None, record: SyncRecord) -> SyncResult:
     """The update never moved HEAD, so there is nothing to reset: drop the record."""
-    if record.pre_sha is None or not _sits_at(cwd, record.branch, record.pre_sha):
-        return _moved_since(record)
+    branch = git_ops._current_branch(cwd, False)
+    if not record.never_completed_at(branch, git_ops._head(cwd)):
+        return _stale_record_result(record)
     git_ops.clear_record(cwd)
     return SyncResult("aborted", pre_sha=record.pre_sha)
 
@@ -75,16 +73,22 @@ def _abort_never_completed(cwd: Path | None, record: SyncRecord) -> SyncResult:
 def _abort_completed(cwd: Path | None, record: SyncRecord) -> SyncResult:
     """Reset a completed update, only while the branch still sits where it left it.
 
-    ``pre_sha`` must look like a commit id: it becomes a git argument.
+    ``pre_sha`` must look like a commit id: it becomes a git argument. A record
+    naming the default branch is not one ``start`` wrote, so it is refused.
     """
-    if not COMMIT_ID.fullmatch(record.pre_sha or "") or not _sits_at(
-        cwd, record.branch, record.post_sha
+    state = branch_probe.probe(cwd, look_up_pr=False)
+    if record.branch == state.default_name:
+        return _stale_record_result(
+            record, "the update record names the default branch"
+        )
+    if not COMMIT_ID.fullmatch(record.pre_sha or "") or not record.completed_at(
+        state.branch, state.head_sha
     ):
-        return _moved_since(record)
+        return _stale_record_result(record)
     discarded, _ = git_ops._changed_tracked(cwd)
     done = git_ops._git(cwd, "reset", "--hard", record.pre_sha)
     if done.returncode != 0:
-        return git_ops._git_failed(done, record.pre_sha)
+        return git_ops._git_error_result(done, record.pre_sha)
     return _confirm_abort(cwd, record.pre_sha, discarded)
 
 
@@ -126,5 +130,5 @@ def abort(cwd: Path | None = None) -> SyncResult:
     pre_sha = own.pre_sha
     done = git_ops._git(cwd, kind, "--abort")
     if done.returncode != 0:
-        return git_ops._git_failed(done, pre_sha)
+        return git_ops._git_error_result(done, pre_sha)
     return _confirm_abort(cwd, pre_sha)

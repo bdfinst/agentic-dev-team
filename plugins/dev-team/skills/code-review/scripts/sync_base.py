@@ -21,8 +21,10 @@ non-update decision passed through untouched.
 conflicting commit), ``finish`` drops the record once the caller verified
 the result, and ``abort`` restores the pre-update commit from any state: native
 abort while a rebase or merge is in progress, ``reset --hard`` for a completed
-update. They act on the record only when it names the current branch;
-``finish`` refuses while an update is in progress. Results: ``rebased |
+update. ``continue_update`` and ``abort`` act on the record only when it names
+the current branch, and ``abort`` never resets the default branch. ``finish``
+discards whatever record there is, of any branch, and refuses only while an
+update is in progress. Results: ``rebased |
 merged | conflict | unresolved | error | nothing-to-continue``, ``finished |
 in-progress | nothing-to-finish``, ``aborted | stale-state | nothing-to-abort``.
 
