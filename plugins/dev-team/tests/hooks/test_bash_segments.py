@@ -138,15 +138,8 @@ def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
         "flock -xn f git push",
         "flock f -c 'git push'",
         "flock -n 9 --command 'git push'",
-        "strace -o '|git push' true",
-        "strace -o'!git push' true",
-        "strace --output='|git push' true",
         "flock -- f -c 'git push'",
-        "strace -o{x,'|git push'} true",
-        'P="|git push"; strace -o "$P" true',
         "nohup - git push",
-        "strace -o ?git true",
-        "ltrace -o [|]git true",
     ],
 )
 def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
@@ -641,3 +634,21 @@ def test_chrt_without_a_command_after_end_of_options_is_opaque():
 
 def test_chrt_priority_does_not_take_trailing_whitespace():
     assert bs.parse("chrt -o '0 ' git push")[0].argv[0] == "0 "
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "strace -o '|git push' true",
+        "strace -o'!git push' true",
+        "strace --output='|git push' true",
+        "strace -o{x,'|git push'} true",
+        'strace -o "$P" true',
+        "strace -o ?git true",
+        "ltrace -o [a]git true",
+    ],
+)
+def test_an_output_file_that_can_name_a_command_is_opaque(command):
+    """strace/ltrace pipe output to `|cmd` or `!cmd`; an expansion or glob
+    can build that name."""
+    assert "can pipe its output" in bs.parse(command)[0].opaque_reason
