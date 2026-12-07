@@ -23,7 +23,6 @@ The prefix literal lives in `lib/proto_branch.py`.
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
 import subprocess
@@ -60,7 +59,6 @@ USER_REMEDY = False
 
 _HEADS = "refs/heads/"
 _PROBE_TIMEOUT_SECONDS = 10
-_GLOB_CHARS = "*?["
 
 # Runs `git -C <directory> <args>`; stdout, or None when git fails or the
 # directory is unknown (None).
@@ -276,16 +274,31 @@ def _existing_proto_block(
     return None
 
 
-def _glob_block(source: str, probe: Probe, directories: list[str | None]) -> str | None:
+def _glob_destination(source: str, destination: str, ref: str) -> str | None:
+    """Where pushing the glob `source:destination` sends the local `ref`, or
+    None when `source` does not match it. An empty `destination` keeps the name."""
+    head, _star, tail = source.partition("*")
+    for name in (ref, ref.removeprefix(_HEADS)):
+        fits = len(name) >= len(head) + len(tail)
+        if fits and name.startswith(head) and name.endswith(tail):
+            captured = name[len(head) : len(name) - len(tail)]
+            return destination.replace("*", captured, 1) if destination else name
+    return None
+
+
+def _glob_block(
+    source: str, destination: str, probe: Probe, directories: list[str | None]
+) -> str | None:
+    """Block when a local ref the glob matches would land on a prototype
+    branch. The remote branch need not exist: git creates it."""
     for directory in directories:
-        branches = _proto_branches(probe, directory)
-        if branches is None:
-            return _unknown_message("the local prototype branches could not be listed")
-        for branch in branches:
-            if fnmatch.fnmatchcase(f"{_HEADS}{branch}", source) or fnmatch.fnmatchcase(
-                branch, source
-            ):
-                return _proto_message(branch)
+        refs = probe(directory, ["for-each-ref", "--format=%(refname)"])
+        if refs is None:
+            return _unknown_message("the local refs could not be listed")
+        for ref in refs.splitlines():
+            sent = _glob_destination(source, destination, ref)
+            if sent is not None and is_proto_ref(sent):
+                return _proto_message(sent.removeprefix(_HEADS))
     return None
 
 
@@ -294,8 +307,10 @@ def _refspec_block(
 ) -> str | None:
     spec = spec.removeprefix("+")
     source, colon, destination = spec.partition(":")
-    if any(char in spec for char in _GLOB_CHARS):
-        return _glob_block(source or destination, probe, directories)
+    if colon and ("$" in destination or "`" in destination):
+        return _unknown_message("a refspec destination is built by an expansion")
+    if "*" in source:
+        return _glob_block(source, destination if colon else "", probe, directories)
     target = destination if colon and destination else source
     if not colon and (target in ("HEAD", "@") or "@{" in target):
         # A bare name with no `:dst` pushes to the branch the name resolves to.

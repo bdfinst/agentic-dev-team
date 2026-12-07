@@ -72,11 +72,11 @@ def _repo(tmp_path: Path, current: str, *, with_proto: bool = True) -> Path:
     return repo
 
 
-def _assert_blocks_proto_push(command: str, cwd: Path) -> None:
+def _assert_blocks_proto_push(command: str, cwd: Path, branch: str = _BRANCH) -> None:
     """Shared by the real rows and the meta-test that proves they can fail."""
     message = guard.decide(command, str(cwd))
     assert message is not None, f"not blocked: {command}"
-    assert _BRANCH in message
+    assert branch in message
     assert "local-only" in message
     assert _GRADUATE in message
 
@@ -142,6 +142,49 @@ def test_a_bulk_push_passes_when_no_prototype_branch_exists(tmp_path: Path) -> N
 
     assert guard.decide("git push --all fork", str(repo)) is None
     assert guard.decide("git push --mirror fork", str(repo)) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "with_proto", "branch"),
+    [
+        # The destination is proto/*, though no local branch is: git creates it.
+        ("git push fork 'refs/heads/*:refs/heads/proto/*'", False, "proto/"),
+        ("git push fork 'refs/heads/*:refs/heads/*'", True, _BRANCH),
+        ("git push fork 'refs/heads/pro*:refs/heads/pro*'", True, _BRANCH),
+        ("git push fork 'refs/heads/proto/*'", True, _BRANCH),
+    ],
+)
+def test_a_glob_refspec_is_judged_by_where_it_sends_the_refs(
+    command: str, with_proto: bool, branch: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=with_proto)
+
+    _assert_blocks_proto_push(command, repo, branch)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push fork 'refs/heads/proto/*:refs/heads/handoff/*'",
+        "git push fork 'refs/heads/feature/*:refs/heads/handoff/*'",
+    ],
+)
+def test_a_glob_refspec_that_sends_a_prototype_source_elsewhere_passes(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    assert guard.decide(command, str(repo)) is None
+
+
+def test_a_refspec_destination_built_by_expansion_fails_closed(tmp_path: Path) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    message = guard.decide('P=proto; git push fork "main:$P/x"', str(repo))
+
+    assert message is not None
+    assert "could not be checked" in message
+    assert "destination" in message
 
 
 def test_a_bare_push_fails_closed_when_the_branch_cannot_be_read(
