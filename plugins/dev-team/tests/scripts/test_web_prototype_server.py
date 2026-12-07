@@ -167,6 +167,33 @@ class TestDevCommandByScript:
         assert found.needs_command
         assert "node server.js" in found.reason
 
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "PORT=3000 react-scripts start",
+            "cross-env PORT=3000 react-scripts start",
+            "vite --port 3000",
+            "vite --port=3000",
+            "next dev -p 3000",
+            "next dev -p3000",
+            "ng serve --port 4300",
+        ],
+    )
+    def test_a_script_that_already_sets_a_port_needs_a_configured_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.dev_command is None
+        assert found.needs_command
+        assert "already sets a port" in found.reason
+        assert body in found.reason
+
+    def test_a_script_that_sets_a_port_is_not_replaced_by_a_marker_guess(self):
+        files = FakeFiles(
+            {"package.json": _pkg(dev="vite --port 3000"), "vite.config.ts": ""}
+        )
+
+        assert wps.detect(files).needs_command
+
     def test_an_unknown_script_is_not_replaced_by_a_marker_guess(self):
         files = FakeFiles(
             {"package.json": _pkg(dev="node server.js"), "vite.config.ts": ""}
@@ -631,6 +658,22 @@ class TestStart:
         assert world.spawned == []
         assert "{port}" in captured.err
         assert "for example" in captured.err
+        assert "config set --cmd" in captured.err
+
+    def test_a_script_that_already_sets_a_port_exits_3_and_starts_nothing(
+        self, main_repo, capsys
+    ):
+        (main_repo / "package.json").write_text(
+            _pkg(dev="PORT=3000 react-scripts start")
+        )
+        world = FakeWorld()
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        captured = capsys.readouterr()
+        assert code == wps.EXIT_NEEDS_COMMAND
+        assert world.spawned == []
+        assert "already sets a port" in captured.err
         assert "config set --cmd" in captured.err
 
     def test_a_hand_edited_config_command_without_a_port_is_refused(

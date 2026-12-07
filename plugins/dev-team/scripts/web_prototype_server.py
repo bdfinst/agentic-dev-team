@@ -97,6 +97,12 @@ PORT_FORMS = (
     (re.compile(r"\breact-scripts\s+start\b"), "PORT={port} ", ""),
 )
 
+#: A script body that already fixes its own port: `PORT=3000 ...`, `cross-env
+#: PORT=3000 ...`, `--port 3000`, `--port=3000`, `-p 3000`. Appending ours would
+#: give the command two ports. Over-matching (`mkdir -p dist && vite`) is safe:
+#: the result is a request for a configured command, never a wrong one.
+PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=|\d)")
+
 #: Config files at the project root that name a framework when no dev script
 #: exists. Order matters: SvelteKit projects carry a vite config too.
 MARKER_COMMANDS = (
@@ -206,6 +212,9 @@ def detect(files: Files) -> Detection:
         command = _command_for_script(chosen, body)
         if command is None:
             reason = f'script "{chosen}" runs "{body}", which has no known port form'
+            return Detection(None, chosen, install, reason)
+        if PORT_ALREADY_SET.search(body):
+            reason = f'script "{chosen}" runs "{body}", which already sets a port'
             return Detection(None, chosen, install, reason)
         return Detection(command, chosen, install, f'script "{chosen}"')
     for markers, command in MARKER_COMMANDS:
