@@ -9,9 +9,12 @@ implementations against each other were removed alongside it.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 _HOOKS_LIB = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB) not in sys.path:
@@ -41,8 +44,12 @@ def _init_repo(tmp_path: Path) -> Path:
 
 
 def test_hash_of_a_staged_file_is_the_sha256_of_its_cached_diff(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # The expected diff text assumes git's default prefixes and abbrev length,
+    # so keep the user's and the system's git config out of the hashed diff.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     _init_repo(tmp_path)
     (tmp_path / "a.ts").write_text("hello\n")
     subprocess.run(
