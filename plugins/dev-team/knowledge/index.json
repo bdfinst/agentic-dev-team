@@ -3107,11 +3107,11 @@
       "anchor": "parse-arguments"
     },
     "Progress tracking": {
-      "summary": "Run this step before step 1, so the target list and the staging in step 1 use the current base.",
+      "summary": "Copy this checklist and mark each item as it completes.",
       "anchor": "progress-tracking"
     },
     "Steps": {
-      "summary": "Run this step before step 1, so the target list and the staging in step 1 use the current base.",
+      "summary": "Run the steps in the order that follows.",
       "anchor": "steps"
     },
     "1a. Bring the branch up to date": {

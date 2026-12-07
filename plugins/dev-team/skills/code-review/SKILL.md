@@ -75,6 +75,8 @@ Step 1a updates the branch from `origin/<default>` first. `--background`, `--jso
 
 ## Progress tracking
 
+Copy this checklist and mark each item as it completes.
+
 ```text
 - [ ] Branch brought up to date (or skipped)
 - [ ] Target files determined
@@ -92,6 +94,8 @@ Step 1a updates the branch from `origin/<default>` first. `--background`, `--jso
 ```
 
 ## Steps
+
+Run the steps in the order that follows.
 
 ### 1a. Bring the branch up to date
 

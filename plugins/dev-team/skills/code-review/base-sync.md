@@ -100,6 +100,9 @@ The script sets a null `exit_code` on an `error` it raises itself: the branch or
 HEAD changed while fetching, so nothing was updated, or an abort did not restore
 the pre-update state.
 
+`abort` also returns `stale-state` for a completed update whose record names the
+default branch. It never resets that branch.
+
 ## Resolve conflicts
 
 Runs on a `conflict` result. The rebase or merge is paused in the work tree. Print
@@ -112,10 +115,14 @@ from `continue` is the next commit of the same rebase, so print nothing new.
    call when the deletion should win: git leaves the changed file in place, and
    `git add <path>` records a deletion only for a file that is already gone. On a
    judgment call, go to Abort. Edit no further file.
-2. Otherwise edit the file so it keeps both sides' intent. In a rebase, git swaps
-   the labels: here "ours" is this branch's change and "theirs" is
-   origin/<default>'s change. Remove every conflict marker. Run `git add <path>`.
+2. Otherwise edit the file so it keeps both sides' intent. Git's own "ours" and
+   "theirs" depend on the update: in a rebase, "ours" is origin/<default> and
+   "theirs" is this branch's commit; in a merge, "ours" is this branch and
+   "theirs" is origin/<default>. Remove every conflict marker. Run
+   `git add <path>`.
 3. Keep one line per file: `<path>: <kept ours|kept theirs|combined> — <reason>`.
+   In these lines, "ours" is always this branch's change and "theirs" is always
+   origin/<default>'s change, in a rebase and in a merge.
 4. When every file is staged, run:
 
    ```bash
