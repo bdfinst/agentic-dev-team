@@ -29,7 +29,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 _LIB_DIR = Path(__file__).resolve().parent / "lib"
@@ -77,6 +77,12 @@ _UNREADABLE_ALIAS = "!"
 # `GIT_CONFIG_KEY_<n>=alias.p` and `GIT_CONFIG_PARAMETERS='alias.p=...'` in the command text.
 _ENV_ALIAS_RE = re.compile(
     r"GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=['\"]*alias\.([^\s='\"]+)", re.IGNORECASE
+)
+# `GIT_DIR=` / `GIT_WORK_TREE=` anywhere, and `env -C <dir>` / `env --chdir=<dir>`
+# after only assignments and other options.
+_ENV_REDIRECT_RE = re.compile(
+    r"\bGIT_(?:DIR|WORK_TREE)="
+    r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-C|--chdir)\b"
 )
 
 
@@ -404,11 +410,14 @@ class _CommandEnv:
     """What the command text sets in the environment of the git it runs."""
 
     aliases: frozenset[str] = frozenset()
+    # GIT_DIR/GIT_WORK_TREE or `env -C`: no directory names the repository.
+    redirected: bool = False
 
 
 def _command_env(command: str) -> _CommandEnv:
     return _CommandEnv(
-        frozenset(name.lower() for name in _ENV_ALIAS_RE.findall(command))
+        frozenset(name.lower() for name in _ENV_ALIAS_RE.findall(command)),
+        _ENV_REDIRECT_RE.search(command) is not None,
     )
 
 
@@ -419,12 +428,15 @@ def _segment_block(
     env: _CommandEnv,
 ) -> str | None:
     push = push_targets(segment.argv, env.aliases) if segment.cmd == "git" else None
+    if push is not None and env.redirected:
+        push = replace(push, redirected=True)
     if push is not None and (message := _push_block(push, bases, probe)) is not None:
         return message
     uncertain = segment.opaque_reason or segment.untrusted_reason
     if uncertain and ("push" in segment.argv or _runs_unseen_script(segment)):
         # A push the scan cannot read can only send a prototype branch that exists.
-        return _existing_proto_block(probe, bases, uncertain)
+        directories = bases if push is None else _effective_dirs(bases, push)
+        return _existing_proto_block(probe, directories, uncertain)
     return None
 
 

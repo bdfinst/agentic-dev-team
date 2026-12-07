@@ -399,6 +399,68 @@ def test_push_targets_expands_aliases_the_command_line_defines(
     assert guard.push_targets(argv, env_aliases) == expected
 
 
+def _other_repo(tmp_path: Path) -> Path:
+    """A repository with no prototype branch, to run the command from."""
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q", "-b", "main")
+    _git(other, "commit", "-q", "--allow-empty", "-m", "initial")
+    return other
+
+
+@pytest.mark.parametrize(
+    "command_template",
+    [
+        'git -C {repo} push fork "$BR"',
+        'GIT_DIR={repo}/.git git push fork "$BR"',
+        'env GIT_DIR={repo}/.git git push fork "$BR"',
+        'env -C {repo} git push fork "$BR"',
+        'git --git-dir={repo}/.git push fork "$BR"',
+    ],
+)
+def test_a_push_the_scan_cannot_read_is_checked_in_the_repository_it_targets(
+    command_template: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+    other = _other_repo(tmp_path)
+    command = command_template.format(repo=repo)
+
+    message = guard.decide(command, str(other))
+
+    assert message is not None, command
+
+
+@pytest.mark.parametrize(
+    "command_template",
+    [
+        "GIT_DIR={repo}/.git git push",
+        "GIT_WORK_TREE={repo} git push",
+        "env -C {repo} git push",
+        "env --chdir={repo} git push",
+        "env -i -C {repo} git push",
+    ],
+)
+def test_a_bare_push_that_the_environment_redirects_fails_closed(
+    command_template: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, _BRANCH)
+    other = _other_repo(tmp_path)
+    command = command_template.format(repo=repo)
+
+    message = guard.decide(command, str(other))
+
+    assert message is not None, command
+    assert "could not be checked" in message
+
+
+def test_an_env_wrapper_that_changes_no_directory_does_not_redirect_a_push(
+    tmp_path: Path,
+) -> None:
+    other = _other_repo(tmp_path)
+
+    assert guard.decide("env GIT_TRACE=1 git -C . push", str(other)) is None
+
+
 def _run_hook(stdin: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(_HOOK)],
