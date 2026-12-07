@@ -267,6 +267,7 @@ class AuditRow:
     marked: bool = False
     marker_error: str | None = None
     repeated_name: bool = False
+    qualified: str = ""  # `Class.method`, or the bare name; not in the report
 
     def to_json(self) -> dict:
         return {
@@ -1370,8 +1371,8 @@ def classify_source(path: Path, source: str, repo_root: Path) -> list[AuditRow]:
     """Rows with a shape and no marker fields; reads no git."""
     module_path = display_path(path, repo_root)
     return [
-        AuditRow(module_path, func.name, func.lineno, shape)
-        for _, func, shape in classified_functions(path, source, repo_root)
+        AuditRow(module_path, func.name, func.lineno, shape, qualified=qualified)
+        for qualified, func, shape in classified_functions(path, source, repo_root)
     ]
 
 
@@ -1404,6 +1405,7 @@ def audited_functions(
                 func.name,
                 func.lineno,
                 shape,
+                qualified=qualified,
                 **marker_fields(
                     func,
                     lines,
@@ -1796,12 +1798,16 @@ def read_branch_reference(ref: str, dirs: list[str], hint: str = "") -> Referenc
 def deleted_tests(
     reference: Reference, current: list[AuditRow], repo_root: Path
 ) -> list[DeletedTest]:
-    """(path, name) of tests in `reference` that no audited test matches now."""
-    now = {(t.path, t.name) for t in current}
+    """(path, qualified name) of tests in `reference` that no audited test matches now.
+
+    A method is named `Class.method`, so deleting one beside a same-named method
+    of another class is reported; a function keeps its bare name.
+    """
+    now = {(t.path, t.qualified) for t in current}
     then = {
-        (display_path(path, repo_root), func.name)
+        (display_path(path, repo_root), qualified)
         for path, source in reference.sources.items()
-        for _, func in iter_qualified_tests(parse_module(path, source))
+        for qualified, _ in iter_qualified_tests(parse_module(path, source))
     }
     return [DeletedTest(path, name) for path, name in sorted(then - now)]
 
@@ -1815,13 +1821,21 @@ class FunctionVersion:
     marked: bool
 
 
+def reference_tests(path: Path, source: str) -> list[tuple[str, ast.AST]]:
+    """The tests of a reference file; none when it does not parse, so none count."""
+    try:
+        return list(iter_qualified_tests(parse_module(path, source)))
+    except AuditError:
+        return []
+
+
 def earlier_versions(
     path: Path, source: str, repo_root: Path, marker_base_ref: str
 ) -> dict[str, list[FunctionVersion]]:
     """The versions of each test in `source` by qualified name; a name may repeat."""
     lines = source.splitlines()
     versions: dict[str, list[FunctionVersion]] = defaultdict(list)
-    for qualified, func in iter_qualified_tests(parse_module(path, source)):
+    for qualified, func in reference_tests(path, source):
         marker = marker_fields(func, lines, repo_root, marker_base_ref)
         versions[qualified].append(FunctionVersion(ast.dump(func), marker["marked"]))
     return versions
@@ -1833,11 +1847,11 @@ def is_unchanged(digest: str, marked: bool, earlier: list[FunctionVersion]) -> b
 
 
 def reference_test_names(reference: Reference) -> frozenset[str]:
-    """The qualified name of each test in any file of `reference`."""
+    """The qualified name of each test in any file of `reference` that parses."""
     return frozenset(
         qualified
         for path, source in reference.sources.items()
-        for qualified, _ in iter_qualified_tests(parse_module(path, source))
+        for qualified, _ in reference_tests(path, source)
     )
 
 
@@ -1875,12 +1889,14 @@ def audit_changed_files(
     markers must be reachable from.
     """
     reference = read_branch_reference(since_ref, dirs, FETCH_HINT)
-    reference_names = reference_test_names(reference)
+    reference_names = None  # parsed once, when a file first differs from its copy
     rows = []
     for path in paths:
         source = read_source(path)
         earlier_source = reference.source_of(path)
         if source != earlier_source:
+            if reference_names is None:
+                reference_names = reference_test_names(reference)
             rows += changed_rows(
                 path,
                 source,

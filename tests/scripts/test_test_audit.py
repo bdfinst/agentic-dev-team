@@ -1497,6 +1497,27 @@ def test_deleted_tests_are_relative_to_the_repo_root_the_caller_passes(
     }
 
 
+def test_deleting_a_method_beside_a_same_named_method_of_another_class_is_reported(
+    tmp_path, no_inherited_git_env
+):
+    repo = make_repo(tmp_path)
+    suite = repo / "suite"
+    both = (
+        "class TestA:\n    def test_x(self):\n        assert 1\n\n\n"
+        "class TestB:\n    def test_x(self):\n        assert 1\n"
+    )
+    write_suite(suite, {"test_a.py": both})
+    base = commit_all(repo, "chore: base suite")
+    write_suite(
+        suite,
+        {"test_a.py": "class TestB:\n    def test_x(self):\n        assert 1\n"},
+    )
+    commit_all(repo, "refactor: drop one method")
+    assert deleted_rows(suite, base) == [
+        {"path": (suite.resolve() / "test_a.py").as_posix(), "name": "TestA.test_x"}
+    ]
+
+
 def test_deleted_since_in_text_format_prints_one_path_and_name_per_line(
     repo_with_deleted_tests,
 ):

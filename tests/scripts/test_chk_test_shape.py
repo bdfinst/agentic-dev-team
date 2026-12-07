@@ -410,6 +410,26 @@ def test_a_changed_method_cannot_match_the_identical_body_of_a_same_named_siblin
     assert (result.returncode, names_test(result, "test_x")) == (EXIT_FINDINGS, True)
 
 
+# --- a base file that does not parse -------------------------------------------
+
+UNPARSABLE_SOURCE = "def test_broken(:\n    pass\n"
+
+
+@pytest.mark.parametrize(
+    "branch_change",
+    [
+        {SUITE_FILE: None, "tests/hooks/test_y.py": BEHAVIOR_SOURCE},
+        {SUITE_FILE: BEHAVIOR_SOURCE},
+        {"tests/hooks/test_y.py": BEHAVIOR_SOURCE},
+    ],
+    ids=["deleted", "fixed", "left-alone"],
+)
+def test_a_base_file_that_does_not_parse_does_not_fail_the_gate(repo, branch_change):
+    repo.start_from({SUITE_FILE: UNPARSABLE_SOURCE})
+    repo.commit(branch_change, "test: change the suite")
+    assert outcome(repo.run_gate()) == CLEAR
+
+
 # --- a test moved to another file ----------------------------------------------
 
 
