@@ -478,6 +478,11 @@ def _wait_until(predicate, seconds: float = 5.0) -> bool:
     return bool(predicate())
 
 
+def _kill_quietly(pid: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(pid, signal.SIGKILL)
+
+
 def _dead_pid() -> int:
     """The pid of a process that has exited and been reaped."""
     proc = subprocess.Popen(["true"])
@@ -607,7 +612,15 @@ class TestStart:
     ):
         reaper.append(main_repo)
         pid_file = tmp_path / "server.pid"
-        slow = _serve_cmd("--delay", "30", "--pid-file", str(pid_file))
+        child_file = tmp_path / "child.pid"
+        slow = _serve_cmd(
+            "--delay",
+            "30",
+            "--pid-file",
+            str(pid_file),
+            "--child-pid-file",
+            str(child_file),
+        )
         _configured(main_repo, "--cmd", slow, "--timeout", "1")
 
         result = _cli("start", "--repo", str(main_repo))
@@ -616,7 +629,13 @@ class TestStart:
         assert "did not answer within 1 s" in result.stderr
         assert "http://" not in result.stdout
         server_pid = _read_pid(pid_file)
-        assert _wait_until(lambda: not _alive(server_pid))
+        child_pid = _read_pid(child_file)
+        try:
+            assert child_pid != server_pid
+            assert _wait_until(lambda: not _alive(server_pid))
+            assert _wait_until(lambda: not _alive(child_pid))
+        finally:
+            _kill_quietly(child_pid)
         assert not wps.paths(main_repo).state.exists()
 
     def test_the_start_timeout_comes_from_the_config(self, main_repo, capsys):
@@ -1157,17 +1176,30 @@ class TestStop:
     ):
         reaper.append(main_repo)
         pid_file = tmp_path / "server.pid"
-        _configured(main_repo, "--cmd", _serve_cmd("--pid-file", str(pid_file)))
+        child_file = tmp_path / "child.pid"
+        serve = _serve_cmd(
+            "--pid-file", str(pid_file), "--child-pid-file", str(child_file)
+        )
+        _configured(main_repo, "--cmd", serve)
         assert _cli("start", "--repo", str(main_repo)).returncode == 0
         server_pid = _read_pid(pid_file)
-        shell_pid = _server_pids(main_repo)[0]
+        child_pid = _read_pid(child_file)
+        leader_pid = _server_pids(main_repo)[0]
+        assert child_pid not in (
+            leader_pid,
+            server_pid,
+        )  # a real group, not one process
 
-        stopped = _cli("stop", "--repo", str(main_repo))
-        found = _cli("find", "--repo", str(main_repo))
+        try:
+            stopped = _cli("stop", "--repo", str(main_repo))
+            found = _cli("find", "--repo", str(main_repo))
 
-        assert stopped.returncode == 0, stopped.stderr
-        assert _wait_until(lambda: not _alive(server_pid))
-        assert _wait_until(lambda: not _alive(shell_pid))
+            assert stopped.returncode == 0, stopped.stderr
+            assert _wait_until(lambda: not _alive(server_pid))
+            assert _wait_until(lambda: not _alive(leader_pid))
+            assert _wait_until(lambda: not _alive(child_pid))
+        finally:
+            _kill_quietly(child_pid)
         assert found.returncode != 0
         assert "no server running" in found.stdout
         assert not wps.paths(main_repo).state.exists()

@@ -1,16 +1,19 @@
 """A stand-in dev server for the web_prototype_server tests.
 
     serve.py PORT [--delay S] [--exit CODE] [--bind-race-once MARKER] [--pid-file FILE]
+                  [--child-pid-file FILE]
 
 Answers every GET with 200 on 127.0.0.1:PORT. Options make it misbehave on cue:
 --delay waits before it listens, --exit exits without listening, and
 --bind-race-once fails once (the marker file records that it did) the way a
-server that lost a port race does.
+server that lost a port race does. --child-pid-file starts a child in the
+same process group, as a dev server's worker processes are, and records its pid.
 """
 
 import argparse
 import http.server
 import os
+import subprocess
 import sys
 import time
 
@@ -34,11 +37,16 @@ def main():
     parser.add_argument("--exit", type=int, default=None)
     parser.add_argument("--bind-race-once", default=None)
     parser.add_argument("--pid-file", default=None)
+    parser.add_argument("--child-pid-file", default=None)
     args = parser.parse_args()
 
     if args.pid_file:
         with open(args.pid_file, "w") as handle:
             handle.write(str(os.getpid()))
+    if args.child_pid_file:
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open(args.child_pid_file, "w") as handle:
+            handle.write(str(child.pid))
     if args.exit is not None:
         print("fixture server: refusing to listen", flush=True)
         sys.exit(args.exit)
