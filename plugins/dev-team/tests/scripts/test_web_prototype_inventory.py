@@ -584,6 +584,67 @@ class TestFrameworks:
 
         assert report_for(files)["flows"] == [{"from": "/a", "to": "/b"}]
 
+    def test_next_intercepting_and_parallel_route_files_are_not_routes(self):
+        files = fixture_files("next-app")
+        for path in (
+            "app/@modal/login/page.tsx",  # a parallel slot, not its own route
+            "app/@sidebar/page.tsx",
+            "app/feed/(.)photo/[id]/page.tsx",  # intercepting routes
+            "app/feed/(..)photo/[id]/page.tsx",
+            "app/(...)photo/[id]/page.tsx",
+            "app/(shop)/cart/page.tsx",  # a route group is a real route
+        ):
+            files[path] = "export default () => <p>x</p>;\n"
+
+        report = report_for(files)
+
+        assert [r["path"] for r in report["routes"]] == [
+            "/",
+            "/cart",
+            "/login",
+            "/orders/[id]",
+        ]
+
+    @pytest.mark.parametrize(
+        "manifest",
+        [
+            "[]",
+            "null",
+            '"next"',
+            '{"dependencies": null}',
+            '{"dependencies": ["next"], "devDependencies": null}',
+            '{"devDependencies": "next"}',
+            "{not json",
+        ],
+    )
+    def test_a_package_json_that_is_not_a_manifest_means_not_next(self, manifest):
+        files = fixture_files("next-app")
+        files["package.json"] = manifest
+
+        report = report_for(files)
+
+        assert report["stack"] == []
+
+    def test_the_cli_exits_0_for_a_package_json_that_is_not_an_object(self, tmp_path):
+        files = fixture_files("next-app")
+        files["package.json"] = '{"dependencies": null}'
+        repo = make_repo(tmp_path, files)
+
+        result = run_inventory(repo)
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["stack"] == []
+
+    def test_a_package_json_without_a_dependencies_object_still_finds_next_in_dev(
+        self,
+    ):
+        files = fixture_files("next-app")
+        files["package.json"] = (
+            '{"dependencies": null, "devDependencies": {"next": "15"}}'
+        )
+
+        assert report_for(files)["stack"] == ["next-app"]
+
     def test_a_screen_importing_the_router_does_not_inherit_every_views_links(self):
         report = report_for(
             {

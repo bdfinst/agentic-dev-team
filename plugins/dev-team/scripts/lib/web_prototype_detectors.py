@@ -11,7 +11,8 @@ targets are followed. React Router nesting is resolved (JSX `<Route>` children
 and `children:` arrays): a route that has children is a layout, not a screen,
 and child paths are joined to their parent's. Vue and Angular route lists are
 read flat: `children` routes are not joined into paths, and a layout route that
-names a component still counts as a screen.
+names a component still counts as a screen. Next parallel slots (`@slot`) and
+intercepting routes (`(.)x`, `(..)x`, `(...)x`) yield no route.
 """
 
 from __future__ import annotations
@@ -332,8 +333,17 @@ def _uses_next(reader: Reader) -> bool:
         manifest = json.loads(reader.read("package.json") or "")
     except ValueError:
         return False
-    deps = {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
-    return "next" in deps
+    if not isinstance(manifest, dict):
+        return False
+    return any(
+        isinstance(deps, dict) and "next" in deps
+        for deps in (manifest.get("dependencies"), manifest.get("devDependencies"))
+    )
+
+
+# Next's parallel slots (`@slot`) and intercepting routes (`(.)x`, `(..)x`, `(...)x`)
+# render inside or over another route; they are not routes of their own.
+_NOT_A_ROUTE_SEGMENT = re.compile(r"@|\(\.{1,3}\)")
 
 
 def _file_routes(changed: Sequence[str], pattern: re.Pattern[str]) -> list[Route]:
@@ -341,13 +351,10 @@ def _file_routes(changed: Sequence[str], pattern: re.Pattern[str]) -> list[Route
     for path in changed:
         match = pattern.match(path)
         if match:
-            segments = [
-                s
-                for s in (match.group(1) or "").split("/")
-                if s
-                and not (s.startswith("(") and s.endswith(")"))
-                and not s.startswith("@")
-            ]
+            raw = [s for s in (match.group(1) or "").split("/") if s]
+            if any(_NOT_A_ROUTE_SEGMENT.match(s) for s in raw):
+                continue  # a parallel slot or an intercepting route
+            segments = [s for s in raw if not (s.startswith("(") and s.endswith(")"))]
             if segments and segments[-1] == "index":
                 segments.pop()
             routes.append(Route("/" + "/".join(segments), path, path))
