@@ -17,8 +17,14 @@ Stdlib-only scanner (not `shlex.split`, which cannot see operators). It:
   shell that reads a script file or stdin, `source`, and `.` are opaque;
 * treats `$'...'` (ANSI-C quoting) as a live expansion: `\\'` does not
   end it, and its escapes are not decoded; `$$` is the PID, not `$'`;
+* reads `${...}` as one word, so a blank, `#`, or `<<` inside it is text;
+* sets `evaluated_reason` when a segment evaluates a variable's value as
+  arithmetic (`$((x))`, `${a[x]}`, `${s:x}`, `let`, `-v`, `declare -i`,
+  `RANDOM=`, a subscript given to `read` or `unset`) or as a prompt
+  (`${x@P}`), in a word, redirect, or heredoc: the value can run a command,
+  so a rule must not auto-allow it;
 * fails closed: a segment whose real command or arguments cannot be known
-  statically carries `opaque_reason` (command word unknown) or
+  statically carries `opaque_reason` (what runs is unknown) or
   `untrusted_reason` (arguments or environment can change what runs), and a
   rule must never auto-allow either.
 
@@ -36,7 +42,47 @@ _OPERATORS = ("&&", "||", "|&", ";", "|", "&")
 _ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[\d+\])?\+?=")
 _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
-_DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{\d+\.\.\d+\}")
+# Brace expansion: a list `{a,b}` or a range, numeric or letter, stepped or not.
+_DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{[^{}\s]*\.\.[^{}\s]*\}")
+# bash evaluates arithmetic recursively: a variable or parameter named in
+# `$((x))`, `$[x]`, an indexed subscript `${a[x]}`, or a substring offset
+# `${s:x}` is evaluated in turn, and a value such as `a[$(cmd)]` runs `cmd`.
+# Only constant text (digits, operators, `@`, `*`) is safe; anything else,
+# quoted or not, counts. `${!x}` names its variable at run time. `$((...))`
+# is read to its balancing `))` by `_arithmetic_evaluates_variable`.
+_ARITHMETIC_CONSTANT = r"\d\s+\-*/%()<>=!&|^~?:,"
+_NOT_ARITHMETIC_CONSTANT_RE = re.compile(rf"[^{_ARITHMETIC_CONSTANT}]")
+_ARITHMETIC_VARIABLE_RE = re.compile(
+    rf"\$\[[^\]]*[^{_ARITHMETIC_CONSTANT}\]]"
+    r"|\$\{[^}]*\[(?![\d@*]*\])"
+    r"|\$\{(?:\w+|[@*#?$!-])(?:\[[^\]]*\])?:(?![-=+?])(?![\s\d:-]*\})"
+    r"|\$\{!"
+    # A prompt expansion runs substitutions in the value: bash `${x@P}`,
+    # zsh `${(e)x}`; zsh `${(P)x}` names its variable at run time.
+    r"|\$\{[^}]*@P"
+    r"|\$\{\([^}]*[eP]"
+)
+# bash's writable integer variables (`declare -p` in a bare bash 5.3): a
+# value assigned to them, or to an element of them, is arithmetic.
+_INTEGER_ASSIGNMENT_RE = re.compile(
+    r"^(?:S?RANDOM|HISTCMD|OPTIND|BASHPID)(?:\[[^\]]*\])?\+?=(.*)", re.DOTALL
+)
+_DECLARE_BUILTINS = {"declare", "typeset", "local", "export", "readonly"}
+# Builtins whose arguments are variable names: a subscript in one is arithmetic.
+_VARIABLE_NAME_BUILTINS = _DECLARE_BUILTINS | {
+    "unset",
+    "read",
+    "mapfile",
+    "readarray",
+    "getopts",
+    "wait",
+}
+# A name argument with a subscript, or one named at run time by a live `$`.
+_COMPUTED_NAME_RE = re.compile(r"\[|\$")
+_EVALUATED_REASON = (
+    "a variable's value is evaluated as arithmetic or a prompt, which can run a command"
+)
+_ARITHMETIC_TEST_OPERATORS = {"-eq", "-ne", "-lt", "-le", "-gt", "-ge"}
 _SHELL_CLUSTER_RE = re.compile(r"[-+][A-Za-z]+")
 _MAX_DEPTH = 8
 # `$`, `{`, and glob characters that quoting or escaping makes literal are
@@ -210,25 +256,39 @@ class Unparseable(ValueError):
 class Segment:
     argv: list[str]
     redirects: list[str] = field(default_factory=list)
-    opaque_reason: str = ""  # the command word cannot be known statically
+    # What runs cannot be known statically: the command word is unknown, or
+    # it runs a script or command string the scan cannot see.
+    opaque_reason: str = ""
     untrusted_reason: str = ""  # arguments or environment can change what runs
+    # The command word is known, but bash evaluates a word as arithmetic, and
+    # a variable's value can then run a command. Deny rules still apply.
+    evaluated_reason: str = ""
 
     @property
     def cmd(self) -> str:
         return os.path.basename(self.argv[0]) if self.argv else ""
 
 
-def parse(command: str, _depth: int = 0) -> list[Segment]:
+def parse(
+    command: str, _depth: int = 0, _in_conditional: bool = False
+) -> list[Segment]:
     """All segments of `command`, nested ones included, in source order."""
     if _depth > _MAX_DEPTH:
         raise Unparseable("command nests too deeply")
     if _depth == 0 and any(private in command for private in _LITERALS.values()):
         raise Unparseable("the command holds a reserved private-use character")
     segments: list[Segment] = []
-    for words, redirects, nested in _scan(command):
+    in_conditional = _in_conditional
+    for words, redirects, nested, body_evaluates in _scan(command):
+        # `[[ a && -v x && b ]]` splits at `&&`: every part is conditional.
+        # `[[` may follow `if`, `!`, or `time`, so any `[[` word opens one.
+        # A quoted `]]` reads the same as a real one, so it closes nothing:
+        # the rest of the command is checked as conditional, failing closed.
+        in_conditional = in_conditional or "[[" in words
         for sub in nested:
-            segments.extend(parse(sub, _depth + 1))
-        segment = _unwrap(words, redirects)
+            segments.extend(parse(sub, _depth + 1, in_conditional))
+        conditional_evaluates = in_conditional and _conditional_evaluates(words)
+        segment = _unwrap(words, redirects, body_evaluates or conditional_evaluates)
         if segment is None:
             continue
         script, opaque = _inner_script(segment)
@@ -249,6 +309,7 @@ def _inherit_wrapper_context(inner: Segment, wrapper: Segment) -> Segment:
     """`bash -c 'ls' > out` writes the file: the wrapper's redirects and its
     untrusted environment apply to what it runs."""
     inner.redirects.extend(wrapper.redirects)
+    inner.evaluated_reason = inner.evaluated_reason or wrapper.evaluated_reason
     inner.untrusted_reason = (
         inner.untrusted_reason
         or wrapper.untrusted_reason
@@ -381,6 +442,66 @@ def _heredoc_delimiter(command: str, i: int) -> tuple[str, bool, bool, int]:
     return delimiter, strip_tabs, quoted, end
 
 
+def _single_quoted(command: str, i: int) -> tuple[int, str]:
+    """The `'...'` word at `i`: (index past its closing quote, its text)."""
+    end = command.find("'", i + 1)
+    if end < 0:
+        raise Unparseable("unbalanced single quote")
+    return end + 1, _literal(command[i + 1 : end])
+
+
+def _parameter_end(
+    command: str, i: int, nested: list[str], in_double_quotes: bool = False
+) -> int:
+    """Index after the `}` closing the `${` at `i`.
+
+    The whole expansion is one word: a blank, `#`, or `<<` inside it is
+    text, quotes inside it nest, and its substitutions are lifted into
+    `nested`. Inside double quotes, bash reads a `'` there as a quote but
+    zsh and POSIX sh read it as text, so the command is unparseable; so is
+    a bare `{`, which zsh pairs with a later `}` and bash does not.
+    """
+    depth, j, n = 1, i + 2, len(command)
+    while j < n:
+        ch = command[j]
+        if ch == "\\":
+            if command.startswith("\n", j + 1):
+                raise Unparseable("a line continuation inside ${...}")
+            j += 2
+        elif ch == "'" or (in_double_quotes and command.startswith("$'", j)):
+            if in_double_quotes:
+                raise Unparseable("a single quote inside a double-quoted ${...}")
+            j, _ = _single_quoted(command, j)
+        elif ch == '"':
+            j, _ = _double_quoted(command, j, nested)
+        elif quoted := _dollar_quote(command, j):
+            j = quoted[0]
+        elif command.startswith("${", j):
+            depth, j = depth + 1, j + 2
+        elif ch == "{":
+            raise Unparseable(
+                "a bare { inside ${...}, which zsh counts and bash does not"
+            )
+        elif (lifted := _lift_substitution(command, j, nested)) is not None:
+            j = lifted
+        elif ch == "}":
+            depth -= 1
+            j += 1
+            if depth == 0:
+                return j
+        else:
+            j += 1
+    raise Unparseable("unbalanced ${")
+
+
+def _read_parameter(
+    command: str, i: int, nested: list[str], in_double_quotes: bool = False
+) -> tuple[int, str]:
+    """(end, word text) for the `${...}` at `i`, kept live as written."""
+    end = _parameter_end(command, i, nested, in_double_quotes)
+    return end, command[i:end]
+
+
 def _arithmetic_end(command: str, i: int) -> int | None:
     """Index of the last `)` when the `$((` at `i` is arithmetic, else None.
 
@@ -430,16 +551,16 @@ def _read_word(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             out.append(_literal(command[i + 1]))
             i += 2
         elif ch == "'":
-            end = command.find("'", i + 1)
-            if end < 0:
-                raise Unparseable("unbalanced single quote")
-            out.append(_literal(command[i + 1 : end]))
-            i = end + 1
+            i, text = _single_quoted(command, i)
+            out.append(text)
         elif ch == '"':
             i, text = _double_quoted(command, i, nested)
             out.append(text)
         elif quoted := _dollar_quote(command, i):
             i, text = quoted
+            out.append(text)
+        elif command.startswith("${", i):
+            i, text = _read_parameter(command, i, nested)
             out.append(text)
         else:
             lifted = _lift_substitution(command, i, nested)
@@ -495,7 +616,8 @@ def _scan(command: str):
     def end_segment():
         nonlocal words, redirects, nested
         end_word()
-        out = (words, redirects, nested) if (words or redirects or nested) else None
+        has_content = words or redirects or nested
+        out = (words, redirects, nested, False) if has_content else None
         words, redirects, nested = [], [], []
         return out
 
@@ -511,8 +633,9 @@ def _scan(command: str):
             lifted_from_bodies: list[str] = []
             for body in bodies:
                 _lift_embedded(body, lifted_from_bodies)
-            if lifted_from_bodies:
-                yield ([], [], lifted_from_bodies)
+            body_evaluates = any(_arithmetic_evaluates_variable(b) for b in bodies)
+            if lifted_from_bodies or body_evaluates:
+                yield ([], [], lifted_from_bodies, body_evaluates)
             continue
         if ch in " \t":
             end_word()
@@ -537,12 +660,9 @@ def _scan(command: str):
             i += 2
             continue
         if ch == "'":
-            end = command.find("'", i + 1)
-            if end < 0:
-                raise Unparseable("unbalanced single quote")
-            word.append(_literal(command[i + 1 : end]))
+            i, text = _single_quoted(command, i)
+            word.append(text)
             has_word = True
-            i = end + 1
             continue
         if ch == '"':
             i, text = _double_quoted(command, i, nested)
@@ -551,6 +671,11 @@ def _scan(command: str):
             continue
         if quoted := _dollar_quote(command, i):
             i, text = quoted
+            word.append(text)
+            has_word = True
+            continue
+        if command.startswith("${", i):
+            i, text = _read_parameter(command, i, nested)
             word.append(text)
             has_word = True
             continue
@@ -611,12 +736,19 @@ def _double_quoted(command: str, i: int, nested: list[str]) -> tuple[int, str]:
             return i + 1, "".join(out)
         if ch == "\\" and i + 1 < n:
             nxt = command[i + 1]
+            if nxt == "\n":
+                # bash joins the lines first, so `"$\<newline>(cmd)"` runs cmd.
+                raise Unparseable("a line continuation inside double quotes")
             out.append(_literal(nxt) if nxt in '"\\$`' else "\\" + _literal(nxt))
             i += 2
             continue
         if command.startswith("$$", i):  # the PID: `"$$("` opens nothing
             out.append("$$")
             i += 2
+            continue
+        if command.startswith("${", i):  # quotes inside it nest
+            i, text = _read_parameter(command, i, nested, in_double_quotes=True)
+            out.append(text)
             continue
         lifted = _lift_substitution(command, i, nested)
         if lifted is not None:
@@ -634,6 +766,9 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
     while i < n:
         ch = command[i]
         if ch == "\\":
+            if arith and command.startswith("\n", i + 1):
+                # bash joins the lines first, so `$\<newline>(cmd)` runs cmd.
+                raise Unparseable("a line continuation inside $((...))")
             i += 2
             continue
         if quoted := _dollar_quote(command, i):
@@ -645,11 +780,8 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
                 break
             i = end + 1
             continue
-        if ch == '"':
-            i += 1
-            while i < n and command[i] != '"':
-                i += 2 if command[i] == "\\" else 1
-            i += 1
+        if ch == '"':  # the same reader as a word: `${...}` inside it nests
+            i, _ = _double_quoted(command, i, [])
             continue
         # Inside arithmetic, counting depth is enough, and recursing there
         # would rescan each nesting level repeatedly.
@@ -665,7 +797,7 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
         if not arith and ch == "#" and (i == start or command[i - 1] in " \t\n;&|()"):
             raise Unparseable("a comment inside $(...)")
         if not arith and command.startswith("${", i):
-            i = _matching_brace(command, i + 2) + 1
+            i = _parameter_end(command, i, [])
             continue
         if (
             not arith
@@ -689,24 +821,6 @@ def _matching_paren(command: str, start: int, arith: bool = False) -> int:
                 return i
         i += 1
     raise Unparseable("unbalanced $(")
-
-
-def _matching_brace(command: str, start: int) -> int:
-    """Index of the `}` closing a `${` whose body begins at `start`."""
-    depth, i = 1, start
-    while i < len(command):
-        ch = command[i]
-        if ch == "\\":
-            i += 2
-            continue
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    raise Unparseable("unbalanced ${")
 
 
 def _skip_heredocs(
@@ -824,7 +938,81 @@ def _builds_script_dynamically(argv: list[str]) -> bool:
     )
 
 
-def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
+def _live_brackets(word: str) -> str:
+    """`word` with quoted `{`, `[`, `*`, and `?` restored: inside double
+    quotes they still open `${...}` and a subscript or act as arithmetic
+    operators, and only a live `$` reaches them."""
+    for char in "[*?":
+        word = word.replace(_LITERALS[char], char)
+    return word.replace(_LITERAL_BRACE, "{")
+
+
+def _text_evaluates_arithmetic(texts: list[str]) -> bool:
+    """True when a word or redirect holds arithmetic or a subscript that
+    names a variable: bash evaluates the variable's value too."""
+    return any(_arithmetic_evaluates_variable(_live_brackets(t)) for t in texts)
+
+
+def _arithmetic_evaluates_variable(text: str) -> bool:
+    """True when `text` holds arithmetic or a subscript that names a variable."""
+    if _ARITHMETIC_VARIABLE_RE.search(text):
+        return True
+    start = text.find("$((")
+    while start >= 0:
+        depth, j = 2, start + 3
+        while j < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[j], 0)
+            j += 1
+        # An unclosed `$((` fails closed, as does any non-constant text.
+        if depth or _NOT_ARITHMETIC_CONSTANT_RE.search(text, start + 3, j):
+            return True
+        start = text.find("$((", j)
+    return False
+
+
+def _integer_assignment_evaluates(word: str) -> bool:
+    """True when `word` assigns non-constant text to an integer variable."""
+    match = _INTEGER_ASSIGNMENT_RE.match(_live_brackets(word))
+    return bool(match and _NOT_ARITHMETIC_CONSTANT_RE.search(match.group(1)))
+
+
+def _conditional_evaluates(words: list[str]) -> bool:
+    """True when a part of `[[ ... ]]` evaluates a variable: `-v` or an
+    arithmetic operator, whose operands `[[` evaluates as arithmetic."""
+    return "-v" in words or bool(_ARITHMETIC_TEST_OPERATORS.intersection(words))
+
+
+def _builtin_evaluates_arithmetic(argv: list[str]) -> bool:
+    """True when a builtin evaluates an argument as arithmetic or a subscript."""
+    if not argv:
+        return False
+    cmd = os.path.basename(argv[0])
+    args = [_live_brackets(a) for a in argv[1:]]
+    options = [a for a in args if a.startswith("-") and a[1:].isalpha()]
+    # `[[ a && x -eq 1 ]]` splits at `&&`, so its tail starts with `x`: an
+    # arithmetic operator anywhere but `test`/`[` (which want integers) counts.
+    in_conditional = cmd == "[[" or "]]" in args
+    return (
+        cmd == "let"
+        or (
+            cmd not in ("test", "[")
+            and bool(_ARITHMETIC_TEST_OPERATORS.intersection([cmd, *args]))
+        )
+        # `[[ ( -v x ) ]]` parses its group apart, as a command named `-v`.
+        or cmd == "-v"
+        or ((in_conditional or cmd in ("test", "[")) and "-v" in [cmd, *args])
+        or (cmd == "printf" and any(a.startswith("-v") for a in args))
+        or (cmd in _DECLARE_BUILTINS and any(c in o for o in options for c in "in"))
+        or (
+            cmd in _VARIABLE_NAME_BUILTINS
+            and any(_COMPUTED_NAME_RE.search(a) for a in args)
+        )
+    )
+
+
+def _unwrap(
+    words: list[str], redirects: list[str], body_evaluates: bool = False
+) -> Segment | None:
     argv = list(words)
     untrusted = ""
     dangerous_assignment = False
@@ -863,7 +1051,26 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             return _finish(
                 Segment(list(words), redirects, opaque_reason=stripped.opaque_reason)
             )
+    evaluated_reason = (
+        _EVALUATED_REASON
+        if body_evaluates
+        or _text_evaluates_arithmetic([*words, *redirects])
+        or _builtin_evaluates_arithmetic(words)
+        or _builtin_evaluates_arithmetic(argv)
+        or any(_integer_assignment_evaluates(w) for w in words)
+        else ""
+    )
     if not argv:
+        if evaluated_reason:
+            # `y=$((x))` runs nothing else, but still evaluates `x`.
+            return _finish(
+                Segment(
+                    [],
+                    redirects,
+                    untrusted_reason=untrusted,
+                    evaluated_reason=evaluated_reason,
+                )
+            )
         if consumed_wrapper:
             return _finish(
                 Segment(list(words), redirects, opaque_reason="wrapper with no command")
@@ -872,7 +1079,9 @@ def _unwrap(words: list[str], redirects: list[str]) -> Segment | None:
             # A bare PATH=/LD_PRELOAD=/... changes every later command: never neutral.
             return _finish(Segment([], redirects, untrusted_reason=untrusted))
         return _finish(Segment([], redirects)) if redirects else None
-    segment = Segment(argv, redirects, untrusted_reason=untrusted)
+    segment = Segment(
+        argv, redirects, untrusted_reason=untrusted, evaluated_reason=evaluated_reason
+    )
     if _DYNAMIC_WORD_RE.search(argv[0]) or _LIVE_GLOB_RE.search(argv[0]):
         segment.opaque_reason = "the command word is an expansion or glob"
     elif _builds_script_dynamically(argv):
