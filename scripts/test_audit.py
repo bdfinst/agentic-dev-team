@@ -1199,17 +1199,17 @@ def run_command(
 
 
 def kill_process_tree(process: subprocess.Popen) -> None:
-    """SIGKILL the process group `process` leads; a plain kill where there are none."""
+    """SIGKILL the process group `process` leads; a plain kill where there are none.
+
+    The group is already empty when killpg raises ProcessLookupError, or when
+    macOS raises PermissionError because only the unreaped leader is left; a
+    group with a live member is still killed.
+    """
     if os.name != "posix":
         process.kill()
         return
-    try:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:  # it exited before the kill
-        pass
-    except PermissionError:  # macOS refuses a group whose leader already exited
-        with contextlib.suppress(ProcessLookupError):
-            process.kill()
 
 
 def run_git(

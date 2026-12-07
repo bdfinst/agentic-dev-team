@@ -1917,18 +1917,17 @@ def test_an_interrupted_command_is_killed_together_with_its_children_and_the_int
 
 
 @POSIX_ONLY
-def test_a_group_kill_refused_by_the_os_falls_back_to_killing_the_command(
-    tmp_path, monkeypatch
-):
-    """macOS refuses killpg on a group whose leader already exited."""
-
-    def refuse(pid, sig):
-        raise PermissionError(1, "Operation not permitted")
-
-    monkeypatch.setattr(audit.os, "killpg", refuse)
-    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    audit.kill_process_tree(process)
-    assert process.wait(timeout=RUN_COMMAND_TIMEOUT_SECONDS) != 0
+def test_killing_a_finished_command_whose_group_is_empty_is_not_an_error():
+    """macOS raises PermissionError from killpg when only the unreaped leader is left."""
+    process = subprocess.Popen(
+        [sys.executable, "-c", "pass"], stdout=subprocess.PIPE, start_new_session=True
+    )
+    process.stdout.read()  # EOF: the command has exited, and is not yet reaped
+    try:
+        audit.kill_process_tree(process)
+    finally:
+        process.stdout.close()
+        process.wait(timeout=RUN_COMMAND_TIMEOUT_SECONDS)
 
 
 @pytest.fixture
