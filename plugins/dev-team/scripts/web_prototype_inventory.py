@@ -25,7 +25,11 @@ Definitions:
   isolated entity is used by no screen. A file uses a type when it names the
   type and its imports (through re-exporting barrels) reach the declaring file;
   only files the prototype changed are followed, so an unchanged barrel hides
-  a use.
+  a use. Test, spec, story, and mock files declare no entities and use none. A
+  component is a changed `.tsx`, `.jsx`, `.vue`, `.svelte`, or `.component.ts`
+  file that is not a screen, a route file, a test, an entry point (`main.tsx`),
+  or a Next special file (`layout`, `loading`, `error`, `not-found`, ...).
+- A link from a screen to its own route is not a flow.
 
 Scope check: a prototype is over scope when it has MORE than `MAX_ROUTES`
 routes, MORE than `MAX_CLUSTERS` clusters, or MORE than `MAX_ISOLATED_ENTITIES`
@@ -74,6 +78,15 @@ MAX_ISOLATED_ENTITIES = 2
 _SOURCE_SUFFIXES = (".tsx", ".ts", ".jsx", ".js", ".mjs", ".vue", ".svelte", ".html")
 _TYPE_SUFFIXES = (".ts", ".tsx", ".vue", ".svelte")
 _COMPONENT_SUFFIXES = (".tsx", ".jsx", ".vue", ".svelte", ".component.ts")
+# Tests, stories, and mocks exercise the prototype; they are not part of it.
+_TEST_FILE = re.compile(
+    r"(?:^|/)(?:__tests__|__mocks__|__snapshots__)/|\.(?:test|spec|stories|story)\.[^/]+$"
+)
+# Entry points and Next's special files wrap screens; they are not components.
+_NOT_COMPONENT = re.compile(
+    r"(?:^|/)main\.[jt]sx$"
+    r"|^(?:src/)?app/(?:.*/)?(?:layout|loading|error|global-error|not-found|template|default)\.[jt]sx?$"
+)
 _EXPORTED_TYPE = re.compile(
     r"^\s*export\s+(?:declare\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)"
 )
@@ -254,7 +267,7 @@ def _entities(
             }
             stem = posixpath.basename(path)[: -len(".json")]
             found.append((stem, "fixture", path, users))
-        elif path.endswith(_TYPE_SUFFIXES):
+        elif path.endswith(_TYPE_SUFFIXES) and not _TEST_FILE.search(path):
             removed = {
                 m.group(1)
                 for line in reader.removed_lines(base, path)
@@ -269,7 +282,10 @@ def _entities(
                 users = {
                     f
                     for f, text in sources.items()
-                    if f != path and reaches(f, path) and word.search(text)
+                    if f != path
+                    and not _TEST_FILE.search(f)
+                    and reaches(f, path)
+                    and word.search(text)
                 }
                 if path in ui_files and len(word.findall(sources.get(path, ""))) > 1:
                     users.add(path)  # a screen or component that uses its own type
@@ -354,7 +370,10 @@ def _describe_stack(
             "used_by": sorted(r for r, files in reach.items() if p in files),
         }
         for p in paths
-        if p.endswith(_COMPONENT_SUFFIXES) and p not in screen_files | defining
+        if p.endswith(_COMPONENT_SUFFIXES)
+        and not _TEST_FILE.search(p)
+        and not _NOT_COMPONENT.search(p)
+        and p not in screen_files | defining
     ]
     component_files = {c["file"] for c in components}
 

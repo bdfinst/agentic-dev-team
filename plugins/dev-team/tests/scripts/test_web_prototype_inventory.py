@@ -973,6 +973,57 @@ class TestEntities:
 
         assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
 
+    def test_a_story_or_test_using_a_component_type_does_not_make_it_an_entity(self):
+        files = entity_app()
+        for name in ("Button.stories.tsx", "Button.test.tsx", "Button.spec.tsx"):
+            files[f"src/components/{name}"] = (
+                'import type { ButtonProps } from "./Button";\n'
+                "export const props: ButtonProps = { label: 'x' };\n"
+            )
+
+        report = report_for(files)
+
+        assert sorted(e["name"] for e in report["entities"]) == ["Coupon", "Order"]
+
+    def test_a_type_declared_in_a_story_is_not_an_entity(self):
+        files = entity_app()
+        files["src/components/Button.stories.tsx"] = (
+            "export interface Args { label: string }\n"
+        )
+
+        report = report_for(files)
+
+        assert "Args" not in [e["name"] for e in report["entities"]]
+
+    def test_tests_stories_and_entry_files_are_not_components(self):
+        files = entity_app()
+        for path in (
+            "src/main.tsx",
+            "src/components/Button.test.tsx",
+            "src/components/Button.spec.jsx",
+            "src/components/Button.stories.tsx",
+            "src/components/__tests__/Price.tsx",
+        ):
+            files[path] = "export default () => <p>x</p>;\n"
+
+        report = report_for(files)
+
+        assert [c["file"] for c in report["components"]] == [
+            "src/components/Button.tsx",
+            "src/components/PriceTag.tsx",
+        ]
+
+    def test_next_special_files_are_not_components(self):
+        files = fixture_files("next-app")
+        for name in ("layout", "loading", "error", "not-found", "template"):
+            files[f"app/{name}.tsx"] = "export default () => <p>x</p>;\n"
+        files["app/orders/[id]/layout.tsx"] = "export default () => <p>x</p>;\n"
+        files["app/components/Card.tsx"] = "export default () => <p>x</p>;\n"
+
+        report = report_for(files)
+
+        assert [c["file"] for c in report["components"]] == ["app/components/Card.tsx"]
+
     def test_a_type_reexported_through_a_barrel_is_still_used_by_its_screens(self):
         files = react_app({"/checkout": ("Checkout", CHECKOUT)})
         files["src/types/order.ts"] = "export interface Order { id: string }\n"
