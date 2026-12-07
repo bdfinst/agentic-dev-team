@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import importlib.util
 import json
 import os
 import shutil
@@ -22,6 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from _audit_git_repo import clean_env, git, init_repo, load_audit_module
 
 from _repo_root import REPO_ROOT
 
@@ -40,16 +40,6 @@ SCOPE_FIXTURE = str(FIXTURES / "sample_scope.py")
 DISCOVERY_FIXTURE = str(FIXTURES / "sample_discovery.py")
 REPEATED_GLOB = str(FIXTURES / "rep_*" / "sample_rep.py")
 REPEATED_NAME = "test_phrase_is_in_skill_text"
-
-
-def load_audit_module():
-    """scripts/test_audit.py loaded by path; its name would clash with a test module."""
-    spec = importlib.util.spec_from_file_location("test_audit_under_test", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    # Python 3.10's dataclass looks its module up in sys.modules, so register first.
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 audit = load_audit_module()
@@ -1107,21 +1097,9 @@ def test_guard_is_in_skill_text():
 
 @pytest.fixture
 def no_inherited_git_env(monkeypatch):
-    """Hooks export GIT_DIR and friends; they would redirect the temp repo's git."""
-    for key in [k for k in os.environ if k.startswith("GIT_")]:
+    """Hooks export GIT_DIR and friends; in-process audit calls would inherit them."""
+    for key in set(os.environ) - set(clean_env()):
         monkeypatch.delenv(key)
-
-
-def git(repo, *args: str) -> str:
-    result = subprocess.run(
-        ["git", "-c", "commit.gpgsign=false", *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        cwd=repo,
-        timeout=SUBPROCESS_TIMEOUT_SECONDS,
-    )
-    return result.stdout.strip()
 
 
 def commit(repo, subject: str) -> str:
@@ -1130,12 +1108,7 @@ def commit(repo, subject: str) -> str:
 
 
 def make_repo(tmp_path):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    git(repo, "init", "-q")
-    git(repo, "config", "user.email", "audit@example.com")
-    git(repo, "config", "user.name", "Audit")
-    return repo
+    return init_repo(tmp_path / "repo")
 
 
 @pytest.fixture
@@ -1317,7 +1290,7 @@ def test_one_run_resolves_origin_main_once_and_checks_every_marker_against_that_
     assert (len(resolutions), compared_against) == (1, {second})
 
 
-def test_a_timed_out_marker_check_is_not_remembered_as_the_verdict(
+def test_a_timed_out_marker_check_is_remembered_for_the_rest_of_the_run(
     fix_repo, monkeypatch
 ):
     sha = commit(fix_repo, "fix: guard branch")
@@ -1326,7 +1299,7 @@ def test_a_timed_out_marker_check_is_not_remembered_as_the_verdict(
         patched.setattr(audit, "GIT_TIMEOUT_SECONDS", 0)
         timed_out = audit.fix_commit_error(sha, fix_repo, audit.BASE_REF)
     again = audit.fix_commit_error(sha, fix_repo, audit.BASE_REF)
-    assert ("timed out" in timed_out, again) == (True, None)
+    assert ("timed out" in timed_out, again) == (True, timed_out)
 
 
 # --- CLI contract -------------------------------------------------------------
@@ -1514,7 +1487,9 @@ def test_deleted_tests_are_relative_to_the_repo_root_the_caller_passes(
     repo_with_deleted_tests,
 ):
     suite, base = repo_with_deleted_tests
-    deleted = audit.deleted_tests(base, [str(suite)], [], suite.parent.resolve())
+    deleted = audit.deleted_tests(
+        audit.read_reference(base, [str(suite)]), [], suite.parent.resolve()
+    )
     assert {d.path for d in deleted} == {
         "suite/test_a.py",
         "suite/test_a_unicode.py",
@@ -1941,9 +1916,9 @@ def repo_without_origin_main(fix_repo):
     [
         lambda repo: audit.churn_log(repo, audit.BASE_REF),
         lambda repo: audit.prose_pin_files_at_ref(audit.BASE_REF, [str(repo)], repo),
-        lambda repo: audit.sources_at_ref(audit.BASE_REF, [str(repo)]),
+        lambda repo: audit.read_reference(audit.BASE_REF, [str(repo)]),
     ],
-    ids=["churn_log", "prose_pin_files_at_ref", "sources_at_ref"],
+    ids=["churn_log", "prose_pin_files_at_ref", "read_reference"],
 )
 def test_a_git_read_of_a_ref_the_repo_lacks_raises_an_audit_error_naming_the_ref(
     repo_without_origin_main, read_git
