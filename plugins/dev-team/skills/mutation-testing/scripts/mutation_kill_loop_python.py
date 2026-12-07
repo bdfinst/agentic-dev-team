@@ -185,16 +185,17 @@ def extract_survivors(report: dict, source_file: str) -> list[dict]:
     ]
 
 
-def _only_file(report: dict, source_file: str) -> dict:
-    """Narrow a report to one file: its exact key, else its first basename match.
+def _only_file(report: dict, key: str) -> dict:
+    """Narrow a report to one file: its exact key, else its one basename match.
 
     A seeded report can cover many files; the others must not reach the score.
+    An ambiguous basename matches nothing.
     """
     files = report["files"]
-    name = Path(source_file).name
-    matches = [source_file] if source_file in files else []
-    matches += [key for key in files if Path(key).name == name]
-    return {"files": {matches[0]: files[matches[0]]} if matches else {}}
+    matches = [key] if key in files else []
+    if not matches:
+        matches = [file for file in files if Path(file).name == Path(key).name]
+    return {"files": {matches[0]: files[matches[0]]} if len(matches) == 1 else {}}
 
 
 # =============================================================================
@@ -349,7 +350,8 @@ def _score_round(
     previous round.
     """
     if ctx.initial_report is not None and round_num == 1:
-        report = _only_file(ctx.initial_report, source_file)
+        key = mutmut3.source_key(ctx.cwd or Path("."), source_file)
+        report = _only_file(ctx.initial_report, key)
     else:
         report = run_scoped_mutmut(source_file, cwd=ctx.cwd)
 

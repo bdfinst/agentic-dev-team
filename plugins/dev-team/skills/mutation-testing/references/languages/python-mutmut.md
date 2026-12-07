@@ -91,6 +91,6 @@ The triaging agent produces this envelope from those results (see
 ## Language-specific notes
 
 - The gate, the kill loop, and the nightly run move an existing `mutants/` aside, run in an empty one, delete it, and restore yours. A killed process can leave `.mutants-saved-<pid>/`: rename it back to `mutants/`.
-- Only one of those runs at a time per checkout, held by `.mutmut.lock/`. The gate and the nightly run skip while it is held, and the kill loop waits. A killed process can leave it: remove it.
+- Only one of those runs at a time per checkout, held by `.mutmut.lock/`. While it is held, the gate skips, the nightly run reports an error, and the kill loop waits. A killed process can leave it: remove it.
 - mutmut 3 does not see code that tests reach only through a subprocess: those mutants are reported as having no covering test, and the gate lists them as zero-kills.
 - Mutant counts differ between mutmut majors. Measure a baseline and its comparison with the same version.

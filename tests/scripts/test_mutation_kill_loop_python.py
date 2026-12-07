@@ -154,6 +154,7 @@ def test_a_seeded_report_is_narrowed_to_the_exact_target_file():
 
     assert list(loop._only_file(report, "b/utils.py")["files"]) == ["b/utils.py"]
     assert loop._only_file(report, "c/other.py") == {"files": {}}
+    assert loop._only_file(report, "c/utils.py") == {"files": {}}
 
 
 # =============================================================================
