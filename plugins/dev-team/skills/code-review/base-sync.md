@@ -108,7 +108,10 @@ from `continue` is the next commit of the same rebase, so print nothing new.
 
 1. For each file in `files`, read both sides and decide first. A conflict is a
    judgment call when both sides changed the same logic. Adjacent edits and
-   import lines are not. On a judgment call, go to Abort. Edit no further file.
+   import lines are not. One side deleting a file the other changed is a judgment
+   call when the deletion should win: git leaves the changed file in place, and
+   `git add <path>` records a deletion only for a file that is already gone. On a
+   judgment call, go to Abort. Edit no further file.
 2. Otherwise edit the file so it keeps both sides' intent. In a rebase, git swaps
    the labels: here "ours" is this branch's change and "theirs" is
    origin/<default>'s change. Remove every conflict marker. Run `git add <path>`.

@@ -208,10 +208,12 @@ def main_repo(tmp_path) -> Repo:
 SCRIPT = PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "sync_base.py"
 
 
-def run_cli(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
+def run_cli(
+    repo: Repo, *args: str, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
-        cwd=repo.path,
+        cwd=cwd or repo.path,
         capture_output=True,
         text=True,
         check=False,

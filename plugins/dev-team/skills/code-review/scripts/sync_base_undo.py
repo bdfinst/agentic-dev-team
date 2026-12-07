@@ -21,6 +21,7 @@ def finish(cwd: Path | None = None) -> SyncResult:
     Refuses while a rebase or merge is still in progress: the record is what
     ``abort`` needs to undo it.
     """
+    cwd = git_ops.repo_root(cwd)
     kind = git_ops._in_progress_kind(cwd)
     if kind is not None:
         return SyncResult("in-progress", kind, guidance=RESUME_GUIDANCE)
@@ -101,6 +102,7 @@ def abort(cwd: Path | None = None) -> SyncResult:
     when the branch and HEAD are still where the update left them; otherwise
     ``stale-state`` and nothing changes.
     """
+    cwd = git_ops.repo_root(cwd)
     kind = git_ops._in_progress_kind(cwd)
     record = git_ops._read_record(cwd)
     if kind is None:

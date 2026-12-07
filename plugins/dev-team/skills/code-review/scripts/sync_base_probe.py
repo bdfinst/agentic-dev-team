@@ -98,6 +98,7 @@ def probe(
     ``gh_timeout`` bounds the pull-request lookup; a lookup that runs out reads
     as a failed lookup, which counts as published. ``look_up_pr=False`` leaves
     ``gh`` alone, for a caller whose answer cannot depend on a pull request."""
+    cwd = git_ops.repo_root(cwd)
     rebasing = git_ops._rebasing(cwd)
     branch = git_ops._current_branch(cwd, rebasing)
     state = BranchState(

@@ -126,6 +126,7 @@ def start(
     A decision other than rebase or merge is passed through and git is left
     alone. The record is written only when an update actually runs.
     """
+    cwd = git_ops.repo_root(cwd)
     state, decision = branch_probe.probe_and_decide(cwd, skip_reason, since_ref)
     if decision.action not in (REBASE, MERGE):
         return SyncResult(**dataclasses.asdict(decision))
@@ -163,9 +164,7 @@ def _has_markers(text: str) -> bool:
 
 def _files_with_markers(cwd: Path | None, paths: tuple[str, ...]) -> tuple[str, ...]:
     """Paths whose staged blob or working file still contains conflict markers."""
-    # Callers list unmerged paths first, and that needs the work tree this
-    # command needs too, so it cannot fail here.
-    top = Path(git_ops._git(cwd, "rev-parse", "--show-toplevel").stdout.strip())
+    top = cwd or Path.cwd()
     marked = []
     for path in paths:
         # Bytes, not text: a resolved binary file is not valid UTF-8.
@@ -200,6 +199,7 @@ def continue_update(cwd: Path | None = None) -> SyncResult:
     markers; the update then stays in progress. A later commit of a rebase may
     conflict again, which is reported as ``conflict`` for the caller to loop on.
     """
+    cwd = git_ops.repo_root(cwd)
     kind = git_ops._in_progress_kind(cwd)
     if kind is None:
         return SyncResult("nothing-to-continue", "no rebase or merge in progress")

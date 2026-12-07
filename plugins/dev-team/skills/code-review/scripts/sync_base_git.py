@@ -1,6 +1,8 @@
 """Git plumbing for base sync: running git, repository state, the update record.
 
-Every command is an argv list, never a shell string. Other ``sync_base_*``
+Every command is an argv list, never a shell string. Each entry point runs
+from ``repo_root``, because some git commands (``ls-files``) see only the
+directory they run in. Other ``sync_base_*``
 modules call these helpers through this module so a test can patch the seam.
 """
 
@@ -71,6 +73,12 @@ def _git_failed(
         exit_code=done.returncode,
         pre_sha=pre_sha,
     )
+
+
+def repo_root(cwd: Path | None) -> Path | None:
+    """The top of the work tree holding ``cwd``; ``cwd`` itself outside one."""
+    top = _git_out(cwd, "rev-parse", "--show-toplevel")
+    return cwd if top is None else Path(top)
 
 
 def _head(cwd: Path | None) -> str | None:
