@@ -37,24 +37,52 @@ def _isolated_git(monkeypatch, tmp_path):
     isolate_git(monkeypatch, [tmp_path])
 
 
-def make_repo(root: Path, files: dict[str, str], *, default: str = "main") -> Path:
-    """A repository whose `default` branch holds a README and whose `proto/x`
-    branch adds `files` on top of it."""
-    repo = root / "repo"
-    repo.mkdir()
-    init(repo, default)
-    (repo / "README.md").write_text("base\n")
-    git(repo, "add", "README.md")
-    git(repo, "commit", "-q", "-m", "base")
-    git(repo, "switch", "-q", "-c", "proto/x")
+def _write(repo: Path, files: dict[str, str]) -> None:
     for name, text in files.items():
         target = repo / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
+
+
+def make_repo(
+    root: Path,
+    files: dict[str, str],
+    *,
+    default: str = "main",
+    base_files: dict[str, str] | None = None,
+) -> Path:
+    """A repository whose `default` branch holds a README (and `base_files`) and
+    whose `proto/x` branch adds `files` on top of it."""
+    repo = root / "repo"
+    repo.mkdir()
+    init(repo, default)
+    _write(repo, {"README.md": "base\n", **(base_files or {})})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "base")
+    git(repo, "switch", "-q", "-c", "proto/x")
+    _write(repo, files)
     if files:
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "prototype")
     return repo
+
+
+def react_app(pages: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """A React Router app. `pages` maps a route path to (component name, source);
+    the component lives in src/pages/<name>.tsx."""
+    imports = "".join(f'import {n} from "./pages/{n}";\n' for n, _ in pages.values())
+    tags = "".join(
+        f'<Route path="{p}" element={{<{n} />}} />' for p, (n, _) in pages.items()
+    )
+    files = {
+        "src/App.tsx": (
+            'import { Route, Routes } from "react-router-dom";\n'
+            f"{imports}export default () => <Routes>{tags}</Routes>;\n"
+        ),
+    }
+    for name, source in pages.values():
+        files[f"src/pages/{name}.tsx"] = source
+    return files
 
 
 def fixture_files(name: str) -> dict[str, str]:
@@ -220,12 +248,15 @@ class TestFrameworks:
             "/orders/:id": "src/pages/Order.tsx",
         }
 
-    def test_route_files_are_not_unclassified(self, tmp_path):
+    def test_only_files_that_are_neither_screens_nor_components_are_unclassified(
+        self, tmp_path
+    ):
         repo = make_repo(tmp_path, fixture_files("next-pages"))
 
         report = inventory(repo)
 
-        assert report["unclassified"] == ["package.json", "pages/_app.tsx"]
+        assert [c["file"] for c in report["components"]] == ["pages/_app.tsx"]
+        assert report["unclassified"] == ["package.json"]
 
     def test_angular_follows_the_template_url_of_a_screen(self, tmp_path):
         repo = make_repo(tmp_path, fixture_files("angular-routes"))
@@ -380,3 +411,263 @@ class TestMatchRoute:
     )
     def test_target_resolves_to_the_most_specific_route(self, target, expected):
         assert inventory_module.match_route(target, MATCH_ROUTES) == expected
+
+
+def _link(to: str) -> str:
+    return (
+        'import { Link } from "react-router-dom";\n'
+        f'export default () => <Link to="{to}">go</Link>;\n'
+    )
+
+
+class TestClusters:
+    def test_screens_linked_to_each_other_form_one_cluster(self, tmp_path):
+        repo = make_repo(
+            tmp_path,
+            react_app(
+                {
+                    "/login": ("Login", _link("/")),
+                    "/": ("Home", _link("/login")),
+                    "/settings": ("Settings", "export default () => <p>S</p>;\n"),
+                }
+            ),
+        )
+
+        report = inventory(repo)
+
+        assert report["clusters"] == [["/", "/login"], ["/settings"]]
+        assert report["counts"]["clusters"] == 2
+
+    def test_a_one_way_link_still_joins_two_screens(self, tmp_path):
+        repo = make_repo(
+            tmp_path,
+            react_app(
+                {
+                    "/a": ("A", _link("/b")),
+                    "/b": ("B", "export default () => <p>B</p>;\n"),
+                }
+            ),
+        )
+
+        assert inventory(repo)["clusters"] == [["/a", "/b"]]
+
+    def test_a_self_link_is_not_a_flow_and_joins_nothing(self, tmp_path):
+        repo = make_repo(tmp_path, react_app({"/a": ("A", _link("/a"))}))
+
+        report = inventory(repo)
+
+        assert report["flows"] == []
+        assert report["clusters"] == [["/a"]]
+
+    def test_a_shared_component_link_counts_for_every_screen_importing_it(
+        self, tmp_path
+    ):
+        page = 'import Nav from "../Nav";\nexport default () => <Nav />;\n'
+        files = react_app(
+            {
+                "/a": ("A", page),
+                "/b": ("B", page),
+                "/c": ("C", "export default () => <p>C</p>;\n"),
+            }
+        )
+        files["src/Nav.tsx"] = _link("/c")
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        flows = sorted((f["from"], f["to"]) for f in report["flows"])
+        assert flows == [("/a", "/c"), ("/b", "/c")]
+        assert report["clusters"] == [["/a", "/b", "/c"]]
+        assert report["components"] == [
+            {"name": "Nav", "file": "src/Nav.tsx", "used_by": ["/a", "/b"]}
+        ]
+
+
+TYPES_TS = (
+    "export interface Order { id: string }\nexport interface Coupon { code: string }\n"
+)
+PRICE_TAG = (
+    'import type { Order } from "../types";\n'
+    "export function PriceTag({ order }: { order: Order }) {\n"
+    "  return <b>{order.id}</b>;\n"
+    "}\n"
+)
+BUTTON = (
+    "export interface ButtonProps { label: string }\n"
+    "export function Button(p: ButtonProps) { return <button>{p.label}</button>; }\n"
+)
+CART = (
+    'import { PriceTag } from "../components/PriceTag";\n'
+    'import { Button } from "../components/Button";\n'
+    "export default () => <><PriceTag /><Button /></>;\n"
+)
+CHECKOUT = (
+    'import type { Order } from "../types";\n'
+    "export default function Checkout(o: Order) { return <p>{o.id}</p>; }\n"
+)
+
+
+CART_WITH_FIXTURE = (
+    'import orders from "../data/orders.json";\n'
+    "export default () => <p>{orders.length}</p>;\n"
+)
+
+
+def entity_app() -> dict[str, str]:
+    files = react_app({"/cart": ("Cart", CART), "/checkout": ("Checkout", CHECKOUT)})
+    files.update(
+        {
+            "src/types.ts": TYPES_TS,
+            "src/components/PriceTag.tsx": PRICE_TAG,
+            "src/components/Button.tsx": BUTTON,
+        }
+    )
+    return files
+
+
+class TestEntities:
+    def test_entity_used_directly_and_through_a_component(self, tmp_path):
+        repo = make_repo(tmp_path, entity_app())
+
+        entities = {e["name"]: e for e in inventory(repo)["entities"]}
+
+        assert entities["Order"]["used_by"] == ["/cart", "/checkout"]
+        assert entities["Order"]["isolated"] is False
+        assert entities["Order"]["kind"] == "type"
+
+    def test_entity_used_by_no_screen_is_isolated(self, tmp_path):
+        repo = make_repo(tmp_path, entity_app())
+
+        report = inventory(repo)
+
+        coupon = next(e for e in report["entities"] if e["name"] == "Coupon")
+        assert coupon["used_by"] == []
+        assert coupon["isolated"] is True
+        assert report["counts"]["isolated_entities"] == 1
+
+    def test_type_used_only_inside_its_component_is_not_an_entity(self, tmp_path):
+        repo = make_repo(tmp_path, entity_app())
+
+        names = [e["name"] for e in inventory(repo)["entities"]]
+
+        assert "ButtonProps" not in names
+        assert sorted(names) == ["Coupon", "Order"]
+
+    def test_a_component_type_that_another_file_uses_is_an_entity(self, tmp_path):
+        files = entity_app()
+        files["src/pages/Checkout.tsx"] = (
+            'import type { ButtonProps } from "../components/Button";\n'
+            "export default (p: ButtonProps) => <p>{p.label}</p>;\n"
+        )
+        repo = make_repo(tmp_path, files)
+
+        entities = {e["name"]: e for e in inventory(repo)["entities"]}
+
+        assert entities["ButtonProps"]["used_by"] == ["/cart", "/checkout"]
+
+    def test_only_types_the_prototype_added_are_entities(self, tmp_path):
+        old = "export interface Old { id: string }\n"
+        files = entity_app()
+        files["src/types.ts"] = old + TYPES_TS
+        repo = make_repo(tmp_path, files, base_files={"src/types.ts": old})
+
+        names = [e["name"] for e in inventory(repo)["entities"]]
+
+        assert "Old" not in names
+        assert "Order" in names
+
+    def test_json_fixture_is_an_entity_used_by_the_screens_that_import_it(
+        self, tmp_path
+    ):
+        files = react_app(
+            {
+                "/cart": ("Cart", CART_WITH_FIXTURE),
+            }
+        )
+        files["src/data/orders.json"] = "[]\n"
+        files["src/data/unused.json"] = "[]\n"
+        files["package.json"] = "{}\n"
+        repo = make_repo(tmp_path, files)
+
+        report = inventory(repo)
+
+        fixtures = {e["name"]: e for e in report["entities"]}
+        assert fixtures["orders"]["kind"] == "fixture"
+        assert fixtures["orders"]["used_by"] == ["/cart"]
+        assert fixtures["unused"]["isolated"] is True
+        assert "package" not in fixtures
+        assert report["unclassified"] == ["package.json"]
+
+
+class TestScopeCheck:
+    @pytest.mark.parametrize(
+        ("routes", "clusters", "isolated", "over"),
+        [
+            pytest.param(3, 2, 2, False, id="at-every-limit"),
+            pytest.param(4, 1, 0, True, id="routes"),
+            pytest.param(1, 3, 0, True, id="clusters"),
+            pytest.param(1, 1, 3, True, id="isolated-entities"),
+        ],
+    )
+    def test_over_scope_only_when_a_count_is_strictly_greater(
+        self, routes, clusters, isolated, over
+    ):
+        counts = {"routes": routes, "clusters": clusters, "isolated_entities": isolated}
+
+        check = inventory_module.scope_check(
+            {"stack": ["react-router"], "counts": counts}
+        )
+
+        assert check["over_scope"] is over
+
+    def test_reasons_name_every_count_over_its_limit_in_sorted_order(self):
+        counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
+
+        check = inventory_module.scope_check(
+            {"stack": ["react-router"], "counts": counts}
+        )
+
+        assert check["reasons"] == ["clusters", "isolated_entities", "routes"]
+
+    def test_unrecognised_stack_is_unavailable_and_never_over_scope(self):
+        counts = {"routes": 9, "clusters": 9, "isolated_entities": 9}
+
+        check = inventory_module.scope_check({"stack": [], "counts": counts})
+
+        assert (check["available"], check["over_scope"], check["reasons"]) == (
+            False,
+            False,
+            [],
+        )
+
+    def test_thresholds_are_published_in_the_result(self):
+        counts = {"routes": 0, "clusters": 0, "isolated_entities": 0}
+
+        check = inventory_module.scope_check({"stack": ["x"], "counts": counts})
+
+        assert check["thresholds"] == {
+            "routes": 3,
+            "clusters": 2,
+            "isolated_entities": 2,
+        }
+
+    def test_cli_scope_flag_prints_only_stack_counts_and_scope(self, tmp_path):
+        pages = {
+            f"/p{i}": (f"P{i}", "export default () => <p>x</p>;\n") for i in range(4)
+        }
+        repo = make_repo(tmp_path, react_app(pages))
+
+        out = inventory(repo, "--scope")
+
+        assert sorted(out) == ["counts", "scope", "stack"]
+        assert out["counts"]["routes"] == 4
+        assert out["scope"]["over_scope"] is True
+        assert out["scope"]["reasons"] == ["clusters", "routes"]
+
+    def test_unknown_stack_reports_zero_counts_and_unavailable_scope(self, tmp_path):
+        repo = make_repo(tmp_path, {"main.py": "x = 1\n"})
+
+        report = inventory(repo)
+
+        assert set(report["counts"].values()) == {0}
+        assert report["scope"]["available"] is False
