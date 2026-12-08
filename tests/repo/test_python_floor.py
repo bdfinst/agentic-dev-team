@@ -508,12 +508,14 @@ class TestTheFloorIsDeclaredOnce:
         stops meaning anything — this docstring said "ADR 0014" and "Python 3.8"
         for a while after the constant moved, which is that same drift.
 
-        Anchored to "Python <FLOOR_DOTTED>", built from the constant at assertion
-        time rather than restated here, so this prose cannot go stale again; a
-        bare version substring could match a section number."""
-        assert re.search(
-            r"Python\s+" + re.escape(FLOOR_DOTTED), ADR.read_text(encoding="utf-8")
-        )
+        The floor is parsed from the ADR's Decision section ("floor ... is
+        Python <version>") and compared with the constant, so a stray mention of
+        another version elsewhere in the ADR cannot satisfy it."""
+        text = ADR.read_text(encoding="utf-8")
+        decision = text.split("\n## Decision\n", 1)[1].split("\n## ", 1)[0]
+        match = re.search(r"floor\b[^\n]*?\bis Python (\d+\.\d+)\b", decision)
+        assert match, "the ADR's Decision section must state the floor"
+        assert match.group(1) == FLOOR_DOTTED
 
     def test_the_doctor_python_floor_check_states_the_same_floor(self, monkeypatch):
         """``/doctor``'s ``python-floor`` check holds the floor as a tuple and in

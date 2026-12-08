@@ -314,8 +314,19 @@ def test_main_rejects_a_bad_date(
     assert expected_message in captured.err
 
 
-def test_skill_documents_the_file_based_invocation() -> None:
+def test_skill_documented_file_based_invocation_runs_the_script(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     skill = (_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    assert re.search(
-        r"scripts/report_slug\.py\" --target-file <temp-file> --date <date>", skill
+    call = re.search(
+        r'scripts/report_slug\.py" (--target-file .*)$', skill, re.MULTILINE
     )
+    assert call, "SKILL.md does not document the --target-file invocation"
+    target_file = tmp_path / "target.txt"
+    target_file.write_text(ALPHA_URL, encoding="utf-8")
+    argv = [
+        {"<temp-file>": str(target_file), "<date>": REPORT_DATE}.get(token, token)
+        for token in call.group(1).split()
+    ]
+    assert report_slug.main(argv) == 0
+    assert capsys.readouterr().out == _filename_for(ALPHA_URL) + "\n"

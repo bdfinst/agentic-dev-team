@@ -16,6 +16,8 @@ from skill_doc_helpers import PLUGIN_ROOT, collapsed
 SETUP = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
 
+# /setup probes the runner plugin dir with test -d and installs only when it reports missing.
+# contract-pin: fix:afbc5d15
 def test_runner_plugin_install_has_presence_check():
     body = collapsed(SETUP)
     # The probe must target a runner-specific directory (…/<runner>-runner),
@@ -28,6 +30,8 @@ def test_runner_plugin_install_has_presence_check():
     assert "only if the check above reported `missing`" in body
 
 
+# The runner plugin presence check is independent of the Stryker core check.
+# contract-pin: fix:afbc5d15
 def test_runner_plugin_check_is_independent_of_core_check():
     body = collapsed(SETUP)
     assert "independently of the core check" in body

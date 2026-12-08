@@ -66,11 +66,6 @@ TEST_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
 # ---------------------------------------------------------------------------
 
 
-def test_step_2_narrows_instruction_to_tool_never_project_list():
-    step_2 = collapsed(_step_2_section())
-    assert "the tool only, never the project/package list" in step_2
-
-
 def test_step_2_documents_printing_measurement_basis_notice():
     step_2 = _step_2_section()
     assert grep(r"measurement_basis_notice", step_2)

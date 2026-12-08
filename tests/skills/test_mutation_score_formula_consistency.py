@@ -257,24 +257,25 @@ def _knowledge_text() -> str:
     return " ".join(KNOWLEDGE_PATH.read_text().split())
 
 
-def test_knowledge_doc_names_the_falsifier_expected_term():
-    assert "falsifier-expected" in _knowledge_text(), "term 'falsifier-expected' absent"
-
-
-def test_knowledge_doc_reports_a_falsifier_expected_count_line():
-    assert "`Falsifier-expected: N`" in _knowledge_text(), (
-        "'Falsifier-expected: N' line rule absent"
-    )
-
-
 def test_knowledge_doc_says_falsifier_expected_is_not_accepted_in_the_formula():
     assert has_sentence_with_all(
         _knowledge_text(), "falsifier-expected", "is not `Accepted` in the formula"
     ), "no sentence says falsifier-expected is not Accepted in the formula"
 
 
+# contract-pin: schema-field: survivor status "falsifier-expected" written by mutation-kill --falsifiers and defined in knowledge/mutation-score-formulas.md
+def test_knowledge_doc_names_the_falsifier_expected_status():
+    assert "falsifier-expected" in _knowledge_text()
+
+
+# contract-pin: schema-field: `Falsifier-expected: N` count line of the mutation report, defined in knowledge/mutation-score-formulas.md
+def test_knowledge_doc_reports_a_falsifier_expected_count_line():
+    assert "`Falsifier-expected: N`" in _knowledge_text()
+
+
+# contract-pin: schema-field: status column of the "Accepted Survivors (deferred)" table in the mutation report, defined in knowledge/mutation-score-formulas.md
 def test_knowledge_doc_lists_falsifier_expected_in_the_deferred_table_status():
     assert re.search(
         r'"Accepted Survivors \(deferred\)" table \([^)]*\bstatus\b[^)]*\)',
         _knowledge_text(),
-    ), "deferred-table status rule for falsifier-expected rows absent"
+    )

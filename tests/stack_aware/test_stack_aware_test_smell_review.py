@@ -37,13 +37,19 @@ def test_cross_references_test_design_advisor_as_pattern_source(
     assert text.count("test-design-advisor") >= 1
 
 
+# contract-pin: path: manifest filenames the agent's Knowledge Files entry tells it to read in the target project to resolve a stack profile
 def test_lists_all_six_manifest_tokens_for_stack_detection(text: str) -> None:
-    assert "package.json" in text
-    assert re.search(r"\.csproj", text)
-    assert re.search(r"pom\.xml|build\.gradle", text)
-    assert "go.mod" in text
-    assert re.search(r"pyproject\.toml|requirements\.txt", text)
-    assert "htmx" in text
+    section = re.search(
+        r"^## Knowledge Files\n(.*?)(?=^## )", text, re.MULTILINE | re.DOTALL
+    )
+    assert section is not None, "agent has no Knowledge Files section"
+    knowledge = section.group(1)
+    assert "package.json" in knowledge
+    assert re.search(r"\.csproj", knowledge)
+    assert re.search(r"pom\.xml|build\.gradle", knowledge)
+    assert "go.mod" in knowledge
+    assert re.search(r"pyproject\.toml|requirements\.txt", knowledge)
+    assert "htmx" in knowledge
 
 
 def test_documents_missing_profile_fallback_phrase(text: str) -> None:

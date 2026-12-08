@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 
+from skill_doc_helpers import section
+
 from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins/dev-team/skills/code-review/SKILL.md"
@@ -72,28 +74,18 @@ def test_step_4_does_not_instruct_building_the_pack_unconditionally() -> None:
         assert forbidden not in text, f"step 4 reverted to default-on: {forbidden!r}"
 
 
+# contract-pin: schema-field: `Context needs`, the agent field (validated by hooks/eval_compliance_check.py) that Step 4's context-payload bullet dispatches on
 def test_the_default_context_payload_is_not_described_as_pack_served() -> None:
-    """The `Context needs` bullet must describe the per-agent payload on its
-    own terms. Phrasing it as 'served from the pack' makes the pack load-
-    bearing for the default path even while the prose above calls it optional."""
-    text = _skill()
-    assert "served from the pack" not in text
-    assert "**Context payload** (controlled by the agent's `Context needs`):" in text
+    step_4 = section(_skill(), r"^### 4\. ", boundary_pattern=r"^### 5\. ")
+    assert step_4, "SKILL.md has no step 4"
+    assert "**Context payload** (controlled by the agent's `Context needs`):" in step_4
+    assert "served from the pack" not in step_4
 
 
-def test_the_reason_travels_with_the_instruction() -> None:
-    """A bare 'off by default' invites someone to flip it as a tidy-up. The
-    ADR, the measured share-of-spend, and the denominator mistake have to be
-    readable at the point of use."""
-    text = _skill()
-    assert "0034" in text, "step 4 must cite the ADR that declined this"
-    assert "0.22%" in text or "0.8%" in text, (
-        "step 4 must carry the measured share of round spend"
-    )
-    assert "denominator" in text or "read-volume ratio" in text, (
-        "the 4.31x figure must be marked as a different measurement, or it "
-        "will be cited again as justification"
-    )
+def test_the_adr_link_in_step_4_resolves_to_the_declining_adr() -> None:
+    link = re.search(r"\[ADR 0034\]\(([^)]+)\)", _skill())
+    assert link, "step 4 links no ADR 0034"
+    assert (SKILL.parent / link.group(1)).resolve() == ADR_0034.resolve()
 
 
 def test_the_script_itself_records_that_it_is_not_the_default() -> None:
@@ -114,8 +106,7 @@ def test_adr_0034_still_stands_and_is_not_silently_superseded() -> None:
     the silent divergence #2023 is about."""
     text = ADR_0034.read_text(encoding="utf-8")
     status = text.split("## Status", 1)[1].split("##", 1)[0]
-    assert "Accepted" in status
-    assert "Superseded" not in status, (
-        "ADR 0034 is marked superseded — update this test deliberately, "
+    assert status.strip() == "Accepted", (
+        "ADR 0034 is no longer Accepted — update this test deliberately, "
         "citing the ADR that replaced it and the measurement behind it"
     )

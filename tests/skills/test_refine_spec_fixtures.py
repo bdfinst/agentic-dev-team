@@ -687,7 +687,11 @@ def test_nonui_skip_envelope_matches_the_shipped_ux_critic_contract() -> None:
     agent = (
         REPO_ROOT / "plugins" / "dev-team" / "agents" / f"{UX_CRITIC}.md"
     ).read_text(encoding="utf-8")
-    assert f"`skipped` set to `true` and `reason` set to `{SKIP_REASON}`" in agent
+    envelope = re.search(
+        r"`skipped` set to `true` and `reason` set to `([^`]+)`", agent
+    )
+    assert envelope, "the critic documents no skip envelope"
+    assert envelope.group(1) == SKIP_REASON
 
 
 @pytest.mark.parametrize(

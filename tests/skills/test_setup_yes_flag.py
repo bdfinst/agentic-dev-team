@@ -111,9 +111,10 @@ def test_project_init_argument_hint_lists_yes():
 # --- /setup: affirmative + conservative gates --------------------------------
 
 
-def test_setup_passes_yes_through_to_project_init():
+def test_setup_passes_yes_through_to_an_existing_project_init_skill():
     body = collapsed(_setup())
     assert "/dev-team:project-init --yes" in body
+    assert PROJECT_INIT.is_file()
 
 
 def test_setup_never_overwrites_existing_claude_md_under_yes():

@@ -111,6 +111,10 @@ reflects exactly the same aggregate a from-scratch full-panel run over this
 content would reach — a fully ledger-skipped panel is never `fail`/`warn` on
 that basis alone.
 
+When the opt-in focus list (`DEV_TEAM_REVIEW_FOCUS=on`, SKILL.md step 4) failed
+with `reason: "error"`, append the sentence `Focus list unavailable: <detail>;
+correctness-review ran without it.` to `summary`. There is no separate field.
+
 `shape`/`extraction` (issue #1998, both `null` when the dispatch never
 returned at all — a transport failure, not a contract failure): when the
 retry DID return but failed `validate_review_output.py`'s contract check,
@@ -405,6 +409,10 @@ The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it
 when there is at least one entry, regardless of how the rest of the panel
 scored.
+
+When the opt-in focus list failed with `reason: "error"`, print one line after
+the `Overall:` line: `Focus list unavailable: <detail>; correctness-review ran
+without it.` Omit it on every other `reason`.
 
 After the summary, render remaining issues (those not auto-fixed — no
 confidence, auto-fix failed, or suggestion-only) with

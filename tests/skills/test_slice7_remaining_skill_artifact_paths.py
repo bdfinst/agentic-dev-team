@@ -46,6 +46,7 @@ TEST_AUDIT_DISABLE = (
 _BARE_MEMORY_RE = re.compile(r"(?<!\.claude/)memory/")
 
 
+# contract-pin: path: .claude/metrics/review-value.jsonl that orchestration-benchmark reads and review_round_log.py writes
 def test_orchestration_benchmark_review_value_relocated() -> None:
     assert ".claude/metrics/review-value.jsonl" in ORCHESTRATION_BENCHMARK
 
@@ -60,10 +61,12 @@ def test_plan_skill_both_config_changelog_occurrences_relocated() -> None:
         assert ".claude/metrics/config-changelog.jsonl" in window
 
 
+# contract-pin: path: .claude/memory/ the skill re-reads decisions from in the user's project
 def test_quality_gate_pipeline_memory_reference_relocated() -> None:
     assert "re-read from .claude/memory/" in QUALITY_GATE
 
 
+# contract-pin: path: pending_review_notify.py reads .claude/metrics/pending-review.jsonl, the queue session-review reads
 def test_session_review_pending_review_reads_relocated() -> None:
     assert ".claude/metrics/pending-review.jsonl" in SESSION_REVIEW
     assert "metrics/pending-review.jsonl" not in SESSION_REVIEW.replace(
@@ -71,15 +74,18 @@ def test_session_review_pending_review_reads_relocated() -> None:
     )
 
 
+# contract-pin: command: session-review writes scratch to memory/session-digest.json and metrics/session-digest.jsonl
 def test_session_review_own_scratch_state_deliberately_left_bare() -> None:
     # /session-review is out of scope (plan Step 5.11) — no confirmed migration
     assert "-o memory/session-digest.json" in SESSION_REVIEW
     assert "--append metrics/session-digest.jsonl" in SESSION_REVIEW
 
 
+# contract-pin: path: .claude/metrics/review-value.jsonl that ship names as the convention analogue
 def test_ship_skill_review_value_analogy_relocated() -> None:
     assert "convention as `.claude/metrics/review-value.jsonl`" in SHIP_SKILL
 
 
+# contract-pin: path: test-audit-disable names only .claude/memory/ paths in the user's project
 def test_test_audit_disable_has_no_bare_memory_reference() -> None:
     assert not _BARE_MEMORY_RE.search(TEST_AUDIT_DISABLE)

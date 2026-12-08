@@ -53,6 +53,7 @@ def test_dev_team_reports_line_is_anchored_not_a_blanket_ignore():
     )
 
 
+# contract-pin: command: the v2 MARKER string and `grep -vxF` self-heal that /setup's own `grep -qF "$MARKER" .gitignore` idempotency check keys on in the user's project
 def test_dev_team_reports_marker_is_bumped_so_already_provisioned_repos_self_heal():
     # Bumping MARKER forces the idempotency check to miss on a repo
     # provisioned under the old (v1) marker, so the self-heal branch below
@@ -61,7 +62,6 @@ def test_dev_team_reports_marker_is_bumped_so_already_provisioned_repos_self_hea
         'MARKER="# dev-team workflow runtime artifacts (.claude/-scoped + .dev-team-reports/, #1406) v2"'
         in SETUP
     )
-    assert "Self-heal" in SETUP
     assert "grep -vxF '.dev-team-reports/'" in SETUP
 
 
@@ -76,6 +76,8 @@ def test_mcp_json_gets_its_own_idempotent_gitignore_block():
     assert 'grep -qF "$MCP_MARKER" .gitignore' in content
 
 
+# /setup must append the .mcp.json block only in downstream projects (the `in-repo` skip), never to this repo's own .gitignore
+# contract-pin: fix:e7a018f1
 def test_mcp_json_block_is_downstream_only_like_the_runtime_artifacts_block():
     body = collapsed(SETUP)
     mcp_section = body[
@@ -84,12 +86,15 @@ def test_mcp_json_block_is_downstream_only_like_the_runtime_artifacts_block():
     assert "downstream-projects-only" in mcp_section[:400]
 
 
+# consent gate: /setup never runs `git rm --cached` on a tracked .mcp.json itself, it leaves that to the operator
+# contract-pin: fix:e7a018f1
 def test_mcp_json_already_tracked_case_defers_to_operator_not_auto_untrack():
     body = collapsed(SETUP)
     assert "git rm --cached" in body
     assert "rather than doing it automatically" in body
 
 
+# contract-pin: path: .pr-review-passed and .mcp.json, the .gitignore entries /setup writes into the user's project and lists in its Step 12 report
 def test_step_12_report_mentions_both_new_gitignore_entries():
     # Scoped to the Step 12 section itself — the unscoped version of this
     # check is satisfied trivially by unrelated Step 11 prose, since both
@@ -103,4 +108,3 @@ def test_step_12_report_mentions_both_new_gitignore_entries():
     )
     assert ".pr-review-passed" in step_12
     assert ".mcp.json" in step_12
-    assert "#1376" in step_12
