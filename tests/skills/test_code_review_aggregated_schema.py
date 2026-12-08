@@ -16,7 +16,6 @@ from skill_doc_helpers import PLUGIN_ROOT
 CODE_REVIEW_DIR = PLUGIN_ROOT / "skills" / "code-review"
 FIXTURE = CODE_REVIEW_DIR / "examples" / "aggregated-sample.json"
 OUTPUT_FORMAT = (CODE_REVIEW_DIR / "output-format.md").read_text(encoding="utf-8")
-SKILL = (CODE_REVIEW_DIR / "SKILL.md").read_text(encoding="utf-8")
 
 ALLOWED_TOP_LEVEL = {
     "overall",
@@ -71,15 +70,9 @@ def test_top_findings_agents_is_list_of_single_tokens():
             )
 
 
-def test_output_format_documents_topfindings_and_agents_array():
-    assert "topFindings" in OUTPUT_FORMAT, (
-        "output-format.md must document the topFindings array"
-    )
-    assert '"agents"' in OUTPUT_FORMAT, (
-        "output-format.md must document the agents: [] array"
-    )
-
-
-def test_skill_step5_instructs_single_valued_cross_agent_fields():
-    assert "topFindings" in SKILL, "SKILL.md step 5 must reference topFindings"
-    assert "agents" in SKILL, "SKILL.md step 5 must reference the agents array"
+def test_output_format_documents_every_fixture_schema_field():
+    data = _load()
+    fields = set(data) | {key for item in data["topFindings"] for key in item}
+    assert {"topFindings", "agents"} <= fields
+    undocumented = {f for f in fields if f'"{f}"' not in OUTPUT_FORMAT}
+    assert not undocumented, f"output-format.md omits fixture fields: {undocumented}"

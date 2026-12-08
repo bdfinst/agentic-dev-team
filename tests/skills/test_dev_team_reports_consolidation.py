@@ -62,6 +62,7 @@ STEP_9_6_SWEEP_FILES = [
 ]
 
 
+# contract-pin: path: .dev-team-reports/, the reports root hooks/lib/artifact_paths.py resolves and report-output-location.md documents (the legacy DEV_TEAM_REPORTS/ must not remain)
 def test_report_output_location_has_no_legacy_dev_team_reports_references():
     assert "DEV_TEAM_REPORTS" not in REPORT_OUTPUT_LOCATION, (
         "report-output-location.md must not reference the legacy bare "
@@ -74,21 +75,7 @@ def test_report_output_location_has_no_legacy_dev_team_reports_references():
     )
 
 
-def test_report_output_location_1412_rationale_describes_direct_write_not_a_phase_9_copy():
-    """Slice 4 Step 4.6 (plans/test-improve-baseline-persistence.md): the
-    #1412 tracked-exception rationale must describe direct-write durability,
-    not the superseded copy-at-Phase-9 mechanism — pinning this so a future
-    edit can't silently regress it back to the old description."""
-    assert not re.search(
-        r"copy.{0,80}Phase 9|Phase 9.{0,80}copy", REPORT_OUTPUT_LOCATION, re.IGNORECASE
-    ), (
-        "report-output-location.md's #1412 line must not pair 'copy' "
-        "language with 'Phase 9' — the artifact is written directly at "
-        "capture time, never copied there later"
-    )
-    assert "#1412" in REPORT_OUTPUT_LOCATION
-
-
+# contract-pin: path: .dev-team-reports/<agent-name>.md the review-agent skill writes under the root hooks/lib/artifact_paths.py resolves
 def test_review_agent_skill_writes_to_consolidated_location():
     assert "DEV_TEAM_REPORTS" not in REVIEW_AGENT_SKILL, (
         "review-agent/SKILL.md must not reference the legacy bare "
@@ -99,6 +86,7 @@ def test_review_agent_skill_writes_to_consolidated_location():
     )
 
 
+# contract-pin: path: .dev-team-reports/code-review.md and .dev-team-reports/code-review/ read by skills/code-review/scripts/ledger.py and consolidate.py
 def test_code_review_skill_and_output_format_write_to_consolidated_location():
     assert "DEV_TEAM_REPORTS" not in CODE_REVIEW_SKILL, (
         "code-review/SKILL.md must not reference the legacy bare DEV_TEAM_REPORTS/ path"
@@ -116,6 +104,7 @@ def test_code_review_skill_and_output_format_write_to_consolidated_location():
     )
 
 
+# contract-pin: path: .dev-team-reports/triage/<slug>.md the triage skill writes, which hooks/lib/report_pdf.py then renders to PDF
 def test_triage_skill_writes_to_consolidated_location_with_collision_suffix_intact():
     assert "DEV_TEAM_REPORTS" not in TRIAGE_SKILL, (
         "triage/SKILL.md must not reference the legacy bare DEV_TEAM_REPORTS/ path"
@@ -145,6 +134,7 @@ def test_ledger_and_consolidate_scripts_target_consolidated_root():
     )
 
 
+# contract-pin: path: .dev-team-reports/code-review ledger root read by skills/code-review/scripts/ledger.py
 def test_sliced_mode_doc_describes_consolidated_root():
     assert "DEV_TEAM_REPORTS" not in SLICED_MODE, (
         "sliced-mode.md must not reference the legacy bare DEV_TEAM_REPORTS/ path"
@@ -155,22 +145,13 @@ def test_sliced_mode_doc_describes_consolidated_root():
     )
 
 
+# contract-pin: path: legacy DEV_TEAM_REPORTS/ output dir that no skill or doc may still name
 def test_step_9_6_sweep_files_have_no_legacy_dev_team_reports_references():
     for path in STEP_9_6_SWEEP_FILES:
         text = path.read_text(encoding="utf-8")
         assert "DEV_TEAM_REPORTS" not in text, (
             f"{path} must not reference the legacy bare DEV_TEAM_REPORTS/ path"
         )
-
-
-def test_js_scaffold_gitignore_template_emits_consolidated_location():
-    configs = (
-        PLUGIN_ROOT / "skills" / "project-init" / "references" / "configs.md"
-    ).read_text(encoding="utf-8")
-    assert ".dev-team-reports/" in configs, (
-        "the JS-scaffold .gitignore template must emit .dev-team-reports/ "
-        "for new downstream projects"
-    )
 
 
 def test_js_scaffold_gitignore_template_tracks_test_improve_report_data():

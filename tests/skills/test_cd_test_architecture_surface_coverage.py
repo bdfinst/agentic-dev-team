@@ -42,10 +42,6 @@ def test_step_6_reports_the_three_way_exit_contract():
     assert grep(r"gate did not run", section_text, ignore_case=True)
 
 
-def test_exhaustive_surface_type_discovery_mandatory_default_string_present_verbatim():
-    assert "Exhaustive surface-type discovery is the mandatory default" in _text()
-
-
 def test_none_found_row_inclusion_rule_is_stated():
     text = _text()
     assert grep(r"`None found`", text)

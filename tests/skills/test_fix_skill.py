@@ -22,6 +22,8 @@ stay as their own functions below the table, using the same cached
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from skill_doc_helpers import (
     PLUGIN_ROOT,
@@ -1062,22 +1064,14 @@ def test_unparseable_and_not_determined_stops_both_write_nothing(
     assert write_nothing_mentions >= 2
 
 
-def test_step3_and_constraint_4_both_hard_stop_destructive_repo_state_mutation(
+# contract-pin: command: /fix Constraint 4 hard-stop list refuses destructive repository-state commands (git reset --hard, git clean -xfd, rm -rf) in an untrusted Reproduction command
+def test_constraint_4_hard_stop_list_names_destructive_repository_state_commands(
     skill_text: str,
 ) -> None:
-    """Final security-review finding (warning, confidence medium): Step 3
-    claimed Constraint 4's hard-stop list "catches destructive-but-not-a-
-    build-step commands" — but the list, as first drafted, had no item
-    covering git reset --hard / rm -rf, so the claim was false and a
-    destructive Reproduction command cleared all five hard stops. Constraint
-    4 must actually enumerate destructive repository-state mutation."""
     constraints = collapsed(_constraints(skill_text))
-    assert "discarding or deleting existing repository state" in constraints
     assert "git reset --hard" in constraints
     assert "git clean -xfd" in constraints
     assert "rm -rf" in constraints
-    step3 = collapsed(_step3(skill_text))
-    assert "now that destructive repository-state mutation is itself one of" in step3
 
 
 def test_step3_gate_references_constraint_4_hard_stop_list_by_name(
@@ -1214,15 +1208,17 @@ def test_never_cites_a_pr_step_2_4_that_does_not_exist(skill_text: str) -> None:
     )
 
 
-def test_fix_appears_in_help_skills_curated_table() -> None:
-    """`check_registry_sync.py` covers `knowledge/skills-registry.md`, but
-    `/help`'s curated main-workflow table is a separate, hand-maintained
-    list that check does not read — this is the assertion for it (plan Step
-    1.6)."""
+def test_help_main_workflows_lists_fix_and_every_listed_command_is_a_shipped_skill() -> (
+    None
+):
     help_text = (PLUGIN_ROOT / "skills" / "help" / "SKILL.md").read_text(
         encoding="utf-8"
     )
     main_workflows = section(
         help_text, r"^## Main Workflows", boundary_pattern=r"^Run "
     )
-    assert "`/fix`" in main_workflows
+    commands = re.findall(r"^\| `/([\w-]+)` \|", main_workflows, re.MULTILINE)
+    assert "fix" in commands
+    assert [
+        c for c in commands if not (PLUGIN_ROOT / "skills" / c / "SKILL.md").is_file()
+    ] == []

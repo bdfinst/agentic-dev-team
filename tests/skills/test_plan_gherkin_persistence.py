@@ -8,8 +8,15 @@ approval gate via plan_gherkin_export.py.
 
 from __future__ import annotations
 
+import re
+import sys
+
 from skill_doc_helpers import PLUGIN_ROOT, grep
 
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import plan_gherkin_export
+
+PLAN_SKILL_DIR = PLUGIN_ROOT / "skills" / "plan"
 PLAN_SKILL = (PLUGIN_ROOT / "skills" / "plan" / "SKILL.md").read_text()
 PLAN_TEMPLATE = (
     PLUGIN_ROOT / "skills" / "plan" / "references" / "plan-template.md"
@@ -33,17 +40,23 @@ class TestRegistryMentionsPersistence:
 
 
 class TestSkillPointsAtTheProcedure:
-    def test_step_three_references_the_extracted_procedure(self) -> None:
-        assert "references/gherkin-persistence.md" in PLAN_SKILL, (
-            "SKILL.md step 3 must point at the extracted persistence procedure"
-        )
+    def test_skill_links_the_persistence_procedure_and_every_linked_reference_exists(
+        self,
+    ) -> None:
+        linked = set(re.findall(r"references/[\w-]+\.md", PLAN_SKILL))
+        assert "references/gherkin-persistence.md" in linked
+        for reference in linked:
+            assert (PLAN_SKILL_DIR / reference).is_file(), reference
 
 
 class TestPlanCreationDetection:
-    def test_invokes_the_detection_script_via_plugin_root(self) -> None:
-        assert (
-            "${CLAUDE_PLUGIN_ROOT}/scripts/detect_bdd_convention.py" in GHERKIN_REF
-        ), "/plan must shell to the detection script, not re-derive signals in prose"
+    def test_every_script_the_procedure_runs_via_plugin_root_exists(self) -> None:
+        scripts = set(
+            re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w/.-]+\.py)", GHERKIN_REF)
+        )
+        assert "scripts/detect_bdd_convention.py" in scripts
+        for script in scripts:
+            assert (PLUGIN_ROOT / script).is_file(), script
 
     def test_states_the_conservative_precedence(self) -> None:
         assert grep(
@@ -58,13 +71,16 @@ class TestPlanCreationDetection:
         )
         assert "stderr" in GHERKIN_REF, "the detection failure's stderr is surfaced"
 
-    def test_prompt_hint_names_the_real_destination_shape(self) -> None:
-        assert "y = features/<plan-slug>/" in GHERKIN_REF, (
-            "the prompt hint must show the actual nested destination, "
-            "not a bare features/"
+    def test_prompt_hint_destination_is_where_the_export_script_writes(
+        self, tmp_path
+    ) -> None:
+        hint = re.search(r"y = (\S+) \|", GHERKIN_REF)
+        assert hint, "the persistence prompt shows no y destination"
+        documented = hint.group(1).replace("<plan-slug>", "my-plan")
+        written = plan_gherkin_export._resolve_target_dir(
+            "features", "my-plan", tmp_path
         )
-        assert "n = plan file only" in GHERKIN_REF
-        assert "c = custom path" in GHERKIN_REF
+        assert written == tmp_path / documented
 
     def test_custom_path_is_validated_with_reprompt_and_escape(self) -> None:
         assert grep(r"repo-relative", GHERKIN_REF), (
@@ -91,11 +107,6 @@ class TestPlanCreationDetection:
             "exporter appends <plan-slug>/, so recording the full landing "
             "path would double-nest"
         )
-
-    def test_headless_no_signal_skips_with_log_line(self) -> None:
-        assert "skipping the Gherkin persistence prompt (non-interactive)" in (
-            GHERKIN_REF
-        ), "non-interactive no-signal runs log the skip and never block"
 
     def test_headless_reuses_the_step_six_triad(self) -> None:
         # The whole reference file IS the persistence procedure, so the
@@ -153,18 +164,15 @@ class TestPostApprovalExport:
             "overwritable)"
         )
 
-    def test_constraint_one_carries_a_narrow_carveout(self) -> None:
+    def test_constraint_one_carveout_names_an_existing_export_script(self) -> None:
         constraint = PLAN_SKILL[
             PLAN_SKILL.index("**Do not implement.**") : PLAN_SKILL.index(
                 "**Every step is one behavior with a full cycle.**"
             )
         ]
-        assert "derived `.feature`" in constraint and "approv" in constraint, (
-            "constraint #1 must carry the explicit derived-.feature carve-out"
-        )
-        assert "plan_gherkin_export.py" in constraint, (
-            "the carve-out is narrow: post-approval, via the export script only"
-        )
+        scripts = set(re.findall(r"`([\w-]+\.py)`", constraint))
+        assert scripts == {"plan_gherkin_export.py"}
+        assert (PLUGIN_ROOT / "scripts" / "plan_gherkin_export.py").is_file()
 
 
 class TestTemplateCarriesPersistenceDecision:

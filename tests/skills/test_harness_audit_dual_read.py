@@ -67,6 +67,7 @@ def test_expected_number_of_bash_commands_reference_the_migrated_metrics_files()
     )
 
 
+# contract-pin: command: bash blocks in harness-audit/SKILL.md that /harness-audit executes
 def test_every_affected_block_uses_the_dual_read_idiom():
     for block in _bash_blocks():
         if not _references_migrated_metrics_file(block):
@@ -88,6 +89,7 @@ def test_dual_read_prefers_the_new_path_over_the_legacy_path():
         )
 
 
+# contract-pin: command: bash blocks in harness-audit/SKILL.md that /harness-audit executes
 def test_no_command_hardcodes_the_bare_path_outside_the_idiom():
     for block in _bash_blocks():
         stripped = _DUAL_READ_RE.sub("", block)
@@ -100,6 +102,7 @@ def test_no_command_hardcodes_the_bare_path_outside_the_idiom():
             )
 
 
+# contract-pin: path: metrics/session-digest.jsonl written by scripts/session_report.py
 def test_session_digest_jsonl_is_out_of_scope_and_unmigrated():
     """session-digest.jsonl is written by /agent-eval / /session-review —
     explicitly out of scope for this step; it must NOT gain the dual-read
