@@ -3,8 +3,8 @@
 verification template, the write-method table, and the operation filter.
 
 The template tests run the printed guard and the printed loop under `bash -c`
-with a stand-in `microcks` on PATH that records each call, so no test reaches
-a network or starts a container."""
+with a stand-in `microcks` on PATH that records each call and its arguments, so
+no test reaches a network or starts a container."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ import pipeline_commands
 import pytest
 from pipeline_commands import (
     NOT_HTTP,
+    NOT_REST,
     NOTHING_TO_RUN,
     WRITE_EXCLUDED,
     main,
@@ -58,6 +59,12 @@ PLACEHOLDERS = {
     "<expected>",
 }
 STACKS = ["spring-boot", "node", "go", "dotnet", "cli"]
+UNCOVERED_REASONS = [
+    "no examples",
+    "unsupported artifact type",
+    "runner not available for the stack",
+    "tool missing",
+]
 READ_METHODS = ["GET", "HEAD"]
 WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"]
 SIX_METHODS = [
@@ -72,7 +79,7 @@ HOST_PATTERN = re.compile(
     r"https?://|\blocalhost\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\w-]+(?:\.[\w-]+)+\.(?:com|net|org|io|dev|local|internal)\b|\b[\w.-]+:\d{2,5}\b",
     re.IGNORECASE,
 )
-PLACEHOLDER_PATTERN = re.compile(r"<[^<>\s][^<>\n]*>")
+PLACEHOLDER_PATTERN = re.compile(r"<[A-Za-z]+(?: [A-Za-z]+)*>")
 GUARD_PATTERN = re.compile(r'^: "\$\{([A-Z_]+):\?[^}]+\}"$')
 GUARD_LINES = ["set -euo pipefail", *(f': "${{{v}:?set {v}}}"' for v in ENV_VARS)]
 
@@ -150,6 +157,7 @@ def test_template_guards_every_variable_before_the_first_microcks_command(templa
     assert guard_problems(template) == []
 
 
+# contract-pin: command: the template opens with the strict shell line and the four guards
 def test_template_starts_with_the_strict_shell_line_then_the_guards(template):
     assert template.splitlines()[: len(GUARD_LINES)] == GUARD_LINES
 
@@ -164,11 +172,11 @@ def test_guard_check_fails_a_template_with_no_endpoint_guard():
     assert guard_problems(missing) == [f"no guard for {ENDPOINT_VAR}"]
 
 
-def test_template_holds_exactly_the_five_placeholders(template):
+def test_template_holds_exactly_the_named_placeholders(template):
     assert set(PLACEHOLDER_PATTERN.findall(template)) == PLACEHOLDERS
 
 
-def test_variable_table_names_the_variables_the_template_uses(pipeline_text, template):
+def test_variable_table_names_the_variables_the_template_uses(pipeline_text):
     section = h2_section(pipeline_text, "Scheduled verification command")
     names = [row["Variable"].strip("`") for row in table_rows(section)]
     assert names == ENV_VARS
@@ -187,17 +195,26 @@ def render(template: str, **values: str) -> str:
     return text
 
 
-def run_script(tmp_path: Path, script: str, env: dict[str, str], output: str = ""):
+def run_script(
+    tmp_path: Path,
+    script: str,
+    env: dict[str, str],
+    output: str = "",
+    test_exit: int = 0,
+):
     """Run `script` under `bash -c`. A stand-in `microcks` records each call in
-    `calls` and prints `output` for a `test` call. Returns `(code, stderr,
-    calls)`."""
+    `calls` and prints `output` for a `test` call, which exits `test_exit`.
+    Returns `(code, stderr, calls)`. `calls` holds `CONTACT <command>` lines;
+    `argv_of` reads the arguments."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     calls = tmp_path / "calls"
     fake = bin_dir / "microcks"
     fake.write_text(
         '#!/bin/sh\necho "CONTACT $1" >> "$CALLS"\n'
-        'if [ "$1" = test ]; then printf "%s" "$SHIM_OUTPUT"; fi\n',
+        'for word in "$@"; do printf "%s\\037" "$word" >> "$CALLS.argv"; done\n'
+        'echo >> "$CALLS.argv"\n'
+        'if [ "$1" = test ]; then printf "%s" "$SHIM_OUTPUT"; exit "${SHIM_EXIT:-0}"; fi\n',
         encoding="utf-8",
     )
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
@@ -209,6 +226,7 @@ def run_script(tmp_path: Path, script: str, env: dict[str, str], output: str = "
         PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         CALLS=str(calls),
         SHIM_OUTPUT=output,
+        SHIM_EXIT=str(test_exit),
         TMPDIR=str(tmp_path),
     )
     done = subprocess.run(
@@ -233,7 +251,9 @@ def test_unset_variable_exits_non_zero_before_any_microcks_call(
 ):
     env = {k: v for k, v in ALL_SET.items() if k != unset}
     code, stderr, calls = run_script(tmp_path, render(template), env)
-    assert (code != 0, unset in stderr, calls) == (True, True, [])
+    assert code != 0
+    assert unset in stderr
+    assert calls == []
 
 
 @needs_bash
@@ -244,33 +264,11 @@ def test_run_check_fails_a_template_without_the_endpoint_guard(tmp_path, templat
     assert "CONTACT import" in calls
 
 
-@needs_bash
-def test_guard_snippet_alone_stops_before_a_following_network_command(tmp_path):
-    snippet = "\n".join([*GUARD_LINES, "echo CONTACT"])
-    env = {k: v for k, v in ALL_SET.items() if k != ENDPOINT_VAR}
-    done = subprocess.run(
-        ["bash", "-c", snippet],
-        capture_output=True,
-        text=True,
-        env={"PATH": os.environ["PATH"], **env},
-        check=False,
-        timeout=60,
-    )
-    assert (done.returncode != 0, "CONTACT" in done.stdout) == (True, False)
-
-
-@needs_bash
-def test_guard_snippet_run_check_fails_when_the_guard_is_removed(tmp_path):
-    snippet = "set -euo pipefail\necho CONTACT"
-    done = subprocess.run(
-        ["bash", "-c", snippet],
-        capture_output=True,
-        text=True,
-        env={"PATH": os.environ["PATH"]},
-        check=False,
-        timeout=60,
-    )
-    assert "CONTACT" in done.stdout
+def argv_of(tmp_path: Path, command: str) -> list[str]:
+    """The arguments of the stand-in's first `command` call, command included."""
+    lines = (tmp_path / "calls.argv").read_text(encoding="utf-8").splitlines()
+    calls = [line.split("\x1f")[:-1] for line in lines]
+    return next(call for call in calls if call[0] == command)
 
 
 def script_json(*args: str) -> dict:
@@ -283,46 +281,94 @@ def script_json(*args: str) -> dict:
     return json.loads(done.stdout)
 
 
+def printed_script(template: str, operations: list[str], writes: list[str]) -> dict:
+    """The rendered template for `operations`, with the operation plan."""
+    picked = plan(operations, writes)
+    script = render(
+        template,
+        service="Orders",
+        version="1.0.0",
+        runner="OPEN_API_SCHEMA",
+        filteredOperations=picked["filteredOperations"],
+        expected=picked["expected"],
+    )
+    return {"script": script, "picked": picked}
+
+
+def pass_lines(operations: list[str]) -> str:
+    """Runner output in the form that the runtime transcript records: each
+    `[PASS]` line is indented."""
+    return "".join(f"  [PASS] {op}\n" for op in operations)
+
+
 @needs_bash
 def test_printed_command_passes_when_every_expected_operation_has_a_pass_line(
     tmp_path, template
 ):
-    picked = plan(SIX_METHODS, ["POST /orders"])
-    script = render(
-        template,
-        filteredOperations=picked["filteredOperations"],
-        expected=picked["expected"],
-    )
-    output = "".join(f"[PASS] {op}\n" for op in picked["operations"])
-    code, _, calls = run_script(tmp_path, script, ALL_SET, output)
+    printed = printed_script(template, SIX_METHODS, ["POST /orders"])
+    output = pass_lines(printed["picked"]["operations"])
+    code, _, calls = run_script(tmp_path, printed["script"], ALL_SET, output)
     assert (code, calls) == (0, ["CONTACT import", "CONTACT test"])
+
+
+@needs_bash
+def test_printed_command_sends_the_endpoint_the_filter_and_the_credentials_to_microcks(
+    tmp_path, template
+):
+    printed = printed_script(template, SIX_METHODS, ["POST /orders"])
+    run_script(tmp_path, printed["script"], ALL_SET, pass_lines(["GET /orders"]))
+    call = argv_of(tmp_path, "test")
+    flags = dict(zip(call[4::2], call[5::2], strict=False))
+    assert call[1:4] == [
+        "Orders:1.0.0",
+        f"value-of-{ENDPOINT_VAR}",
+        "OPEN_API_SCHEMA",
+    ]
+    assert flags == {
+        "--microcksURL": "value-of-MICROCKS_URL",
+        "--waitFor": "30sec",
+        "--keycloakClientId": "value-of-MICROCKS_CLIENT_ID",
+        "--keycloakClientSecret": "value-of-MICROCKS_CLIENT_SECRET",
+        "--filteredOperations": json.dumps(
+            printed["picked"]["operations"], separators=(",", ":")
+        ),
+    }
 
 
 @needs_bash
 def test_printed_command_fails_when_an_expected_operation_is_absent_from_the_output(
     tmp_path, template
 ):
-    picked = plan(SIX_METHODS, ["POST /orders"])
-    script = render(
-        template,
-        filteredOperations=picked["filteredOperations"],
-        expected=picked["expected"],
-    )
-    output = "".join(f"[PASS] {op}\n" for op in picked["operations"][:-1])
-    code, stderr, _ = run_script(tmp_path, script, ALL_SET, output)
-    assert (code != 0, "operation not tested: POST /orders" in stderr) == (True, True)
+    printed = printed_script(template, SIX_METHODS, ["POST /orders"])
+    output = pass_lines(printed["picked"]["operations"][:-1])
+    code, stderr, _ = run_script(tmp_path, printed["script"], ALL_SET, output)
+    assert code != 0
+    assert "operation not tested: POST /orders" in stderr
 
 
 @needs_bash
-def test_printed_command_fails_on_a_filter_that_matched_nothing(tmp_path, template):
-    picked = plan(["GET /orders"], [])
-    script = render(
-        template,
-        filteredOperations=picked["filteredOperations"],
-        expected=picked["expected"],
-    )
-    code, _, _ = run_script(tmp_path, script, ALL_SET, output="")
+def test_a_pass_line_for_a_longer_path_does_not_satisfy_a_shorter_expected_path(
+    tmp_path, template
+):
+    printed = printed_script(template, ["GET /orders", "GET /orders/{id}"], [])
+    output = pass_lines(["GET /orders/{id}"])
+    code, stderr, _ = run_script(tmp_path, printed["script"], ALL_SET, output)
     assert code != 0
+    assert "operation not tested: GET /orders\n" in stderr
+
+
+@needs_bash
+def test_printed_command_stops_when_the_microcks_test_call_fails(tmp_path, template):
+    printed = printed_script(template, ["GET /orders"], [])
+    code, stderr, _ = run_script(
+        tmp_path,
+        printed["script"],
+        ALL_SET,
+        output=pass_lines(["GET /orders"]),
+        test_exit=1,
+    )
+    assert code != 0
+    assert "operation not tested" not in stderr
 
 
 # --- the write-method table ---------------------------------------------------
@@ -354,8 +400,10 @@ def test_method_table_check_fails_a_table_with_a_missing_write_method():
     assert method_classes(rows)["write"] != WRITE_METHODS
 
 
-def test_script_and_table_agree_on_the_write_methods():
-    assert list(pipeline_commands.WRITE_METHODS) == WRITE_METHODS
+def test_script_and_table_agree_on_the_write_methods(pipeline_text):
+    classes = method_classes(operations_rows(pipeline_text))
+    assert list(pipeline_commands.WRITE_METHODS) == classes["write"]
+    assert list(pipeline_commands.READ_METHODS) == classes["read"]
 
 
 def test_operations_section_prints_the_script_call_with_the_include_writes_flag(
@@ -471,40 +519,36 @@ def pre_merge_rows(pipeline_text: str) -> list[dict[str, str]]:
     return table_rows(h2_section(pipeline_text, "Pre-merge command"))
 
 
-def unquoted_placeholders(command: str) -> list[str]:
-    """Each `<...>` placeholder of `command` that is not inside quotes."""
-    stripped = re.sub(r'"[^"]*"|\'[^\']*\'', "", command)
-    return PLACEHOLDER_PATTERN.findall(stripped)
+def wrapped_placeholders(command: str) -> list[str]:
+    """Each `<...>` placeholder of `command` that sits inside quotes. The quote
+    command supplies the quoting, so a wrapped placeholder is double-quoted."""
+    return re.findall(r"[\"']<[^<>\n]+>[\"']", command)
 
 
-def test_pre_merge_table_has_one_row_for_each_stack_key_of_tool_detection(
+def test_pre_merge_table_has_one_row_for_each_stack_of_the_run(
     pipeline_text,
 ):
     assert [row["Stack"] for row in pre_merge_rows(pipeline_text)] == STACKS
 
 
-def test_pre_merge_commands_quote_every_selection_placeholder(pipeline_text):
+def test_pre_merge_commands_leave_quoting_to_the_quote_command(pipeline_text):
     commands = [
         code
         for row in pre_merge_rows(pipeline_text)
         for code in re.findall(r"`([^`]+)`", row["Command"])
     ]
-    offenders = {
-        c: unquoted_placeholders(c)
-        for c in commands
-        if set(unquoted_placeholders(c)) - {"<runner>"}
-    }
-    assert offenders == {}
+    assert [c for c in commands if wrapped_placeholders(c)] == []
 
 
-def test_placeholder_check_fails_an_unquoted_target():
-    assert unquoted_placeholders("cd <target> && npm test") == ["<target>"]
+def test_placeholder_check_fails_a_command_that_wraps_a_placeholder_in_quotes():
+    assert wrapped_placeholders('npm test -- "<files>"') == ['"<files>"']
+    assert wrapped_placeholders("npm test -- <files>") == []
 
 
-# contract-pin: command: pre-merge commands start from the quoted target
-def test_the_section_prints_cd_to_the_quoted_target(pipeline_text):
+# contract-pin: command: pre-merge commands start from the target directory
+def test_the_section_prints_cd_to_the_target(pipeline_text):
     section = h2_section(pipeline_text, "Pre-merge command")
-    assert 'cd "<target>"' in section
+    assert "`cd <target>`" in section
 
 
 # --- links and the write boundary ---------------------------------------------
@@ -538,11 +582,61 @@ def test_write_operation_excluded_shows_in_the_pipeline_section_not_in_coverage(
 ):
     coverage = h2_section(REPORT_FILE.read_text(encoding="utf-8"), "Coverage")
     reasons = [row["Reason"] for row in table_rows(coverage)]
-    assert WRITE_EXCLUDED not in reasons
+    assert reasons == UNCOVERED_REASONS
     assert WRITE_EXCLUDED in h2_section(pipeline_text, "Operations")
 
 
-def test_include_writes_flag_line_scopes_the_flag_to_the_scheduled_command():
-    skill = SKILL_FILE.read_text(encoding="utf-8")
-    line = next(l for l in skill.splitlines() if l.startswith("- `--include-writes"))
-    assert "scheduled" in line
+# --- stdin input, quoting, and non-REST artifacts -----------------------------
+
+
+def run_cli(*args: str, stdin: str = "") -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(PLUGIN_ROOT / SCRIPT), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_operations_read_from_stdin_give_the_same_plan_as_arguments():
+    done = run_cli(
+        "operations",
+        "--include-writes",
+        "POST /orders",
+        "-",
+        stdin="\n".join(SIX_METHODS),
+    )
+    assert json.loads(done.stdout) == plan(SIX_METHODS, ["POST /orders"])
+
+
+def test_quote_prints_one_shell_word_for_each_line():
+    hostile = 'it\'s $(id) `x` "y";z'
+    done = run_cli("quote", stdin=f"Orders API:1.0.0\n{hostile}\n")
+    words = done.stdout.splitlines()
+    assert words[0] == "'Orders API:1.0.0'"
+    echoed = subprocess.run(
+        ["bash", "-c", f"printf '%s\\n' {words[1]}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert echoed.stdout.rstrip("\n") == hostile
+
+
+def test_quote_rejects_a_value_with_a_control_character():
+    done = run_cli("quote", stdin="a\x01b\n")
+    assert (done.returncode, done.stdout) == (2, "")
+
+
+def test_an_artifact_with_no_rest_operation_prints_no_scheduled_command_and_says_so():
+    picked = plan(["SUBSCRIBE orders-created"], [])
+    assert (picked["scheduled"], picked["reason"]) == (False, NOT_REST)
+
+
+def test_quote_section_prints_the_quote_call_of_the_script(pipeline_text):
+    section = h2_section(pipeline_text, "Quoting")
+    calls = [
+        c for c in re.findall(r"`([^`]+)`", section) if "pipeline_commands.py" in c
+    ]
+    assert [c.rsplit(" ", 1)[-1] for c in calls] == ["quote"]

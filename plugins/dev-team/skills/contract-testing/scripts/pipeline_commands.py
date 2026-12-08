@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Pick the operations that the scheduled verification command runs.
 
-    pipeline_commands.py operations [--include-writes '<op,...>'] [<op> ...]
+    pipeline_commands.py operations [--include-writes '<op,...>'] [<op> ... | -]
+    pipeline_commands.py quote
 
-Each `<op>` is an operation of the contract artifact, named `VERB /path`. The
-command prints one JSON object. The scheduled command runs every GET and HEAD
+Each `<op>` is an operation of the contract artifact, named `VERB /path`. A
+single `-` reads the operations from stdin, one for each line, so that
+artifact text never becomes a shell word. The `operations` command prints one
+JSON object. The scheduled command runs every GET and HEAD
 operation, plus each write operation (POST, PUT, PATCH, DELETE) that
 `--include-writes` names. The object has these keys:
 
@@ -17,7 +20,9 @@ operation, plus each write operation (POST, PUT, PATCH, DELETE) that
     scheduled           false when there is nothing to run
     reason              why no scheduled command is printed, else null
 
-Exit 2 means a usage fault. The rules are in references/pipeline-commands.md.
+The `quote` command reads one value for each stdin line and prints each value
+as one shell word, in the same order. It exits 2 and prints nothing when a
+value holds a control character. Exit 2 means a usage fault. The rules are in references/pipeline-commands.md.
 """
 
 from __future__ import annotations
@@ -33,6 +38,8 @@ WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 WRITE_EXCLUDED = "write operation excluded"
 NOT_HTTP = "not an HTTP read or write operation"
 NOTHING_TO_RUN = "no read operation and no named write operation"
+NOT_REST = "no REST operation: the scheduled command covers REST operations only"
+EXIT_FAULT = 2
 OPERATION = re.compile(r"([A-Za-z]+)\s+(/\S*)")
 
 
@@ -45,6 +52,14 @@ def normalize(name: str) -> str | None:
 
 def _verb(operation: str) -> str:
     return operation.partition(" ")[0]
+
+
+def _no_scheduled_reason(excluded: list[dict[str, str]]) -> str:
+    """Why nothing runs: every operation is not a REST operation, or no
+    operation is a read or a named write."""
+    if excluded and all(item["reason"] == NOT_HTTP for item in excluded):
+        return NOT_REST
+    return NOTHING_TO_RUN
 
 
 def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
@@ -83,12 +98,21 @@ def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
         "excluded": excluded,
         "unknown": unknown,
         "scheduled": bool(kept),
-        "reason": None if kept else NOTHING_TO_RUN,
+        "reason": None if kept else _no_scheduled_reason(excluded),
     }
 
 
 def _split_names(value: str) -> list[str]:
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def quote_lines(lines: list[str]) -> list[str]:
+    """Each value of `lines` as one shell word. A control character in a value
+    raises `ValueError`."""
+    for line in lines:
+        if any(ord(char) < 32 or ord(char) == 127 for char in line):
+            raise ValueError("a value holds a control character")
+    return [shlex.quote(line) for line in lines]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -102,12 +126,27 @@ def _parser() -> argparse.ArgumentParser:
         default="",
         help="comma-separated write operations to include, as 'VERB /path'",
     )
-    picked.add_argument("operation", nargs="*", help="an artifact operation")
+    picked.add_argument(
+        "operation", nargs="*", help="an artifact operation, or - to read stdin"
+    )
+    commands.add_parser("quote", help="print each stdin line as one shell word")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "quote":
+        try:
+            words = quote_lines(sys.stdin.read().splitlines())
+        except ValueError as fault:
+            print(f"pipeline_commands.py: {fault}", file=sys.stderr)
+            return EXIT_FAULT
+        print("\n".join(words))
+        return 0
+    if args.operation == ["-"]:
+        args.operation = [
+            line for line in sys.stdin.read().splitlines() if line.strip()
+        ]
     result = plan(args.operation, _split_names(args.include_writes))
     print(json.dumps(result))
     return 0
