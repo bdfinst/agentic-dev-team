@@ -1,9 +1,9 @@
 """A stand-in dev server for the web_prototype_server tests.
 
     serve.py PORT [--delay S] [--exit CODE] [--bind-race-once MARKER] [--pid-file FILE]
-                  [--child-pid-file FILE]
+                  [--child-pid-file FILE] [--status CODE]
 
-Answers every GET with 200 on 127.0.0.1:PORT. Options make it misbehave on cue:
+Answers every GET with 200 (or --status CODE) on 127.0.0.1:PORT. Options make it misbehave on cue:
 --delay waits before it listens, --exit exits without listening, and
 --bind-race-once fails once (the marker file records that it did) the way a
 server that lost a port race does. --child-pid-file starts a child in the
@@ -19,9 +19,11 @@ import time
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    status = 200
+
     def do_GET(self):
         body = b"prototype fixture\n"
-        self.send_response(200)
+        self.send_response(self.status)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -38,7 +40,9 @@ def main():
     parser.add_argument("--bind-race-once", default=None)
     parser.add_argument("--pid-file", default=None)
     parser.add_argument("--child-pid-file", default=None)
+    parser.add_argument("--status", type=int, default=200)
     args = parser.parse_args()
+    Handler.status = args.status
 
     if args.pid_file:
         with open(args.pid_file, "w") as handle:

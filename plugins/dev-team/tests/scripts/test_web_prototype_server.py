@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import fcntl
 import json
 import os
 import re
+import shlex
 import signal
 import socket
 import subprocess
@@ -99,9 +101,13 @@ class TestDevCommandByScript:
                 "vite",
                 "npm run dev:prototype -- --port {port} --strictPort",
             ),
-            ("dev", "next dev", "npm run dev -- -p {port}"),
+            ("dev", "next dev", "npm run dev -- -p {port} -H 127.0.0.1"),
             ("start", "ng serve", "npm run start -- --port {port}"),
-            ("start", "react-scripts start", "PORT={port} npm run start"),
+            (
+                "start",
+                "react-scripts start",
+                "HOST=127.0.0.1 PORT={port} npm run start",
+            ),
         ],
     )
     def test_the_command_passes_the_port_in_the_frameworks_form(
@@ -204,17 +210,23 @@ class TestDevCommandByScript:
     def test_malformed_package_json_falls_back_to_markers(self):
         files = FakeFiles({"package.json": "{not json", "vite.config.ts": ""})
 
-        assert wps.detect(files).dev_command == "npx vite --port {port} --strictPort"
+        assert (
+            wps.detect(files).dev_command
+            == "npx --no -- vite --port {port} --strictPort"
+        )
 
 
 class TestDevCommandByMarker:
     @pytest.mark.parametrize(
         ("marker", "expected"),
         [
-            ("vite.config.ts", "npx vite --port {port} --strictPort"),
-            ("svelte.config.js", "npx vite dev --port {port} --strictPort"),
-            ("next.config.mjs", "npx next dev -p {port}"),
-            ("angular.json", "npx ng serve --port {port}"),
+            ("vite.config.ts", "npx --no -- vite --port {port} --strictPort"),
+            ("svelte.config.js", "npx --no -- vite dev --port {port} --strictPort"),
+            ("next.config.mjs", "npx --no -- next dev -p {port} -H 127.0.0.1"),
+            (
+                "angular.json",
+                "npx --no -p @angular/cli -- ng serve --port {port}",
+            ),
         ],
     )
     def test_a_framework_marker_picks_its_command(self, marker, expected):
@@ -235,7 +247,7 @@ class TestDevCommandByMarker:
     def test_a_sveltekit_project_runs_vite_dev_not_plain_vite(self):
         found = wps.detect(FakeFiles({"svelte.config.js": "", "vite.config.ts": ""}))
 
-        assert found.dev_command == "npx vite dev --port {port} --strictPort"
+        assert found.dev_command == "npx --no -- vite dev --port {port} --strictPort"
 
     def test_a_package_json_with_only_build_and_test_scripts_falls_to_the_markers(
         self,
@@ -249,7 +261,7 @@ class TestDevCommandByMarker:
 
         found = wps.detect(files)
 
-        assert found.dev_command == "npx vite --port {port} --strictPort"
+        assert found.dev_command == "npx --no -- vite --port {port} --strictPort"
         assert found.script is None
 
     def test_a_project_with_no_signal_needs_a_configured_command(self):
@@ -469,7 +481,9 @@ class TestPaths:
 
 def _serve_cmd(*extra: str) -> str:
     """A dev command that serves HTTP on the port the script passes."""
-    return " ".join([sys.executable, str(SERVE), "{port}", *extra])
+    return " ".join(
+        [shlex.quote(sys.executable), shlex.quote(str(SERVE)), "{port}", *extra]
+    )
 
 
 def _cli(*args: str) -> subprocess.CompletedProcess:
@@ -650,10 +664,9 @@ class TestStart:
         assert state["url"] == url
         assert url.endswith(f":{state['port']}")
 
-    def test_a_server_that_never_answers_is_a_failure_with_the_log_tail(
-        self, main_repo, reaper
+    def test_a_real_server_that_exits_before_listening_is_a_failure_with_its_log(
+        self, main_repo
     ):
-        reaper.append(main_repo)
         _configured(main_repo, "--cmd", _serve_cmd("--exit", "3"))
 
         result = _cli("start", "--repo", str(main_repo))
@@ -860,7 +873,7 @@ class TestBindRace:
         ],
     )
     def test_a_log_that_says_the_chosen_port_was_taken_is_a_lost_race(self, log):
-        assert wps.lost_port_race(log, 41001)
+        assert wps.log_shows_lost_port_race(log, 41001)
 
     @pytest.mark.parametrize(
         "log",
@@ -873,7 +886,7 @@ class TestBindRace:
         ],
     )
     def test_a_log_about_another_port_or_another_failure_is_not_a_lost_race(self, log):
-        assert not wps.lost_port_race(log, 41001)
+        assert not wps.log_shows_lost_port_race(log, 41001)
 
     def test_react_scripts_losing_the_race_is_retried(self, main_repo, capsys):
         _configured(main_repo, "--cmd", "serve {port}")
@@ -948,7 +961,13 @@ class TestBindRace:
             return spawned[-1]
 
         _configured(main_repo, "--cmd", _serve_cmd())
-        rt = wps.Runtime(pick_port=lambda: next(ports), spawn=spawn)
+
+        def sleep(seconds):
+            # Give the losing server ample time to exit before the answer is
+            # confirmed, so a loaded machine cannot make the stranger pass.
+            time.sleep(3 if seconds == wps.ANSWER_CONFIRM_S else seconds)
+
+        rt = wps.Runtime(pick_port=lambda: next(ports), spawn=spawn, sleep=sleep)
         try:
             code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
             out = capsys.readouterr().out
@@ -1181,7 +1200,7 @@ def _runtime(
     *, alive=True, answers=True, killed=None, start_time=START_EPOCH
 ) -> wps.Runtime:
     return wps.Runtime(
-        pid_alive=lambda pid: alive,
+        leader_alive=lambda pid: alive,
         start_time=lambda pid: start_time,
         http_get=lambda url: answers,
         kill_group=(killed if killed is not None else []).append,
@@ -1194,6 +1213,7 @@ class TestFind:
         reaper.append(main_repo)
         _configured(main_repo, "--cmd", _serve_cmd())
         started = _cli("start", "--repo", str(main_repo))
+        assert started.returncode == 0, started.stderr
 
         found = _cli("find", "--repo", str(main_repo))
 
@@ -1364,7 +1384,7 @@ class TestStartWhenAServerExists:
         _write_state(main_repo)
         world = FakeWorld()
         rt = wps.Runtime(
-            pid_alive=lambda pid: True,
+            leader_alive=lambda pid: True,
             start_time=lambda pid: START_EPOCH,
             http_get=lambda url: True,
             spawn=world._spawn,
@@ -1383,7 +1403,7 @@ class TestStartWhenAServerExists:
         _write_state(main_repo)
         world = FakeWorld()
         rt = wps.Runtime(
-            pid_alive=lambda pid: True,
+            leader_alive=lambda pid: True,
             start_time=lambda pid: START_EPOCH,
             http_get=lambda url: False,
             spawn=world._spawn,
@@ -1399,7 +1419,7 @@ class TestStartWhenAServerExists:
         _configured(main_repo, "--cmd", "serve {port}")
         _write_state(main_repo, pid=777)
         world = FakeWorld()
-        rt = dataclasses.replace(world.runtime(), pid_alive=lambda pid: pid != 777)
+        rt = dataclasses.replace(world.runtime(), leader_alive=lambda pid: pid != 777)
 
         code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
 
@@ -1430,12 +1450,16 @@ class TestKillProcessGroup:
         try:
             assert _wait_until(lambda: not _alive(zombie.pid))
 
+            calls: list[tuple[int, int]] = []
+
             def refuse(pid, sig):
+                calls.append((pid, sig))
                 raise PermissionError
 
             monkeypatch.setattr(os, "killpg", refuse)
 
-            wps.kill_process_group(zombie.pid)
+            assert wps.kill_process_group(zombie.pid) is None
+            assert calls == [(zombie.pid, signal.SIGKILL)]
         finally:
             zombie.wait()
 
@@ -1504,13 +1528,13 @@ class TestKillProcessGroup:
 
 
 @posix_only
-class TestProcessAlive:
+class TestIsLiveGroupLeader:
     def test_a_group_leader_is_alive_until_it_dies(self):
         proc = subprocess.Popen(["sleep", "30"], start_new_session=True)
         try:
-            assert wps.process_alive(proc.pid)
+            assert wps.is_live_group_leader(proc.pid)
             os.killpg(proc.pid, signal.SIGKILL)
-            assert _wait_until(lambda: not wps.process_alive(proc.pid))
+            assert _wait_until(lambda: not wps.is_live_group_leader(proc.pid))
         finally:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -1519,7 +1543,7 @@ class TestProcessAlive:
     def test_a_process_that_is_not_a_group_leader_is_not_ours(self):
         proc = subprocess.Popen(["sleep", "30"])  # shares this test run's group
         try:
-            assert not wps.process_alive(proc.pid)
+            assert not wps.is_live_group_leader(proc.pid)
         finally:
             proc.kill()
             proc.wait()
@@ -1661,7 +1685,7 @@ class TestIdentityRules:
 
         assert killed == [4242]
 
-    @pytest.mark.parametrize("start_time", [START_EPOCH + 3, START_EPOCH - 3, None])
+    @pytest.mark.parametrize("start_time", [START_EPOCH + 3, START_EPOCH - 3])
     def test_any_other_start_time_is_a_stranger(self, main_repo, start_time):
         state = _write_state(main_repo, pid=4242)
         killed: list[int] = []
@@ -1756,3 +1780,205 @@ class TestProcessStartEpoch:
         proc.wait()
 
         assert wps.process_start_epoch(proc.pid) is None
+
+
+# --- review fixes: identity, locking, cleanup, detection, answers -----------
+
+
+@posix_only
+class TestUnreadableStartTime:
+    """When `ps` cannot read a live leader's start time, nothing is forgotten."""
+
+    def test_find_keeps_the_state_and_says_it_cannot_tell(self, main_repo, capsys):
+        state = _write_state(main_repo, pid=4242)
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)], runtime=_runtime(start_time=None)
+        )
+
+        assert code == wps.EXIT_FAILED
+        assert state.exists()
+        assert "4242" in capsys.readouterr().out
+
+    def test_stop_fails_and_keeps_the_state_without_signalling(self, main_repo):
+        state = _write_state(main_repo, pid=4242)
+        killed: list[int] = []
+
+        code = wps.main(
+            ["stop", "--repo", str(main_repo)],
+            runtime=_runtime(killed=killed, start_time=None),
+        )
+
+        assert code == wps.EXIT_FAILED
+        assert killed == []
+        assert state.exists()
+
+    def test_start_refuses_to_spawn_a_second_server(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        state = _write_state(main_repo, pid=4242)
+        world = FakeWorld()
+        rt = dataclasses.replace(
+            world.runtime(), leader_alive=lambda pid: True, start_time=lambda pid: None
+        )
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        assert code == wps.EXIT_FAILED
+        assert world.spawned == []
+        assert json.loads(state.read_text())["pid"] == 4242
+
+
+@posix_only
+class TestWorktreeLock:
+    @pytest.mark.parametrize("command", ["start", "stop", "find"])
+    def test_a_held_lock_fails_at_once_and_touches_nothing(self, main_repo, command):
+        _configured(main_repo, "--cmd", "serve {port}")
+        state = _write_state(main_repo, pid=4242)
+        world = FakeWorld()
+        where = wps.paths(main_repo)
+        where.state_dir.mkdir(parents=True, exist_ok=True)
+        with where.lock.open("a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+            code = wps.main(
+                [command, "--repo", str(main_repo)], runtime=world.runtime()
+            )
+
+        assert code == wps.EXIT_FAILED
+        assert world.spawned == []
+        assert world.killed == []
+        assert json.loads(state.read_text())["pid"] == 4242
+
+    def test_the_lock_is_released_after_a_command(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(procs=[FakeProc(900), FakeProc(901)])
+        assert (
+            wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime()) == 0
+        )
+
+        code = wps.main(["stop", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code == wps.EXIT_OK
+
+
+@posix_only
+class TestSpawnWithoutState:
+    def test_a_failed_state_write_stops_the_spawned_server(
+        self, main_repo, monkeypatch
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld()
+
+        def disk_full(*args):
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(wps, "_write_state", disk_full)
+
+        with pytest.raises(OSError):
+            wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert world.killed == [900]
+
+
+class TestZombieLeader:
+    def test_a_zombie_leader_is_not_alive(self, monkeypatch):
+        monkeypatch.setattr(os, "waitpid", lambda pid, flags: (0, 0))
+        monkeypatch.setattr(os, "getpgid", lambda pid: pid)
+        monkeypatch.setattr(wps, "process_stat", lambda pid: "Z")
+
+        assert not wps.is_live_group_leader(4242)
+
+    @pytest.mark.parametrize("stat", ["Ss", "S+", None])
+    def test_a_running_or_unreadable_leader_is_alive(self, monkeypatch, stat):
+        monkeypatch.setattr(os, "waitpid", lambda pid, flags: (0, 0))
+        monkeypatch.setattr(os, "getpgid", lambda pid: pid)
+        monkeypatch.setattr(wps, "process_stat", lambda pid: stat)
+
+        assert wps.is_live_group_leader(4242)
+
+
+class TestPortReachesTheFramework:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "vite & node api.js",
+            "vite | pino-pretty",
+            "vite; echo done",
+            'concurrently "vite" "tsc -w"',
+            "run-p vite:serve api",
+            "next dev && node after.js",
+        ],
+    )
+    def test_a_body_that_runs_another_command_after_the_framework_asks(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+        assert "more than one command" in found.reason
+
+    @pytest.mark.parametrize("body", ["tsc && vite", "rimraf dist; next dev"])
+    def test_a_command_before_the_framework_is_fine(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert not found.needs_command
+
+    def test_an_environment_port_form_reaches_every_command(self):
+        found = wps.detect(
+            FakeFiles({"package.json": _pkg(start="react-scripts start | cat")})
+        )
+
+        assert found.dev_command == "HOST=127.0.0.1 PORT={port} npm run start"
+
+
+class TestNodeBindFailureDump:
+    def test_a_node_dump_about_another_port_is_not_a_lost_race(self):
+        log = (
+            "Error: listen EADDRINUSE: address already in use :::24678\n"
+            "    at Server.setupListenHandle\n"
+            "  code: 'EADDRINUSE',\n"
+            "  port: 24678\n"
+        )
+
+        assert not wps.log_shows_lost_port_race(log, 51234)
+
+    def test_a_node_dump_about_the_chosen_port_is_a_lost_race(self):
+        log = (
+            "Error: listen EADDRINUSE: address already in use :::51234\n"
+            "  code: 'EADDRINUSE',\n"
+        )
+
+        assert wps.log_shows_lost_port_race(log, 51234)
+
+
+@posix_only
+class TestHttpAnswers:
+    @pytest.mark.parametrize("status", [200, 404, 500])
+    def test_any_http_status_is_an_answer(self, status):
+        port = _free_port()
+        proc = subprocess.Popen(
+            [sys.executable, str(SERVE), str(port), "--status", str(status)],
+            start_new_session=True,
+        )
+        url = f"http://localhost:{port}"
+        try:
+            assert _wait_until(lambda: wps.http_answers(url))
+        finally:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+
+    def test_a_closed_port_is_no_answer(self):
+        assert not wps.http_answers(f"http://localhost:{_free_port()}")
+
+
+class TestDelayedAnswer:
+    def test_the_url_is_reported_after_several_unanswered_polls(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld(answers_after=1.0)
+
+        code = wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+
+        assert code == 0
+        assert capsys.readouterr().out.splitlines()[-1] == "http://localhost:41001"
+        assert world.now >= 1.0
+        assert len(world.polled) > 1

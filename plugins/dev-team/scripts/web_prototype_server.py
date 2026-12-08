@@ -26,6 +26,8 @@ log, and install marker in <git-dir>/web-prototype/.
 process reused is stale state, never a target. Limits: a script that already sets
 its own port gets exit 3, and the check that the answering socket belongs to the
 spawned process is "it is still alive 0.5 s after the first answer", not proof.
+`start`, `stop`, and `find` take a per-worktree lock and fail at once when
+another holds it.
 
 Stdlib-only. See docs/python-hook-contract.md.
 """
@@ -33,6 +35,7 @@ Stdlib-only. See docs/python-hook-contract.md.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import enum
 import json
 import os
@@ -52,6 +55,11 @@ from datetime import datetime, timezone
 from http.client import HTTPException
 from pathlib import Path
 from typing import Protocol, TextIO
+
+try:
+    import fcntl
+except ImportError:  # Windows: `main` exits with "not supported yet" first
+    fcntl = None
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -75,6 +83,27 @@ START_TIME_TOLERANCE_S = 2
 
 #: Lines of the server log shown when a start fails.
 LOG_TAIL_LINES = 40
+
+#: How many times `start` spawns the server: once, plus one retry after a lost
+#: race for the port.
+MAX_START_ATTEMPTS = 2
+
+#: Seconds allowed for one HTTP probe of the server's URL.
+HTTP_PROBE_TIMEOUT_S = 2
+
+#: Seconds allowed for one `ps` call about one process.
+PS_PROCESS_TIMEOUT_S = 5
+
+#: Seconds allowed for one `ps` call that lists every process.
+PS_LISTING_TIMEOUT_S = 10
+
+#: The lowest pid a server can have: 0 and 1 are the kernel and init.
+LOWEST_SERVER_PID = 2
+
+#: Loopback address the detected commands bind to. Frameworks that listen on
+#: every interface by default (Next.js, react-scripts) would otherwise put a
+#: prototype on the local network; the script only ever uses localhost.
+LOOPBACK_HOST = "127.0.0.1"
 
 #: How a server's log says some port was taken: Node, Vite, react-scripts, and
 #: Python's `OSError: [Errno 48|98]`.
@@ -103,9 +132,21 @@ PORT_FORMS = (
         "",
         "--port {port} --strictPort",
     ),
-    (re.compile(r"\bnext\s+dev\b"), "", "-p {port}"),
+    (re.compile(r"\bnext\s+dev\b"), "", f"-p {{port}} -H {LOOPBACK_HOST}"),
     (re.compile(r"\bng\s+serve\b"), "", "--port {port}"),
-    (re.compile(r"\breact-scripts\s+start\b"), "PORT={port} ", ""),
+    (
+        re.compile(r"\breact-scripts\s+start\b"),
+        f"HOST={LOOPBACK_HOST} PORT={{port}} ",
+        "",
+    ),
+)
+
+#: After the framework, a body that runs another command (`vite & node api.js`,
+#: `vite | pino-pretty`) or goes through a runner of several (`concurrently`)
+#: would hand appended arguments to the wrong command.
+MORE_COMMANDS_AFTER = re.compile(r"[&|;]")
+MULTI_COMMAND_RUNNER = re.compile(
+    r"(?<![\w-])(?:concurrently|run-p|run-s|npm-run-all)(?![\w-])"
 )
 
 #: A script body that already fixes its own port: `PORT=3000 ...`, `cross-env
@@ -115,17 +156,19 @@ PORT_FORMS = (
 PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=|\d)")
 
 #: Config files at the project root that name a framework when no dev script
-#: exists. Order matters: SvelteKit projects carry a vite config too.
+#: exists. Order matters: SvelteKit projects carry a vite config too. `npx --no`
+#: runs only a locally installed binary: without it, npx with no TTY downloads
+#: and runs the latest registry package of that name.
 MARKER_COMMANDS = (
     (
         ("svelte.config.js", "svelte.config.ts", "svelte.config.mjs"),
-        "npx vite dev --port {port} --strictPort",
+        "npx --no -- vite dev --port {port} --strictPort",
     ),
     (
         ("next.config.js", "next.config.mjs", "next.config.ts", "next.config.cjs"),
-        "npx next dev -p {port}",
+        f"npx --no -- next dev -p {{port}} -H {LOOPBACK_HOST}",
     ),
-    (("angular.json",), "npx ng serve --port {port}"),
+    (("angular.json",), "npx --no -p @angular/cli -- ng serve --port {port}"),
     (
         (
             "vite.config.ts",
@@ -135,7 +178,7 @@ MARKER_COMMANDS = (
             "vite.config.cjs",
             "vite.config.cts",
         ),
-        "npx vite --port {port} --strictPort",
+        "npx --no -- vite --port {port} --strictPort",
     ),
 )
 
@@ -206,6 +249,19 @@ def _command_for_script(script: str, body: str) -> str | None:
     return None
 
 
+def _port_reaches_another_command(body: str) -> bool:
+    """True when npm would append the port arguments to a command other than the
+    framework: one runs after it, or a runner of several commands wraps it."""
+    for pattern, _env_prefix, port_args in PORT_FORMS:
+        match = pattern.search(body)
+        if match and port_args:
+            return bool(
+                MORE_COMMANDS_AFTER.search(body[match.end() :])
+                or MULTI_COMMAND_RUNNER.search(body)
+            )
+    return False
+
+
 def _install_command(files: Files) -> str | None:
     for lockfile, command in INSTALL_BY_LOCKFILE:
         if files.exists(lockfile):
@@ -226,6 +282,12 @@ def detect(files: Files) -> Detection:
             return Detection(None, chosen, install, reason)
         if PORT_ALREADY_SET.search(body):
             reason = f'script "{chosen}" runs "{body}", which already sets a port'
+            return Detection(None, chosen, install, reason)
+        if _port_reaches_another_command(body):
+            reason = (
+                f'script "{chosen}" runs "{body}", which runs more than one '
+                "command, so the port would not reach the framework"
+            )
             return Detection(None, chosen, install, reason)
         return Detection(command, chosen, install, f'script "{chosen}"')
     for markers, command in MARKER_COMMANDS:
@@ -249,6 +311,7 @@ class Paths:
     state: Path
     log: Path
     install_marker: Path
+    lock: Path
 
 
 def paths(repo: Path) -> Paths:
@@ -271,6 +334,7 @@ def paths(repo: Path) -> Paths:
         state=state_dir / "state.json",
         log=state_dir / "server.log",
         install_marker=state_dir / "install-marker",
+        lock=state_dir / "lock",
     )
 
 
@@ -305,19 +369,34 @@ def _write_atomic(target: Path, text: str) -> None:
         raise
 
 
+def _check_dev_command(value: object, label: str = "the dev command") -> str:
+    """The dev command if it is a string with `{port}` in it; the one rule for a
+    command given to `config set` and one read from a hand-edited config."""
+    if not isinstance(value, str) or PORT_PLACEHOLDER not in value:
+        raise ScriptError(
+            f"{label} needs {PORT_PLACEHOLDER} where the port goes, "
+            f"for example: node server.js --port {PORT_PLACEHOLDER}"
+        )
+    return value
+
+
+def _check_start_timeout(value: object, label: str = "the start timeout") -> int:
+    """The start timeout if it is a whole number of seconds, 1 or more."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ScriptError(f"{label} must be a whole number of seconds, 1 or more")
+    return value
+
+
 def set_config(
     where: Paths, *, command: str | None = None, timeout_s: int | None = None
 ) -> dict:
     """Save a dev command and/or a start timeout; refuse before writing anything."""
     if command is None and timeout_s is None:
         raise ScriptError("config set needs --cmd and/or --timeout")
-    if command is not None and PORT_PLACEHOLDER not in command:
-        raise ScriptError(
-            f"the dev command needs {PORT_PLACEHOLDER} where the port goes, "
-            f"for example: node server.js --port {PORT_PLACEHOLDER}"
-        )
-    if timeout_s is not None and timeout_s < 1:
-        raise ScriptError("the start timeout must be at least 1 second")
+    if command is not None:
+        _check_dev_command(command)
+    if timeout_s is not None:
+        _check_start_timeout(timeout_s)
     config = load_config(where)
     if command is not None:
         config["dev_command"] = command
@@ -343,7 +422,7 @@ def http_answers(url: str) -> bool:
     """True when the URL gives any HTTP response, including an error status."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(url, timeout=2):
+        with opener.open(url, timeout=HTTP_PROBE_TIMEOUT_S):
             return True
     except urllib.error.HTTPError:
         return True
@@ -378,7 +457,7 @@ def process_start_epoch(pid: int) -> int | None:
             ["ps", "-o", "lstart=", "-p", str(pid)],
             capture_output=True,
             text=True,
-            timeout=5,
+            timeout=PS_PROCESS_TIMEOUT_S,
             check=False,
             env={**os.environ, "LC_ALL": "C"},  # month and day names in English
         )
@@ -388,10 +467,29 @@ def process_start_epoch(pid: int) -> int | None:
         return None
 
 
-def process_alive(pid: int) -> bool:
+def process_stat(pid: int) -> str | None:
+    """The `ps -o stat=` state letters of `pid` (`Z` first for a zombie), or None
+    when there is no such process or `ps` cannot say."""
+    try:
+        result = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=PS_PROCESS_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() or None
+
+
+def is_live_group_leader(pid: int) -> bool:
     """True when `pid` is a live process group leader, which is what `start`
     makes every server. A process that is not a leader is a stranger that reused
-    the pid, and must never be signalled."""
+    the pid, and must never be signalled. A zombie is dead: where init does not
+    reap orphans (a container), a killed server stays one, and its group id still
+    reads as its pid. When `ps` cannot say, the leader counts as alive, so the
+    state is kept rather than a live server forgotten."""
     try:
         reaped, _ = os.waitpid(pid, os.WNOHANG)  # reap our own exited child
     except ChildProcessError:
@@ -400,9 +498,12 @@ def process_alive(pid: int) -> bool:
         if reaped == pid:
             return False
     try:
-        return os.getpgid(pid) == pid
+        if os.getpgid(pid) != pid:
+            return False
     except ProcessLookupError:
         return False
+    stat = process_stat(pid)
+    return stat is None or not stat.startswith("Z")
 
 
 def _group_has_live_members(pgid: int) -> bool:
@@ -413,7 +514,7 @@ def _group_has_live_members(pgid: int) -> bool:
             ["ps", "-A", "-o", "pgid=", "-o", "stat="],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=PS_LISTING_TIMEOUT_S,
             check=False,
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -429,6 +530,11 @@ def _group_has_live_members(pgid: int) -> bool:
     return False
 
 
+def is_own_group(pid: int) -> bool:
+    """True for this script's own process or process group: never a target."""
+    return pid in (os.getpid(), os.getpgrp())
+
+
 def kill_process_group(pid: int) -> None:
     """Stop every process in the group `pid` leads. Refuses this script's own
     process and group, whatever the caller believes the pid is.
@@ -436,7 +542,7 @@ def kill_process_group(pid: int) -> None:
     A group that is already gone is not an error. macOS answers EPERM, not ESRCH,
     for a group that holds only zombies, so EPERM is swallowed only when no live
     member remains; with one, nothing was signalled and the failure is reported."""
-    if pid in (os.getpid(), os.getpgrp()):
+    if is_own_group(pid):
         raise ScriptError(f"refusing to signal {pid}: it is this script's own group")
     try:
         os.killpg(pid, signal.SIGKILL)
@@ -482,29 +588,23 @@ class Runtime:
     pick_port: Callable[[], int] = pick_free_port
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
-    pid_alive: Callable[[int], bool] = process_alive
+    leader_alive: Callable[[int], bool] = is_live_group_leader
     start_time: Callable[[int], int | None] = process_start_epoch
     run_install: Callable[[str, Path], tuple[int, str]] = run_shell
 
 
-def _timeout_s(config: dict) -> int:
-    value = config.get("start_timeout_s", DEFAULT_START_TIMEOUT_S)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ScriptError(
-            "start_timeout_s in the config must be a whole number of seconds, 1 or more"
-        )
-    return value
+def _read_start_timeout_s(config: dict) -> int:
+    return _check_start_timeout(
+        config.get("start_timeout_s", DEFAULT_START_TIMEOUT_S),
+        "start_timeout_s in the config",
+    )
 
 
 def resolve_command(repo: Path, config: dict) -> str:
     """The saved command if there is one, else the detected one."""
     saved = config.get("dev_command")
     if saved is not None:
-        if not isinstance(saved, str) or PORT_PLACEHOLDER not in saved:
-            raise ScriptError(
-                f"dev_command in the config needs {PORT_PLACEHOLDER} where the port goes"
-            )
-        return saved
+        return _check_dev_command(saved, "dev_command in the config")
     found = detect(DiskFiles(repo))
     if found.dev_command is None:
         raise NeedsCommand(
@@ -515,20 +615,27 @@ def resolve_command(repo: Path, config: dict) -> str:
     return found.dev_command
 
 
-def lost_port_race(log_text: str, port: int) -> bool:
-    """True when the log says `port`, the one this script chose, was taken. A line
-    about another port (Vite's HMR port, say) is no reason to retry; a line that
-    names no port (Python's `Errno 98`) is taken to be about the only one chosen."""
+def log_shows_lost_port_race(log_text: str, port: int) -> bool:
+    """True when the log says `port`, the one this script chose, was taken. A bind
+    failure on another port (Vite's HMR port, say) is no reason to retry. A line
+    that names no port (Python's `Errno 98`, Node's `code: 'EADDRINUSE'`) is about
+    the chosen port only when no bind failure in the log names another one."""
+    other_port_named = False
+    portless = False
     for line in log_text.splitlines():
         if not BIND_RACE.search(line):
             continue
         named = {int(found) for found in PORT_IN_LOG_LINE.findall(line)}
-        if not named or port in named:
+        if port in named:
             return True
-    return False
+        if named:
+            other_port_named = True
+        else:
+            portless = True
+    return portless and not other_port_named
 
 
-def _log_tail(log: Path) -> str:
+def _read_log_tail(log: Path) -> str:
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -536,7 +643,17 @@ def _log_tail(log: Path) -> str:
     return "\n".join(lines[-LOG_TAIL_LINES:])
 
 
-def _wait_for_answer(proc: Process, url: str, timeout_s: int, rt: Runtime) -> str:
+class WaitOutcome(enum.Enum):
+    """How waiting for the spawned server ended."""
+
+    ANSWERED = "answered"
+    EXITED = "exited"
+    TIMED_OUT = "timed out"
+
+
+def _wait_for_answer(
+    proc: Process, url: str, timeout_s: int, rt: Runtime
+) -> WaitOutcome:
     """Poll until the URL answers, the process exits, or the timeout passes.
 
     An answer counts only while the spawned process still lives, and again after
@@ -546,25 +663,27 @@ def _wait_for_answer(proc: Process, url: str, timeout_s: int, rt: Runtime) -> st
     deadline = rt.clock() + timeout_s
     while True:
         if proc.poll() is not None:
-            return "exited"
+            return WaitOutcome.EXITED
         if rt.http_get(url):
             rt.sleep(ANSWER_CONFIRM_S)
-            return "exited" if proc.poll() is not None else "answered"
+            if proc.poll() is not None:
+                return WaitOutcome.EXITED
+            return WaitOutcome.ANSWERED
         if rt.clock() >= deadline:
-            return "timed out"
+            return WaitOutcome.TIMED_OUT
         rt.sleep(POLL_INTERVAL_S)
 
 
 def _write_state(
     where: Paths,
-    proc: Process,
+    pid: int,
     port: int,
     url: str,
     command: str,
     start_epoch: int | None,
 ) -> None:
     state = {
-        "pid": proc.pid,
+        "pid": pid,
         "start_epoch": start_epoch,
         "port": port,
         "url": url,
@@ -587,7 +706,7 @@ def read_state(where: Paths) -> dict | None:
     if (
         not isinstance(pid, int)
         or isinstance(pid, bool)
-        or pid <= 1
+        or pid < LOWEST_SERVER_PID
         or not isinstance(state.get("url"), str)
     ):
         where.state.unlink(missing_ok=True)
@@ -597,22 +716,37 @@ def read_state(where: Paths) -> dict | None:
 
 class ServerStatus(enum.Enum):
     RUNNING = "running"
-    NONE = "none"
+    NOT_RUNNING = "not running"
     UNRESPONSIVE = "unresponsive"  # the process lives but the URL does not answer
+    UNKNOWN = "unknown"  # a live leader whose start time `ps` cannot read now
 
 
-def is_our_server(state: dict, rt: Runtime) -> bool:
-    """True only for the process `start` recorded: a live group leader that is not
+class Identity(enum.Enum):
+    """Whether the recorded pid is still the process `start` made."""
+
+    OURS = "ours"
+    STRANGER = "stranger"  # dead, or a different process that reused the pid
+    UNKNOWN = "unknown"  # a live leader, but `ps` gave no start time to compare
+
+
+def identify_server(state: dict, rt: Runtime) -> Identity:
+    """OURS only for the process `start` recorded: a live group leader that is not
     this script's own group and still has the start time recorded with its pid.
-    Anything else is a stranger that reused the pid and must never be signalled."""
+    A stranger that reused the pid must never be signalled. When `ps` cannot read
+    the start time of a live leader the answer is UNKNOWN, never STRANGER: the
+    state is then kept, not deleted with the server still running."""
     pid = state["pid"]
-    if pid in (os.getpid(), os.getpgrp()) or not rt.pid_alive(pid):
-        return False
+    if is_own_group(pid) or not rt.leader_alive(pid):
+        return Identity.STRANGER
     recorded = state.get("start_epoch")
     if isinstance(recorded, bool) or not isinstance(recorded, int):
-        return False
+        return Identity.STRANGER
     actual = rt.start_time(pid)
-    return actual is not None and abs(actual - recorded) <= START_TIME_TOLERANCE_S
+    if actual is None:
+        return Identity.UNKNOWN
+    if abs(actual - recorded) <= START_TIME_TOLERANCE_S:
+        return Identity.OURS
+    return Identity.STRANGER
 
 
 def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
@@ -621,21 +755,59 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     `stop` may signal it."""
     state = read_state(where)
     if state is None:
-        return ServerStatus.NONE, None
-    if not is_our_server(state, rt):
+        return ServerStatus.NOT_RUNNING, None
+    identity = identify_server(state, rt)
+    if identity is Identity.UNKNOWN:
+        return ServerStatus.UNKNOWN, state
+    if identity is Identity.STRANGER:
         where.state.unlink(missing_ok=True)
-        return ServerStatus.NONE, None
+        return ServerStatus.NOT_RUNNING, None
     if not rt.http_get(state["url"]):
         return ServerStatus.UNRESPONSIVE, state
     return ServerStatus.RUNNING, state
 
 
+def _unknown_message(state: dict) -> str:
+    return (
+        f"cannot tell whether process {state['pid']} is the dev server: ps gave "
+        "no start time for it. The state is kept; try again"
+    )
+
+
+class Locked(ScriptError):
+    """Another start, stop, or find runs in this worktree."""
+
+
+@contextlib.contextmanager
+def worktree_lock(where: Paths):
+    """Hold this worktree's lock, or raise `Locked` at once. Serialises start,
+    stop, and find, so two starts cannot each spawn a server and leave one
+    untracked, and a find cannot delete state a start has just written."""
+    where.state_dir.mkdir(parents=True, exist_ok=True)
+    with where.lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as err:
+            raise Locked(
+                "another start, stop, or find is running in this worktree; "
+                "wait for it to finish"
+            ) from err
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
-    status, state = find_server(paths(repo), rt)
+    where = paths(repo)
+    with worktree_lock(where):
+        status, state = find_server(where, rt)
     if status is ServerStatus.RUNNING:
         print(state["url"], file=out)
         return EXIT_OK
-    if status is ServerStatus.UNRESPONSIVE:
+    if status is ServerStatus.UNKNOWN:
+        print(_unknown_message(state), file=out)
+    elif status is ServerStatus.UNRESPONSIVE:
         print(
             f"no server answering: process {state['pid']} is running but "
             f"{state['url']} does not respond; run stop to end it",
@@ -648,28 +820,63 @@ def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
 
 def stop_command(repo: Path, rt: Runtime, out: TextIO) -> int:
     where = paths(repo)
-    state = read_state(where)
-    if state is None:
-        print("no server running", file=out)
-        return EXIT_OK
-    if is_our_server(state, rt):
-        rt.kill_group(state["pid"])
-        print(f"stopped the dev server (process group {state['pid']})", file=out)
-    else:
-        print("no server running (cleared stale state)", file=out)
-    where.state.unlink(missing_ok=True)
+    with worktree_lock(where):
+        state = read_state(where)
+        if state is None:
+            print("no server running", file=out)
+            return EXIT_OK
+        identity = identify_server(state, rt)
+        if identity is Identity.UNKNOWN:
+            raise ScriptError(_unknown_message(state))
+        if identity is Identity.OURS:
+            rt.kill_group(state["pid"])
+            print(f"stopped the dev server (process group {state['pid']})", file=out)
+        else:
+            print("no server running (cleared stale state)", file=out)
+        where.state.unlink(missing_ok=True)
     return EXIT_OK
+
+
+def _abandon(where: Paths, proc: Process, rt: Runtime) -> None:
+    """Stop a spawned server that will not be reported, and forget it."""
+    rt.kill_group(proc.pid)
+    proc.wait()
+    where.state.unlink(missing_ok=True)
+
+
+def _spawn_and_record(
+    where: Paths, repo: Path, rt: Runtime, command: str, port: int, url: str
+) -> tuple[Process, int | None]:
+    """Spawn the server and record it. A failure between the two (a full disk,
+    a signal) stops the server, so no running server is left without state."""
+    proc = rt.spawn(command, repo, where.log)
+    try:
+        start_epoch = rt.start_time(proc.pid)
+        _write_state(where, proc.pid, port, url, command, start_epoch)
+    except BaseException:
+        _abandon(where, proc, rt)
+        raise
+    return proc, start_epoch
 
 
 def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
     """Start the dev server on a port this script chooses; report its URL only once
     it answers. Retries once when the server loses the race for its port."""
     where = paths(repo)
+    with worktree_lock(where):
+        return _start_locked(where, repo, rt, out, err)
+
+
+def _start_locked(
+    where: Paths, repo: Path, rt: Runtime, out: TextIO, err: TextIO
+) -> int:
     status, running = find_server(where, rt)
     if status is ServerStatus.RUNNING:
         print("the dev server is already running", file=out)
         print(running["url"], file=out, flush=True)
         return EXIT_OK
+    if status is ServerStatus.UNKNOWN:
+        raise ScriptError(_unknown_message(running))
     if status is ServerStatus.UNRESPONSIVE:
         raise ScriptError(
             f"process {running['pid']} from an earlier start is still running but "
@@ -677,31 +884,21 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
         )
     config = load_config(where)
     command = resolve_command(repo, config)
-    timeout_s = _timeout_s(config)
-    for attempt in (1, 2):
+    timeout_s = _read_start_timeout_s(config)
+    for attempt in range(1, MAX_START_ATTEMPTS + 1):
         port = rt.pick_port()
         url = f"http://localhost:{port}"
-        proc = rt.spawn(command.replace(PORT_PLACEHOLDER, str(port)), repo, where.log)
-        start_epoch = rt.start_time(proc.pid)
-        _write_state(
-            where,
-            proc,
-            port,
-            url,
-            command.replace(PORT_PLACEHOLDER, str(port)),
-            start_epoch,
-        )
+        resolved = command.replace(PORT_PLACEHOLDER, str(port))
+        proc, start_epoch = _spawn_and_record(where, repo, rt, resolved, port, url)
         print(
             f"waiting up to {timeout_s} s for the dev server on port {port}",
             file=out,
             flush=True,
         )
         outcome = _wait_for_answer(proc, url, timeout_s, rt)
-        if outcome == "answered":
+        if outcome is WaitOutcome.ANSWERED:
             if start_epoch is None:
-                rt.kill_group(proc.pid)
-                proc.wait()
-                where.state.unlink(missing_ok=True)
+                _abandon(where, proc, rt)
                 raise ScriptError(
                     f"cannot read the start time of process {proc.pid} with ps, so "
                     "a later process with the same pid could not be told from the "
@@ -709,23 +906,27 @@ def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
                 )
             print(url, file=out, flush=True)
             return EXIT_OK
-        rt.kill_group(proc.pid)
-        proc.wait()
-        where.state.unlink(missing_ok=True)
+        _abandon(where, proc, rt)
+        may_retry = attempt < MAX_START_ATTEMPTS
         if not (
-            outcome == "exited"
-            and attempt == 1
-            and lost_port_race(_log_tail(where.log), port)
+            outcome is WaitOutcome.EXITED
+            and may_retry
+            and log_shows_lost_port_race(_read_log_tail(where.log), port)
         ):
             break
-    reason = (
-        f"did not answer within {timeout_s} s"
-        if outcome == "timed out"
-        else f"exited (code {proc.poll()}) before answering"
-    )
-    print(f"the dev server {reason}. Last {LOG_TAIL_LINES} log lines:", file=err)
-    print(_log_tail(where.log), file=err)
+    _report_failed_start(where, outcome, proc, timeout_s, err)
     return EXIT_FAILED
+
+
+def _report_failed_start(
+    where: Paths, outcome: WaitOutcome, proc: Process, timeout_s: int, err: TextIO
+) -> None:
+    if outcome is WaitOutcome.TIMED_OUT:
+        reason = f"did not answer within {timeout_s} s"
+    else:
+        reason = f"exited (code {proc.poll()}) before answering"
+    print(f"the dev server {reason}. Last {LOG_TAIL_LINES} log lines:", file=err)
+    print(_read_log_tail(where.log), file=err)
 
 
 class InstallState(enum.Enum):
@@ -749,7 +950,8 @@ def _set_install_state(where: Paths, state: InstallState) -> None:
 
 def install_dependencies(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
     """Install with the lockfile's package manager. The marker reads `incomplete`
-    from the start and `complete` only after an install that exited 0."""
+    while an install runs and `complete` after one that exited 0, or at once when
+    no lockfile exists (there is nothing to install)."""
     where = paths(repo)
     command = detect(DiskFiles(repo)).install_command
     if command is None:
