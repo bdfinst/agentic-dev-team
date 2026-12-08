@@ -498,6 +498,7 @@ def test_every_flag_the_doc_names_is_listed_by_its_command(report_text):
     expected = {
         "--comment": "stamp",
         "--allow": "tree verify",
+        "--generated-root": "tree verify",
         "--interrupted": "tree verify",
     }
     for flag, command in expected.items():
@@ -772,11 +773,74 @@ def test_a_deleted_untracked_file_is_reported_as_deleted(repo, capsys):
     assert "notes.txt: deleted during the run. Git cannot restore it." in out
 
 
-def test_a_new_generated_file_is_not_a_violation(repo, record, capsys):
+def generated_roots(*names: str) -> list[str]:
+    return [part for name in names for part in ("--generated-root", name)]
+
+
+def test_a_new_generated_file_under_a_generated_root_is_not_a_violation(
+    repo, record, capsys
+):
     (repo / "src" / "OrdersContractTest.java").write_text(
         stamp("// body\n", "// {}"), encoding="utf-8"
     )
-    assert verify(repo, record, capsys) == (0, "")
+    assert verify(repo, record, capsys, *generated_roots("src")) == (0, "")
+
+
+def test_a_new_generated_file_outside_every_generated_root_is_a_violation(
+    repo, record, capsys
+):
+    (repo / "src" / "OrdersContractTest.java").write_text(
+        stamp("// body\n", "// {}"), encoding="utf-8"
+    )
+    code, out = verify(repo, record, capsys, *generated_roots("test"))
+    assert code == 1
+    assert "src/OrdersContractTest.java: added during the run" in out
+
+
+@pytest.mark.parametrize(
+    "pipeline",
+    [
+        ".github/workflows/ci.yml",
+        ".gitlab-ci.yml",
+        "Jenkinsfile",
+        "azure-pipelines.yml",
+        ".circleci/config.yml",
+        "services/api/Jenkinsfile",
+    ],
+)
+def test_a_new_pipeline_file_with_a_valid_header_is_a_violation_even_under_a_root(
+    repo, record, capsys, pipeline
+):
+    path = repo / pipeline
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(stamp("steps: []\n", "# {}"), encoding="utf-8")
+    top = pipeline.split("/")[0]
+    flags = generated_roots(top) if "/" in pipeline else generated_roots("src")
+    code, out = verify(repo, record, capsys, *flags)
+    assert code == 1
+    assert f"{pipeline}: added during the run" in out
+
+
+def test_a_changed_pipeline_file_that_is_restamped_is_a_violation(repo, capsys):
+    path = repo / ".gitlab-ci.yml"
+    path.write_text(stamp("a: 1\n", "# {}"), encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "ci")
+    rec = record_at(repo)
+    path.write_text(stamp("a: 2\n", "# {}"), encoding="utf-8")
+    code, out = verify(repo, rec, capsys, *generated_roots("src"))
+    assert code == 1
+    assert ".gitlab-ci.yml: changed during the run" in out
+
+
+@pytest.mark.parametrize("root", [".", "", "..", "../x", "src/.."])
+def test_a_generated_root_that_covers_the_whole_repo_is_a_fault(
+    repo, record, capsys, root
+):
+    assert (
+        main(["tree", "verify", str(repo), str(record), "--generated-root", root]) == 2
+    )
+    assert "generated-root" in capsys.readouterr().err
 
 
 def test_a_generated_file_that_the_skill_updates_is_not_a_violation(repo, capsys):
@@ -784,7 +848,7 @@ def test_a_generated_file_that_the_skill_updates_is_not_a_violation(repo, capsys
     path.write_text(stamp("// body\n", "// {}"), encoding="utf-8")
     rec = record_at(repo)
     path.write_text(stamp("// new body\n", "// {}"), encoding="utf-8")
-    assert verify(repo, rec, capsys) == (0, "")
+    assert verify(repo, rec, capsys, *generated_roots("src")) == (0, "")
 
 
 def test_a_hand_edited_generated_file_that_changes_is_a_violation(repo, capsys):
