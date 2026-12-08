@@ -11,7 +11,7 @@
 
 ## Scratch directory
 
-The scratch directory is a directory in the build tree that version control ignores, so a copy compiles against the project. Remove it at the end of the run and at the start of the next run.
+The scratch directory is named `contract-testing-scratch`. It is a directory in the build tree that version control ignores, so a copy compiles against the project. Remove it at the end of the run and at the start of the next run, with the command in [write boundary](report-and-rerun.md#write-boundary).
 
 ## Mutations
 

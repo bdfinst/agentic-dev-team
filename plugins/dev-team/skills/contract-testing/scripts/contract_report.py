@@ -5,76 +5,95 @@
     contract_report.py stamp <file> --comment '<template with {}>'
     contract_report.py state <file>
     contract_report.py tree record <root> <record>
-    contract_report.py tree verify <root> <record> [--allow <path>]...
+    contract_report.py tree verify <root> <record> [--allow <path>]... [--interrupted]
+    contract_report.py scratch remove <root> <dir>
 
 `result` prints the final line for a set of test statuses. `stamp` writes the
 generated-file header. `state` prints `own`, `edited`, or `foreign`. `tree`
 records the content hash of every tracked or non-ignored file, then verifies
-that none of them changed. Exit 1 means a check failed. Exit 2 means a usage or
-read fault. The rules are in references/report-and-rerun.md.
+that none of them changed. `scratch remove` deletes the scratch directory after
+it checks that the directory is safe to delete. Exit 1 means a check failed.
+Exit 2 means a usage or read fault. The rules are in
+references/report-and-rerun.md.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 RESULT_PREFIX = "contract-testing-result: "
-#: Statuses that give `failed`, then `not-run`, in precedence order. A test
-#: status or `TREE_CHANGED` from the first set beats the second.
-FAILED_TOKENS = frozenset(
-    {"vacuous", "contract-violation", "setup-error", "tree-changed"}
-)
-NOT_RUN_TOKENS = frozenset({"not-run"})
 VERIFIED = "verified"
-TEST_STATUSES = frozenset(
-    {VERIFIED, "vacuous", "contract-violation", "setup-error", "not-run"}
-)
+NOT_RUN = "not-run"
 TREE_CHANGED = "tree-changed"
+TEST_STATUSES = frozenset(
+    {VERIFIED, "vacuous", "contract-violation", "setup-error", NOT_RUN}
+)
+#: A status in this set gives `failed`. It outranks `NOT_RUN`, which outranks
+#: `passed`.
+FAILED_STATUSES = frozenset(
+    {"vacuous", "contract-violation", "setup-error", TREE_CHANGED}
+)
 HEADER_MARKER = "contract-testing generated sha256:"
 HEADER_PATTERN = re.compile(re.escape(HEADER_MARKER) + r"([0-9a-f]{64})")
 #: The header sits within the first lines, after a shebang or XML declaration.
 HEADER_SEARCH_LINES = 3
+#: A first line that starts with one of these stays above the header.
+PREAMBLE_STARTS = ("#!", "<?xml")
+BOM = "﻿"
+OWN, EDITED, FOREIGN = "own", "edited", "foreign"
 MISSING = "missing"
+SCRATCH_NAME = "contract-testing-scratch"
+INTERRUPTED_CLEAN = "previous run interrupted: tree verified unchanged"
 EXIT_FAILED = 1
 EXIT_FAULT = 2
+CHUNK_BYTES = 1 << 20
 
 
 def rollup(statuses: list[str]) -> str:
     """The result for `statuses`: `failed` over `not-run` over `passed`. No
     statuses at all gives `not-run`. Raises `ValueError` on an unknown status."""
-    unknown = sorted(set(statuses) - TEST_STATUSES - {TREE_CHANGED})
+    seen = set(statuses)
+    unknown = sorted(seen - TEST_STATUSES - {TREE_CHANGED})
     if unknown:
         raise ValueError(f"unknown status {unknown}")
-    if FAILED_TOKENS & set(statuses):
+    if seen & FAILED_STATUSES:
         return "failed"
-    return "not-run" if NOT_RUN_TOKENS & set(statuses) or not statuses else "passed"
+    if not seen or NOT_RUN in seen:
+        return NOT_RUN
+    return "passed"
 
 
-def _sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def body_hash(body: str) -> str:
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def split_header(text: str) -> tuple[str | None, str]:
     """The header hash and the body below the header line. The hash is `None`
     when no header line sits in the first lines, and the body is then all of
     `text`. Line endings are normalised to `\\n` first."""
-    lines = text.replace("\r\n", "\n").split("\n")
+    _, found, body = _split(text.replace("\r\n", "\n"))
+    return found, body
+
+
+def _split(text: str) -> tuple[list[str], str | None, str]:
+    """The lines above the header, the header hash, and the body, for text with
+    `\\n` line endings."""
+    lines = text.split("\n")
     for index, line in enumerate(lines[:HEADER_SEARCH_LINES]):
         found = HEADER_PATTERN.search(line)
         if found:
-            return found.group(1), "\n".join(lines[index + 1 :])
-    return None, "\n".join(lines)
-
-
-def body_hash(body: str) -> str:
-    return _sha256(body.encode("utf-8"))
+            return lines[:index], found.group(1), "\n".join(lines[index + 1 :])
+    return [], None, text
 
 
 def state(text: str) -> str:
@@ -82,67 +101,140 @@ def state(text: str) -> str:
     `foreign` when there is no header."""
     recorded, body = split_header(text)
     if recorded is None:
-        return "foreign"
-    return "own" if recorded == body_hash(body) else "edited"
+        return FOREIGN
+    return OWN if recorded == body_hash(body) else EDITED
 
 
 def stamp(text: str, comment: str) -> str:
     """`text` with its header line set to the hash of its body. `comment` holds
     one `{}` where the marker and hash go, such as `# {}`. An existing header
-    line is replaced; otherwise the header becomes the first line."""
-    _, body = split_header(text)
-    header = comment.format(f"{HEADER_MARKER}{body_hash(body)}")
-    return f"{header}\n{body}"
+    line is replaced; otherwise the header goes first, or after a shebang or XML
+    declaration. A byte order mark and the line ending style stay as they are."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    bom = BOM if text.startswith(BOM) else ""
+    above, found, body = _split(text.removeprefix(BOM).replace("\r\n", "\n"))
+    if found is None and body.startswith(PREAMBLE_STARTS):
+        first, _, body = body.partition("\n")
+        above = [first]
+    header = comment.replace("{}", f"{HEADER_MARKER}{body_hash(body)}", 1)
+    return bom + "\n".join([*above, header, body]).replace("\n", newline)
 
 
-def _listed_files(root: Path) -> list[str]:
-    out = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "-z"],
+def _git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
+def _git_names(root: Path, *flags: str) -> set[str]:
+    done = subprocess.run(
+        ["git", "-C", str(root), "ls-files", *flags, "-z"],
         capture_output=True,
-        check=True,
-    ).stdout
-    return sorted(p.decode("utf-8") for p in out.split(b"\0") if p)
+        check=False,
+        env=_git_env(),
+    )
+    if done.returncode:
+        raise ValueError(f"git ls-files failed: {done.stderr.decode(errors='replace')}")
+    return {os.fsdecode(p) for p in done.stdout.split(b"\0") if p}
 
 
 def _file_hash(path: Path) -> str:
-    return _sha256(path.read_bytes()) if path.is_file() else MISSING
-
-
-def snapshot(root: Path) -> dict[str, str]:
-    """Content hash of every tracked or non-ignored file under `root`."""
-    return {name: _file_hash(root / name) for name in _listed_files(root)}
+    """The content hash of a regular file, the link text of a symbolic link, or
+    `MISSING`. A link is never followed, so a path outside the repo is never read."""
+    if path.is_symlink():
+        return "link:" + os.readlink(path)
+    if not path.is_file():
+        return MISSING
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _is_own(path: Path) -> bool:
+    if path.is_symlink():
+        return False
     try:
-        return state(path.read_text(encoding="utf-8")) == "own"
+        return state(path.read_text(encoding="utf-8")) == OWN
     except (OSError, UnicodeDecodeError):
         return False
 
 
+def snapshot(root: Path) -> dict[str, dict[str, object]]:
+    """For every tracked or non-ignored file under `root`: its content hash,
+    whether it is generated by the skill, and whether git can restore it (it is
+    tracked and had no uncommitted edit)."""
+    tracked = _git_names(root)
+    dirty = _git_names(root, "-m")
+    return {
+        name: {
+            "sha256": _file_hash(root / name),
+            "own": _is_own(root / name),
+            "restorable": name in tracked and name not in dirty,
+        }
+        for name in sorted(_git_names(root, "-co", "--exclude-standard"))
+    }
+
+
+def _load_record(path: Path) -> dict[str, dict[str, object]]:
+    record = json.loads(path.read_text(encoding="utf-8"))
+    well_formed = isinstance(record, dict) and all(
+        isinstance(entry, dict)
+        and isinstance(entry.get("sha256"), str)
+        and isinstance(entry.get("own"), bool)
+        and isinstance(entry.get("restorable"), bool)
+        for entry in record.values()
+    )
+    if not well_formed:
+        raise ValueError(f"{path}: not a hash record")
+    return record
+
+
+def _allowed_name(root: Path, value: str) -> str:
+    """`value` as the root-relative POSIX name that `git ls-files` prints."""
+    path = Path(value)
+    if path.is_absolute():
+        path = path.resolve().relative_to(root.resolve())
+    return PurePosixPath(os.path.normpath(path)).as_posix()
+
+
+def _describe(name: str, problem: str, command: str | None) -> str:
+    """One problem line. A name with a control character is shown escaped and
+    gets no command, so it cannot forge a line of output."""
+    if any(ord(char) < 32 or char == "\x7f" for char in name):
+        return f"{name!a}: {problem}. Fix it by hand."
+    if command is None:
+        return f"{shlex.quote(name)}: {problem}. Git cannot restore it."
+    return f"{shlex.quote(name)}: {problem}. {command} -- {shlex.quote(name)}"
+
+
 def tree_problems(
-    root: Path, before: dict[str, str], allowed: frozenset[str] = frozenset()
+    root: Path,
+    before: dict[str, dict[str, object]],
+    allowed: frozenset[str] = frozenset(),
+    *,
+    interrupted: bool = False,
 ) -> list[str]:
     """One line per file that changed, vanished, or appeared since `before`,
-    each with the command that restores it. A file in `allowed`, or one whose
-    header matches its body now, is the skill's own and is skipped."""
+    each with the command that restores it when git can. A file in `allowed` is
+    skipped. A generated file, one whose header matches its body now, is skipped
+    too when it is new or was generated before; a hand-written or edited file
+    never becomes generated by being stamped. `interrupted` words each line for
+    a record that an earlier run left."""
+    during = "since the interrupted run" if interrupted else "during the run"
     problems = []
     after = snapshot(root)
     for name in sorted(before.keys() | after.keys()):
-        if name in allowed or _is_own(root / name):
+        old, new = before.get(name), after.get(name)
+        if name in allowed or (old and new and old["sha256"] == new["sha256"]):
             continue
-        if before.get(name) == after.get(name):
+        if new and new["own"] and (old is None or old["own"]):
             continue
-        quoted = shlex.quote(name)
-        if name not in before:
-            problems.append(f"{name}: added during the run. Remove it: rm -- {quoted}")
-        else:
-            kind = (
-                "deleted" if name not in after or after[name] == MISSING else "changed"
-            )
-            problems.append(
-                f"{name}: {kind} during the run. Restore it: git checkout -- {quoted}"
-            )
+        if old is None:
+            problems.append(_describe(name, f"added {during}", "Remove it: rm"))
+            continue
+        kind = "deleted" if new is None or new["sha256"] == MISSING else "changed"
+        command = "Restore it: git checkout" if old["restorable"] else None
+        problems.append(_describe(name, f"{kind} {during}", command))
     return problems
 
 
@@ -151,12 +243,20 @@ def _cmd_result(args: argparse.Namespace) -> int:
     return 0
 
 
+def _refuse_symlink(path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError(f"{path} is a symbolic link; write to a real file")
+
+
 def _cmd_stamp(args: argparse.Namespace) -> int:
     if args.comment.count("{}") != 1:
         raise ValueError("--comment must hold exactly one {}")
-    args.file.write_text(
-        stamp(args.file.read_text(encoding="utf-8"), args.comment), encoding="utf-8"
-    )
+    _refuse_symlink(args.file)
+    # newline="" keeps the file's own line endings through the read and write.
+    with args.file.open(encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    with args.file.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(stamp(text, args.comment))
     return 0
 
 
@@ -165,22 +265,59 @@ def _cmd_state(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_tree(args: argparse.Namespace) -> int:
-    if args.action == "record":
-        args.record.parent.mkdir(parents=True, exist_ok=True)
-        args.record.write_text(
-            json.dumps(snapshot(args.root), indent=0), encoding="utf-8"
-        )
-        return 0
-    before = json.loads(args.record.read_text(encoding="utf-8"))
-    problems = tree_problems(args.root, before, frozenset(args.allow))
+def _cmd_tree_record(args: argparse.Namespace) -> int:
+    _refuse_symlink(args.record)
+    args.record.parent.mkdir(parents=True, exist_ok=True)
+    pending = args.record.with_name(args.record.name + ".tmp")
+    pending.write_text(
+        json.dumps(snapshot(args.root), sort_keys=True, indent=1), encoding="utf-8"
+    )
+    os.replace(pending, args.record)
+    return 0
+
+
+def _cmd_tree_verify(args: argparse.Namespace) -> int:
+    before = _load_record(args.record)
+    allowed = {_allowed_name(args.root, value) for value in args.allow}
+    # A record outside the repo is never listed, so it needs no entry.
+    with contextlib.suppress(ValueError):
+        allowed.add(_allowed_name(args.root, str(args.record)))
+    problems = tree_problems(
+        args.root, before, frozenset(allowed), interrupted=args.interrupted
+    )
     for problem in problems:
         print(f"hard error: {problem}")
+    if not problems and args.interrupted:
+        print(INTERRUPTED_CLEAN)
     return EXIT_FAILED if problems else 0
 
 
+def _cmd_scratch_remove(args: argparse.Namespace) -> int:
+    """Delete `dir` only when it is the scratch directory: a real directory
+    named `SCRATCH_NAME`, strictly inside `root`, that git ignores."""
+    root, target = args.root.resolve(), args.dir
+    if not target.exists() and not target.is_symlink():
+        return 0
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError(f"{target} is not a real directory")
+    if target.name != SCRATCH_NAME or not target.resolve().is_relative_to(root):
+        raise ValueError(f"{target} is not a {SCRATCH_NAME} directory inside {root}")
+    ignored = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "-q", "--", str(target.resolve())],
+        capture_output=True,
+        check=False,
+        env=_git_env(),
+    )
+    if ignored.returncode:
+        raise ValueError(f"{target} is not ignored by git")
+    shutil.rmtree(target)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        description=(__doc__ or "").split("\n\n", maxsplit=1)[0]
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     result = commands.add_parser(
         "result", help="print the result line for test statuses"
@@ -197,13 +334,28 @@ def _parser() -> argparse.ArgumentParser:
     status.add_argument("file", type=Path)
     status.set_defaults(run=_cmd_state)
     tree = commands.add_parser("tree", help="record or verify file hashes")
-    tree.add_argument("action", choices=["record", "verify"])
-    tree.add_argument("root", type=Path)
-    tree.add_argument("record", type=Path, help="JSON file that holds the hashes")
-    tree.add_argument(
+    actions = tree.add_subparsers(dest="action", required=True)
+    record = actions.add_parser("record", help="record the hash of every file")
+    record.add_argument("root", type=Path)
+    record.add_argument("record", type=Path, help="JSON file that holds the hashes")
+    record.set_defaults(run=_cmd_tree_record)
+    verify = actions.add_parser("verify", help="check the files against a record")
+    verify.add_argument("root", type=Path)
+    verify.add_argument("record", type=Path, help="JSON file that holds the hashes")
+    verify.add_argument(
         "--allow", action="append", default=[], help="path the skill may change"
     )
-    tree.set_defaults(run=_cmd_tree)
+    verify.add_argument(
+        "--interrupted",
+        action="store_true",
+        help="the record is from an interrupted run",
+    )
+    verify.set_defaults(run=_cmd_tree_verify)
+    scratch = commands.add_parser("scratch", help="remove the scratch directory")
+    scratch.add_argument("action", choices=["remove"])
+    scratch.add_argument("root", type=Path)
+    scratch.add_argument("dir", type=Path)
+    scratch.set_defaults(run=_cmd_scratch_remove)
     return parser
 
 
@@ -211,12 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return args.run(args)
-    except (
-        OSError,
-        UnicodeDecodeError,
-        ValueError,
-        subprocess.CalledProcessError,
-    ) as error:
+    except (OSError, ValueError) as error:
         print(f"contract_report: {error}", file=sys.stderr)
         return EXIT_FAULT
 
