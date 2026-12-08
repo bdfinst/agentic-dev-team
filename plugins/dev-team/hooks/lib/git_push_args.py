@@ -9,13 +9,14 @@ Stdlib only.
 from __future__ import annotations
 
 import os
+import re
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 GIT = "git"
 PUSH = "push"
 # The dashed form of `git push`, as a command word of its own.
-_GIT_PUSH_COMMAND = f"{GIT}-{PUSH}"
+GIT_PUSH = f"{GIT}-{PUSH}"
 ALIAS_PREFIX = "alias."
 # An alias that starts with this runs a shell command.
 SHELL_ALIAS_MARKER = "!"
@@ -60,9 +61,30 @@ _PUSH_LONG_OPTIONS = {
         ("repo", "push-option", "receive-pack", "exec", "recurse-submodules"), _VALUE
     ),
 }
-_PUSH_SHORT_VALUE_OPTION = "-o"
+# `-o` takes a value; in a cluster (`-fo VAL`) only a trailing one takes the next word.
+_PUSH_SHORT_VALUE_OPTION = "o"
 _NEGATION_PREFIX = "no-"
 _FALSE_BOOLEANS = ("false", "no", "off", "0")
+# Config keys a push reads or an expansion can hide: the alias table, push
+# behaviour, remote selection and refspecs, tracking, and included files.
+_PUSH_CONFIG_KEY_RE = re.compile(
+    r"alias\..+|push\..+|include(?:if)?\..+|remote\.pushdefault"
+    r"|remote\..+\.(?:push|mirror)|branch\..+\.(?:merge|remote|pushremote)",
+    re.IGNORECASE,
+)
+# Git builtins that never run a push, so config set in the same command cannot
+# make them one. An alias that shadows a builtin is never expanded.
+_NON_PUSH_BUILTINS = frozenset(
+    {
+        "status", "log", "diff", "fetch", "config", "remote", "add", "commit",
+        "checkout", "switch", "branch", "rev-parse", "show", "pull", "merge",
+        "rebase", "stash", "reset", "restore", "clone", "init", "tag",
+        "worktree", "cherry-pick", "revert", "mv", "rm", "grep", "blame",
+        "describe", "ls-files", "ls-remote", "rev-list", "shortlog", "clean",
+        "reflog", "show-ref", "symbolic-ref", "for-each-ref", "cat-file",
+        "submodule", "help", "version",
+    }
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -78,101 +100,158 @@ class Push:
     follows_upstream: bool = False  # -c push.default=upstream: a bare push follows it
 
 
-def parse_push(
-    argv: list[str], env_aliases: frozenset[str] = frozenset()
-) -> Push | None:
-    """The push `argv` asks for, or None when it is not `git ... push`.
+def command_name(word: str) -> str:
+    """The name a command word runs as: its basename, lowercased, without a
+    Windows `.exe` suffix (`/usr/bin/GIT.EXE` is `git`)."""
+    return os.path.basename(word).lower().removesuffix(".exe")
 
-    `env_aliases` names aliases the environment defines; the scan cannot read
-    their expansion.
-    """
-    command = os.path.basename(argv[0]).lower() if argv else ""
-    if command == _GIT_PUSH_COMMAND:
-        return _parse_push_arguments(argv[1:], (), False, False, False)
-    if command != GIT:
-        return None
-    directories: list[str] = []
-    aliases: dict[str, str] = dict.fromkeys(env_aliases, SHELL_ALIAS_MARKER)
-    is_redirected = is_bulk = follows_upstream = False
+
+def is_push_config_key(key: str) -> bool:
+    """True for a config key that changes what a push sends or where it goes, or
+    can hide such a setting (an alias, an included file)."""
+    return _PUSH_CONFIG_KEY_RE.fullmatch(key) is not None
+
+
+@dataclass
+class _GitHead:
+    """What the words between `git` and its subcommand set."""
+
+    index: int = 1  # where the subcommand is in `argv`
+    directories: list[str] = field(default_factory=list)
+    aliases: dict[str, str] = field(default_factory=dict)
+    is_redirected: bool = False
+    is_bulk: bool = False
+    follows_upstream: bool = False
+    overrides_branch: bool = False  # `-c branch.<n>.<key>=...`
+
+
+def _read_git_head(argv: list[str], env_aliases: frozenset[str]) -> _GitHead:
+    head = _GitHead(aliases=dict.fromkeys(env_aliases, SHELL_ALIAS_MARKER))
     i = 1
     while i < len(argv):
         word = argv[i]
         if word == "-C" and i + 1 < len(argv):
-            directories.append(argv[i + 1])
+            head.directories.append(argv[i + 1])
             i += 2
         elif word == "-c" and i + 1 < len(argv):
             key, _, value = argv[i + 1].partition("=")
+            head.overrides_branch = head.overrides_branch or _is_branch_key(key)
             if key.lower().startswith(ALIAS_PREFIX):
-                aliases[key[len(ALIAS_PREFIX) :].lower()] = value
+                head.aliases[key[len(ALIAS_PREFIX) :].lower()] = value
             elif _config_pushes_many_branches(key, value):
-                is_bulk = True
+                head.is_bulk = True
             elif key.lower() == "push.default" and value in ("upstream", "tracking"):
-                follows_upstream = True
+                head.follows_upstream = True
             i += 2
         elif word == "--config-env" and i + 1 < len(argv):
-            is_bulk = _note_config_env(argv[i + 1], aliases) or is_bulk
+            _apply_config_env(argv[i + 1], head)
             i += 2
         elif word.startswith("--config-env="):
-            is_bulk = _note_config_env(word.partition("=")[2], aliases) or is_bulk
+            _apply_config_env(word.partition("=")[2], head)
             i += 1
         elif word in _GIT_REDIRECTING_OPTIONS:
-            is_redirected = True
+            head.is_redirected = True
             i += 2
         elif word in _GIT_VALUE_OPTIONS:
             i += 2
         elif (
             word.startswith("--") and word.split("=", 1)[0] in _GIT_REDIRECTING_OPTIONS
         ):
-            is_redirected = True
+            head.is_redirected = True
             i += 1
         elif word.startswith("-"):
             i += 1
         else:
             break
-    if i >= len(argv):
+    head.index = i
+    return head
+
+
+def git_subcommand(argv: list[str]) -> str | None:
+    """The lowercased subcommand of `git ...` as written (an alias is not
+    expanded), or None when `argv` is not a git command line."""
+    if not argv or command_name(argv[0]) != GIT:
         return None
-    subcommand, rest = argv[i], argv[i + 1 :]
+    index = _read_git_head(argv, frozenset()).index
+    return argv[index].lower() if index < len(argv) else None
+
+
+def parse_push(
+    argv: list[str],
+    env_aliases: frozenset[str] = frozenset(),
+    config_set: bool = False,
+) -> Push | None:
+    """The push `argv` asks for, or None when it is not `git ... push`.
+
+    `env_aliases` names aliases the environment defines; the scan cannot read
+    their expansion. `config_set` says the same command sets git configuration
+    the scan cannot read: a subcommand that is neither `push` nor a known
+    non-push builtin may then be an alias for a push.
+    """
+    command = command_name(argv[0]) if argv else ""
+    if command == GIT_PUSH:
+        return _parse_push_arguments(argv[1:], (), False, False, False)
+    if command != GIT:
+        return None
+    head = _read_git_head(argv, env_aliases)
+    directories, is_redirected = tuple(head.directories), head.is_redirected
+    if head.index >= len(argv):
+        return None
+    subcommand, rest = argv[head.index], argv[head.index + 1 :]
     for _ in range(_MAX_ALIAS_DEPTH):
         if subcommand == PUSH:
             break  # git never expands an alias that shadows a builtin
-        expansion = aliases.get(subcommand.lower())
+        expansion = head.aliases.get(subcommand.lower())
         if expansion is None:
             break
         words = _alias_words(expansion)
         if words is None:
-            return Push(tuple(directories), is_redirected, has_unreadable_alias=True)
+            return Push(directories, is_redirected, has_unreadable_alias=True)
         if not words:
             return None
         subcommand, rest = words[0], [*words[1:], *rest]
     else:
         # More levels than any sane alias chain: a loop, or too deep to follow.
-        return Push(tuple(directories), is_redirected, has_unreadable_alias=True)
+        return Push(directories, is_redirected, has_unreadable_alias=True)
     if subcommand != PUSH:
+        if config_set and subcommand.lower() not in _NON_PUSH_BUILTINS:
+            return Push(directories, is_redirected, has_unreadable_alias=True)
         return None
+    if head.follows_upstream and head.overrides_branch:
+        # The upstream the push follows is set on the command line: unreadable.
+        return Push(directories, is_redirected, has_unreadable_alias=True)
     return _parse_push_arguments(
-        rest, tuple(directories), is_redirected, is_bulk, follows_upstream
+        rest, directories, is_redirected, head.is_bulk, head.follows_upstream
     )
 
 
-def _note_config_env(setting: str, aliases: dict[str, str]) -> bool:
+def _is_branch_key(key: str) -> bool:
+    return key.lower().startswith("branch.")
+
+
+def _apply_config_env(setting: str, head: _GitHead) -> None:
     """`--config-env=<key>=<VAR>` reads the value from the environment: an alias
-    the scan cannot expand, or config of unknown effect. True when the key can
-    make a push send more than the current branch."""
+    the scan cannot expand, or config of unknown effect. Records what the key
+    can do to a push."""
     key = setting.partition("=")[0].lower()
     if key.startswith(ALIAS_PREFIX):
-        aliases[key[len(ALIAS_PREFIX) :]] = SHELL_ALIAS_MARKER
-    return _config_pushes_many_branches(key, None)
+        head.aliases[key[len(ALIAS_PREFIX) :]] = SHELL_ALIAS_MARKER
+    head.overrides_branch = head.overrides_branch or _is_branch_key(key)
+    head.is_bulk = _config_pushes_many_branches(key, None) or head.is_bulk
 
 
 def _alias_words(expansion: str) -> list[str] | None:
-    """The words an alias expands to, or None when a shell command or a quote
-    the scan cannot read hides them."""
+    """The words an alias expands to, or None when a shell command, a leading
+    option or a quote the scan cannot read hides them."""
     if expansion.startswith(SHELL_ALIAS_MARKER):
         return None
     try:
-        return shlex.split(expansion)
+        words = shlex.split(expansion)
     except ValueError:
         return None
+    # An alias that starts with an option (`-C dir push`) changes the git
+    # invocation itself, which the scan does not follow.
+    return None if words and words[0].startswith("-") else words
 
 
 def _config_pushes_many_branches(key: str, value: str | None) -> bool:
@@ -209,6 +288,14 @@ def _long_option_kind(name: str) -> str:
     return _BULK if _BULK in kinds else _FLAG
 
 
+def _short_cluster_values(word: str) -> int:
+    """How many following words the short options in `word` take as values: `-o`
+    takes the next word unless text follows it in the cluster (`-ofoo`)."""
+    flags = word[1:]
+    at = flags.find(_PUSH_SHORT_VALUE_OPTION)
+    return 1 if at != -1 and at == len(flags) - 1 else 0
+
+
 def _parse_push_arguments(
     args: list[str],
     directories: tuple[str, ...],
@@ -225,8 +312,8 @@ def _parse_push_arguments(
         if word == "--":
             positionals.extend(args[i:])
             break
-        if word == _PUSH_SHORT_VALUE_OPTION:
-            i += 1
+        if word.startswith("-") and not word.startswith("--"):
+            i += _short_cluster_values(word)
         elif word.startswith("--"):
             name, equals, _value = word[2:].partition("=")
             kind = _long_option_kind(name)
@@ -234,7 +321,7 @@ def _parse_push_arguments(
             pushes_tags = pushes_tags or kind == _TAGS
             if kind == _VALUE and not equals:
                 i += 1
-        elif not word.startswith("-"):
+        else:
             positionals.append(word)
     # The first positional is the repository, even when `--repo` names one:
     # git-push(1) gives the argument precedence over the option.
