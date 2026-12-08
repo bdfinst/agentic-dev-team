@@ -86,4 +86,4 @@ Stack hints: .NET component tests often use `WebApplicationFactory<TEntryPoint>`
 
 - `test-health` invokes this skill for a multi-deployable target and summarizes its minimum E2E set and overlap findings.
 - One application: `cd-test-architecture`. One unit: `test-design-advisor`. Per-file smells, including the four layer smells: `test-smell-review`.
-- Hand fixes to `/plan` or `/build`.
+- Hand fixes to `/plan` or `/build`. For one component's missing contract tests, `/contract-testing` writes and verifies them.

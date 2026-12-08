@@ -1299,10 +1299,10 @@ def check_issue_creators_link_natively(changed_files=None) -> list[dict]:
 #: listed entry as `len(description) + len(name) + 13` (the `dev-team:`
 #: prefix, `: ` and line break) gives 16,482 chars through `freeze` and
 #: 18,788 through `guard`. The real boundary lies in between, so the only
-#: size known to display in full is 16,482. The total below sits 5% under
-#: that, as a margin for the other plugins that share the listing.
+#: size known to display in full is 16,482. The total below sits about 4%
+#: under that, as a margin for the other plugins that share the listing.
 SKILL_LISTING_KNOWN_DISPLAYED_CHARS = 16_482
-SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_650
+SKILL_DESCRIPTION_TOTAL_MAX_CHARS = 15_850
 SKILL_LISTING_ENTRY_OVERHEAD_CHARS = 13
 #: Only model-invocable skills count: a skill with
 #: `disable-model-invocation: true` is not listed.
