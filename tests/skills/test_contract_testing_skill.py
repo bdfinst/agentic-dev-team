@@ -212,6 +212,27 @@ def test_every_component_command_passes_the_component_as_a_flag(stop_rows):
     assert [c for c in commands if '--component "<component>"' not in c] == []
 
 
+def unattended_without_yes(commands: list[str]) -> list[str]:
+    """Printed commands that pass `--unattended` and not `--yes`. An unattended
+    run without `--yes` always stops at `roles-unapproved`."""
+    return [c for c in commands if "--unattended" in c and "--yes" not in c]
+
+
+def test_no_next_command_runs_unattended_without_yes(stop_rows):
+    commands = [
+        c
+        for row in stop_rows
+        for c in PRINTED_COMMAND_PATTERN.findall(row["Next command"])
+    ]
+    assert unattended_without_yes(commands) == []
+
+
+def test_unattended_scan_flags_a_command_without_yes():
+    assert unattended_without_yes(
+        ["/contract-testing --unattended", "/contract-testing --unattended --yes"]
+    ) == ["/contract-testing --unattended"]
+
+
 @pytest.mark.parametrize(
     ("cell", "placeholder", "expected"),
     [

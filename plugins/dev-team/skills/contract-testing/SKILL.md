@@ -112,7 +112,7 @@ Each row has an id. Other sections and the references name a row by its id, as i
 | `roles-rejected` | The user rejects the detected roles and gives no replacement. | The skill wrote no file. Asks which role applies. | `/contract-testing "<target>" --component "<component>"` | `contract-testing-result: blocked` |
 | `roles-unapproved` | The run is unattended without `--yes`, so the roles need approval. | The skill wrote no file. Lists the detected roles. | `/contract-testing "<target>" --component "<component>" --unattended --yes` | `contract-testing-result: blocked` |
 | `component-unknown` | `--component` matches no detected component. | The skill wrote no file. Lists the detected components. | `/contract-testing "<target>" --component "<component>"` | `contract-testing-result: blocked` |
-| `component-ambiguous` | The run is unattended or `--yes`, no component is given, and the target has more than one component. | The skill wrote no file. Lists the components. | `/contract-testing "<target>" --component "<component>" --unattended` | `contract-testing-result: blocked` |
+| `component-ambiguous` | The run is unattended or `--yes`, no component is given, and the target has more than one component. | The skill wrote no file. Lists the components. | `/contract-testing "<target>" --component "<component>" --unattended --yes` | `contract-testing-result: blocked` |
 | `target-unknown` | `<target>` is not an existing directory. | The skill wrote no file. Names the path. | `/contract-testing "<target>"` | `contract-testing-result: blocked` |
 
 ## Flag rules
