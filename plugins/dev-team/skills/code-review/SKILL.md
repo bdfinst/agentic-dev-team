@@ -514,6 +514,15 @@ structural signal — exactly the diff shape this gate skips. Widen
 which lens probably no-ops. Same evidence-first discipline
 `knowledge/verification-mode.md` applies to tier-down opt-ins.
 
+**Focus list.** `$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/change_focus.py --base <rev>`
+lists, for a diff, each
+removed or replaced hunk with its enclosing function, and the call sites of
+each changed symbol outside the diff. It prints `{"removed": [...],
+"callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. An entry carries
+`truncated: true` when its lines or call sites were capped; `symbolsTruncated`
+is true when changed symbols past the cap were not searched. No step of this
+skill runs it yet.
+
 ### 4. Run each enabled agent
 
 **Dispatch-capability gate (re-confirm here, not just at the top of this file — issue #1461).** Before spawning anything below, re-verify the `Agent`/`Task` tool is present in this toolset. If it is not, STOP per the Orchestrator constraints above — do not fall back to reviewing the files yourself, inline, as a stand-in for the panel; report the missing capability and halt the run before any agent is spawned.
