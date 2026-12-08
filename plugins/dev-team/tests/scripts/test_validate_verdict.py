@@ -281,6 +281,81 @@ def test_rejects_a_refutation_quoting_the_one_line_block_comment_itself():
     _assert_rejected(result, "quote")
 
 
+def _file_with(block: list[str], at: int) -> list[str]:
+    """`_file_lines()` with `block` replacing the lines from 1-based `at`."""
+    lines = _file_lines()
+    lines[at - 1 : at - 1 + len(block)] = block
+    return lines
+
+
+_DOCSTRING_BLOCK = [
+    'QUERY = """',
+    "SELECT 1",
+    '"""',
+    "def f():",
+    '    """Return',
+    '    the total."""',
+    "    if not items: return 0",
+]
+
+
+@pytest.mark.parametrize(
+    ("quoted", "valid"),
+    [
+        ("def f():", True),
+        ("if not items: return 0", True),
+        ('the total."""', False),
+        ("SELECT 1", False),
+    ],
+    ids=[
+        "code-after-a-string",
+        "code-after-a-docstring",
+        "docstring-end",
+        "string-body",
+    ],
+)
+def test_a_triple_quote_opened_after_code_on_its_line_starts_a_span(quoted, valid):
+    lines = _file_with(_DOCSTRING_BLOCK, 10)
+
+    result = vv.validate(_refuted(f"`{quoted}`"), lines, 13)
+
+    assert result["valid"] is valid, result["error"]
+
+
+@pytest.mark.parametrize(
+    ("opener", "closer"),
+    [
+        ("foo(); /*", "*/"),
+        ('r"""Return the total', '"""'),
+        ('x = f"""Return', '"""'),
+        ("<p>text <!--", "-->"),
+    ],
+    ids=["trailing-block-opener", "raw-docstring", "f-string-assignment", "html"],
+)
+def test_rejects_a_refutation_quoting_only_a_line_in_a_span_opened_mid_line(
+    opener, closer
+):
+    lines = _lines_with_a_span(opener, closer, f"    {QUOTED_LINE}")
+
+    _assert_rejected(
+        vv.validate(_refuted(f"`{QUOTED_LINE}`"), lines, ISSUE_LINE), "quote"
+    )
+
+
+@pytest.mark.parametrize(
+    ("quoted_at", "valid"), [(25, False), (36, True)], ids=["inside", "after-closer"]
+)
+def test_a_span_opened_beyond_the_quote_window_still_covers_the_window(
+    quoted_at, valid
+):
+    lines = _file_with(['QUERY = """'], 1)
+    lines[31] = '"""'
+
+    result = vv.validate(_refuted(f"`filler line {quoted_at}`"), lines, 30)
+
+    assert result["valid"] is valid, result["error"]
+
+
 @pytest.mark.parametrize(
     "code",
     ["*p = NULL;", "*args, **kwargs", "--count;", "**kwargs"],

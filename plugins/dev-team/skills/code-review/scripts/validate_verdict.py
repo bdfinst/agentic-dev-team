@@ -11,9 +11,11 @@ model, whether that output is usable:
 - A REFUTED verdict must quote a real code line near the issue, so a
   refutation cannot rest on a paraphrase the model invented. A comment line
   does not count, because a comment is text a change can plant. A comment
-  line starts with ``#``, ``//``, ``* ``, ``*/``, ``-- ``, a bare ``*``, or a
-  bare ``--``, or it lies in or on a triple-quote, ``/* ... */``, or
-  ``<!-- ... -->`` span, tracked from line 1 of the file.
+  line starts with ``#``, ``//``, ``* ``, ``*/``, or ``-- ``, or it lies in
+  or on a triple-quote, ``/* ... */``, or ``<!-- ... -->`` span, tracked from
+  line 1 of the file. A span opens at its opener anywhere in a line, so the
+  line that holds the opener counts as comment even when code precedes the
+  opener (``query = '''``): a refutation never rests on such a line.
 
 ``validate()`` is pure. The CLI reads the file and the raw output, prints the
 result as JSON, and always exits 0 for a well-formed invocation; a missing
@@ -95,20 +97,25 @@ def _collapse(text: str) -> str:
 
 #: A line that starts with one of these is a comment. A quote of only such
 #: lines proves nothing about what the code does, and a comment is text an
-#: attacker can plant in the changed file. A bare ``*`` or ``--`` counts, but
-#: ``*p = value``, ``*args``, and ``--count;`` are code.
+#: attacker can plant in the changed file. ``*p = value``, ``*args``, and
+#: ``--count;`` are code.
 _COMMENT_PREFIXES = ("#", "//", "* ", "*/", "-- ")
-_BARE_COMMENT_MARKERS = ("*", "--")
 
-#: Span openers and the text that closes each. A span runs from a line that
-#: starts with the opener to the line that holds the closer; both lines and
-#: every line between count as comment. An opener and its closer on one line
-#: make that single line a comment.
+#: Span openers and the text that closes each. A span opens at an opener
+#: anywhere in a line, with any string prefix (``r"""``, ``f'''``) before it, and
+#: runs to the line that holds the closer. The opener line, every line
+#: between, and the closer line count as comment. An opener and its closer on
+#: one line make that single line a comment. The opener line counts even when
+#: code precedes the opener: that is fail-safe, because a refutation that
+#: quotes it is rejected, so the issue stays scored. A match inside a string
+#: (the ``/*`` of ``"src/*.py"``) opens a span too, which only rejects more.
 _SPANS = {'"""': '"""', "'''": "'''", "/*": "*/", "<!--": "-->"}
 
 
-def _is_single_line_comment(text: str) -> bool:
-    return text in _BARE_COMMENT_MARKERS or text.startswith(_COMMENT_PREFIXES)
+def _first_opener(text: str) -> str | None:
+    """The span opener that occurs first in ``text``, or ``None``."""
+    found = [(text.index(o), o) for o in _SPANS if o in text]
+    return min(found)[1] if found else None
 
 
 def _comment_flags(file_lines: list[str]) -> list[bool]:
@@ -123,14 +130,15 @@ def _comment_flags(file_lines: list[str]) -> list[bool]:
             flags.append(True)
             if closer in text:
                 closer = None
-            continue
-        opener = next((o for o in _SPANS if text.startswith(o)), None)
-        if opener is not None:
+        elif text.startswith(_COMMENT_PREFIXES):
             flags.append(True)
-            if _SPANS[opener] not in text[len(opener) :]:
+        elif (opener := _first_opener(text)) is not None:
+            flags.append(True)
+            after_opener = text[text.index(opener) + len(opener) :]
+            if _SPANS[opener] not in after_opener:
                 closer = _SPANS[opener]
-            continue
-        flags.append(_is_single_line_comment(text))
+        else:
+            flags.append(False)
     return flags
 
 
