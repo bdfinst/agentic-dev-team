@@ -3321,6 +3321,64 @@
       "anchor": "5-load-phase-context"
     }
   },
+  "plugins/dev-team/skills/contract-testing/SKILL.md": {
+    "Parse Arguments": {
+      "summary": "Positional: `<component>`.",
+      "anchor": "parse-arguments"
+    },
+    "Glossary": {
+      "summary": "| Term | Meaning |",
+      "anchor": "glossary"
+    },
+    "Steps": {
+      "summary": "Run the gates in this order.",
+      "anchor": "steps"
+    },
+    "1. Component": {
+      "summary": "1.",
+      "anchor": "1-component"
+    },
+    "2. Preflight": {
+      "summary": "1.",
+      "anchor": "2-preflight"
+    },
+    "3. Roles": {
+      "summary": "1.",
+      "anchor": "3-roles"
+    },
+    "4. Artifact approval": {
+      "summary": "1.",
+      "anchor": "4-artifact-approval"
+    },
+    "5. Write": {
+      "summary": "1.",
+      "anchor": "5-write"
+    },
+    "6. Verify": {
+      "summary": "1.",
+      "anchor": "6-verify"
+    },
+    "7. Report": {
+      "summary": "1.",
+      "anchor": "7-report"
+    },
+    "Stop conditions": {
+      "summary": "| Condition | Message | Next command | Result line |",
+      "anchor": "stop-conditions"
+    },
+    "Flag rules": {
+      "summary": "`--approved` skips the role prompt only.",
+      "anchor": "flag-rules"
+    },
+    "Constraints": {
+      "summary": "Write only test code, test configuration, test dependencies, and contract artifacts.",
+      "anchor": "constraints"
+    },
+    "Final line": {
+      "summary": "The last line of every run is `contract-testing-result: <passed|draft-only|blocked|not-run|failed>`.",
+      "anchor": "final-line"
+    }
+  },
   "plugins/dev-team/skills/cost-report/SKILL.md": {
     "Steps": {
       "summary": "1.",

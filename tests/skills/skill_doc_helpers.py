@@ -339,6 +339,43 @@ def first_line_outside_code(text: str, pattern: str) -> int | None:
     return None
 
 
+#: A cell boundary is a pipe that is not escaped.
+_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+
+
+def split_table_cells(line: str) -> list[str]:
+    """The stripped cells of one markdown table row. An escaped pipe (`\\|`)
+    stays inside its cell and is returned as a plain `|`."""
+    inner = line.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip().replace("\\|", "|") for cell in _CELL_SPLIT.split(inner)]
+
+
+def table_rows(section_text: str) -> list[dict[str, str]]:
+    """Rows of the first markdown table in `section_text`, as dicts keyed by
+    the header cells. Returns `[]` when the text holds no table. Raises
+    `ValueError("row N: expected X cells, got Y")` for the first data row (N
+    counts from 1) whose cell count differs from the header's."""
+    block: list[str] = []
+    for raw in section_text.splitlines():
+        line = raw.strip()
+        if line.startswith("|"):
+            block.append(line)
+        elif block:
+            break
+    if len(block) < 2:
+        return []
+    header = split_table_cells(block[0])
+    rows = []
+    for number, line in enumerate(block[2:], start=1):
+        cells = split_table_cells(line)
+        if len(cells) != len(header):
+            raise ValueError(
+                f"row {number}: expected {len(header)} cells, got {len(cells)}"
+            )
+        rows.append(dict(zip(header, cells, strict=True)))
+    return rows
+
+
 def headings_outside_code(text: str, level: int) -> list[str]:
     """Titles of the `level`-deep markdown headings (`## ` for level 2) found
     outside fenced code blocks, in file order."""

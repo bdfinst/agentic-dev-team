@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from skill_doc_helpers import split_table_cells
 
 from _repo_root import REPO_ROOT
 
@@ -14,8 +15,6 @@ REQUIRED_COLUMNS = ("Command", "Exit code", "Observed result", "Verified")
 VERIFIED_VALUE = "yes"
 VERSION_LINE = re.compile(r"^Microcks version run: (\d+\.\d+\.\d+)$", re.MULTILINE)
 IMAGE_REF = re.compile(r"(microcks-uber(?:-async-minion)?):([\w.-]+)")
-# A cell boundary is a pipe that is not escaped.
-CELL_SPLIT = re.compile(r"(?<!\\)\|")
 INTEGER = re.compile(r"[0-9]+")
 
 HEADER = ("#", "Question", "Command", "Exit code", "Observed result", "Verified")
@@ -27,12 +26,6 @@ VALID_ROW = {
     "Observed result": "HTTP 201",
     "Verified": "yes",
 }
-
-
-def split_cells(line: str) -> list[str]:
-    return [
-        c.strip() for c in CELL_SPLIT.split(line.removeprefix("|").removesuffix("|"))
-    ]
 
 
 def results_block(markdown: str) -> list[str]:
@@ -61,11 +54,11 @@ def parse_results(markdown: str) -> tuple[list[tuple[int, dict[str, str]]], list
     block = results_block(markdown)
     if len(block) < 2:
         return [], ["Results table missing"]
-    header = split_cells(block[0])
+    header = split_table_cells(block[0])
     defects = [f"{col} column missing" for col in REQUIRED_COLUMNS if col not in header]
     rows = []
     for number, line in enumerate(block[2:], start=1):
-        cells = split_cells(line)
+        cells = split_table_cells(line)
         if len(cells) != len(header):
             defects.append(
                 f"row {number}: expected {len(header)} cells, got {len(cells)}"
