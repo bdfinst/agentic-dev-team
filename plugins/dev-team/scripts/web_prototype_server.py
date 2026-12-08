@@ -559,7 +559,9 @@ def kill_process_group(pid: int) -> None:
     for a group that holds only zombies, so EPERM is swallowed only when no live
     member remains; with one, nothing was signalled and the failure is reported."""
     if is_own_process_or_group(pid):
-        raise ScriptError(f"refusing to signal {pid}: it is this script's own group")
+        raise ScriptError(
+            f"refusing to signal {pid}: it is this script's own process or process group"
+        )
     try:
         os.killpg(pid, signal.SIGKILL)
     except ProcessLookupError:

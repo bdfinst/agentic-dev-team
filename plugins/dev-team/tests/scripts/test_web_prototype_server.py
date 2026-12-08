@@ -1719,7 +1719,7 @@ class TestIdentityRules:
         assert not state.exists()
 
     @pytest.mark.parametrize("own", ["pid", "group"])
-    def test_the_signalling_function_itself_refuses_this_scripts_own_group(
+    def test_the_signalling_function_itself_refuses_this_scripts_own_process_or_group(
         self, monkeypatch, own
     ):
         calls: list[tuple[int, int]] = []
@@ -1889,23 +1889,31 @@ class TestSpawnWithoutState:
         assert world.killed == [900]
         assert not wps.paths(main_repo).state.exists()
 
+    @pytest.mark.skipif(
+        hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores modes"
+    )
     def test_a_failed_state_write_stops_the_server(self, main_repo):
         _configured(main_repo, "--cmd", "serve {port}")
         world = FakeWorld()
         state = wps.paths(main_repo).state
 
-        def spawn_then_block_the_state_file(command, cwd, log):
+        def spawn_then_make_the_state_dir_read_only(command, cwd, log):
             proc = world._spawn(command, cwd, log)
-            state.mkdir()  # the atomic replace onto a directory fails
+            state.parent.chmod(0o500)  # the temp file for the atomic write fails
             return proc
 
-        rt = dataclasses.replace(world.runtime(), spawn=spawn_then_block_the_state_file)
+        rt = dataclasses.replace(
+            world.runtime(), spawn=spawn_then_make_the_state_dir_read_only
+        )
 
-        with pytest.raises(OSError):
-            wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+        try:
+            with pytest.raises(PermissionError):
+                wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+        finally:
+            state.parent.chmod(0o700)
 
         assert world.killed == [900]
-        assert not state.is_file()
+        assert not state.exists()
 
 
 @posix_only
