@@ -1872,7 +1872,9 @@ class TestWorktreeLock:
 
 @posix_only
 class TestSpawnWithoutState:
-    def test_a_failure_between_spawn_and_state_write_stops_the_server(self, main_repo):
+    def test_an_interrupt_while_reading_the_start_time_stops_the_server(
+        self, main_repo
+    ):
         _configured(main_repo, "--cmd", "serve {port}")
         world = FakeWorld()
 
@@ -1886,6 +1888,24 @@ class TestSpawnWithoutState:
 
         assert world.killed == [900]
         assert not wps.paths(main_repo).state.exists()
+
+    def test_a_failed_state_write_stops_the_server(self, main_repo):
+        _configured(main_repo, "--cmd", "serve {port}")
+        world = FakeWorld()
+        state = wps.paths(main_repo).state
+
+        def spawn_then_block_the_state_file(command, cwd, log):
+            proc = world._spawn(command, cwd, log)
+            state.mkdir()  # the atomic replace onto a directory fails
+            return proc
+
+        rt = dataclasses.replace(world.runtime(), spawn=spawn_then_block_the_state_file)
+
+        with pytest.raises(OSError):
+            wps.main(["start", "--repo", str(main_repo)], runtime=rt)
+
+        assert world.killed == [900]
+        assert not state.is_file()
 
 
 @posix_only
@@ -1954,13 +1974,25 @@ class TestPortReachesTheFramework:
         assert found.needs_command
         assert "more than one command" in found.reason
 
-    @pytest.mark.parametrize(
-        "body", ["tsc && vite", "rimraf dist; next dev", "vite 2>&1", "vite >&2"]
-    )
+    @pytest.mark.parametrize("body", ["tsc && vite", "rimraf dist; next dev"])
     def test_a_command_before_the_framework_is_fine(self, body):
         found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
 
         assert not found.needs_command
+
+    @pytest.mark.parametrize("body", ["vite 2>&1", "vite >&2", "next dev 1>&-"])
+    def test_a_redirection_after_the_framework_is_not_another_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert not found.needs_command
+
+    @pytest.mark.parametrize(
+        "body", ["vite 2>&1 | tee out.log", "vite >&2 & node api.js"]
+    )
+    def test_a_redirection_does_not_hide_a_second_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert "more than one command" in found.reason
 
     def test_an_environment_port_form_reaches_every_command(self):
         found = wps.detect(

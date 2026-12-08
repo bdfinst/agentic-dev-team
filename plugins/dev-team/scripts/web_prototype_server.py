@@ -94,6 +94,9 @@ HTTP_PROBE_TIMEOUT_S = 2
 #: Seconds allowed for one `ps` call about one process.
 PS_PROCESS_TIMEOUT_S = 5
 
+#: The `ps -o stat=` letter that starts a zombie's state.
+ZOMBIE_STAT_PREFIX = "Z"
+
 #: Seconds allowed for one `ps` call that lists every process.
 PS_LISTING_TIMEOUT_S = 10
 
@@ -497,8 +500,9 @@ def is_live_group_leader(
     makes every server. A process that is not a leader is a stranger that reused
     the pid, and must never be signalled. A zombie is dead unless its group still
     holds live workers: where init does not reap orphans (a container), a killed
-    server stays one, and its group id still reads as its pid. When `ps` cannot say, the leader counts as alive, so the
-    state is kept rather than a live server forgotten."""
+    server stays one, and its group id still reads as its pid. When `ps` cannot
+    say, the leader counts as alive, so the state is kept rather than a live
+    server forgotten."""
     try:
         reaped, _ = os.waitpid(pid, os.WNOHANG)  # reap our own exited child
     except ChildProcessError:
@@ -512,7 +516,7 @@ def is_live_group_leader(
     except ProcessLookupError:
         return False
     stat = (read_stat or process_stat)(pid)
-    if stat is None or not stat.startswith("Z"):
+    if stat is None or not stat.startswith(ZOMBIE_STAT_PREFIX):
         return True
     # A dead leader whose workers still run is still a server to stop.
     return (has_live_members or _group_has_live_members)(pid)
@@ -536,13 +540,13 @@ def _group_has_live_members(pgid: int) -> bool:
         if (
             len(fields) == 2
             and fields[0] == str(pgid)
-            and not fields[1].startswith("Z")
+            and not fields[1].startswith(ZOMBIE_STAT_PREFIX)
         ):
             return True
     return False
 
 
-def is_own_group(pid: int) -> bool:
+def is_own_process_or_group(pid: int) -> bool:
     """True for this script's own process or process group: never a target."""
     return pid in (os.getpid(), os.getpgrp())
 
@@ -554,7 +558,7 @@ def kill_process_group(pid: int) -> None:
     A group that is already gone is not an error. macOS answers EPERM, not ESRCH,
     for a group that holds only zombies, so EPERM is swallowed only when no live
     member remains; with one, nothing was signalled and the failure is reported."""
-    if is_own_group(pid):
+    if is_own_process_or_group(pid):
         raise ScriptError(f"refusing to signal {pid}: it is this script's own group")
     try:
         os.killpg(pid, signal.SIGKILL)
@@ -622,7 +626,8 @@ def resolve_command(repo: Path, config: dict) -> str:
         raise NeedsCommand(
             f"no dev command known for this project ({found.reason}). Save one that "
             f"has {PORT_PLACEHOLDER} where the port goes, for example:\n"
-            f'  web_prototype_server.py config set --cmd "node server.js --port {PORT_PLACEHOLDER}"'
+            "  web_prototype_server.py config set --cmd "
+            f'"node server.js --port {PORT_PLACEHOLDER}"'
         )
     return found.dev_command
 
@@ -632,8 +637,8 @@ def log_shows_lost_port_race(log_text: str, port: int) -> bool:
     failure on another port (Vite's HMR port, say) is no reason to retry. A line
     that names no port (Python's `Errno 98`, Node's `code: 'EADDRINUSE'`) is about
     the chosen port only when no bind failure in the log names another one."""
-    other_port_named = False
-    portless = False
+    saw_other_port_failure = False
+    saw_unnamed_port_failure = False
     for line in log_text.splitlines():
         if not BIND_RACE.search(line):
             continue
@@ -641,10 +646,10 @@ def log_shows_lost_port_race(log_text: str, port: int) -> bool:
         if port in named:
             return True
         if named:
-            other_port_named = True
+            saw_other_port_failure = True
         else:
-            portless = True
-    return portless and not other_port_named
+            saw_unnamed_port_failure = True
+    return saw_unnamed_port_failure and not saw_other_port_failure
 
 
 def _read_log_tail(log: Path) -> str:
@@ -692,7 +697,7 @@ def _write_state(
     port: int,
     url: str,
     command: str,
-    start_epoch: int | None,
+    start_epoch: int,
 ) -> None:
     state = {
         "pid": pid,
@@ -737,7 +742,7 @@ class Identity(enum.Enum):
     """Whether the recorded pid is still the process `start` made."""
 
     OURS = "ours"
-    STRANGER = "stranger"  # dead, or a different process that reused the pid
+    NOT_OURS = "not ours"  # dead, or a different process that reused the pid
     UNKNOWN = "unknown"  # a live leader, but `ps` gave no start time to compare
 
 
@@ -745,21 +750,21 @@ def identify_server(state: dict, rt: Runtime) -> Identity:
     """OURS only for the process `start` recorded: a live group leader that is not
     this script's own group and still has the start time recorded with its pid.
     A stranger that reused the pid must never be signalled. State with no recorded
-    start time is a STRANGER's without asking `ps` (`start` never records a server
+    start time is NOT_OURS without asking `ps` (`start` never records a server
     without one). When `ps` cannot read the start time of a live leader, the
     answer is UNKNOWN: the state is kept, not deleted with the server running."""
     pid = state["pid"]
-    if is_own_group(pid) or not rt.leader_alive(pid):
-        return Identity.STRANGER
+    if is_own_process_or_group(pid) or not rt.leader_alive(pid):
+        return Identity.NOT_OURS
     recorded = state.get("start_epoch")
     if isinstance(recorded, bool) or not isinstance(recorded, int):
-        return Identity.STRANGER
+        return Identity.NOT_OURS
     actual = rt.start_time(pid)
     if actual is None:
         return Identity.UNKNOWN
     if abs(actual - recorded) <= START_TIME_TOLERANCE_S:
         return Identity.OURS
-    return Identity.STRANGER
+    return Identity.NOT_OURS
 
 
 def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
@@ -772,7 +777,7 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     identity = identify_server(state, rt)
     if identity is Identity.UNKNOWN:
         return ServerStatus.UNKNOWN, state
-    if identity is Identity.STRANGER:
+    if identity is Identity.NOT_OURS:
         where.state.unlink(missing_ok=True)
         return ServerStatus.NOT_RUNNING, None
     if not rt.http_get(state["url"]):
@@ -780,7 +785,7 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
     return ServerStatus.RUNNING, state
 
 
-def _unknown_message(state: dict) -> str:
+def _unknown_identity_message(state: dict) -> str:
     return (
         f"cannot tell whether process {state['pid']} is the dev server: ps gave "
         "no start time for it. The state is kept; try again"
@@ -819,7 +824,7 @@ def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
         print(state["url"], file=out)
         return EXIT_OK
     if status is ServerStatus.UNKNOWN:
-        print(_unknown_message(state), file=out)
+        print(_unknown_identity_message(state), file=out)
     elif status is ServerStatus.UNRESPONSIVE:
         print(
             f"no server answering: process {state['pid']} is running but "
@@ -840,7 +845,7 @@ def stop_command(repo: Path, rt: Runtime, out: TextIO) -> int:
             return EXIT_OK
         identity = identify_server(state, rt)
         if identity is Identity.UNKNOWN:
-            raise ScriptError(_unknown_message(state))
+            raise ScriptError(_unknown_identity_message(state))
         if identity is Identity.OURS:
             rt.kill_group(state["pid"])
             print(f"stopped the dev server (process group {state['pid']})", file=out)
@@ -850,7 +855,7 @@ def stop_command(repo: Path, rt: Runtime, out: TextIO) -> int:
     return EXIT_OK
 
 
-def _abandon(where: Paths, proc: Process, rt: Runtime) -> None:
+def _stop_and_forget(where: Paths, proc: Process, rt: Runtime) -> None:
     """Stop a spawned server that will not be reported, and forget it."""
     rt.kill_group(proc.pid)
     proc.wait()
@@ -876,7 +881,7 @@ def _spawn_and_record(
             )
         _write_state(where, proc.pid, port, url, command, start_epoch)
     except BaseException:
-        _abandon(where, proc, rt)
+        _stop_and_forget(where, proc, rt)
         raise
     return proc
 
@@ -898,7 +903,7 @@ def _start_locked(
         print(running["url"], file=out, flush=True)
         return EXIT_OK
     if status is ServerStatus.UNKNOWN:
-        raise ScriptError(_unknown_message(running))
+        raise ScriptError(_unknown_identity_message(running))
     if status is ServerStatus.UNRESPONSIVE:
         raise ScriptError(
             f"process {running['pid']} from an earlier start is still running but "
@@ -910,8 +915,8 @@ def _start_locked(
     for attempt in range(1, MAX_START_ATTEMPTS + 1):
         port = rt.pick_port()
         url = f"http://localhost:{port}"
-        resolved = command.replace(PORT_PLACEHOLDER, str(port))
-        proc = _spawn_and_record(where, repo, rt, resolved, port, url)
+        command_with_port = command.replace(PORT_PLACEHOLDER, str(port))
+        proc = _spawn_and_record(where, repo, rt, command_with_port, port, url)
         print(
             f"waiting up to {timeout_s} s for the dev server on port {port}",
             file=out,
@@ -921,16 +926,16 @@ def _start_locked(
         if outcome is WaitOutcome.ANSWERED:
             print(url, file=out, flush=True)
             return EXIT_OK
-        _abandon(where, proc, rt)
-        may_retry = attempt < MAX_START_ATTEMPTS
-        if not (
+        _stop_and_forget(where, proc, rt)
+        retry = (
             outcome is WaitOutcome.EXITED
-            and may_retry
+            and attempt < MAX_START_ATTEMPTS
             and log_shows_lost_port_race(_read_log_tail(where.log), port)
-        ):
-            break
-    _report_failed_start(where, outcome, proc, timeout_s, err)
-    return EXIT_FAILED
+        )
+        if not retry:
+            _report_failed_start(where, outcome, proc, timeout_s, err)
+            return EXIT_FAILED
+    raise AssertionError("unreachable: the last attempt never retries")
 
 
 def _report_failed_start(
@@ -978,7 +983,8 @@ def install_dependencies(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> i
     code, output = rt.run_install(command, repo)
     if code != 0:
         print(
-            f"install failed with exit code {code}. Last {LOG_TAIL_LINES} output lines:",
+            f"install failed with exit code {code}. "
+            f"Last {LOG_TAIL_LINES} output lines:",
             file=err,
         )
         print("\n".join(output.splitlines()[-LOG_TAIL_LINES:]), file=err)
