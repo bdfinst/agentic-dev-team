@@ -55,7 +55,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Fix-loop rounds
 
-Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--round <n>` and `--prior-refuted` to the previous round's `applied.json`. Only the scripts write `source`, and the sweep runs in round 1 only. From round 2 on, `select` and `apply` remove `source` from every issue and `topFindings` entry, so a lens cannot label its own issue `gap-sweep` to inherit a refuted sweep entry. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
+Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--round <n>` and `--prior-refuted` to the previous round's `applied.json`. Only the scripts write `source`, and only `gap_sweep.py fold` does, in round 1, when it keeps a finding. `select` and `apply` remove `source` from every issue and `topFindings` entry, except in round 1 when the aggregate's `gapSweep.status` is `ok`. A lens cannot label its own issue `gap-sweep` to inherit a refuted sweep entry. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
 
 - The issue's `FindingKey` matches the entry's `key`: the same signature, at a line within `LINE_TOLERANCE` (3) lines.
 - The issue's raw `message` equals the entry's `message`.

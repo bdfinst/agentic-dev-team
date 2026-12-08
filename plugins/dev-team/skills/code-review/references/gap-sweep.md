@@ -45,7 +45,7 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
    - `empty`: the reply held no new issue. Nothing else changed.
    - `failed`: the reply was missing or invalid. The panel result stands, and nothing else changed.
 
-   A reply issue is dropped when it is not an `error` or `warning`, has no `file` or integer `line`, or repeats a panel finding, or sits within 3 lines of a panel issue (a refuted one too) or of an issue the sweep already kept. A kept issue holds only the lens contract fields. The script removes any `verdict` and any `A08.review-manipulation` category from it. Only the script writes `source` and `verdict`: `fold` also removes any `source` or `verdict` a lens put on a panel issue or `topFindings` entry before it labels its own issues. On a `failed` or `empty` sweep, the aggregate keeps the panel issues as they were.
+   A reply issue is dropped when it is not an `error` or `warning`, has no `file` or integer `line`, or repeats a panel finding, or sits within 3 lines of a panel issue (a refuted one too) or of an issue the sweep already kept. A kept issue holds only the lens contract fields. The script removes any `verdict` and any `A08.review-manipulation` category from it. Only the script writes `source` and `verdict`: `fold` also removes any `source` or `verdict` a lens put on a panel issue or `topFindings` entry, on every status, and labels only the issues it keeps. When the sweep is skipped, `fold` does not run, and the refute pass removes the same fields because the aggregate has no `gapSweep` with status `ok`.
 
    Exit 2 means an input cannot be trusted. Handle it as in step 2: write nothing to `round-1/aggregate.json`, and record the skip in `round-1/gap-sweep-skipped.txt`.
 
