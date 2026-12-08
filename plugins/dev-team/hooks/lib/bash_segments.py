@@ -44,6 +44,8 @@ _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 # Brace expansion: a list `{a,b}` or a range, numeric or letter, stepped or not.
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{[^{}\s]*\.\.[^{}\s]*\}")
+# A word whose value an expansion builds, as callers outside this module judge it.
+DYNAMIC_WORD_RE = _DYNAMIC_WORD_RE
 # bash evaluates arithmetic recursively: a variable or parameter named in
 # `$((x))`, `$[x]`, an indexed subscript `${a[x]}`, or a substring offset
 # `${s:x}` is evaluated in turn, and a value such as `a[$(cmd)]` runs `cmd`.

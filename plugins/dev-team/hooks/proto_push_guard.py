@@ -15,9 +15,10 @@ Best effort. Not covered: a push that runs inside a script or tool the command
 only names (`make deploy`), a script piped into a shell, a git alias set in
 a config file, a push the repository config redirects (`push.default=matching|upstream`,
 `remote.<n>.push`, `remote.<n>.mirror`; the same options passed with `-c` are
-covered, and so is any `GIT_CONFIG_*` assignment or `git config` of those keys
-in the same command, which is checked against the prototype branches that
-exist), an alias or `GIT_CONFIG_*` set in an earlier tool call, a refspec word
+covered, and so is any `GIT_CONFIG_*` assignment, `git config` of those keys or
+`git remote add --mirror` in the same command, which is checked against the
+prototype branches that exist), an alias or `GIT_CONFIG_*` set in an earlier
+tool call, a refspec word
 built wholly by an expansion (`"$SPEC"` can name a prototype destination; only
 a prototype branch that exists is checked), a subcommand built by an
 expansion, `git send-pack`, and a `cd` the scan cannot see. It cannot stop a
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
@@ -54,7 +56,16 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
 
 
 import bash_segments  # type: ignore[import-not-found]
-from git_push_args import GIT, PUSH, Push, parse_push  # type: ignore[import-not-found]
+from git_push_args import (  # type: ignore[import-not-found]
+    GIT,
+    GIT_PUSH,
+    PUSH,
+    Push,
+    command_name,
+    git_subcommand,
+    is_push_config_key,
+    parse_push,
+)
 from hook_output import block  # type: ignore[import-not-found]
 from proto_branch import (  # type: ignore[import-not-found]
     HEADS_PREFIX,
@@ -77,28 +88,41 @@ _EXPANSION_MARKERS = ("$", "`")
 # directory is unknown (None).
 Probe = Callable[[str | None, list[str]], str | None]
 
-# `GIT_CONFIG_KEY_<n>=alias.p` and `GIT_CONFIG_PARAMETERS='alias.p=...'` in the command text.
-_ENV_ALIAS_RE = re.compile(
-    r"GIT_CONFIG_(?:KEY_\d+|PARAMETERS)=['\"]*alias\.([^\s='\"]+)", re.IGNORECASE
-)
-# `GIT_CONFIG_COUNT=`, `GIT_CONFIG_GLOBAL=`, `GIT_CONFIG=` and the like: the
-# command text sets git configuration the scan cannot read.
-_ENV_CONFIG_RE = re.compile(r"\bGIT_CONFIG(?:_\w+)?=")
-# A `git config` key that changes what a push sends.
-_PUSH_CONFIG_KEY_RE = re.compile(
-    r"(?:remote\..+\.(?:push|mirror)|push\..+)", re.IGNORECASE
-)
+# `GIT_CONFIG_COUNT=`, `GIT_CONFIG_KEY_0=`, `GIT_CONFIG_GLOBAL=`, `GIT_CONFIG=`
+# and the like, read from an assignment word: the command sets git
+# configuration the scan cannot read.
+_ENV_CONFIG_ASSIGNMENT_RE = re.compile(r"GIT_CONFIG(?:_\w+)?=", re.IGNORECASE)
 # Ref names cannot hold these, so a refspec word that does is a shell glob.
 _SHELL_GLOB_RE = re.compile(r"[?\[]")
 _GLOB_REASON = "a refspec word holds a shell glob"
 _CONFIG_SET_REASON = "git configuration is set in this command"
 _WRAPPED_GIT_REASON = "git runs inside another command"
-# `GIT_DIR=` / `GIT_WORK_TREE=` anywhere, and `env -C <dir>` / `env --chdir=<dir>`
-# after only assignments and other options.
+_COMMAND_STRING_REASON = "a command string runs git inside another command"
+# `GIT_DIR=` / `GIT_WORK_TREE=` anywhere, and `env -C <dir>` / `env -C<dir>` /
+# `env --chdir=<dir>` after only assignments and other options.
 _ENV_REDIRECT_RE = re.compile(
     r"\bGIT_(?:DIR|WORK_TREE)="
-    r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-C|--chdir)\b"
+    r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-\w*C|--chdir)"
 )
+# The text of an unparseable command that may hold a push once quoting is gone.
+_UNPARSED_PUSH_RE = re.compile(rf"git|\b{PUSH}\b", re.IGNORECASE)
+_QUOTE_CHARS_RE = re.compile(r"['\"\\]")
+# Words that make a command run a string argument as a command.
+_COMMAND_STRING_MARKERS = frozenset(
+    {
+        "-exec",
+        "-execdir",
+        "-ok",
+        "-okdir",
+        "foreach",
+        "--exec",
+        "-x",
+        "-c",
+        "run",
+        "exec",
+    }
+)
+_MAX_WORD_DEPTH = 3
 
 
 # --- git probes -------------------------------------------------------------
@@ -168,7 +192,9 @@ def _unchecked_message(why: str) -> str:
 
 
 def _has_expansion(text: str) -> bool:
-    return any(marker in text for marker in _EXPANSION_MARKERS)
+    return any(marker in text for marker in _EXPANSION_MARKERS) or bool(
+        bash_segments.DYNAMIC_WORD_RE.search(text)
+    )
 
 
 def _resolve_directory(base: str | None, target: str) -> str | None:
@@ -320,41 +346,87 @@ def _runs_unseen_script(segment: bash_segments.Segment) -> bool:
     )
 
 
-def _wraps_git_push(argv: list[str]) -> bool:
-    """True when a word after the command word is git and a later word is `push`:
-    `xcrun git push`, `ssh host git push`."""
-    for index, word in enumerate(argv[1:], start=1):
-        if os.path.basename(word).lower() == GIT and PUSH in argv[index + 1 :]:
+def _git_tails(argv: list[str]) -> list[tuple[int, list[str]]]:
+    """`(index, argv[index:])` for every word that runs git or `git-push`, so
+    a wrapper (`xcrun git push`, `uv run git push`) does not hide the push."""
+    return [
+        (index, argv[index:])
+        for index, word in enumerate(argv)
+        if command_name(word) in (GIT, GIT_PUSH)
+    ]
+
+
+def _edits_push_config(argv: list[str]) -> bool:
+    """True for `git config <push key> ...` and `git remote add --mirror ...`."""
+    for _index, tail in _git_tails(argv):
+        subcommand = git_subcommand(tail)
+        if subcommand == "config" and any(map(is_push_config_key, tail[1:])):
+            return True
+        if subcommand == "remote" and any(
+            word.lower().startswith("--mirror") for word in tail[1:]
+        ):
             return True
     return False
 
 
-def _sets_push_config(segment: bash_segments.Segment) -> bool:
-    """True for `git config <push key> ...`."""
-    argv = segment.argv
-    if segment.cmd.lower() != GIT or "config" not in argv:
-        return False
-    keys = argv[argv.index("config") + 1 :]
-    return any(_PUSH_CONFIG_KEY_RE.fullmatch(key) for key in keys)
+def _shell_words(text: str, depth: int = 0) -> list[str]:
+    """The words of `text` with quoting resolved. A word that holds blanks (a
+    command string a wrapper runs) is split again, a few levels deep."""
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        words = list(lexer)
+    except ValueError:
+        words = text.split()
+    if depth < _MAX_WORD_DEPTH:
+        for word in [word for word in words if len(word.split()) > 1]:
+            words.extend(_shell_words(word, depth + 1))
+    return words
+
+
+def _sets_config(command: str, segments: list[bash_segments.Segment]) -> bool:
+    return any(
+        _ENV_CONFIG_ASSIGNMENT_RE.match(word) for word in _shell_words(command)
+    ) or any(_edits_push_config(segment.argv) for segment in segments)
 
 
 @dataclass(frozen=True)
 class _CommandEnv:
     """What the command text sets in the environment of the git it runs."""
 
-    aliases: frozenset[str] = frozenset()
     # GIT_DIR/GIT_WORK_TREE or `env -C`: no directory names the repository.
     is_redirected: bool = False
-    # GIT_CONFIG_* or `git config <push key>`: a push may send more than it names.
+    # GIT_CONFIG_*, `git config <push key>` or `git remote add --mirror`: a push
+    # may send more than it names, and an unknown subcommand may be an alias.
     sets_config: bool = False
 
 
 def _command_env(command: str, segments: list[bash_segments.Segment]) -> _CommandEnv:
     return _CommandEnv(
-        frozenset(name.lower() for name in _ENV_ALIAS_RE.findall(command)),
         _ENV_REDIRECT_RE.search(command) is not None,
-        _ENV_CONFIG_RE.search(command) is not None
-        or any(_sets_push_config(segment) for segment in segments),
+        _sets_config(command, segments),
+    )
+
+
+def _mentions_git_or_push(word: str) -> bool:
+    lowered = word.lower()
+    return GIT in lowered or PUSH in lowered
+
+
+def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
+    """True when a segment whose push the scan did not read may still run one."""
+    if segment.opaque_reason:
+        return _runs_unseen_script(segment) or any(
+            _mentions_git_or_push(word) for word in segment.argv
+        )
+    if segment.untrusted_reason and _runs_unseen_script(segment):
+        return True
+    # A plain command that runs a string argument (`find -exec sh -c '...'`,
+    # `git submodule foreach '...'`) and a string argument that is a git push.
+    words = segment.argv[1:]
+    return any(word.lower() in _COMMAND_STRING_MARKERS for word in words) and any(
+        GIT in word.lower() and PUSH in word.lower() for word in words
     )
 
 
@@ -364,38 +436,58 @@ def _check_segment(
     probe: Probe,
     env: _CommandEnv,
 ) -> str | None:
-    push = parse_push(segment.argv, env.aliases)
-    if push is not None and env.is_redirected:
-        push = replace(push, is_redirected=True)
-    if push is not None and (message := _check_push(push, bases, probe)) is not None:
-        return message
-    if push is not None and env.sets_config:
-        # The configuration may make this push send a prototype branch.
-        return _check_existing_proto(
-            probe, _effective_directories(bases, push), _CONFIG_SET_REASON
-        )
     unseen_reason = segment.opaque_reason or segment.untrusted_reason
-    if not unseen_reason and push is None and _wraps_git_push(segment.argv):
-        return _check_existing_proto(probe, bases, _WRAPPED_GIT_REASON)
-    # `push` as a word only matters where git runs it: a git segment that
-    # `parse_push` read as a push, or one whose command word is hidden.
-    mentions_push = push is not None or (
-        bool(segment.opaque_reason) and PUSH in segment.argv
-    )
-    if unseen_reason and (mentions_push or _runs_unseen_script(segment)):
+    found_push = False
+    for index, tail in _git_tails(segment.argv):
+        push = parse_push(tail, config_set=env.sets_config)
+        if push is None:
+            continue
+        found_push = True
+        if env.is_redirected:
+            push = replace(push, is_redirected=True)
+        if (message := _check_push(push, bases, probe)) is not None:
+            return message
+        # What the scan cannot see in the command may still send a prototype
+        # branch, but only one that exists.
+        reason = (
+            _CONFIG_SET_REASON
+            if env.sets_config
+            else _WRAPPED_GIT_REASON
+            if index
+            else unseen_reason
+        )
+        if reason:
+            directories = _effective_directories(bases, push)
+            if (
+                message := _check_existing_proto(probe, directories, reason)
+            ) is not None:
+                return message
+    if not found_push and _may_run_unseen_push(segment):
         # A push the scan cannot read can only send a prototype branch that exists.
-        directories = bases if push is None else _effective_directories(bases, push)
-        return _check_existing_proto(probe, directories, unseen_reason)
+        return _check_existing_proto(
+            probe, bases, unseen_reason or _COMMAND_STRING_REASON
+        )
     return None
+
+
+def _may_name_a_push(command: str) -> bool:
+    """True when an unparseable `command` may hold a git push once its quoting
+    is resolved (`pu''sh`, `g'i't`)."""
+    return _UNPARSED_PUSH_RE.search(_QUOTE_CHARS_RE.sub("", command)) is not None
 
 
 def decide(command: str, cwd: str, probe: Probe = git_probe) -> str | None:
     """The block message for `command` run in `cwd`, or None to allow it."""
     try:
         segments = bash_segments.parse(command)
-    except bash_segments.Unparseable as error:
-        if re.search(rf"\b{PUSH}\b", command):
-            return _unchecked_message(f"the command could not be parsed: {error}")
+    except (bash_segments.Unparseable, RecursionError) as error:
+        if _may_name_a_push(command):
+            why = (
+                "the command nests too deeply"
+                if isinstance(error, RecursionError)
+                else str(error)
+            )
+            return _unchecked_message(f"the command could not be parsed: {why}")
         return None
     # A `cd` may sit in a subshell that ends before a later push, so a bare
     # push is checked in the starting directory and in every directory so far.
