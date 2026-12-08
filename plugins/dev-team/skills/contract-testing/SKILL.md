@@ -43,7 +43,7 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 ### 2. Preflight
 
 1. Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`. Use the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
-2. Detect other contract tools in the project, such as Pact.
+2. Detect other contract tools in the project, such as Pact. Use the detect signals in [contract-artifacts](references/contract-artifacts.md#other-contract-tools).
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
 5. If a needed tool is missing, follow the `not-run` row in Stop conditions.
@@ -58,7 +58,9 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 
 ### 4. Artifact approval
 
-1. Reuse an existing contract artifact unchanged.
+Follow [contract-artifacts](references/contract-artifacts.md) for the artifact rules.
+
+1. Reuse an existing contract artifact unchanged. Parse-check it first; if it does not parse, follow the unparseable-artifact row.
 2. Draft a missing contract artifact from code. Mark it `unverified`.
 3. Draft missing examples as a separate examples artifact under the same rule.
 4. Write no test until the user approves each draft. A declined draft produces no tests.
@@ -84,7 +86,9 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 | Condition | Message | Next command | Result line |
 | --- | --- | --- | --- |
 | A needed tool is missing and the run is `--unattended`. | No tool, so no test ran. Lists the missing tool and its install command. | Run the install command, then `/contract-testing <component>`. | `contract-testing-result: not-run` |
-| A draft artifact needs approval and the run is `--unattended` or `--approved`, or the user declines the draft. | The skill wrote the drafts and no test. Lists the draft paths. | `/contract-testing <component>` | `contract-testing-result: draft-only` |
+| A draft artifact needs approval and the run is `--unattended` or `--approved`. | The skill wrote the drafts and no test. Lists the draft paths. | `/contract-testing <component>` | `contract-testing-result: draft-only` |
+| The user declines a draft. | The skill wrote no test. Reports the artifact as not approved. | Edit the draft, then `/contract-testing <component>`. | `contract-testing-result: draft-only` |
+| An existing contract artifact does not parse. | The skill wrote no test. Names the file and the parse error. | Fix the artifact, then `/contract-testing <component>`. | `contract-testing-result: not-run` |
 | Another contract tool exists and the run is `--unattended` or `--approved`. | The skill added nothing. Names the tool. | Review the existing tool, then `/contract-testing <component>`. | `contract-testing-result: blocked` |
 
 An interactive user can continue without a missing tool. The skill then reports each written file as `not-run`.
@@ -98,7 +102,7 @@ An interactive user can continue without a missing tool. The skill then reports 
 ## Constraints
 
 - Write only test code, test configuration, test dependencies, and contract artifacts. Never change production code or pipeline files.
-- Never enable Microcks AI Copilot.
+- Never enable Microcks AI Copilot. [contract-artifacts](references/contract-artifacts.md#ai-copilot) names the setting.
 - Be concise. Report each gate's outcome and the next command, nothing more.
 
 ## Final line

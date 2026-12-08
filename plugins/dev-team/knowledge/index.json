@@ -3347,7 +3347,7 @@
       "anchor": "3-roles"
     },
     "4. Artifact approval": {
-      "summary": "1.",
+      "summary": "Follow [contract-artifacts](references/contract-artifacts.md) for the artifact rules.",
       "anchor": "4-artifact-approval"
     },
     "5. Write": {
