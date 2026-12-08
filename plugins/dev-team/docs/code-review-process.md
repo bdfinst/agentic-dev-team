@@ -197,7 +197,7 @@ Runs only with `--deep`; without it nothing here runs and no `verdict`, `refuted
 3. `validate_verdict.py` checks each reply. A `REFUTED` reply must quote a source line of at least 8 characters within 10 lines of the issue. An invalid or missing reply is retried once. If it fails again, the issue stays in the review as `UNVERIFIED`.
 4. `refute_pass.py apply` folds the verdicts into the aggregate. A `REFUTED` issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[]` and is listed in `refuted[]` with its evidence. The report ends with a `## Refuted` section that says how to score those issues: re-run without `--deep`.
 
-In the fix loop, each round runs the pass again. An issue refuted in an earlier round carries forward and is not verified again. The scripts, files, and wording are in [`references/refute-pass.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/references/refute-pass.md).
+In the fix loop, each round runs the pass again. An issue refuted in an earlier round carries forward and is not verified again. The scripts, files, and wording are in [`references/refute-pass.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/references/refute-pass.md). The decision to drop refuted issues from the score is in [ADR 0048](https://github.com/bdfinst/agentic-dev-team/blob/main/docs/adr/0048-refuted-findings-leave-the-review-score.md).
 
 ### 6. Fix or report only?
 

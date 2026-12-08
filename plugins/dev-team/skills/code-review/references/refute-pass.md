@@ -2,7 +2,7 @@
 
 `SKILL.md` step 5d loads this file under `--deep` only. Without `--deep`, nothing in this file runs, and no `verdict`, `refuted`, or `deep` key is written to the aggregate or the report.
 
-The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its `verdict`. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`.
+The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its `verdict`. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`. Decision record: [ADR 0048](../../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md).
 
 The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself.
 

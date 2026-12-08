@@ -173,7 +173,8 @@ fields. Each appears in the `--json` object, and each is present only under
   ` Deep: <v> verified, <r> refuted, <u> unverified.`
 
 Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
-`overall` and the `.pr-review-passed` gate never count them.
+`overall` and the `.pr-review-passed` gate never count them
+([ADR 0048](../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md)).
 `agents[].status` stays as the lens returned it, before refutation. A
 `topFindings` entry whose every `error` and `warning` issue is REFUTED, and that
 has no `suggestion` issue, is removed; otherwise it stays, rebuilt from the

@@ -253,6 +253,33 @@ def test_output_format_template_has_refuted_section_and_closing(
     assert REFUTED_CLOSING in output_format_text
 
 
+# ---------------------------------------------------------------- ADR
+
+
+# contract-pin: path: the ADR file that output-format.md and the README link to
+def test_adr_file_exists_and_is_accepted() -> None:
+    text = ADR.read_text(encoding="utf-8")
+    assert re.search(r"^## Status\n\nAccepted$", text, re.MULTILINE)
+
+
+# contract-pin: path: the README index row for the ADR
+def test_adr_is_linked_from_the_readme() -> None:
+    readme = ADR_README.read_text(encoding="utf-8")
+    assert f"]({ADR.name})" in readme
+
+
+# contract-pin: path: the ADR link in output-format.md
+def test_adr_is_linked_from_output_format(output_format_text: str) -> None:
+    assert f"docs/adr/{ADR.name}" in output_format_text
+
+
+# contract-pin: anchor: the consequence sections that name the limits of the quote check
+def test_adr_states_the_limits_of_the_quote_check() -> None:
+    text = _collapsed(ADR.read_text(encoding="utf-8"))
+    assert "bounds fabrication, not misattribution" in text
+    assert "not capped" in text
+
+
 # ---------------------------------------------------------------- process doc
 
 

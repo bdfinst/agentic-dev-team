@@ -1,0 +1,36 @@
+# 48. Refuted findings leave the review score
+
+Date: 2026-12-08
+
+## Status
+
+Accepted
+
+## Context
+
+`/code-review --deep` sends each `error` and `warning` issue to its own `finding-verifier`, which tries to prove from the code that the issue cannot happen. The epic left one question open: when a verifier returns `REFUTED`, does that issue still count toward `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate?
+
+If it still counts, `--deep` filters nothing that matters: the status, the gate, and the fix loop stay the same, and a user pays for extra dispatches to read a longer report.
+
+[Step 5a](../../plugins/dev-team/skills/code-review/SKILL.md) already removes issues that `ACCEPTED-RISKS.md` suppresses from scoring and the fix loop, and lists them in the report. A refuted issue can follow that precedent.
+
+## Decision
+
+A `REFUTED` issue does not count toward `totals`, `overall`, the fix loop, or the gate. It stays in `agents[].issues` with `verdict: "REFUTED"` and is listed in `refuted[]` with the verifier's evidence. The report ends with a `## Refuted` section that says how to score those issues: re-run without `--deep`.
+
+- The unit is one issue in `agents[].issues`, not a merged `topFindings` entry. Refuting one issue never drops another agent's issue at the same `file:line`.
+- A verdict reaches the score only through `refute_pass.py apply`, which checks it again with `validate_verdict.py`. A `REFUTED` verdict must quote a source line of at least 8 characters within 10 lines of the issue. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`.
+- Step 9 needs no change. It writes the gate from `overall`, and `overall` is recomputed from the new `totals`. A dispatch failure still forces `overall: "fail"`.
+- `agents[].status` stays as the lens returned it, before refutation.
+
+## Consequences
+
+- A wrong `REFUTED` hides a real issue from the status, the fix loop, and the gate. Four limits bound the harm:
+  - The per-issue unit: a refutation removes one issue and no other.
+  - The quote check: a refutation without a matching quoted line is rejected.
+  - The report: every refuted issue is listed with its evidence and the re-run instruction.
+  - The measurement slice: its 5% tolerance.
+- The quote check bounds fabrication, not misattribution. It proves the quoted line exists near the issue. It does not prove that the line refutes the issue. A verifier can quote a real line and draw the wrong conclusion from it. Only the report listing and the measurement slice catch that case.
+- Evidence length is not capped. A cap would cut the verifier's reasoning, which is the part a reader needs to contest a refutation. The cost is a longer report when many issues are refuted.
+- The word "refuted" names this removal only. An issue that `ACCEPTED-RISKS.md` removes stays "suppressed".
+- Without `--deep` nothing changes: no `verdict`, `refuted`, or `deep` field is written, and every issue counts as before.
