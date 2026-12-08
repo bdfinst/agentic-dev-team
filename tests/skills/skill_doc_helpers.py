@@ -16,7 +16,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -549,3 +549,84 @@ def flag_listed_in_help(flag: str, help_output: str) -> bool:
     """True when `flag` appears in `help_output` as a whole option name, not as
     a prefix or suffix of a longer one (`--cost` is not listed by `--cost-usd`)."""
     return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_output) is not None
+
+
+def option_flags(text: str) -> set[str]:
+    """The `--long-option` names that appear in `text`."""
+    return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
+
+
+class Invocation(NamedTuple):
+    """One documented shipped-script call: the script path under the plugin
+    root, its subcommand (`""` when none), and the long flags it passes."""
+
+    script: str
+    subcommand: str
+    flags: tuple[str, ...]
+
+
+def documented_invocations(lines: Iterable[str]) -> list[Invocation]:
+    """The `INVOCATION_RE` call on each of `lines`. The subcommand is the first
+    word after the script, unless that word is a flag, a `<placeholder>`, or
+    starts a code span or quoted value; trailing backticks, `.` and `,` are
+    stripped."""
+    found = []
+    for line in lines:
+        match = INVOCATION_RE.search(line.strip())
+        if not match:
+            continue
+        script, rest = match.groups()
+        words = rest.split()
+        first = words[0] if words else ""
+        subcommand = (
+            "" if first.startswith(("-", "<", "`", "'", '"', "\\", "$")) else first
+        )
+        found.append(
+            Invocation(
+                script,
+                subcommand.strip("`.,"),
+                tuple(sorted(option_flags(rest))),
+            )
+        )
+    return found
+
+
+def assert_flags_listed(script: str, subcommand: str, flags: Iterable[str]) -> None:
+    """Fail unless `script subcommand --help` runs and lists every one of
+    `flags` as a whole option name. A caller that needs at least one flag
+    asserts that itself."""
+    listed = help_text(script, subcommand)
+    missing = [flag for flag in flags if not flag_listed_in_help(flag, listed)]
+    assert not missing, f"{script} {subcommand} --help does not list {missing}"
+
+
+#: A `metrics/` or `memory/` artifact path in a skill, with or without its
+#: `.claude/` prefix.
+ARTIFACT_REF_RE = re.compile(
+    r"(?<![\w/.-])((?:\.claude/)?(?:metrics|memory)/[\w.<>*-]*)"
+)
+
+
+@functools.cache
+def canonical_artifact_prefixes() -> tuple[str, ...]:
+    """The `metrics/` and `memory/` directories `hooks/lib/artifact_paths.py`
+    resolves, relative to the project root (`.claude/metrics/`, ...)."""
+    sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
+    import artifact_paths
+
+    return tuple(
+        f"{artifact_paths.category_dir(category, root='/p').relative_to('/p').as_posix()}/"
+        for category in ("metrics", "memory")
+    )
+
+
+def artifact_refs(text: str) -> list[str]:
+    return ARTIFACT_REF_RE.findall(text)
+
+
+def bare_artifact_refs(
+    refs: list[str], allowed: frozenset[str] | set[str] = frozenset()
+) -> list[str]:
+    """The `refs` not under a canonical artifact directory and not in `allowed`."""
+    prefixes = canonical_artifact_prefixes()
+    return [r for r in refs if not r.startswith(prefixes) and r not in allowed]

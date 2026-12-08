@@ -16,7 +16,9 @@ Ported from tests/skills/mutation_kill_slice_loop_refinements_tests.bats
 
 from __future__ import annotations
 
-from skill_doc_helpers import PLUGIN_ROOT, grep, section
+import re
+
+from skill_doc_helpers import PLUGIN_ROOT, fenced_blocks, grep, section
 
 CSHARP = (
     PLUGIN_ROOT
@@ -90,12 +92,17 @@ def test_csharp_stryker_net_md_infra_exclusion_glob_template_shows_a_convergence
 # --- Slice 4 · tiered mutation-level example commands (#683) ----------------
 
 
-def test_csharp_stryker_net_md_shows_both_a_basic_baseline_and_a_standard_escalation_example_command():
-    content = _text()
-
-    # Basic baseline command.
-    assert "--mutation-level Basic" in content
-
-    # Standard escalation command, scoped via --mutate to one file.
-    assert "--mutation-level Standard" in content
-    assert "--mutate" in content
+def test_csharp_stryker_net_md_tiered_examples_run_basic_whole_scan_then_standard_on_one_file():
+    tiered = section(
+        _text(),
+        r"^### Tiered mutation-level",
+        boundary_pattern=r"^##+ ",
+    )
+    commands = [
+        block for block in fenced_blocks(tiered, "bash") if "dotnet stryker" in block
+    ]
+    assert len(commands) == 2
+    levels = [re.search(r"--mutation-level (\w+)", c).group(1) for c in commands]
+    assert levels == ["Basic", "Standard"]
+    assert re.search(r"--mutate\b", commands[0]) is None
+    assert re.search(r"--mutate\b", commands[1])

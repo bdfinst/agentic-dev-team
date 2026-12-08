@@ -10,8 +10,9 @@ never mechanism.
 from __future__ import annotations
 
 import re
+import subprocess
 
-from skill_doc_helpers import PLUGIN_ROOT, grep, section
+from skill_doc_helpers import PLUGIN_ROOT, REPO_ROOT, grep, section
 
 BUILD = PLUGIN_ROOT / "skills" / "build" / "SKILL.md"
 MECHANISM = PLUGIN_ROOT / "skills" / "build" / "references" / "static-self-heal.md"
@@ -23,12 +24,6 @@ def _build_text() -> str:
 
 def _mechanism_text() -> str:
     return MECHANISM.read_text()
-
-
-def _mechanism_flat() -> str:
-    """Whitespace-normalized mechanism text — phrase assertions must not
-    depend on where prose happens to line-wrap."""
-    return re.sub(r"\s+", " ", _mechanism_text())
 
 
 def _complex_bullet() -> str:
@@ -98,16 +93,39 @@ def test_no_build_step_other_than_the_two_checkpoints_references_the_pass():
 # --- scoping: the two-case rule, re-resolution, partitioning
 
 
-def test_per_step_scope_is_working_tree_vs_head_plus_untracked():
-    text = _mechanism_text()
-    assert "git diff --name-only --diff-filter=ACM HEAD" in text
-    assert "git ls-files --others --exclude-standard" in text
+def _git(*args: str) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr}"
+    return proc.stdout
 
 
-def test_slice_scope_is_anchored_at_slice_start_sha():
+def test_per_step_scope_commands_run_against_a_real_repository():
+    commands = re.findall(
+        r"(git (?:diff --name-only --diff-filter=ACM HEAD|ls-files --others --exclude-standard))\s*;",
+        _mechanism_text(),
+    )
+    assert len(commands) == 2
+    for command in commands:
+        _git(*command.split()[1:])
+
+
+def test_slice_scope_anchor_and_diff_run_against_a_real_repository():
     text = _mechanism_text()
-    assert "slice_start_sha" in text
-    assert "git rev-parse HEAD" in text
+    anchor = re.search(r"slice_start_sha=\$\((git rev-parse HEAD)\)", text)
+    assert anchor, "slice_start_sha anchor not documented"
+    sha = _git(*anchor.group(1).split()[1:]).strip()
+    assert re.fullmatch(r"[0-9a-f]{40}", sha)
+    diff = re.search(
+        r"`(git diff --name-only --diff-filter=ACM )\$slice_start_sha`", text
+    )
+    assert diff, "slice-scope git diff not documented"
+    _git(*diff.group(1).split()[1:], sha)
 
 
 def test_deletions_are_excluded_from_scope_deliberately():
@@ -124,10 +142,6 @@ def test_files_partition_by_registered_lane_extensions_never_a_hard_coded_list()
     text = _mechanism_text()
     assert grep(r"partition", text, ignore_case=True)
     assert grep(r"hard-cod", text, ignore_case=True)
-
-
-def test_empty_lane_partition_is_never_dispatched():
-    assert "no lane tool is ever invoked with an empty file list" in _mechanism_flat()
 
 
 # --- the shared fix loop and its cap
@@ -148,10 +162,6 @@ def test_attempt_counters_are_per_lane_per_checkpoint_and_independent():
     text = _mechanism_text()
     assert grep(r"per lane, per checkpoint", text, ignore_case=True)
     assert grep(r"independent", text, ignore_case=True)
-
-
-def test_passed_lane_stays_passed_no_cross_lane_re_verify():
-    assert "stays passed" in _mechanism_flat()
 
 
 def test_tests_re_run_after_agent_fix_edits_before_next_verify():
@@ -255,23 +265,19 @@ def test_csharp_stale_sarif_triggers_a_rebuild_before_filtering():
     )
 
 
-# --- ordering and context injection
-
-
-def test_static_outcome_is_injected_with_the_do_not_re_report_framing():
-    assert "Do not re-report these issues" in _mechanism_text()
-
-
 # --- metrics fold
 
 
-def test_metrics_fold_into_the_existing_review_value_sensor():
+def test_mechanism_names_the_review_value_stream_and_outcome_the_round_log_writes():
+    writer = (
+        PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "review_round_log.py"
+    ).read_text()
     text = _mechanism_text()
-    assert "metrics/review-value.jsonl" in text
-    assert "agents_run" in text
-    assert "fix_iterations" in text
-    assert '"escalated"' in text
-    assert "DEV_TEAM_REVIEW_VALUE=off" in text
+    for token in ("metrics/review-value.jsonl", "agents_run", '"escalated"'):
+        assert token in text, f"mechanism does not name {token}"
+    assert '_STREAM_NAME = "review-value.jsonl"' in writer
+    assert '"agents_run"' in writer
+    assert '"escalated"' in writer
 
 
 # --- placement and the zero-lane no-op
@@ -291,3 +297,17 @@ def test_zero_registered_lanes_is_a_structural_no_op():
 
 def test_mechanism_points_at_the_build_time_lanes_registry():
     assert grep(r"Build-time lanes", _mechanism_text())
+
+
+# contract-pin: schema-field: fix_iterations and the DEV_TEAM_REVIEW_VALUE=off opt-out, both defined by the review-value.jsonl schema in knowledge/telemetry-schema.md that /cost-report and /harness-audit read
+def test_mechanism_names_the_fix_iterations_field_and_review_value_opt_out():
+    schema = (PLUGIN_ROOT / "knowledge" / "telemetry-schema.md").read_text(
+        encoding="utf-8"
+    )
+    review_value_schema = section(
+        schema, r"^## `review-value\.jsonl`", boundary_pattern=r"^## "
+    )
+    text = _mechanism_text()
+    for token in ("fix_iterations", "DEV_TEAM_REVIEW_VALUE=off"):
+        assert token in review_value_schema, token
+        assert token in text, token

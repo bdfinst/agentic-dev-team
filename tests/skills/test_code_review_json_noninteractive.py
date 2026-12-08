@@ -20,6 +20,7 @@ def _step6() -> str:
     return section(CODE_REVIEW, r"^### 6\. Present findings", boundary_pattern=r"^### ")
 
 
+# contract-pin: command: consent gate: --json joins the non-interactive exception so step 6 never prompts
 def test_step6_names_json_in_noninteractive_exception():
     step6 = _step6()
     assert "--json" in step6, (
@@ -27,6 +28,7 @@ def test_step6_names_json_in_noninteractive_exception():
     )
 
 
+# contract-pin: command: consent gate: --json/--yes default to report only, no fixes applied unprompted
 def test_step6_json_defaults_to_report_only():
     step6 = _step6()
     assert "report only" in step6.lower(), (

@@ -12,13 +12,15 @@ prevent, and precisely the "gate that cannot fail" shape CLAUDE.md names. A
 per-stack counterpart of this file is required for every new stack.
 """
 
+import re
 import sys
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed, grep, section
+from skill_doc_helpers import PLUGIN_ROOT, grep, section
 
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import coverage_config
 import coverage_discovery_java as cdjava  # noqa: F401  (import-ability is part of the contract)
 
 BASELINE_SKILL = PLUGIN_ROOT / "skills" / "coverage-baseline" / "SKILL.md"
@@ -132,12 +134,17 @@ def test_reference_file_lists_the_java_discovery_module_and_trigger():
     assert grep(r"discover_java_modules\(repo_root\)", ref)
 
 
-def test_reference_file_records_the_add_a_stack_rules():
-    """The two rules #1759/#1765 paid for — a broken build graph is an error,
-    an inherited marker is AMBIGUOUS — must be written down where the next
-    stack's author will read them, not just in one module's docstring."""
-    ref = collapsed(REFERENCE.read_text())
-    assert "fourth stack" in ref.lower()
-    # Both rules wrap across lines in the source, so compare collapsed text.
-    assert "is a `discovery_error`, never a classification" in ref
-    assert "never `TEST` and never `NOT_TEST`" in ref
+def test_add_a_stack_rules_name_symbols_coverage_config_defines():
+    rules = section(
+        REFERENCE.read_text(),
+        r"^Two rules every stack follows",
+        boundary_pattern=r"^#{1,6} ",
+    )
+    assert rules, "the reference has no 'Two rules every stack follows' paragraph"
+    functions = {"discovery_error", "needs_accounting", "drift_check"}
+    assert functions <= set(re.findall(r"`([a-z_]+)`", rules))
+    for name in functions:
+        assert callable(getattr(coverage_config, name)), name
+    classifications = set(re.findall(r"`([A-Z_]+)`", rules))
+    assert classifications == {"TEST", "NOT_TEST", "AMBIGUOUS"}
+    assert classifications <= set(coverage_config.TestClassification.__members__)

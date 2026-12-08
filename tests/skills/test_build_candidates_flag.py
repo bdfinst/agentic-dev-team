@@ -23,15 +23,15 @@ from pathlib import Path
 
 import pytest
 from skill_doc_helpers import (
-    INVOCATION_RE,
     PLUGIN_ROOT,
     Fact,
+    Invocation,
     assert_fact,
+    assert_flags_listed,
     collapsed,
-    flag_listed_in_help,
+    documented_invocations,
     frontmatter,
     grep,
-    help_text,
     parse_arguments_section,
     section,
     section_outside_code,
@@ -470,24 +470,15 @@ def test_skills_doc_build_row_shows_the_argument_hint(skill_text):
     assert f"| {hint} |" in row
 
 
-def _invocations(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
-    """`(script path under the plugin root, subcommand, long flags)` for each
-    `python3 "${CLAUDE_PLUGIN_ROOT}/..."` call in Parse Arguments."""
-    found = []
-    for line in parse_arguments_section(text).splitlines():
-        for script, rest in INVOCATION_RE.findall(line):
-            words = rest.split()
-            first = words[0] if words else ""
-            subcommand = "" if first.startswith(("-", "<", "`")) else first.strip("`.,")
-            flags = tuple(re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest))
-            found.append((script, subcommand, flags))
-    return found
+def _invocations(text: str) -> list[Invocation]:
+    """The shipped-script calls in Parse Arguments."""
+    return documented_invocations(parse_arguments_section(text).splitlines())
 
 
 INVOCATIONS = _invocations(SKILL.read_text(encoding="utf-8"))
 
 
-def _invocation_id(invocation: tuple[str, str, tuple[str, ...]]) -> str:
+def _invocation_id(invocation: Invocation) -> str:
     script, subcommand, flags = invocation
     return f"{script.rsplit('/', 1)[-1]}-{subcommand or 'nosub'}-{'-'.join(flags)}"
 
@@ -511,11 +502,10 @@ def test_every_script_parse_arguments_invokes_exists_under_the_plugin_root(invoc
     ids=_invocation_id,
 )
 def test_every_flag_named_for_validate_flags_is_listed_by_its_help(invocation):
-    script, subcommand, flags = invocation
-    assert flags, f"{script} {subcommand} names no flags"
-    listed = help_text(script, subcommand)
-    missing = [flag for flag in flags if not flag_listed_in_help(flag, listed)]
-    assert not missing, f"{script} {subcommand} --help does not list {missing}"
+    assert invocation.flags, (
+        f"{invocation.script} {invocation.subcommand} names no flags"
+    )
+    assert_flags_listed(*invocation)
 
 
 def _step_4(text: str) -> str:

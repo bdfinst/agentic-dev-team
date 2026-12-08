@@ -23,10 +23,6 @@ SMELL = PLUGIN_ROOT / "agents" / "test-smell-review.md"
 # --- test-health: LOW_VALUE column + Recommended removals table -------------
 
 
-def test_test_health_gap_table_documents_a_low_value_class():
-    assert "LOW_VALUE" in TEST_HEALTH.read_text()
-
-
 def test_test_health_has_a_recommended_removals_table():
     assert grep(r"Recommended removals", TEST_HEALTH.read_text(), ignore_case=True)
 
@@ -47,10 +43,6 @@ def test_test_health_low_value_definition_names_the_three_criteria():
 
 
 # --- specs: LOW_VALUE is skip, not defer ------------------------------------
-
-
-def test_specs_documents_low_value_classification():
-    assert "LOW_VALUE" in SPECS.read_text()
 
 
 def test_specs_low_value_is_skip_not_defer():
@@ -91,3 +83,13 @@ def test_test_smell_review_redundant_low_level_smell_is_severity_warning_with_re
     assert grep(r"Redundant Low-Level Test", text, ignore_case=True)
     assert grep(r"warning", text, ignore_case=True)
     assert grep(r"removal|remove", text, ignore_case=True)
+
+
+# contract-pin: schema-field: LOW_VALUE gap class that the test-health, specs and plan skills share
+def test_specs_documents_low_value_classification():
+    assert "LOW_VALUE" in SPECS.read_text()
+
+
+# contract-pin: schema-field: LOW_VALUE gap class that the test-health, specs and plan skills share
+def test_test_health_gap_table_documents_a_low_value_class():
+    assert "LOW_VALUE" in TEST_HEALTH.read_text()
