@@ -27,6 +27,8 @@ preserve; it **does not re-derive an order of its own**, and neither a mutation
 survivor count nor a finding's position in `/test-health`'s prose reorders the
 set.
 
+**Contract Stories.** A `NO_REFACTOR` finding that is a contract gap (a missing consumer or provider contract test for one component) is written as a Story with `kind: contract` and `component: <component>`, and its body names `/contract-testing`. Phase 5 runs that skill for it instead of `/build`.
+
 **Persistence.** Persist the classified finding set to
 `.claude/memory/test-improve/<slug>/phase-4.md`.
 

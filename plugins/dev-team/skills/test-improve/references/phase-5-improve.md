@@ -12,7 +12,7 @@ concurrently via the `Agent` tool — dispatch every one of them with
 `isolation: "worktree"` so each gets its own git working tree; disjoint file
 assignment alone is not a substitute for worktree isolation here.
 
-1. **Build** — invoke `/build <story-id>`. `/build` inherits the **no-refactor**
+1. **Build** — invoke `/build <story-id>`; a `kind: contract` Story runs `/contract-testing` instead (see Contract Stories below). `/build` inherits the **no-refactor**
    mode from Phase 0: production-code changes are **rejected**. A Story that
    would require a production-code change is surfaced as a REFACTOR_REQUIRED
    deferral candidate and re-classified for Phase 6.
@@ -176,6 +176,23 @@ assignment alone is not a substitute for worktree isolation here.
    survivors but makes **no commit** — the operator is instructed to apply
    changes manually. Advisory-only handling matches the Phase-0 Go advisory,
    and applies per batch exactly as it applied per Story.
+
+#### Contract Stories (`kind: contract`)
+
+A contract Story runs `/contract-testing` in place of `/build`, one Story at a time under the isolation rule above. The skill writes test code, test configuration, test dependencies, and contract artifacts only. Mutation-kill (step 5) skips the Story: it has no production file to mutate, and the skill's own fail-first check is its mutation evidence.
+
+| Case | Action or Story state |
+| --- | --- |
+| Command | `/contract-testing "<repo-path>" --component "<component>" --yes` |
+| Commit owner | Phase 5 commits the Story's files, as it does after `/build`; the skill never commits |
+| Coverage delta | `/coverage-delta --workflow test-improve --story <id> --story-kind contract`, with no `--story-files`, so scoped mutation is skipped |
+| Baseline, coverage delta, review | still run: the Phase 2 baseline, the per-Story delta, and the end-of-phase review loop |
+| Result `passed` | Story done |
+| Result `not-run` | Story blocked, reason `contract-testing-result: not-run` |
+| Result `draft-only` | Story blocked, reason `contract-testing-result: draft-only`, plus the next command the skill printed |
+| Result `blocked` | Story blocked, reason `contract-testing-result: blocked` |
+| Result `failed` | Story blocked, reason `contract-testing-result: failed` |
+| Needs a production change | `REFACTOR_REQUIRED` for Phase 6; no production file is changed |
 
 #### Pending-stub gate (`bdd-runner` mode only, issue #1391)
 
