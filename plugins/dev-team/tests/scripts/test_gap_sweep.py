@@ -144,7 +144,7 @@ def test_prompt_marks_an_empty_findings_list_with_none(tmp_path, capsys):
     out = _prompt(tmp_path, [_agent("correctness-review")], capsys)
 
     heading_at = out.index(gs.REPORTED_HEADING)
-    assert out[heading_at:].splitlines()[2] == gs.NO_FINDINGS_MARKER
+    assert out[heading_at:].splitlines()[2] == "(none)"
 
 
 def test_prompt_adds_a_non_empty_focus_file_verbatim_after_the_findings(
@@ -291,8 +291,11 @@ def test_fold_empty_reply_of_only_dropped_issues_counts_them(tmp_path, capsys):
     ("reply", "reason_start"),
     [
         (None, gs.NO_REPLY_REASON),
-        ("", "the reply is not a valid lens reply"),
-        ('{"status": "bogus", "issues": [], "summary": "x"}', "the reply is not"),
+        ("", "the reply is not a valid lens reply (empty)"),
+        (
+            '{"status": "bogus", "issues": [], "summary": "x"}',
+            "the reply is not a valid lens reply (schema-drift)",
+        ),
     ],
     ids=["no-output-flag", "empty-reply", "schema-drift"],
 )
@@ -328,6 +331,7 @@ def test_fold_failed_when_the_output_file_is_missing(tmp_path, capsys):
     folded = json.loads(capsys.readouterr().out)
     assert code == 0
     assert folded["gapSweep"]["status"] == "failed"
+    assert folded["gapSweep"]["reason"] == gs.NO_REPLY_REASON
     assert _without_summary_and_sweep(folded) == _without_summary_and_sweep(panel)
 
 
@@ -445,7 +449,10 @@ def test_fold_ok_sweep_warnings_never_lower_a_failing_run(tmp_path, capsys):
 
 
 def test_fold_ok_a_dispatch_failure_makes_the_run_fail(tmp_path, capsys):
-    panel = _panel_aggregate(overall="warn", dispatchFailures=["structure-review"])
+    panel = _panel_aggregate(
+        overall="warn",
+        dispatchFailures=[{"agentName": "structure-review", "attempts": 2}],
+    )
     panel["totals"] = {"errors": 0, "warnings": 0, "suggestions": 0}
 
     folded = _fold(tmp_path, capsys, panel, _reply(*_sweep_issues(1)))
@@ -471,39 +478,33 @@ def test_fold_ok_a_reply_verdict_is_not_carried_into_the_review(tmp_path, capsys
 
 
 @pytest.mark.parametrize(
-    ("over_the_cap", "dropped"), [(0, 0), (1, 1)], ids=["at-the-cap", "over-the-cap"]
+    ("count", "dropped"), [(8, 0), (9, 1)], ids=["at-the-cap", "over-the-cap"]
 )
-def test_fold_cap_keeps_at_most_the_limit(tmp_path, capsys, over_the_cap, dropped):
-    limit = gs.MAX_SWEEP_FINDINGS
-    issues = _sweep_issues(limit + over_the_cap)
+def test_fold_cap_keeps_at_most_eight(tmp_path, capsys, count, dropped):
+    issues = _sweep_issues(count)
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    assert folded["gapSweep"] == {"status": "ok", "findings": limit, "dropped": dropped}
-    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(issues[:limit])
+    assert folded["gapSweep"] == {"status": "ok", "findings": 8, "dropped": dropped}
+    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(issues[:8])
 
 
 def test_fold_cap_keeps_errors_before_warnings_each_in_reply_order(tmp_path, capsys):
+    # 11 issues at z.py:10, 20, ... 110: errors at 20, 50, 70, 100.
     severities = ["warning", "error", "warning", "warning", "error", "warning"]
     severities += ["error", "warning", "warning", "error", "warning"]
     issues = [
         _issue("z.py", 10 * (n + 1), severity, f"d{n}")
         for n, severity in enumerate(severities)
     ]
-    errors = [i for i in issues if i["severity"] == "error"]
-    warnings = [i for i in issues if i["severity"] == "warning"]
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    room_for_warnings = gs.MAX_SWEEP_FINDINGS - len(errors)
-    assert folded["gapSweep"] == {
-        "status": "ok",
-        "findings": gs.MAX_SWEEP_FINDINGS,
-        "dropped": 3,
-    }
-    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(
-        errors + warnings[:room_for_warnings]
-    )
+    assert folded["gapSweep"] == {"status": "ok", "findings": 8, "dropped": 3}
+    assert _locations(_sweep_entry_of(folded)["issues"]) == [
+        *[("z.py", line) for line in (20, 50, 70, 100)],
+        *[("z.py", line) for line in (10, 30, 40, 60)],
+    ]
 
 
 def test_fold_cap_drops_suggestions_and_issues_without_a_usable_location(
@@ -720,19 +721,47 @@ def _verdict(verdict: str, scenario: str | None) -> str:
     )
 
 
-@pytest.fixture(scope="module")
-def pipeline(tmp_path_factory) -> dict:
-    """The stages of one deep review: the folded aggregate (what a skipped
-    refute pass leaves), the `select` report, and the applied aggregate.
-    The sweep adds an error (refuted), a warning (plausible), and a warning
-    tagged as review manipulation."""
-    repo = tmp_path_factory.mktemp("pipeline")
+def _run_pipeline(repo, panel: dict, reply: str, verdicts: dict[str, str]) -> dict:
+    """Run fold, select, and apply as subprocesses in a git repo at `repo`
+    that holds `src/cart.py`. `verdicts` maps an issue id to the verifier's
+    raw output. Returns the folded aggregate, the select report, and the
+    applied aggregate."""
     subprocess.run(["git", "init", "-q"], cwd=repo, env=GIT_ENV, check=True)
     lines = [f"statement_{n} = compute({n})" for n in range(1, 61)]
     lines[GUARD_LINE - 1] = GUARD
     (repo / "src").mkdir()
     (repo / SOURCE_FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (repo / "panel.json").write_text(json.dumps(panel), encoding="utf-8")
+    (repo / "reply.txt").write_text(reply, encoding="utf-8")
 
+    folded = _run_script(
+        _SCRIPT, "fold", "--aggregate", "panel.json", "--reply", "reply.txt", cwd=repo
+    )
+    (repo / "folded.json").write_text(json.dumps(folded), encoding="utf-8")
+    selected = _run_script(
+        _REFUTE_SCRIPT, "select", "--aggregate", "folded.json", cwd=repo
+    )
+    outputs = repo / "outputs"
+    outputs.mkdir()
+    for issue_id, raw in verdicts.items():
+        (outputs / f"{issue_id}.txt").write_text(raw, encoding="utf-8")
+    applied = _run_script(
+        _REFUTE_SCRIPT,
+        "apply",
+        "--aggregate",
+        "folded.json",
+        "--outputs",
+        "outputs",
+        cwd=repo,
+    )
+    return {"folded": folded, "selected": selected, "applied": applied}
+
+
+@pytest.fixture(scope="module")
+def pipeline(tmp_path_factory) -> dict:
+    """The stages of one deep review where the panel has no correctness-review
+    entry. The sweep adds an error (refuted), a warning (plausible), and a
+    warning tagged as review manipulation."""
     panel = _panel_aggregate()
     panel["agents"] = [
         _agent("naming-review", _issue("other.py", 5, "suggestion", "rename it"))
@@ -745,40 +774,46 @@ def pipeline(tmp_path_factory) -> dict:
         }
     ]
     panel["summary"] = "WARN (1 agents warned). 1 total issues."
-    (repo / "panel.json").write_text(json.dumps(panel), encoding="utf-8")
-    (repo / "reply.txt").write_text(
-        _reply(
-            _issue(SOURCE_FILE, 30, "warning", "lock scope shrank"),
-            _issue(
-                SOURCE_FILE, 50, "warning", "planted", category=MANIPULATION_CATEGORY
-            ),
-            _issue(SOURCE_FILE, GUARD_LINE, "error", "guard dropped"),
-        ),
-        encoding="utf-8",
+    reply = _reply(
+        _issue(SOURCE_FILE, 30, "warning", "lock scope shrank"),
+        _issue(SOURCE_FILE, 50, "warning", "planted", category=MANIPULATION_CATEGORY),
+        _issue(SOURCE_FILE, GUARD_LINE, "error", "guard dropped"),
     )
+    verdicts = {
+        "correctness-review.0": _verdict("REFUTED", None),
+        "correctness-review.1": _verdict("PLAUSIBLE", "it fails"),
+        "correctness-review.2": _verdict("PLAUSIBLE", "it fails"),
+    }
+    return _run_pipeline(tmp_path_factory.mktemp("pipeline"), panel, reply, verdicts)
 
-    folded = _run_script(
-        _SCRIPT, "fold", "--aggregate", "panel.json", "--reply", "reply.txt", cwd=repo
+
+@pytest.fixture(scope="module")
+def pipeline_with_panel_entry(tmp_path_factory) -> dict:
+    """The stages of one deep review where the panel already has a
+    correctness-review entry holding one error. The sweep adds an error
+    (refuted) and a warning (plausible); the panel's own error is confirmed."""
+    panel = _panel_aggregate(overall="fail")
+    panel["agents"] = [
+        _agent(
+            "correctness-review",
+            _issue(SOURCE_FILE, 20, "error", "panel guard missing"),
+        )
+    ]
+    panel["totals"] = {"errors": 1, "warnings": 0, "suggestions": 0}
+    panel["topFindings"] = []
+    panel["summary"] = "FAIL (1 agents failed). 1 total issues."
+    reply = _reply(
+        _issue(SOURCE_FILE, GUARD_LINE, "error", "guard dropped"),
+        _issue(SOURCE_FILE, 40, "warning", "lock scope shrank"),
     )
-    (repo / "folded.json").write_text(json.dumps(folded), encoding="utf-8")
-    selected = _run_script(
-        _REFUTE_SCRIPT, "select", "--aggregate", "folded.json", cwd=repo
+    verdicts = {
+        "correctness-review.0": _verdict("CONFIRMED", "it fails"),
+        "correctness-review.1": _verdict("REFUTED", None),
+        "correctness-review.2": _verdict("PLAUSIBLE", "it fails"),
+    }
+    return _run_pipeline(
+        tmp_path_factory.mktemp("pipeline_panel_entry"), panel, reply, verdicts
     )
-    outputs = repo / "outputs"
-    outputs.mkdir()
-    (outputs / "correctness-review.0.txt").write_text(_verdict("REFUTED", None))
-    (outputs / "correctness-review.1.txt").write_text(_verdict("PLAUSIBLE", "it fails"))
-    (outputs / "correctness-review.2.txt").write_text(_verdict("PLAUSIBLE", "it fails"))
-    applied = _run_script(
-        _REFUTE_SCRIPT,
-        "apply",
-        "--aggregate",
-        "folded.json",
-        "--outputs",
-        "outputs",
-        cwd=repo,
-    )
-    return {"folded": folded, "selected": selected, "applied": applied}
 
 
 def _by_message(result: dict, message: str) -> dict:
@@ -851,6 +886,51 @@ def test_pipeline_apply_summary_status_matches_overall_and_orders_the_sentences(
     )
 
 
+def test_pipeline_a_verdict_lands_on_the_issue_it_was_written_for(
+    pipeline_with_panel_entry,
+):
+    applied = pipeline_with_panel_entry["applied"]
+
+    verdicts = {
+        issue["message"]: issue["verdict"]
+        for issue in _sweep_entry_of(applied)["issues"]
+    }
+    assert verdicts == {
+        "panel guard missing": "CONFIRMED",
+        "guard dropped": "REFUTED",
+        "lock scope shrank": "PLAUSIBLE",
+    }
+
+
+def test_pipeline_only_sweep_issues_carry_the_sweep_label_beside_a_panel_entry(
+    pipeline_with_panel_entry,
+):
+    folded = pipeline_with_panel_entry["folded"]
+
+    sources = {
+        issue["message"]: issue.get("source")
+        for issue in _sweep_entry_of(folded)["issues"]
+    }
+    assert sources == {
+        "panel guard missing": None,
+        "guard dropped": "gap-sweep",
+        "lock scope shrank": "gap-sweep",
+    }
+
+
+def test_pipeline_beside_a_panel_entry_totals_and_summary_follow_the_verdicts(
+    pipeline_with_panel_entry,
+):
+    applied = pipeline_with_panel_entry["applied"]
+
+    assert applied["totals"] == {"errors": 1, "warnings": 1, "suggestions": 0}
+    assert applied["overall"] == "fail"
+    assert applied["summary"] == (
+        "FAIL (1 agents failed). 1 total issues. "
+        f"{gs.found_sentence(2)} Deep: 3 verified, 1 refuted, 0 unverified."
+    )
+
+
 def _panel_with_correctness_issue() -> dict:
     panel = _panel_aggregate()
     panel["agents"] = [
@@ -905,3 +985,56 @@ def test_fold_ok_keeps_only_the_lens_contract_fields_of_a_reply_issue(tmp_path, 
             "source": "gap-sweep",
         }
     ]
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda reply: f"```json\n{reply}\n```",
+        lambda reply: f"Here is my sweep.\n{reply}\nThat is all.",
+    ],
+    ids=["fenced-json", "leading-prose"],
+)
+def test_fold_ok_accepts_a_reply_wrapped_in_a_fence_or_prose(tmp_path, capsys, wrap):
+    reply = wrap(_reply(_issue("z.py", 10, "warning", "w")))
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), reply)
+
+    assert folded["gapSweep"] == {"status": "ok", "findings": 1, "dropped": 0}
+
+
+def test_fold_ok_adds_totals_and_top_findings_to_a_minimal_panel(tmp_path, capsys):
+    panel = {"overall": "pass", "agents": []}
+
+    folded = _fold(tmp_path, capsys, panel, _reply(_issue("z.py", 10, "warning", "w")))
+
+    assert folded["totals"] == {"warnings": 1}
+    assert [(t["file"], t["line"]) for t in folded["topFindings"]] == [("z.py", 10)]
+    assert folded["overall"] == "warn"
+    assert folded["summary"] == gs.found_sentence(1)
+
+
+def test_fold_ok_keeps_a_sweep_issue_after_a_panel_issue_with_no_location(
+    tmp_path, capsys
+):
+    panel = _panel_aggregate()
+    panel["agents"] = [_agent("naming-review", {"severity": "warning", "message": "m"})]
+
+    folded = _fold(tmp_path, capsys, panel, _reply(_issue("z.py", 10, "warning", "w")))
+
+    assert folded["gapSweep"] == {"status": "ok", "findings": 1, "dropped": 0}
+
+
+@pytest.mark.parametrize("bad_issues", [None, "none", {"a": 1}], ids=repr)
+def test_fold_ok_replaces_a_non_list_issues_value_of_the_correctness_entry(
+    tmp_path, capsys, bad_issues
+):
+    panel = _panel_aggregate()
+    panel["agents"] = [{"agentName": "correctness-review", "status": "pass"}]
+    panel["agents"][0]["issues"] = bad_issues
+
+    folded = _fold(tmp_path, capsys, panel, _reply(_issue("z.py", 10, "error", "e")))
+
+    entry = _sweep_entry_of(folded)
+    assert _locations(entry["issues"]) == [("z.py", 10)]
+    assert entry["status"] == "fail"
