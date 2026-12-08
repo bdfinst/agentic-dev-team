@@ -345,23 +345,25 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
     )
     timed_out = False
     try:
-        child.wait(timeout=_COMMAND_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-    finally:
-        # The shell and anything it left running, such as a `disown`ed job.
-        # macOS answers PermissionError when the group holds only an exited
-        # job it has not yet reaped: nothing is left to kill.
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(child.pid, signal.SIGKILL)
-        # A refused group kill must not leave the shell running.
         try:
-            child.wait(timeout=_REAP_TIMEOUT_SECONDS)
+            child.wait(timeout=_COMMAND_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            child.kill()
-            child.wait(timeout=_REAP_TIMEOUT_SECONDS)
-    ran = [argv for log in sorted(log_dir.iterdir()) for argv in _read_records(log)]
-    shutil.rmtree(log_dir, ignore_errors=True)
+            timed_out = True
+        finally:
+            # The shell and anything it left running, such as a `disown`ed job.
+            # macOS answers PermissionError when the group holds only an exited
+            # job it has not yet reaped: nothing is left to kill.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(child.pid, signal.SIGKILL)
+            # A refused group kill must not leave the shell running.
+            try:
+                child.wait(timeout=_REAP_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=_REAP_TIMEOUT_SECONDS)
+        ran = [argv for log in sorted(log_dir.iterdir()) for argv in _read_records(log)]
+    finally:
+        shutil.rmtree(log_dir, ignore_errors=True)
     return [*ran, _TIMED_OUT] if timed_out else ran
 
 
