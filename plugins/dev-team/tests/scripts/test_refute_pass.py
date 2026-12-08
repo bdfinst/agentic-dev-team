@@ -831,6 +831,21 @@ def test_carry_evidence_no_longer_in_the_file_is_selected(tmp_path):
     assert report["carried"] == []
 
 
+def test_carry_evidence_that_now_sits_inside_a_docstring_is_selected(tmp_path):
+    aggregate = _round_2(_issue("error", "unguarded total", CARRY_NEAR_LINE))
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+    source = tmp_path / SOURCE_FILE
+    lines = source.read_text(encoding="utf-8").splitlines()
+    lines[CARRY_GUARD_LINE - 2] = '"""'
+    lines[CARRY_GUARD_LINE] = '"""'
+    source.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    report = rp.select_report(aggregate, _round_1_entries(), 10, tmp_path)
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
 @pytest.mark.parametrize(
     ("lines", "carried_id"),
     [

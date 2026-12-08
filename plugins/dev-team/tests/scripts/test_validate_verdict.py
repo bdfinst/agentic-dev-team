@@ -212,6 +212,97 @@ def test_accepts_a_refutation_quoting_a_comment_line_and_a_code_line():
     assert result["valid"] is True
 
 
+def _lines_with_a_span(opener: str, closer: str, body: str) -> list[str]:
+    """A file whose line 11 opens a span, line 12 (the issue line) is the
+    span's body, and line 13 closes it."""
+    lines = _file_lines(body)
+    lines[ISSUE_LINE - 2] = opener
+    lines[ISSUE_LINE] = closer
+    return lines
+
+
+@pytest.mark.parametrize(
+    ("opener", "closer"),
+    [
+        ('"""', '"""'),
+        ("'''", "'''"),
+        ("/*", "*/"),
+        ("<!--", "-->"),
+        ('    """ docstring', 'ends here """'),
+    ],
+    ids=[
+        "docstring",
+        "single-quote-docstring",
+        "block-comment",
+        "html-comment",
+        "text-on-marker-lines",
+    ],
+)
+def test_rejects_a_refutation_quoting_only_a_line_inside_a_multi_line_span(
+    opener, closer
+):
+    lines = _lines_with_a_span(opener, closer, f"    {QUOTED_LINE}")
+
+    _assert_rejected(
+        vv.validate(_refuted(f"`{QUOTED_LINE}`"), lines, ISSUE_LINE), "quote"
+    )
+
+
+def test_rejects_a_refutation_quoting_only_the_marker_line_of_a_span():
+    lines = _lines_with_a_span(f'""" {QUOTED_LINE}', '"""', "filler line 12")
+
+    _assert_rejected(
+        vv.validate(_refuted(f"`{QUOTED_LINE}`"), lines, ISSUE_LINE), "quote"
+    )
+
+
+def test_accepts_a_refutation_quoting_code_after_a_span_closes():
+    lines = _lines_with_a_span('"""', '"""', "inside the docstring")
+
+    result = vv.validate(_refuted("`filler line 14`"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+def test_accepts_a_refutation_quoting_code_after_a_one_line_block_comment():
+    lines = _file_lines("/* a note that opens and closes here */")
+    lines[ISSUE_LINE] = QUOTED_LINE
+
+    result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+def test_rejects_a_refutation_quoting_the_one_line_block_comment_itself():
+    comment = "/* total is checked for None here */"
+
+    result = vv.validate(_refuted(comment), _file_lines(comment), ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["*p = NULL;", "*args, **kwargs", "--count;", "**kwargs"],
+    ids=["pointer-write", "star-args", "decrement", "double-star"],
+)
+def test_accepts_a_refutation_quoting_code_that_starts_with_an_operator(code):
+    lines = _file_lines(code)
+
+    result = vv.validate(_refuted(f"`{code}`"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+@pytest.mark.parametrize("marker", ["* ", "*/", "-- "])
+def test_rejects_a_refutation_quoting_only_a_comment_continuation_line(marker):
+    text = f"{marker}{QUOTED_LINE}"
+
+    result = vv.validate(_refuted(text), _file_lines(text), ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
 def test_rejects_a_refutation_when_the_file_is_unreadable():
     result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), None, ISSUE_LINE)
 

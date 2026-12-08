@@ -10,8 +10,10 @@ model, whether that output is usable:
   REFUTED verdict may leave it empty or null.
 - A REFUTED verdict must quote a real code line near the issue, so a
   refutation cannot rest on a paraphrase the model invented. A comment line
-  (one starting with ``#``, ``//``, ``/*``, ``*``, ``--``, ``<!--``, or a
-  docstring quote) does not count: a comment is text a change can plant.
+  does not count, because a comment is text a change can plant. A comment
+  line starts with ``#``, ``//``, ``* ``, ``*/``, ``-- ``, a bare ``*``, or a
+  bare ``--``, or it lies in or on a triple-quote, ``/* ... */``, or
+  ``<!-- ... -->`` span, tracked from line 1 of the file.
 
 ``validate()`` is pure. The CLI reads the file and the raw output, prints the
 result as JSON, and always exits 0 for a well-formed invocation; a missing
@@ -56,6 +58,10 @@ from verdicts import (
     VERDICTS,
 )
 
+# QUOTE_WINDOW, MIN_QUOTE_CHARS, and the comment markers below are stated in
+# agents/finding-verifier.md and docs/adr/0048-*.md. Change those two files
+# with these values.
+
 #: A refutation must quote a line within this many lines of the issue line,
 #: in both directions, inclusive.
 QUOTE_WINDOW = 10
@@ -86,28 +92,60 @@ def _collapse(text: str) -> str:
     return " ".join(text.split())
 
 
-#: A line that starts with one of these is a comment or docstring marker. A
-#: quote of only such lines proves nothing about what the code does, and a
-#: comment is text an attacker can plant in the changed file.
-_COMMENT_PREFIXES = ("#", "//", "/*", "*", "--", "<!--", '"""', "'''")
+#: A line that starts with one of these is a comment. A quote of only such
+#: lines proves nothing about what the code does, and a comment is text an
+#: attacker can plant in the changed file. A bare ``*`` or ``--`` counts, but
+#: ``*p = value``, ``*args``, and ``--count;`` are code.
+_COMMENT_PREFIXES = ("#", "//", "* ", "*/", "-- ")
+_BARE_COMMENT_MARKERS = ("*", "--")
+
+#: Span openers and the text that closes each. A span runs from a line that
+#: starts with the opener to the line that holds the closer; both lines and
+#: every line between count as comment. An opener and its closer on one line
+#: make that single line a comment.
+_SPANS = {'"""': '"""', "'''": "'''", "/*": "*/", "<!--": "-->"}
 
 
-def _is_comment_line(text: str) -> bool:
-    return text.strip().startswith(_COMMENT_PREFIXES)
+def _is_single_line_comment(text: str) -> bool:
+    return text in _BARE_COMMENT_MARKERS or text.startswith(_COMMENT_PREFIXES)
+
+
+def _comment_flags(file_lines: list[str]) -> list[bool]:
+    """One flag per file line: True when the line is a comment or inside a
+    comment or docstring span. Scans from line 1, so a span that opens above
+    the quote window still covers its lines inside the window."""
+    flags = []
+    closer = None
+    for raw in file_lines:
+        text = raw.strip()
+        if closer is not None:
+            flags.append(True)
+            if closer in text:
+                closer = None
+            continue
+        opener = next((o for o in _SPANS if text.startswith(o)), None)
+        if opener is not None:
+            flags.append(True)
+            if _SPANS[opener] not in text[len(opener) :]:
+                closer = _SPANS[opener]
+            continue
+        flags.append(_is_single_line_comment(text))
+    return flags
 
 
 def _quotes_a_nearby_line(evidence: str, file_lines: list[str], line: int) -> bool:
     """True when ``evidence`` holds, verbatim, a code line of at least
     ``MIN_QUOTE_CHARS`` characters from within ``QUOTE_WINDOW`` lines of
-    ``line``. A comment line never counts. Whitespace runs are collapsed on
-    both sides; case is kept."""
+    ``line``. A comment or docstring line never counts. Whitespace runs are
+    collapsed on both sides; case is kept."""
     haystack = _collapse(evidence)
+    is_comment = _comment_flags(file_lines)
     first = max(1, line - QUOTE_WINDOW)
-    for text in file_lines[first - 1 : line + QUOTE_WINDOW]:
-        candidate = _collapse(text)
+    for number in range(first, min(len(file_lines), line + QUOTE_WINDOW) + 1):
+        candidate = _collapse(file_lines[number - 1])
         if (
             len(candidate) >= MIN_QUOTE_CHARS
-            and not _is_comment_line(candidate)
+            and not is_comment[number - 1]
             and candidate in haystack
         ):
             return True
