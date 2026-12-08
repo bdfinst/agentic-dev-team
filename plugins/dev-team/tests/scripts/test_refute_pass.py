@@ -3,7 +3,7 @@
 `select_report()` and `apply_verdicts()` are exercised in-process against
 hand-built aggregates and a real source tree under `tmp_path`, with the real
 `finding_signature` and `dispatch_waves`. The CLI is exercised as a subprocess
-for its exit codes and the environment-driven wave size.
+for its exit codes, the environment-driven wave size, and the repo-root lookup.
 """
 
 from __future__ import annotations
@@ -35,8 +35,11 @@ GIT_ENV = hermetic_git_env()
 SOURCE_FILE = "src/cart.py"
 GUARD = "if total is None: return 0"
 GUARD_LINE = 12
+#: Where the guard sits in the source a carried refutation is checked against.
+CARRY_GUARD_LINE = 40
 SCENARIO = "total is None when the cart is empty, so the sum raises"
 MAX_PARALLEL_ENV = "DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS"
+ROUND_1_EVIDENCE = f"round 1 read `{GUARD}` and found the guard"
 
 
 def _issue(severity: str, message: str, line: int | None = GUARD_LINE, **extra):
@@ -89,11 +92,20 @@ def _top(severity, agents, message, line=GUARD_LINE) -> dict:
     }
 
 
-def _write_source(root) -> None:
-    """A 60-line source file with GUARD at GUARD_LINE; every other line is
+def _deep(verified=0, refuted=0, unverified=0, carried=0) -> dict:
+    return {
+        "verified": verified,
+        "refuted": refuted,
+        "unverified": unverified,
+        "carried": carried,
+    }
+
+
+def _write_source(root, guard_line: int = GUARD_LINE) -> None:
+    """A 60-line source file with GUARD at `guard_line`; every other line is
     unique and over the 8-character quote minimum."""
     lines = [f"statement_{n} = compute({n})" for n in range(1, 61)]
-    lines[GUARD_LINE - 1] = GUARD
+    lines[guard_line - 1] = GUARD
     target = root / SOURCE_FILE
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -117,7 +129,27 @@ def _selected_ids(report: dict) -> list[str]:
     return [entry["id"] for entry in report["selected"]]
 
 
-def test_select_per_issue_ids():
+def _select(
+    aggregate, tmp_path, prior_entries=(), guard_line=GUARD_LINE, max_parallel=10
+):
+    _write_source(tmp_path, guard_line)
+    return rp.select_report(aggregate, list(prior_entries), max_parallel, tmp_path)
+
+
+def _apply(
+    aggregate, raw_outputs_by_id, tmp_path, prior_entries=(), guard_line=GUARD_LINE
+):
+    _write_source(tmp_path, guard_line)
+    return rp.apply_verdicts(
+        aggregate, raw_outputs_by_id, list(prior_entries), tmp_path
+    )
+
+
+def _issue_with(result: dict, agent: str, index: int) -> dict:
+    return next(a for a in result["agents"] if a["agentName"] == agent)["issues"][index]
+
+
+def test_select_per_issue_ids(tmp_path):
     aggregate = _aggregate(
         [
             _agent(
@@ -132,7 +164,7 @@ def test_select_per_issue_ids():
         summary="FAIL (2 agents) 4 total issues.",
     )
 
-    report = rp.select_report(aggregate, [], max_parallel=10)
+    report = _select(aggregate, tmp_path)
 
     assert _selected_ids(report) == ["A.0", "A.1", "B.0"]
     assert report["carried"] == []
@@ -147,25 +179,39 @@ def test_select_per_issue_ids():
     assert report["waves"] == [["A.0", "A.1", "B.0"]]
 
 
-def test_select_empty():
+def test_select_index_counts_the_whole_issues_list(tmp_path):
+    aggregate = _aggregate(
+        [
+            _agent(
+                "A",
+                _issue("suggestion", "rename total", 30),
+                _issue("error", "unguarded total", 12),
+            )
+        ],
+        overall="fail",
+        summary="FAIL (1 agents) 2 total issues.",
+    )
+
+    assert _selected_ids(_select(aggregate, tmp_path)) == ["A.1"]
+
+
+def test_select_empty(tmp_path):
     aggregate = _aggregate(
         [_agent("A", _issue("suggestion", "rename total", 30), status="warn")],
         overall="warn",
         summary="WARN (1 agents) 1 total issues.",
     )
 
-    report = rp.select_report(aggregate, [], max_parallel=10)
-
-    assert report == {"selected": [], "carried": [], "waves": []}
+    assert _select(aggregate, tmp_path) == {"selected": [], "carried": [], "waves": []}
 
 
-def test_select_waves():
+def test_select_waves(tmp_path):
     issues = [_issue("error", f"problem number {n}", n + 1) for n in range(12)]
     aggregate = _aggregate(
         [_agent("A", *issues)], overall="fail", summary="FAIL (1 agents) 12 issues."
     )
 
-    report = rp.select_report(aggregate, [], max_parallel=5)
+    report = _select(aggregate, tmp_path, max_parallel=5)
 
     assert [len(wave) for wave in report["waves"]] == [5, 5, 2]
     assert [id_ for wave in report["waves"] for id_ in wave] == [
@@ -204,15 +250,6 @@ def test_select_waves_follow_the_environment_limit_on_the_cli(tmp_path):
     assert [len(wave) for wave in json.loads(result.stdout)["waves"]] == [5, 5, 2]
 
 
-def _apply(aggregate, outputs, tmp_path, prior=()):
-    _write_source(tmp_path)
-    return rp.apply_verdicts(aggregate, outputs, list(prior), tmp_path)
-
-
-def _issue_with(result: dict, agent: str, index: int) -> dict:
-    return next(a for a in result["agents"] if a["agentName"] == agent)["issues"][index]
-
-
 def _scored_aggregate() -> dict:
     """One agent with an error, a warning, and a suggestion on distinct lines."""
     agents = [
@@ -242,9 +279,7 @@ _ERROR_REFUTED_WARNING_PLAUSIBLE = {
 
 
 def test_apply_refuted_rescoring(tmp_path):
-    aggregate = _scored_aggregate()
-
-    result = _apply(aggregate, _ERROR_REFUTED_WARNING_PLAUSIBLE, tmp_path)
+    result = _apply(_scored_aggregate(), _ERROR_REFUTED_WARNING_PLAUSIBLE, tmp_path)
 
     assert result["totals"] == {"errors": 0, "warnings": 1, "suggestions": 1}
     assert result["overall"] == "warn"
@@ -295,15 +330,37 @@ def test_apply_summary_status_word(tmp_path):
     )
 
 
+def test_apply_summary_status_word_becomes_pass_when_everything_is_refuted(tmp_path):
+    aggregate = _aggregate(
+        [_agent("A", _issue("error", "unguarded total"))],
+        overall="fail",
+        summary="FAIL (1 agents failed). 1 total issues.",
+    )
+
+    result = _apply(aggregate, {"A.0": _verdict_raw("REFUTED")}, tmp_path)
+
+    assert result["overall"] == "pass"
+    assert result["summary"].startswith("PASS ")
+
+
+def test_apply_summary_without_a_status_word_only_gains_the_deep_sentence(tmp_path):
+    aggregate = _aggregate(
+        [_agent("A", _issue("suggestion", "rename total", 30), status="warn")],
+        overall="warn",
+        summary="1 suggestion to consider.",
+    )
+
+    result = _apply(aggregate, {}, tmp_path)
+
+    assert result["summary"] == (
+        "1 suggestion to consider. Deep: 0 verified, 0 refuted, 0 unverified."
+    )
+
+
 def test_apply_deep_counts(tmp_path):
     result = _apply(_scored_aggregate(), _ERROR_REFUTED_WARNING_PLAUSIBLE, tmp_path)
 
-    assert result["deep"] == {
-        "verified": 2,
-        "refuted": 1,
-        "unverified": 0,
-        "carried": 0,
-    }
+    assert result["deep"] == _deep(verified=2, refuted=1)
 
 
 def test_apply_confirmed_issue_stays_scored(tmp_path):
@@ -318,6 +375,19 @@ def test_apply_confirmed_issue_stays_scored(tmp_path):
     assert result["totals"]["errors"] == 1
     assert result["overall"] == "fail"
     assert result["refuted"] == []
+
+
+def test_apply_confirmed_verdict_needs_no_readable_file(tmp_path):
+    issue = _issue("error", "unguarded total", file="src/missing.py")
+    aggregate = _aggregate(
+        [_agent("A", issue)],
+        overall="fail",
+        summary="FAIL (1 agents failed). 1 total issues.",
+    )
+
+    result = _apply(aggregate, {"A.0": _verdict_raw("CONFIRMED")}, tmp_path)
+
+    assert _issue_with(result, "A", 0)["verdict"] == "CONFIRMED"
 
 
 def test_apply_does_not_mutate_the_input(tmp_path):
@@ -351,10 +421,7 @@ def test_apply_same_line_other_agent(tmp_path):
 
     assert result["totals"]["errors"] == 1
     assert result["topFindings"] == [
-        {
-            **_top("error", ["B"], "B says unguarded"),
-            "verdict": "PLAUSIBLE",
-        }
+        {**_top("error", ["B"], "B says unguarded"), "verdict": "PLAUSIBLE"}
     ]
 
 
@@ -364,10 +431,7 @@ def test_apply_severity_downgrade(tmp_path):
     result = _apply(_same_line_aggregate("warning"), outputs, tmp_path)
 
     assert result["topFindings"] == [
-        {
-            **_top("warning", ["B"], "B says unguarded"),
-            "verdict": "PLAUSIBLE",
-        }
+        {**_top("warning", ["B"], "B says unguarded"), "verdict": "PLAUSIBLE"}
     ]
     assert result["totals"]["errors"] == 0
     assert result["overall"] == "warn"
@@ -380,6 +444,28 @@ def test_apply_same_line_suggestion(tmp_path):
 
     assert result["topFindings"] == [_top("suggestion", ["B"], "B says unguarded")]
     assert result["totals"] == {"errors": 0, "warnings": 0, "suggestions": 1}
+
+
+def test_apply_unrefuted_entry_takes_the_verdict_of_its_most_severe_constituent(
+    tmp_path,
+):
+    agents = [
+        _agent("A", _issue("warning", "A says slow")),
+        _agent("B", _issue("error", "B says unguarded")),
+    ]
+    aggregate = _aggregate(
+        agents,
+        overall="fail",
+        summary="FAIL (2 agents failed). 2 total issues.",
+        top_findings=[_top("error", ["A", "B"], "B says unguarded")],
+    )
+    outputs = {"A.0": _verdict_raw("PLAUSIBLE"), "B.0": _verdict_raw("CONFIRMED")}
+
+    result = _apply(aggregate, outputs, tmp_path)
+
+    assert result["topFindings"] == [
+        {**_top("error", ["A", "B"], "B says unguarded"), "verdict": "CONFIRMED"}
+    ]
 
 
 def _sole_error_aggregate(issue: dict | None = None) -> dict:
@@ -422,12 +508,29 @@ def test_unverified_issue_stays_scored_and_keeps_the_run_failing(
     assert result["totals"]["errors"] == 1
     assert result["overall"] == "fail"
     assert result["refuted"] == []
-    assert result["deep"] == {
-        "verified": 0,
-        "refuted": 0,
-        "unverified": 1,
-        "carried": 0,
-    }
+    assert result["deep"] == _deep(unverified=1)
+
+
+@pytest.mark.parametrize("file", ["../outside.py", "ABSOLUTE"])
+def test_unverified_refutation_quoting_a_file_outside_the_root(tmp_path, file):
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "outside.py"
+    outside.write_text(
+        "\n".join(
+            GUARD if n == GUARD_LINE else f"other_{n} = {n}" for n in range(1, 30)
+        )
+    )
+    issue = _issue(
+        "error", "unguarded total", file=str(outside) if file == "ABSOLUTE" else file
+    )
+
+    result = rp.apply_verdicts(
+        _sole_error_aggregate(issue), {"A.0": _verdict_raw("REFUTED")}, [], root
+    )
+
+    assert _issue_with(result, "A", 0)["verdict"] == "UNVERIFIED"
+    assert result["totals"]["errors"] == 1
 
 
 def test_unverified_issue_tags_its_topfindings_entry(tmp_path):
@@ -477,8 +580,11 @@ def _prior_entry(agent: str, issue: dict, evidence: str) -> dict:
     }
 
 
-ROUND_1_EVIDENCE = f"round 1 read `{GUARD}` and found the guard"
-_ROUND_1_ISSUE = _issue("error", "unguarded total", 40)
+_ROUND_1_ISSUE = _issue("error", "unguarded total", CARRY_GUARD_LINE)
+
+
+def _round_1_entries() -> list[dict]:
+    return [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]
 
 
 def _round_2(*issues: dict) -> dict:
@@ -489,83 +595,129 @@ def _round_2(*issues: dict) -> dict:
     )
 
 
+def _carry_select(aggregate, tmp_path, prior_entries=None, guard_line=CARRY_GUARD_LINE):
+    entries = _round_1_entries() if prior_entries is None else prior_entries
+    return _select(aggregate, tmp_path, entries, guard_line)
+
+
 @pytest.mark.parametrize("line", [42, 43])
-def test_carry_within_tolerance_is_refuted_with_round_1_evidence(tmp_path, line):
-    prior = [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]
+def test_carry_select_within_tolerance_lists_the_issue_as_carried(tmp_path, line):
     aggregate = _round_2(_issue("error", "unguarded total", line))
 
-    report = rp.select_report(aggregate, prior, max_parallel=10)
-    result = _apply(aggregate, {}, tmp_path, prior)
+    report = _carry_select(aggregate, tmp_path)
 
     assert report["selected"] == []
     assert report["carried"] == ["A.0"]
-    assert [(e["line"], e["evidence"]) for e in result["refuted"]] == [
-        (line, ROUND_1_EVIDENCE)
+
+
+@pytest.mark.parametrize("line", [42, 43])
+def test_carry_apply_within_tolerance_refutes_with_round_1_evidence(tmp_path, line):
+    issue = _issue("error", "unguarded total", line)
+
+    result = _apply(_round_2(issue), {}, tmp_path, _round_1_entries(), CARRY_GUARD_LINE)
+
+    assert result["refuted"] == [
+        {
+            "agentName": "A",
+            "file": SOURCE_FILE,
+            "line": line,
+            "severity": "error",
+            "message": "unguarded total",
+            "evidence": ROUND_1_EVIDENCE,
+            "key": {
+                "signature": _key_signature("A", _ROUND_1_ISSUE),
+                "line": CARRY_GUARD_LINE,
+            },
+        }
     ]
-    assert result["refuted"][0]["key"]["signature"] == prior[0]["key"]["signature"]
+    assert result["deep"] == _deep(refuted=1, carried=1)
     assert _issue_with(result, "A", 0)["verdict"] == "REFUTED"
-    assert result["deep"] == {
-        "verified": 0,
-        "refuted": 1,
-        "unverified": 0,
-        "carried": 1,
-    }
     assert result["totals"]["errors"] == 0
 
 
 @pytest.mark.parametrize("line", [44, 400])
-def test_carry_beyond_tolerance_is_selected_again(line):
-    prior = [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]
+def test_carry_beyond_tolerance_is_selected_again(tmp_path, line):
     aggregate = _round_2(_issue("error", "unguarded total", line))
 
-    report = rp.select_report(aggregate, prior, max_parallel=10)
+    report = _carry_select(aggregate, tmp_path)
 
     assert _selected_ids(report) == ["A.0"]
     assert report["carried"] == []
 
 
-def test_carry_a_different_issue_at_the_same_line_is_selected():
-    prior = [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]
-    aggregate = _round_2(_issue("error", "swallowed exception", 40))
+def test_carry_a_different_signature_at_the_same_line_is_selected(tmp_path):
+    aggregate = _round_2(_issue("error", "swallowed exception", CARRY_GUARD_LINE))
 
-    report = rp.select_report(aggregate, prior, max_parallel=10)
+    report = _carry_select(aggregate, tmp_path)
 
     assert _selected_ids(report) == ["A.0"]
     assert report["carried"] == []
 
 
-def test_carry_lists_carried_entries_before_this_rounds_new_ones(tmp_path):
-    prior = [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]
-    aggregate = _round_2(
-        _issue("error", "swallowed exception", GUARD_LINE),
-        _issue("error", "unguarded total", 41),
+def test_carry_a_different_message_with_the_same_signature_is_selected(tmp_path):
+    # Digits are normalized out of the signature, so only the raw message differs.
+    round_1 = _issue("error", "unguarded total 1", CARRY_GUARD_LINE)
+    prior_entries = [_prior_entry("A", round_1, ROUND_1_EVIDENCE)]
+    aggregate = _round_2(_issue("error", "unguarded total 2", 41))
+
+    report = _carry_select(aggregate, tmp_path, prior_entries)
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
+def test_carry_evidence_no_longer_in_the_file_is_selected(tmp_path):
+    aggregate = _round_2(_issue("error", "unguarded total", 42))
+
+    report = _carry_select(aggregate, tmp_path, guard_line=20)
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
+def test_carry_keeps_the_prior_key_line_so_a_refutation_cannot_drift(tmp_path):
+    aggregate = _round_2(_issue("error", "unguarded total", 42))
+
+    result = _apply(aggregate, {}, tmp_path, _round_1_entries(), CARRY_GUARD_LINE)
+
+    assert result["refuted"][0]["key"]["line"] == CARRY_GUARD_LINE
+
+
+def test_carry_a_refutation_carried_in_round_2_does_not_follow_the_issue_to_round_3(
+    tmp_path,
+):
+    round_2 = _apply(
+        _round_2(_issue("error", "unguarded total", 42)),
+        {},
+        tmp_path,
+        _round_1_entries(),
+        CARRY_GUARD_LINE,
     )
+    round_3 = _round_2(_issue("error", "unguarded total", 46))
 
-    result = _apply(aggregate, {"A.0": _verdict_raw("REFUTED")}, tmp_path, prior)
+    report = _carry_select(round_3, tmp_path, round_2["refuted"])
 
-    assert [e["message"] for e in result["refuted"]] == [
-        "unguarded total",
-        "swallowed exception",
-    ]
-    assert result["deep"] == {
-        "verified": 1,
-        "refuted": 2,
-        "unverified": 0,
-        "carried": 1,
-    }
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
 
 
 def test_carry_keeps_unmatched_prior_entries_listed_without_counting_them(tmp_path):
     stale = _prior_entry(
         "Z", _issue("error", "no longer reported", 7), "round 1 stale evidence"
     )
-    prior = [_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE), stale]
+    prior_entries = [*_round_1_entries(), stale]
     aggregate = _round_2(
-        _issue("error", "swallowed exception", GUARD_LINE),
+        _issue("error", "swallowed exception", CARRY_GUARD_LINE),
         _issue("error", "unguarded total", 41),
     )
 
-    result = _apply(aggregate, {"A.0": _verdict_raw("REFUTED")}, tmp_path, prior)
+    result = _apply(
+        aggregate,
+        {"A.0": _verdict_raw("REFUTED")},
+        tmp_path,
+        prior_entries,
+        CARRY_GUARD_LINE,
+    )
 
     assert [e["message"] for e in result["refuted"]] == [
         "unguarded total",
@@ -573,13 +725,34 @@ def test_carry_keeps_unmatched_prior_entries_listed_without_counting_them(tmp_pa
         "no longer reported",
     ]
     assert result["refuted"][-1] == stale
-    assert result["deep"] == {
-        "verified": 1,
-        "refuted": 2,
-        "unverified": 0,
-        "carried": 1,
-    }
+    assert result["deep"] == _deep(verified=1, refuted=2, carried=1)
     assert result["totals"]["errors"] == 0
+
+
+def test_carry_a_carried_issue_folds_out_of_a_merged_topfindings_entry(tmp_path):
+    agents = [
+        _agent("A", _issue("error", "unguarded total", 41)),
+        _agent("B", _issue("error", "B says unguarded", 41)),
+    ]
+    aggregate = _aggregate(
+        agents,
+        overall="fail",
+        summary="FAIL (2 agents failed). 2 total issues.",
+        top_findings=[_top("error", ["A", "B"], "unguarded total", 41)],
+    )
+
+    result = _apply(
+        aggregate,
+        {"B.0": _verdict_raw("PLAUSIBLE")},
+        tmp_path,
+        _round_1_entries(),
+        CARRY_GUARD_LINE,
+    )
+
+    assert result["topFindings"] == [
+        {**_top("error", ["B"], "B says unguarded", 41), "verdict": "PLAUSIBLE"}
+    ]
+    assert result["totals"]["errors"] == 1
 
 
 def test_no_verdicts_apply_changes_only_what_the_deep_pass_adds(tmp_path):
@@ -602,7 +775,7 @@ def test_no_verdicts_apply_changes_only_what_the_deep_pass_adds(tmp_path):
     assert result == {
         **aggregate,
         "refuted": [],
-        "deep": {"verified": 0, "refuted": 0, "unverified": 0, "carried": 0},
+        "deep": _deep(),
         "summary": (
             "WARN (2 agents warned). 2 total issues."
             " Deep: 0 verified, 0 refuted, 0 unverified."
@@ -610,38 +783,12 @@ def test_no_verdicts_apply_changes_only_what_the_deep_pass_adds(tmp_path):
     }
 
 
-def _git_repo(tmp_path):
+def _git_repo(tmp_path, guard_line: int = GUARD_LINE) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
-    _write_source(tmp_path)
+    _write_source(tmp_path, guard_line)
 
 
-def test_apply_cli_reads_the_source_from_the_repo_root(tmp_path):
-    _git_repo(tmp_path)
-    aggregate = _scored_aggregate()
-    aggregate_path = tmp_path / "aggregate.json"
-    aggregate_path.write_text(json.dumps(aggregate))
-    outputs = tmp_path / "outputs"
-    outputs.mkdir()
-    for id_, raw in _ERROR_REFUTED_WARNING_PLAUSIBLE.items():
-        (outputs / f"{id_}.txt").write_text(raw)
-
-    result = _run(
-        "apply",
-        "--aggregate",
-        aggregate_path,
-        "--outputs",
-        outputs,
-        cwd=tmp_path / "src",
-        env=GIT_ENV,
-    )
-
-    assert result.returncode == 0
-    assert json.loads(result.stdout) == rp.apply_verdicts(
-        aggregate, _ERROR_REFUTED_WARNING_PLAUSIBLE, [], tmp_path
-    )
-
-
-def _bad_input_files(tmp_path, aggregate=None) -> dict:
+def _cli_input_files(tmp_path, aggregate=None) -> dict:
     aggregate_path = tmp_path / "aggregate.json"
     aggregate_path.write_text(json.dumps(aggregate or _scored_aggregate()))
     outputs = tmp_path / "outputs"
@@ -649,13 +796,60 @@ def _bad_input_files(tmp_path, aggregate=None) -> dict:
     return {"aggregate": aggregate_path, "outputs": outputs}
 
 
-def _args(subcommand: str, files: dict, prior=None) -> list:
+def _args(subcommand: str, files: dict, prior_entries_path=None) -> list:
     args = [subcommand, "--aggregate", files["aggregate"]]
     if subcommand == "apply":
         args += ["--outputs", files["outputs"]]
-    if prior is not None:
-        args += ["--prior-refuted", prior]
+    if prior_entries_path is not None:
+        args += ["--prior-refuted", prior_entries_path]
     return args
+
+
+def test_apply_cli_reads_the_source_from_the_repo_root(tmp_path):
+    _git_repo(tmp_path)
+    aggregate = _scored_aggregate()
+    files = _cli_input_files(tmp_path, aggregate)
+    for id_, raw in _ERROR_REFUTED_WARNING_PLAUSIBLE.items():
+        (files["outputs"] / f"{id_}.txt").write_text(raw)
+
+    result = _run(*_args("apply", files), cwd=tmp_path / "src", env=GIT_ENV)
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == rp.apply_verdicts(
+        aggregate, _ERROR_REFUTED_WARNING_PLAUSIBLE, [], tmp_path
+    )
+
+
+def _carry_cli_files(tmp_path) -> tuple[dict, str]:
+    _git_repo(tmp_path, CARRY_GUARD_LINE)
+    files = _cli_input_files(tmp_path, _round_2(_issue("error", "unguarded total", 42)))
+    prior_entries_path = tmp_path / "prior.json"
+    prior_entries_path.write_text(json.dumps(_round_1_entries()))
+    return files, prior_entries_path
+
+
+def test_carry_cli_select_lists_the_prior_refutation_as_carried(tmp_path):
+    files, prior_entries_path = _carry_cli_files(tmp_path)
+
+    result = _run(
+        *_args("select", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV
+    )
+
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report["selected"] == []
+    assert report["carried"] == ["A.0"]
+
+
+def test_carry_cli_apply_returns_the_round_1_evidence(tmp_path):
+    files, prior_entries_path = _carry_cli_files(tmp_path)
+
+    result = _run(*_args("apply", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV)
+
+    assert result.returncode == 0
+    output = json.loads(result.stdout)
+    assert output["deep"] == _deep(refuted=1, carried=1)
+    assert [e["evidence"] for e in output["refuted"]] == [ROUND_1_EVIDENCE]
 
 
 def _assert_rejected(result) -> None:
@@ -664,51 +858,100 @@ def _assert_rejected(result) -> None:
     assert result.stderr.strip()
 
 
+def _remove(path) -> None:
+    path.unlink()
+
+
+def _write(text: str):
+    def setup(path) -> None:
+        path.write_text(text)
+
+    return setup
+
+
+def _write_json(value):
+    return _write(json.dumps(value))
+
+
+_BAD_AGGREGATES = [
+    pytest.param(_remove, id="missing"),
+    pytest.param(_write("not json {"), id="not-json"),
+    pytest.param(_write_json([]), id="not-an-object"),
+]
+
+_BAD_PRIOR_ENTRIES = [
+    pytest.param(_remove, id="missing"),
+    pytest.param(_write("not json {"), id="not-json"),
+    pytest.param(_write_json({}), id="not-a-list"),
+    pytest.param(_write_json([{"evidence": "e"}]), id="entry-without-key"),
+    pytest.param(_write_json([{"key": {"line": 40}}]), id="no-signature"),
+    pytest.param(_write_json([{"key": {"signature": "abc"}}]), id="no-line"),
+    pytest.param(
+        _write_json([{"key": {"signature": 5, "line": 40}}]), id="signature-not-text"
+    ),
+    pytest.param(
+        _write_json([{"key": {"signature": "abc", "line": True}}]), id="line-is-a-bool"
+    ),
+]
+
+
 @pytest.mark.parametrize("subcommand", ["select", "apply"])
-@pytest.mark.parametrize("content", [None, "not json {"], ids=["missing", "not-json"])
-def test_bad_input_aggregate_missing_or_not_json(tmp_path, subcommand, content):
-    files = _bad_input_files(tmp_path)
-    if content is None:
-        files["aggregate"].unlink()
-    else:
-        files["aggregate"].write_text(content)
+@pytest.mark.parametrize("break_aggregate", _BAD_AGGREGATES)
+def test_bad_input_aggregate_missing_or_unusable(tmp_path, subcommand, break_aggregate):
+    files = _cli_input_files(tmp_path)
+    break_aggregate(files["aggregate"])
 
     _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path))
 
 
 @pytest.mark.parametrize("subcommand", ["select", "apply"])
-@pytest.mark.parametrize(
-    "content",
-    [
-        None,
-        "not json {",
-        json.dumps([{"evidence": "e"}]),
-        json.dumps([{"key": {"line": 40}}]),
-        json.dumps([{"key": {"signature": "abc"}}]),
-    ],
-    ids=["missing", "not-json", "entry-without-key", "no-signature", "no-line"],
-)
-def test_bad_input_prior_refuted_missing_or_unusable(tmp_path, subcommand, content):
-    files = _bad_input_files(tmp_path)
-    prior = tmp_path / "prior.json"
-    if content is not None:
-        prior.write_text(content)
+@pytest.mark.parametrize("break_prior_entries", _BAD_PRIOR_ENTRIES)
+def test_bad_input_prior_refuted_missing_or_unusable(
+    tmp_path, subcommand, break_prior_entries
+):
+    files = _cli_input_files(tmp_path)
+    prior_entries_path = tmp_path / "prior.json"
+    prior_entries_path.write_text("[]")
+    break_prior_entries(prior_entries_path)
 
-    _assert_rejected(_run(*_args(subcommand, files, prior), cwd=tmp_path))
+    _assert_rejected(_run(*_args(subcommand, files, prior_entries_path), cwd=tmp_path))
+
+
+@pytest.mark.parametrize("subcommand", ["select", "apply"])
+@pytest.mark.parametrize(
+    "names", [("A", "A"), ("", "B"), ("", "")], ids=["same", "one-empty", "both-empty"]
+)
+def test_bad_input_agents_whose_ids_would_collide_or_be_empty(
+    tmp_path, subcommand, names
+):
+    aggregate = _aggregate(
+        [_agent(name, _issue("error", "unguarded total")) for name in names],
+        overall="fail",
+        summary="FAIL (2 agents failed). 2 total issues.",
+    )
+    files = _cli_input_files(tmp_path, aggregate)
+
+    _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path))
+
+
+def test_bad_input_missing_outputs_directory(tmp_path):
+    files = _cli_input_files(tmp_path)
+    files["outputs"].rmdir()
+
+    _assert_rejected(_run(*_args("apply", files), cwd=tmp_path))
 
 
 def test_bad_input_output_for_an_unselected_id(tmp_path):
-    files = _bad_input_files(tmp_path)
+    files = _cli_input_files(tmp_path)
     (files["outputs"] / "A.2.txt").write_text(_verdict_raw("CONFIRMED"))
 
     _assert_rejected(_run(*_args("apply", files), cwd=tmp_path))
 
 
 def test_bad_input_output_for_a_carried_id(tmp_path):
-    aggregate = _round_2(_issue("error", "unguarded total", 42))
-    files = _bad_input_files(tmp_path, aggregate)
-    prior = tmp_path / "prior.json"
-    prior.write_text(json.dumps([_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE)]))
+    files, prior_entries_path = _carry_cli_files(tmp_path)
     (files["outputs"] / "A.0.txt").write_text(_verdict_raw("CONFIRMED"))
 
-    _assert_rejected(_run(*_args("apply", files, prior), cwd=tmp_path))
+    _assert_rejected(
+        _run(*_args("apply", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV)
+    )

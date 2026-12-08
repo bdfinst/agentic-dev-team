@@ -113,11 +113,15 @@ def normalize_message(message: str) -> str:
     return text.strip().lower()
 
 
-def _normalize_path(value) -> str:
+def normalize_path(value) -> str:
+    """A path with forward slashes and no leading ``./``; empty for no path."""
     text = str(value or "").replace("\\", "/")
     while text.startswith("./"):
         text = text[2:]
     return text
+
+
+_normalize_path = normalize_path
 
 
 def finding_agent(finding: dict) -> str:
@@ -168,7 +172,7 @@ def signature(finding: dict) -> str:
     genuinely canonical field, before the linter-style fallbacks.
     """
     agent = finding_agent(finding)
-    path = _normalize_path(finding.get("file"))
+    path = normalize_path(finding.get("file"))
     category = finding_category(finding)
     message = normalize_message(finding.get("message"))
     payload = f"{agent.lower()}\x1f{path}\x1f{category.lower()}\x1f{message}"

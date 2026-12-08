@@ -11,9 +11,11 @@ owns every decision around those dispatches that a model must not make:
   ``topFindings``, and record the refutations with their evidence.
 
 An issue id is ``<agentName>.<index in that agent's issues list>``. An issue's
-cross-round identity is ``finding_signature.FindingKey``, so a refutation
-carries into a later round only for the same issue within ``LINE_TOLERANCE``
-lines.
+cross-round identity is ``finding_signature.FindingKey``. A refutation carries
+into a later round only when the key matches within ``LINE_TOLERANCE`` lines,
+the raw message is unchanged, and the old evidence still passes the quote check
+against the current file at the issue's current line; otherwise the issue is
+verified again. A carried entry keeps its original key.
 
 Usage:
     refute_pass.py select --aggregate <path> [--prior-refuted <path>]
@@ -35,6 +37,11 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+# Reach the sibling modules regardless of cwd or sys.path mode.
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
 from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
     ACTIONABLE_SEVERITIES,
@@ -42,7 +49,8 @@ from finding_signature import (
     finding_key,
     match_carried,
 )
-from validate_verdict import read_lines, repo_root, validate
+from source_files import read_lines, repo_root
+from validate_verdict import VERDICT_REFUTED, validate
 
 EXIT_BAD_INPUT = 2
 
@@ -50,9 +58,9 @@ EXIT_BAD_INPUT = 2
 OUTPUT_SUFFIX = ".txt"
 
 VERDICT_UNVERIFIED = "UNVERIFIED"
-VERDICT_REFUTED = "REFUTED"
 
-#: Lower rank is more severe; unknown severities rank last.
+#: Lower rank is more severe; unknown severities rank last. ``consolidate.py``
+#: keeps its own ranking for the sliced path.
 SEVERITY_RANK = {"error": 0, "warning": 1, "suggestion": 2}
 
 _STATUS_WORD_RE = re.compile(r"^(?:PASS|WARN|FAIL)\b")
@@ -79,13 +87,21 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
     """Every error/warning issue, in id order (agent order, then index).
 
     The key is computed over a copy with ``agent`` set to the reporting
-    agent's name, so the input issue is never changed.
+    agent's name, so the input issue is never changed. Raises ``InputError``
+    when an agent has no name or two agents share one, since the issue ids
+    would not identify one issue.
     """
     refs = []
+    seen_names: set[str] = set()
     for agent in aggregate.get("agents") or []:
         if not isinstance(agent, dict):
             continue
-        name = str(agent.get("agentName", ""))
+        name = agent.get("agentName")
+        if not isinstance(name, str) or not name:
+            raise InputError("an agents[] entry has no agentName")
+        if name in seen_names:
+            raise InputError(f"two agents[] entries are both named {name!r}")
+        seen_names.add(name)
         for index, issue in enumerate(agent.get("issues") or []):
             if isinstance(issue, dict) and _severity(issue) in ACTIONABLE_SEVERITIES:
                 key = finding_key({**issue, "agent": name})
@@ -93,32 +109,68 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
     return refs
 
 
+def _line_of(ref: IssueRef) -> int | None:
+    line = ref.issue.get("line")
+    return line if _is_non_bool_int(line) else None
+
+
 def _prior_key(entry: dict) -> FindingKey:
     return FindingKey(entry["key"]["signature"], entry["key"]["line"])
 
 
+def _evidence_still_holds(entry: dict, ref: IssueRef, sources: _Sources) -> bool:
+    """True when the prior refutation's evidence passes the quote check
+    against the current file at the issue's current line."""
+    raw = json.dumps(
+        {
+            "verdict": VERDICT_REFUTED,
+            "evidence": entry.get("evidence"),
+            "failureScenario": None,
+        }
+    )
+    return validate(raw, sources.lines(ref.issue.get("file")), _line_of(ref))["valid"]
+
+
+def _carrying_entry(
+    ref: IssueRef, prior_entries: list[dict], sources: _Sources
+) -> dict | None:
+    """The prior refutation this issue carries, or ``None`` when the issue
+    needs fresh verification. An issue carries only when its key matches, its
+    raw message is unchanged, and the old evidence still holds in the file."""
+    for entry in prior_entries:
+        if (
+            match_carried(ref.key, [_prior_key(entry)]) is not None
+            and entry.get("message") == ref.issue.get("message")
+            and _evidence_still_holds(entry, ref, sources)
+        ):
+            return entry
+    return None
+
+
 def _split_carried(
-    refs: list[IssueRef], prior_entries: list[dict]
+    refs: list[IssueRef], prior_entries: list[dict], sources: _Sources
 ) -> tuple[list[IssueRef], list[tuple[IssueRef, dict]]]:
     """Split ``refs`` into issues to verify and issues carried from the
     prior round, each paired with the prior entry that refuted it."""
-    prior_by_key = {_prior_key(entry): entry for entry in prior_entries}
     selected: list[IssueRef] = []
     carried: list[tuple[IssueRef, dict]] = []
     for ref in refs:
-        prior_key = match_carried(ref.key, prior_by_key)
-        if prior_key is None:
+        prior_entry = _carrying_entry(ref, prior_entries, sources)
+        if prior_entry is None:
             selected.append(ref)
         else:
-            carried.append((ref, prior_by_key[prior_key]))
+            carried.append((ref, prior_entry))
     return selected, carried
 
 
 def select_report(
-    aggregate: dict, prior_entries: list[dict], max_parallel: int
+    aggregate: dict, prior_entries: list[dict], max_parallel: int, root: Path
 ) -> dict:
-    """The ``select`` result: issues to verify, carried ids, dispatch waves."""
-    selected, carried = _split_carried(_verifiable_issues(aggregate), prior_entries)
+    """The ``select`` result: issues to verify, carried ids, dispatch waves.
+    ``root`` is the directory the issues' files resolve against."""
+    selected, carried = _split_carried(
+        _verifiable_issues(aggregate), prior_entries, _Sources(root)
+    )
     return {
         "selected": [
             {
@@ -150,7 +202,7 @@ def _load_aggregate(path: str) -> dict:
     return aggregate
 
 
-def _is_int(value) -> bool:
+def _is_non_bool_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -166,12 +218,21 @@ def _load_prior_refuted(path: str | None) -> list[dict]:
         if (
             not isinstance(key, dict)
             or not isinstance(key.get("signature"), str)
-            or not _is_int(key.get("line"))
+            or not _is_non_bool_int(key.get("line"))
         ):
             raise InputError(
                 f"--prior-refuted entry {position} needs key.signature and key.line"
             )
     return entries
+
+
+class Refutation(NamedTuple):
+    """A REFUTED issue with the evidence and key its ``refuted[]`` entry holds.
+    A carried issue keeps the prior entry's key; a new one uses its own."""
+
+    ref: IssueRef
+    evidence: str | None
+    key: FindingKey
 
 
 class Judgement(NamedTuple):
@@ -182,8 +243,11 @@ class Judgement(NamedTuple):
 
 
 def overall_from_totals(totals: dict, dispatch_failures: list) -> str:
-    """The single-pass status rule: a dispatch failure or any error is
-    ``fail``; otherwise any warning or suggestion is ``warn``; else ``pass``."""
+    """The single-pass Status rule from ``output-format.md``: a dispatch
+    failure or any error is ``fail``; otherwise any warning or suggestion is
+    ``warn``; else ``pass``. It differs from ``consolidate.py``'s sliced rule.
+    Step 6a's escalation override (``overall: fail``) is applied after
+    ``apply``, not here."""
     if dispatch_failures or totals.get("errors", 0) > 0:
         return "fail"
     if totals.get("warnings", 0) > 0 or totals.get("suggestions", 0) > 0:
@@ -209,19 +273,22 @@ class _Sources:
 
 def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgement:
     """A verifier's raw output for ``ref``, or UNVERIFIED when it is missing
-    or fails the verdict contract."""
+    or fails the verdict contract. The source file is read only for a REFUTED
+    verdict, the one verdict that needs a quote check."""
     if raw is None:
         return Judgement(VERDICT_UNVERIFIED, None)
-    line = ref.issue.get("line")
-    result = validate(
-        raw, sources.lines(ref.issue.get("file")), line if _is_int(line) else None
-    )
+    line = _line_of(ref)
+    result = validate(raw, None, line)
+    if result["reason"] == "unreadable":
+        # With no file lines, only a REFUTED verdict that passed every other
+        # check is rejected as "unreadable"; judge it against the real file.
+        result = validate(raw, sources.lines(ref.issue.get("file")), line)
     if not result["valid"]:
         return Judgement(VERDICT_UNVERIFIED, None)
     return Judgement(result["verdict"], result["evidence"])
 
 
-def _refuted_entry(ref: IssueRef, evidence) -> dict:
+def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
     return {
         "agentName": ref.agent_name,
         "file": ref.issue.get("file"),
@@ -229,13 +296,13 @@ def _refuted_entry(ref: IssueRef, evidence) -> dict:
         "severity": ref.issue.get("severity"),
         "message": ref.issue.get("message"),
         "evidence": evidence,
-        "key": {"signature": ref.key.signature, "line": ref.key.line},
+        "key": {"signature": key.signature, "line": key.line},
     }
 
 
-def _rescored_totals(totals: dict | None, refuted: list[IssueRef]) -> dict:
+def _rescored_totals(totals: dict | None, refutations: list[Refutation]) -> dict:
     rescored = dict(totals or {})
-    for ref in refuted:
+    for ref, _, _ in refutations:
         bucket = "errors" if _severity(ref.issue) == "error" else "warnings"
         rescored[bucket] = rescored.get(bucket, 0) - 1
     return rescored
@@ -309,44 +376,54 @@ def _summary_with_deep(summary, overall: str, deep: dict) -> str:
 
 
 def apply_verdicts(
-    aggregate: dict, outputs: dict[str, str], prior_entries: list[dict], root: Path
+    aggregate: dict,
+    raw_outputs_by_id: dict[str, str],
+    prior_entries: list[dict],
+    root: Path,
 ) -> dict:
-    """A new aggregate with the verifiers' ``outputs`` (id to raw text) folded
-    in. ``root`` is the directory the issues' files resolve against."""
+    """A new aggregate with the verifiers' raw outputs folded in.
+    ``root`` is the directory the issues' files resolve against."""
     result = copy.deepcopy(aggregate)
-    selected, carried = _split_carried(_verifiable_issues(result), prior_entries)
-    stray = sorted(set(outputs) - {ref.id for ref in selected})
+    sources = _Sources(root)
+    selected, carried = _split_carried(
+        _verifiable_issues(result), prior_entries, sources
+    )
+    stray = sorted(set(raw_outputs_by_id) - {ref.id for ref in selected})
     if stray:
         raise InputError(f"outputs for ids that were not selected: {', '.join(stray)}")
 
-    sources = _Sources(root)
-    judgements = {ref.id: _judge(ref, outputs.get(ref.id), sources) for ref in selected}
+    judgements = {
+        ref.id: _judge(ref, raw_outputs_by_id.get(ref.id), sources) for ref in selected
+    }
     for ref in selected:
         ref.issue["verdict"] = judgements[ref.id].verdict
     for ref, _ in carried:
         ref.issue["verdict"] = VERDICT_REFUTED
 
-    refuted = [(ref, prior.get("evidence")) for ref, prior in carried] + [
-        (ref, judgements[ref.id].evidence)
+    refutations = [
+        Refutation(ref, prior_entry.get("evidence"), _prior_key(prior_entry))
+        for ref, prior_entry in carried
+    ] + [
+        Refutation(ref, judgements[ref.id].evidence, ref.key)
         for ref in selected
         if judgements[ref.id].verdict == VERDICT_REFUTED
     ]
     unverified = sum(j.verdict == VERDICT_UNVERIFIED for j in judgements.values())
     deep = {
         "verified": len(judgements) - unverified,
-        "refuted": len(refuted),
+        "refuted": len(refutations),
         "unverified": unverified,
         "carried": len(carried),
     }
 
-    totals = _rescored_totals(result.get("totals"), [ref for ref, _ in refuted])
+    totals = _rescored_totals(result.get("totals"), refutations)
     overall = overall_from_totals(totals, result.get("dispatchFailures") or [])
     if "topFindings" in result:
         result["topFindings"] = _rebuilt_top_findings(result)
     result.update(
         totals=totals,
         overall=overall,
-        refuted=[_refuted_entry(ref, evidence) for ref, evidence in refuted]
+        refuted=[_refuted_entry(*refutation) for refutation in refutations]
         + _unmatched_prior(prior_entries, selected, carried),
         deep=deep,
         summary=_summary_with_deep(result.get("summary"), overall, deep),
@@ -370,11 +447,10 @@ def _unmatched_prior(
 
 
 def _read_outputs(directory: str) -> dict[str, str]:
-    """``<id>.txt`` files in ``directory``, keyed by id; empty when the
-    directory does not exist."""
+    """``<id>.txt`` files in ``directory``, keyed by id."""
     folder = Path(directory)
     if not folder.is_dir():
-        return {}
+        raise InputError(f"--outputs {directory} is not a directory")
     try:
         return {
             path.stem: path.read_text(encoding="utf-8", errors="replace")
@@ -386,14 +462,16 @@ def _read_outputs(directory: str) -> dict[str, str]:
 
 def _cmd_apply(args: argparse.Namespace) -> dict:
     aggregate = _load_aggregate(args.aggregate)
-    prior = _load_prior_refuted(args.prior_refuted)
-    return apply_verdicts(aggregate, _read_outputs(args.outputs), prior, repo_root())
+    prior_entries = _load_prior_refuted(args.prior_refuted)
+    return apply_verdicts(
+        aggregate, _read_outputs(args.outputs), prior_entries, repo_root()
+    )
 
 
 def _cmd_select(args: argparse.Namespace) -> dict:
     aggregate = _load_aggregate(args.aggregate)
-    prior = _load_prior_refuted(args.prior_refuted)
-    return select_report(aggregate, prior, resolve_max_parallel())
+    prior_entries = _load_prior_refuted(args.prior_refuted)
+    return select_report(aggregate, prior_entries, resolve_max_parallel(), repo_root())
 
 
 def main(argv: list[str] | None = None) -> int:

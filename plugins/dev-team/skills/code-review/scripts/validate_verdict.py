@@ -26,14 +26,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 
+# Reach the sibling modules regardless of cwd or sys.path mode.
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from source_files import read_lines, repo_root
 from validate_review_output import SHAPE_EMPTY, extract_json_object
 
+VERDICT_CONFIRMED = "CONFIRMED"
+VERDICT_PLAUSIBLE = "PLAUSIBLE"
+VERDICT_REFUTED = "REFUTED"
+
 #: Verdict values a verifier may return.
-VERDICTS = ("CONFIRMED", "PLAUSIBLE", "REFUTED")
+VERDICTS = (VERDICT_CONFIRMED, VERDICT_PLAUSIBLE, VERDICT_REFUTED)
 
 #: A refutation must quote a line within this many lines of the issue line,
 #: in both directions, inclusive.
@@ -55,6 +64,7 @@ def _invalid(reason: str, detail: str) -> dict:
         "verdict": None,
         "evidence": None,
         "failureScenario": None,
+        "reason": reason,
         "error": f"{reason}: {detail}",
     }
 
@@ -90,7 +100,7 @@ def _check_quote(
             "unreadable",
             "the file could not be read, so the refutation cannot be checked",
         )
-    if line is None:
+    if line is None or line < 1:
         return _invalid("quote", "the issue has no line to check the quote against")
     if not _quotes_a_nearby_line(evidence, file_lines, line):
         return _invalid(
@@ -106,8 +116,10 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
 
     ``file_lines`` is the issue's file split into lines, or ``None`` when the
     file is unreadable or absent; ``line`` is the issue's 1-based line, or
-    ``None`` when the issue has none. Returns ``{"valid", "verdict",
-    "evidence", "failureScenario", "error"}``.
+    ``None`` when the issue has none (a line below 1 counts as none). Returns
+    ``{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}``;
+    ``reason`` is ``None`` when valid, else the one reason word that starts
+    ``error``.
     """
     extracted = extract_json_object(raw)
     if extracted.failure_shape == SHAPE_EMPTY:
@@ -127,7 +139,7 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
         return _invalid("evidence", "must be a non-blank string")
 
     scenario = parsed.get("failureScenario")
-    if verdict == "REFUTED":
+    if verdict == VERDICT_REFUTED:
         if scenario is not None and not isinstance(scenario, str):
             return _invalid("failureScenario", "must be a string or null")
         rejection = _check_quote(evidence, file_lines, line)
@@ -143,43 +155,9 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
         "verdict": verdict,
         "evidence": evidence,
         "failureScenario": scenario,
+        "reason": None,
         "error": None,
     }
-
-
-def repo_root() -> Path:
-    """The git top-level directory, or the working directory outside a repo."""
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return Path.cwd()
-    return Path(proc.stdout.strip())
-
-
-def normalize_path(value: str) -> str:
-    """Same normalization as ``finding_signature``: forward slashes, no
-    leading ``./``."""
-    text = value.replace("\\", "/")
-    while text.startswith("./"):
-        text = text[2:]
-    return text
-
-
-def read_lines(root: Path, file: str) -> list[str] | None:
-    """The file's lines, or ``None`` when it cannot be read."""
-    try:
-        text = (root / normalize_path(file)).read_text(
-            encoding="utf-8", errors="replace"
-        )
-    except OSError:
-        return None
-    return text.splitlines()
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -530,3 +530,8 @@ class TestRoundStateLifecycle:
             check=True,
         )
         assert json.loads(result.stdout)["new"] == 1
+
+
+def test_normalize_path_uses_forward_slashes_and_drops_a_leading_dot_slash():
+    assert fs.normalize_path(".\\src\\cache.js") == "src/cache.js"
+    assert fs.normalize_path(None) == ""

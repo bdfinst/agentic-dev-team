@@ -7,7 +7,6 @@ its usage errors and one end-to-end run.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 
@@ -28,9 +27,6 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 GIT_ENV = hermetic_git_env()
 
 _SCRIPT = _SCRIPTS_DIR / "validate_verdict.py"
-_REASON_WORDS = re.compile(
-    r"empty|json|verdict|evidence|failureScenario|quote|unreadable"
-)
 
 QUOTED_LINE = "if total is None: return 0"
 ISSUE_LINE = 12
@@ -60,7 +56,8 @@ def _frame(framing: str, payload: str) -> str:
 
 def _assert_rejected(result: dict, reason: str) -> None:
     assert result["valid"] is False
-    assert set(_REASON_WORDS.findall(result["error"])) == {reason}
+    assert result["reason"] == reason
+    assert reason in result["error"]
 
 
 @pytest.mark.parametrize("framing", ["plain", "fenced", "prose-wrapped"])
@@ -76,6 +73,7 @@ def test_accepts_each_verdict_in_each_framing(framing, verdict):
         "verdict": verdict,
         "evidence": evidence,
         "failureScenario": SCENARIO,
+        "reason": None,
         "error": None,
     }
 
@@ -197,6 +195,55 @@ def test_rejects_a_refutation_when_the_file_is_unreadable():
     _assert_rejected(result, "unreadable")
 
 
+@pytest.mark.parametrize("line", [0, -3])
+def test_rejects_a_refutation_for_an_issue_line_below_1(line):
+    result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), _file_lines(), line)
+
+    _assert_rejected(result, "quote")
+
+
+def test_accepts_a_quote_window_that_starts_at_the_top_of_the_file():
+    lines = _file_lines("return x", at=1)
+
+    result = vv.validate(_refuted("it does `return x` early"), lines, 3)
+
+    assert result["valid"] is True
+
+
+def test_rejects_a_refutation_quoting_only_a_line_11_lines_before():
+    lines = _file_lines("return x", at=ISSUE_LINE - 11)
+
+    result = vv.validate(_refuted("it does `return x` early"), lines, ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_accepts_a_refutation_with_an_empty_failure_scenario():
+    raw = _verdict_json("REFUTED", f"`{QUOTED_LINE}` guards it", "")
+
+    assert vv.validate(raw, _file_lines(), ISSUE_LINE)["valid"] is True
+
+
+def test_rejects_whitespace_only_evidence():
+    raw = _verdict_json("CONFIRMED", "  \n\t ", SCENARIO)
+
+    _assert_rejected(vv.validate(raw, _file_lines(), ISSUE_LINE), "evidence")
+
+
+def test_rejects_a_padded_line_that_is_short_once_trimmed():
+    lines = _file_lines("        return;")
+
+    result = vv.validate(_refuted("it hits return; first"), lines, ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_rejects_output_without_a_verdict_key():
+    raw = json.dumps({"evidence": "e", "failureScenario": SCENARIO})
+
+    _assert_rejected(vv.validate(raw, _file_lines(), ISSUE_LINE), "verdict")
+
+
 def test_rejects_a_refutation_for_an_issue_without_a_line():
     result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), _file_lines(), None)
 
@@ -246,6 +293,7 @@ def test_accepts_a_cli_refutation_checked_against_a_repo_file_from_a_subdirector
         "verdict": "REFUTED",
         "evidence": evidence,
         "failureScenario": None,
+        "reason": None,
         "error": None,
     }
 
