@@ -123,14 +123,37 @@ _PREFIX_LITERAL = re.compile(r"proto/")
 
 def _shipped_python() -> list[Path]:
     """The hooks, scripts, and skill scripts, apart from the module that
-    defines the prefix."""
+    defines the prefix and any `tests` directory below the plugin root."""
     found = [
         path
         for root in ("hooks", "scripts", "skills")
         for path in (_PLUGIN / root).rglob("*.py")
-        if "tests" not in path.parts and path.name != "proto_branch.py"
+        if "tests" not in path.relative_to(_PLUGIN).parts
+        and path.name != "proto_branch.py"
     ]
     return sorted(found)
+
+
+@pytest.mark.parametrize(
+    "relative",
+    ["hooks/proto_push_guard.py", "hooks/lib/git_push_args.py"],
+)
+def test_the_prefix_scan_covers_the_proto_push_modules(relative):
+    assert _PLUGIN / relative in _shipped_python()
+
+
+def test_the_prefix_scan_ignores_a_tests_directory_above_the_plugin_root(
+    tmp_path, monkeypatch
+):
+    plugin = tmp_path / "tests" / "checkout" / "plugins" / "dev-team"
+    (plugin / "hooks").mkdir(parents=True)
+    (plugin / "hooks" / "guard.py").write_text("X = 1\n", encoding="utf-8")
+    (plugin / "hooks" / "proto_branch.py").write_text("X = 1\n", encoding="utf-8")
+    (plugin / "scripts" / "tests").mkdir(parents=True)
+    (plugin / "scripts" / "tests" / "test_x.py").write_text("X = 1\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "_PLUGIN", plugin)
+
+    assert _shipped_python() == [plugin / "hooks" / "guard.py"]
 
 
 def _imports_the_prefix(source):

@@ -257,9 +257,9 @@ def test_a_refspec_destination_built_by_expansion_fails_closed(tmp_path: Path) -
 
     message = guard.decide('P=proto; git push fork "main:$P/x"', str(repo))
 
-    assert message is not None
-    assert "could not be checked" in message
-    assert "destination" in message
+    assert message == _could_not_be_checked(
+        "a refspec destination is built by an expansion"
+    )
 
 
 def test_a_bare_push_fails_closed_when_the_branch_cannot_be_read(
@@ -270,9 +270,7 @@ def test_a_bare_push_fails_closed_when_the_branch_cannot_be_read(
 
     message = guard.decide("git push", str(plain))
 
-    assert message is not None
-    assert "could not be checked" in message
-    assert "current branch could not be read" in message
+    assert message == _could_not_be_checked("the current branch could not be read")
 
 
 _OTHER_BLOCKED_ROWS = [
@@ -495,8 +493,7 @@ def test_a_bare_push_to_a_repository_named_by_git_dir_fails_closed(
 
     message = guard.decide("git -C . --git-dir=.git push", str(repo))
 
-    assert message is not None
-    assert "could not be checked" in message
+    assert message == _could_not_be_checked("the current branch could not be read")
 
 
 def test_a_reflog_name_for_the_prototype_branch_is_blocked(tmp_path: Path) -> None:
@@ -559,9 +556,7 @@ def test_an_alias_the_scan_cannot_expand_fails_closed(
 
     message = guard.decide(command, str(repo))
 
-    assert message is not None
-    assert "could not be checked" in message
-    assert "alias" in message
+    assert message == _could_not_be_checked(_UNSEEN_ALIAS)
 
 
 def test_an_environment_alias_does_not_block_a_command_that_never_uses_it(
@@ -607,17 +602,28 @@ def _other_repo(tmp_path: Path) -> Path:
     return other
 
 
+def test_a_push_in_another_directory_the_scan_cannot_read_is_checked_in_that_directory(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+    other = _other_repo(tmp_path)
+    command = f'git -C {repo} push fork "$BR"'
+
+    message = guard.decide(command, str(other))
+
+    _assert_names_proto_branch(message, command)
+
+
 @pytest.mark.parametrize(
     "command_template",
     [
-        'git -C {repo} push fork "$BR"',
         'GIT_DIR={repo}/.git git push fork "$BR"',
         'env GIT_DIR={repo}/.git git push fork "$BR"',
         'env -C {repo} git push fork "$BR"',
         'git --git-dir={repo}/.git push fork "$BR"',
     ],
 )
-def test_a_push_the_scan_cannot_read_is_checked_in_the_repository_it_targets(
+def test_a_push_to_a_repository_the_scan_cannot_locate_fails_closed(
     command_template: str, tmp_path: Path
 ) -> None:
     repo = _repo(tmp_path, "feature/x")
@@ -626,8 +632,9 @@ def test_a_push_the_scan_cannot_read_is_checked_in_the_repository_it_targets(
 
     message = guard.decide(command, str(other))
 
-    assert message is not None, command
-    assert message.startswith("[BLOCK] proto_push_guard:"), message
+    assert message == _could_not_be_checked(
+        "the local prototype branches could not be listed"
+    )
 
 
 @pytest.mark.parametrize(
@@ -649,8 +656,7 @@ def test_a_bare_push_that_the_environment_redirects_fails_closed(
 
     message = guard.decide(command, str(other))
 
-    assert message is not None, command
-    assert "could not be checked" in message
+    assert message == _could_not_be_checked("the current branch could not be read")
 
 
 def test_an_env_wrapper_that_changes_no_directory_does_not_redirect_a_push(
@@ -760,4 +766,6 @@ def test_it_blocks_a_command_it_cannot_parse_when_it_names_a_push(
     done = _run_hook(_payload("git push 'fork", tmp_path), tmp_path, tmp_path)
 
     assert done.returncode == 2
-    assert "could not be parsed" in done.stderr
+    assert done.stderr == _could_not_be_checked(
+        "the command could not be parsed: unbalanced single quote"
+    )
