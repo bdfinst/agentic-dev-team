@@ -42,7 +42,7 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 
 ### 2. Preflight
 
-1. Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`.
+1. Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`. Use the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
 2. Detect other contract tools in the project, such as Pact.
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
