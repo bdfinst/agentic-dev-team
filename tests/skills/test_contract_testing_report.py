@@ -813,28 +813,63 @@ def test_a_new_generated_file_outside_every_generated_root_is_a_violation(
     assert "src/OrdersContractTest.java: added during the run" in out
 
 
-@pytest.mark.parametrize(
-    "pipeline",
-    [
-        ".github/workflows/ci.yml",
-        ".gitlab-ci.yml",
-        "Jenkinsfile",
-        "azure-pipelines.yml",
-        ".circleci/config.yml",
-        "services/api/Jenkinsfile",
-    ],
-)
+PIPELINE_FILES = [
+    ".github/workflows/ci.yml",
+    ".github/actions/setup/action.yml",
+    ".gitlab-ci.yml",
+    "Jenkinsfile",
+    "azure-pipelines.yml",
+    "azure-pipelines.yaml",
+    ".circleci/config.yml",
+    ".buildkite/pipeline.yml",
+    "bitbucket-pipelines.yml",
+    ".travis.yml",
+    ".drone.yml",
+]
+
+
+@pytest.mark.parametrize("pipeline", PIPELINE_FILES)
 def test_a_new_pipeline_file_with_a_valid_header_is_a_violation_even_under_a_root(
+    repo, record, capsys, pipeline
+):
+    path = repo / "src" / pipeline
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(stamp("steps: []\n", "# {}"), encoding="utf-8")
+    code, out = verify(repo, record, capsys, *generated_roots("src"))
+    assert code == 1
+    assert f"src/{pipeline}: added during the run" in out
+
+
+@pytest.mark.parametrize("pipeline", PIPELINE_FILES)
+def test_a_pipeline_file_is_a_violation_even_when_the_path_is_allowed(
     repo, record, capsys, pipeline
 ):
     path = repo / pipeline
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(stamp("steps: []\n", "# {}"), encoding="utf-8")
-    top = pipeline.split("/")[0]
-    flags = generated_roots(top) if "/" in pipeline else generated_roots("src")
-    code, out = verify(repo, record, capsys, *flags)
+    path.write_text("steps: []\n", encoding="utf-8")
+    code, out = verify(repo, record, capsys, *allow(pipeline))
     assert code == 1
     assert f"{pipeline}: added during the run" in out
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        ".github",
+        ".github/workflows",
+        ".circleci",
+        ".buildkite",
+        ".gitlab",
+        ".gitlab/ci",
+    ],
+)
+def test_a_generated_root_that_is_or_sits_under_a_pipeline_directory_is_a_fault(
+    repo, record, capsys, root
+):
+    assert (
+        main(["tree", "verify", str(repo), str(record), "--generated-root", root]) == 2
+    )
+    assert "generated-root" in capsys.readouterr().err
 
 
 def test_a_changed_pipeline_file_that_is_restamped_is_a_violation(repo, capsys):
