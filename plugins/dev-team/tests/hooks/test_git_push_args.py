@@ -197,6 +197,8 @@ def test_parse_push_reads_a_command_word_with_an_exe_suffix(argv: list[str]) -> 
         ("git", "git"),
         ("/usr/bin/GIT", "git"),
         ("Git.EXE", "git"),
+        ("=git", "git"),
+        ("=GIT.EXE", "git"),
         ("git-push.exe", "git-push"),
         ("xcrun", "xcrun"),
         ("gitk", "gitk"),

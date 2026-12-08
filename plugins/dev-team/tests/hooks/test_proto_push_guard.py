@@ -217,6 +217,7 @@ def test_other_commands_pass(command: str, tmp_path: Path) -> None:
         "git --attr-source HEAD push fork feature/x",
         "git push --repo=fork origin feature/x",
         "GIT push fork feature/x",
+        "=git push fork feature/x",
         "git-push fork feature/x",
         "git.exe push fork feature/x",
         "git push -fo ci.skip fork feature/x",
@@ -334,6 +335,9 @@ _OTHER_BLOCKED_ROWS = [
     # A command word that is not spelled `git`.
     ("feature/x", "GIT push fork proto/login"),
     ("feature/x", "git-push fork proto/login"),
+    # zsh runs `=git` as the git on PATH.
+    ("feature/x", "=git push fork proto/login"),
+    ("feature/x", "=GIT.EXE push fork proto/login"),
     ("feature/x", "/usr/lib/git-core/git-push fork proto/login"),
     ("proto/login", "GIT push"),
     ("feature/x", "git.exe push fork proto/login"),
@@ -833,6 +837,10 @@ def test_a_push_to_a_repository_the_scan_cannot_locate_fails_closed(
         "env -C{repo} git push",
         "env -iC {repo} git push",
         "env -iC{repo} git push",
+        "sudo -D {repo} git push",
+        "sudo --chdir={repo} git push",
+        "sudo -u root -D {repo} git push",
+        "GIT_COMMON_DIR={repo}/.git git push",
     ],
 )
 def test_a_bare_push_that_the_environment_redirects_fails_closed(

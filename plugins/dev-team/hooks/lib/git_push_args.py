@@ -112,8 +112,9 @@ class Push:
 
 def command_name(word: str) -> str:
     """The name a command word runs as: its basename, lowercased, without a
-    Windows `.exe` suffix (`/usr/bin/GIT.EXE` is `git`)."""
-    return os.path.basename(word).lower().removesuffix(".exe")
+    Windows `.exe` suffix or a zsh `=` prefix (`/usr/bin/GIT.EXE` and `=git` are
+    `git`)."""
+    return os.path.basename(word).lower().removesuffix(".exe").removeprefix("=")
 
 
 def is_push_config_key(key: str) -> bool:

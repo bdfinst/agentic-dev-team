@@ -99,11 +99,14 @@ _CONFIG_SET_REASON = "git configuration is set in this command"
 _WRAPPED_GIT_REASON = "git runs inside another command"
 _COMMAND_STRING_REASON = "a command string runs git inside another command"
 _STDIN_SCRIPT_REASON = "a script is read from stdin"
-# `GIT_DIR=` / `GIT_WORK_TREE=` anywhere, and `env -C <dir>` / `env -C<dir>` /
-# `env --chdir=<dir>` after only assignments and other options.
+# `GIT_DIR=` / `GIT_WORK_TREE=` / `GIT_COMMON_DIR=` anywhere, `env -C <dir>` /
+# `env -C<dir>` / `env --chdir=<dir>` and `sudo -D <dir>` / `sudo --chdir=<dir>`
+# after only assignments and other options.
 _ENV_REDIRECT_RE = re.compile(
-    r"\bGIT_(?:DIR|WORK_TREE)="
+    r"\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)="
     r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-\w*C|--chdir)"
+    r"|\bsudo(?:\s+(?:\w+=\S*|-[ugGhprRtTUC]\s*\S+|-[^\sD]\S*))*"
+    r"\s+(?:-\w*D|--chdir)"
 )
 # The text of an unparseable command that may hold a push once quoting is gone.
 _UNPARSED_PUSH_RE = re.compile(rf"\b{GIT}\b|\b{PUSH}\b", re.IGNORECASE)
