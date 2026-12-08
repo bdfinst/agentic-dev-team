@@ -22,7 +22,6 @@ Arguments: $ARGUMENTS
 - `--workflow <name>` — the workflow namespace under `.claude/memory/`. Defaults to `test-improve`. Orchestrators pass their own namespace (e.g. `/test-improve` passes `test-improve` for its Phase-5 per-Story deltas).
 - `--story <id-or-path>` — optional Story this delta is attributed to. Used as the snapshot label.
 - `--story-files <glob-or-comma-list>` — production-code files the Story touched (typically from `/build`'s commit diff, tests filtered out). When both `--story` AND a non-empty `--story-files` are present, Step 2b runs scoped mutation; otherwise it is a no-op so `/quality-targets-converge` can keep calling this worker without `--story-files` exactly as before.
-
 - `--story-kind <name>` — optional kind of Story, recorded as `story_kind` in the snapshot. `/test-improve` passes `contract` for a contract-test Story; `coverage_delta_steering.py` leaves that kind out of the flat-coverage streak. Omit it for a normal Story.
 
 ## Steps
