@@ -321,9 +321,9 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
     prelude_file.write_text(
         _PRELUDE.replace("@BASH@", shlex.quote(_BASH_PATH)), encoding="utf-8"
     )
-    log_dir = sandbox / "argv"
-    shutil.rmtree(log_dir, ignore_errors=True)
-    log_dir.mkdir()
+    # A fresh directory per command: a job that outlives its command writes
+    # into a directory no later command reads.
+    log_dir = Path(tempfile.mkdtemp(prefix="argv-", dir=sandbox))
     env = {
         "PATH": str(empty_path_dir),
         "DIFF_PATH": str(empty_path_dir),
@@ -359,8 +359,9 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
             child.wait(timeout=_REAP_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             child.kill()
-            child.wait()
+            child.wait(timeout=_REAP_TIMEOUT_SECONDS)
     ran = [argv for log in sorted(log_dir.iterdir()) for argv in _read_records(log)]
+    shutil.rmtree(log_dir, ignore_errors=True)
     return [*ran, _TIMED_OUT] if timed_out else ran
 
 

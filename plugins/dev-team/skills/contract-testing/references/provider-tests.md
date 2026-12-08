@@ -67,6 +67,8 @@ microcks test '<service>:<version>' <target> <runner> \
   --microcksURL=<server URL>/api/ --waitFor 30sec
 ```
 
+The dry-run path and an `ASYNC_API_SCHEMA` server run were each run to a pass before this rule was written. An `OPEN_API_SCHEMA` server run was not. When a test takes that path, say so in the coverage section of the report.
+
 Neither path uses Testcontainers, so neither has a checked way to reach a SUT on the host of a Linux Docker Engine. On such a host, run the SUT as a container on the same Docker network as Microcks, and give its container name as the target. Report this in the coverage section of the report.
 
 To limit a run to some operations, pass `--filteredOperations` as a JSON array of `VERB /path` names, such as `'["GET /orders/{id}"]'`. A plain name is a usage error.

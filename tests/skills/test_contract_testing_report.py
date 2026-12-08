@@ -616,6 +616,22 @@ def test_stamping_a_crlf_file_again_changes_no_byte():
     assert stamp(once, "# {}") == once
 
 
+def test_a_stamped_file_with_a_lone_carriage_return_reads_back_as_own(tmp_path, capsys):
+    path = tmp_path / "Lone.java"
+    path.write_bytes(b"class A {}\rclass B {}\n")
+    assert main(["stamp", "--comment", "// {}", str(path)]) == 0
+    assert main(["state", str(path)]) == 0
+    assert capsys.readouterr().out == "own\n"
+
+
+def test_stamping_keeps_the_file_mode(tmp_path):
+    path = tmp_path / "run.sh"
+    path.write_text("echo hi\n", encoding="utf-8")
+    path.chmod(0o750)
+    assert main(["stamp", "--comment", "# {}", str(path)]) == 0
+    assert path.stat().st_mode & 0o777 == 0o750
+
+
 def test_a_comment_template_with_other_braces_is_filled_literally():
     text = stamp("body\n", "{{!-- {} --}}")
     assert text.startswith("{{!-- " + HEADER_MARKER)
@@ -825,6 +841,7 @@ PIPELINE_FILES = [
     "bitbucket-pipelines.yml",
     ".travis.yml",
     ".drone.yml",
+    ".gitlab/ci/deploy.yml",
 ]
 
 

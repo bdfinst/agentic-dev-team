@@ -34,7 +34,6 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from itertools import islice
 from pathlib import Path, PurePosixPath
 
 RESULT_PREFIX = "contract-testing-result: "
@@ -61,7 +60,13 @@ MISSING = "missing"
 SCRATCH_NAME = "contract-testing-scratch"
 #: A name that is, or sits under, one of these is a pipeline file. A header
 #: never excuses a change to it.
-PIPELINE_DIRS = (".github/workflows", ".github/actions", ".circleci", ".buildkite")
+PIPELINE_DIRS = (
+    ".github/workflows",
+    ".github/actions",
+    ".circleci",
+    ".buildkite",
+    ".gitlab",
+)
 PIPELINE_FILES = frozenset(
     {
         ".gitlab-ci.yml",
@@ -83,6 +88,8 @@ INTERRUPTED_CLEAN = "previous run interrupted: tree verified unchanged"
 EXIT_FAILED = 1
 EXIT_FAULT = 2
 CHUNK_BYTES = 1 << 20
+#: The header check reads at most this many characters of a file.
+HEADER_PREFIX_CHARS = 4096
 
 
 def rollup(statuses: list[str]) -> str:
@@ -178,19 +185,47 @@ def _file_hash(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _read_text(path: Path) -> str:
+    """The text of `path` with its line endings as they are. `stamp` and
+    `state` read the same way, so a stamped file reads back as `own`."""
+    with path.open(encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Replace `path` with `text` in one step, so a kill leaves either the old
+    file or the new one. An existing file keeps its permission bits."""
+    _refuse_symlink(path)
+    mode = path.stat().st_mode & 0o7777 if path.exists() else None
+    # A unique, exclusively created temporary file cannot be a planted link.
+    handle, pending = tempfile.mkstemp(
+        dir=path.parent, prefix=path.name + ".", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="") as pending_file:
+            pending_file.write(text)
+        if mode is not None:
+            os.chmod(pending, mode)
+        os.replace(pending, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(pending)
+        raise
+
+
 def _is_own(path: Path) -> bool:
     """Whether `path` is a generated file whose header matches its body. A file
-    with no header marker in its first lines is never read further."""
+    with no header marker in its first lines is read no further than
+    `HEADER_PREFIX_CHARS`."""
     if path.is_symlink():
         return False
     try:
-        with path.open(encoding="utf-8") as handle:
-            if not any(
-                HEADER_MARKER in line for line in islice(handle, HEADER_SEARCH_LINES)
-            ):
+        with path.open(encoding="utf-8", newline="") as handle:
+            prefix = handle.read(HEADER_PREFIX_CHARS)
+            first_lines = prefix.split("\n")[:HEADER_SEARCH_LINES]
+            if not any(HEADER_MARKER in line for line in first_lines):
                 return False
-            handle.seek(0)
-            return state(handle.read()) == OWN
+            return state(prefix + handle.read()) == OWN
     except (OSError, UnicodeDecodeError):
         return False
 
@@ -335,35 +370,21 @@ def _cmd_stamp(args: argparse.Namespace) -> int:
     if args.comment.count("{}") != 1:
         raise ValueError("--comment must hold exactly one {}")
     _refuse_symlink(args.file)
-    # newline="" keeps the file's own line endings through the read and write.
-    with args.file.open(encoding="utf-8", newline="") as handle:
-        text = handle.read()
-    with args.file.open("w", encoding="utf-8", newline="") as handle:
-        handle.write(stamp(text, args.comment))
+    _write_atomic(args.file, stamp(_read_text(args.file), args.comment))
     return 0
 
 
 def _cmd_state(args: argparse.Namespace) -> int:
-    print(state(args.file.read_text(encoding="utf-8")))
+    print(state(_read_text(args.file)))
     return 0
 
 
 def _cmd_tree_record(args: argparse.Namespace) -> int:
     _refuse_symlink(args.record_path)
     args.record_path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(snapshot(args.root), sort_keys=True, indent=1)
-    # A unique, exclusively created temporary file cannot be a planted link.
-    handle, pending = tempfile.mkstemp(
-        dir=args.record_path.parent, prefix=args.record_path.name + ".", suffix=".tmp"
+    _write_atomic(
+        args.record_path, json.dumps(snapshot(args.root), sort_keys=True, indent=1)
     )
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as pending_file:
-            pending_file.write(text)
-        os.replace(pending, args.record_path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(pending)
-        raise
     return 0
 
 

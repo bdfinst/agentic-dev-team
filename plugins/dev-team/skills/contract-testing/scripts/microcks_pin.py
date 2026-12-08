@@ -33,10 +33,6 @@ ALLOWED_IMAGE_BY_KEY = {
 DIGEST_SEPARATOR = "@"
 #: The digest a pinned image reference must end with.
 DIGEST_PATTERN = re.compile(r"@sha256:[0-9a-f]{64}$")
-#: The line in the spike report that names the Microcks version it ran.
-RUN_VERSION_PATTERN = re.compile(
-    r"^Microcks version run: (\d+\.\d+\.\d+)$", re.MULTILINE
-)
 #: A fence is three or more backticks or tildes, indented at most three spaces.
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 EXIT_FAULT = 2
@@ -96,7 +92,7 @@ def parse_pin(text: str) -> dict[str, str]:
     when the version is not three dotted numbers, a key repeats, or
     when an image tag does not match the pinned version. Only the pin needs a
     digest: `image_tag_matches` takes a bare tag, so a text that names tags
-    without digests (the spike report) still checks out."""
+    without digests still checks out."""
     blocks = _pin_blocks(text)
     if len(blocks) != 1:
         raise ValueError(f"expected one {PIN_TAG} block, found {len(blocks)}")

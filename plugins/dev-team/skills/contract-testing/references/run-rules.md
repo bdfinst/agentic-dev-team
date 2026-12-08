@@ -12,7 +12,7 @@
 
 ## Scratch directory
 
-The scratch directory is named `contract-testing-scratch`. It is a directory in the build tree that version control ignores, so a copy compiles against the project. When the build does not compile that directory, add it as a test source root in a test-only build profile, which is a test configuration change. Remove it at the end of the run and at the start of the next run, with the command in [write boundary](report-and-rerun.md#write-boundary).
+The scratch directory is named `contract-testing-scratch`. It is a directory in the build tree that version control ignores, so a copy compiles against the project. When the build does not compile that directory, add it as a test source root in a test-only build profile, which is a test configuration change. Remove it at the end of the run and at the start of the next run, with the command in [write boundary](report-and-rerun.md#write-boundary). The scratch directory and the hash record have fixed paths, so run one contract-testing run at a time in a checkout.
 
 ## Mutations
 

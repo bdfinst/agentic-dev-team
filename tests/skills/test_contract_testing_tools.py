@@ -12,6 +12,7 @@ from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
     PLUGIN_ROOT,
     REPO_ROOT,
+    SPIKE_RUN_VERSION_PATTERN,
     all_fenced_blocks,
     fenced_blocks,
     h2_section,
@@ -23,7 +24,6 @@ sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 from microcks_pin import (
     IMAGE_KEYS,
     PIN_TAG,
-    RUN_VERSION_PATTERN,
     VERSION_PATTERN,
     parse_pin,
 )
@@ -247,7 +247,7 @@ def test_pin_block_is_the_only_pin_block_in_the_skill_directory():
 
 def test_spike_report_ran_the_pinned_version(tools_text):
     report = SPIKE_REPORT.read_text(encoding="utf-8")
-    versions = RUN_VERSION_PATTERN.findall(report)
+    versions = SPIKE_RUN_VERSION_PATTERN.findall(report)
     assert versions == [parse_pin(tools_text)["version"]]
 
 

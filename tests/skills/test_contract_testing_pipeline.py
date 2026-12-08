@@ -646,6 +646,12 @@ def test_quote_gives_a_crlf_line_the_word_without_the_carriage_return():
     assert (done.returncode, done.stdout.splitlines()) == (0, ["Orders", "Billing"])
 
 
+def test_quote_rejects_a_carriage_return_at_the_end_of_input_with_no_line_break():
+    done = run_cli("quote", stdin="Orders\r")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii("Orders\r") in done.stderr
+
+
 # Each character is one that `str.splitlines` treats as a line break, or a
 # control, bidi, or separator character that could forge a line of output.
 UNSAFE_CHARS = [
@@ -695,6 +701,7 @@ def test_operations_from_stdin_reject_a_line_with_a_control_or_line_break_charac
         "<<pipeline.git.branch>>",
         "a<<b",
         "a>>b",
+        "GET /x\\u0027;id;\\u0027",
     ],
 )
 def test_quote_rejects_a_value_that_a_pipeline_would_expand(value):
@@ -711,6 +718,7 @@ def test_quote_rejects_a_value_that_a_pipeline_would_expand(value):
         "GET /a/`id`",
         "GET /{{x}}",
         "GET /x<<pipeline.git.branch>>",
+        "GET /x\\u0027;id;\\u0027",
     ],
 )
 def test_operations_reject_a_name_that_a_pipeline_would_expand(operation):

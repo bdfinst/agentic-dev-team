@@ -24,7 +24,7 @@ The `quote` command reads one value for each stdin line and prints each value
 as one shell word, in the same order. Lines end at `\\n` only, and a `\\r` before
 it is dropped. Both commands exit 2, and print nothing, when a value holds a
 control, bidi, or separator character, or text that a pipeline expands: `$`, a
-backtick, `{{`, `}}`, `<<`, or `>>`. Exit 2 means a usage fault. The rules are in
+backtick, `{{`, `}}`, `<<`, `>>`, or a backslash. Exit 2 means a usage fault. The rules are in
 references/pipeline-commands.md.
 """
 
@@ -35,13 +35,13 @@ import json
 import re
 import shlex
 import sys
-import unicodedata
 from pathlib import Path
 
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.append(str(_HOOKS_LIB_DIR))
 
+from contract_report import has_unsafe_character
 from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
 
 # The guard's refusal names this to say how to avoid stdin: a shell redirect.
@@ -54,13 +54,10 @@ NOT_HTTP = "not an HTTP read or write operation"
 NOTHING_TO_RUN = "no read operation and no named write operation"
 NOT_REST = "no REST operation: the scheduled command covers REST operations only"
 EXIT_FAULT = 2
-#: Unicode categories of a character that can forge a line of output or change
-#: how it reads: control, format (bidi, zero width), and line or paragraph
-#: separator.
-UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
-#: Text that a CI system expands, such as `${{ x }}`, `$(var)`, a backtick, or
-#: the CircleCI `<<pipeline.parameters.x>>`.
-EXPANDED_TEXT = ("$", "`", "{{", "}}", "<<", ">>")
+#: Text that a CI system expands, such as `${{ x }}`, `$(var)`, a backtick, the
+#: CircleCI `<<pipeline.parameters.x>>`, or a Groovy escape such as `\u0027`
+#: in a Jenkinsfile.
+EXPANDED_TEXT = ("$", "`", "{{", "}}", "<<", ">>", "\\")
 OPERATION = re.compile(r"([A-Za-z]+)\s+(/\S*)")
 
 
@@ -83,11 +80,6 @@ def _no_scheduled_reason(excluded: list[dict[str, str]]) -> str:
     return NOTHING_TO_RUN
 
 
-def has_unsafe_character(text: str) -> bool:
-    """Whether `text` holds a control, bidi, zero-width, or separator character."""
-    return any(unicodedata.category(char) in UNSAFE_CATEGORIES for char in text)
-
-
 def check_value(value: str) -> None:
     """Raises `ValueError` naming `value` when it holds an unsafe character or
     text that a pipeline expands."""
@@ -98,12 +90,12 @@ def check_value(value: str) -> None:
 
 
 def split_lines(text: str) -> list[str]:
-    """The lines of `text`, split at `\\n` only. One `\\r` before the break is
-    dropped, and a final break adds no empty line."""
-    lines = text.split("\n")
-    if lines[-1] == "":
-        lines.pop()
-    return [line.removesuffix("\r") for line in lines]
+    """The lines of `text`, split at `\\n` only. One `\\r` before a break is
+    dropped, and a final break adds no empty line. A last line with no break
+    keeps its `\\r`, so `check_value` rejects it."""
+    *ended, last = text.split("\n")
+    lines = [line.removesuffix("\r") for line in ended]
+    return [*lines, last] if last else lines
 
 
 def _canonical(name: str) -> str:
@@ -216,6 +208,10 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    # Universal newlines would turn a lone `\r` into a break on some systems;
+    # `split_lines` alone decides where a line ends.
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(newline="")
     try:
         if args.command == "quote":
             words = quote_lines(split_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG)))

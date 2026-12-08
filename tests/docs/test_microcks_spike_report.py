@@ -8,6 +8,7 @@ import sys
 import pytest
 from skill_doc_helpers import (
     CONTRACT_TESTING_SCRIPTS_DIR,
+    SPIKE_RUN_VERSION_PATTERN,
     split_table_cells,
     table_rows,
 )
@@ -16,7 +17,7 @@ from _repo_root import REPO_ROOT
 
 sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
 
-from microcks_pin import RUN_VERSION_PATTERN, image_tag_matches
+from microcks_pin import image_tag_matches
 
 REPORT = REPO_ROOT / "docs/spikes/microcks-runtime-spike.md"
 RESULTS_HEADING = "## Results"
@@ -105,7 +106,7 @@ def report_defects(markdown: str) -> list[str]:
 
 def version_defects(text: str) -> list[str]:
     """Name each image tag that differs from the version the report says it ran."""
-    found = RUN_VERSION_PATTERN.search(text)
+    found = SPIKE_RUN_VERSION_PATTERN.search(text)
     if found is None:
         return ["version line missing"]
     version = found.group(1)
