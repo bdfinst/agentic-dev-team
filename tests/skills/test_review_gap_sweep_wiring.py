@@ -156,6 +156,10 @@ def test_reference_commands_use_only_flags_the_script_defines(
         flag for call in commands if call.subcommand == "fold" for flag in call.flags
     }
     assert "--reply" in fold_flags
+    prompt_flags = {
+        flag for call in commands if call.subcommand == "prompt" for flag in call.flags
+    }
+    assert "--focus-prompt" in prompt_flags
 
 
 # ---------------------------------------------------------------- output format
@@ -198,6 +202,33 @@ def _paragraph_before_heading(text: str, heading: str) -> str:
     heading_at = text.index(f"\n{heading}\n")
     fence_at = text.rindex("```", 0, heading_at)
     return text[:fence_at].rstrip().rsplit("\n\n", 1)[-1]
+
+
+SWEEP_SENTENCES = (
+    "Gap sweep: <k> new findings.",
+    "Gap sweep: no new findings.",
+    "Gap sweep failed: <reason>; the panel result stands.",
+    "Gap sweep skipped: <reason>; the panel result stands.",
+)
+
+
+# contract-pin: schema-field: Step 7 appends the sentence for every gapSweep status to the final summary
+def test_skill_step_7_appends_a_sweep_sentence_for_every_status(
+    skill_text: str,
+) -> None:
+    step = " ".join(_skill_step(skill_text, r"7\. Generate report").split())
+    assert "append the matching sentence to the final `summary`" in step
+    for sentence in SWEEP_SENTENCES:
+        assert sentence in step, f"step 7 must name {sentence!r}"
+
+
+# contract-pin: schema-field: output-format lists the summary sentence for every gapSweep status
+def test_output_format_lists_a_summary_sentence_for_every_status(
+    output_format_text: str,
+) -> None:
+    flat = " ".join(_bullet(output_format_text, "gapSweep").split())
+    for sentence in SWEEP_SENTENCES:
+        assert sentence in flat, f"gapSweep bullet must name {sentence!r}"
 
 
 # contract-pin: anchor: the ## Gap sweep heading in the prose template, described as deep-only

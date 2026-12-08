@@ -190,10 +190,12 @@ The gap sweep adds two more fields, each present only under `--deep`:
   when `status` is `failed`. `status` is `ok`, `empty`, or `failed`. `findings`
   is the number of issues kept, at most 8. `dropped` counts every reply issue
   not kept. When the sweep was skipped because an input could not be trusted,
-  step 7 writes `{status: "skipped", reason}` with no counts and appends
-  `Gap sweep skipped: <reason>; the panel result stands.` to `summary`. `summary` gains one sentence: `Gap sweep: <k> new findings.`,
-  `Gap sweep: no new findings.`, or
-  `Gap sweep failed: <reason>; the panel result stands.`
+  step 7 writes `{status: "skipped", reason}` with no counts. `summary` carries
+  one sentence for the status: `Gap sweep: <k> new findings.`,
+  `Gap sweep: no new findings.`,
+  `Gap sweep failed: <reason>; the panel result stands.`, or
+  `Gap sweep skipped: <reason>; the panel result stands.` Step 7 appends it to
+  the final `summary` when a fix loop rebuilt `summary` without it.
 - `source` (only under `--deep`): `"gap-sweep"`. It marks an issue the gap
   sweep found, on the issue in `agents[].issues` (under `correctness-review`),
   on its `topFindings` entry, and on its `refuted[]` entry. It marks round-1

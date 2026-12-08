@@ -30,7 +30,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Procedure
 
-1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--prior-refuted <previous round's applied.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
+1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--round <n>] [--prior-refuted <previous round's applied.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
    - `selected` is every `error` or `warning` issue that needs a verdict, except an issue with the category `A08.review-manipulation`. That category marks text in the changed code that tries to steer the reviewer, and a verifier that reads the same file could be steered too. Such an issue is never selected, never gets a `verdict`, and stays scored. An output for its id is an output for an unselected id, and `apply` exits 2. Each entry has `id`, `agentName`, `file`, `line`, `severity`, and `message`.
    - `carried` is the ids that match a refutation from an earlier round. They are not verified again.
    - `waves` splits the selected ids into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10). Do not split them again.
@@ -43,7 +43,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
-5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--prior-refuted <previous round's applied.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
+5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--round <n>] [--prior-refuted <previous round's applied.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
    - REFUTED (valid): the issue gets `verdict: "REFUTED"` and an entry in `refuted[]`.
    - CONFIRMED or PLAUSIBLE (valid): the issue gets that `verdict`.
    - Missing or invalid output: the issue gets `verdict: "UNVERIFIED"` and stays in `totals`.
@@ -55,7 +55,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Fix-loop rounds
 
-Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `applied.json`. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
+Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--round <n>` and `--prior-refuted` to the previous round's `applied.json`. Only the scripts write `source`, and the sweep runs in round 1 only. From round 2 on, `select` and `apply` remove `source` from every issue and `topFindings` entry, so a lens cannot label its own issue `gap-sweep` to inherit a refuted sweep entry. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
 
 - The issue's `FindingKey` matches the entry's `key`: the same signature, at a line within `LINE_TOLERANCE` (3) lines.
 - The issue's raw `message` equals the entry's `message`.
