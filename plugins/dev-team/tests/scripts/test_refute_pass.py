@@ -384,7 +384,7 @@ def test_select_waves_follow_the_environment_limit_on_the_cli(tmp_path):
         env={**os.environ, MAX_PARALLEL_ENV: "5"},
     )
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     assert [len(wave) for wave in json.loads(result.stdout)["waves"]] == [5, 5, 2]
 
 
@@ -1222,7 +1222,7 @@ def test_apply_cli_reads_the_source_from_the_repo_root(tmp_path):
 
     result = _run(*_args("apply", files), cwd=tmp_path / "src", env=GIT_ENV)
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     assert output["deep"] == _deep(verified=2, refuted=1)
     assert output["totals"] == {"errors": 0, "warnings": 1, "suggestions": 1}
@@ -1247,7 +1247,7 @@ def test_carry_cli_select_lists_the_prior_refutation_as_carried(tmp_path):
         *_args("select", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV
     )
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report["selected"] == []
     assert report["carried"] == ["A.0"]
@@ -1261,7 +1261,7 @@ def test_carry_cli_prior_refuted_accepts_the_previous_rounds_applied_object(tmp_
         *_args("select", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV
     )
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["carried"] == ["A.0"]
 
 
@@ -1270,7 +1270,7 @@ def test_carry_cli_apply_returns_the_round_1_evidence(tmp_path):
 
     result = _run(*_args("apply", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV)
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     assert output["deep"] == _deep(refuted=1, carried=1)
     assert [e["evidence"] for e in output["refuted"]] == [ROUND_1_EVIDENCE]
@@ -1281,7 +1281,7 @@ def test_carry_cli_round_trip_apply_output_feeds_the_next_selection(tmp_path):
     round_1 = _cli_input_files(tmp_path, _sole_error_aggregate())
     (round_1["outputs"] / "A.0.txt").write_text(_verdict_raw("REFUTED"))
     applied = _run(*_args("apply", round_1), cwd=tmp_path, env=GIT_ENV)
-    assert applied.returncode == 0
+    assert applied.returncode == 0, applied.stderr
     applied_path = tmp_path / "applied.json"
     applied_path.write_text(applied.stdout)
     round_2 = tmp_path / "round-2.json"
@@ -1299,7 +1299,7 @@ def test_carry_cli_round_trip_apply_output_feeds_the_next_selection(tmp_path):
         env=GIT_ENV,
     )
 
-    assert result.returncode == 0
+    assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report["carried"] == ["A.0"]
     assert report["selected"] == []
@@ -1307,7 +1307,7 @@ def test_carry_cli_round_trip_apply_output_feeds_the_next_selection(tmp_path):
 
 def _assert_rejected(result, offender: str) -> None:
     """Exit 2, nothing on stdout, and stderr naming the offending input."""
-    assert result.returncode == 2
+    assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert offender in result.stderr
 

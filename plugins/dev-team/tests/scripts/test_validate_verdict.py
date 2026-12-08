@@ -494,7 +494,7 @@ def test_accepts_a_cli_verdict_read_from_an_output_file_instead_of_stdin(tmp_pat
         tmp_path,
     )
 
-    assert proc.returncode == 0
+    assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["verdict"] == "PLAUSIBLE"
 
 
@@ -514,7 +514,7 @@ def test_accepts_a_cli_refutation_checked_against_a_repo_file_from_a_subdirector
         tmp_path / "src",
     )
 
-    assert proc.returncode == 0
+    assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == {
         "valid": True,
         "verdict": "REFUTED",
@@ -530,7 +530,7 @@ def test_rejects_a_cli_refutation_of_a_missing_file_as_unreadable(tmp_path):
         ["--file", "gone.py", "--line", "3"], _refuted(QUOTED_LINE), tmp_path
     )
 
-    assert proc.returncode == 0
+    assert proc.returncode == 0, proc.stderr
     result = json.loads(proc.stdout)
     assert result["valid"] is False
     assert "unreadable" in result["error"]
@@ -545,7 +545,7 @@ def test_rejects_a_cli_refutation_of_a_missing_file_as_unreadable(tmp_path):
     ],
     ids=["confirmed", "bad-verdict", "not-json"],
 )
-def test_cli_reads_the_source_file_only_for_a_well_formed_refutation(
+def test_cli_does_not_read_the_source_file_unless_the_verdict_is_a_well_formed_refutation(
     tmp_path, monkeypatch, capsys, raw, expected_valid
 ):
     reply = tmp_path / "reply.txt"

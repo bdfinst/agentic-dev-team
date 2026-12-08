@@ -374,50 +374,39 @@ class TestClassifyRound:
         assert len(result["new"]) == 1
 
 
+def _run_cli(args: list[str], stdin: str | None = None):
+    """Run finding_signature.py with `args` and `stdin`; return the finished
+    process without raising, so a test can assert on `stderr`."""
+    return subprocess.run(
+        [sys.executable, str(_SCRIPTS_DIR / "finding_signature.py"), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
 class TestCli:
     def test_cli_writes_and_reuses_durable_round_state(self, tmp_path):
         state = tmp_path / "review-round-state.json"
         findings = tmp_path / "r1.json"
         findings.write_text(json.dumps([_f()]), encoding="utf-8")
 
-        first = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-                "--findings",
-                str(findings),
-                "--state",
-                str(state),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
+        first = _run_cli(
+            ["--round", "1", "--findings", str(findings), "--state", str(state)]
         )
+        assert first.returncode == 0, first.stderr
         assert json.loads(first.stdout)["new"] == 1
         assert state.is_file()
 
         # Round 2 re-reports the same finding, shifted by 2 lines.
         findings2 = tmp_path / "r2.json"
         findings2.write_text(json.dumps([_f(line=44)]), encoding="utf-8")
-        second = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "2",
-                "--findings",
-                str(findings2),
-                "--state",
-                str(state),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
+        second = _run_cli(
+            ["--round", "2", "--findings", str(findings2), "--state", str(state)]
         )
+        assert second.returncode == 0, second.stderr
         payload = json.loads(second.stdout)
         assert payload["new"] == 0
         assert payload["carried"] == 1
@@ -427,20 +416,10 @@ class TestCli:
         ledger = json.loads(state.read_text(encoding="utf-8"))
         assert [r["round"] for r in ledger["rounds"]] == [1, 2]
 
-    def test_cli_accepts_findings_on_stdin(self, tmp_path):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-            ],
-            input=json.dumps({"findings": [_f()]}),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
+    def test_cli_accepts_findings_on_stdin(self):
+        result = _run_cli(["--round", "1"], json.dumps({"findings": [_f()]}))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
 
     @pytest.mark.parametrize(
@@ -451,40 +430,20 @@ class TestCli:
     def test_cli_honors_a_refuted_verdict_only_with_deep_applied(
         self, extra_args, expected_new
     ):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-                *extra_args,
-            ],
-            input=json.dumps([_f(verdict="REFUTED")]),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
+        result = _run_cli(
+            ["--round", "1", *extra_args], json.dumps([_f(verdict="REFUTED")])
         )
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == expected_new
 
     def test_corrupt_state_file_does_not_crash_the_run(self, tmp_path):
         state = tmp_path / "state.json"
         state.write_text("{not json", encoding="utf-8")
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-                "--state",
-                str(state),
-            ],
-            input=json.dumps([_f()]),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
+
+        result = _run_cli(["--round", "1", "--state", str(state)], json.dumps([_f()]))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
 
 
@@ -495,26 +454,13 @@ class TestRoundStateLifecycle:
     round counter toward the cap on unrelated history."""
 
     def _run(self, tmp_path, state, round_number, findings, run_id=None, reset=False):
-        cmd = [
-            sys.executable,
-            str(_SCRIPTS_DIR / "finding_signature.py"),
-            "--round",
-            str(round_number),
-            "--state",
-            str(state),
-        ]
+        args = ["--round", str(round_number), "--state", str(state)]
         if run_id:
-            cmd += ["--run-id", run_id]
+            args += ["--run-id", run_id]
         if reset:
-            cmd += ["--reset"]
-        result = subprocess.run(
-            cmd,
-            input=json.dumps(findings),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
+            args += ["--reset"]
+        result = _run_cli(args, json.dumps(findings))
+        assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
 
     def test_round_one_always_starts_a_fresh_ledger(self, tmp_path):
@@ -588,20 +534,10 @@ class TestRoundStateLifecycle:
         self._run(tmp_path, state, 2, [_f(line=90, rule="other")], run_id="abc")
         assert json.loads(state.read_text(encoding="utf-8"))["started_at"] == first
 
-    def test_no_state_path_still_works(self, tmp_path):
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(_SCRIPTS_DIR / "finding_signature.py"),
-                "--round",
-                "1",
-            ],
-            input=json.dumps([_f()]),
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=True,
-        )
+    def test_no_state_path_still_works(self):
+        result = _run_cli(["--round", "1"], json.dumps([_f()]))
+
+        assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
 
 
