@@ -231,6 +231,52 @@ class TestNoAssertion:
         assert len(_findings_by_category(result, "no-assertion")) == 1
         assert result["mechanicalFail"] is True
 
+    def test_python_comment_apostrophe_does_not_open_a_string(self, tmp_path):
+        """A quote inside a Python `#` comment must not start a masked
+        string: if it does, the signature's `)` is blanked and its body
+        boundary lands past the asserting body."""
+        test_file = _tests_dir(tmp_path) / "test_widget.py"
+        test_file.write_text(
+            "def test_renders(\n"
+            "    widget,  # the caller's widget\n"
+            "):\n"
+            "    assert widget.render()\n"
+            "\n"
+            "\n"
+            "def helper():\n"
+            "    return split(')')\n",
+            encoding="utf-8",
+        )
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert result["findings"] == []
+        assert result["mechanicalFail"] is False
+
+    def test_python_hash_inside_string_is_not_a_comment(self, tmp_path):
+        """A `#` inside a Python string literal is string content; treating
+        it as a comment would blank the string's closing quote and the
+        signature's `)` after it."""
+        test_file = _tests_dir(tmp_path) / "test_widget.py"
+        test_file.write_text(
+            'def test_renders(widget, sep="#\'"):\n'
+            "    assert widget.render(sep)\n"
+            "\n"
+            "\n"
+            "def helper():\n"
+            '    return split("\')")\n',
+            encoding="utf-8",
+        )
+
+        result = trm.analyze_file(
+            tmp_path, test_file, double_detector_runner=_no_op_runner
+        )
+
+        assert result["findings"] == []
+        assert result["mechanicalFail"] is False
+
 
 class TestJsTestCallMemberAccessRegression:
     """Regression (backstop review, #2169): `_JS_TEST_CALL_RE`'s original

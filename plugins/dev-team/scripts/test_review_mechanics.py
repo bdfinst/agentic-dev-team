@@ -227,9 +227,20 @@ def _consume_escape(out: list[str], text: str, j: int) -> int:
     return j + 2
 
 
-def _mask_code(text: str) -> str:
+def _mask_line_comment(out: list[str], text: str, i: int) -> int:
+    """Blank `text[i:]` up to (not including) the next newline in `out`;
+    return the newline's index (or EOF)."""
+    j = i
+    while j < len(text) and text[j] != "\n":
+        out[j] = " "
+        j += 1
+    return j
+
+
+def _mask_code(text: str, lang: str | None = None) -> str:
     """Same-length copy of `text` with string/template/char literals and
-    `//`/`/* */` comments blanked to spaces (newlines preserved), so
+    comments blanked to spaces (newlines preserved) — `#` comments for
+    `lang == "python"`, `//`/`/* */` comments otherwise — so
     paren/brace depth-counting and top-level-comma scanning never trip on
     a stray `)`/`(`/`{`/`}`/`,` sitting inside a title, comment, or string
     body (Fix 1). Character offsets and line numbers are identical to
@@ -243,15 +254,12 @@ def _mask_code(text: str) -> str:
     recognizing real code inside `${}`. Out of scope for this fix pass."""
     out = list(text)
     i, n = 0, len(text)
+    python = lang == "python"
     while i < n:
         two = text[i : i + 2]
-        if two == "//":
-            j = i
-            while j < n and text[j] != "\n":
-                out[j] = " "
-                j += 1
-            i = j
-        elif two == "/*":
+        if (python and text[i] == "#") or (not python and two == "//"):
+            i = _mask_line_comment(out, text, i)
+        elif not python and two == "/*":
             end = text.find("*/", i + 2)
             j_end = end + 2 if end != -1 else n
             for j in range(i, j_end):
@@ -979,7 +987,7 @@ def analyze_file(
 
     findings: list[dict] = []
     try:
-        masked = _mask_code(text)
+        masked = _mask_code(text, lang)
         regions = _extract_regions(text, masked, lang) if lang else []
         if lang == "python":
             findings += _check_no_assertion_python(text, masked)
