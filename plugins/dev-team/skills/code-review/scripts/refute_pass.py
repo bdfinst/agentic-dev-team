@@ -210,9 +210,8 @@ def select_report(
     """The ``select`` result: issues to verify, carried ids, dispatch waves.
     ``root`` is the directory the issues' files resolve against.
     ``later_round`` is true after round 1; see ``_drop_script_fields``."""
-    if later_round:
-        aggregate = copy.deepcopy(aggregate)
-        _drop_script_fields(aggregate, later_round=True)
+    aggregate = copy.deepcopy(aggregate)
+    _drop_script_fields(aggregate, later_round=later_round)
     selected, carried = _split_carried(
         _verifiable_issues(aggregate), prior_entries, _Sources(root)
     )
@@ -402,18 +401,25 @@ def _drop_script_fields(aggregate: dict, *, later_round: bool) -> None:
     """Remove the fields only a script may write. ``verdict`` goes from every
     issue in ``agents[].issues``: only this module writes one, so a review
     agent cannot refute its own issue, or mark a review-manipulation issue, by
-    emitting a ``verdict``. After round 1, ``source`` goes from every issue and
-    ``topFindings`` entry too: only the gap sweep sets it, and it runs in round
-    1 only, so a later-round label is self-applied and could otherwise inherit
-    a refutation recorded for a sweep issue."""
+    emitting a ``verdict``. ``source`` goes from every issue and ``topFindings``
+    entry too, unless this is round 1 and ``gapSweep.status`` is ``ok``: only
+    ``gap_sweep.py fold`` sets ``source``, only in round 1, and only when it
+    keeps a finding, so any other label is self-applied and could inherit a
+    refutation recorded for a sweep issue."""
+    keep_source = not later_round and _sweep_kept_findings(aggregate)
     for _, _, issue in iter_panel_issues(aggregate):
         issue.pop("verdict", None)
-        if later_round:
+        if not keep_source:
             issue.pop("source", None)
-    if later_round:
+    if not keep_source:
         for entry in aggregate.get("topFindings") or []:
             if isinstance(entry, dict):
                 entry.pop("source", None)
+
+
+def _sweep_kept_findings(aggregate: dict) -> bool:
+    sweep = aggregate.get("gapSweep")
+    return isinstance(sweep, dict) and sweep.get("status") == "ok"
 
 
 def apply_verdicts(

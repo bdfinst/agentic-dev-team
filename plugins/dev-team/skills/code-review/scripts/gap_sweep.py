@@ -151,6 +151,7 @@ def _unchanged_with(aggregate: dict, gap_sweep: dict, sentence: str) -> dict:
     """``aggregate`` with only the sweep's status and one summary sentence
     added: the result of a sweep that adds nothing."""
     result = copy.deepcopy(aggregate)
+    _drop_script_fields(result)
     result["summary"] = _with_sentence(aggregate.get("summary"), sentence)
     result["gapSweep"] = gap_sweep
     return result

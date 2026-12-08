@@ -464,6 +464,7 @@ def test_apply_refuted_entry_keeps_the_source_label_of_its_issue(tmp_path):
     aggregate = _sole_error_aggregate(
         _issue("error", "unguarded total", source="gap-sweep")
     )
+    aggregate["gapSweep"] = {"status": "ok", "findings": 1, "dropped": 0}
 
     result = _apply(aggregate, {"A.0": _verdict_raw("REFUTED")}, tmp_path)
 
@@ -933,7 +934,10 @@ def test_carry_a_sweep_refutation_carries_onto_an_issue_with_the_same_source(
         "error", "unguarded total", CARRY_NEAR_LINE, source="gap-sweep"
     )
 
-    report = _carry_select(_round_2(sweep_issue), tmp_path, [sweep_entry])
+    aggregate = _round_2(sweep_issue)
+    aggregate["gapSweep"] = {"status": "ok", "findings": 1, "dropped": 0}
+
+    report = _carry_select(aggregate, tmp_path, [sweep_entry])
 
     assert report["selected"] == []
     assert report["carried"] == ["A.0"]
@@ -989,6 +993,68 @@ def test_carry_cli_round_flag_marks_a_later_round(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert _selected_ids(json.loads(result.stdout)) == ["A.0"]
+
+
+def _round_1_with_sweep_status(issue: dict, status: str | None) -> dict:
+    """A round-1 aggregate holding `issue`, with the `gapSweep` a fold of that
+    status writes (none when the sweep was skipped)."""
+    aggregate = _round_2(issue)
+    aggregate["topFindings"] = [
+        _top("error", ["A"], "unguarded total", CARRY_NEAR_LINE)
+        | {"source": "gap-sweep"}
+    ]
+    if status is not None:
+        aggregate["gapSweep"] = {"status": status, "findings": 0, "dropped": 0}
+    return aggregate
+
+
+@pytest.mark.parametrize("status", [None, "empty", "failed"])
+def test_carry_round_1_select_without_a_kept_sweep_issue_ignores_a_self_applied_label(
+    tmp_path, status
+):
+    entry, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+
+    report = rp.select_report(
+        _round_1_with_sweep_status(issue, status), [entry], 10, tmp_path
+    )
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
+@pytest.mark.parametrize("status", [None, "empty", "failed"])
+def test_carry_round_1_apply_without_a_kept_sweep_issue_removes_a_self_applied_label(
+    tmp_path, status
+):
+    entry, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+
+    result = rp.apply_verdicts(
+        _round_1_with_sweep_status(issue, status),
+        {"A.0": _verdict_raw("PLAUSIBLE")},
+        [entry],
+        tmp_path,
+    )
+
+    assert "source" not in _issue_with(result, "A", 0)
+    assert "source" not in result["topFindings"][0]
+    assert result["deep"] == _deep(verified=1)
+
+
+def test_carry_round_1_apply_keeps_the_label_when_the_sweep_kept_findings(tmp_path):
+    _, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+
+    result = rp.apply_verdicts(
+        _round_1_with_sweep_status(issue, "ok"),
+        {"A.0": _verdict_raw("PLAUSIBLE")},
+        [],
+        tmp_path,
+    )
+
+    assert _issue_with(result, "A", 0)["source"] == "gap-sweep"
+    assert result["topFindings"][0]["source"] == "gap-sweep"
 
 
 def test_carry_a_different_signature_at_the_same_line_is_selected(tmp_path):

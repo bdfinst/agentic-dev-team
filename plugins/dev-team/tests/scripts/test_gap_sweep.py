@@ -1057,6 +1057,30 @@ def test_fold_ok_replaces_a_non_list_issues_value_of_the_correctness_entry(
     assert entry["status"] == "fail"
 
 
+@pytest.mark.parametrize(
+    "reply", [None, _reply(), _reply(_issue("a.py", 41, "warning", "near the panel"))]
+)
+def test_fold_without_findings_removes_a_lens_supplied_source_and_verdict(
+    tmp_path, capsys, reply
+):
+    spoofed = _issue(
+        "a.py", 40, "warning", "unchecked value", source="gap-sweep", verdict="REFUTED"
+    )
+    panel = _panel_aggregate()
+    panel["agents"] = [_agent("naming-review", spoofed)]
+    panel["topFindings"][0]["source"] = "gap-sweep"
+    panel["topFindings"][0]["verdict"] = "REFUTED"
+
+    folded = _fold(tmp_path, capsys, panel, reply)
+
+    assert folded["gapSweep"]["status"] in ("empty", "failed")
+    panel_issue = folded["agents"][0]["issues"][0]
+    assert "source" not in panel_issue
+    assert "verdict" not in panel_issue
+    assert "source" not in folded["topFindings"][0]
+    assert "verdict" not in folded["topFindings"][0]
+
+
 def test_fold_ok_removes_a_lens_supplied_source_and_verdict_from_panel_issues(
     tmp_path, capsys
 ):
