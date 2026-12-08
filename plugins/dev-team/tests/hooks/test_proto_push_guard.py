@@ -394,29 +394,6 @@ def test_a_prototype_source_sent_elsewhere_and_a_tag_push_pass(
 
 
 @pytest.mark.parametrize(
-    ("argv", "expected"),
-    [
-        (["git", "status"], None),
-        (["git", "push"], guard.Push()),
-        (["git", "push", "fork", "a", "b"], guard.Push(refspecs=("a", "b"))),
-        (["git", "push", "-u", "fork", "a"], guard.Push(refspecs=("a",))),
-        (["git", "push", "--repo=r", "a"], guard.Push(refspecs=("a",))),
-        (["git", "push", "-o", "ci.skip", "fork", "a"], guard.Push(refspecs=("a",))),
-        (["git", "push", "--all", "fork"], guard.Push(bulk=True)),
-        (["git", "push", "--tags"], guard.Push(tags=True)),
-        (["git", "-c", "push.default=matching", "push"], guard.Push(bulk=True)),
-        (["git", "push", "fork", "--", "-x"], guard.Push(refspecs=("-x",))),
-        (["git", "-C", "d", "push"], guard.Push(dirs=("d",))),
-        (["git", "--git-dir=d", "push"], guard.Push(redirected=True)),
-    ],
-)
-def test_push_targets_reads_the_push_a_command_line_asks_for(
-    argv: list[str], expected: guard.Push | None
-) -> None:
-    assert guard.push_targets(argv) == expected
-
-
-@pytest.mark.parametrize(
     "command",
     [
         "git -c alias.a=p -c alias.p=push a fork proto/login",
@@ -465,34 +442,6 @@ def test_an_environment_alias_does_not_block_a_command_that_never_uses_it(
     command = "GIT_CONFIG_KEY_0=alias.p git status"
 
     assert guard.decide(command, str(repo)) is None
-
-
-@pytest.mark.parametrize(
-    ("argv", "env_aliases", "expected"),
-    [
-        (
-            ["git", "-c", "alias.a=p", "-c", "alias.p=push", "a", "fork", "x"],
-            frozenset(),
-            guard.Push(refspecs=("x",)),
-        ),
-        (
-            ["git", "-c", "alias.p=push", "P", "fork", "x"],
-            frozenset(),
-            guard.Push(refspecs=("x",)),
-        ),
-        (
-            ["git", "--config-env=alias.p=V", "p", "fork", "x"],
-            frozenset(),
-            guard.Push(unseen=True),
-        ),
-        (["git", "p", "fork", "x"], frozenset({"p"}), guard.Push(unseen=True)),
-        (["git", "p", "fork", "x"], frozenset(), None),
-    ],
-)
-def test_push_targets_expands_aliases_the_command_line_defines(
-    argv: list[str], env_aliases: frozenset[str], expected: guard.Push | None
-) -> None:
-    assert guard.push_targets(argv, env_aliases) == expected
 
 
 def _track(repo: Path, branch: str, upstream: str) -> None:

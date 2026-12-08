@@ -38,8 +38,8 @@ def test_the_prototype_prefix_is_proto_slash():
         ":proto/login",  # deleting the remote ref still names it
     ],
 )
-def test_proto_destinations_are_proto_refs(ref):
-    assert pb.is_proto_ref(ref)
+def test_proto_destinations_are_proto_destinations(ref):
+    assert pb.is_proto_destination(ref)
 
 
 @pytest.mark.parametrize(
@@ -55,13 +55,31 @@ def test_proto_destinations_are_proto_refs(ref):
         "HEAD",
     ],
 )
-def test_other_refs_are_not_proto_refs(ref):
-    assert not pb.is_proto_ref(ref)
+def test_other_refs_are_not_proto_destinations(ref):
+    assert not pb.is_proto_destination(ref)
+
+
+@pytest.mark.parametrize(
+    ("ref", "name"),
+    [
+        ("proto/login", "proto/login"),
+        ("+proto/login", "proto/login"),
+        ("refs/heads/feature/x", "feature/x"),
+        ("+refs/heads/feature/x", "feature/x"),
+        ("heads/feature/x", "feature/x"),
+        ("refs/tags/v1", "refs/tags/v1"),
+        ("", ""),
+    ],
+)
+def test_branch_name_drops_the_force_mark_and_the_heads_prefix(ref, name):
+    assert pb.branch_name(ref) == name
 
 
 def test_proto_source_to_other_destination_is_not_proto():
-    assert not pb.is_proto_ref("proto/login:handoff/login")
-    assert not pb.is_proto_ref("refs/heads/proto/login:refs/heads/handoff/login")
+    assert not pb.is_proto_destination("proto/login:handoff/login")
+    assert not pb.is_proto_destination(
+        "refs/heads/proto/login:refs/heads/handoff/login"
+    )
 
 
 def _cli(*args):
@@ -73,14 +91,19 @@ def _cli(*args):
     )
 
 
-def test_cli_exits_zero_for_a_proto_ref_and_one_otherwise():
-    assert _cli("is-proto", "refs/heads/proto/login").returncode == 0
-    assert _cli("is-proto", "handoff/login").returncode == 1
+def test_cli_exits_zero_for_a_proto_destination_and_one_otherwise():
+    assert _cli("is-proto-destination", "refs/heads/proto/login").returncode == 0
+    assert _cli("is-proto-destination", "handoff/login").returncode == 1
 
 
 @pytest.mark.parametrize(
     "args",
-    [(), ("is-proto",), ("is-proto", "a", "b"), ("other", "proto/login")],
+    [
+        (),
+        ("is-proto-destination",),
+        ("is-proto-destination", "a", "b"),
+        ("other", "proto/login"),
+    ],
     ids=["no-args", "no-ref", "extra-ref", "unknown-command"],
 )
 def test_cli_rejects_a_bad_command_line_with_a_usage_error(args):
@@ -88,7 +111,7 @@ def test_cli_rejects_a_bad_command_line_with_a_usage_error(args):
 
     assert done.returncode == 2
     assert done.stdout == ""
-    assert "usage: proto_branch.py is-proto <ref>" in done.stderr
+    assert "usage: proto_branch.py is-proto-destination <ref>" in done.stderr
 
 
 _PLUGIN = _REPO_ROOT / "plugins" / "dev-team"
@@ -131,8 +154,8 @@ def test_the_push_guard_takes_the_prefix_from_the_shared_module():
     "source",
     [
         "from proto_branch import PROTO_PREFIX\n",
-        "from proto_branch import is_proto_ref, PROTO_PREFIX\n",
-        "from proto_branch import (\n    is_proto_ref,\n    PROTO_PREFIX,\n)\n",
+        "from proto_branch import is_proto_destination, PROTO_PREFIX\n",
+        "from proto_branch import (\n    is_proto_destination,\n    PROTO_PREFIX,\n)\n",
     ],
 )
 def test_the_import_check_accepts_every_layout_of_the_import(source):
@@ -144,7 +167,7 @@ def test_the_import_check_accepts_every_layout_of_the_import(source):
     [
         "",
         "import proto_branch\n",
-        "from proto_branch import is_proto_ref\n",
+        "from proto_branch import is_proto_destination\n",
         "# from proto_branch import PROTO_PREFIX\n",
         "from other import PROTO_PREFIX\n",
         "PROTO_PREFIX = 'x'\n",
