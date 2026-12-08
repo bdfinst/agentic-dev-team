@@ -5,6 +5,8 @@ the Step 6 PR hand-off. `/ship` takes one issue; there is no batch mode.
 
 from __future__ import annotations
 
+import re
+
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, grep, section
 
 SKILL = PLUGIN_ROOT / "skills" / "ship" / "SKILL.md"
@@ -49,8 +51,14 @@ def test_iteration_journal_gate_issue_identifier_names_resume_guard():
 _VERDICTS = ("shipped", "monitor", "resume", "first-run", "probe-failed")
 
 
-def test_resume_guard_delegates_to_script():
-    assert "scripts/ship_resume_guard.py" in _resume_guard_section()
+def _plugin_scripts(text: str) -> list[str]:
+    return re.findall(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/(scripts/[\w.-]+\.py)", text)
+
+
+def test_resume_guard_runs_a_script_that_exists():
+    scripts = _plugin_scripts(_resume_guard_section())
+    assert "scripts/ship_resume_guard.py" in scripts
+    assert [path for path in scripts if not (PLUGIN_ROOT / path).is_file()] == []
 
 
 def test_resume_guard_action_table_names_every_verdict():
@@ -59,12 +67,15 @@ def test_resume_guard_action_table_names_every_verdict():
     assert not missing, missing
 
 
+# contract-pin: command: safety gate in /ship Step 1a; the resume verdict comes from the guard script, never off conversation memory, and the user confirms through AskUserQuestion
 def test_resume_guard_table_keeps_safety_actions():
     body = collapsed(_resume_guard_section())
     assert "AskUserQuestion" in body
     assert "never off conversation memory" in body.replace("**never** off", "never off")
 
 
-def test_review_phase_consults_ship_review_gate():
+def test_review_phase_runs_a_gate_script_that_exists():
     body = section(_text(), r"^### 5\. Review", boundary_pattern=r"^### 6\.")
-    assert "scripts/ship_review_gate.py" in body
+    scripts = _plugin_scripts(body)
+    assert "scripts/ship_review_gate.py" in scripts
+    assert [path for path in scripts if not (PLUGIN_ROOT / path).is_file()] == []

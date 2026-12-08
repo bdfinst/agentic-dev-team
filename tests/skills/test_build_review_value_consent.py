@@ -106,11 +106,13 @@ def test_sub_step_7_keeps_existing_opt_out_env_var():
 # --- verify-log.jsonl: no consent gate, relocated path --------------------------------
 
 
+# contract-pin: command: consent gate: verify-log.jsonl write stays outside the telemetry consent gate; classify_ship_outcome.py and progress_guardian.py read it unconditionally
 def test_verify_log_paragraph_has_no_consent_check():
     section_text = _verify_runtime_behavior_section()
     assert "~/.claude/telemetry.json" not in section_text
 
 
+# contract-pin: path: .claude/metrics/verify-log.jsonl read by hooks/lib/classify_ship_outcome.py and scripts/progress_guardian.py
 def test_verify_log_paragraph_uses_claude_scoped_path():
     section_text = _verify_runtime_behavior_section()
     assert ".claude/metrics/verify-log.jsonl" in section_text

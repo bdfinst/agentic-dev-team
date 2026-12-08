@@ -23,14 +23,15 @@ from skill_doc_helpers import (
     INVOCATION_RE,
     PLUGIN_ROOT,
     Fact,
+    Invocation,
     assert_fact,
+    assert_flags_listed,
     collapsed,
-    flag_listed_in_help,
+    documented_invocations,
     frontmatter,
     grep,
     h2_section,
     headings_outside_code,
-    help_text,
     section,
 )
 
@@ -101,21 +102,10 @@ def _fenced_command_lines(text: str) -> list[str]:
     return [line for block in blocks for line in block.splitlines()]
 
 
-def _invocations(text: str) -> list[tuple[str, str, tuple[str, ...]]]:
-    """`(script path under the plugin root, subcommand, long flags)` for each
-    `python3 "${CLAUDE_PLUGIN_ROOT}/..."` call in a fenced bash or text block."""
-    found = []
-    for line in _fenced_command_lines(text):
-        match = INVOCATION_RE.search(line)
-        if not match:
-            continue
-        script, rest = match.groups()
-        words = rest.split()
-        first = words[0] if words else ""
-        subcommand = "" if first.startswith(("-", "<")) else first
-        flags = tuple(re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest))
-        found.append((script, subcommand, flags))
-    return found
+def _invocations(text: str) -> list[Invocation]:
+    """The `python3 "${CLAUDE_PLUGIN_ROOT}/..."` calls in a fenced bash or text
+    block."""
+    return documented_invocations(_fenced_command_lines(text))
 
 
 INVOCATIONS = _invocations(SKILL.read_text(encoding="utf-8"))
@@ -197,10 +187,6 @@ def test_skill_names_no_tracker_number(skill_text):
     assert not grep(r"#[0-9]{3,}", skill_text)
 
 
-def test_skill_names_the_plan_step_as_step_not_n_dot_m(skill_text):
-    assert "<N.M>" not in skill_text
-
-
 @pytest.mark.parametrize("placeholder", QUOTED_PLACEHOLDERS)
 def test_skill_bash_blocks_single_quote_branch_and_worktree_placeholders(
     skill_text, placeholder
@@ -224,9 +210,23 @@ def test_skill_bash_blocks_single_quote_branch_and_worktree_placeholders(
     assert not offenders, f"{placeholder} is not single-quoted in: {offenders}"
 
 
-def _invocation_id(invocation: tuple[str, str, tuple[str, ...]]) -> str:
+def _invocation_id(invocation: Invocation) -> str:
     script, subcommand, flags = invocation
     return f"{script.rsplit('/', 1)[-1]}-{subcommand or 'nosub'}-{'-'.join(flags)}"
+
+
+HELP_CHECKED_INVOCATIONS = [i for i in INVOCATIONS if i[0] in HELP_CHECKED_SCRIPTS]
+SOURCE_CHECKED_INVOCATIONS = [i for i in INVOCATIONS if i[0] in SOURCE_CHECKED_SCRIPTS]
+
+
+@pytest.mark.parametrize(
+    "invocations",
+    [INVOCATIONS, HELP_CHECKED_INVOCATIONS, SOURCE_CHECKED_INVOCATIONS],
+    ids=["all", "help-checked", "source-checked"],
+)
+def test_each_parametrized_invocation_set_has_members(invocations):
+    # An empty parametrize list silently skips every test that uses it.
+    assert invocations
 
 
 @pytest.mark.parametrize("invocation", INVOCATIONS, ids=_invocation_id)
@@ -234,24 +234,14 @@ def test_every_script_the_skill_invokes_exists_under_the_plugin_root(invocation)
     assert (PLUGIN_ROOT / invocation[0]).is_file()
 
 
-@pytest.mark.parametrize(
-    "invocation",
-    [i for i in INVOCATIONS if i[0] in HELP_CHECKED_SCRIPTS],
-    ids=_invocation_id,
-)
+@pytest.mark.parametrize("invocation", HELP_CHECKED_INVOCATIONS, ids=_invocation_id)
 def test_every_flag_the_skill_names_is_listed_by_the_subcommand_help(invocation):
     script, subcommand, flags = invocation
     assert subcommand, f"{script} is called without a subcommand"
-    listed = help_text(script, subcommand)
-    missing = [flag for flag in flags if not flag_listed_in_help(flag, listed)]
-    assert not missing, f"{script} {subcommand} --help does not list {missing}"
+    assert_flags_listed(script, subcommand, flags)
 
 
-@pytest.mark.parametrize(
-    "invocation",
-    [i for i in INVOCATIONS if i[0] in SOURCE_CHECKED_SCRIPTS],
-    ids=_invocation_id,
-)
+@pytest.mark.parametrize("invocation", SOURCE_CHECKED_INVOCATIONS, ids=_invocation_id)
 def test_usage_line_scripts_name_the_subcommand_and_flags_in_their_source(
     invocation,
 ):

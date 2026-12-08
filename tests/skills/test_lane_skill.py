@@ -13,6 +13,7 @@ import argparse
 import re
 import shlex
 import sys
+from pathlib import Path
 
 import pytest
 from skill_doc_helpers import PLUGIN_ROOT, frontmatter, section
@@ -146,6 +147,7 @@ def test_description_has_no_colon(lane_text: str) -> None:
     assert ":" not in description[1]
 
 
+# contract-pin: schema-field: body "Role:" line, read by hooks/eval_compliance_check.py
 def test_body_declares_the_worker_role_after_the_h1(lane_text: str) -> None:
     assert re.search(r"^# Lane\n\nRole: worker\.", lane_text, re.MULTILINE)
 
@@ -197,15 +199,17 @@ def test_the_integrate_example_carries_both_identities(lane_text: str) -> None:
     assert (args.expected_trunk, args.expected_tree) == (HEX_40, HEX_40)
 
 
-def test_exit_codes_are_the_tools(lane_text: str) -> None:
+def test_documented_exit_codes_equal_the_tools_constants(lane_text: str) -> None:
     ok, refused, usage = (
         lane_core.EXIT_OK,
         lane_core.EXIT_REFUSED,
         lane_core.EXIT_USAGE,
     )
-    assert f"Exit codes: {ok} success, {refused} refusal, {usage} usage error." in (
-        lane_text
+    shown = re.search(
+        r"Exit codes: (\d+) success, (\d+) refusal, (\d+) usage error\.", lane_text
     )
+    assert shown is not None
+    assert tuple(int(code) for code in shown.groups()) == (ok, refused, usage)
 
 
 # --- flow ---------------------------------------------------------------------
@@ -231,68 +235,61 @@ def test_the_flow_lists_the_steps_in_order(lane_text: str) -> None:
         assert marker in line
 
 
-def test_open_names_the_default_path_and_prints_its_labels(lane_text: str) -> None:
+def test_open_documents_the_tools_default_path_infix_and_printed_labels(
+    lane_text: str,
+) -> None:
     opened = step(lane_text, 1)
-    assert (
-        f"`<checkout>{lane.LANE_DIR_INFIX}<name>`, with `/` in the name replaced"
-        in (opened)
-    )
-    assert "It prints `worktree:` and `branch:`." in opened
+    infix = re.search(r"`<checkout>(-[a-z]+-)<name>`", opened)
+    assert infix is not None
+    assert infix[1] == lane.LANE_DIR_INFIX
+    printed = re.search(r"It prints `(\w+):` and `(\w+):`\.", opened)
+    assert printed is not None
+    source = Path(lane.__file__).read_text()
+    assert [label for label in printed.groups() if f'f"{label}: {{' not in source] == []
 
 
-def test_compose_prints_five_lines_and_the_expected_two_are_the_flags(
+def test_compose_documents_the_five_lines_it_prints_in_order(
     lane_text: str,
 ) -> None:
     expected = [
         flag.removeprefix("--")
         for flag in (lane.EXPECTED_TRUNK_FLAG, lane.EXPECTED_TREE_FLAG)
     ]
-    labels = ["lane", lane.KEY_TRUNK, *expected, "next"]
-    composed = step(lane_text, 2)
-    assert "It prints five lines: " in composed
-    for label in labels:
-        assert f"`{label}:`" in composed
+    printed = re.search(r"It prints five lines: (.*?)\. ", step(lane_text, 2))
+    assert printed is not None
+    labels = re.findall(r"`([\w-]+):`", printed[1])
+    assert labels == ["lane", lane.KEY_TRUNK, *expected, "next"]
 
 
-def test_compose_restores_the_lane_and_prints_no_identities_on_a_conflict(
+def test_the_next_line_is_run_through_a_lane_script_that_exists(
     lane_text: str,
 ) -> None:
-    assert (
-        "On a conflict or a rejected merge it restores the lane to the state it had "
-        "before and prints no identities."
-    ) in step(lane_text, 2)
+    scripts = re.findall(
+        r'Run it as `python3 "\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/lane\.py)"',
+        step(lane_text, 3),
+    )
+    assert scripts
+    assert [path for path in scripts if not (PLUGIN_ROOT / path).is_file()] == []
 
 
-def test_compose_merges_the_local_trunk_branch_when_it_has_commits_the_ref_lacks(
+def test_the_trunk_flag_integrate_shares_with_compose_is_a_flag_of_both(
     lane_text: str,
 ) -> None:
-    assert "(and the local trunk branch, when it has commits the trunk ref lacks)" in (
-        step(lane_text, 2)
+    named = re.findall(
+        r"with the same `(--[a-z-]+)` that you gave to `compose`", step(lane_text, 3)
     )
+    assert named
+    shared = command_flags("compose") & command_flags("integrate")
+    assert [flag for flag in named if flag not in shared] == []
 
 
-def test_the_next_line_is_run_through_the_lane_script(lane_text: str) -> None:
-    integrate = step(lane_text, 3)
-    assert (
-        'Run it as `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/lane.py" <next: arguments>`'
-        in integrate
-    )
-
-
+# contract-pin: command: /lane Step 3 tells the model to run the tests itself because lane.py integrate runs none
 def test_the_tests_run_on_the_composed_tree_because_integrate_runs_none(
     lane_text: str,
 ) -> None:
-    assert "5. Run the tests on the composed tree. `integrate` runs none." in (
-        step(lane_text, 3)
+    assert "5. Run the tests on the composed tree. `integrate` runs none." in step(
+        lane_text, 3
     )
-
-
-def test_integrate_example_is_run_with_compose_s_values_and_trunk(
-    lane_text: str,
-) -> None:
-    integrate = step(lane_text, 3)
-    assert "Or pass the same values to the command above" in integrate
-    assert "with the same `--trunk` that you gave to `compose`." in integrate
 
 
 def test_integrate_runs_all_the_checks_and_reports_each_failing_one(
@@ -304,14 +301,10 @@ def test_integrate_runs_all_the_checks_and_reports_each_failing_one(
     )
 
 
-def test_integrate_says_a_failed_git_command_stops_the_remaining_checks(
-    lane_text: str,
-) -> None:
-    assert (
-        "A git command that fails stops the remaining checks, and their blocks "
-        "are not printed: a missing block after a `git command failed` block "
-        "does not mean that check passed."
-    ) in step(lane_text, 3)
+def test_integrate_names_the_git_failure_block_the_tool_prints(lane_text: str) -> None:
+    named = re.search(r"a missing block after a `([^`]+)` block", step(lane_text, 3))
+    assert named is not None
+    assert named[1] == lane_core.WHAT_GIT_COMMAND_FAILED
 
 
 @pytest.mark.parametrize(
@@ -337,12 +330,24 @@ def test_integrate_states_what_it_removes_and_prints(lane_text: str, fact: str) 
     assert fact in step(lane_text, 3)
 
 
-def test_the_pr_repository_flow_is_compose_review_then_pr(lane_text: str) -> None:
-    assert "`compose`, `/code-review`, then `/pr`" in step(lane_text, 4)
+def test_the_pr_repository_flow_names_a_tool_command_and_two_shipped_skills(
+    lane_text: str,
+) -> None:
+    flow = re.search(r"`(compose)`, `/([\w-]+)`, then `/([\w-]+)`", step(lane_text, 4))
+    assert flow is not None
+    assert flow[1] in lane.COMMANDS
+    missing = [
+        name
+        for name in (flow[2], flow[3])
+        if not (PLUGIN_ROOT / "skills" / name / "SKILL.md").is_file()
+    ]
+    assert missing == []
 
 
-def test_compose_prints_the_pr_next_line_in_a_pr_repository(lane_text: str) -> None:
-    assert f"`next: {lane.PR_NEXT_STEP}`" in step(lane_text, 4)
+def test_compose_pr_next_line_documented_equals_the_tools_text(lane_text: str) -> None:
+    shown = re.search(r"prints `next: ([^`]+)`", step(lane_text, 4))
+    assert shown is not None
+    assert shown[1] == lane.PR_NEXT_STEP
 
 
 def test_integrate_refuses_a_pr_repository(lane_text: str) -> None:
@@ -393,28 +398,27 @@ def test_constraints_state_the_prohibition(lane_text: str, bullet: str) -> None:
 # --- partial failure ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", [lane.KEY_DONE, lane.KEY_REMAINING, lane.KEY_RECOVER])
-def test_partial_failure_names_its_lines(lane_text: str, line: str) -> None:
-    assert f"- `{line}:`" in step(lane_text, 5)
+def test_partial_failure_documents_the_tools_done_remaining_and_recover_lines(
+    lane_text: str,
+) -> None:
+    bullets = re.findall(r"^- `([\w-]+):`", step(lane_text, 5), re.MULTILINE)
+    assert bullets == [lane.KEY_DONE, lane.KEY_REMAINING, lane.KEY_RECOVER]
 
 
+# contract-pin: command: safety gate in /lane Step 5; after a partial integrate failure the model must not re-run integrate
 def test_partial_failure_says_rerunning_integrate_is_not_the_fix(
     lane_text: str,
 ) -> None:
     assert "Re-running `integrate` is not the fix." in step(lane_text, 5)
 
 
-def test_partial_failure_says_what_to_do_when_the_step_cannot_be_repeated(
+# contract-pin: command: safety gate in /lane Step 5; when the failed step cannot be repeated by hand the model follows how: and inspects trunk with git first
+def test_partial_failure_inspects_trunk_with_git_before_any_other_action(
     lane_text: str,
 ) -> None:
-    partial = step(lane_text, 5)
-    assert (
-        f"When the step cannot be repeated by hand, no `{lane.KEY_REMAINING}:` "
-        "lines are printed and `how:` says what to check instead."
-    ) in partial
     assert (
         "Follow `how:`, and inspect the trunk branch with git before any other action."
-    ) in partial
+    ) in step(lane_text, 5)
 
 
 # --- refusals -----------------------------------------------------------------

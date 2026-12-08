@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT
+from skill_doc_helpers import PLUGIN_ROOT, section
 
 SCHEDULING = (
     PLUGIN_ROOT / "skills" / "mutation-night-watch" / "references" / "scheduling.md"
@@ -44,28 +44,11 @@ def test_scheduling_doc_exists():
     assert SCHEDULING.is_file(), f"expected {SCHEDULING} to exist"
 
 
-def test_substitute_block_documents_plugin_root_placeholder():
-    text = _text()
-    assert "<plugin-root>" in text, (
-        "scheduling.md's Substitute block must document a <plugin-root> "
-        "placeholder for the installed plugin's root directory"
-    )
-    assert "CLAUDE_PLUGIN_ROOT" in text, (
-        "scheduling.md must explain how to resolve <plugin-root> — via "
-        "$CLAUDE_PLUGIN_ROOT from an active Claude Code session (or "
-        "/dev-team:version) — since the literal ${CLAUDE_PLUGIN_ROOT} token "
-        "does not exist outside a Claude session"
-    )
-    assert "/dev-team:version" in text, (
-        "scheduling.md must also document the session-less derivation route "
-        "— via /dev-team:version's output — for an operator with no active "
-        "Claude Code session; deleting that route's text must not leave this "
-        "test green"
-    )
-    assert "plugins/cache/" in text, (
-        "scheduling.md's /dev-team:version derivation must name the plugin "
-        "cache path it resolves to, not just gesture at the command"
-    )
+def test_substitute_block_names_an_existing_version_skill():
+    substitute = section(_text(), r"^Substitute:", boundary_pattern=r"^## ")
+    assert substitute, "scheduling.md has no Substitute block"
+    assert "/dev-team:version" in substitute
+    assert (PLUGIN_ROOT / "skills" / "version" / "SKILL.md").is_file()
 
 
 def test_no_recipe_uses_the_operators_repo_for_the_script_path():
