@@ -189,6 +189,29 @@ def test_rejects_a_refutation_quoting_a_line_in_different_letter_case():
     _assert_rejected(result, "quote")
 
 
+_COMMENT_MARKERS = ["#", "//", "/*", "*", "--", "<!--", '"""', "'''"]
+
+
+@pytest.mark.parametrize("marker", _COMMENT_MARKERS)
+def test_rejects_a_refutation_quoting_only_a_comment_line(marker):
+    comment = f"{marker} {QUOTED_LINE}"
+    lines = _file_lines(f"    {comment}")
+
+    result = vv.validate(_refuted(f"it says {comment}"), lines, ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_accepts_a_refutation_quoting_a_comment_line_and_a_code_line():
+    lines = _file_lines(f"# {QUOTED_LINE}")
+    lines[ISSUE_LINE] = "return total or 0"
+    evidence = f"the comment says # {QUOTED_LINE}; the code does return total or 0"
+
+    result = vv.validate(_refuted(evidence), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
 def test_rejects_a_refutation_when_the_file_is_unreadable():
     result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), None, ISSUE_LINE)
 
@@ -278,6 +301,19 @@ def test_cli_usage_error_without_file_or_line_exits_2_with_empty_stdout(args, tm
 
     assert proc.returncode == 2
     assert proc.stdout == ""
+
+
+@pytest.mark.parametrize("output_from", ["missing.txt", ""], ids=["missing", "empty"])
+def test_cli_usage_error_for_an_unreadable_output_file_exits_2(output_from, tmp_path):
+    proc = _run_cli(
+        ["--file", "a.py", "--line", "1", "--output-from", output_from],
+        _refuted(QUOTED_LINE),
+        tmp_path,
+    )
+
+    assert proc.returncode == 2
+    assert proc.stdout == ""
+    assert proc.stderr.strip()
 
 
 def test_accepts_a_cli_verdict_read_from_an_output_file_instead_of_stdin(tmp_path):

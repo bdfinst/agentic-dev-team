@@ -8,12 +8,14 @@ model, whether that output is usable:
 - ``evidence`` is a non-blank string.
 - ``failureScenario`` is a non-blank string for CONFIRMED and PLAUSIBLE; a
   REFUTED verdict may leave it empty or null.
-- A REFUTED verdict must quote a real source line near the issue, so a
-  refutation cannot rest on a paraphrase the model invented.
+- A REFUTED verdict must quote a real code line near the issue, so a
+  refutation cannot rest on a paraphrase the model invented. A comment line
+  (one starting with ``#``, ``//``, ``/*``, ``*``, ``--``, ``<!--``, or a
+  docstring quote) does not count: a comment is text a change can plant.
 
 ``validate()`` is pure. The CLI reads the file and the raw output, prints the
 result as JSON, and always exits 0 for a well-formed invocation; a missing
-``--file`` or ``--line`` exits 2.
+``--file`` or ``--line``, or an unreadable ``--output-from``, exits 2.
 
 Usage:
     validate_verdict.py --file <repo-relative path> --line <n> < raw.txt
@@ -84,15 +86,30 @@ def _collapse(text: str) -> str:
     return " ".join(text.split())
 
 
+#: A line that starts with one of these is a comment or docstring marker. A
+#: quote of only such lines proves nothing about what the code does, and a
+#: comment is text an attacker can plant in the changed file.
+_COMMENT_PREFIXES = ("#", "//", "/*", "*", "--", "<!--", '"""', "'''")
+
+
+def _is_comment_line(text: str) -> bool:
+    return text.strip().startswith(_COMMENT_PREFIXES)
+
+
 def _quotes_a_nearby_line(evidence: str, file_lines: list[str], line: int) -> bool:
-    """True when ``evidence`` holds, verbatim, a line of at least
+    """True when ``evidence`` holds, verbatim, a code line of at least
     ``MIN_QUOTE_CHARS`` characters from within ``QUOTE_WINDOW`` lines of
-    ``line``. Whitespace runs are collapsed on both sides; case is kept."""
+    ``line``. A comment line never counts. Whitespace runs are collapsed on
+    both sides; case is kept."""
     haystack = _collapse(evidence)
     first = max(1, line - QUOTE_WINDOW)
     for text in file_lines[first - 1 : line + QUOTE_WINDOW]:
         candidate = _collapse(text)
-        if len(candidate) >= MIN_QUOTE_CHARS and candidate in haystack:
+        if (
+            len(candidate) >= MIN_QUOTE_CHARS
+            and not _is_comment_line(candidate)
+            and candidate in haystack
+        ):
             return True
     return False
 
@@ -114,7 +131,7 @@ def _quote_rejection(
     if not _quotes_a_nearby_line(evidence, file_lines, line):
         return _invalid(
             REASON_QUOTE,
-            f"a REFUTED result must quote a source line of at least "
+            f"a REFUTED result must quote a non-comment source line of at least "
             f"{MIN_QUOTE_CHARS} characters within {QUOTE_WINDOW} lines of the issue",
         )
     return None
@@ -192,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.output_from:
+    if args.output_from is not None:
         try:
             raw = Path(args.output_from).read_text(encoding="utf-8", errors="replace")
         except OSError as error:
