@@ -26,6 +26,7 @@ cost for checks unrelated to doubling detection).
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import ClassVar
 
@@ -1082,4 +1083,10 @@ class TestGatingCategoryDriftGuard:
 
     def test_test_review_md_references_this_script_by_path(self):
         text = AGENT_MD.read_text(encoding="utf-8")
-        assert "scripts/test_review_mechanics.py" in text
+        refs = re.findall(
+            r"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/[\w./-]*test_review_mechanics\.py)\b",
+            text,
+        )
+        assert refs
+        for ref in refs:
+            assert (_REPO_ROOT / "plugins" / "dev-team" / ref).is_file(), ref
