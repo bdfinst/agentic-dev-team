@@ -37,18 +37,22 @@ if str(_HERE) not in sys.path:
 
 _HOOKS_LIB_DIR = _HERE.parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
-    sys.path.append(str(_HOOKS_LIB_DIR))
+    sys.path.insert(0, str(_HOOKS_LIB_DIR))
 
 from source_files import read_lines, repo_root
 from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
 from validate_review_output import SHAPE_EMPTY, extract_json_object
-
-VERDICT_CONFIRMED = "CONFIRMED"
-VERDICT_PLAUSIBLE = "PLAUSIBLE"
-VERDICT_REFUTED = "REFUTED"
-
-#: Verdict values a verifier may return.
-VERDICTS = (VERDICT_CONFIRMED, VERDICT_PLAUSIBLE, VERDICT_REFUTED)
+from verdicts import (
+    REASON_EMPTY,
+    REASON_EVIDENCE,
+    REASON_FAILURE_SCENARIO,
+    REASON_JSON,
+    REASON_QUOTE,
+    REASON_UNREADABLE,
+    REASON_VERDICT,
+    VERDICT_REFUTED,
+    VERDICTS,
+)
 
 #: A refutation must quote a line within this many lines of the issue line,
 #: in both directions, inclusive.
@@ -57,9 +61,6 @@ QUOTE_WINDOW = 10
 #: A quoted line shorter than this is too generic (`return;`, `}`) to show
 #: the verifier read the code.
 MIN_QUOTE_CHARS = 8
-
-#: Seconds allowed for the repo-root lookup.
-GIT_TIMEOUT_SECONDS = 5
 
 EXIT_USAGE = 2
 
@@ -96,25 +97,34 @@ def _quotes_a_nearby_line(evidence: str, file_lines: list[str], line: int) -> bo
     return False
 
 
-def _check_quote(
+def _quote_rejection(
     evidence: str, file_lines: list[str] | None, line: int | None
 ) -> dict | None:
     """The rejection for a REFUTED verdict whose quote cannot be checked or
     does not match, or ``None`` when the quote holds."""
     if file_lines is None:
         return _invalid(
-            "unreadable",
+            REASON_UNREADABLE,
             "the file could not be read, so the refutation cannot be checked",
         )
     if line is None or line < 1:
-        return _invalid("quote", "the issue has no line to check the quote against")
+        return _invalid(
+            REASON_QUOTE, "the issue has no line to check the quote against"
+        )
     if not _quotes_a_nearby_line(evidence, file_lines, line):
         return _invalid(
-            "quote",
+            REASON_QUOTE,
             f"a REFUTED result must quote a source line of at least "
             f"{MIN_QUOTE_CHARS} characters within {QUOTE_WINDOW} lines of the issue",
         )
     return None
+
+
+def quote_holds(evidence: str, file_lines: list[str] | None, line: int | None) -> bool:
+    """True when ``evidence`` passes the quote check against ``file_lines`` at
+    ``line``: the file is readable, ``line`` is 1 or more, and the evidence
+    quotes a qualifying nearby line."""
+    return _quote_rejection(evidence, file_lines, line) is None
 
 
 def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
@@ -129,31 +139,34 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
     """
     extracted = extract_json_object(raw)
     if extracted.failure_shape == SHAPE_EMPTY:
-        return _invalid("empty", "the output was blank")
+        return _invalid(REASON_EMPTY, "the output was blank")
     if extracted.failure_shape is not None:
-        return _invalid("json", extracted.error or "no JSON object")
+        return _invalid(REASON_JSON, extracted.error or "no JSON object")
     parsed = extracted.parsed
     if not isinstance(parsed, dict):
-        return _invalid("json", "the output must be a JSON object")
+        return _invalid(REASON_JSON, "the output must be a JSON object")
 
     verdict = parsed.get("verdict")
     if verdict not in VERDICTS:
-        return _invalid("verdict", "must be exactly CONFIRMED, PLAUSIBLE, or REFUTED")
+        return _invalid(
+            REASON_VERDICT, "must be exactly CONFIRMED, PLAUSIBLE, or REFUTED"
+        )
 
     evidence = parsed.get("evidence")
     if _is_blank(evidence):
-        return _invalid("evidence", "must be a non-blank string")
+        return _invalid(REASON_EVIDENCE, "must be a non-blank string")
 
     scenario = parsed.get("failureScenario")
     if verdict == VERDICT_REFUTED:
         if scenario is not None and not isinstance(scenario, str):
-            return _invalid("failureScenario", "must be a string or null")
-        rejection = _check_quote(evidence, file_lines, line)
+            return _invalid(REASON_FAILURE_SCENARIO, "must be a string or null")
+        rejection = _quote_rejection(evidence, file_lines, line)
         if rejection is not None:
             return rejection
     elif _is_blank(scenario):
         return _invalid(
-            "failureScenario", "must be a non-blank string for CONFIRMED and PLAUSIBLE"
+            REASON_FAILURE_SCENARIO,
+            "must be a non-blank string for CONFIRMED and PLAUSIBLE",
         )
 
     return {

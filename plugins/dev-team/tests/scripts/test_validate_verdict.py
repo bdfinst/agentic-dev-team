@@ -250,6 +250,15 @@ def test_rejects_a_refutation_for_an_issue_without_a_line():
     _assert_rejected(result, "quote")
 
 
+def test_quote_holds_is_true_for_a_nearby_quoted_line_and_false_otherwise():
+    lines = _file_lines()
+
+    assert vv.quote_holds(f"`{QUOTED_LINE}` guards it", lines, ISSUE_LINE) is True
+    assert vv.quote_holds("the code looks fine", lines, ISSUE_LINE) is False
+    assert vv.quote_holds(QUOTED_LINE, None, ISSUE_LINE) is False
+    assert vv.quote_holds(QUOTED_LINE, lines, None) is False
+
+
 def _run_cli(args: list[str], stdin: str, cwd) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(_SCRIPT), *args],

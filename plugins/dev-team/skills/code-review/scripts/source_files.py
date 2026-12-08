@@ -9,7 +9,6 @@ absolute path, a ``..`` escape, or a symlink pointing outside the root reads as
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -18,6 +17,11 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+_HOOKS_LIB_DIR = _HERE.parents[2] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_HOOKS_LIB_DIR))
+
+from artifact_paths import git_toplevel  # type: ignore[import-not-found]
 from finding_signature import normalize_path
 
 #: Seconds allowed for the repo-root lookup.
@@ -26,17 +30,7 @@ GIT_TIMEOUT_SECONDS = 5
 
 def repo_root() -> Path:
     """The git top-level directory, or the working directory outside a repo."""
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"],
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-            check=True,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return Path.cwd()
-    return Path(proc.stdout.strip())
+    return git_toplevel(timeout=GIT_TIMEOUT_SECONDS) or Path.cwd()
 
 
 def read_lines(root: Path, file) -> list[str] | None:

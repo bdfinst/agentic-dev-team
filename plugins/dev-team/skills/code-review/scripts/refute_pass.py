@@ -42,26 +42,23 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+from consolidate import severity_rank, totals_bucket
 from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
     ACTIONABLE_SEVERITIES,
     FindingKey,
     finding_key,
+    is_line_number,
     match_carried,
 )
 from source_files import read_lines, repo_root
-from validate_verdict import VERDICT_REFUTED, validate
+from validate_verdict import quote_holds, validate
+from verdicts import REASON_UNREADABLE, VERDICT_REFUTED, VERDICT_UNVERIFIED
 
 EXIT_BAD_INPUT = 2
 
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
-
-VERDICT_UNVERIFIED = "UNVERIFIED"
-
-#: Lower rank is more severe; unknown severities rank last. ``consolidate.py``
-#: keeps its own ranking for the sliced path.
-SEVERITY_RANK = {"error": 0, "warning": 1, "suggestion": 2}
 
 _STATUS_WORD_RE = re.compile(r"^(?:PASS|WARN|FAIL)\b")
 
@@ -111,7 +108,23 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
 
 def _line_of(ref: IssueRef) -> int | None:
     line = ref.issue.get("line")
-    return line if _is_non_bool_int(line) else None
+    return line if is_line_number(line) else None
+
+
+class _Sources:
+    """Source files under ``root``, read once each."""
+
+    def __init__(self, root: Path):
+        self._root = root
+        self._cache: dict[str, list[str] | None] = {}
+
+    def lines(self, file) -> list[str] | None:
+        """The file's lines, or ``None`` when it is unnamed or unreadable."""
+        if not isinstance(file, str) or not file:
+            return None
+        if file not in self._cache:
+            self._cache[file] = read_lines(self._root, file)
+        return self._cache[file]
 
 
 def _prior_key(entry: dict) -> FindingKey:
@@ -121,14 +134,10 @@ def _prior_key(entry: dict) -> FindingKey:
 def _evidence_still_holds(entry: dict, ref: IssueRef, sources: _Sources) -> bool:
     """True when the prior refutation's evidence passes the quote check
     against the current file at the issue's current line."""
-    raw = json.dumps(
-        {
-            "verdict": VERDICT_REFUTED,
-            "evidence": entry.get("evidence"),
-            "failureScenario": None,
-        }
+    evidence = entry.get("evidence")
+    return isinstance(evidence, str) and quote_holds(
+        evidence, sources.lines(ref.issue.get("file")), _line_of(ref)
     )
-    return validate(raw, sources.lines(ref.issue.get("file")), _line_of(ref))["valid"]
 
 
 def _carrying_entry(
@@ -202,10 +211,6 @@ def _load_aggregate(path: str) -> dict:
     return aggregate
 
 
-def _is_non_bool_int(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _load_prior_refuted(path: str | None) -> list[dict]:
     """The prior round's ``refuted[]``; empty without ``--prior-refuted``."""
     if path is None:
@@ -218,7 +223,7 @@ def _load_prior_refuted(path: str | None) -> list[dict]:
         if (
             not isinstance(key, dict)
             or not isinstance(key.get("signature"), str)
-            or not _is_non_bool_int(key.get("line"))
+            or not is_line_number(key.get("line"))
         ):
             raise InputError(
                 f"--prior-refuted entry {position} needs key.signature and key.line"
@@ -255,22 +260,6 @@ def overall_from_totals(totals: dict, dispatch_failures: list) -> str:
     return "pass"
 
 
-class _Sources:
-    """Source files under ``root``, read once each."""
-
-    def __init__(self, root: Path):
-        self._root = root
-        self._cache: dict[str, list[str] | None] = {}
-
-    def lines(self, file) -> list[str] | None:
-        """The file's lines, or ``None`` when it is unnamed or unreadable."""
-        if not isinstance(file, str) or not file:
-            return None
-        if file not in self._cache:
-            self._cache[file] = read_lines(self._root, file)
-        return self._cache[file]
-
-
 def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgement:
     """A verifier's raw output for ``ref``, or UNVERIFIED when it is missing
     or fails the verdict contract. The source file is read only for a REFUTED
@@ -279,7 +268,7 @@ def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgement:
         return Judgement(VERDICT_UNVERIFIED, None)
     line = _line_of(ref)
     result = validate(raw, None, line)
-    if result["reason"] == "unreadable":
+    if result["reason"] == REASON_UNREADABLE:
         # With no file lines, only a REFUTED verdict that passed every other
         # check is rejected as "unreadable"; judge it against the real file.
         result = validate(raw, sources.lines(ref.issue.get("file")), line)
@@ -303,7 +292,7 @@ def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
 def _rescored_totals(totals: dict | None, refutations: list[Refutation]) -> dict:
     rescored = dict(totals or {})
     for ref, _, _ in refutations:
-        bucket = "errors" if _severity(ref.issue) == "error" else "warnings"
+        bucket = totals_bucket(_severity(ref.issue))
         rescored[bucket] = rescored.get(bucket, 0) - 1
     return rescored
 
@@ -314,10 +303,7 @@ class _Constituent(NamedTuple):
 
 
 def _most_severe(constituents: list[_Constituent]) -> _Constituent:
-    return min(
-        constituents,
-        key=lambda c: SEVERITY_RANK.get(_severity(c.issue), len(SEVERITY_RANK)),
-    )
+    return max(constituents, key=lambda c: severity_rank(_severity(c.issue)))
 
 
 def _rebuilt_entry(entry: dict, constituents: list[_Constituent]) -> dict | None:

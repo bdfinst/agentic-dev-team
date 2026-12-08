@@ -55,6 +55,13 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
+# Reach the sibling verdicts.py regardless of cwd or sys.path mode.
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+from verdicts import VERDICT_REFUTED
+
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
 
 #: Two reports of the same normalized finding within this many lines of each
@@ -121,9 +128,6 @@ def normalize_path(value) -> str:
     return text
 
 
-_normalize_path = normalize_path
-
-
 def finding_agent(finding: dict) -> str:
     """The reporting agent's name: `agent` (the aggregated/flattened finding
     shape `consolidate.py` produces) falling back to `agentName` (the raw
@@ -179,14 +183,18 @@ def signature(finding: dict) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def is_line_number(value) -> bool:
+    """True for a usable 1-based-or-zero line number: an ``int`` that is not
+    a ``bool`` and is not negative."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def finding_key(finding: dict) -> FindingKey:
     """`FindingKey` for one finding. A missing/unusable line becomes `0`,
     which still compares correctly (two line-less reports of the same
     normalized finding are within tolerance of each other)."""
     line = finding.get("line")
-    if isinstance(line, bool) or not isinstance(line, int) or line < 0:
-        line = 0
-    return FindingKey(signature(finding), line)
+    return FindingKey(signature(finding), line if is_line_number(line) else 0)
 
 
 def same_finding(a: FindingKey, b: FindingKey, tolerance: int = LINE_TOLERANCE) -> bool:
@@ -220,7 +228,7 @@ def is_actionable(finding: dict) -> bool:
     whatever its severity or confidence; a finding with no `verdict` is
     judged on severity and confidence alone.
     """
-    if finding.get("verdict") == "REFUTED":
+    if finding.get("verdict") == VERDICT_REFUTED:
         return False
     severity = str(finding.get("severity", "")).lower()
     confidence = str(finding.get("confidence", "")).lower()

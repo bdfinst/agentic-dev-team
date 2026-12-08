@@ -62,6 +62,12 @@ def _bucket(severity: str) -> str:
     return _SEVERITY.get(severity, _SEVERITY[_DEFAULT_SEVERITY])[1]
 
 
+#: Public names for ``refute_pass.py``, so the single-pass path ranks and
+#: buckets severities with the same table as the sliced path.
+severity_rank = _rank
+totals_bucket = _bucket
+
+
 def _findings_of(container: dict) -> list:
     """Return the findings list from ``container`` tolerating key drift (#1261).
 
