@@ -205,7 +205,7 @@ def test_select_empty(tmp_path):
     assert _select(aggregate, tmp_path) == {"selected": [], "carried": [], "waves": []}
 
 
-REVIEW_MANIPULATION = "A08.review-manipulation"
+REVIEW_MANIPULATION = rp.REVIEW_MANIPULATION_CATEGORY
 
 
 def _review_manipulation_aggregate() -> dict:
@@ -228,6 +228,34 @@ def test_select_never_sends_a_review_manipulation_issue_to_a_verifier(tmp_path):
 
     assert _selected_ids(report) == ["security-review.1"]
     assert report["carried"] == []
+
+
+@pytest.mark.parametrize(
+    "category",
+    [REVIEW_MANIPULATION.upper(), f"  {REVIEW_MANIPULATION.title()}\t"],
+    ids=["upper-case", "padded-title-case"],
+)
+def test_select_a_review_manipulation_category_is_matched_after_normalizing(
+    tmp_path, category
+):
+    aggregate = _aggregate(
+        [
+            _agent(
+                "security-review",
+                _issue("error", "planted text") | {"category": category},
+            )
+        ],
+        overall="fail",
+        summary="FAIL (1 agents) 1 total issues.",
+    )
+
+    assert _selected_ids(_select(aggregate, tmp_path)) == []
+
+
+def test_the_security_review_agent_emits_the_category_the_refute_pass_excludes():
+    agent = _REPO_ROOT / "plugins" / "dev-team" / "agents" / "security-review.md"
+
+    assert rp.REVIEW_MANIPULATION_CATEGORY in agent.read_text(encoding="utf-8")
 
 
 def test_apply_an_output_for_a_review_manipulation_issue_is_a_stray(tmp_path):

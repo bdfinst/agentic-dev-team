@@ -24,7 +24,7 @@ Usage:
 ``--prior-refuted`` is the earlier round's ``apply`` output (its ``refuted``
 key is read) or just its ``refuted[]`` as a JSON list. One prior entry carries
 at most one current issue: the nearest by line. An issue whose ``category`` is
-``A08.review-manipulation`` is never selected, so a verifier output for it is
+``A08.review-manipulation`` (compared after strip and case-fold) is never selected, so a verifier output for it is
 an output for an unselected id. In
 ``--outputs``, ``<id>.txt`` holds a verifier's last raw output; a missing file
 means the verifier failed twice. Both subcommands exit 2 with an empty stdout
@@ -67,6 +67,8 @@ EXIT_BAD_INPUT = 2
 #: reads the same file, so the planted text could steer it too.
 REVIEW_MANIPULATION_CATEGORY = "A08.review-manipulation"
 
+_REVIEW_MANIPULATION_NORMALIZED = REVIEW_MANIPULATION_CATEGORY.casefold()
+
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
 
@@ -88,6 +90,12 @@ class IssueRef(NamedTuple):
 
 def _severity(issue: dict) -> str:
     return str(issue.get("severity", "")).lower()
+
+
+def _normalized_category(issue: dict) -> str:
+    """The issue's category, stripped and case-folded, so a variant spelling
+    of the review-manipulation category is still excluded."""
+    return finding_category(issue).strip().casefold()
 
 
 def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
@@ -114,7 +122,7 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
             if (
                 isinstance(issue, dict)
                 and _severity(issue) in ACTIONABLE_SEVERITIES
-                and finding_category(issue) != REVIEW_MANIPULATION_CATEGORY
+                and _normalized_category(issue) != _REVIEW_MANIPULATION_NORMALIZED
             ):
                 key = finding_key({**issue, "agent": name})
                 refs.append(IssueRef(f"{name}.{index}", name, issue, key))
