@@ -24,7 +24,7 @@ The `quote` command reads one value for each stdin line and prints each value
 as one shell word, in the same order. Lines end at `\\n` only, and a `\\r` before
 it is dropped. Both commands exit 2, and print nothing, when a value holds a
 control, bidi, or separator character, or text that a pipeline expands: `$`, a
-backtick, `{{`, or `}}`. Exit 2 means a usage fault. The rules are in
+backtick, `{{`, `}}`, `<<`, or `>>`. Exit 2 means a usage fault. The rules are in
 references/pipeline-commands.md.
 """
 
@@ -58,8 +58,9 @@ EXIT_FAULT = 2
 #: how it reads: control, format (bidi, zero width), and line or paragraph
 #: separator.
 UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
-#: Text that a CI system expands, such as `${{ x }}`, `$(var)`, or a backtick.
-EXPANDED_TEXT = ("$", "`", "{{", "}}")
+#: Text that a CI system expands, such as `${{ x }}`, `$(var)`, a backtick, or
+#: the CircleCI `<<pipeline.parameters.x>>`.
+EXPANDED_TEXT = ("$", "`", "{{", "}}", "<<", ">>")
 OPERATION = re.compile(r"([A-Za-z]+)\s+(/\S*)")
 
 
@@ -170,7 +171,21 @@ def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
 
 
 def _split_names(value: str) -> list[str]:
-    return [item.strip() for item in value.split(",") if item.strip()]
+    """The comma-separated names of `value`. Each raw item is checked before it
+    is stripped, so a character that `strip` removes cannot hide."""
+    items = value.split(",")
+    for item in items:
+        check_value(item)
+    return [item.strip() for item in items if item.strip()]
+
+
+def _stdin_operations() -> list[str]:
+    """The non-blank lines of stdin. Each raw line is checked before the blank
+    lines are dropped."""
+    lines = split_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG))
+    for line in lines:
+        check_value(line)
+    return [line for line in lines if line.strip()]
 
 
 def quote_lines(lines: list[str]) -> list[str]:
@@ -207,11 +222,7 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(words))
             return 0
         if args.operation == ["-"]:
-            args.operation = [
-                line
-                for line in split_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG))
-                if line.strip()
-            ]
+            args.operation = _stdin_operations()
         result = plan(args.operation, _split_names(args.include_writes))
     except ValueError as fault:
         print(f"pipeline_commands.py: {fault}", file=sys.stderr)

@@ -684,7 +684,18 @@ def test_operations_from_stdin_reject_a_line_with_a_control_or_line_break_charac
 
 @pytest.mark.parametrize(
     "value",
-    ["$(id)", "`id`", "${{ secrets.TOKEN }}", "{{ x }}", "a}}b", "$(var)", "a$b"],
+    [
+        "$(id)",
+        "`id`",
+        "${{ secrets.TOKEN }}",
+        "{{ x }}",
+        "a}}b",
+        "$(var)",
+        "a$b",
+        "<<pipeline.git.branch>>",
+        "a<<b",
+        "a>>b",
+    ],
 )
 def test_quote_rejects_a_value_that_a_pipeline_would_expand(value):
     done = run_cli("quote", stdin=f"{value}\n")
@@ -694,7 +705,13 @@ def test_quote_rejects_a_value_that_a_pipeline_would_expand(value):
 
 @pytest.mark.parametrize(
     "operation",
-    ["GET /a/${{ secrets.TOKEN }}", "GET /a/$(id)", "GET /a/`id`", "GET /{{x}}"],
+    [
+        "GET /a/${{ secrets.TOKEN }}",
+        "GET /a/$(id)",
+        "GET /a/`id`",
+        "GET /{{x}}",
+        "GET /x<<pipeline.git.branch>>",
+    ],
 )
 def test_operations_reject_a_name_that_a_pipeline_would_expand(operation):
     done = run_cli("operations", operation)
@@ -706,6 +723,31 @@ def test_operations_reject_an_include_writes_name_that_a_pipeline_would_expand()
     done = run_cli("operations", "--include-writes", "POST /a/$(id)", "GET /a")
     assert (done.returncode, done.stdout) == (2, "")
     assert ascii("POST /a/$(id)") in done.stderr
+
+
+@pytest.mark.parametrize("char", ["\x85", "\x1c", "\u2028", "\x0b"])
+def test_include_writes_rejects_a_name_with_a_character_that_strip_would_remove(char):
+    done = run_cli("operations", "--include-writes", f"POST /a{char}", "GET /a")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(f"POST /a{char}") in done.stderr
+
+
+@pytest.mark.parametrize("char", ["\x85", "\x1c", "\u2028"])
+def test_include_writes_rejects_a_blank_item_that_holds_only_such_a_character(char):
+    done = run_cli("operations", "--include-writes", f"POST /a,{char}", "GET /a")
+    assert (done.returncode, done.stdout) == (2, "")
+
+
+@pytest.mark.parametrize("char", ["\x85", "\x1c", "\u2028"])
+def test_operations_from_stdin_reject_a_line_that_holds_only_such_a_character(char):
+    done = run_cli("operations", "-", stdin=f"GET /a\n{char}\n")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(char) in done.stderr
+
+
+def test_a_blank_stdin_line_of_plain_spaces_is_still_skipped():
+    done = run_cli("operations", "-", stdin="GET /a\n   \n")
+    assert json.loads(done.stdout)["operations"] == ["GET /a"]
 
 
 def test_a_path_template_with_single_braces_is_not_rejected():
