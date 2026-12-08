@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed
+from skill_doc_helpers import PLUGIN_ROOT, collapsed, frontmatter_fields
 
 SESSION_REVIEW = (PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md").read_text(
     encoding="utf-8"
@@ -43,23 +43,31 @@ def test_pre_flight_section_scopes_the_remaining_guard_to_cross_machine_and_rawl
     assert "monorepo dev checkout" in section.group(0)
 
 
-def test_frontmatter_allowlists_test_and_echo_for_the_guard():
-    frontmatter = SESSION_REVIEW.split("---")[1]
-    assert "test *" in frontmatter
-    assert "echo *" in frontmatter
+def _bash_patterns() -> set[str]:
+    granted = frontmatter_fields(SESSION_REVIEW)["allowed-tools"]
+    patterns = {
+        p.strip()
+        for group in re.findall(r"Bash\(([^)]*)\)", granted)
+        for p in group.split(",")
+    }
+    assert patterns, "session-review frontmatter grants no Bash patterns"
+    return patterns
 
 
-def test_frontmatter_allowlists_bash_for_telemetry_sync():
-    # Pre-existing gap (not introduced by #1779): Step 1's telemetry-sync.sh
-    # calls were never in the Bash allowlist either.
-    frontmatter = SESSION_REVIEW.split("---")[1]
-    assert "bash *" in frontmatter
+def test_parsed_allowed_tools_grant_test_and_echo_for_the_guard():
+    assert {"test *", "echo *"} <= _bash_patterns()
 
 
-def test_core_extract_step_uses_the_shipped_session_report_maintainer_profile():
-    """Step 2 (Extract) must run session_report.py, not the retired,
-    monorepo-only session_extract.py -- the actual #1779 fix."""
+def test_parsed_allowed_tools_grant_bash_for_telemetry_sync():
+    assert "bash *" in _bash_patterns()
+
+
+def test_core_extract_step_runs_the_shipped_session_report_with_a_maintainer_profile():
+    """Step 2 (Extract) must run the shipped session_report.py, not the
+    retired, monorepo-only session_extract.py."""
     body = collapsed(SESSION_REVIEW)
-    assert "session_report.py" in body
-    assert "--profile maintainer" in body
+    script = PLUGIN_ROOT / "scripts" / "session_report.py"
+    assert "${CLAUDE_PLUGIN_ROOT}/scripts/session_report.py" in body
+    assert script.is_file()
+    assert '"maintainer"' in script.read_text(encoding="utf-8")
     assert "session_extract.py" not in body

@@ -33,12 +33,11 @@ def test_name_suffix_would_have_misclassified_these_review_agents():
         assert classify(name) == {"Review Agents"}
 
 
-def test_skill_uses_the_registry_not_the_name_suffix():
-    assert "ends in `-review`" not in SKILL
-    assert (
-        "agent-registry.md"
-        in SKILL.split("### 2. Detect agent type")[1].split("### 3.")[0]
-    )
+def test_agent_remove_step_2_reads_a_registry_file_that_exists():
+    step_2 = SKILL.split("### 2. Detect agent type")[1].split("### 3.")[0]
+    refs = re.findall(r"\$PLUGIN/(knowledge/[\w.-]+\.md)", step_2)
+    assert refs
+    assert [r for r in refs if not (DEV_TEAM / r).is_file()] == []
 
 
 def test_registry_review_agents_include_names_the_suffix_rule_misses():

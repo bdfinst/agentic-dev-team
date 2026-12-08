@@ -127,11 +127,11 @@ def test_coverage_bullet_has_no_independent_frozen_list_logic():
         assert forbidden not in bullet
 
 
-def test_extracted_invocation_has_no_independent_story_flag():
-    invocation = _extract_coverage_delta_invocation(_text())
-    assert "--story" not in invocation
-    assert "--workflow" in invocation
-    assert "<repo>" in invocation
+def test_extracted_invocation_passes_a_workflow_flag_that_coverage_delta_accepts():
+    used_flags = _flags_in(_extract_coverage_delta_invocation(_text()))
+    accepted_flags = _flags_in(_extract_coverage_delta_argument_hint())
+    assert "--workflow" in used_flags
+    assert "--workflow" in accepted_flags
 
 
 # ---------------------------------------------------------------------------

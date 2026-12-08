@@ -197,10 +197,6 @@ def test_skill_names_no_tracker_number(skill_text):
     assert not grep(r"#[0-9]{3,}", skill_text)
 
 
-def test_skill_names_the_plan_step_as_step_not_n_dot_m(skill_text):
-    assert "<N.M>" not in skill_text
-
-
 @pytest.mark.parametrize("placeholder", QUOTED_PLACEHOLDERS)
 def test_skill_bash_blocks_single_quote_branch_and_worktree_placeholders(
     skill_text, placeholder

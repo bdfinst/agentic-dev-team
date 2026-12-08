@@ -32,16 +32,7 @@ if str(_LIB_DIR) not in sys.path:
 import boundary_events  # type: ignore[import-not-found]
 
 
-def test_doc_only_short_circuit_emits_the_exemption_boundary_event():
-    # The exact matched_rule string ("doc-only-review-exempt") intentionally
-    # no longer needs to appear in the skill prose — the CLI's purpose-locked
-    # `--event doc-only` selector abstracts it (verified against
-    # boundary_events.py's own mapping below). The prose still names the
-    # concept and the concrete invocation.
-    assert "doc-only exemption" in CODE_REVIEW
-    assert "--event doc-only" in CODE_REVIEW
-
-
+# contract-pin: command: skill runs hooks/lib/boundary_events.py --event doc-only --subject-hash
 def test_doc_only_exemption_invokes_the_purpose_locked_cli_event():
     assert "hooks/lib/boundary_events.py" in CODE_REVIEW
     assert "--event doc-only" in CODE_REVIEW
@@ -60,6 +51,7 @@ def test_doc_only_cli_event_maps_to_bypass_doc_only_review_exempt():
     )
 
 
+# contract-pin: command: skill runs hooks/lib/boundary_events.py --event single-agent
 def test_single_agent_short_circuit_emits_its_exemption_boundary_event():
     # Same abstraction as the doc-only case: the exact matched_rule string
     # lives in boundary_events.py's _CLI_EVENTS mapping (verified below), not

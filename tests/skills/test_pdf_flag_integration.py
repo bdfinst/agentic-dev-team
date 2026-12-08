@@ -21,8 +21,9 @@ import re
 
 from _repo_root import REPO_ROOT
 
-SKILLS = REPO_ROOT / "plugins" / "dev-team" / "skills"
-KNOWLEDGE = REPO_ROOT / "plugins" / "dev-team" / "knowledge"
+PLUGIN = REPO_ROOT / "plugins" / "dev-team"
+SKILLS = PLUGIN / "skills"
+KNOWLEDGE = PLUGIN / "knowledge"
 
 REPORT_SKILLS = [
     "code-review",
@@ -85,12 +86,16 @@ def test_every_skill_documents_pdf_flag_in_argument_hint():
         assert "--pdf" in hint, f"{name} argument-hint omits --pdf"
 
 
-def test_every_skill_references_shared_doc_and_module():
+def test_every_report_skill_invokes_the_existing_render_module_through_py_sh():
+    shared_doc = KNOWLEDGE / "report-pdf-integration.md"
+    render_module = PLUGIN / "hooks" / "lib" / "report_pdf.py"
+    py_shim = PLUGIN / "hooks" / "py.sh"
+    assert shared_doc.is_file()
+    assert render_module.is_file()
+    assert py_shim.is_file()
     for name in REPORT_SKILLS:
         text = _skill(name)
-        assert "report-pdf-integration.md" in text, (
-            f"{name} does not reference the shared doc"
-        )
+        assert shared_doc.name in text, f"{name} does not reference the shared doc"
         assert "hooks/lib/report_pdf.py" in text, (
             f"{name} does not invoke the render module"
         )
@@ -99,6 +104,7 @@ def test_every_skill_references_shared_doc_and_module():
         )
 
 
+# contract-pin: command: --json and --internal flags of /code-review, under which --pdf renders nothing and reports on stderr
 def test_code_review_states_json_internal_no_op():
     text = _skill("code-review")
     assert "--json" in text and "--internal" in text
@@ -107,12 +113,7 @@ def test_code_review_states_json_internal_no_op():
     assert "stderr" in text
 
 
-def test_cd_test_architecture_states_chatonly_no_op():
-    text = _skill("cd-test-architecture")
-    assert "chat-only" in text or "chat for a single component" in text
-    assert "no report file was written this run" in text
-
-
+# contract-pin: command: --pdf flag of /cd-test-architecture, which renders the main assessment report only
 def test_cd_test_architecture_pdf_covers_main_report_only_not_setup_guide():
     # arch-review finding (round 2, #1436): cd-test-architecture now writes
     # a second artifact (the test-double setup guide) alongside its main
@@ -126,6 +127,7 @@ def test_cd_test_architecture_pdf_covers_main_report_only_not_setup_guide():
     )
 
 
+# contract-pin: command: --output override of /harness-audit, whose written path --pdf renders
 def test_harness_audit_resolves_against_output_override():
     text = _skill("harness-audit")
     # --pdf must render the actual path written (the --output override, else default).

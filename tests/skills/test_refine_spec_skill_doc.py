@@ -255,12 +255,15 @@ def test_description_is_one_quoted_line() -> None:
     assert lines[0].removeprefix("description:").strip().startswith('"')
 
 
-def test_registry_lists_the_command() -> None:
-    assert f"`{COMMAND}" in REGISTRY.read_text(encoding="utf-8")
-
-
-def test_catalog_lists_the_command() -> None:
-    assert f"`{COMMAND}`" in CATALOG.read_text(encoding="utf-8")
+def test_registry_row_for_the_command_points_at_an_existing_skill_file() -> None:
+    rows = [
+        line
+        for line in REGISTRY.read_text(encoding="utf-8").splitlines()
+        if line.startswith(f"| `{COMMAND}`")
+    ]
+    assert len(rows) == 1
+    assert "`skills/refine-spec/SKILL.md`" in rows[0]
+    assert SKILL.is_file()
 
 
 def test_allowed_tools_grant_no_edit_gh_or_rm() -> None:

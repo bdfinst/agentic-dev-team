@@ -1,236 +1,73 @@
-"""Doc-shape contract for issue #1396 / plans/descriptive-step-back-references.md
-(Slice 1): bare prose back-references to numbered steps (e.g. "(Step 2b)")
-are relabeled to name the step's action inline, and two wrong-step-number
-bugs in session-review/SKILL.md ("Step 2b" for what is actually "3b";
-"Step 0" for what is actually "1") are corrected. Step *headings* are
-untouched everywhere — only prose back-references change.
+"""Step back-references in prose must point at a real step.
+
+A prose back-reference such as "Step 2b (locate and harvest out-of-repo
+tests)" names a numbered step heading in the same document. It must resolve
+to a heading that exists, and its inline label must describe that heading.
+A reference to another skill's step (`/test-design` Step 3) is out of scope:
+its heading lives elsewhere.
 """
 
 from __future__ import annotations
 
+import re
+
+import pytest
 from skill_doc_helpers import PLUGIN_ROOT
 
-CD_TEST_ARCHITECTURE = PLUGIN_ROOT / "skills" / "cd-test-architecture" / "SKILL.md"
-TEST_EVALUATION = PLUGIN_ROOT / "docs" / "test-evaluation.md"
-SESSION_REVIEW = PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md"
-DOCKER_IMAGE_AUDIT = PLUGIN_ROOT / "skills" / "docker-image-audit" / "SKILL.md"
-
-
-def _cd_test_architecture_text() -> str:
-    return CD_TEST_ARCHITECTURE.read_text()
-
-
-def _test_evaluation_text() -> str:
-    return TEST_EVALUATION.read_text()
-
-
-def _session_review_text() -> str:
-    return SESSION_REVIEW.read_text()
-
-
-def _docker_image_audit_text() -> str:
-    return DOCKER_IMAGE_AUDIT.read_text()
-
-
-# --- cd-test-architecture/SKILL.md ------------------------------------------
-
-
-def test_cd_test_architecture_names_step_2b_at_the_out_of_repo_check():
-    text = _cd_test_architecture_text()
-    assert (
-        "see Step 2b — locate and harvest out-of-repo tests). Do not conclude" in text
-    )
-
-
-def test_cd_test_architecture_names_step_1_at_the_behavior_inventory_mapping():
-    text = _cd_test_architecture_text()
-    assert "from Step 1 (inventory the application's components)." in text
-
-
-def test_cd_test_architecture_names_step_2b_at_the_source_material_flag():
-    text = _cd_test_architecture_text()
-    assert (
-        "as the *source material* (Step 2b — locate and harvest out-of-repo tests), "
-        "not the destination" in text
-    )
-
-
-def test_cd_test_architecture_names_step_2b_at_the_migration_path_intro():
-    text = _cd_test_architecture_text()
-    assert (
-        "out-of-repo (Step 2b — locate and harvest out-of-repo tests), the harvested"
-        in text
-    )
-
-
-def test_cd_test_architecture_has_no_bare_step_2b_back_reference_left():
-    text = _cd_test_architecture_text()
-    assert "(Step 2b)" not in text
-
-
-def test_cd_test_architecture_step_1_and_2b_headings_are_unchanged():
-    text = _cd_test_architecture_text()
-    assert "### 1. Inventory the application's components" in text
-    assert "### 2b. Locate and harvest out-of-repo tests" in text
-
-
-# --- docs/test-evaluation.md -------------------------------------------------
-
-
-def test_test_evaluation_names_step_2b_at_the_sparse_tests_check():
-    text = _test_evaluation_text()
-    assert (
-        "see Step 2b (locate and harvest out-of-repo tests) before concluding." in text
-    )
-
-
-def test_test_evaluation_names_step_2b_at_the_behavior_inventory_intro():
-    text = _test_evaluation_text()
-    assert (
-        "as a behavior inventory (Step 2b — locate and harvest out-of-repo tests) "
-        "and builds the migration path" in text
-    )
-
-
-def test_test_evaluation_names_the_cross_skill_step_3_in_the_farley_score_row():
-    text = _test_evaluation_text()
-    assert (
-        "called by `/test-design` Step 3 (Score the in-scope tests via Farley Score)"
-        in text
-    )
-
-
-def test_test_evaluation_has_no_bare_step_2b_back_reference_left():
-    text = _test_evaluation_text()
-    assert "(Step 2b)" not in text
-    assert "Step 2b before concluding" not in text
-
-
-def test_test_evaluation_has_no_bare_cross_skill_step_3_reference_left():
-    text = _test_evaluation_text()
-    assert "`/test-design` Step 3 |" not in text
-
-
-def test_test_evaluation_step_2b_heading_is_unchanged():
-    text = _test_evaluation_text()
-    assert "### Step 2b: Locate and harvest out-of-repo tests" in text
-
-
-# --- session-review/SKILL.md --------------------------------------------------
-
-
-def test_session_review_corrects_raw_log_tier_step_number_at_orchestrator_constraints():
-    text = _session_review_text()
-    assert (
-        "the gated raw-log tier (Step 3b — the raw-log semantic tier): even there"
-        in text
-    )
-
-
-def test_session_review_corrects_telemetry_sync_step_number_at_extract():
-    text = _session_review_text()
-    assert (
-        "**Only when `--cross-machine` synced in Step 1 (cross-machine telemetry "
-        "sync)**,\nalso build the cross-machine rollup" in text
-    )
-
-
-def test_session_review_names_step_3_at_the_escalation_lever_handoff():
-    text = _session_review_text()
-    assert "set the hand-off in Step 3 (Analyze, digest-only)." in text
-
-
-def test_session_review_corrects_telemetry_sync_step_number_at_raw_log_tier():
-    text = _session_review_text()
-    assert (
-        "the `$CLONE/digests` from Step 1 (cross-machine telemetry sync)); "
-        "if no telemetry repo synced" in text
-    )
-
-
-def test_session_review_corrects_raw_log_tier_step_number_at_methodology_lens():
-    text = _session_review_text()
-    assert (
-        "from Step 3b — the raw-log semantic tier — only) observes the "
-        "*operator's own habits*" in text
-    )
-
-
-def test_session_review_has_no_wrong_step_2b_for_raw_log_tier_left():
-    text = _session_review_text()
-    assert "(Step 2b)" not in text
-    assert "from Step 2b only" not in text
-
-
-def test_session_review_has_no_wrong_step_0_for_telemetry_sync_left():
-    text = _session_review_text()
-    assert "synced in Step 0" not in text
-    assert "digests` from Step 0" not in text
-
-
-def test_session_review_has_no_bare_step_3_at_escalation_lever_left():
-    text = _session_review_text()
-    assert "hand-off in Step 3." not in text
-
-
-def test_session_review_step_headings_are_unchanged():
-    text = _session_review_text()
-    assert (
-        "### 0. Queued Findings — surface pending-review queue before fresh analysis"
-        in text
-    )
-    assert "### 1. Cross-machine Telemetry — opt-in only (#178, #1480)" in text
-    assert "### 3. Analyze (digest-only)" in text
-    assert (
-        "### 3b. Raw-log semantic tier — only the worst sessions (#214, Delta A/B)"
-        in text
-    )
-
-
-# --- docker-image-audit/SKILL.md ---------------------------------------------
-
-
-def test_docker_image_audit_names_step_2b_at_the_hadolint_limitations_note():
-    text = _docker_image_audit_text()
-    assert (
-        "call those out in Step 2b (Structural Analysis) if the base image "
-        "lacks a specific patch version" in text
-    )
-
-
-def test_docker_image_audit_has_no_bare_step_2b_left_at_the_limitations_note():
-    text = _docker_image_audit_text()
-    assert "call those out in Step 2b if" not in text
-
-
-def test_docker_image_audit_already_descriptive_mentions_are_unchanged():
-    """L24 and L108 already named the step inline before this change — pin
-    them exactly so a future edit can't silently regress or double-describe."""
-    text = _docker_image_audit_text()
-    assert (
-        "still run the structural analysis (Step 2b). A tool-free audit is "
-        "better than no audit." in text
-    )
-    assert (
-        "run Step 2 (hadolint) + Step 2b (structural analysis) and report "
-        "findings conversationally" in text
-    )
-
-
-def test_docker_image_audit_step_2b_heading_is_unchanged():
-    text = _docker_image_audit_text()
-    assert "### Step 2b: Structural Analysis" in text
-
-
-# --- cross-file: consciously out-of-scope exclusion is pinned ---------------
-
-
-def test_cd_test_architecture_step_0_mention_is_unchanged_out_of_scope():
-    """L161 already carries an inline description ("loaded a ... profile")
-    and was deliberately left alone — see the plan's Goal section. Pinned so
-    a future edit doesn't silently touch it without updating that rationale."""
-    text = _cd_test_architecture_text()
-    assert (
-        "When Step 0 loaded a `knowledge/test-stack-profiles/<stack>.md` "
-        "profile, **cite that profile**" in text
-    )
+DOCS = {
+    "cd-test-architecture": PLUGIN_ROOT
+    / "skills"
+    / "cd-test-architecture"
+    / "SKILL.md",
+    "test-evaluation": PLUGIN_ROOT / "docs" / "test-evaluation.md",
+    "session-review": PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md",
+    "docker-image-audit": PLUGIN_ROOT / "skills" / "docker-image-audit" / "SKILL.md",
+}
+
+_HEADING_RE = re.compile(r"^#{2,4} (?:Step )?(\d+[a-z]?)[.:] (.+)$", re.MULTILINE)
+# A step reference, optionally labelled `(label)` or `— label`; a reference
+# led by a backticked skill name belongs to that other skill.
+_REFERENCE_RE = re.compile(
+    r"(?P<skill>`/[\w-]+` )?\bStep (?P<id>\d+[a-z]?)\b"
+    r"(?: \((?P<paren>[^)]+)\)| — (?P<dash>[^.,;)]+))?"
+)
+_MIN_WORD = 5
+
+
+def _headings(text: str) -> dict[str, str]:
+    return {step: title for step, title in _HEADING_RE.findall(text)}
+
+
+def _references(text: str) -> list[re.Match[str]]:
+    return [m for m in _REFERENCE_RE.finditer(text) if not m.group("skill")]
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= _MIN_WORD}
+
+
+@pytest.mark.parametrize("name", DOCS)
+def test_every_step_reference_resolves_to_a_heading_in_the_same_doc(name):
+    text = DOCS[name].read_text(encoding="utf-8")
+    headings = _headings(text)
+    references = _references(text)
+
+    assert headings, f"{name} has no numbered step headings"
+    assert references, f"{name} has no step references"
+    for ref in references:
+        assert ref.group("id") in headings, ref.group(0)
+
+
+@pytest.mark.parametrize("name", DOCS)
+def test_a_labelled_step_reference_describes_the_heading_it_names(name):
+    text = DOCS[name].read_text(encoding="utf-8")
+    headings = _headings(text)
+    labelled = [r for r in _references(text) if r.group("paren") or r.group("dash")]
+
+    assert labelled, f"{name} has no labelled step references"
+    for ref in labelled:
+        label = ref.group("paren") or ref.group("dash")
+        title = headings[ref.group("id")]
+        assert _words(label) & _words(title), (
+            f"{ref.group(0)!r} does not describe {title!r}"
+        )

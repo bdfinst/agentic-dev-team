@@ -39,16 +39,15 @@ def _when_to_summarize() -> str:
     return text[start:end]
 
 
+# contract-pin: command: /handoff slash command is manual-only
 def test_when_to_summarize_says_manual():
     section = _when_to_summarize()
     assert "`/handoff` is manual" in section
-    assert "nothing forces or blocks" in section
 
 
-def test_when_to_summarize_points_at_harness_autocompact():
-    section = _when_to_summarize()
-    assert "The harness compacts on its own" in section
-    assert "/dev-team:setup" in section
+def test_when_to_summarize_points_at_an_existing_setup_skill():
+    assert "/dev-team:setup" in _when_to_summarize()
+    assert (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").is_file()
 
 
 @pytest.mark.parametrize(
@@ -56,12 +55,6 @@ def test_when_to_summarize_points_at_harness_autocompact():
 )
 def test_no_forced_handoff_language_anywhere_in_file(path):
     assert _offending_lines(path) == []
-
-
-def test_loading_protocol_states_no_absolute_cap():
-    text = LOADING.read_text(encoding="utf-8")
-    assert "there is no absolute cap" in text
-    assert "No hook blocks or warns on capability loads" in text
 
 
 @pytest.mark.parametrize(

@@ -17,10 +17,13 @@ Three contracts:
 
 from __future__ import annotations
 
+import re
+
 from _repo_root import REPO_ROOT
 
-AGENTS = REPO_ROOT / "plugins" / "dev-team" / "agents"
-SKILLS = REPO_ROOT / "plugins" / "dev-team" / "skills"
+PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+AGENTS = PLUGIN_ROOT / "agents"
+SKILLS = PLUGIN_ROOT / "skills"
 CODE_REVIEW = (SKILLS / "code-review" / "SKILL.md").read_text(encoding="utf-8")
 REVIEW_AGENT = (SKILLS / "review-agent" / "SKILL.md").read_text(encoding="utf-8")
 FRONTEND_ARCH = (SKILLS / "frontend-architecture" / "SKILL.md").read_text(
@@ -31,8 +34,9 @@ COMPONENT_ARCH_REVIEW = (AGENTS / "component-architecture-review.md").read_text(
 )
 
 
-def test_code_review_dispatches_component_architecture_review_for_ui_files():
+def test_code_review_names_an_existing_component_architecture_review_agent():
     assert "component-architecture-review" in CODE_REVIEW
+    assert (AGENTS / "component-architecture-review.md").is_file()
 
 
 def test_code_review_names_the_frontend_component_file_types():
@@ -44,17 +48,13 @@ def test_code_review_names_the_frontend_component_file_types():
         )
 
 
-def test_code_review_links_the_standalone_frontend_architecture_entry_point():
-    # The agent cites the frontend-architecture knowledge entry; the skill
-    # dispatches it automatically via scope frontmatter rather than by name.
-    assert "frontend" in COMPONENT_ARCH_REVIEW.lower()
-
-
-def test_code_review_enumerates_agents_from_the_registry_not_model_tier():
-    assert "Model tier" not in CODE_REVIEW
+def test_code_review_enumerates_agents_from_an_existing_agent_registry():
     assert "agent-registry.md" in CODE_REVIEW
+    assert (PLUGIN_ROOT / "knowledge" / "agent-registry.md").is_file()
 
 
+# Safety rule: enumerate agents with Glob, never a Read of the agents directory.
+# contract-pin: fix:c9795870
 def test_code_review_enumeration_never_reads_the_agents_directory():
     # Step 3 must name a Read-safe mechanism; a bare agents/ Read throws
     # EISDIR (#841). The registry is the primary source; Glob is the only
@@ -63,22 +63,26 @@ def test_code_review_enumeration_never_reads_the_agents_directory():
     assert "EISDIR" in CODE_REVIEW
 
 
+# contract-pin: schema-field: retired Model tier agent body line that the review-agent skill must not key on
 def test_review_agent_skill_does_not_key_on_retired_model_tier_line():
     assert "Model tier" not in REVIEW_AGENT
 
 
-def test_frontend_architecture_notes_the_code_review_integration():
+def test_frontend_architecture_points_at_the_existing_code_review_skill():
     assert "/code-review" in FRONTEND_ARCH
+    assert (SKILLS / "code-review" / "SKILL.md").is_file()
 
 
 # ---------------------------------------------------------------------------
-# #1523 — /code-review Step 3 adopts the shared select_lenses.py resolver.
+# /code-review Step 3 resolves agent eligibility with the shared select_lenses.py.
 # ---------------------------------------------------------------------------
-def test_step3_resolves_eligibility_via_select_lenses_and_surfaces_warnings():
-    assert "select_lenses.py" in CODE_REVIEW
-    assert (
-        "surface its `warnings`" in CODE_REVIEW
-    )  # AC1 — one contiguous phrase, not two loose substrings
+def test_step3_invokes_the_shipped_select_lenses_script():
+    referenced = re.findall(
+        r"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/select_lenses\.py)", CODE_REVIEW
+    )
+    assert referenced, "code-review SKILL.md no longer invokes select_lenses.py"
+    for rel in referenced:
+        assert (PLUGIN_ROOT / rel).is_file(), rel
 
 
 def test_step3_keeps_layered_gates_and_manifest_rule():
@@ -90,6 +94,7 @@ def test_step3_keeps_layered_gates_and_manifest_rule():
     assert CODE_REVIEW.index("select_lenses.py") < CODE_REVIEW.index("change_shape.py")
 
 
+# contract-pin: command: /code-review Step 3 never hard-includes the ai-provenance-review agent, which select_lenses.py resolves
 def test_step3_reconciled_ai_provenance_prose():
     # Old narrower ai-provenance prose is gone (it is Scope: always → resolver-governed).
     assert (

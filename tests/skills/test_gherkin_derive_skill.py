@@ -16,6 +16,8 @@ Ported from tests/skills/gherkin_derive_skill_tests.bats (issue #674).
 
 from __future__ import annotations
 
+import re
+
 from skill_doc_helpers import PLUGIN_ROOT, frontmatter, grep
 
 SKILL = PLUGIN_ROOT / "skills" / "gherkin-derive" / "SKILL.md"
@@ -127,8 +129,11 @@ def test_labels_characterization_scenarios_as_current_behavior_in_the_feature_he
     assert grep(r"current behavior", text, ignore_case=True)
 
 
-def test_cross_references_bdd_frameworks_md_for_per_language_wiring():
-    assert "bdd-frameworks.md" in _text()
+def test_bdd_frameworks_reference_resolves_to_an_existing_file():
+    refs = re.findall(r"`(knowledge/[\w./-]*bdd-frameworks\.md)`", _text())
+    assert refs
+    for ref in refs:
+        assert (PLUGIN_ROOT / ref).is_file(), ref
 
 
 def test_writes_the_surface_inventory_under_memory_workflow():
@@ -190,6 +195,8 @@ def test_step_6_reports_analysis_coverage_gate_outcomes():
     assert grep(r"gate did not run", section_text, ignore_case=True)
 
 
-def test_registered_in_skills_registry():
-    assert "skills/gherkin-derive/SKILL.md" in SKILLS_REG.read_text()
-    assert "skills/gherkin-derive/SKILL.md" in AGENT_REG.read_text()
+def test_gherkin_derive_is_registered_with_an_existing_skill_file():
+    row = "skills/gherkin-derive/SKILL.md"
+    assert (PLUGIN_ROOT / row).is_file()
+    assert row in SKILLS_REG.read_text()
+    assert row in AGENT_REG.read_text()

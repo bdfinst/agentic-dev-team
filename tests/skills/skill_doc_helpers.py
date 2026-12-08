@@ -549,3 +549,40 @@ def flag_listed_in_help(flag: str, help_output: str) -> bool:
     """True when `flag` appears in `help_output` as a whole option name, not as
     a prefix or suffix of a longer one (`--cost` is not listed by `--cost-usd`)."""
     return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_output) is not None
+
+
+def option_flags(text: str) -> set[str]:
+    """The `--long-option` names that appear in `text`."""
+    return set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", text))
+
+
+#: A `metrics/` or `memory/` artifact path in a skill, with or without its
+#: `.claude/` prefix.
+ARTIFACT_REF_RE = re.compile(
+    r"(?<![\w/.-])((?:\.claude/)?(?:metrics|memory)/[\w.<>*-]*)"
+)
+
+
+@functools.cache
+def canonical_artifact_prefixes() -> tuple[str, ...]:
+    """The `metrics/` and `memory/` directories `hooks/lib/artifact_paths.py`
+    resolves, relative to the project root (`.claude/metrics/`, ...)."""
+    sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
+    import artifact_paths
+
+    return tuple(
+        f"{artifact_paths.category_dir(category, root='/p').relative_to('/p').as_posix()}/"
+        for category in ("metrics", "memory")
+    )
+
+
+def artifact_refs(text: str) -> list[str]:
+    return ARTIFACT_REF_RE.findall(text)
+
+
+def bare_artifact_refs(
+    refs: list[str], allowed: frozenset[str] | set[str] = frozenset()
+) -> list[str]:
+    """The `refs` not under a canonical artifact directory and not in `allowed`."""
+    prefixes = canonical_artifact_prefixes()
+    return [r for r in refs if not r.startswith(prefixes) and r not in allowed]

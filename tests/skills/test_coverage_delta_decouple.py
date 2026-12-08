@@ -27,19 +27,16 @@ def _text() -> str:
 # --- frontmatter no longer names a single exclusive caller ------------------
 
 
-def test_coverage_delta_frontmatter_drops_phase_4_worker_for_a_single_caller():
-    assert "Phase-4 worker" not in _text()
-
-
 def test_coverage_delta_frontmatter_describes_a_multi_workflow_worker():
     assert grep(r"multi-workflow", _text(), ignore_case=True)
 
 
-# --- --workflow parameter, default test-improve -----------------------------
-
-
+# contract-pin: command: --workflow flag of /coverage-delta that /test-improve passes
 def test_coverage_delta_documents_the_workflow_parameter():
     assert "--workflow" in _text()
+
+
+# --- --workflow parameter, default test-improve -----------------------------
 
 
 def test_coverage_delta_workflow_defaults_to_test_improve():

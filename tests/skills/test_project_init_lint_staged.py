@@ -13,6 +13,7 @@ SKILL = PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md"
 CFG = PLUGIN_ROOT / "skills" / "project-init" / "references" / "configs.md"
 
 
+# contract-pin: schema-field: lint-staged block written to the user's package.json, read by lint-staged
 def test_package_json_template_declares_a_lint_staged_block_with_per_extension_fix_commands():
     text = SKILL.read_text()
     assert '"lint-staged"' in text
@@ -24,14 +25,17 @@ def test_lint_staged_is_added_to_the_dev_dependency_install():
     assert grep(r"npm install -D .*lint-staged", SKILL.read_text())
 
 
+# contract-pin: command: .husky/pre-commit line run by git through husky
 def test_pre_commit_hook_runs_lint_staged():
     assert "echo 'npx lint-staged' > .husky/pre-commit" in SKILL.read_text()
 
 
+# contract-pin: command: .husky/pre-push line run by git through husky
 def test_pre_push_hook_runs_npm_test():
     assert "echo 'npm test' > .husky/pre-push" in SKILL.read_text()
 
 
+# contract-pin: command: npm run test:e2e run by the pre-push hook
 def test_frontend_pre_push_retains_the_e2e_suite():
     assert "npm run test:e2e" in SKILL.read_text()
 
@@ -42,6 +46,7 @@ def test_skill_prose_names_both_git_hooks():
     assert grep(r"pre-push.*test", text, ignore_case=True)
 
 
+# contract-pin: command: npx lint-staged line in the configs.md pre-commit template
 def test_configs_md_pre_commit_template_contains_npx_lint_staged():
     assert "npx lint-staged" in CFG.read_text()
 

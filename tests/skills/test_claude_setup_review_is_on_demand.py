@@ -22,10 +22,12 @@ it just declares "never per-diff").
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 
 import pytest
+from skill_doc_helpers import frontmatter_fields
 
 from _repo_root import REPO_ROOT
 
@@ -110,13 +112,13 @@ class TestItIsStillReachable:
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]
         assert "user-invocable: true" in frontmatter
 
-    def test_the_skill_dispatches_the_agent(self):
+    def test_the_skill_grants_agent_and_names_only_agents_that_exist(self):
         text = SKILL.read_text(encoding="utf-8")
-        assert "claude-setup-review` agent" in text
-        assert "Agent" in text.split("---", 2)[1], "needs the Agent tool to dispatch"
-
-    def test_the_skill_explains_the_separation(self):
-        """Whoever next wonders why this is not in the panel should find the
-        answer where they are looking, not in a commit message."""
-        text = SKILL.read_text(encoding="utf-8")
-        assert "does **not** dispatch this agent" in text
+        tools = [
+            t.strip() for t in frontmatter_fields(text)["allowed-tools"].split(",")
+        ]
+        assert "Agent" in tools, "needs the Agent tool to dispatch"
+        dispatched = set(re.findall(r"`([a-z][a-z-]*)` agent", text))
+        assert dispatched, "the skill names no agent to dispatch"
+        for name in dispatched:
+            assert (PLUGIN_ROOT / "agents" / f"{name}.md").is_file(), name

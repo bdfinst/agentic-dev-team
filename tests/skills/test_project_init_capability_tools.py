@@ -12,6 +12,8 @@ document gates and uses skill_doc_helpers.
 
 from __future__ import annotations
 
+import re
+
 from skill_doc_helpers import PLUGIN_ROOT, grep, section
 
 INIT = PLUGIN_ROOT / "skills" / "project-init"
@@ -26,10 +28,10 @@ def _skill() -> str:
 # --- SKILL.md wires in the capability-tools lane -----------------------------
 
 
-def test_skill_references_the_capability_tools_reference():
-    assert "capability-tools.md" in _skill(), (
-        "project-init SKILL.md must point at references/capability-tools.md"
-    )
+def test_skill_names_a_capability_tools_reference_file_that_exists():
+    refs = re.findall(r"`(references/[\w.-]*capability[\w.-]*\.md)`", _skill())
+    assert refs, "project-init SKILL.md names no capability-tools reference"
+    assert all((INIT / ref).is_file() for ref in refs), refs
 
 
 def test_skill_has_a_step_4b_install_capability_tools():

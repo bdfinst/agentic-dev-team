@@ -38,6 +38,7 @@ def test_five_bash_commands_reference_the_migrated_metrics_files():
     assert len(blocks) == 5, f"expected 5 affected bash commands, found {len(blocks)}"
 
 
+# contract-pin: command: the shell runs cost-report's bash blocks verbatim, so each block reading a migrated metrics file must carry the dual-read fallback idiom
 def test_every_affected_block_uses_the_dual_read_idiom():
     for block in _bash_blocks():
         if not any(f in block for f in _TARGET_FILES):
@@ -63,6 +64,7 @@ def test_dual_read_prefers_the_new_path_over_the_legacy_path():
         )
 
 
+# contract-pin: command: the shell runs cost-report's bash blocks verbatim, so none may hardcode the bare metrics/ path outside the dual-read idiom
 def test_no_command_hardcodes_the_bare_path_outside_the_idiom():
     for block in _bash_blocks():
         # Strip out the dual-read assignment lines themselves, then check

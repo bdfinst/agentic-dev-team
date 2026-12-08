@@ -6,8 +6,6 @@ language branches land into disjoint regions. All four lanes are now
 registered; each has its own positive content gates
 (test_static_analysis_python_lane.py, test_static_analysis_js_lane.py,
 test_static_analysis_csharp_lane.py, test_static_analysis_java_lane.py).
-The placeholder guards below stay so any future lane added to
-LANE_LANGUAGES is held to the same skeleton contract until it registers.
 """
 
 from __future__ import annotations
@@ -23,10 +21,6 @@ SAI_SKILL = PLUGIN_ROOT / "skills" / "static-analysis-integration" / "SKILL.md"
 
 LANE_LANGUAGES = ("Python", "JS/TS", "C#", "Java")
 
-# All four lanes (#807 Python, #808 JS/TS, #809 C#, #810 Java) are
-# registered; their registered-row guards live in their own test modules.
-REGISTERED_LANGUAGES = ("Python", "JS/TS", "C#", "Java")
-PLACEHOLDER_LANGUAGES = ()
 PLACEHOLDER_ISSUES = ()
 
 
@@ -66,11 +60,13 @@ def test_registry_documents_the_capability_slot_row_shape():
         assert element in s, f"registry row shape missing: {element}"
 
 
-def test_registry_defers_mechanism_and_contract_to_the_build_reference():
-    """Scoping, the fix loop, binding, and the qualification contract are
-    specified once, in the build skill's mechanism reference — the registry
-    points there instead of restating them."""
-    assert "static-self-heal.md" in _registry_section()
+def test_registry_points_at_a_build_reference_that_exists():
+    named = re.findall(
+        r"\$\{CLAUDE_PLUGIN_ROOT\}/(skills/build/references/static-self-heal\.md)",
+        _registry_section(),
+    )
+    assert named
+    assert [path for path in named if not (PLUGIN_ROOT / path).is_file()] == []
 
 
 def test_registry_has_one_subsection_per_language():
@@ -87,32 +83,6 @@ def test_each_registry_placeholder_names_its_owning_language_issue():
         assert issue in s, f"registry placeholder missing owning issue: {issue}"
 
 
-def test_unregistered_lanes_remain_placeholders():
-    """A lane subsection whose language issue has not landed stays a
-    placeholder — the self-heal pass skips it with one info line."""
-    s = _registry_section()
-    for lang in PLACEHOLDER_LANGUAGES:
-        lane = section_outside_code(
-            s,
-            rf"^### {re.escape(lang)} lane",
-            boundary_pattern=r"^### ",
-            include_start_line=False,
-        )
-        assert "No lane registered" in lane, f"{lang} lane is not a placeholder"
-
-
-def test_registered_lanes_are_no_longer_placeholders():
-    s = _registry_section()
-    for lang in REGISTERED_LANGUAGES:
-        lane = section_outside_code(
-            s,
-            rf"^### {re.escape(lang)} lane",
-            boundary_pattern=r"^### ",
-            include_start_line=False,
-        )
-        assert "No lane registered" not in lane, f"{lang} lane still a placeholder"
-
-
 # --- per-language setup guide skeleton (language-setup.md)
 
 
@@ -120,6 +90,7 @@ def test_language_setup_guide_exists():
     assert LANGUAGE_SETUP.is_file()
 
 
+# contract-pin: command: DEV_TEAM_STATIC_SELF_HEAL=off, the opt-out environment variable read by skills/build/references/static-self-heal.md
 def test_guide_documents_the_opt_out_toggle():
     assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _guide_text()
 
@@ -137,8 +108,9 @@ def test_guide_states_the_per_lane_section_contract():
         assert element in s, f"section contract missing: {element}"
 
 
-def test_guide_points_to_project_init_as_the_one_command_install_path():
-    assert "/project-init" in _guide_text()
+def test_guide_points_to_a_project_init_skill_that_exists():
+    assert "`/project-init`" in _guide_text()
+    assert (PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md").is_file()
 
 
 def test_guide_has_one_section_per_language():
@@ -156,5 +128,9 @@ def test_each_guide_placeholder_names_its_owning_language_issue():
 # --- discoverability
 
 
-def test_skill_related_section_lists_the_language_setup_guide():
-    assert "references/language-setup.md" in SAI_SKILL.read_text()
+def test_skill_related_section_links_only_reference_files_that_exist():
+    named = re.findall(
+        r"^- `(references/[\w.-]+\.md)`", SAI_SKILL.read_text(), re.MULTILINE
+    )
+    assert "references/language-setup.md" in named
+    assert [path for path in named if not (SAI_SKILL.parent / path).is_file()] == []

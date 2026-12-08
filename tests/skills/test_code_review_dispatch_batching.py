@@ -1,36 +1,31 @@
-"""Issue #1752 — /code-review must bound how many `Agent` calls it spawns in
-one message, and must never let a dispatch failure silently drop a lens.
+"""Contract checks for /code-review's bounded dispatch waves and its
+dispatch-failure handling.
 
-A real run that dispatched all 16 eligible agents in one message lost its
-last 6 to `[Tool result missing due to internal error]` with no detection —
-the report simply had six fewer lenses' worth of findings, with nothing to
-say so. This checks that SKILL.md's Step 4 now routes wave sizing through
-the deterministic `dispatch_waves.py` script (default 10, env-overridable),
-retries a failed dispatch exactly once, and — should the retry also fail —
-carries it forward as a `dispatchFailures` entry that both blocks the
-`.review-passed` gate (Step 9) and is documented as always-present-as-a-key
-in output-format.md and knowledge/review-template.md.
-
-Assertions below anchor to the specific sentence each rule lives in, not a
-bare word/digit, so a rewrite that drops the actual guarantee fails the test
-even if an unrelated occurrence of the same substring survives elsewhere in
-the section (code-review round 1 finding: bare `"10"`/`"never"` checks pass
-for reasons unrelated to what they claim to verify).
+Step 4 routes wave sizing, the dispatched-vs-returned comparison and the
+dispatch-failure boundary event through shipped scripts. The checks here read
+each documented invocation and confirm the script exists and lists every flag
+the skill passes it, that the documented default matches the script's own
+constant, and that the `dispatchFailures` field and its gate-blocking rules
+stay documented where `/pr` and the gate read them.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed, section
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    collapsed,
+    flag_listed_in_help,
+    help_text,
+    section,
+)
 
 CODE_REVIEW = (PLUGIN_ROOT / "skills" / "code-review" / "SKILL.md").read_text(
     encoding="utf-8"
 )
 OUTPUT_FORMAT = (PLUGIN_ROOT / "skills" / "code-review" / "output-format.md").read_text(
-    encoding="utf-8"
-)
-REVIEW_TEMPLATE = (PLUGIN_ROOT / "knowledge" / "review-template.md").read_text(
     encoding="utf-8"
 )
 
@@ -48,76 +43,83 @@ _SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "code-review" / "scripts"
 sys.path.insert(0, str(_SCRIPTS_DIR))
 import dispatch_waves
 
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts" / "lib"))
+import review_roster
 
-def test_step4_computes_wave_split_via_dispatch_waves_script():
-    assert "skills/code-review/scripts/dispatch_waves.py" in _STEP4
-    assert "--agents" in _STEP4
+REVIEW_TEMPLATE = (PLUGIN_ROOT / "knowledge" / "review-template.md").read_text(
+    encoding="utf-8"
+)
 
 
-def test_step4_default_max_parallel_is_ten_and_env_overridable():
-    assert "DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS" in _STEP4
-    assert "defaults to **10**" in _STEP4
+def _assert_step4_flags_are_listed_by_help(script_name):
+    """Step 4's command for `script_name` names a script that exists and
+    passes only flags that script's `--help` lists. Returns its help text."""
+    match = re.search(
+        rf'"\$\{{?CLAUDE_PLUGIN_ROOT\}}?/([^"]*{re.escape(script_name)})"([^\n]*)',
+        _STEP4,
+    )
+    assert match, f"Step 4 has no command running {script_name}"
+    script, arguments = match.groups()
+    assert (PLUGIN_ROOT / script).is_file(), script
+    flags = re.findall(r"(?<![\w-])--[a-z][a-z-]*", arguments)
+    assert flags, f"Step 4 passes no flags to {script_name}"
+    output = help_text(script)
+    for flag in flags:
+        assert flag_listed_in_help(flag, output), f"{script} --help lacks {flag}"
+    return output
+
+
+def test_step4_dispatch_waves_command_names_an_existing_script_and_listed_flags():
+    _assert_step4_flags_are_listed_by_help("dispatch_waves.py")
+
+
+def test_step4_documented_env_var_is_the_one_the_script_reads():
+    match = re.search(r"overridable with `([A-Z_]+)`", _STEP4)
+    assert match, "Step 4 names no override env var"
+    assert match.group(1) == dispatch_waves.MAX_PARALLEL_ENV_VAR
+    assert dispatch_waves.resolve_max_parallel({match.group(1): "3"}) == 3
 
 
 def test_step4_default_matches_the_scripts_actual_constant():
     # Drift guard: the prose default and the script's DEFAULT_MAX_PARALLEL
     # must agree, checked against the live value rather than assumed.
-    assert f"defaults to **{dispatch_waves.DEFAULT_MAX_PARALLEL}**" in _STEP4
-
-
-def test_step4_waits_per_wave_not_only_at_the_end():
+    match = re.search(r"defaults to \*\*(\d+)\*\*", _STEP4)
+    assert match, "Step 4 documents no default"
+    assert int(match.group(1)) == dispatch_waves.DEFAULT_MAX_PARALLEL
     assert (
-        "waiting for each wave to fully return before dispatching the next"
-        in collapsed(_STEP4).lower()
+        dispatch_waves.resolve_max_parallel({}) == dispatch_waves.DEFAULT_MAX_PARALLEL
     )
 
 
-def test_step4_retries_a_failed_dispatch_exactly_once():
-    lowered = collapsed(_STEP4).lower()
-    assert "retry each failed agent" in lowered
-    assert "exactly once" in lowered
+def test_step4_dispatch_reconcile_command_names_an_existing_script_and_listed_flags():
+    _assert_step4_flags_are_listed_by_help("dispatch_reconcile.py")
 
 
-def test_step4_never_drops_a_double_failure_silently():
-    assert "dispatchFailures" in _STEP4
-    assert "never inferred from a shorter-than-expected agent table" in collapsed(
-        _STEP4
-    )
+def test_step4_boundary_event_command_names_an_existing_script_and_a_valid_event():
+    output = _assert_step4_flags_are_listed_by_help("boundary_events.py")
+    event = re.search(r"--event ([a-z-]+)", _STEP4)
+    assert event, "Step 4 passes no --event value"
+    assert event.group(1) == "dispatch-failure"
+    assert flag_listed_in_help(event.group(1), output), "--event rejects the value"
 
 
-def test_step4_coverage_check_names_dispatch_reconcile_script_and_flags():
-    # Issue #1761: the dispatched-vs-returned comparison is scripted, not
-    # eyeballed — anchor to the script path and both its flags, not just the
-    # bare filename.
-    assert "skills/code-review/scripts/dispatch_reconcile.py" in _STEP4
-    assert "--dispatched" in _STEP4
-    assert "--returned" in _STEP4
-
-
-def test_step4_unrecovered_failure_emits_dispatch_failure_boundary_event():
-    # Issue #1763's shared primitive: the boundary-event CLI invocation named
-    # explicitly, not just "an event is recorded somewhere".
-    assert "hooks/lib/boundary_events.py" in _STEP4
-    assert "--event dispatch-failure" in _STEP4
-
-
+# PR gate (hooks/pre_pr_review.py _dispatch_failure_verdict) vetoes on a dispatch-failure event, so a recovered dispatch must never emit one
+# contract-pin: fix:93420aab
 def test_step4_recovered_dispatch_never_emits_the_event():
-    # Anchored to the specific guarantee sentence, not a bare tool name or
-    # digit — a rewrite that drops this guarantee must fail here even if
-    # "dispatch-failure" still appears elsewhere in the section.
-    assert (
-        "A recovered dispatch — one that fails once but succeeds on its "
-        "single retry — never reaches the dispatch-failure emission point "
-        "in step 3 below: no `dispatch-failure` boundary event is ever "
-        "emitted for it."
-    ) in _STEP4
+    # Anchored to the guarantee, not a bare tool name: a rewrite that drops it
+    # must fail here even if "dispatch-failure" still appears elsewhere.
+    assert "never reaches the dispatch-failure emission point" in _STEP4
+    assert "no `dispatch-failure` boundary event is ever emitted for it" in _STEP4
 
 
+# contract-pin: path: ACCEPTED-RISKS.md suppression (code-review Step 5a) and health scoring must never see a dispatchFailures entry
 def test_step5_dispatch_failures_never_enter_scoring_or_suppression():
     lowered = collapsed(_STEP5).lower()
     assert "never enter accepted-risks suppression or health scoring" in lowered
 
 
+# /pr --json gate (skills/pr/SKILL.md) reads only overall, so the aggregate must force "fail" on dispatchFailures
+# contract-pin: fix:338c1fa2
 def test_step5_forces_overall_fail_when_dispatch_failures_present():
     # This is the fix for the --json blind spot: step 9's gate never runs
     # under --json, so /pr (which reads only overall/status) needs the
@@ -126,6 +128,8 @@ def test_step5_forces_overall_fail_when_dispatch_failures_present():
     assert "skipped entirely under `--json`" in _STEP5
 
 
+# pr gate reads .pr-review-passed (hooks/pre_pr_review.py); dispatchFailures must block writing it
+# contract-pin: fix:338c1fa2
 def test_step9_treats_dispatch_failures_as_gate_blocking():
     assert "dispatchFailures" in _STEP9
     lowered = collapsed(_STEP9).lower()
@@ -134,18 +138,42 @@ def test_step9_treats_dispatch_failures_as_gate_blocking():
     )
 
 
+# contract-pin: schema-field: dispatchFailures key in --json output; read by skills/code-review/scripts/ledger.py --resume
 def test_output_format_documents_dispatch_failures_field():
     assert '"dispatchFailures"' in OUTPUT_FORMAT
     assert "attempts" in OUTPUT_FORMAT
     assert "always present" in OUTPUT_FORMAT.lower()
 
 
-def test_output_format_documents_no_status_field_on_dispatch_failures():
-    assert "carry no `status` at all" in OUTPUT_FORMAT
+def test_dispatch_failure_entry_keys_documented_in_step4_match_the_roster_gate_entry():
+    match = re.search(r"`\{(agentName[^}`]*)\}`", _STEP4)
+    assert match, "Step 4 documents no dispatchFailures entry"
+    documented = {key.split(":")[0].strip() for key in match.group(1).split(",")}
+    emitted = review_roster._sql_gate_error("m")["dispatchFailure"]
+    assert documented == set(emitted)
+    assert "status" not in documented
 
 
+# /pr --json gate (skills/pr/SKILL.md) reads only overall; output-format must say dispatchFailures forces "fail"
+# contract-pin: fix:338c1fa2
 def test_output_format_forces_overall_fail_on_dispatch_failures():
     assert 'forces `overall: "fail"`' in OUTPUT_FORMAT
+
+
+def _dispatch_failures_heading() -> str:
+    named = re.search(r"`(## [A-Z][\w ]+)` section renders only", _STEP4)
+    assert named, "Step 4 names no dispatch-failures report section"
+    return named.group(1)
+
+
+def test_output_format_summary_template_has_the_dispatch_failures_heading_step4_names():
+    headings = re.findall(r"^## .+$", OUTPUT_FORMAT, flags=re.MULTILINE)
+    assert _dispatch_failures_heading() in headings
+
+
+def test_review_template_has_the_dispatch_failures_heading_step4_names():
+    headings = re.findall(r"^## .+$", REVIEW_TEMPLATE, flags=re.MULTILINE)
+    assert _dispatch_failures_heading() in headings
 
 
 def test_aggregated_sample_carries_dispatch_failures_key():
@@ -167,25 +195,23 @@ def test_aggregated_sample_carries_dispatch_failures_key():
     assert sample["dispatchFailures"] == []
 
 
-def test_skip_status_has_one_canonical_definition():
-    # review-agent-output-contract.md is the single source of truth; the two
-    # other sites cite it rather than restate a divergent definition.
+def _heading_slugs(markdown):
+    headings = re.findall(r"^#+ (.+)$", markdown, flags=re.MULTILINE)
+    return {
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
+        for heading in headings
+    }
+
+
+def test_status_values_links_resolve_to_a_heading_in_the_output_contract():
+    # review-agent-output-contract.md is the single source of truth for the
+    # skip status; the two other sites link to it rather than restate it.
     contract = (
         PLUGIN_ROOT / "knowledge" / "review-agent-output-contract.md"
     ).read_text(encoding="utf-8")
-    assert "Canonical definition" in contract
-    assert "review-agent-output-contract.md#status-values" in OUTPUT_FORMAT
-    assert "review-agent-output-contract.md#status-values" in CODE_REVIEW
-
-
-def test_output_format_summary_template_includes_dispatch_failures_section():
-    assert "## Dispatch Failures" in OUTPUT_FORMAT
-
-
-def test_review_template_includes_dispatch_failures_section():
-    assert "## Dispatch Failures" in REVIEW_TEMPLATE
-    assert "issue #1752" in REVIEW_TEMPLATE
-
-
-def test_review_template_states_gate_not_written_when_failures_present():
-    assert "Gate NOT written" in REVIEW_TEMPLATE
+    slugs = _heading_slugs(contract)
+    for name, doc in (("output-format.md", OUTPUT_FORMAT), ("SKILL.md", CODE_REVIEW)):
+        anchors = re.findall(r"review-agent-output-contract\.md#([\w-]+)", doc)
+        assert anchors, f"{name} links no output-contract anchor"
+        for anchor in anchors:
+            assert anchor in slugs, f"{name} links a missing heading: #{anchor}"

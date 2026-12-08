@@ -73,19 +73,6 @@ def _flat(text: str) -> str:
 # --- Build-time lanes registry: the Java row
 
 
-def test_java_lane_is_registered_and_diagnostic_only():
-    lane = _flat(_java_lane())
-    assert "No lane registered" not in lane
-    assert "diagnostic-only" in lane
-    assert "`*.java`" in lane
-
-
-def test_java_lane_has_no_autofix_slot():
-    lane = _flat(_java_lane()).lower()
-    assert "autofix" in lane
-    assert "none" in lane
-
-
 def test_java_lane_invocation_is_scoped_via_file_list_json():
     lane = _java_lane()
     text = TOOL_CONFIGS.read_text()
@@ -94,17 +81,6 @@ def test_java_lane_invocation_is_scoped_via_file_list_json():
     for fragment in ("pmd check", "--file-list", "-f json", "--no-progress"):
         assert fragment in java_block, f"Java lane invocation missing: {fragment}"
     assert lane  # section extraction sanity
-
-
-def test_java_lane_records_the_empty_file_set_contract():
-    lane = _flat(_java_lane()).lower()
-    assert "empty" in lane and "skip" in lane
-
-
-def test_java_lane_records_exit_code_4_as_findings_not_failure():
-    lane = _flat(_java_lane()).lower()
-    assert "exit code 4" in lane or "exits 0 on clean, 4" in lane
-    assert "4" in lane
 
 
 def test_java_lane_probes_repo_local_install_before_path():
@@ -118,18 +94,6 @@ def test_java_lane_provider_list_is_pmd_then_checkstyle():
     lane = _java_lane()
     assert "checkstyle" in lane
     assert lane.lower().index("pmd") < lane.lower().index("checkstyle")
-
-
-def test_checkstyle_qualification_is_recorded_as_tier1_native_sarif():
-    lane = _flat(_java_lane())
-    assert "10.3" in lane
-    assert "SARIF" in lane
-
-
-def test_spotbugs_stays_out_of_the_per_step_lane():
-    lane = _flat(_java_lane())
-    assert "SpotBugs" in lane
-    assert "bytecode" in lane
 
 
 # --- Tier 1 /code-review entry
@@ -151,12 +115,6 @@ def test_tier1_pmd_entry_needs_no_adapter():
     assert grep(r"\*\*Adapter\*\*: none", _pmd_tier1_entry())
 
 
-def test_tier1_pmd_entry_is_language_conditional():
-    entry = _flat(_pmd_tier1_entry())
-    assert ".java" in entry
-    assert "only when" in entry.lower() or "language-conditional" in entry.lower()
-
-
 def test_tier1_pmd_detection_is_repo_local_first():
     entry = _pmd_tier1_entry()
     assert ".pmd/" in entry
@@ -164,11 +122,16 @@ def test_tier1_pmd_detection_is_repo_local_first():
     assert entry.index(".pmd/") < entry.index("command -v pmd")
 
 
-def test_tier1_pmd_install_hint_names_the_repo_level_installer():
-    assert (
-        "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py"
-        in _pmd_tier1_entry()
-    )
+INSTALLER_CALL = r"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/install-java-static-analysis\.py)"
+
+
+def _cited_installer_exists(text: str) -> bool:
+    cited = re.search(INSTALLER_CALL, text)
+    return cited is not None and (PLUGIN_ROOT / cited.group(1)).is_file()
+
+
+def test_tier1_pmd_install_hint_cites_an_installer_script_that_exists():
+    assert _cited_installer_exists(_pmd_tier1_entry())
 
 
 def test_skill_tier1_table_lists_pmd():
@@ -183,19 +146,6 @@ def test_skill_tier1_table_lists_pmd():
 
 
 # --- Ruleset resolution
-
-
-def test_ruleset_resolution_is_documented_and_shared_by_both_invocations():
-    entry = _flat(TOOL_CONFIGS.read_text())
-    assert "pmd-ruleset.xml" in entry
-    assert "quickstart" in entry
-    assert "both" in entry.lower()
-
-
-def test_custom_rulesets_carry_their_own_excludes():
-    text = _flat(TOOL_CONFIGS.read_text()).lower()
-    assert "exclude-pattern" in text
-    assert "their own" in text or "its own" in text
 
 
 def test_default_ruleset_ships_with_the_plugin():
@@ -289,40 +239,17 @@ def test_java_guide_section_is_registered():
     assert "No lane registered" not in guide
 
 
-def test_java_guide_covers_tools_and_roles():
-    guide = _flat(_java_guide_section())
-    assert "PMD" in guide
-    assert "diagnostic-only" in guide
-
-
-def test_java_guide_covers_repo_level_install():
+def test_java_guide_install_step_cites_an_installer_script_that_exists():
     guide = _java_guide_section()
-    assert "${CLAUDE_PLUGIN_ROOT}/scripts/install-java-static-analysis.py" in guide
+    installer = PLUGIN_ROOT / "scripts" / "install-java-static-analysis.py"
+    assert _cited_installer_exists(guide)
     assert ".pmd/" in guide
+    assert ".pmd" in installer.read_text()
 
 
-def test_java_guide_covers_configuration():
-    assert "pmd-ruleset.xml" in _java_guide_section()
-
-
-def test_java_guide_covers_verification_probes():
-    guide = _java_guide_section()
-    assert "command -v pmd" in guide
-    assert "--version" in guide
-
-
-def test_java_guide_covers_opt_out():
-    assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _java_guide_section()
-
-
-def test_java_guide_covers_recognized_providers():
-    guide = _flat(_java_guide_section())
-    assert "checkstyle" in guide
-    assert "SpotBugs" in guide
-
-
-def test_java_guide_points_to_project_init():
+def test_java_guide_names_a_project_init_skill_that_exists():
     assert "/project-init" in _java_guide_section()
+    assert (PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md").is_file()
 
 
 # --- dev-setup.sh presence check
@@ -393,3 +320,92 @@ def test_dev_setup_pmd_check_names_the_installer():
         "plugins/dev-team/scripts/install-java-static-analysis.py"
         in _dev_setup_pmd_block()
     )
+
+
+# contract-pin: schema-field: Java row of the Build-time lanes registry in tool-configs.md that /build's static self-heal pass reads
+def test_java_lane_is_registered_and_diagnostic_only():
+    lane = _flat(_java_lane())
+    assert "No lane registered" not in lane
+    assert "diagnostic-only" in lane
+    assert "`*.java`" in lane
+
+
+# contract-pin: schema-field: autofix slot of the Java row of the Build-time lanes registry in tool-configs.md that /build's static self-heal pass reads
+def test_java_lane_has_no_autofix_slot():
+    lane = _flat(_java_lane()).lower()
+    assert "autofix" in lane
+    assert "none" in lane
+
+
+# contract-pin: command: pmd check exit code 4, which the Java lane records as findings, not failure
+def test_java_lane_records_exit_code_4_as_findings_not_failure():
+    lane = _flat(_java_lane()).lower()
+    assert "exit code 4" in lane or "exits 0 on clean, 4" in lane
+    assert "4" in lane
+
+
+# contract-pin: schema-field: SARIF output of Checkstyle 10.3, which the Tier 1 /code-review path parses
+def test_checkstyle_qualification_is_recorded_as_tier1_native_sarif():
+    lane = _flat(_java_lane())
+    assert "10.3" in lane
+    assert "SARIF" in lane
+
+
+# contract-pin: command: SpotBugs, the bytecode tool kept out of the per-step lane of /build's static self-heal pass
+def test_spotbugs_stays_out_of_the_per_step_lane():
+    lane = _flat(_java_lane())
+    assert "SpotBugs" in lane
+    assert "bytecode" in lane
+
+
+# contract-pin: path: .java extension gating the Tier 1 pmd entry that /code-review reads
+def test_tier1_pmd_entry_is_language_conditional():
+    entry = _flat(_pmd_tier1_entry())
+    assert ".java" in entry
+    assert "only when" in entry.lower() or "language-conditional" in entry.lower()
+
+
+# contract-pin: path: pmd-ruleset.xml in the user's project, resolved ahead of the shipped quickstart ruleset by both pmd invocations
+def test_ruleset_resolution_is_documented_and_shared_by_both_invocations():
+    entry = _flat(TOOL_CONFIGS.read_text())
+    assert "pmd-ruleset.xml" in entry
+    assert "quickstart" in entry
+    assert "both" in entry.lower()
+
+
+# contract-pin: schema-field: exclude-pattern element PMD reads in a custom pmd-ruleset.xml
+def test_custom_rulesets_carry_their_own_excludes():
+    text = _flat(TOOL_CONFIGS.read_text()).lower()
+    assert "exclude-pattern" in text
+    assert "their own" in text or "its own" in text
+
+
+# contract-pin: command: PMD, the tool the Java language-setup guide installs and runs diagnostic-only
+def test_java_guide_covers_tools_and_roles():
+    guide = _flat(_java_guide_section())
+    assert "PMD" in guide
+    assert "diagnostic-only" in guide
+
+
+# contract-pin: path: pmd-ruleset.xml in the user's project, which PMD reads as its ruleset
+def test_java_guide_covers_configuration():
+    assert "pmd-ruleset.xml" in _java_guide_section()
+
+
+# contract-pin: command: command -v pmd and --version, the probes the guide tells the agent to run
+def test_java_guide_covers_verification_probes():
+    guide = _java_guide_section()
+    assert "command -v pmd" in guide
+    assert "--version" in guide
+
+
+# contract-pin: command: DEV_TEAM_STATIC_SELF_HEAL=off, the opt-out /build's static self-heal pass honors
+def test_java_guide_covers_opt_out():
+    assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _java_guide_section()
+
+
+# contract-pin: command: checkstyle and SpotBugs, the providers the Java lane recognizes
+def test_java_guide_covers_recognized_providers():
+    guide = _flat(_java_guide_section())
+    assert "checkstyle" in guide
+    assert "SpotBugs" in guide

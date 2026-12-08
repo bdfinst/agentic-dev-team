@@ -3108,12 +3108,14 @@ def test_the_skill_offers_a_new_request_for_each_cause_the_user_can_correct() ->
     }
 
 
-def test_the_skill_tells_the_user_to_stop_when_a_proof_leaves_files_changed() -> None:
+def test_the_skill_quotes_the_left_changed_message_the_script_prints() -> None:
     text = " ".join(SKILL.read_text(encoding="utf-8").split())
     prove = text.split("## 4. Prove", 1)[1].split("## 5.", 1)[0]
+    quoted = re.findall(r"`([^`]*left changed:)`", prove)
 
-    assert "these files were left changed:" in prove
-    assert "report" in prove.split("these files were left changed:", 1)[1]
+    assert quoted
+    for message in quoted:
+        assert message.split("; ")[-1] in SCRIPT.read_text(encoding="utf-8")
 
 
 def test_the_skill_states_its_role_right_after_the_heading() -> None:
@@ -3569,13 +3571,30 @@ def test_proving_with_the_other_disposition_is_refused_and_changes_nothing(
     assert _snapshot(tree) == before
 
 
-def test_the_skill_interviews_for_both_dispositions_and_the_user_remedy() -> None:
+def test_the_interview_offers_the_dispositions_and_user_remedy_flag_the_script_accepts() -> (
+    None
+):
     text = " ".join(SKILL.read_text(encoding="utf-8").split())
     interview = text.split("## 1. Interview", 1)[1].split("## 2.", 1)[0]
+    row = re.search(r"\| Disposition \| ([^|]*) \|", interview)
 
-    assert "`advisory`" in interview and "`blocking`" in interview
-    assert "| User remedy |" in interview
-    assert "--user-remedy" in interview
+    assert row
+    assert set(re.findall(r"`([a-z]+)`", row.group(1))) == {
+        hook_add.ADVISORY,
+        hook_add.BLOCKING,
+    }
+    flags = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", interview))
+    assert flags == {"--user-remedy"}
+    for verb in ("check", "scaffold"):
+        accepted = subprocess.run(
+            [sys.executable, str(SCRIPT), verb, "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=_child_env(),
+            timeout=_QUICK_TIMEOUT,
+        ).stdout
+        assert "--user-remedy" in accepted, verb
 
 
 def test_user_remedy_belongs_to_the_check_and_scaffold_calls_only() -> None:
