@@ -853,6 +853,52 @@ ENCLOSING_CASES = [
         "outer",
         id="js-chained-then-after-an-object-argument",
     ),
+    pytest.param(
+        [
+            "describe('suite', () => {",
+            "  test('handles x', {",
+            "    timeout: 5000,",
+            "  }, async () => {",
+            "    changed();",
+            "  });",
+            "});",
+        ],
+        4,
+        None,
+        id="js-call-with-options-then-callback-is-not-a-definition",
+    ),
+    pytest.param(
+        ["register({", "  a,", "}, (req, res) => {", "  changed();", "});"],
+        3,
+        None,
+        id="js-call-with-object-then-arrow-callback-is-not-a-definition",
+    ),
+    pytest.param(
+        [
+            "class Widget {",
+            "  render({",
+            "    a,",
+            "  } = getDefaults()) {",
+            "    changed();",
+            "  }",
+            "}",
+        ],
+        4,
+        "render",
+        id="js-destructuring-default-with-a-call",
+    ),
+    pytest.param(
+        [
+            "const Button = ({",
+            "  cb,",
+            "}: { cb: () => void }) => {",
+            "  changed();",
+            "};",
+        ],
+        3,
+        "Button",
+        id="ts-inline-type-with-a-function-member",
+    ),
 ]
 
 NOT_DEFINITION_LINES = [

@@ -364,17 +364,32 @@ def _lookahead_window(file_lines: list[str], index: int) -> list[str]:
     return file_lines[index : index + SIGNATURE_LOOKAHEAD_LINES]
 
 
+def _first_unmatched_close(text: str) -> int:
+    """Index of the first `)` with no `(` before it in `text`; -1 when none."""
+    depth = 0
+    for index, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                return index
+            depth -= 1
+    return -1
+
+
 def _closer_verdict(text: str) -> bool | None:
     """Classify a stripped line at an opener's indent.
 
-    True: it closes the parameter list and opens the body, i.e. its first `)`
-    is followed by an optional type and then `{` or `=>` (`) {`, `}) {`,
-    `} = {}) {`, `}: Props) => {`). None: it continues a destructuring pattern
-    (`}: {`, `} = {`) and the closer is further on. False: anything else.
+    True: it closes the parameter list and opens the body, i.e. its first
+    unmatched `)` is followed by an optional type and then `{` or `=>`
+    (`) {`, `}) {`, `} = getDefaults()) {`, `}: Props) => {`). None: it
+    continues a destructuring pattern (`}: {`, `} = {`) and the closer is
+    further on. False: anything else, such as `}, async () => {`, whose
+    parentheses are all matched.
     """
     if not text.startswith((")", "}", "]")):
         return False
-    close = text.find(")")
+    close = _first_unmatched_close(text)
     if close != -1:
         return _BODY_OPENING_RE.match(text, close + 1) is not None
     return None if _PATTERN_CONTINUATION_RE.match(text) else False
