@@ -77,7 +77,7 @@ Some behaviors break in a way no pyramid layer addresses. Consult `knowledge/tes
 | Payload governed by a declared schema (OpenAPI/JSON Schema/Avro) | schema-validation | `schema-validation.md` |
 | Resilience claim under dependency failure | chaos | `chaos.md` |
 
-**Exclusion.** Do **not** add a contract-testing technique here. Consumer↔provider agreement across an owned service boundary routes to `knowledge/microservice-testing.md` (CDC) — never double-route.
+**Exclusion.** Do **not** add a contract-testing technique here. Consumer↔provider agreement across an owned service boundary routes to `knowledge/microservice-testing.md` (CDC) for the checklist, and to `/contract-testing` for generating and verifying the tests with Microcks — never double-route.
 
 ### 3. Choose doubles
 

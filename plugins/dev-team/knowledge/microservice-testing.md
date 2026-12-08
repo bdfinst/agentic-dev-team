@@ -1,6 +1,6 @@
 # Microservice Testing Strategy
 
-Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other.
+Reference file for `test-smell-review` and the `test-design-advisor` skill. Distributed systems add failure modes a single-process pyramid doesn't cover: the network between services, and the *agreement* between a service and its consumers. This file covers the layers and the contract-testing discipline that keep independently-deployable services from breaking each other. This file holds the contract-test checklist. To generate and verify consumer and provider contract tests with Microcks, run `/contract-testing`.
 
 Source: Martin Fowler / Toby Clemson, "Testing Strategies in a Microservice Architecture" (martinfowler.com/articles/microservice-testing/). Complements `test-pyramid.md`.
 

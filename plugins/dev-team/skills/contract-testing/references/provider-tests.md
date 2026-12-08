@@ -1,6 +1,6 @@
 # Provider tests
 
-SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A provider test runs the Microcks runner for the contract artifact against the component's own system under test (SUT), which the test starts locally.
+SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A provider test runs the Microcks runner for the contract artifact against the component's own system under test (SUT), which the test starts locally. General contract-test rules, such as type matchers over exact values and no business logic in contracts, are in [microservice-testing](../../../knowledge/microservice-testing.md#contract-test-checks). This file adds only the Microcks rules.
 
 ## Runners
 

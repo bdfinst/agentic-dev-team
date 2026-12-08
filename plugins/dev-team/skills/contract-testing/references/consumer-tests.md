@@ -1,6 +1,6 @@
 # Consumer tests
 
-SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A consumer test runs the consumer's own client code against a Microcks mock that serves the approved contract artifact.
+SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A consumer test runs the consumer's own client code against a Microcks mock that serves the approved contract artifact. General contract-test rules, such as type matchers over exact values and no business logic in contracts, are in [microservice-testing](../../../knowledge/microservice-testing.md#contract-test-checks). This file adds only the Microcks rules.
 
 ## Setup by stack
 

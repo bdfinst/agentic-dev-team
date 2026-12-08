@@ -2191,7 +2191,7 @@
       "anchor": "preferred-vs-backup"
     },
     "Catalog": {
-      "summary": "| Stack | Library | Protocol scope |",
+      "summary": "| Stack | Library | Protocol scope | Gate |",
       "anchor": "catalog"
     },
     "Resolution order": {

@@ -18,15 +18,18 @@ accept/name-a-different-library/decline interaction — not restated here.
 
 ## Catalog
 
-| Stack | Library | Protocol scope |
-|---|---|---|
-| `dotnet` | WireMock.Net | HTTP |
-| `node` | Nock | HTTP |
-| `spring-boot` | WireMock | HTTP |
-| `go` | `go-vcr` | HTTP |
-| `django` | VCR.py (`vcrpy`) | HTTP |
+| Stack | Library | Protocol scope | Gate |
+|---|---|---|---|
+| `dotnet` | WireMock.Net | HTTP | pre-merge |
+| `node` | Nock | HTTP | pre-merge |
+| `spring-boot` | WireMock | HTTP | pre-merge |
+| `go` | `go-vcr` | HTTP | pre-merge |
+| `django` | VCR.py (`vcrpy`) | HTTP | pre-merge |
+| any | Microcks (ephemeral container, pinned by tag and digest) | HTTP, AsyncAPI, gRPC, GraphQL | pre-merge |
 
-All five catalog entries above are HTTP-focused. Message-broker
+The Microcks row is not a stack default and is not a recorded cassette: it serves a mock from the component's contract artifact. `/contract-testing` runs it for consumer and provider contract tests. It is gate-eligible only as an ephemeral container started and removed by each test run, pinned by tag and digest, and with no shared instance. The Resolution order below does not select it.
+
+The five stack entries above are HTTP-focused. Message-broker
 virtualization for Event Consumer/Producer components has no equally
 mature per-stack tool — Mountebank is the closest general-purpose fallback — via its generic TCP
 protocol support, though it has no native AMQP/Kafka/MQTT protocol — and it

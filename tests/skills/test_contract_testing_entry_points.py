@@ -23,6 +23,12 @@ TEST_IMPROVE_DIR = SKILLS / "test-improve"
 TEST_IMPROVE_SKILL = TEST_IMPROVE_DIR / "SKILL.md"
 PHASE_4 = TEST_IMPROVE_DIR / "references" / "phase-4-plan-fixes.md"
 PHASE_5 = TEST_IMPROVE_DIR / "references" / "phase-5-improve.md"
+KNOWLEDGE = PLUGIN_ROOT / "knowledge"
+VIRTUAL_SERVICES = KNOWLEDGE / "virtual-service-libraries.md"
+CD_ARCH_KNOWLEDGE = KNOWLEDGE / "cd-test-architecture.md"
+MICROSERVICE_TESTING = KNOWLEDGE / "microservice-testing.md"
+TEST_DESIGN_ADVISOR = SKILLS / "test-design-advisor" / "SKILL.md"
+CONTRACT_REFERENCES = SKILLS / "contract-testing" / "references"
 CONTRACT_RESULTS = ["passed", "not-run", "draft-only", "blocked", "failed"]
 
 CONTRACT_COMMAND = re.compile(r"`(/contract-testing [^`]*)`")
@@ -268,3 +274,75 @@ def test_phase_5_sends_a_production_change_to_refactor_required():
 def test_phase_5_keeps_baseline_coverage_delta_and_review_for_a_contract_story():
     action = contract_story_rows(_text(PHASE_5))["Baseline, coverage delta, review"]
     assert action.startswith("still run")
+
+
+# --- knowledge: the ephemeral Microcks mock ---------------------------------
+
+
+def virtual_service_rows(text: str) -> list[dict[str, str]]:
+    return table_rows(section(text, r"^## Catalog", boundary_pattern=r"^## "))
+
+
+def microcks_gate(text: str) -> str:
+    rows = [r for r in virtual_service_rows(text) if "Microcks" in r["Library"]]
+    assert len(rows) == 1, f"expected one Microcks row, got {rows}"
+    return rows[0]["Gate"]
+
+
+# contract-pin: anchor: the catalog's Microcks row is gate-eligible
+def test_virtual_service_table_has_a_microcks_row_gated_pre_merge():
+    assert microcks_gate(_text(VIRTUAL_SERVICES)) == "pre-merge"
+
+
+def test_microcks_gate_check_fails_when_the_cell_changes():
+    text = _text(VIRTUAL_SERVICES).replace(
+        "GraphQL | pre-merge |", "GraphQL | out-of-band |"
+    )
+    assert microcks_gate(text) == "out-of-band"
+
+
+def test_every_catalog_row_has_a_gate_value():
+    assert all(r["Gate"] for r in virtual_service_rows(_text(VIRTUAL_SERVICES)))
+
+
+def gate_eligible_doubles_bullet(text: str) -> str:
+    return next(
+        line
+        for line in text.splitlines()
+        if line.startswith("- **Out-of-band / scheduled, always**")
+    )
+
+
+def test_cd_test_architecture_lists_the_pinned_microcks_mock_as_gate_eligible():
+    bullet = gate_eligible_doubles_bullet(_text(CD_ARCH_KNOWLEDGE))
+    assert "ephemeral, pinned Microcks mock" in bullet
+    assert bullet.index("go-vcr") < bullet.index("Microcks")
+    assert bullet.endswith("pre-merge-gate-eligible.")
+
+
+# --- routing: generation goes to the skill, the checklist stays put ----------
+
+
+def test_microservice_testing_routes_generation_to_the_skill_and_keeps_the_checklist():
+    text = _text(MICROSERVICE_TESTING)
+    assert "/contract-testing" in text.split("\n## ", 1)[0]
+    assert "\n## Contract test checks\n" in text
+
+
+def test_test_design_advisor_routes_generation_to_the_skill_and_the_checklist_to_knowledge():
+    exclusion = next(
+        line
+        for line in _text(TEST_DESIGN_ADVISOR).splitlines()
+        if line.startswith("**Exclusion.**")
+    )
+    assert "`knowledge/microservice-testing.md`" in exclusion
+    assert "`/contract-testing`" in exclusion
+
+
+@pytest.mark.parametrize("name", ["consumer-tests.md", "provider-tests.md"])
+def test_contract_testing_references_cite_the_general_rules(name):
+    links = re.findall(r"\]\(([^)]+)\)", _text(CONTRACT_REFERENCES / name))
+    target = "../../../knowledge/microservice-testing.md#contract-test-checks"
+    assert target in links
+    resolved = (CONTRACT_REFERENCES / target.split("#")[0]).resolve()
+    assert resolved == MICROSERVICE_TESTING
