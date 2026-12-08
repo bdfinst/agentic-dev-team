@@ -8,6 +8,7 @@ exercised exactly as `/code-review` will use them.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 
@@ -329,22 +330,9 @@ class TestGitError:
 
 
 class TestCap:
-    @pytest.mark.parametrize(
-        "name",
-        [
-            "MAX_REMOVED_LINES_PER_HUNK",
-            "MAX_CALL_SITES_PER_SYMBOL",
-            "MAX_SYMBOLS",
-            "MAX_LINE_CHARS",
-        ],
-    )
-    def test_cap_constants_are_positive_ints(self, name):
-        value = getattr(change_focus, name)
-        assert type(value) is int
-        assert value > 0
-
     def test_cap_truncates_a_hunk_with_one_line_over_the_maximum(self, tmp_path):
         maximum = change_focus.MAX_REMOVED_LINES_PER_HUNK
+        assert maximum > 0
         body = _body_lines(maximum + 1)
         repo = _make_repo(tmp_path, {"job.py": _function_source(body)})
         _write(repo, "job.py", _function_source([]))
@@ -355,6 +343,7 @@ class TestCap:
 
     def test_cap_does_not_truncate_a_hunk_with_exactly_the_maximum(self, tmp_path):
         maximum = change_focus.MAX_REMOVED_LINES_PER_HUNK
+        assert maximum > 0
         body = _body_lines(maximum)
         repo = _make_repo(tmp_path, {"job.py": _function_source(body)})
         _write(repo, "job.py", _function_source([]))
@@ -365,6 +354,7 @@ class TestCap:
 
     def test_cap_cuts_a_removed_line_longer_than_the_maximum_characters(self, tmp_path):
         limit = change_focus.MAX_LINE_CHARS
+        assert limit > 5
         at_limit = "    a" + "x" * (limit - 5)
         over_limit = "    b" + "y" * limit
         source = f"def f():\n    keep()\n{at_limit}\n{over_limit}\n"
@@ -376,6 +366,7 @@ class TestCap:
 
     def test_cap_cuts_an_unclassified_line_so_the_prefixed_text_fits(self, tmp_path):
         limit = change_focus.MAX_LINE_CHARS
+        assert limit > 0
         repo = _make_repo(tmp_path, {"c.py": "X = 1\n"})
         _write(repo, "c.py", "X = '" + "z" * limit + "'\n")
 
@@ -385,6 +376,7 @@ class TestCap:
 
     def test_cap_cuts_call_site_text_longer_than_the_maximum_characters(self, tmp_path):
         limit = change_focus.MAX_LINE_CHARS
+        assert limit > 0
         long_call = "price(1); // " + "n" * limit
         repo = _make_repo(tmp_path, {"pricing.js": PRICE_JS, "a.js": long_call + "\n"})
         _write(repo, "pricing.js", PRICE_JS_NEW_SIGNATURE)
@@ -396,6 +388,7 @@ class TestCap:
     def test_cap_symbols_beyond_the_maximum_are_dropped_and_flagged(
         self, tmp_path, extra, flagged
     ):
+        assert change_focus.MAX_SYMBOLS > 0
         count = change_focus.MAX_SYMBOLS + extra
         names = [f"fn_{n:03d}" for n in range(count)]
         old_source = "".join(f"function {name}() {{\n  old();\n}}\n" for name in names)
@@ -411,6 +404,7 @@ class TestCap:
 
     def test_cap_truncates_an_unclassified_hunk_over_the_maximum(self, tmp_path):
         maximum = change_focus.MAX_REMOVED_LINES_PER_HUNK
+        assert maximum > 0
         constants = [f"VALUE_{n} = {n}" for n in range(maximum + 1)]
         repo = _make_repo(tmp_path, {"consts.py": "\n".join(constants) + "\n"})
         _write(repo, "consts.py", "")
@@ -738,6 +732,69 @@ ENCLOSING_CASES = [
         "m",
         id="python-tab-indented-method",
     ),
+    pytest.param(
+        [
+            'describe("suite", () => {',
+            '  it("adds", () => {',
+            "    expect(",
+            "      result,",
+            "    ).toEqual({",
+            "      total: 3,",
+            "    });",
+            "  });",
+            "});",
+        ],
+        5,
+        None,
+        id="js-chained-call-closer-is-not-a-signature",
+    ),
+    pytest.param(
+        [
+            "function outer() {",
+            "  fetchData(",
+            "    url,",
+            "  ).then((r) => {",
+            "    old();",
+            "  });",
+            "}",
+        ],
+        4,
+        "outer",
+        id="js-chained-then-after-a-multi-line-call",
+    ),
+    pytest.param(
+        [
+            "export const Button = ({",
+            "  title,",
+            "  body,",
+            "}: Props) => {",
+            "  old();",
+            "};",
+        ],
+        4,
+        "Button",
+        id="ts-destructured-arrow-opener",
+    ),
+    pytest.param(
+        [
+            "class Loader {",
+            "  async load({",
+            "    id,",
+            "  }) {",
+            "    old();",
+            "  }",
+            "}",
+        ],
+        4,
+        "load",
+        id="js-destructured-method-opener",
+    ),
+    pytest.param(
+        ["class A {", "  pick([", "    a,", "  ]) {", "    old();", "  }", "}"],
+        4,
+        "pick",
+        id="js-array-destructured-method-opener",
+    ),
 ]
 
 NOT_DEFINITION_LINES = [
@@ -948,6 +1005,18 @@ class TestCallSites:
         [entry] = focus["callers"]
         assert [site["file"] for site in entry["sites"]] == [caller_path]
 
+    def test_call_site_of_a_dollar_prefixed_symbol_matches_whole_words_only(
+        self, tmp_path
+    ):
+        lib = "function $price(a) {\n  old();\n}\n"
+        uses = "$price(1);\nconst b = x$price(2);\nconst c = $price_old(3);\n"
+        repo = _make_repo(tmp_path, {"lib.js": lib, "use.js": uses})
+        _write(repo, "lib.js", lib.replace("old();", "next();"))
+
+        [entry] = _callers(repo)
+        assert entry["symbol"] == "$price"
+        assert [site["line"] for site in entry["sites"]] == [1]
+
     def test_call_site_that_passes_a_function_expression_is_listed(self, tmp_path):
         retry = "function withRetry(fn) {\n  return fn();\n}\n"
         caller = "withRetry(async function () {\n  work();\n});\n"
@@ -986,18 +1055,20 @@ class TestTruncation:
         [entry] = _callers(repo)
         return entry
 
-    def test_truncation_is_false_for_exactly_the_maximum_call_sites(self, tmp_path):
+    def test_truncation_cap_is_false_for_exactly_the_maximum_call_sites(self, tmp_path):
         maximum = change_focus.MAX_CALL_SITES_PER_SYMBOL
+        assert maximum > 0
 
         entry = self._focus_with_callers(tmp_path, maximum)
 
         assert len(entry["sites"]) == maximum
         assert entry["truncated"] is False
 
-    def test_truncation_keeps_the_first_maximum_sites_when_one_more_exists(
+    def test_truncation_cap_keeps_the_first_maximum_sites_when_one_more_exists(
         self, tmp_path
     ):
         maximum = change_focus.MAX_CALL_SITES_PER_SYMBOL
+        assert maximum > 0
 
         entry = self._focus_with_callers(tmp_path, maximum + 1)
 
@@ -1006,10 +1077,9 @@ class TestTruncation:
         ]
         assert entry["truncated"] is True
 
-    def test_truncation_ignores_a_hit_the_diff_added_when_counting_the_maximum(
-        self, tmp_path
-    ):
+    def test_truncation_cap_ignores_a_hit_the_diff_added_when_counting(self, tmp_path):
         maximum = change_focus.MAX_CALL_SITES_PER_SYMBOL
+        assert maximum > 0
         recursive = PRICE_JS_NEW_SIGNATURE.replace(
             "  return total * 2;", "  return price(total - 1, rate) * 2;"
         )
@@ -1018,6 +1088,28 @@ class TestTruncation:
 
         assert len(entry["sites"]) == maximum
         assert entry["truncated"] is False
+
+    def test_truncation_cap_of_one_symbol_does_not_cut_another_symbols_sites(
+        self, tmp_path
+    ):
+        maximum = change_focus.MAX_CALL_SITES_PER_SYMBOL
+        assert maximum > 0
+        lib = "function price(a) {\n  old();\n}\nfunction cost(a) {\n  old();\n}\n"
+        files = {"lib.js": lib}
+        files.update({f"a/p{n:03d}.js": f"price({n});\n" for n in range(maximum + 5)})
+        files.update({f"z/d{n}.js": f"cost({n});\n" for n in range(2)})
+        repo = _make_repo(tmp_path, files)
+        _write(repo, "lib.js", lib.replace("old();", "next();"))
+
+        by_symbol = {entry["symbol"]: entry for entry in _callers(repo)}
+
+        assert by_symbol["price"]["truncated"] is True
+        assert len(by_symbol["price"]["sites"]) == maximum
+        assert [site["file"] for site in by_symbol["cost"]["sites"]] == [
+            "z/d0.js",
+            "z/d1.js",
+        ]
+        assert by_symbol["cost"]["truncated"] is False
 
 
 class TestNoMatch:
@@ -1212,18 +1304,22 @@ RENAMED_JS_PADDING = "".join(
 
 class TestDiffConfigHardening:
     @pytest.mark.parametrize(
-        ("key", "value", "run_from"),
+        ("key", "value", "run_from", "attributes"),
         [
-            ("diff.noprefix", "true", ""),
-            ("diff.mnemonicPrefix", "true", ""),
-            ("diff.relative", "true", "sub"),
-            ("core.quotePath", "true", ""),
-            ("diff.renames", "false", ""),
-            ("diff.interHunkContext", "3", ""),
+            ("diff.noprefix", "true", "", ""),
+            ("diff.mnemonicPrefix", "true", "", ""),
+            ("diff.relative", "true", "sub", ""),
+            ("core.quotePath", "true", "", ""),
+            ("diff.renames", "false", "", ""),
+            ("diff.interHunkContext", "3", "", ""),
+            ("color.diff", "always", "", ""),
+            ("color.ui", "always", "", ""),
+            ("diff.external", "false", "", ""),
+            ("diff.up.textconv", "tr a-z A-Z", "", "*.js diff=up\n"),
         ],
     )
     def test_diff_config_does_not_change_the_focus_list(
-        self, tmp_path, key, value, run_from
+        self, tmp_path, key, value, run_from, attributes
     ):
         repo = _make_repo(
             tmp_path,
@@ -1253,8 +1349,102 @@ class TestDiffConfigHardening:
             "pricing.js",
         ]
         _git(repo, "config", key, value)
+        if attributes:
+            _write(repo, ".gitattributes", attributes)
 
         result = _run(repo / run_from, "--base", "HEAD")
 
         assert result.returncode == EXIT_OK, result.stderr
         assert json.loads(result.stdout) == baseline
+
+
+class TestSymlink:
+    def test_new_side_does_not_follow_a_symlink_out_of_the_repository(self, tmp_path):
+        outside = tmp_path / "outside.js"
+        outside.write_text("function secret() {\n  leak();\n}\n")
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "link.js").symlink_to(outside)
+        change = change_focus.FileChange(new_path="link.js")
+
+        assert change_focus._read_new_side(str(repo), change, {}) == []
+
+    def test_new_side_does_not_follow_a_symlinked_directory_out_of_the_repository(
+        self, tmp_path
+    ):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "a.js").write_text("function secret() {}\n")
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        (repo / "dir").symlink_to(outside, target_is_directory=True)
+        change = change_focus.FileChange(new_path="dir/a.js")
+
+        assert change_focus._read_new_side(str(repo), change, {}) == []
+
+
+class TestInProcess:
+    @pytest.fixture
+    def hermetic_environment(self, monkeypatch):
+        for name in [n for n in os.environ if n.startswith("GIT_")]:
+            monkeypatch.delenv(name)
+        for name, value in GIT_ENV.items():
+            if name.startswith("GIT_"):
+                monkeypatch.setenv(name, value)
+
+    @pytest.mark.parametrize(
+        "failure",
+        [subprocess.TimeoutExpired(cmd="git", timeout=1), FileNotFoundError("git")],
+        ids=["timeout", "launch-failure"],
+    )
+    def test_git_error_when_the_diff_cannot_run_exits_2_naming_the_diff(
+        self, tmp_path, monkeypatch, capsys, hermetic_environment, failure
+    ):
+        repo = _make_repo(tmp_path, {"a.py": "x = 1\n"})
+        monkeypatch.chdir(repo)
+
+        def fail(*args, **kwargs):
+            raise failure
+
+        monkeypatch.setattr(change_focus, "run_safe_git_diff", fail)
+
+        assert change_focus.main(["--base", "HEAD"]) == EXIT_ERROR
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.startswith("change_focus: git diff:")
+
+    def test_git_error_when_a_git_call_times_out_exits_2_naming_the_command(
+        self, monkeypatch, capsys
+    ):
+        def time_out(*args, **kwargs):
+            raise subprocess.TimeoutExpired(cmd="git", timeout=1)
+
+        monkeypatch.setattr(change_focus.subprocess, "run", time_out)
+
+        assert change_focus.main(["--base", "HEAD"]) == EXIT_ERROR
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.startswith("change_focus: git rev-parse:")
+
+    def test_blob_reads_use_one_cat_file_process_for_every_changed_file(
+        self, tmp_path, monkeypatch, hermetic_environment
+    ):
+        files = {f"f{n}.py": PRICING_WITH_GUARD for n in range(4)}
+        repo = _make_repo(tmp_path, files)
+        for name in files:
+            _write(repo, name, PRICING_WITHOUT_GUARD)
+        monkeypatch.chdir(repo)
+        cat_file_calls = []
+        real_run = subprocess.run
+
+        def spy(argv, *args, **kwargs):
+            if "cat-file" in argv:
+                cat_file_calls.append(argv)
+            return real_run(argv, *args, **kwargs)
+
+        monkeypatch.setattr(change_focus.subprocess, "run", spy)
+
+        focus = change_focus.collect_focus(str(repo), "HEAD")
+
+        assert len(focus["removed"]) == len(files)
+        assert len(cat_file_calls) == 1

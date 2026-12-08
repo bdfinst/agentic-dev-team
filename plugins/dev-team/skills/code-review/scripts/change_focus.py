@@ -15,10 +15,12 @@ Output (stdout, exit 0), one JSON object:
   `MAX_REMOVED_LINES_PER_HUNK`; `truncated` is true when the cap cut lines.
 - `callers`: `[{symbol, sites, truncated}]`, sorted by symbol, one per changed
   symbol: the enclosing function of every hunk (old side for removals, new
-  side for additions) and every name defined on a changed line. `sites` is
-  each `git grep -w` hit for the symbol as `{file, line, text}`, in git's
-  order, except hits on lines the diff added and single-line definitions of
-  the symbol itself (a definition whose parameter list spans several lines is
+  side for additions) and every name a changed line defines on a single line.
+  `sites` is each `git grep -w` hit for the symbol as `{file, line, text}`, in
+  git's order, except hits on lines the diff added and single-line definitions
+  of the symbol itself (this includes Python `def foo(` and a JavaScript
+  method or arrow field with its whole parameter list on one line; a
+  JavaScript method or arrow field whose parameter list spans several lines is
   listed as a site). `sites` is capped at `MAX_CALL_SITES_PER_SYMBOL`;
   `truncated` is true only when more hits than that remain. A symbol nobody
   calls has empty `sites`. At most `MAX_SYMBOLS` symbols are searched, in
@@ -43,9 +45,11 @@ A hunk with only added lines inside a function is in neither `removed` nor
 `--base` goes to `git diff` through the shared safe wrapper
 (`hooks/lib/git_safe_diff.py`) with `-U0 --inter-hunk-context=0
 --find-renames` and fixed prefixes, so user git config cannot reshape the
-hunks. Old-side content comes from the diff's `index <old>..<new>` blob id.
-New-side content comes from the `<new>` blob when git has it (a committed
-change), and from the working-tree file otherwise (an uncommitted change).
+hunks. Old-side content comes from the diff's `index <old>..<new>` blob id;
+new-side content comes from the `<new>` blob when git has it (a committed
+change). All blobs are read through one `git cat-file --batch` process. When
+the new blob is missing (an uncommitted change), the working-tree file is
+read instead, unless it is a symlink or resolves outside the repository.
 Call sites are searched in the working tree, except when `--base` is a range
 (`A..B` or `A...B`): then they are searched in the right-hand revision (`HEAD`
 when it is empty), so line numbers match the diff even when the working tree
@@ -60,18 +64,20 @@ definition, that definition is the answer. Otherwise the search walks
 backward from the hunk to the nearest definition line indented strictly less
 than that first line. Passing any other line indented less than the current
 threshold lowers the threshold to that indent (the hunk sits inside that
-block), so a block under `if __name__ == "__main__":` or a top-level object
-literal never borrows the function above it. A line that closes a multi-line
-parameter list (it starts with `)`, or is a destructuring closer such as
-`}) {` or `}: Props) {`) does not lower the threshold. Python (`def`,
-`async def`, `class`) and JavaScript/TypeScript definitions are recognised:
+block), and reaching indent 0 ends the search with no function, so a block
+under `if __name__ == "__main__":` or a top-level object literal never
+borrows the function above it. A line that closes a multi-line parameter list
+(it starts with `)`, or is a destructuring closer such as `}) {` or
+`}: Props) {`) does not lower the threshold. Python (`def`, `async def`,
+`class`) and JavaScript/TypeScript definitions are recognised:
 `function name(`, `function* name(`, `name = (...) =>`, `name = function`, and
 methods `name(...) {`, each with optional modifiers (`export`, `default`,
 `static`, `async`, `get`, `set`, `public`, `private`, `protected`,
 `readonly`). A method or arrow field whose parameter list continues on later
-lines (`async load(`, `handle = (`) counts when a line at the same indent
-later closes it with `) {` or `) =>`. No match means the hunk is
-unclassified.
+lines (`async load(`, `handle = (`, `load({`) counts when a line at the same
+indent closes it with `) {`, `) =>`, or a destructuring closer (`}) {`,
+`}: Props) => {`, `]) {`); a chained call such as `).then((r) => {` is not
+such a closer. No match means the hunk is unclassified.
 
 Binary files and submodule changes are skipped. Any git failure writes the
 error to stderr, leaves stdout empty, and exits 2; so does a `--base` value
@@ -87,6 +93,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -121,6 +128,12 @@ TAB_WIDTH = 4
 #: Lines after a parameter-list opener searched for its closer.
 SIGNATURE_LOOKAHEAD_LINES = 60
 
+#: Line count of a hunk side whose header omits it.
+DEFAULT_HUNK_LINE_COUNT = 1
+
+#: Revision a range such as `main..` ends at when its right side is empty.
+DEFAULT_RANGE_END = "HEAD"
+
 #: Octal file mode git records for a submodule.
 SUBMODULE_MODE = "160000"
 
@@ -147,6 +160,10 @@ _DIFF_FLAGS = (
 #: Matches every path; its `--` keeps a base that names a file from being read
 #: as a path.
 _WHOLE_TREE_PATHSPEC = ":/"
+
+#: A leading `-c key=value` pair in a git argv.
+_CONFIG_FLAG = "-c"
+_CONFIG_FLAG_WIDTH = 2
 
 _GREP_ARGS = (
     "-c",
@@ -214,14 +231,24 @@ _OPENER_RES = (
     ),
 )
 
-#: A line that closes a multi-line parameter list: it starts with `)`, or is a
-#: destructuring closer such as `}) {`, `}: Props) {`, `]) {`.
+#: A line that closes a parameter list and opens the body: `) {`, `) =>`,
+#: `): T {`, or a destructuring closer such as `}) {`, `}: Props) => {`,
+#: `]) {`. A chained call such as `).then((r) => {` does not match.
+_BLOCK_OPENING_CLOSER_RE = re.compile(
+    r"^(?:\)|[}\]][^(){}\[\]]*\))\s*(?::[^{=]+)?\s*(?:\{|=>)"
+)
+
+#: A line the backward scan passes without lowering its indent threshold: it
+#: starts with `)`, or is a destructuring closer ending in `{`.
 _SIGNATURE_CLOSER_RE = re.compile(r"^\s*(?:\)|[}\]][^(){}\[\]]*\)[^()]*\{\s*$)")
 
 #: Words the method pattern would otherwise read as a method name.
 _NON_DEFINITION_KEYWORDS = frozenset(
     {"if", "for", "while", "switch", "catch", "with", "function", "return"}
 )
+
+#: Decoded blob lines by blob id; None when git does not hold the object.
+Blobs = dict[str, "list[str] | None"]
 
 
 class GitError(Exception):
@@ -234,8 +261,8 @@ class Hunk:
     old_count: int
     new_start: int
     new_count: int
-    removed: list[str] = field(default_factory=list)
-    added: list[str] = field(default_factory=list)
+    removed_lines: list[str] = field(default_factory=list)
+    added_lines: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -253,30 +280,46 @@ class FileChange:
         return self.new_path or self.old_path
 
 
+@dataclass
+class FileFocus:
+    """What one changed file contributes to the focus list."""
+
+    removed_entries: list[dict] = field(default_factory=list)
+    unclassified_entries: list[dict] = field(default_factory=list)
+    symbols: set[str] = field(default_factory=set)
+
+
+def _looks_like_option(value: str) -> bool:
+    return value.startswith("-")
+
+
 def _subcommand(args: list[str]) -> str:
     """The git subcommand in `args`, skipping leading `-c key=value` pairs."""
     index = 0
-    while args[index] == "-c":
-        index += 2
+    while args[index] == _CONFIG_FLAG:
+        index += _CONFIG_FLAG_WIDTH
     return args[index]
 
 
-def _stdout_or_raise(
+def _checked_stdout(
     proc: subprocess.CompletedProcess[bytes],
     subcommand: str,
     ok_codes: tuple[int, ...] = (0,),
-) -> str:
+) -> bytes:
     if proc.returncode not in ok_codes:
         detail = proc.stderr.decode("utf-8", errors="replace").strip()
         raise GitError(f"git {subcommand}: {detail or f'exited {proc.returncode}'}")
-    return proc.stdout.decode("utf-8", errors="replace")
+    return proc.stdout
 
 
-def _run(cwd: str | None, args: list[str]) -> subprocess.CompletedProcess[bytes]:
+def _run(
+    cwd: str | None, args: list[str], stdin: bytes | None = None
+) -> subprocess.CompletedProcess[bytes]:
     try:
         return subprocess.run(
             ["git", *args],
             cwd=cwd,
+            input=stdin,
             capture_output=True,
             timeout=GIT_TIMEOUT_SECONDS,
             check=False,
@@ -291,7 +334,8 @@ def run_git(cwd: str | None, args: list[str], ok_codes: tuple[int, ...] = (0,)) 
     Raise GitError when git exits with a code outside `ok_codes`, cannot start,
     or runs past the timeout.
     """
-    return _stdout_or_raise(_run(cwd, args), _subcommand(args), ok_codes)
+    output = _checked_stdout(_run(cwd, args), _subcommand(args), ok_codes)
+    return output.decode("utf-8", errors="replace")
 
 
 def _read_diff(root: str, base: str) -> str:
@@ -302,57 +346,56 @@ def _read_diff(root: str, base: str) -> str:
             target=base,
             timeout=GIT_TIMEOUT_SECONDS,
             pathspec=(_WHOLE_TREE_PATHSPEC,),
-            config=_DIFF_CONFIG,
+            config_overrides=_DIFF_CONFIG,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise GitError(f"git diff: {exc}") from exc
-    return _stdout_or_raise(proc, "diff")
+    return _checked_stdout(proc, "diff").decode("utf-8", errors="replace")
 
 
-def _indent(line: str) -> int:
+def _indent_width(line: str) -> int:
     expanded = line.expandtabs(TAB_WIDTH)
     return len(expanded) - len(expanded.lstrip(" "))
 
 
-def _following(file_lines: list[str], index: int) -> list[str]:
+def _lookahead_window(file_lines: list[str], index: int) -> list[str]:
     """The bounded window of lines starting at `index`."""
     return file_lines[index : index + SIGNATURE_LOOKAHEAD_LINES]
 
 
-def _closes_signature(following: list[str], opener_indent: int) -> bool:
+def _closes_signature(lookahead: list[str], opener_indent: int) -> bool:
     """True when the next line at the opener's indent closes its parameter list
-    and opens a block (`) {` or `) =>`)."""
-    for line in following:
+    and opens the body (`) {`, `) =>`, `}) {`, `}: Props) => {`)."""
+    for line in lookahead:
         if not line.strip():
             continue
-        line_indent = _indent(line)
+        line_indent = _indent_width(line)
         if line_indent < opener_indent:
             return False
         if line_indent == opener_indent:
-            text = line.strip()
-            return text.startswith(")") and (text.endswith("{") or "=>" in text)
+            return _BLOCK_OPENING_CLOSER_RE.match(line.strip()) is not None
     return False
 
 
-def definition_name(line: str, following: list[str] | None = None) -> str | None:
+def definition_name(line: str, lookahead: list[str] | None = None) -> str | None:
     """Name defined on `line`, or None when the line is not a definition.
 
-    `following` is the window of lines after `line`. A method or arrow field
+    `lookahead` is the window of lines after `line`. A method or arrow field
     whose parameter list continues on later lines is a definition only when
-    `following` shows the closer; without it those forms are not recognised.
+    `lookahead` shows the closer; without it those forms are not recognised.
     """
     for pattern in _DEFINITION_RES:
         match = pattern.match(line)
         if match and match.group(1) not in _NON_DEFINITION_KEYWORDS:
             return match.group(1)
-    if following is None:
+    if lookahead is None:
         return None
     for pattern in _OPENER_RES:
         match = pattern.match(line)
         if (
             match
             and match.group(1) not in _NON_DEFINITION_KEYWORDS
-            and _closes_signature(following, _indent(line))
+            and _closes_signature(lookahead, _indent_width(line))
         ):
             return match.group(1)
     return None
@@ -373,29 +416,31 @@ def enclosing_function(
         return None
     anchor = changed[anchor_offset]
     own_name = definition_name(
-        anchor, _following(file_lines, start_index + anchor_offset + 1)
+        anchor, _lookahead_window(file_lines, start_index + anchor_offset + 1)
     )
     if own_name:
         return own_name
-    threshold = _indent(anchor)
+    threshold = _indent_width(anchor)
     if threshold == 0:
         return None
     for index in range(start_index - 1, -1, -1):
         line = file_lines[index]
         if not line.strip() or _SIGNATURE_CLOSER_RE.match(line):
             continue
-        line_indent = _indent(line)
+        line_indent = _indent_width(line)
         if line_indent >= threshold:
             continue
-        name = definition_name(line, _following(file_lines, index + 1))
+        name = definition_name(line, _lookahead_window(file_lines, index + 1))
         if name:
             return name
+        if line_indent == 0:
+            return None
         threshold = line_indent
     return None
 
 
-def _count(text: str | None) -> int:
-    return 1 if text is None else int(text)
+def _parse_hunk_count(text: str | None) -> int:
+    return DEFAULT_HUNK_LINE_COUNT if text is None else int(text)
 
 
 def _clean_name(raw: str, prefix: str) -> str:
@@ -409,19 +454,19 @@ def _read_hunk(lines: list[str], start: int, header: re.Match[str]) -> tuple[Hun
     """Read the hunk whose header is at `lines[start]`; return it and the next index."""
     hunk = Hunk(
         old_start=int(header.group(1)),
-        old_count=_count(header.group(2)),
+        old_count=_parse_hunk_count(header.group(2)),
         new_start=int(header.group(3)),
-        new_count=_count(header.group(4)),
+        new_count=_parse_hunk_count(header.group(4)),
     )
     remaining_old, remaining_new = hunk.old_count, hunk.new_count
     index = start + 1
     while index < len(lines) and (remaining_old > 0 or remaining_new > 0):
         line = lines[index]
         if line.startswith(_REMOVED_MARKER):
-            hunk.removed.append(line.removeprefix(_REMOVED_MARKER))
+            hunk.removed_lines.append(line.removeprefix(_REMOVED_MARKER))
             remaining_old -= 1
         elif line.startswith(_ADDED_MARKER):
-            hunk.added.append(line.removeprefix(_ADDED_MARKER))
+            hunk.added_lines.append(line.removeprefix(_ADDED_MARKER))
             remaining_new -= 1
         elif not line.startswith(_NO_NEWLINE_MARKER):
             break
@@ -475,27 +520,83 @@ def parse_diff(diff_text: str) -> list[FileChange]:
     return [c for c in changes if c.hunks and not c.is_submodule]
 
 
-def _read_old_side(root: str, change: FileChange) -> list[str]:
-    if not change.old_blob or _ABSENT_BLOB_RE.match(change.old_blob):
-        return []
-    return run_git(root, ["cat-file", "-p", change.old_blob]).split("\n")
+def _is_real_blob(blob_id: str) -> bool:
+    return bool(blob_id) and not _ABSENT_BLOB_RE.match(blob_id)
 
 
-def _read_new_side(root: str, change: FileChange) -> list[str]:
-    if change.new_blob:
-        proc = _run(root, ["cat-file", "-p", change.new_blob])
-        if proc.returncode == 0:
-            return proc.stdout.decode("utf-8", errors="replace").split("\n")
+def _wanted_blob_ids(changes: list[FileChange]) -> list[str]:
+    """Blob ids the classification reads: old side for removals, new for additions."""
+    wanted: list[str] = []
+    for change in changes:
+        if any(hunk.removed_lines for hunk in change.hunks):
+            wanted.append(change.old_blob)
+        if any(hunk.added_lines for hunk in change.hunks):
+            wanted.append(change.new_blob)
+    return [blob_id for blob_id in wanted if _is_real_blob(blob_id)]
+
+
+def _parse_batch_output(output: bytes, requested: list[str]) -> Blobs:
+    """Parse `git cat-file --batch` output for `requested`, in request order."""
+    blobs: Blobs = {}
+    position = 0
+    for blob_id in requested:
+        header_end = output.index(b"\n", position)
+        header = output[position:header_end].split(b" ")
+        position = header_end + 1
+        if len(header) == 2:
+            blobs[blob_id] = None
+            continue
+        size = int(header[2])
+        content = output[position : position + size]
+        position += size + 1
+        blobs[blob_id] = content.decode("utf-8", errors="replace").split("\n")
+    return blobs
+
+
+def _read_blobs(root: str, blob_ids: list[str]) -> Blobs:
+    """Read every blob through one `git cat-file --batch` process."""
+    unique = list(dict.fromkeys(blob_ids))
+    if not unique:
+        return {}
+    proc = _run(root, ["cat-file", "--batch"], stdin="\n".join(unique).encode() + b"\n")
+    output = _checked_stdout(proc, "cat-file")
     try:
-        with open(
-            f"{root}/{change.path}", encoding="utf-8", errors="replace"
-        ) as handle:
-            return handle.read().split("\n")
-    except OSError:
+        return _parse_batch_output(output, unique)
+    except (ValueError, IndexError) as exc:
+        raise GitError("git cat-file: unexpected --batch output") from exc
+
+
+def _old_side_lines(change: FileChange, blobs: Blobs) -> list[str]:
+    if not _is_real_blob(change.old_blob):
+        return []
+    lines = blobs.get(change.old_blob)
+    if lines is None:
+        raise GitError(f"git cat-file: object {change.old_blob} is missing")
+    return lines
+
+
+def _read_working_tree(root: str, relative_path: str) -> list[str]:
+    """Lines of a working-tree file; empty for a symlink or a path outside root."""
+    path = Path(root) / relative_path
+    if path.is_symlink():
+        return []
+    try:
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(Path(root).resolve()):
+            return []
+        return resolved.read_text(encoding="utf-8", errors="replace").split("\n")
+    except (OSError, RuntimeError):
         return []
 
 
-def _bounds(start: int, count: int) -> tuple[int | None, int | None]:
+def _read_new_side(root: str, change: FileChange, blobs: Blobs) -> list[str]:
+    lines = blobs.get(change.new_blob)
+    if lines is not None:
+        return lines
+    return _read_working_tree(root, change.path)
+
+
+def _side_bounds(start: int, count: int) -> tuple[int | None, int | None]:
     """First and last line of a hunk side; None for a side with no lines."""
     if count == 0:
         return None, None
@@ -512,8 +613,8 @@ def _capped(lines: list[str]) -> tuple[list[str], bool]:
 
 
 def _removed_entry(change: FileChange, hunk: Hunk, function: str) -> dict:
-    start, end = _bounds(hunk.old_start, hunk.old_count)
-    lines, truncated = _capped(hunk.removed)
+    start, end = _side_bounds(hunk.old_start, hunk.old_count)
+    lines, truncated = _capped(hunk.removed_lines)
     return {
         "file": change.path,
         "oldStart": start,
@@ -525,10 +626,10 @@ def _removed_entry(change: FileChange, hunk: Hunk, function: str) -> dict:
 
 
 def _unclassified_entry(change: FileChange, hunk: Hunk) -> dict:
-    old_start, old_end = _bounds(hunk.old_start, hunk.old_count)
-    new_start, new_end = _bounds(hunk.new_start, hunk.new_count)
-    changed = [f"{_REMOVED_MARKER}{line}" for line in hunk.removed] + [
-        f"{_ADDED_MARKER}{line}" for line in hunk.added
+    old_start, old_end = _side_bounds(hunk.old_start, hunk.old_count)
+    new_start, new_end = _side_bounds(hunk.new_start, hunk.new_count)
+    changed = [f"{_REMOVED_MARKER}{line}" for line in hunk.removed_lines] + [
+        f"{_ADDED_MARKER}{line}" for line in hunk.added_lines
     ]
     lines, truncated = _capped(changed)
     return {
@@ -542,45 +643,46 @@ def _unclassified_entry(change: FileChange, hunk: Hunk) -> dict:
     }
 
 
-def _hunk_symbols(hunk: Hunk, old_name: str | None, new_name: str | None) -> set[str]:
-    """Symbols a hunk changed: its enclosing functions and names it (re)defines."""
-    defined = (definition_name(line) for line in [*hunk.removed, *hunk.added])
-    return {name for name in (old_name, new_name, *defined) if name}
-
-
-def _classify_file(
-    root: str, change: FileChange, removed: list[dict], unclassified: list[dict]
+def _hunk_symbols(
+    hunk: Hunk, old_side_function: str | None, new_side_function: str | None
 ) -> set[str]:
-    """File one change's hunks under `removed` or `unclassified`; return its symbols."""
-    old_lines = (
-        _read_old_side(root, change) if any(h.removed for h in change.hunks) else []
+    """Symbols a hunk changed: its enclosing functions and names it (re)defines."""
+    defined = (
+        definition_name(line) for line in [*hunk.removed_lines, *hunk.added_lines]
     )
-    new_lines = (
-        _read_new_side(root, change) if any(h.added for h in change.hunks) else []
-    )
-    symbols: set[str] = set()
+    names = (old_side_function, new_side_function, *defined)
+    return {name for name in names if name}
+
+
+def _classify_file(root: str, change: FileChange, blobs: Blobs) -> FileFocus:
+    """File one change's hunks under `removed` or `unclassified`; collect symbols."""
+    has_removals = any(hunk.removed_lines for hunk in change.hunks)
+    has_additions = any(hunk.added_lines for hunk in change.hunks)
+    old_lines = _old_side_lines(change, blobs) if has_removals else []
+    new_lines = _read_new_side(root, change, blobs) if has_additions else []
+    focus = FileFocus()
     for hunk in change.hunks:
-        old_name = (
-            enclosing_function(old_lines, hunk.old_start - 1, hunk.removed)
-            if hunk.removed
+        old_side_function = (
+            enclosing_function(old_lines, hunk.old_start - 1, hunk.removed_lines)
+            if hunk.removed_lines
             else None
         )
-        new_name = (
-            enclosing_function(new_lines, hunk.new_start - 1, hunk.added)
-            if hunk.added
+        new_side_function = (
+            enclosing_function(new_lines, hunk.new_start - 1, hunk.added_lines)
+            if hunk.added_lines
             else None
         )
-        symbols |= _hunk_symbols(hunk, old_name, new_name)
-        function = old_name if hunk.removed else new_name
+        focus.symbols |= _hunk_symbols(hunk, old_side_function, new_side_function)
+        function = old_side_function if hunk.removed_lines else new_side_function
         if function is None:
-            unclassified.append(_unclassified_entry(change, hunk))
-        elif hunk.removed:
-            removed.append(_removed_entry(change, hunk, function))
-    return symbols
+            focus.unclassified_entries.append(_unclassified_entry(change, hunk))
+        elif hunk.removed_lines:
+            focus.removed_entries.append(_removed_entry(change, hunk, function))
+    return focus
 
 
-def _added_line_positions(change: FileChange) -> set[tuple[str, int]]:
-    """`(file, line)` of every line the change added, in new-side numbering."""
+def _added_positions(change: FileChange) -> set[tuple[str, int]]:
+    """`(file, line number)` of every line the change added, in new-side numbering."""
     return {
         (change.path, hunk.new_start + offset)
         for hunk in change.hunks
@@ -592,8 +694,8 @@ def _grep_revision(base: str) -> str | None:
     """Right-hand revision of a range `base`; None when `base` is not a range."""
     if ".." not in base:
         return None
-    revision = base.rpartition("..")[2] or "HEAD"
-    if revision.startswith("-"):
+    revision = base.rpartition("..")[2] or DEFAULT_RANGE_END
+    if _looks_like_option(revision):
         raise GitError(f"git grep: revision must not start with '-': {revision}")
     return revision
 
@@ -603,17 +705,52 @@ def _whole_word_re(symbol: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}(?![A-Za-z0-9_])")
 
 
+def _parse_grep_records(output: str, prefix: str) -> Iterator[tuple[str, int, str]]:
+    """Yield `(path, line number, text)` for each `git grep -n -z` record."""
+    for record in output.split("\n"):
+        fields = record.split(_GREP_FIELD_SEPARATOR, _GREP_FIELD_COUNT - 1)
+        if len(fields) == _GREP_FIELD_COUNT:
+            path, line_text, text = fields
+            yield path.removeprefix(prefix), int(line_text), text
+
+
+def _collect_sites(
+    records: Iterator[tuple[str, int, str]],
+    symbols: list[str],
+    added_positions: set[tuple[str, int]],
+) -> dict[str, list[dict]]:
+    """Attribute each hit to the symbols it names as whole words.
+
+    A symbol stops collecting at one site past `MAX_CALL_SITES_PER_SYMBOL`.
+    """
+    word_res = {symbol: _whole_word_re(symbol) for symbol in symbols}
+    sites: dict[str, list[dict]] = {symbol: [] for symbol in symbols}
+    collecting = list(symbols)
+    for path, line_number, text in records:
+        if (path, line_number) in added_positions:
+            continue
+        defined = definition_name(text)
+        for symbol in collecting:
+            if defined != symbol and word_res[symbol].search(text):
+                site = {"file": path, "line": line_number, "text": _cut(text)}
+                sites[symbol].append(site)
+        collecting = [
+            s for s in collecting if len(sites[s]) <= MAX_CALL_SITES_PER_SYMBOL
+        ]
+        if not collecting:
+            break
+    return sites
+
+
 def _find_callers(
     root: str,
     symbols: list[str],
-    added_lines: set[tuple[str, int]],
+    added_positions: set[tuple[str, int]],
     revision: str | None,
 ) -> list[dict]:
     """Call sites for every symbol from one `git grep`, outside the diff's lines.
 
-    Searches the working tree, or `revision` when one is given. Each hit goes
-    to every symbol it names as a whole word; a symbol stops collecting at one
-    site past `MAX_CALL_SITES_PER_SYMBOL`.
+    Searches the working tree, or `revision` when one is given.
     """
     if not symbols:
         return []
@@ -623,32 +760,13 @@ def _find_callers(
         [*_GREP_ARGS, *patterns, *([revision] if revision else []), "--"],
         ok_codes=GREP_OK_CODES,
     )
-    prefix = f"{revision}:" if revision else ""
-    word_res = {symbol: _whole_word_re(symbol) for symbol in symbols}
-    hits: dict[str, list[dict]] = {symbol: [] for symbol in symbols}
-    collecting = set(symbols)
-    for record in output.split("\n"):
-        fields = record.split(_GREP_FIELD_SEPARATOR, _GREP_FIELD_COUNT - 1)
-        if len(fields) != _GREP_FIELD_COUNT:
-            continue
-        path, line_text, text = fields
-        path = path.removeprefix(prefix)
-        line = int(line_text)
-        if (path, line) in added_lines:
-            continue
-        defined = definition_name(text)
-        for symbol in sorted(collecting):
-            if defined != symbol and word_res[symbol].search(text):
-                hits[symbol].append({"file": path, "line": line, "text": _cut(text)})
-                if len(hits[symbol]) > MAX_CALL_SITES_PER_SYMBOL:
-                    collecting.discard(symbol)
-        if not collecting:
-            break
+    records = _parse_grep_records(output, f"{revision}:" if revision else "")
+    sites = _collect_sites(records, symbols, added_positions)
     return [
         {
             "symbol": symbol,
-            "sites": hits[symbol][:MAX_CALL_SITES_PER_SYMBOL],
-            "truncated": len(hits[symbol]) > MAX_CALL_SITES_PER_SYMBOL,
+            "sites": sites[symbol][:MAX_CALL_SITES_PER_SYMBOL],
+            "truncated": len(sites[symbol]) > MAX_CALL_SITES_PER_SYMBOL,
         }
         for symbol in symbols
     ]
@@ -656,23 +774,27 @@ def _find_callers(
 
 def collect_focus(root: str, base: str) -> dict:
     """Build the focus list for the working tree against `base`."""
-    diff_text = _read_diff(root, base)
-    removed: list[dict] = []
-    unclassified: list[dict] = []
+    changes = parse_diff(_read_diff(root, base))
+    blobs = _read_blobs(root, _wanted_blob_ids(changes))
+    removed_entries: list[dict] = []
+    unclassified_entries: list[dict] = []
     symbols: set[str] = set()
-    added_lines: set[tuple[str, int]] = set()
-    for change in parse_diff(diff_text):
-        symbols |= _classify_file(root, change, removed, unclassified)
-        added_lines |= _added_line_positions(change)
+    added_positions: set[tuple[str, int]] = set()
+    for change in changes:
+        focus = _classify_file(root, change, blobs)
+        removed_entries.extend(focus.removed_entries)
+        unclassified_entries.extend(focus.unclassified_entries)
+        symbols |= focus.symbols
+        added_positions |= _added_positions(change)
     ordered = sorted(symbols)
     callers = _find_callers(
-        root, ordered[:MAX_SYMBOLS], added_lines, _grep_revision(base)
+        root, ordered[:MAX_SYMBOLS], added_positions, _grep_revision(base)
     )
     return {
-        "removed": removed,
+        "removed": removed_entries,
         "callers": callers,
         "symbolsTruncated": len(ordered) > MAX_SYMBOLS,
-        "unclassified": unclassified,
+        "unclassified": unclassified_entries,
     }
 
 
@@ -688,7 +810,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    if args.base.startswith("-"):
+    if _looks_like_option(args.base):
         parser.error("--base must be a revision, not an option")
 
     try:

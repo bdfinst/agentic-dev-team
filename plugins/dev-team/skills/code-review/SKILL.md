@@ -518,7 +518,10 @@ which lens probably no-ops. Same evidence-first discipline
 lists, for a diff, each
 removed or replaced hunk with its enclosing function, and the call sites of
 each changed symbol outside the diff. It prints `{"removed": [...],
-"callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. No step of this skill runs it yet.
+"callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. An entry carries
+`truncated: true` when its lines or call sites were capped; `symbolsTruncated`
+is true when changed symbols past the cap were not searched. No step of this
+skill runs it yet.
 
 ### 4. Run each enabled agent
 

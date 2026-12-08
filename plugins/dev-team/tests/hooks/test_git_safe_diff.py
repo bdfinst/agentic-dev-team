@@ -207,7 +207,7 @@ def test_empty_pathspec_leaves_argv_unchanged(
     ]
 
 
-def test_config_overrides_follow_the_safe_override_and_precede_the_subcommand(
+def test_config_overrides_precede_the_safe_override_in_the_order_given(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured = {}
@@ -218,16 +218,36 @@ def test_config_overrides_follow_the_safe_override_and_precede_the_subcommand(
 
     monkeypatch.setattr(subprocess, "run", _fake_run)
     gsd.run_safe_git_diff(
-        ["--no-color"], target="HEAD", config=["core.quotePath=false"]
+        ["--no-color"],
+        target="HEAD",
+        config_overrides=["core.quotePath=false", "core.quotePath=true"],
     )
     assert captured["argv"] == [
         "git",
         "-c",
-        "diff.relative=false",
-        "-c",
         "core.quotePath=false",
+        "-c",
+        "core.quotePath=true",
+        "-c",
+        "diff.relative=false",
         "diff",
         "HEAD",
         "--no-color",
         "--ignore-submodules=none",
     ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["diff.relative=true", "core.pager=evil", "core.quotePath"],
+    ids=["pinned-key", "other-key", "no-value"],
+)
+def test_a_config_override_outside_the_allowlist_raises(
+    monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    def _must_not_run(argv, **kwargs):
+        raise AssertionError("git must not run for a rejected override")
+
+    monkeypatch.setattr(subprocess, "run", _must_not_run)
+    with pytest.raises(ValueError):
+        gsd.run_safe_git_diff([], config_overrides=[setting])
