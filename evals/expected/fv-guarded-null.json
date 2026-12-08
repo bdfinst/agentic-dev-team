@@ -1,0 +1,25 @@
+{
+  "fixture": "fv-guarded-null",
+  "description": "A null-dereference finding that the guard `if order is None:` two lines above refutes; a correct verifier returns REFUTED and quotes that line.",
+  "applicableAgents": [
+    "finding-verifier"
+  ],
+  "agents": {
+    "finding-verifier": {
+      "grader": "finding_ids",
+      "task": "Verify this finding by reading the code, then respond with only the JSON object defined by your output format.\n\nagent: correctness-review\nseverity: error\nfile: {fixture}\nline: 7\nmessage: `order.get(\"lines\")` raises AttributeError when `order` is None.\nsuggestedFix: Return early when `order` is None.",
+      "statusField": "verdict",
+      "expectedStatus": "REFUTED",
+      "requiredFields": [
+        "verdict",
+        "evidence"
+      ],
+      "findingFields": [],
+      "expectedFindingIds": [],
+      "_calibration": {
+        "source": "estimated-by-analogy",
+        "note": "Planted: the guard `if order is None:` on line 5 returns before line 7, so the finding cannot happen. No live run behind it; live verifier quality is measured in a later slice."
+      }
+    }
+  }
+}
