@@ -330,6 +330,25 @@ class TestClassifyRound:
         second = fs.classify_round([_f(line=43)], first["all_keys"], round_number=2)
         assert len(second["all_keys"]) == 1
 
+    def test_a_refuted_finding_is_not_new_and_leaves_no_key(self):
+        result = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+
+        assert result["new"] == []
+        assert result["carried"] == []
+        assert result["new_keys"] == []
+        assert result["all_keys"] == []
+
+    def test_a_finding_refuted_then_confirmed_later_is_new_and_actionable(self):
+        first = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+
+        second = fs.classify_round(
+            [_f(line=43, verdict="CONFIRMED")], first["all_keys"], round_number=2
+        )
+
+        assert len(second["new"]) == 1
+        assert len(second["actionable_new"]) == 1
+        assert second["terminate"] is False
+
     def test_non_dict_entries_are_ignored(self):
         result = fs.classify_round(["oops", None, _f()], [], round_number=1)
         assert len(result["new"]) == 1

@@ -258,6 +258,11 @@ def classify_round(findings, prior_keys, round_number: int) -> dict:
        here.
     3. Otherwise the loop continues.
 
+    A finding a verifier marked `verdict: "REFUTED"` is skipped: it is not
+    new, not carried, and leaves no key in the ledger. A later round that
+    reports the same finding without a REFUTED verdict therefore counts it
+    as new, so a wrong refutation cannot hide a real defect from the loop.
+
     Round 1 never terminates on rule 2 with findings outstanding: its
     actionability is step 5b's table, not this severity floor. Callers pass
     `round_number=1` for the initial panel and it is treated as continuing
@@ -267,7 +272,7 @@ def classify_round(findings, prior_keys, round_number: int) -> dict:
     new, carried = [], []
     keys_this_round = []
     for finding in findings:
-        if not isinstance(finding, dict):
+        if not isinstance(finding, dict) or finding.get("verdict") == VERDICT_REFUTED:
             continue
         key = finding_key(finding)
         keys_this_round.append(key)
