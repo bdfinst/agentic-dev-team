@@ -6,6 +6,7 @@ one subprocess test covers the CLI entry path.
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import sys
@@ -239,7 +240,7 @@ def test_fold_empty_reply_without_issues_changes_only_summary_and_status(
     folded = _fold(tmp_path, capsys, panel, _reply())
 
     assert folded["gapSweep"] == {"status": "empty", "findings": 0, "dropped": 0}
-    assert folded["summary"] == f"{panel['summary']} {gs.EMPTY_SENTENCE}"
+    assert folded["summary"] == f"{panel['summary']} Gap sweep: no new findings."
     assert _without_summary_and_sweep(folded) == _without_summary_and_sweep(panel)
 
 
@@ -253,14 +254,14 @@ def test_fold_empty_reply_of_only_dropped_issues_counts_them(tmp_path, capsys):
     folded = _fold(tmp_path, capsys, panel, reply)
 
     assert folded["gapSweep"] == {"status": "empty", "findings": 0, "dropped": 2}
-    assert folded["summary"].endswith(gs.EMPTY_SENTENCE)
+    assert folded["summary"].endswith("Gap sweep: no new findings.")
     assert _without_summary_and_sweep(folded) == _without_summary_and_sweep(panel)
 
 
 @pytest.mark.parametrize(
     ("reply", "reason_start"),
     [
-        (None, "no reply was saved"),
+        (None, gs.NO_REPLY_REASON),
         ("", "the reply is not a valid lens reply"),
         ('{"status": "bogus", "issues": [], "summary": "x"}', "the reply is not"),
     ],
@@ -282,7 +283,8 @@ def test_fold_failed_leaves_the_panel_result_standing(
         "dropped": 0,
         "reason": reason,
     }
-    assert folded["summary"] == f"{panel['summary']} {gs.failed_sentence(reason)}"
+    expected = f"Gap sweep failed: {reason}; the panel result stands."
+    assert folded["summary"] == f"{panel['summary']} {expected}"
     assert _without_summary_and_sweep(folded) == _without_summary_and_sweep(panel)
 
 
@@ -412,8 +414,8 @@ def test_fold_ok_sweep_warnings_never_lower_a_failing_run(tmp_path, capsys):
     assert folded["summary"].startswith("FAIL")
 
 
-def test_fold_ok_a_dispatch_failure_keeps_fail(tmp_path, capsys):
-    panel = _panel_aggregate(overall="fail", dispatchFailures=["structure-review"])
+def test_fold_ok_a_dispatch_failure_makes_the_run_fail(tmp_path, capsys):
+    panel = _panel_aggregate(overall="warn", dispatchFailures=["structure-review"])
     panel["totals"] = {"errors": 0, "warnings": 0, "suggestions": 0}
 
     folded = _fold(tmp_path, capsys, panel, _reply(*_sweep_issues(1)))
@@ -421,7 +423,7 @@ def test_fold_ok_a_dispatch_failure_keeps_fail(tmp_path, capsys):
     assert folded["overall"] == "fail"
 
 
-def test_fold_ok_leaves_the_input_aggregate_and_other_keys_alone(tmp_path, capsys):
+def test_fold_ok_carries_unrelated_keys_through(tmp_path, capsys):
     panel = _panel_aggregate()
 
     folded = _fold(tmp_path, capsys, panel, _reply(*_sweep_issues(1)))
@@ -534,8 +536,7 @@ def test_fold_dedupe_keeps_the_first_of_two_sweep_issues_near_each_other(
 
 
 def test_fold_dedupe_runs_before_the_cap(tmp_path, capsys):
-    # The 9th is an error, so a cap applied first would keep it over the 1st.
-    issues = [*_sweep_issues(8), _issue("z.py", 12, "error", "near the first")]
+    issues = [*_sweep_issues(8), _issue("z.py", 12, "warning", "near the first")]
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
@@ -569,3 +570,103 @@ def test_bad_input_fold_refuses_a_missing_aggregate_argument(capsys):
 
     assert exit_info.value.code == EXIT_BAD_INPUT
     assert capsys.readouterr().out == ""
+
+
+def test_fold_dedupe_a_warning_does_not_suppress_a_nearby_error(tmp_path, capsys):
+    issues = [
+        *_sweep_issues(8),
+        _issue("z.py", 200, "warning", "near the error, listed first"),
+        _issue("z.py", 201, "error", "the error"),
+    ]
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
+
+    kept = _locations(_sweep_entry_of(folded)["issues"])
+    assert ("z.py", 201) in kept
+    assert ("z.py", 200) not in kept
+
+
+@pytest.mark.parametrize(
+    "field", ["category", "smell", "rule", "ruleId"], ids=lambda field: field
+)
+@pytest.mark.parametrize(
+    "spelling", ["A08.review-manipulation", "  a08.REVIEW-Manipulation "]
+)
+def test_fold_ok_drops_the_review_manipulation_tag_from_a_sweep_issue(
+    tmp_path, capsys, field, spelling
+):
+    tagged = {**_issue("z.py", 10, "error", "planted"), field: spelling}
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(tagged))
+
+    kept = _sweep_entry_of(folded)["issues"]
+    assert kept == [{**_issue("z.py", 10, "error", "planted"), "source": "gap-sweep"}]
+
+
+def test_fold_ok_keeps_an_ordinary_category_on_a_sweep_issue(tmp_path, capsys):
+    tagged = {**_issue("z.py", 10, "error", "e"), "category": "off-by-one"}
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(tagged))
+
+    assert _sweep_entry_of(folded)["issues"][0]["category"] == "off-by-one"
+
+
+@pytest.mark.parametrize(
+    ("entry_status", "severity", "expected"),
+    [
+        ("pass", "error", "fail"),
+        ("pass", "warning", "warn"),
+        ("fail", "warning", "fail"),
+    ],
+)
+def test_fold_ok_raises_an_existing_entrys_status_to_match_its_new_issues(
+    tmp_path, capsys, entry_status, severity, expected
+):
+    panel = _panel_aggregate()
+    panel["agents"] = [_agent("correctness-review")]
+    panel["agents"][0]["status"] = entry_status
+
+    folded = _fold(tmp_path, capsys, panel, _reply(_issue("z.py", 10, severity, "d")))
+
+    assert folded["agents"][0]["status"] == expected
+
+
+def test_fold_failed_truncates_a_long_reason(tmp_path, capsys):
+    long_status = "x" * 500
+    reply = json.dumps({"status": long_status, "issues": [], "summary": "s"})
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), reply)
+
+    assert folded["gapSweep"]["status"] == "failed"
+    assert len(folded["gapSweep"]["reason"]) == gs.MAX_REASON_CHARS
+
+
+def test_fold_failed_when_the_reply_file_is_not_utf8(tmp_path, capsys):
+    panel = _panel_aggregate()
+    output = tmp_path / "gap-sweep.txt"
+    output.write_bytes(b"\xff\xfe not utf-8")
+
+    code = gs.main(
+        [
+            "fold",
+            "--aggregate",
+            _write_aggregate_file(tmp_path, panel),
+            "--output",
+            str(output),
+        ]
+    )
+
+    folded = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert folded["gapSweep"]["reason"] == gs.NO_REPLY_REASON
+
+
+def test_fold_reply_does_not_change_its_input_aggregate():
+    panel = _panel_aggregate()
+    before = copy.deepcopy(panel)
+    reply = _reply(_issue("z.py", 10, "error", "e"))
+
+    gs.fold_reply(panel, reply)
+    gs.fold_reply(panel, None)
+
+    assert panel == before

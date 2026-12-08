@@ -11,7 +11,9 @@ around that dispatch that a model must not make:
   ``MAX_SWEEP_FINDINGS``, labels each ``source: "gap-sweep"``, and files it
   under ``correctness-review`` so the refute pass and the fix loop treat it
   as any other issue of that lens. A missing or invalid reply leaves the
-  panel result standing.
+  panel result standing. Kept issues are appended last to ``agents[]`` issues
+  and to ``topFindings``; ``consolidate``'s ``topFindings`` sort is not
+  applied again.
 
 Usage:
     gap_sweep.py prompt --aggregate <path> [--focus-prompt <file>]
@@ -37,7 +39,9 @@ from consolidate import severity_rank, totals_bucket
 from finding_signature import LINE_TOLERANCE, is_line_number, normalize_path
 from refute_pass import (
     EXIT_BAD_INPUT,
+    VERIFIABLE_SEVERITIES,
     InputError,
+    is_review_manipulation_category,
     load_aggregate,
     overall_from_totals,
     with_status_word,
@@ -63,12 +67,14 @@ STATUS_OK = "ok"
 STATUS_EMPTY = "empty"
 STATUS_FAILED = "failed"
 
-#: Only these severities are kept; the refute pass verifies exactly these.
-KEPT_SEVERITIES = frozenset({"error", "warning"})
+#: The longest failure reason ``fold`` reports, so a long echoed value in a
+#: malformed reply cannot flood the summary.
+MAX_REASON_CHARS = 200
 
 _OVERALL_RANK = {"pass": 0, "warn": 1, "fail": 2}
 
 EMPTY_SENTENCE = "Gap sweep: no new findings."
+NO_REPLY_REASON = "no readable reply was saved"
 
 REPORTED_HEADING = "## Findings already reported"
 NO_FINDINGS_MARKER = "(none)"
@@ -149,11 +155,11 @@ def _reply_issues(raw_reply: str | None) -> tuple[list | None, str]:
     """The reply's ``issues`` list, or ``None`` with a one-line reason when
     the reply is missing or fails the lens output contract."""
     if raw_reply is None:
-        return None, "no reply was saved"
+        return None, NO_REPLY_REASON
     verdict = classify_and_validate(raw_reply)
     if not verdict["valid"]:
         reason = f"the reply is not a valid lens reply ({verdict['shape']}): {verdict['error']}"
-        return None, _one_line(reason)
+        return None, _one_line(reason)[:MAX_REASON_CHARS]
     return extract_json_object(raw_reply).parsed["issues"], ""
 
 
@@ -172,7 +178,7 @@ def _panel_locations(aggregate: dict) -> list[tuple[str, int]]:
 def _is_keepable(issue: dict) -> bool:
     """An ``error``/``warning`` with a file and an integer line."""
     return (
-        issue.get("severity") in KEPT_SEVERITIES
+        issue.get("severity") in VERIFIABLE_SEVERITIES
         and isinstance(issue.get("file"), str)
         and bool(normalize_path(issue.get("file")))
         and is_line_number(issue.get("line"))
@@ -187,31 +193,42 @@ def _is_near(location: tuple[str, int], others: list[tuple[str, int]]) -> bool:
     )
 
 
-def _new_issues(aggregate: dict, issues: list) -> list[dict]:
-    """The reply's keepable issues in reply order, without one near a panel
-    issue or an earlier kept one. No cap applied."""
+def _selected_issues(aggregate: dict, issues: list) -> list[dict]:
+    """The issues to keep: the reply's keepable issues, errors first (reply
+    order within a severity), without one near a panel issue or an issue
+    already kept, then the first ``MAX_SWEEP_FINDINGS``. Dedupe runs before
+    the cap, and a more severe issue is considered first, so a warning never
+    suppresses a nearby error and a cut issue suppresses nothing."""
+    ranked = sorted(
+        (issue for issue in issues if _is_keepable(issue)),
+        key=lambda issue: -severity_rank(issue["severity"]),
+    )
     seen = _panel_locations(aggregate)
-    fresh = []
-    for issue in issues:
-        location = (normalize_path(issue.get("file")), issue.get("line"))
-        if _is_keepable(issue) and not _is_near(location, seen):
-            fresh.append(issue)
+    kept = []
+    for issue in ranked:
+        location = (normalize_path(issue["file"]), issue["line"])
+        if not _is_near(location, seen):
+            kept.append(issue)
             seen.append(location)
-    return fresh
+    return kept[:MAX_SWEEP_FINDINGS]
 
 
-def _capped(issues: list[dict]) -> list[dict]:
-    """At most ``MAX_SWEEP_FINDINGS`` issues, errors before warnings, reply
-    order within a severity."""
-    by_severity = sorted(issues, key=lambda issue: -severity_rank(issue["severity"]))
-    return by_severity[:MAX_SWEEP_FINDINGS]
+#: Issue fields that can carry a category tag (see ``finding_category``).
+_CATEGORY_FIELDS = ("category", "smell", "rule", "ruleId")
 
 
 def _labelled(issue: dict) -> dict:
     """The kept issue as the review carries it. A verdict in the reply is
-    dropped: only the refute pass writes one."""
+    dropped: only the refute pass writes one. A review-manipulation tag is
+    dropped too: that category belongs to ``security-review``, and on a sweep
+    issue it would exempt a made-up finding from verification."""
     return {
-        **{key: value for key, value in issue.items() if key != "verdict"},
+        **{
+            key: value
+            for key, value in issue.items()
+            if key != "verdict"
+            and not (key in _CATEGORY_FIELDS and is_review_manipulation_category(value))
+        },
         "source": SWEEP_SOURCE,
     }
 
@@ -227,27 +244,29 @@ def _top_finding(issue: dict) -> dict:
     }
 
 
+def _more_severe(first: str, second: str) -> str:
+    return max(first, second, key=lambda word: _OVERALL_RANK.get(word, -1))
+
+
 def _sweep_entry(result: dict, kept: list[dict]) -> dict:
-    """The ``correctness-review`` entry of ``result["agents"]``, created
-    when the panel had none."""
+    """The ``correctness-review`` entry of ``result["agents"]``, created when
+    the panel had none, with its status raised to what ``kept`` implies:
+    ``fail`` when one is an error, else ``warn``."""
+    implied = "fail" if any(i["severity"] == "error" for i in kept) else "warn"
     for agent in result["agents"]:
         if isinstance(agent, dict) and agent.get("agentName") == SWEEP_AGENT:
             if not isinstance(agent.get("issues"), list):
                 agent["issues"] = []
+            agent["status"] = _more_severe(str(agent.get("status")), implied)
             return agent
-    has_error = any(issue["severity"] == "error" for issue in kept)
     entry = {
         "agentName": SWEEP_AGENT,
-        "status": "fail" if has_error else "warn",
+        "status": implied,
         "issues": [],
         "summary": found_sentence(len(kept)),
     }
     result["agents"].append(entry)
     return entry
-
-
-def _more_severe(first: str, second: str) -> str:
-    return max(first, second, key=lambda word: _OVERALL_RANK.get(word, -1))
 
 
 def _with_found(aggregate: dict, kept: list[dict], dropped: int) -> dict:
@@ -287,7 +306,7 @@ def fold_reply(aggregate: dict, raw_reply: str | None) -> dict:
             "reason": reason,
         }
         return _unchanged_with(aggregate, status, failed_sentence(reason))
-    kept = _capped(_new_issues(aggregate, issues))
+    kept = _selected_issues(aggregate, issues)
     dropped = len(issues) - len(kept)
     if not kept:
         status = {"status": STATUS_EMPTY, "findings": 0, "dropped": dropped}
@@ -321,8 +340,8 @@ def _read_reply(path: str | None) -> str | None:
     if path is None:
         return None
     try:
-        return Path(path).read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError):
         return None
 
 

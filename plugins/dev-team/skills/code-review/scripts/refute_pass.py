@@ -96,10 +96,13 @@ def _severity(issue: dict) -> str:
     return str(issue.get("severity", "")).lower()
 
 
-def _normalized_category(issue: dict) -> str:
-    """The issue's category, stripped and case-folded, so a variant spelling
-    of the review-manipulation category is still excluded."""
-    return finding_category(issue).strip().casefold()
+def is_review_manipulation_category(value) -> bool:
+    """True when ``value`` is the review-manipulation category, compared after
+    strip and case-fold so a variant spelling is still caught."""
+    return (
+        isinstance(value, str)
+        and value.strip().casefold() == _REVIEW_MANIPULATION_NORMALIZED
+    )
 
 
 def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
@@ -126,7 +129,7 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
             if (
                 isinstance(issue, dict)
                 and _severity(issue) in VERIFIABLE_SEVERITIES
-                and _normalized_category(issue) != _REVIEW_MANIPULATION_NORMALIZED
+                and not is_review_manipulation_category(finding_category(issue))
             ):
                 key = finding_key({**issue, "agent": name})
                 refs.append(IssueRef(f"{name}.{index}", name, issue, key))
