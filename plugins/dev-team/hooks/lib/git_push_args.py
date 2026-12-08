@@ -20,6 +20,10 @@ GIT_PUSH = f"{GIT}-{PUSH}"
 ALIAS_PREFIX = "alias."
 # An alias that starts with this runs a shell command.
 SHELL_ALIAS_MARKER = "!"
+# Why a push cannot be read, for `Push.unreadable_reason`.
+UNREADABLE_ALIAS = "a git alias runs a command the scan cannot see"
+UNREADABLE_ALIAS_CHAIN = "a git alias chain is too deep to follow"
+UNREADABLE_UPSTREAM = "the upstream a bare push follows is set in this command"
 
 _MAX_ALIAS_DEPTH = 10
 # git options that take the next word as their value.
@@ -101,13 +105,17 @@ class Push:
     refspecs: tuple[str, ...] = ()
     is_bulk: bool = False  # --all, --branches, --mirror
     pushes_tags: bool = False
-    has_unreadable_alias: bool = False  # an alias the scan cannot expand
+    # Why the push cannot be read (an alias, an upstream set on the command
+    # line); empty when it can.
+    unreadable_reason: str = ""
     follows_upstream: bool = False  # -c push.default=upstream: a bare push follows it
     # Config set on the command line may make an unknown subcommand an alias for
     # a push; the scan cannot tell which.
     may_be_alias: bool = False
     # `-c include.path=...`: an included file the scan cannot read sets config.
     sets_config: bool = False
+    # `-c remote.<n>.push=<refspec>` values: a push to that remote sends them.
+    config_refspecs: tuple[str, ...] = ()
 
 
 def command_name(word: str) -> str:
@@ -134,6 +142,7 @@ class _GitHead:
     is_bulk: bool = False
     follows_upstream: bool = False
     overrides_branch: bool = False  # `-c branch.<n>.<key>=...`
+    config_refspecs: list[str] = field(default_factory=list)  # `-c remote.<n>.push=`
     includes_config: bool = False  # `-c include.path=...`
 
 
@@ -153,6 +162,8 @@ def _read_git_head(argv: list[str], env_aliases: frozenset[str]) -> _GitHead:
                 head.aliases[key[len(ALIAS_PREFIX) :].lower()] = value
             elif _config_pushes_many_branches(key, value):
                 head.is_bulk = True
+                if _is_remote_push_key(key):
+                    head.config_refspecs.append(value)
             elif key.lower() == "push.default" and value in ("upstream", "tracking"):
                 head.follows_upstream = True
             i += 2
@@ -220,13 +231,15 @@ def parse_push(
             break
         words = _alias_words(expansion)
         if words is None:
-            return Push(directories, is_redirected, has_unreadable_alias=True)
+            return Push(directories, is_redirected, unreadable_reason=UNREADABLE_ALIAS)
         if not words:
             return None
         subcommand, rest = words[0], [*words[1:], *rest]
     else:
         # More levels than any sane alias chain: a loop, or too deep to follow.
-        return Push(directories, is_redirected, has_unreadable_alias=True)
+        return Push(
+            directories, is_redirected, unreadable_reason=UNREADABLE_ALIAS_CHAIN
+        )
     if subcommand != PUSH:
         if config_set and subcommand.lower() not in _NON_PUSH_BUILTINS:
             return Push(
@@ -238,15 +251,24 @@ def parse_push(
         return None
     if head.follows_upstream and head.overrides_branch:
         # The upstream the push follows is set on the command line: unreadable.
-        return Push(directories, is_redirected, has_unreadable_alias=True)
+        return Push(directories, is_redirected, unreadable_reason=UNREADABLE_UPSTREAM)
     push = _parse_push_arguments(
         rest, directories, is_redirected, head.is_bulk, head.follows_upstream
     )
-    return replace(push, sets_config=head.includes_config)
+    return replace(
+        push,
+        sets_config=head.includes_config,
+        config_refspecs=tuple(head.config_refspecs),
+    )
 
 
 def _is_branch_key(key: str) -> bool:
     return key.lower().startswith("branch.")
+
+
+def _is_remote_push_key(key: str) -> bool:
+    key = key.lower()
+    return key.startswith("remote.") and key.endswith(".push")
 
 
 def _is_include_key(key: str) -> bool:

@@ -12,8 +12,9 @@ Contract (docs/python-hook-contract.md):
             recorded as fail-open.
 
 Best effort. A push it cannot read (config set in the same command, a script
-on stdin, a built subcommand or refspec) is checked against the prototype
-branches that exist, so only a command that could send one is blocked.
+on stdin, a built subcommand or refspec, a command the parser rejects) is
+checked against the prototype branches that exist, so only a command that
+could send one is blocked.
 
 Not covered:
 - Config set in an earlier tool call or in a config file on disk (an alias,
@@ -22,8 +23,13 @@ Not covered:
   `git branch -u`) is covered.
 - Shell aliases and functions from the user's rc file (an oh-my-zsh `gp`).
 - A script the command only names (`make deploy`, a script file run by path).
-- A separate clone reached by a `cd` or wrapper chdir the scan does not know.
+- A separate clone reached by a `cd` or wrapper chdir the scan does not know,
+  and any `cd` in a command the parser rejects: only the starting directory
+  is checked.
 - A time budget over all git probes; each probe has its own timeout.
+- Arithmetic on a variable set in an earlier tool call (`(( n = y ))`,
+  `$((y))`): bash runs a command hidden in its array subscript.
+  `declare -i` and `let` on an expanded value are covered.
 - A crash in the hook itself: it exits non-blocking (fail-open).
 - `git send-pack`, and a person who runs git in their own terminal.
 
@@ -162,6 +168,20 @@ _NON_RUNNERS = frozenset(
         "less", "head", "tail", "tldr", "git-help",
     }
 )  # fmt: skip
+# Options that make one of those commands run a program after all
+# (`man -P <pager>`, `rg --pre <command>`).
+_NON_RUNNER_RUN_OPTIONS = {
+    "man": ("-P", "--pager", "-H", "--html"),
+    "rg": ("--pre",),
+}
+# Script operands that name stdin.
+_STDIN_SCRIPT_PATHS = frozenset({"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"})
+# Builtins that evaluate their arguments as arithmetic, which runs a command
+# substitution hidden in an array subscript (`declare -i n=$y`, `let n=$y`).
+_ARITHMETIC_BUILTINS = frozenset({"let"})
+_ARITHMETIC_DECLARE_BUILTINS = frozenset(
+    {"declare", "typeset", "local", "export", "readonly"}
+)
 # `git config` options and subcommands that only read.
 _CONFIG_READ_OPTIONS = frozenset(
     {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list"}
@@ -367,12 +387,13 @@ def _check_refspec(
 
 
 def _check_push(push: Push, bases: list[str | None], probe: Probe) -> str | None:
-    if push.has_unreadable_alias:
-        return _unchecked_message("a git alias runs a command the scan cannot see")
+    if push.unreadable_reason:
+        return _unchecked_message(push.unreadable_reason)
     if push.may_be_alias:
         return None  # the caller checks the prototype branches that exist
     directories = _effective_directories(bases, push)
-    for spec in push.refspecs:
+    # `-c remote.<n>.push=<refspec>` sends its refspec like one on the command line.
+    for spec in (*push.config_refspecs, *push.refspecs):
         if (message := _check_refspec(spec, probe, directories)) is not None:
             return message
     if push.is_bulk:
@@ -396,11 +417,37 @@ def _runs_unseen_script(segment: bash_segments.Segment) -> bool:
     )
 
 
+def _runs_a_program(argv: list[str]) -> bool:
+    """True for a print-or-look-up command given an option that runs a program
+    (`man -P 'git push ...'`, `rg --pre git`)."""
+    options = _NON_RUNNER_RUN_OPTIONS.get(command_name(argv[0]), ())
+    for word in argv[1:]:
+        name = word.partition("=")[0]
+        # A short option may sit in a cluster (`man -aP 'cmd'`).
+        in_cluster = not word.startswith("--") and any(
+            word.startswith("-") and option[1] in word[1:]
+            for option in options
+            if not option.startswith("--")
+        )
+        if name in options or in_cluster:
+            return True
+    return False
+
+
+def _only_prints(argv: list[str]) -> bool:
+    """True for a command that only prints or looks up its arguments."""
+    return (
+        bool(argv)
+        and command_name(argv[0]) in _NON_RUNNERS
+        and not _runs_a_program(argv)
+    )
+
+
 def _git_tails(argv: list[str]) -> list[tuple[int, list[str]]]:
     """`(index, argv[index:])` for every word that runs git or `git-push`, so
     a wrapper (`xcrun git push`, `uv run git push`) does not hide the push.
     A command that only prints or looks up its arguments has none."""
-    if argv and command_name(argv[0]) in _NON_RUNNERS:
+    if _only_prints(argv):
         return []
     return [
         (index, argv[index:])
@@ -478,10 +525,10 @@ def _shell_words(text: str, depth: int = 0) -> list[str]:
     return words
 
 
-def _sets_config(command: str, segments: list[bash_segments.Segment]) -> bool:
-    return any(
-        _ENV_CONFIG_ASSIGNMENT_RE.match(word) for word in _shell_words(command)
-    ) or any(_edits_push_config(segment.argv) for segment in segments)
+def _sets_config(words: list[str], segments: list[bash_segments.Segment]) -> bool:
+    return any(_ENV_CONFIG_ASSIGNMENT_RE.match(word) for word in words) or any(
+        _edits_push_config(segment.argv) for segment in segments
+    )
 
 
 @dataclass(frozen=True)
@@ -496,6 +543,8 @@ class _CommandEnv:
     # The text holds a `git` word and a `push` word: a script it feeds to a
     # shell or interpreter on stdin may run a push.
     names_git_push: bool = False
+    # The command's words with quoting resolved.
+    words: tuple[str, ...] = ()
 
 
 def _names_git_and_push(command: str) -> bool:
@@ -504,11 +553,29 @@ def _names_git_and_push(command: str) -> bool:
 
 
 def _command_env(command: str, segments: list[bash_segments.Segment]) -> _CommandEnv:
+    words = _shell_words(command)
     return _CommandEnv(
         _ENV_REDIRECT_RE.search(command) is not None,
-        _sets_config(command, segments),
+        _sets_config(words, segments),
         _names_git_and_push(command),
+        tuple(words),
     )
+
+
+def _config_names_proto(words: tuple[str, ...]) -> str | None:
+    """Block when config set in this command names a prototype destination
+    (`GIT_CONFIG_VALUE_0=HEAD:<prototype>`, `git config remote.o.push ...`):
+    the push may send to it though no prototype branch exists yet."""
+    for word in words:
+        value = word.partition("=")[2] if "=" in word else word
+        value = value.removeprefix("+")
+        # A bare name pushes a local branch of that name, which the check for
+        # existing prototype branches covers; a mapping can create one.
+        if ":" in value and is_proto_destination(value):
+            return _proto_message(
+                branch_name(value.rpartition(":")[2]), _CONFIG_SET_REASON
+            )
+    return None
 
 
 def _mentions_git_or_push(word: str) -> bool:
@@ -547,7 +614,7 @@ def _reads_stdin_script(segment: bash_segments.Segment) -> bool:
     operands = _script_operands(args, is_shell)
     return (
         not operands
-        or "-" in operands
+        or any(operand in _STDIN_SCRIPT_PATHS for operand in operands)
         or (is_shell and any(map(_SHELL_STDIN_FLAG_RE.fullmatch, args)))
     )
 
@@ -564,15 +631,23 @@ def _is_dynamic_git(tail: list[str], segment: bash_segments.Segment) -> bool:
     return subcommand is None or _PLAIN_SUBCOMMAND_RE.fullmatch(subcommand) is None
 
 
-def _is_command_string_word(word: str, runs_eval: bool) -> bool:
+def _attached_options(runs_eval: bool, is_git: bool) -> tuple[str, ...]:
+    """The short markers whose command string may follow in the same word."""
+    options = _ATTACHED_COMMAND_OPTIONS + (_ATTACHED_EVAL_OPTIONS if runs_eval else ())
+    return tuple(option for option in options if not (is_git and option == "-c"))
+
+
+def _is_command_string_word(word: str, runs_eval: bool, is_git: bool = False) -> bool:
     """True for a word that makes the command run a string argument: a marker,
     with or without `=value`, or a short marker with the string attached.
-    `runs_eval` adds the interpreter-only markers (`-e`, `--eval`)."""
+    `runs_eval` adds the interpreter-only markers (`-e`, `--eval`); `is_git`
+    drops `-c`, which sets config for git."""
     option = word.partition("=")[0]
+    if is_git and option == "-c":
+        return False
     if option in _COMMAND_STRING_MARKERS or (runs_eval and option in _EVAL_MARKERS):
         return True
-    attached = _ATTACHED_COMMAND_OPTIONS + (_ATTACHED_EVAL_OPTIONS if runs_eval else ())
-    return len(word) > 2 and word.startswith(attached)
+    return len(word) > 2 and word.startswith(_attached_options(runs_eval, is_git))
 
 
 def _names_git_push(word: str) -> bool:
@@ -581,8 +656,24 @@ def _names_git_push(word: str) -> bool:
     return bool(_GIT_WORD_RE.search(word) and _PUSH_WORD_RE.search(word))
 
 
+def _evaluates_arithmetic(argv: list[str]) -> bool:
+    """True for `let ...` or `declare -i ...` (and its kin) given an expanded
+    value: arithmetic on it runs a command hidden in an array subscript."""
+    if not argv or not any(_has_expansion(word) for word in argv[1:]):
+        return False
+    name = command_name(argv[0])
+    if name in _ARITHMETIC_BUILTINS:
+        return True
+    return name in _ARITHMETIC_DECLARE_BUILTINS and any(
+        word.startswith("-") and not word.startswith("--") and "i" in word[1:]
+        for word in argv[1:]
+    )
+
+
 def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
     """True when a segment whose push the scan did not read may still run one."""
+    if _evaluates_arithmetic(segment.argv):
+        return True
     if segment.opaque_reason:
         return _runs_unseen_script(segment) or any(
             _mentions_git_or_push(word) for word in segment.argv
@@ -596,13 +687,19 @@ def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
     # `git submodule foreach '...'`) and a string argument that is a git push.
     name = command_name(segment.argv[0])
     if name in _NON_RUNNERS:
-        return False
+        # `man -P 'git push ...'` runs its pager, `rg --pre git` runs git on
+        # each file it searches: any git or push word may become a push.
+        return _runs_a_program(segment.argv) and any(
+            _mentions_git_or_push(word) for word in segment.argv[1:]
+        )
     runs_eval = _EVAL_RUNNER_RE.fullmatch(name) is not None
+    # For git itself `-c` sets config (checked elsewhere); it runs no string.
+    is_git = name == GIT
     words = segment.argv[1:]
-    if not any(_is_command_string_word(word, runs_eval) for word in words):
+    if not any(_is_command_string_word(word, runs_eval, is_git) for word in words):
         return False
     # `-x'git push'` arrives as one word, `-xgit push`: read it without the option.
-    attached = _ATTACHED_COMMAND_OPTIONS + (_ATTACHED_EVAL_OPTIONS if runs_eval else ())
+    attached = _attached_options(runs_eval, is_git)
     return any(
         _names_git_push(word[2:] if word.startswith(attached) else word)
         for word in words
@@ -616,6 +713,7 @@ def _check_segment(
     env: _CommandEnv,
 ) -> str | None:
     unseen_reason = segment.opaque_reason or segment.untrusted_reason
+    command_words = env.words
     found_push = False
     is_dynamic_git = False
     for index, tail in _git_tails(segment.argv):
@@ -637,6 +735,10 @@ def _check_segment(
             if index
             else unseen_reason
         )
+        if reason == _CONFIG_SET_REASON and (
+            message := _config_names_proto(command_words)
+        ):
+            return message
         if reason:
             directories = _effective_directories(bases, push)
             if (
@@ -653,25 +755,27 @@ def _check_segment(
     return None
 
 
-def _may_name_a_push(command: str) -> bool:
-    """True when an unparseable `command` may hold a git push once its quoting
-    is resolved (`pu''sh`, `g'i't`)."""
-    return _UNPARSED_PUSH_RE.search(_QUOTE_CHARS_RE.sub("", command)) is not None
-
-
 def decide(command: str, cwd: str, probe: Probe = git_probe) -> str | None:
     """The block message for `command` run in `cwd`, or None to allow it."""
     try:
         segments = bash_segments.parse(command)
     except (bash_segments.Unparseable, RecursionError) as error:
-        if _may_name_a_push(command):
-            why = (
-                "the command nests too deeply"
-                if isinstance(error, RecursionError)
-                else str(error)
-            )
-            return _unchecked_message(f"the command could not be parsed: {why}")
-        return None
+        unquoted = _QUOTE_CHARS_RE.sub("", command)
+        if _UNPARSED_PUSH_RE.search(unquoted) is None:
+            return None
+        why = "the command could not be parsed: " + (
+            "the command nests too deeply"
+            if isinstance(error, RecursionError)
+            else str(error)
+        )
+        branches = _proto_branches(probe, cwd)
+        # A command that names a prototype branch may create it on the remote;
+        # any other can only send one that exists.
+        # A push whose destination an expansion builds may name one too.
+        builds_push = _PUSH_WORD_RE.search(unquoted) and _has_expansion(command)
+        if branches is None or PROTO_PREFIX in unquoted or builds_push:
+            return _unchecked_message(why)
+        return _proto_message(branches[0], why) if branches else None
     # A `cd` may sit in a subshell that ends before a later push, so a bare
     # push is checked in the starting directory and in every directory so far.
     bases: list[str | None] = [cwd]

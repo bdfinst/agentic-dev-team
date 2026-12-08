@@ -11,6 +11,9 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"))
 
 from git_push_args import (
+    UNREADABLE_ALIAS,
+    UNREADABLE_ALIAS_CHAIN,
+    UNREADABLE_UPSTREAM,
     Push,
     command_name,
     git_subcommand,
@@ -64,9 +67,13 @@ def test_parse_push_reads_the_push_a_command_line_asks_for(
         (
             ["git", "--config-env=alias.p=V", "p", "fork", "x"],
             frozenset(),
-            Push(has_unreadable_alias=True),
+            Push(unreadable_reason=UNREADABLE_ALIAS),
         ),
-        (["git", "p", "fork", "x"], frozenset({"p"}), Push(has_unreadable_alias=True)),
+        (
+            ["git", "p", "fork", "x"],
+            frozenset({"p"}),
+            Push(unreadable_reason=UNREADABLE_ALIAS),
+        ),
         (["git", "p", "fork", "x"], frozenset(), None),
         # An empty alias expands to nothing.
         (["git", "-c", "alias.p=", "p"], frozenset(), None),
@@ -74,7 +81,7 @@ def test_parse_push_reads_the_push_a_command_line_asks_for(
         (
             ["git", "-c", "alias.a=b", "-c", "alias.b=a", "a"],
             frozenset(),
-            Push(has_unreadable_alias=True),
+            Push(unreadable_reason=UNREADABLE_ALIAS_CHAIN),
         ),
     ],
 )
@@ -134,6 +141,11 @@ def test_parse_push_skips_the_value_of_an_option_that_takes_one(
             Push(is_bulk=True),
         ),
         (["git", "--config-env=push.default=V", "push", "fork"], Push(is_bulk=True)),
+        # A refspec set for the remote is kept so its destination can be checked.
+        (
+            ["git", "-c", "remote.origin.push=HEAD:proto/login", "push"],
+            Push(is_bulk=True, config_refspecs=("HEAD:proto/login",)),
+        ),
     ],
 )
 def test_parse_push_reads_config_that_turns_a_push_into_a_mirror_push(
@@ -263,7 +275,7 @@ def test_parse_push_does_not_take_a_value_after_a_cluster_without_a_trailing_o()
 def test_parse_push_cannot_read_an_alias_that_starts_with_an_option(
     argv: list[str],
 ) -> None:
-    assert parse_push(argv) == Push(has_unreadable_alias=True)
+    assert parse_push(argv) == Push(unreadable_reason=UNREADABLE_ALIAS)
 
 
 @pytest.mark.parametrize(
@@ -290,7 +302,7 @@ def test_parse_push_cannot_read_an_alias_that_starts_with_an_option(
 def test_parse_push_cannot_read_an_upstream_set_on_the_command_line(
     argv: list[str],
 ) -> None:
-    assert parse_push(argv) == Push(has_unreadable_alias=True)
+    assert parse_push(argv) == Push(unreadable_reason=UNREADABLE_UPSTREAM)
 
 
 def test_parse_push_reads_a_branch_override_that_no_push_follows() -> None:

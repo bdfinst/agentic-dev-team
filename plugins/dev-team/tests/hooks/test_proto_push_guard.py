@@ -212,6 +212,10 @@ def test_the_blocked_row_assertions_accept_the_named_ref_block(
         "git -C ../wt commit -m 'docs: git push guard'",
         "python3 -m pytest -x tests/test_git_push_args.py",
         "sed -i -e 's/git push/git pull/' README.md",
+        # For git, `-c` sets config: the message is not a command string.
+        "git -c user.name=t commit -m 'docs: git push guard'",
+        # `rg` and `man` without an option that runs a program.
+        "rg --pretty 'git push' docs/",
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:
@@ -394,16 +398,20 @@ def _could_not_be_checked(why: str) -> str:
 
 
 _UNSEEN_ALIAS = "a git alias runs a command the scan cannot see"
+_UNSEEN_ALIAS_CHAIN = "a git alias chain is too deep to follow"
+_UNSEEN_UPSTREAM = "the upstream a bare push follows is set in this command"
 _UNPARSEABLE_ARITHMETIC = "the command could not be parsed: arithmetic command ((...))"
 _DESTINATION_EXPANSION = "a refspec destination is built by an expansion"
 
 # (command, why): blocked because the guard cannot tell, with that exact reason.
 _FAIL_CLOSED_ROWS = [
-    # A command the parser cannot read, with git in the text however it is quoted.
+    # A command the parser cannot read that names git and a prototype branch,
+    # however it is quoted: it may create the branch on the remote.
     ("git pu''sh fork proto/login; ((1))", _UNPARSEABLE_ARITHMETIC),
     ("GIT push fork proto/login; ((1))", _UNPARSEABLE_ARITHMETIC),
     ("g''it push fork proto/login; ((1))", _UNPARSEABLE_ARITHMETIC),
-    ("git status; ((1))", _UNPARSEABLE_ARITHMETIC),
+    ("git push fork HEAD:proto/login; ((1))", _UNPARSEABLE_ARITHMETIC),
+    ("P=pro; git push fork HEAD:${P}to/x; ((1))", _UNPARSEABLE_ARITHMETIC),
     ("$GIT push fork proto/login; ((1))", _UNPARSEABLE_ARITHMETIC),
     # A refspec destination that braces build.
     ('git push fork "main:{proto,x}/login"', _DESTINATION_EXPANSION),
@@ -418,12 +426,13 @@ _FAIL_CLOSED_ROWS = [
             "git -c push.default=upstream "
             "-c branch.feature/x.merge=refs/heads/proto/login push fork"
         ),
-        _UNSEEN_ALIAS,
+        _UNSEEN_UPSTREAM,
     ),
     (
         "git -c push.default=upstream --config-env=branch.feature/x.merge=V push fork",
-        _UNSEEN_ALIAS,
+        _UNSEEN_UPSTREAM,
     ),
+    ("git -c alias.a=b -c alias.b=a a fork proto/login", _UNSEEN_ALIAS_CHAIN),
     ("git -c alias.p='!true' p", _UNSEEN_ALIAS),
     ("git -c alias.p='!true' p fork feature/x", _UNSEEN_ALIAS),
     ('git -C "$X" push', "the current branch could not be read"),
@@ -626,6 +635,25 @@ _NOT_FULLY_VISIBLE_ROWS = [
     ("echo x | xargs -I{} git {} fork feature/x", _XARGS),
     ("git $CMD fork feature/x", _EXPANDED_ARGUMENT),
     ('function g { git "$@"; }; g push fork feature/x', _EXPANDED_ARGUMENT),
+    # A command the parser cannot read that names git: only a prototype branch
+    # that exists can be sent.
+    ("git status; ((1))", _UNPARSEABLE_ARITHMETIC),
+    ("for f in $(git ls-files); do ((n++)); done", _UNPARSEABLE_ARITHMETIC),
+    # A print-or-look-up command given an option that runs a program.
+    ("man -P 'git push fork feature/x' ls", _COMMAND_STRING),
+    ("man --pager='git push fork feature/x' ls", _COMMAND_STRING),
+    ("man -aP 'git push fork feature/x' ls", _COMMAND_STRING),
+    ("rg --pre git x push", _COMMAND_STRING),
+    # A script read from stdin by its path.
+    ("bash /dev/stdin <<EOF\ngit push fork feature/x\nEOF", _SHELL_STDIN),
+    (
+        'python3 /dev/stdin <<EOF\nimport os\nos.system("git push fork x")\nEOF',
+        _STDIN_SCRIPT,
+    ),
+    # Arithmetic on an expanded value runs a command hidden in a subscript.
+    ("declare -i n=$y", _EXPANDED_ARGUMENT),
+    ("typeset -ia n=$y", _EXPANDED_ARGUMENT),
+    ("let n=$y", _EXPANDED_ARGUMENT),
     # A push that names no prototype ref, but whose command has parts the scan
     # cannot read.
     ("FOO=1 git push fork feature/x", _ASSIGNMENT_PREFIX),
@@ -651,6 +679,45 @@ def test_a_push_the_scan_cannot_read_passes_when_no_prototype_branch_exists(
     repo = _repo(tmp_path, "feature/x", with_proto=False)
 
     assert guard.decide(command, str(repo)) is None
+
+
+def test_a_push_refspec_set_on_the_command_line_is_checked_like_a_written_one(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    message = guard.decide("git -c remote.origin.push=HEAD:proto/login push", str(repo))
+
+    assert message == _named_ref_block()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        (
+            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push "
+            "GIT_CONFIG_VALUE_0=HEAD:proto/login git push"
+        ),
+        "git config remote.origin.push HEAD:proto/login && git push",
+    ],
+)
+def test_config_that_maps_a_push_onto_a_prototype_branch_is_blocked(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    assert guard.decide(command, str(repo)) == _not_fully_visible(_CONFIG_SET)
+
+
+def test_config_that_maps_a_glob_onto_prototype_branches_is_blocked(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+    command = "git config remote.o.push '+refs/heads/*:refs/heads/proto/*' && git push"
+
+    message = guard.decide(command, str(repo))
+
+    assert message == _not_fully_visible(_CONFIG_SET).replace(_BRANCH, "proto/*")
 
 
 @pytest.mark.parametrize(
@@ -753,7 +820,6 @@ def test_an_alias_chain_or_alias_case_still_names_the_pushed_prototype_ref(
     [
         "git --config-env=alias.p=PUSH_ALIAS p fork proto/login",
         "git --config-env alias.p=PUSH_ALIAS p fork proto/login",
-        "git -c alias.a=b -c alias.b=a a fork proto/login",
     ],
 )
 def test_an_alias_the_scan_cannot_expand_fails_closed(
