@@ -36,6 +36,12 @@ PRICING_WITH_GUARD = (
     '        raise ValueError("negative total")\n'
     "    return total * (1 - rate)\n"
 )
+PRICING_WITHOUT_GUARD = (
+    "def apply_discount(total, rate):\n    return total * (1 - rate)\n"
+)
+#: Untouched lines kept beside a renamed file so git still pairs it as a rename
+#: (it needs more than half the content unchanged).
+RENAME_PADDING = "".join(f"def helper_{n}():\n    return {n}\n" for n in range(20))
 GUARD_LINES = ["    if total < 0:", '        raise ValueError("negative total")']
 
 
@@ -102,7 +108,7 @@ class TestGuard:
         _write(
             repo,
             "pricing.py",
-            "def apply_discount(total, rate):\n    return total * (1 - rate)\n",
+            PRICING_WITHOUT_GUARD,
         )
 
         assert _focus(repo)["removed"] == [
@@ -150,15 +156,9 @@ class TestGuard:
         assert hunk["lines"] == GUARD_LINES[:1]
 
     def test_guard_removed_from_renamed_file_reports_the_new_path(self, tmp_path):
-        untouched = "".join(f"def helper_{n}():\n    return {n}\n" for n in range(20))
-        repo = _make_repo(tmp_path, {"pricing.py": untouched + PRICING_WITH_GUARD})
+        repo = _make_repo(tmp_path, {"pricing.py": RENAME_PADDING + PRICING_WITH_GUARD})
         _git(repo, "mv", "pricing.py", "discounts.py")
-        _write(
-            repo,
-            "discounts.py",
-            untouched
-            + "def apply_discount(total, rate):\n    return total * (1 - rate)\n",
-        )
+        _write(repo, "discounts.py", RENAME_PADDING + PRICING_WITHOUT_GUARD)
 
         focus = _focus(repo)
         assert [(hunk["file"], hunk["function"]) for hunk in focus["removed"]] == [
@@ -290,6 +290,7 @@ class TestGitError:
 
         assert result.returncode == EXIT_ERROR
         assert result.stdout == ""
+        assert "git diff" in result.stderr
         assert "no-such-ref" in result.stderr
 
     @pytest.mark.parametrize("argv", [["--base", "-x"], ["--base=-x"]])
@@ -305,7 +306,7 @@ class TestGitError:
     def test_git_error_outside_a_repository_exits_2(self, tmp_path):
         plain = tmp_path / "plain"
         plain.mkdir()
-        env = {**GIT_ENV, "GIT_CEILING_DIRECTORIES": str(tmp_path)}
+        env = {**GIT_ENV, "GIT_CEILING_DIRECTORIES": str(tmp_path), "LC_ALL": "C"}
 
         result = _run(plain, "--base", "HEAD", env=env)
 
@@ -313,10 +314,29 @@ class TestGitError:
         assert result.stdout == ""
         assert "not a git repository" in result.stderr
 
+    def test_git_error_when_git_is_not_on_the_path_names_the_command(self, tmp_path):
+        repo = _make_repo(tmp_path, {"a.py": "x = 1\n"})
+
+        result = _run(repo, "--base", "HEAD", env={**GIT_ENV, "PATH": ""})
+
+        assert result.returncode == EXIT_ERROR
+        assert result.stdout == ""
+        assert result.stderr.startswith("change_focus: git rev-parse")
+
+    def test_git_error_rejects_a_range_whose_right_side_looks_like_an_option(self):
+        with pytest.raises(change_focus.GitError):
+            change_focus._grep_revision("main..--output=leak")
+
 
 class TestCap:
     @pytest.mark.parametrize(
-        "name", ["MAX_REMOVED_LINES_PER_HUNK", "MAX_CALL_SITES_PER_SYMBOL"]
+        "name",
+        [
+            "MAX_REMOVED_LINES_PER_HUNK",
+            "MAX_CALL_SITES_PER_SYMBOL",
+            "MAX_SYMBOLS",
+            "MAX_LINE_CHARS",
+        ],
     )
     def test_cap_constants_are_positive_ints(self, name):
         value = getattr(change_focus, name)
@@ -342,6 +362,52 @@ class TestCap:
         [hunk] = _focus(repo)["removed"]
         assert hunk["lines"] == body
         assert hunk["truncated"] is False
+
+    def test_cap_cuts_a_removed_line_longer_than_the_maximum_characters(self, tmp_path):
+        limit = change_focus.MAX_LINE_CHARS
+        at_limit = "    a" + "x" * (limit - 5)
+        over_limit = "    b" + "y" * limit
+        source = f"def f():\n    keep()\n{at_limit}\n{over_limit}\n"
+        repo = _make_repo(tmp_path, {"f.py": source})
+        _write(repo, "f.py", "def f():\n    keep()\n")
+
+        [hunk] = _focus(repo)["removed"]
+        assert hunk["lines"] == [at_limit, over_limit[:limit]]
+
+    def test_cap_cuts_an_unclassified_line_so_the_prefixed_text_fits(self, tmp_path):
+        limit = change_focus.MAX_LINE_CHARS
+        repo = _make_repo(tmp_path, {"c.py": "X = 1\n"})
+        _write(repo, "c.py", "X = '" + "z" * limit + "'\n")
+
+        [hunk] = _focus(repo)["unclassified"]
+        assert [len(line) for line in hunk["lines"]] == [len("-X = 1"), limit]
+        assert hunk["lines"][1].startswith("+X = 'zzz")
+
+    def test_cap_cuts_call_site_text_longer_than_the_maximum_characters(self, tmp_path):
+        limit = change_focus.MAX_LINE_CHARS
+        long_call = "price(1); // " + "n" * limit
+        repo = _make_repo(tmp_path, {"pricing.js": PRICE_JS, "a.js": long_call + "\n"})
+        _write(repo, "pricing.js", PRICE_JS_NEW_SIGNATURE)
+
+        [entry] = _callers(repo)
+        assert entry["sites"][0]["text"] == long_call[:limit]
+
+    @pytest.mark.parametrize(("extra", "flagged"), [(0, False), (1, True)])
+    def test_cap_symbols_beyond_the_maximum_are_dropped_and_flagged(
+        self, tmp_path, extra, flagged
+    ):
+        count = change_focus.MAX_SYMBOLS + extra
+        names = [f"fn_{n:03d}" for n in range(count)]
+        old_source = "".join(f"function {name}() {{\n  old();\n}}\n" for name in names)
+        repo = _make_repo(tmp_path, {"lib.js": old_source})
+        _write(repo, "lib.js", old_source.replace("old();", "next();"))
+
+        focus = _focus(repo)
+
+        assert [e["symbol"] for e in focus["callers"]] == names[
+            : change_focus.MAX_SYMBOLS
+        ]
+        assert focus["symbolsTruncated"] is flagged
 
     def test_cap_truncates_an_unclassified_hunk_over_the_maximum(self, tmp_path):
         maximum = change_focus.MAX_REMOVED_LINES_PER_HUNK
@@ -453,9 +519,230 @@ ENCLOSING_CASES = [
         "foo",
         id="js-multi-line-signature",
     ),
+    pytest.param(
+        [
+            "class Loader {",
+            "  async load(",
+            "    id,",
+            "    opts,",
+            "  ) {",
+            "    old();",
+            "    return id;",
+            "  }",
+            "}",
+        ],
+        5,
+        "load",
+        id="js-multi-line-async-method-opener",
+    ),
+    pytest.param(
+        ["class Loader {", "  load(", "    id,", "  ) {", "    old();", "  }", "}"],
+        4,
+        "load",
+        id="js-multi-line-bare-method-opener",
+    ),
+    pytest.param(
+        [
+            "class A {",
+            "  handle = (",
+            "    event,",
+            "  ) => {",
+            "    old();",
+            "  };",
+            "}",
+        ],
+        4,
+        "handle",
+        id="js-multi-line-arrow-field-opener",
+    ),
+    pytest.param(
+        [
+            "class A {",
+            "  handle = async (",
+            "    e,",
+            "  ) => {",
+            "    old();",
+            "  };",
+            "}",
+        ],
+        4,
+        "handle",
+        id="js-multi-line-async-arrow-field-opener",
+    ),
+    pytest.param(
+        ["function f() {", "  foo(", "    a,", "  );", "}"],
+        2,
+        "f",
+        id="js-multi-line-call-is-not-a-definition",
+    ),
+    pytest.param(
+        ["class A {", "  private handle = (x) => {", "    old();", "  };", "}"],
+        2,
+        "handle",
+        id="js-private-arrow-field",
+    ),
+    pytest.param(
+        ["class A {", "  readonly handle = async (x) => {", "    old();", "  };", "}"],
+        2,
+        "handle",
+        id="js-readonly-async-arrow-field",
+    ),
+    pytest.param(
+        ["class A {", "  protected static load(x) {", "    old();", "  }", "}"],
+        2,
+        "load",
+        id="js-modified-method",
+    ),
+    pytest.param(
+        [
+            "export function Card({",
+            "  title,",
+            "  body,",
+            "}) {",
+            "  if (!title) return null;",
+            "  return body;",
+            "}",
+        ],
+        4,
+        "Card",
+        id="js-destructured-parameter-closer",
+    ),
+    pytest.param(
+        ["export function Card({", "  title,", "}: Props) {", "  old();", "}"],
+        3,
+        "Card",
+        id="ts-typed-destructured-parameter-closer",
+    ),
+    pytest.param(
+        ["function f([", "  a,", "]) {", "  old();", "}"],
+        3,
+        "f",
+        id="js-array-destructured-parameter-closer",
+    ),
+    pytest.param(
+        [
+            "def outer():",
+            "    def helper():",
+            "        pass",
+            "    if x:",
+            "        old()",
+        ],
+        4,
+        "outer",
+        id="python-block-after-a-nested-sibling-function",
+    ),
+    pytest.param(
+        [
+            "function outer() {",
+            "  function helper() {",
+            "    return 1;",
+            "  }",
+            "  if (x) {",
+            "    old();",
+            "  }",
+            "}",
+        ],
+        5,
+        "outer",
+        id="js-block-after-a-nested-sibling-function",
+    ),
+    pytest.param(
+        ["function outer() {", "  for (const i of xs) {", "    old();", "  }", "}"],
+        2,
+        "outer",
+        id="js-for-block",
+    ),
+    pytest.param(
+        ["function outer() {", "  while (more()) {", "    old();", "  }", "}"],
+        2,
+        "outer",
+        id="js-while-block",
+    ),
+    pytest.param(
+        ["function outer() {", "  switch (kind) {", "    old();", "  }", "}"],
+        2,
+        "outer",
+        id="js-switch-block",
+    ),
+    pytest.param(
+        [
+            "function outer() {",
+            "  try {",
+            "    run();",
+            "  } catch (error) {",
+            "    old();",
+            "  }",
+            "}",
+        ],
+        4,
+        "outer",
+        id="js-catch-block",
+    ),
+    pytest.param(
+        ["export const price = (total: number): number => {", "  old();", "};"],
+        1,
+        "price",
+        id="ts-exported-typed-arrow",
+    ),
+    pytest.param(
+        ["class Cart {", "  price(total: number): number {", "    old();", "  }", "}"],
+        2,
+        "price",
+        id="ts-typed-method",
+    ),
+    pytest.param(
+        ["export default function price(total) {", "  old();", "}"],
+        1,
+        "price",
+        id="js-export-default-function",
+    ),
+    pytest.param(
+        ["export default async function price(total) {", "  old();", "}"],
+        1,
+        "price",
+        id="js-export-default-async-function",
+    ),
+    pytest.param(
+        ["class Cart {", "  static price(total) {", "    old();", "  }", "}"],
+        2,
+        "price",
+        id="js-static-method",
+    ),
+    pytest.param(
+        ["class Cart {", "  get total() {", "    old();", "  }", "}"],
+        2,
+        "total",
+        id="js-getter",
+    ),
+    pytest.param(
+        ["class Cart {", "  set total(value) {", "    old();", "  }", "}"],
+        2,
+        "total",
+        id="js-setter",
+    ),
+    pytest.param(
+        ["function* price(total) {", "  old();", "}"],
+        1,
+        "price",
+        id="js-generator-function",
+    ),
+    pytest.param(
+        ["def price(total):", "\told()"],
+        1,
+        "price",
+        id="python-tab-indented-body",
+    ),
+    pytest.param(
+        ["class A:", "\tdef m(self):", "\t\told()"],
+        2,
+        "m",
+        id="python-tab-indented-method",
+    ),
 ]
 
 NOT_DEFINITION_LINES = [
+    "function_map(x);",
+    "functionName(x);",
     '  it("adds", function () {',
     "$(document).ready(function () {",
     "withRetry(async function () {",
@@ -592,20 +879,27 @@ class TestCallSites:
         assert [site["file"] for site in entry["sites"]] == ["a.js", "b.js"]
 
     def test_call_site_symbols_are_sorted_and_listed_once(self, tmp_path):
-        source = (
+        old_source = (
             "function zeta() {\n  one();\n  two();\n  three();\n}\n"
+            "function mid() {\n  one();\n}\n"
             "function alpha() {\n  one();\n}\n"
+            "function beta() {\n  one();\n}\n"
         )
-        repo = _make_repo(tmp_path, {"lib.js": source})
-        _write(
-            repo,
-            "lib.js",
-            source.replace("  one();\n  two();", "  uno();\n  two();", 1)
-            .replace("  three();", "  tres();")
-            .replace("function alpha() {\n  one();", "function alpha() {\n  uno();"),
+        new_source = (
+            "function zeta() {\n  uno();\n  two();\n  tres();\n}\n"
+            "function mid() {\n  uno();\n}\n"
+            "function alpha() {\n  uno();\n}\n"
+            "function beta() {\n  uno();\n}\n"
         )
+        repo = _make_repo(tmp_path, {"lib.js": old_source})
+        _write(repo, "lib.js", new_source)
 
-        assert [entry["symbol"] for entry in _callers(repo)] == ["alpha", "zeta"]
+        assert [entry["symbol"] for entry in _callers(repo)] == [
+            "alpha",
+            "beta",
+            "mid",
+            "zeta",
+        ]
 
     def test_call_site_lists_both_names_when_a_definition_is_renamed(self, tmp_path):
         repo = _price_repo(tmp_path)
@@ -615,6 +909,44 @@ class TestCallSites:
         assert set(by_symbol) == {"price", "cost"}
         assert len(by_symbol["price"]["sites"]) == 2
         assert by_symbol["cost"]["sites"] == []
+
+    def test_call_site_batched_hits_go_only_to_the_symbols_they_name_as_whole_words(
+        self, tmp_path
+    ):
+        lib = "function price(a) {\n  old();\n}\nfunction cost(a) {\n  old();\n}\n"
+        uses = (
+            "const t = price(1) + cost(2);\n"
+            "const v = cost(4);\n"
+            "const w = priceless(5) + cost(6);\n"
+            "const x = my_price(7) + cost(8);\n"
+        )
+        repo = _make_repo(tmp_path, {"lib.js": lib, "use.js": uses})
+        _write(repo, "lib.js", lib.replace("old();", "next();"))
+
+        lines_by_symbol = {
+            entry["symbol"]: [site["line"] for site in entry["sites"]]
+            for entry in _callers(repo)
+        }
+        assert lines_by_symbol == {"cost": [1, 2, 3, 4], "price": [1]}
+
+    @pytest.mark.parametrize(
+        ("pricing_path", "caller_path"),
+        [("my pricing.js", "my caller.js"), ("café.js", "café caller.js")],
+        ids=["spaces", "non-ascii"],
+    )
+    def test_call_site_paths_are_reported_exactly(
+        self, tmp_path, pricing_path, caller_path
+    ):
+        repo = _make_repo(
+            tmp_path, {pricing_path: GUARDED_PRICE_JS, caller_path: CALLER_A}
+        )
+        _write(repo, pricing_path, PRICE_JS)
+
+        focus = _focus(repo)
+
+        assert [hunk["file"] for hunk in focus["removed"]] == [pricing_path]
+        [entry] = focus["callers"]
+        assert [site["file"] for site in entry["sites"]] == [caller_path]
 
     def test_call_site_that_passes_a_function_expression_is_listed(self, tmp_path):
         retry = "function withRetry(fn) {\n  return fn();\n}\n"
@@ -715,7 +1047,7 @@ class TestBinary:
         _write(
             repo,
             "pricing.py",
-            "def apply_discount(total, rate):\n    return total * (1 - rate)\n",
+            PRICING_WITHOUT_GUARD,
         )
 
         focus = _focus(repo)
@@ -751,6 +1083,7 @@ GUARD_REMOVAL_FOCUS = {
         }
     ],
     "unclassified": [],
+    "symbolsTruncated": False,
 }
 FORK_POINT = "fork-point"
 
@@ -763,6 +1096,10 @@ class TestRangeBase:
             pytest.param(True, "HEAD~1", id="committed-against-parent"),
             pytest.param(True, f"{FORK_POINT}...HEAD", id="committed-three-dot-range"),
             pytest.param(True, f"{FORK_POINT}..HEAD", id="committed-two-dot-range"),
+            pytest.param(
+                True, f"{FORK_POINT}...", id="committed-three-dot-empty-right"
+            ),
+            pytest.param(True, f"{FORK_POINT}..", id="committed-two-dot-empty-right"),
         ],
     )
     def test_range_base_gives_the_same_focus_as_the_uncommitted_change(
@@ -812,4 +1149,112 @@ class TestSubmodule:
         _git(repo, "commit", "-q", "-m", "add submodule")
         _git(repo / "vendor", "checkout", "-q", "HEAD~1")
 
-        assert _focus(repo) == {"removed": [], "callers": [], "unclassified": []}
+        assert _focus(repo) == {
+            "removed": [],
+            "callers": [],
+            "unclassified": [],
+            "symbolsTruncated": False,
+        }
+
+    def test_submodule_added_in_a_commit_has_no_entry_for_the_gitlink(self, tmp_path):
+        origin = _make_repo(tmp_path, {"lib.txt": "one\n"}, directory="origin")
+        repo = _make_repo(tmp_path, {"a.py": "x = 1\n"})
+        _git(
+            repo,
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            str(origin),
+            "vendor",
+        )
+        _git(repo, "commit", "-q", "-m", "add submodule")
+
+        focus = _focus(repo, "HEAD~1")
+
+        entries = [*focus["removed"], *focus["unclassified"]]
+        assert "vendor" not in [entry["file"] for entry in entries]
+
+
+class TestDiffMarkers:
+    def test_guard_removed_lines_that_look_like_diff_markers_are_listed_exactly(
+        self, tmp_path
+    ):
+        source = "def f():\n    keep()\n    first()\n-- second\n    last()\n"
+        repo = _make_repo(tmp_path, {"f.py": source})
+        _write(repo, "f.py", "def f():\n    keep()\n++ third\n    last()\n")
+
+        [hunk] = _focus(repo)["removed"]
+        assert hunk["lines"] == ["    first()", "-- second"]
+
+
+TWO_HUNK_PRICE_JS = (
+    "function price(total) {\n"
+    '  if (total < 0) throw new RangeError("negative");\n'
+    "  const base = total * 2;\n"
+    "  const tax = base * 0.1;\n"
+    '  if (base > 1e9) throw new RangeError("huge");\n'
+    "  return base + tax;\n"
+    "}\n"
+)
+TWO_HUNK_PRICE_JS_UNGUARDED = (
+    "function price(total) {\n"
+    "  const base = total * 2;\n"
+    "  const tax = base * 0.1;\n"
+    "  return base + tax;\n"
+    "}\n"
+)
+RENAMED_JS_PADDING = "".join(
+    f"function pad{n}() {{\n  return {n};\n}}\n" for n in range(20)
+)
+
+
+class TestDiffConfigHardening:
+    @pytest.mark.parametrize(
+        ("key", "value", "run_from"),
+        [
+            ("diff.noprefix", "true", ""),
+            ("diff.mnemonicPrefix", "true", ""),
+            ("diff.relative", "true", "sub"),
+            ("core.quotePath", "true", ""),
+            ("diff.renames", "false", ""),
+            ("diff.interHunkContext", "3", ""),
+        ],
+    )
+    def test_diff_config_does_not_change_the_focus_list(
+        self, tmp_path, key, value, run_from
+    ):
+        repo = _make_repo(
+            tmp_path,
+            {
+                "pricing.js": TWO_HUNK_PRICE_JS,
+                "old_name.js": RENAMED_JS_PADDING
+                + TWO_HUNK_PRICE_JS.replace("price", "p2"),
+                "café.js": TWO_HUNK_PRICE_JS.replace("price", "cafe"),
+                "sub/keep.txt": "kept\n",
+            },
+        )
+        _write(repo, "pricing.js", TWO_HUNK_PRICE_JS_UNGUARDED)
+        _git(repo, "mv", "old_name.js", "new_name.js")
+        _write(
+            repo,
+            "new_name.js",
+            RENAMED_JS_PADDING + TWO_HUNK_PRICE_JS_UNGUARDED.replace("price", "p2"),
+        )
+        _write(repo, "café.js", TWO_HUNK_PRICE_JS_UNGUARDED.replace("price", "cafe"))
+        baseline = _focus(repo)
+        assert sorted(hunk["file"] for hunk in baseline["removed"]) == [
+            "café.js",
+            "café.js",
+            "new_name.js",
+            "new_name.js",
+            "pricing.js",
+            "pricing.js",
+        ]
+        _git(repo, "config", key, value)
+
+        result = _run(repo / run_from, "--base", "HEAD")
+
+        assert result.returncode == EXIT_OK, result.stderr
+        assert json.loads(result.stdout) == baseline

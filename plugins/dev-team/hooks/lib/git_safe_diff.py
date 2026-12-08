@@ -75,6 +75,7 @@ def run_safe_git_diff(
     target: str | None = "--cached",
     timeout: float | None = None,
     pathspec: Sequence[str] = (),
+    config: Sequence[str] = (),
 ) -> subprocess.CompletedProcess:
     """Run `git diff [target]` with the shared safety flags, plus
     caller-specific `extra_flags` inserted between the target and the
@@ -104,6 +105,12 @@ def run_safe_git_diff(
     last argv elements. Empty (the default) appends nothing, leaving every
     pre-existing caller's argv byte-identical.
 
+    `config`: extra `key=value` git settings, each passed as `-c key=value`
+    after the shared `diff.relative=false` and before the `diff` subcommand
+    (where `-c` must sit). Empty (the default) adds nothing, leaving every
+    pre-existing caller's argv byte-identical. For a caller that parses the
+    rendered diff and needs more settings pinned, e.g. `core.quotePath=false`.
+
     Raises on subprocess launch failure — callers keep their own
     try/except around this call, since `_staged_names()` and
     `review_gate_hash()` intentionally differ in how they handle that
@@ -111,7 +118,10 @@ def run_safe_git_diff(
     helper only builds and runs the safe argv, it does not decide how a
     launch failure should be reported.
     """
-    argv = ["git", *GIT_CONFIG_OVERRIDES, "diff"]
+    argv = ["git", *GIT_CONFIG_OVERRIDES]
+    for setting in config:
+        argv.extend(["-c", setting])
+    argv.append("diff")
     if target is not None:
         argv.append(target)
     argv.extend(extra_flags)

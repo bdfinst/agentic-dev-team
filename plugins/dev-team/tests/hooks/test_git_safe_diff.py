@@ -205,3 +205,29 @@ def test_empty_pathspec_leaves_argv_unchanged(
         "--name-only",
         "--ignore-submodules=none",
     ]
+
+
+def test_config_overrides_follow_the_safe_override_and_precede_the_subcommand(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured = {}
+
+    def _fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
+    gsd.run_safe_git_diff(
+        ["--no-color"], target="HEAD", config=["core.quotePath=false"]
+    )
+    assert captured["argv"] == [
+        "git",
+        "-c",
+        "diff.relative=false",
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "HEAD",
+        "--no-color",
+        "--ignore-submodules=none",
+    ]

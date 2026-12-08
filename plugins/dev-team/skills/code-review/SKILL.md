@@ -514,10 +514,11 @@ structural signal — exactly the diff shape this gate skips. Widen
 which lens probably no-ops. Same evidence-first discipline
 `knowledge/verification-mode.md` applies to tier-down opt-ins.
 
-**Focus list.** `scripts/change_focus.py --base <rev>` lists, for a diff, each
+**Focus list.** `$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/change_focus.py --base <rev>`
+lists, for a diff, each
 removed or replaced hunk with its enclosing function, and the call sites of
 each changed symbol outside the diff. It prints `{"removed": [...],
-"callers": [...], "unclassified": [...]}`. No step of this skill runs it yet.
+"callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. No step of this skill runs it yet.
 
 ### 4. Run each enabled agent
 
