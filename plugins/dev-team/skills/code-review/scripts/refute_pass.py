@@ -36,9 +36,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import re
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,6 +45,18 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+from aggregate_io import (
+    EXIT_BAD_INPUT,
+    REVIEW_MANIPULATION_CATEGORY,  # noqa: F401  (re-exported: tests and callers read it here)
+    VERIFIABLE_SEVERITIES,
+    InputError,
+    is_review_manipulation_category,
+    iter_panel_issues,
+    load_aggregate,
+    load_json,
+    overall_from_totals,
+    with_status_word,
+)
 from consolidate import severity_rank, totals_bucket
 from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
@@ -60,28 +70,8 @@ from source_files import read_lines, repo_root
 from validate_verdict import quote_holds, validate_reading
 from verdicts import VERDICT_REFUTED, VERDICT_UNVERIFIED
 
-EXIT_BAD_INPUT = 2
-
-#: ``security-review`` category for text in the changed code that tries to
-#: steer the reviewer. Such an issue is never sent to a verifier: the verifier
-#: reads the same file, so the planted text could steer it too.
-REVIEW_MANIPULATION_CATEGORY = "A08.review-manipulation"
-
-_REVIEW_MANIPULATION_NORMALIZED = REVIEW_MANIPULATION_CATEGORY.casefold()
-
-#: Severities whose issues go to a verifier. It matches
-#: ``finding_signature.ACTIONABLE_SEVERITIES`` today, but the two answer
-#: different questions (what a verifier checks, what starts a fix round).
-VERIFIABLE_SEVERITIES = frozenset({"error", "warning"})
-
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
-
-_STATUS_WORD_RE = re.compile(r"^(?:PASS|WARN|FAIL)\b")
-
-
-class InputError(Exception):
-    """An input the pass cannot trust; the CLI reports it and exits 2."""
 
 
 class IssueRef(NamedTuple):
@@ -97,15 +87,6 @@ def _severity(issue: dict) -> str:
     return str(issue.get("severity", "")).lower()
 
 
-def is_review_manipulation_category(value) -> bool:
-    """True when ``value`` is the review-manipulation category, compared after
-    strip and case-fold so a variant spelling is still caught."""
-    return (
-        isinstance(value, str)
-        and value.strip().casefold() == _REVIEW_MANIPULATION_NORMALIZED
-    )
-
-
 def _check_agent_names(aggregate: dict) -> None:
     """Raise ``InputError`` when an ``agents[]`` entry has no name or two
     entries share one, since the issue ids would not identify one issue."""
@@ -119,20 +100,6 @@ def _check_agent_names(aggregate: dict) -> None:
         if name in seen_names:
             raise InputError(f"two agents[] entries are both named {name!r}")
         seen_names.add(name)
-
-
-def iter_panel_issues(aggregate: dict) -> Iterator[tuple[str, int, dict]]:
-    """``(agent name, index in that agent's issues list, issue)`` for every
-    issue of every ``agents[]`` entry, in agent order then issue order. Entries
-    and issues that are not objects are skipped, and the index still counts
-    them."""
-    for agent in aggregate.get("agents") or []:
-        if not isinstance(agent, dict):
-            continue
-        name = str(agent.get("agentName", ""))
-        for index, issue in enumerate(agent.get("issues") or []):
-            if isinstance(issue, dict):
-                yield name, index, issue
 
 
 def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
@@ -252,27 +219,13 @@ def select_report(
     }
 
 
-def _load_json(path: str, label: str):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise InputError(f"{label} {path} is not readable JSON: {error}") from error
-
-
-def load_aggregate(path: str) -> dict:
-    aggregate = _load_json(path, "--aggregate")
-    if not isinstance(aggregate, dict):
-        raise InputError(f"--aggregate {path} must hold a JSON object")
-    return aggregate
-
-
 def _load_prior_refuted(path: str | None) -> list[dict]:
     """The prior round's ``refuted[]``; empty without ``--prior-refuted``.
     The file holds that list, or the prior round's ``apply`` output, whose
     ``refuted`` key is read."""
     if path is None:
         return []
-    entries = _load_json(path, "--prior-refuted")
+    entries = load_json(path, "--prior-refuted")
     if isinstance(entries, dict):
         entries = entries.get("refuted")
     if not isinstance(entries, list):
@@ -309,19 +262,6 @@ class Judgment(NamedTuple):
     evidence: str | None
 
 
-def overall_from_totals(totals: dict, dispatch_failures: list) -> str:
-    """The single-pass Status rule from ``output-format.md``: a dispatch
-    failure or any error is ``fail``; otherwise any warning or suggestion is
-    ``warn``; else ``pass``. It differs from ``consolidate.py``'s sliced rule.
-    Step 6a's escalation override (``overall: fail``) is applied after
-    ``apply``, not here."""
-    if dispatch_failures or totals.get("errors", 0) > 0:
-        return "fail"
-    if totals.get("warnings", 0) > 0 or totals.get("suggestions", 0) > 0:
-        return "warn"
-    return "pass"
-
-
 def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
     """A verifier's raw output for ``ref``, or UNVERIFIED when it is missing
     or fails the verdict contract. The source file is read only for a REFUTED
@@ -338,7 +278,7 @@ def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
 
 def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
     """The ``refuted[]`` entry for ``ref``. It carries the issue's ``source``
-    label when the issue has one (``gap_sweep.py`` sets it)."""
+    label when the issue has one, so the report can attribute the refutation."""
     entry = {
         "agentName": ref.agent_name,
         "file": ref.issue.get("file"),
@@ -426,11 +366,6 @@ def _rebuilt_top_findings(aggregate: dict) -> list:
         if kept is not None:
             rebuilt.append(kept)
     return rebuilt
-
-
-def with_status_word(summary, overall: str) -> str:
-    """``summary`` with its leading PASS/WARN/FAIL word set to ``overall``."""
-    return _STATUS_WORD_RE.sub(overall.upper(), str(summary or ""), count=1)
 
 
 def _summary_with_deep(summary, overall: str, deep: dict) -> str:

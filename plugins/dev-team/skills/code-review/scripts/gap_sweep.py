@@ -35,9 +35,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from consolidate import severity_rank, totals_bucket
-from finding_signature import LINE_TOLERANCE, is_line_number, normalize_path
-from refute_pass import (
+from aggregate_io import (
     EXIT_BAD_INPUT,
     VERIFIABLE_SEVERITIES,
     InputError,
@@ -47,6 +45,8 @@ from refute_pass import (
     overall_from_totals,
     with_status_word,
 )
+from consolidate import severity_rank, totals_bucket
+from finding_signature import LINE_TOLERANCE, is_line_number, normalize_path
 from validate_review_output import classify_and_validate, extract_json_object
 
 #: The most findings one sweep may add to the review.
