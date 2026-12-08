@@ -108,7 +108,9 @@ _STDIN_SCRIPT_REASON = "a script is read from stdin"
 _ENV_REDIRECT_RE = re.compile(
     r"\bGIT_(?:DIR|WORK_TREE|COMMON_DIR)="
     r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-\w*C|--chdir)"
-    r"|\bsudo(?:\s+(?:\w+=\S*|-[ugGhprRtTUC]\s*\S+|-[^\sD]\S*))*"
+    # The option alternatives are disjoint so a long `sudo -u -u ...` run
+    # cannot backtrack exponentially.
+    r"|\bsudo(?:\s+(?:\w+=\S*|-[ugGhprRtTUC]\s*\S+|-[^\sDugGhprRtTUC]\S*))*"
     r"\s+(?:-\w*D|--chdir)"
 )
 # The text of an unparseable command that may hold a push once quoting is gone.
@@ -116,6 +118,8 @@ _UNPARSED_PUSH_RE = re.compile(rf"\b{GIT}\b|\b{PUSH}\b", re.IGNORECASE)
 _QUOTE_CHARS_RE = re.compile(r"['\"\\]")
 _GIT_WORD_RE = re.compile(rf"\b{GIT}\b", re.IGNORECASE)
 _PUSH_WORD_RE = re.compile(rf"\b{PUSH}\b", re.IGNORECASE)
+# Long shell options that take the next word as their value.
+_SHELL_VALUE_OPTIONS = frozenset({"--rcfile", "--init-file"})
 # Shells and interpreters that read a script from stdin when given no script.
 _SHELL_NAME_RE = re.compile(r"(?:ba|z|da|k|c|tc|a)?sh")
 _STDIN_INTERPRETER_RE = re.compile(
@@ -125,7 +129,8 @@ _SHELL_STDIN_FLAG_RE = re.compile(r"-[A-Za-z]*s[A-Za-z]*")
 # A git subcommand as git spells one; anything else (`$CMD`, `{}`) is built.
 _PLAIN_SUBCOMMAND_RE = re.compile(r"[A-Za-z][\w-]*")
 # Words that make a command run a string argument as a command, compared
-# lowercased and without any `=value` (`--exec="git push"`, `-E`, `-Command`).
+# case-sensitively and without any `=value` (`--exec="git push"`, `-Command`).
+# Case matters: `git -C dir` is a directory, not a command string.
 _COMMAND_STRING_MARKERS = frozenset(
     {
         "-exec",
@@ -136,16 +141,20 @@ _COMMAND_STRING_MARKERS = frozenset(
         "--exec",
         "-x",
         "-c",
-        "-e",
-        "--eval",
+        "-Command",
         "-command",
         "--command",
         "run",
         "exec",
     }
 )
+# Markers that run code only for an interpreter (`node -e`, `perl -E`); for
+# other commands (`sed -e`, `grep -e`) they name an expression.
+_EVAL_MARKERS = frozenset({"-e", "-E", "--eval"})
+_EVAL_RUNNER_RE = re.compile(rf"{_STDIN_INTERPRETER_RE.pattern}|osascript")
 # Short options whose command string may follow in the same word (`-x'git push'`).
-_ATTACHED_COMMAND_OPTIONS = ("-x", "-c", "-e")
+_ATTACHED_COMMAND_OPTIONS = ("-x", "-c")
+_ATTACHED_EVAL_OPTIONS = ("-e", "-E")
 # Commands that print or look up their arguments and never run them.
 _NON_RUNNERS = frozenset(
     {
@@ -507,6 +516,24 @@ def _mentions_git_or_push(word: str) -> bool:
     return GIT in lowered or PUSH in lowered
 
 
+def _script_operands(args: list[str], is_shell: bool) -> list[str]:
+    """The non-option words, skipping a shell option's value (`-o pipefail`,
+    `-euo pipefail`, `-O extglob`, `--rcfile f`) so it is not read as a script."""
+    operands: list[str] = []
+    skip = False
+    for word in args:
+        if skip:
+            skip = False
+        elif word == "-" or not word.startswith("-"):
+            operands.append(word)
+        elif is_shell and (
+            word in _SHELL_VALUE_OPTIONS
+            or (not word.startswith("--") and word[-1] in "oO")
+        ):
+            skip = True
+    return operands
+
+
 def _reads_stdin_script(segment: bash_segments.Segment) -> bool:
     """True for a shell or interpreter given no script, so it reads one from
     stdin (`bash <<EOF`, `... | sh`, `python3 -`)."""
@@ -517,7 +544,7 @@ def _reads_stdin_script(segment: bash_segments.Segment) -> bool:
     if not is_shell and _STDIN_INTERPRETER_RE.fullmatch(name) is None:
         return False
     args = segment.argv[1:]
-    operands = [word for word in args if word == "-" or not word.startswith("-")]
+    operands = _script_operands(args, is_shell)
     return (
         not operands
         or "-" in operands
@@ -537,13 +564,21 @@ def _is_dynamic_git(tail: list[str], segment: bash_segments.Segment) -> bool:
     return subcommand is None or _PLAIN_SUBCOMMAND_RE.fullmatch(subcommand) is None
 
 
-def _is_command_string_word(word: str) -> bool:
+def _is_command_string_word(word: str, runs_eval: bool) -> bool:
     """True for a word that makes the command run a string argument: a marker,
-    with or without `=value`, or a short marker with the string attached."""
-    lowered = word.lower()
-    if lowered.partition("=")[0] in _COMMAND_STRING_MARKERS:
+    with or without `=value`, or a short marker with the string attached.
+    `runs_eval` adds the interpreter-only markers (`-e`, `--eval`)."""
+    option = word.partition("=")[0]
+    if option in _COMMAND_STRING_MARKERS or (runs_eval and option in _EVAL_MARKERS):
         return True
-    return len(lowered) > 2 and lowered.startswith(_ATTACHED_COMMAND_OPTIONS)
+    attached = _ATTACHED_COMMAND_OPTIONS + (_ATTACHED_EVAL_OPTIONS if runs_eval else ())
+    return len(word) > 2 and word.startswith(attached)
+
+
+def _names_git_push(word: str) -> bool:
+    """True when a word holds `git` and `push` as words (`'git push fork x'`),
+    not as parts of a longer name (`test_git_push_args.py`)."""
+    return bool(_GIT_WORD_RE.search(word) and _PUSH_WORD_RE.search(word))
 
 
 def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
@@ -554,13 +589,23 @@ def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
         )
     if segment.untrusted_reason and _runs_unseen_script(segment):
         return True
+    # A segment with no command word (`> out.log`, `i=$((i+1))`) runs nothing.
+    if not segment.argv:
+        return False
     # A plain command that runs a string argument (`find -exec sh -c '...'`,
     # `git submodule foreach '...'`) and a string argument that is a git push.
-    if command_name(segment.argv[0]) in _NON_RUNNERS:
+    name = command_name(segment.argv[0])
+    if name in _NON_RUNNERS:
         return False
+    runs_eval = _EVAL_RUNNER_RE.fullmatch(name) is not None
     words = segment.argv[1:]
-    return any(map(_is_command_string_word, words)) and any(
-        GIT in word.lower() and PUSH in word.lower() for word in words
+    if not any(_is_command_string_word(word, runs_eval) for word in words):
+        return False
+    # `-x'git push'` arrives as one word, `-xgit push`: read it without the option.
+    attached = _ATTACHED_COMMAND_OPTIONS + (_ATTACHED_EVAL_OPTIONS if runs_eval else ())
+    return any(
+        _names_git_push(word[2:] if word.startswith(attached) else word)
+        for word in words
     )
 
 

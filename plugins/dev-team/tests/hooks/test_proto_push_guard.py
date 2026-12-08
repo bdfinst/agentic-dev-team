@@ -198,7 +198,20 @@ def test_the_blocked_row_assertions_accept_the_named_ref_block(
         "bash <<'EOF'\nls\nEOF",
         "python3 - <<EOF\nprint(1)\nEOF",
         "bash ./deploy.sh",
+        "bash -euo pipefail ./deploy.sh",
+        # A long run of sudo options must not make the redirect scan backtrack
+        # exponentially (this row hangs the suite if it does).
+        "sudo " + "-u " * 40 + "ls",
         "echo x | xargs git status",
+        # Segments with no command word run nothing.
+        "> out.log",
+        "i=$((i+1))",
+        "PATH=/opt/bin:$PATH",
+        # `-C` is a directory and `-e`/`-x` name an expression or a flag here,
+        # and `git_push` inside a file name is not the words `git push`.
+        "git -C ../wt commit -m 'docs: git push guard'",
+        "python3 -m pytest -x tests/test_git_push_args.py",
+        "sed -i -e 's/git push/git pull/' README.md",
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:
@@ -299,6 +312,9 @@ def test_a_bare_push_fails_closed_when_the_branch_cannot_be_read(
 
 
 _OTHER_BLOCKED_ROWS = [
+    # A segment with no command word before the push must not stop the scan.
+    ("feature/x", "PATH=/opt/bin:$PATH; git push fork proto/login"),
+    ("feature/x", "> out.log; git push fork proto/login"),
     ("proto/login", "git push origin HEAD"),
     ("proto/login", "(cd /tmp); git push"),
     ("feature/x", "git push --delete fork proto/login"),
@@ -505,7 +521,6 @@ _NOT_FULLY_VISIBLE_ROWS = [
     ('git rebase --exec="git push fork feature/x" main', _COMMAND_STRING),
     ("git rebase -x'git push fork feature/x' main", _COMMAND_STRING),
     ("git rebase -x 'git push fork feature/x' main", _COMMAND_STRING),
-    ("git rebase -e 'git push fork feature/x' main", _COMMAND_STRING),
     (
         "node -e \"require('child_process').execSync('git push fork feature/x')\"",
         _COMMAND_STRING,
@@ -596,6 +611,9 @@ _NOT_FULLY_VISIBLE_ROWS = [
     # A script fed to a shell or interpreter on stdin.
     ("bash <<'EOF'\ngit push fork feature/x\nEOF", _SHELL_STDIN),
     ("bash -s -- arg <<EOF\ngit push fork feature/x\nEOF", _SHELL_STDIN),
+    # A shell option's value is not a script operand.
+    ("bash -euo pipefail <<'EOF'\ngit push fork feature/x\nEOF", _SHELL_STDIN),
+    ("bash -o errexit <<'EOF'\ngit push fork feature/x\nEOF", _SHELL_STDIN),
     ("echo 'git push fork feature/x' | sh", _SHELL_STDIN),
     (
         'python3 - <<EOF\nimport os\nos.system("git push fork feature/x")\nEOF',
