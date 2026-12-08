@@ -75,7 +75,21 @@ PUBLISH_FLAG_PATTERN = re.compile(r"(?<![\w-])(?:-p|--publish)(?:\s+|=)(\S+)")
 PUBLISH_ALL_PATTERN = re.compile(r"(?<![\w-])(?:-P|--publish-all)(?![\w-])")
 CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 ASSESSMENT_INPUT_PATTERN = re.compile(r"cd-test-architecture|assessment", re.IGNORECASE)
-FILE_WRITE_PATTERN = re.compile(r"\bwrit(?:e|es|ing)\b", re.IGNORECASE)
+# A step that writes: an imperative that opens a numbered step (apart from the
+# hold "Write no file ..."), or a past-tense claim that something was written
+# unless negated.
+FILE_WRITE_PATTERN = re.compile(
+    r"^\d+\. Write\b(?! no\b)|(?<!not )(?<!never )\b(?:wrote|written)\b",
+    re.MULTILINE,
+)
+REPORT_ARGUMENT_PATTERN = re.compile(r"--report\b|\breport <", re.IGNORECASE)
+STANDALONE_SECTIONS = (
+    "Parse Arguments",
+    "Steps",
+    "Stop conditions",
+    "Flag rules",
+    "Constraints",
+)
 STEP_BODY_PATTERN = r"^### {number}\. .+?$(.*?)(?=^### |\Z)"
 PRINTED_COMMAND_PATTERN = re.compile(r"`(/contract-testing [^`]*)`")
 URL_PATTERN = re.compile(r"https?://", re.IGNORECASE)
@@ -330,16 +344,18 @@ def test_gates_run_in_the_planned_order(text):
 
 def standalone_problems(text: str) -> list[str]:
     """Lines of the procedure that take an assessment report as input, and a
-    missing preflight step. The procedure is the arguments, the steps, and
-    the stop table; the opening line may say no report is needed."""
+    missing preflight step. The procedure is the arguments, the steps, the
+    stop table, the flag rules, and the constraints; the opening line may say
+    no report is needed."""
     problems = []
     if "preflight" not in step_numbers(text):
         problems.append("no preflight step")
-    for name in ("Parse Arguments", "Steps", "Stop conditions"):
+    for name in STANDALONE_SECTIONS:
         problems += [
             f"{name}: {line.strip()}"
             for line in h2_section(text, name).splitlines()
             if ASSESSMENT_INPUT_PATTERN.search(line)
+            or REPORT_ARGUMENT_PATTERN.search(line)
         ]
     return problems
 
@@ -353,6 +369,7 @@ def test_standalone_check_fails_when_preflight_reads_an_assessment_report(text):
         "### 2. Preflight\n\n",
         "### 2. Preflight\n\n0. Read the `/cd-test-architecture` report.\n",
     )
+    assert mutated != text
     assert standalone_problems(mutated) == [
         "Steps: 0. Read the `/cd-test-architecture` report."
     ]
@@ -362,9 +379,30 @@ def test_standalone_check_fails_when_an_argument_takes_a_report(text):
     mutated = text.replace(
         "- `--yes`", "- `--report <path>` — the assessment to start from.\n- `--yes`", 1
     )
+    assert mutated != text
     assert standalone_problems(mutated) == [
         "Parse Arguments: - `--report <path>` — the assessment to start from."
     ]
+
+
+def test_standalone_check_fails_when_an_argument_takes_a_report_without_naming_an_assessment(
+    text,
+):
+    mutated = text.replace(
+        "- `--yes`", "- `--report <path>` — start from it.\n- `--yes`", 1
+    )
+    assert mutated != text
+    assert standalone_problems(mutated) == [
+        "Parse Arguments: - `--report <path>` — start from it."
+    ]
+
+
+@pytest.mark.parametrize("name", ["Flag rules", "Constraints"])
+def test_standalone_check_covers_the_flag_rules_and_the_constraints(text, name):
+    heading = f"## {name}\n"
+    mutated = text.replace(heading, f"{heading}\n- Read the assessment first.\n", 1)
+    assert mutated != text
+    assert standalone_problems(mutated) == [f"{name}: - Read the assessment first."]
 
 
 def roles_gate_problems(text: str) -> list[str]:
@@ -401,8 +439,25 @@ def test_roles_are_reported_and_confirmed_before_any_write(text):
     assert roles_gate_problems(text) == []
 
 
+@pytest.mark.parametrize(
+    ("line", "writes"),
+    [
+        ("4. Write the contract tests now.", True),
+        ("4. Files were written here.", True),
+        ("4. The tests wrote a file.", True),
+        ("4. Write no file until the user confirms.", False),
+        ("4. The tests are not written yet.", False),
+        ("4. Tests are never written here.", False),
+        ("4. The text mentions the Write step.", False),
+    ],
+)
+def test_write_pattern_reads_an_imperative_or_a_past_tense_claim(line, writes):
+    assert bool(FILE_WRITE_PATTERN.search(line)) is writes
+
+
 def test_roles_check_fails_when_an_earlier_step_writes(text):
     mutated = text.replace("4. Install nothing.", "4. Write the contract tests now.", 1)
+    assert mutated != text
     assert roles_gate_problems(mutated) == [
         "step 2 writes before the roles are confirmed"
     ]
@@ -412,6 +467,7 @@ def test_roles_check_fails_when_the_confirmation_hold_is_removed(text):
     mutated = re.sub(
         r"^3\. Write no file until.*$", "3. Continue.", text, flags=re.MULTILINE
     )
+    assert mutated != text
     assert roles_gate_problems(mutated) == [
         "roles step does not hold writes until confirmation"
     ]
@@ -421,6 +477,7 @@ def test_roles_check_fails_when_the_write_step_precedes_the_roles_step(text):
     mutated = text.replace("### 3. Roles", "### 9. Roles").replace(
         "### 5. Write", "### 4. Write"
     )
+    assert mutated != text
     assert "write step comes before the roles step" in roles_gate_problems(mutated)
 
 

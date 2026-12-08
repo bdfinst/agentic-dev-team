@@ -281,26 +281,41 @@ def test_every_catalog_row_has_a_gate_value():
     assert all(r["Gate"] for r in virtual_service_rows(_text(VIRTUAL_SERVICES)))
 
 
+# How far from "Microcks" a qualifier may sit and still describe the mock.
+_QUALIFIER_REACH = 40
+
+
 def gate_eligible_double_problems(text: str) -> list[str]:
     """What is missing from the doubles that the pre-merge gate rule
     admits; empty when the ephemeral, pinned Microcks mock is named
     there. The doubles sit in the out-of-band bullet, as the exception
     to it."""
     bullet = next(
-        line
-        for line in text.splitlines()
-        if line.startswith("- **Out-of-band / scheduled, always**")
+        (
+            line
+            for line in text.splitlines()
+            if line.startswith("- **Out-of-band / scheduled, always**")
+        ),
+        None,
     )
-    gate_clause = bullet.split("pre-merge-gate-eligible", 1)[0]
+    if bullet is None:
+        return ["out-of-band bullet not found"]
     if "pre-merge-gate-eligible" not in bullet:
         return ["bullet does not state the doubles are gate-eligible"]
-    problems = []
-    if "Microcks" not in gate_clause:
-        problems.append("Microcks is not among the gate-eligible doubles")
-    for word in ("ephemeral", "pinned"):
-        if word not in gate_clause:
-            problems.append(f"the Microcks mock is not {word}")
-    return problems
+    gate_clause = bullet.split("pre-merge-gate-eligible", 1)[0]
+    at = gate_clause.find("Microcks")
+    if at < 0:
+        return ["Microcks is not among the gate-eligible doubles"] + [
+            f"the Microcks mock is not {word}" for word in ("ephemeral", "pinned")
+        ]
+    # The qualifiers sit beside the name, so a word elsewhere in the clause
+    # does not count.
+    beside = gate_clause[max(0, at - _QUALIFIER_REACH) : at + _QUALIFIER_REACH]
+    return [
+        f"the Microcks mock is not {word}"
+        for word in ("ephemeral", "pinned")
+        if word not in beside
+    ]
 
 
 # contract-pin: anchor: the gate rule admits the ephemeral, pinned Microcks mock
@@ -308,11 +323,33 @@ def test_cd_test_architecture_lists_microcks_among_gate_eligible_doubles():
     assert gate_eligible_double_problems(_text(CD_ARCH_KNOWLEDGE)) == []
 
 
+def test_cd_test_architecture_microcks_check_fails_when_the_bullet_is_missing():
+    original = _text(CD_ARCH_KNOWLEDGE)
+    text = original.replace("- **Out-of-band / scheduled, always**", "- **Other**")
+    assert text != original
+    assert gate_eligible_double_problems(text) == ["out-of-band bullet not found"]
+
+
+def test_cd_test_architecture_microcks_check_fails_when_a_qualifier_sits_far_away():
+    original = _text(CD_ARCH_KNOWLEDGE)
+    text = original.replace(
+        "an ephemeral, pinned Microcks mock",
+        "a Microcks mock" + " " * 60 + "ephemeral pinned",
+    )
+    assert text != original
+    assert gate_eligible_double_problems(text) == [
+        "the Microcks mock is not ephemeral",
+        "the Microcks mock is not pinned",
+    ]
+
+
 def test_cd_test_architecture_microcks_check_fails_when_microcks_is_removed():
-    text = _text(CD_ARCH_KNOWLEDGE).replace(
+    original = _text(CD_ARCH_KNOWLEDGE)
+    text = original.replace(
         " or an ephemeral, pinned Microcks mock served from the contract artifact (`/contract-testing`)",
         "",
     )
+    assert text != original
     assert gate_eligible_double_problems(text) == [
         "Microcks is not among the gate-eligible doubles",
         "the Microcks mock is not ephemeral",
