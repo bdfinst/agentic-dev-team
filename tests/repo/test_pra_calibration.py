@@ -418,8 +418,11 @@ def test_generic_findings_on_unplanted_parts_do_not_satisfy_the_planted_ids(
 @pytest.mark.parametrize("stem", [USERNAME_STEM, WEASEL_STEM])
 def test_echoed_criterion_text_matches_the_fixture_plan(stem):
     plan = (REPO_ROOT / "evals" / "fixtures" / stem / "plan.md").read_text()
+    section = plan.split("\n## Acceptance Criteria\n", 1)[1].split("\n## ", 1)[0]
+    criteria = {line.removeprefix("- [ ] ") for line in section.splitlines()}
+    assert AC_TEXT[stem]
     for text in AC_TEXT[stem].values():
-        assert f"- [ ] {text}" in plan, text
+        assert text in criteria, text
 
 
 def _make_trial(verdict_correct, count, *, has_metrics=True):
