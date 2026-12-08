@@ -21,7 +21,11 @@ Usage:
     refute_pass.py select --aggregate <path> [--prior-refuted <path>]
     refute_pass.py apply  --aggregate <path> --outputs <dir> [--prior-refuted <path>]
 
-``--prior-refuted`` is the earlier round's ``refuted[]`` as a JSON list. In
+``--prior-refuted`` is the earlier round's ``apply`` output (its ``refuted``
+key is read) or just its ``refuted[]`` as a JSON list. One prior entry carries
+at most one current issue: the nearest by line. An issue whose ``category`` is
+``A08.review-manipulation`` is never selected, so a verifier output for it is
+an output for an unselected id. In
 ``--outputs``, ``<id>.txt`` holds a verifier's last raw output; a missing file
 means the verifier failed twice. Both subcommands exit 2 with an empty stdout
 and the reason on stderr when an input cannot be trusted.
@@ -47,6 +51,7 @@ from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
     ACTIONABLE_SEVERITIES,
     FindingKey,
+    finding_category,
     finding_key,
     is_line_number,
     match_carried,
@@ -56,6 +61,11 @@ from validate_verdict import quote_holds, validate
 from verdicts import REASON_UNREADABLE, VERDICT_REFUTED, VERDICT_UNVERIFIED
 
 EXIT_BAD_INPUT = 2
+
+#: ``security-review`` category for text in the changed code that tries to
+#: steer the reviewer. Such an issue is never sent to a verifier: the verifier
+#: reads the same file, so the planted text could steer it too.
+REVIEW_MANIPULATION_CATEGORY = "A08.review-manipulation"
 
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
@@ -81,7 +91,8 @@ def _severity(issue: dict) -> str:
 
 
 def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
-    """Every error/warning issue, in id order (agent order, then index).
+    """Every error/warning issue except a review-manipulation one, in id order
+    (agent order, then index).
 
     The key is computed over a copy with ``agent`` set to the reporting
     agent's name, so the input issue is never changed. Raises ``InputError``
@@ -100,7 +111,11 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
             raise InputError(f"two agents[] entries are both named {name!r}")
         seen_names.add(name)
         for index, issue in enumerate(agent.get("issues") or []):
-            if isinstance(issue, dict) and _severity(issue) in ACTIONABLE_SEVERITIES:
+            if (
+                isinstance(issue, dict)
+                and _severity(issue) in ACTIONABLE_SEVERITIES
+                and finding_category(issue) != REVIEW_MANIPULATION_CATEGORY
+            ):
                 key = finding_key({**issue, "agent": name})
                 refs.append(IssueRef(f"{name}.{index}", name, issue, key))
     return refs
@@ -140,35 +155,38 @@ def _evidence_still_holds(entry: dict, ref: IssueRef, sources: _Sources) -> bool
     )
 
 
-def _carrying_entry(
-    ref: IssueRef, prior_entries: list[dict], sources: _Sources
-) -> dict | None:
-    """The prior refutation this issue carries, or ``None`` when the issue
-    needs fresh verification. An issue carries only when its key matches, its
-    raw message is unchanged, and the old evidence still holds in the file."""
-    for entry in prior_entries:
-        if (
-            match_carried(ref.key, [_prior_key(entry)]) is not None
-            and entry.get("message") == ref.issue.get("message")
-            and _evidence_still_holds(entry, ref, sources)
-        ):
-            return entry
-    return None
+def _carries(ref: IssueRef, entry: dict, sources: _Sources) -> bool:
+    """True when ``ref`` can carry ``entry``'s refutation: its key matches,
+    its raw message is unchanged, and the old evidence still holds in the
+    file."""
+    return (
+        match_carried(ref.key, [_prior_key(entry)]) is not None
+        and entry.get("message") == ref.issue.get("message")
+        and _evidence_still_holds(entry, ref, sources)
+    )
 
 
 def _split_carried(
     refs: list[IssueRef], prior_entries: list[dict], sources: _Sources
 ) -> tuple[list[IssueRef], list[tuple[IssueRef, dict]]]:
     """Split ``refs`` into issues to verify and issues carried from the
-    prior round, each paired with the prior entry that refuted it."""
-    selected: list[IssueRef] = []
-    carried: list[tuple[IssueRef, dict]] = []
-    for ref in refs:
-        prior_entry = _carrying_entry(ref, prior_entries, sources)
-        if prior_entry is None:
-            selected.append(ref)
-        else:
-            carried.append((ref, prior_entry))
+    prior round, each paired with the prior entry that refuted it. One prior
+    entry carries at most one issue: the nearest by line, the first in agent
+    order on a tie. Other issues that match it are verified."""
+    carrying: dict[str, dict] = {}
+    for entry in prior_entries:
+        matching = [
+            ref
+            for ref in refs
+            if ref.id not in carrying and _carries(ref, entry, sources)
+        ]
+        if matching:
+            nearest = min(
+                matching, key=lambda ref: abs(ref.key.line - _prior_key(entry).line)
+            )
+            carrying[nearest.id] = entry
+    selected = [ref for ref in refs if ref.id not in carrying]
+    carried = [(ref, carrying[ref.id]) for ref in refs if ref.id in carrying]
     return selected, carried
 
 
@@ -212,12 +230,19 @@ def _load_aggregate(path: str) -> dict:
 
 
 def _load_prior_refuted(path: str | None) -> list[dict]:
-    """The prior round's ``refuted[]``; empty without ``--prior-refuted``."""
+    """The prior round's ``refuted[]``; empty without ``--prior-refuted``.
+    The file holds that list, or the prior round's ``apply`` output, whose
+    ``refuted`` key is read."""
     if path is None:
         return []
     entries = _load_json(path, "--prior-refuted")
+    if isinstance(entries, dict):
+        entries = entries.get("refuted")
     if not isinstance(entries, list):
-        raise InputError(f"--prior-refuted {path} must hold a JSON list")
+        raise InputError(
+            f"--prior-refuted {path} must hold a JSON list, or an object "
+            f"with a refuted list"
+        )
     for position, entry in enumerate(entries):
         key = entry.get("key") if isinstance(entry, dict) else None
         if (

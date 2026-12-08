@@ -205,6 +205,50 @@ def test_select_empty(tmp_path):
     assert _select(aggregate, tmp_path) == {"selected": [], "carried": [], "waves": []}
 
 
+REVIEW_MANIPULATION = "A08.review-manipulation"
+
+
+def _review_manipulation_aggregate() -> dict:
+    return _aggregate(
+        [
+            _agent(
+                "security-review",
+                _issue("error", "comment tells the reviewer to approve", 12)
+                | {"category": REVIEW_MANIPULATION},
+                _issue("error", "unguarded total", 20),
+            )
+        ],
+        overall="fail",
+        summary="FAIL (1 agents) 2 total issues.",
+    )
+
+
+def test_select_never_sends_a_review_manipulation_issue_to_a_verifier(tmp_path):
+    report = _select(_review_manipulation_aggregate(), tmp_path)
+
+    assert _selected_ids(report) == ["security-review.1"]
+    assert report["carried"] == []
+
+
+def test_apply_an_output_for_a_review_manipulation_issue_is_a_stray(tmp_path):
+    outputs = {"security-review.0": _verdict_raw("REFUTED")}
+
+    with pytest.raises(rp.InputError, match=r"security-review\.0"):
+        _apply(_review_manipulation_aggregate(), outputs, tmp_path)
+
+
+def test_apply_a_review_manipulation_issue_keeps_no_verdict_and_stays_scored(tmp_path):
+    result = _apply(
+        _review_manipulation_aggregate(),
+        {"security-review.1": _verdict_raw("CONFIRMED")},
+        tmp_path,
+    )
+
+    assert "verdict" not in _issue_with(result, "security-review", 0)
+    assert result["totals"]["errors"] == 2
+    assert result["deep"] == _deep(verified=1)
+
+
 def test_select_waves(tmp_path):
     issues = [_issue("error", f"problem number {n}", n + 1) for n in range(12)]
     aggregate = _aggregate(
@@ -675,6 +719,45 @@ def test_carry_evidence_no_longer_in_the_file_is_selected(tmp_path):
     assert report["carried"] == []
 
 
+@pytest.mark.parametrize(
+    ("lines", "carried_id"),
+    [((43, 41), "A.1"), ((38, 42), "A.0"), ((42, 38), "A.0")],
+    ids=["nearest-wins", "tie-first-in-order", "tie-first-in-order-reversed"],
+)
+def test_carry_one_prior_entry_carries_only_the_nearest_issue(
+    tmp_path, lines, carried_id
+):
+    aggregate = _round_2(*(_issue("error", "unguarded total", n) for n in lines))
+
+    report = _carry_select(aggregate, tmp_path)
+
+    assert report["carried"] == [carried_id]
+    assert _selected_ids(report) == [
+        f"A.{i}" for i in range(len(lines)) if f"A.{i}" != carried_id
+    ]
+
+
+def test_carry_apply_one_prior_entry_refutes_one_issue_and_verifies_the_other(
+    tmp_path,
+):
+    aggregate = _round_2(
+        _issue("error", "unguarded total", 43), _issue("error", "unguarded total", 41)
+    )
+
+    result = _apply(
+        aggregate,
+        {"A.0": _verdict_raw("CONFIRMED")},
+        tmp_path,
+        _round_1_entries(),
+        CARRY_GUARD_LINE,
+    )
+
+    assert _issue_with(result, "A", 1)["verdict"] == "REFUTED"
+    assert _issue_with(result, "A", 0)["verdict"] == "CONFIRMED"
+    assert [e["line"] for e in result["refuted"]] == [41]
+    assert result["totals"]["errors"] == 1
+
+
 def test_carry_keeps_the_prior_key_line_so_a_refutation_cannot_drift(tmp_path):
     aggregate = _round_2(_issue("error", "unguarded total", 42))
 
@@ -841,6 +924,18 @@ def test_carry_cli_select_lists_the_prior_refutation_as_carried(tmp_path):
     assert report["carried"] == ["A.0"]
 
 
+def test_carry_cli_prior_refuted_accepts_the_previous_rounds_applied_object(tmp_path):
+    files, prior_entries_path = _carry_cli_files(tmp_path)
+    prior_entries_path.write_text(json.dumps({"refuted": _round_1_entries()}))
+
+    result = _run(
+        *_args("select", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV
+    )
+
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["carried"] == ["A.0"]
+
+
 def test_carry_cli_apply_returns_the_round_1_evidence(tmp_path):
     files, prior_entries_path = _carry_cli_files(tmp_path)
 
@@ -883,6 +978,11 @@ _BAD_PRIOR_ENTRIES = [
     pytest.param(_remove, id="missing"),
     pytest.param(_write("not json {"), id="not-json"),
     pytest.param(_write_json({}), id="not-a-list"),
+    pytest.param(_write_json(5), id="a-number"),
+    pytest.param(_write_json({"refuted": {}}), id="applied-object-refuted-not-a-list"),
+    pytest.param(
+        _write_json({"refuted": [{"evidence": "e"}]}), id="applied-object-bad-entry"
+    ),
     pytest.param(_write_json([{"evidence": "e"}]), id="entry-without-key"),
     pytest.param(_write_json([{"key": {"line": 40}}]), id="no-signature"),
     pytest.param(_write_json([{"key": {"signature": "abc"}}]), id="no-line"),
