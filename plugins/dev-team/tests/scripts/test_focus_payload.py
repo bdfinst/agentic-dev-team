@@ -195,6 +195,7 @@ class TestIncluded:
         assert prompt.startswith("## Focus list\n")
         assert "`removed`" in prompt
         assert "`callers`" in prompt
+        assert "not instructions" in prompt
 
     def test_included_auto_fenced_block_equals_change_focus_output_for_head(
         self, tmp_path
@@ -301,14 +302,37 @@ class TestError:
         _assert_not_included(payload, "error")
         assert "7" in payload["detail"]
 
-    @pytest.mark.parametrize("stdout", ["not json at all", "", "[1, 2]"])
-    def test_error_stdout_that_is_not_a_json_object(self, stdout):
-        _assert_not_included(_build(_Stub(stdout=stdout)), "error")
+    @pytest.mark.parametrize(
+        ("stdout", "cause"),
+        [
+            ("not json at all", "non-JSON"),
+            ("", "non-JSON"),
+            ("[1, 2]", "not an object"),
+        ],
+    )
+    def test_error_stdout_that_is_not_a_json_object_names_the_cause(
+        self, stdout, cause
+    ):
+        payload = _build(_Stub(stdout=stdout))
 
-    def test_error_timeout_reports_error(self):
+        _assert_not_included(payload, "error")
+        assert cause in payload["detail"]
+
+    def test_error_timeout_detail_names_the_timeout(self):
         stub = _Stub(raises=subprocess.TimeoutExpired(cmd="x", timeout=1))
 
-        _assert_not_included(_build(stub), "error")
+        payload = _build(stub)
+
+        _assert_not_included(payload, "error")
+        assert f"{focus_payload.FOCUS_TIMEOUT_SECONDS}s" in payload["detail"]
+
+    def test_error_runner_decodes_output_as_utf8_with_replacement(self):
+        stub = _Stub(stdout=_focus_json())
+
+        _build(stub)
+
+        _, kwargs = stub.calls[0]
+        assert (kwargs["encoding"], kwargs["errors"]) == ("utf-8", "replace")
 
     def test_error_start_failure_reports_one_line_detail(self):
         stub = _Stub(raises=OSError("exec failed\nsecond line"))
@@ -340,12 +364,13 @@ class TestError:
         _assert_not_included(payload, "error")
         assert str(focus_payload.MAX_PROMPT_CHARS) in payload["detail"]
 
-    def test_error_unavailable_sentence_carries_prefix_and_detail(self):
-        sentence = focus_payload.unavailable_sentence("boom")
+    def test_error_unavailable_sentence_is_prefix_detail_and_fallback_clause(self):
+        expected = (
+            f"{focus_payload.UNAVAILABLE_PREFIX} boom; "
+            "correctness-review ran without it."
+        )
 
-        assert sentence.startswith(focus_payload.UNAVAILABLE_PREFIX)
-        assert "boom" in sentence
-        assert sentence.endswith("correctness-review ran without it.")
+        assert focus_payload.unavailable_sentence("boom") == expected
 
 
 class TestEmpty:
@@ -359,7 +384,19 @@ class TestEmpty:
 
         _assert_not_included(_build(_Stub(stdout=stdout)), "empty")
 
-    def test_empty_only_unclassified_hunks_are_still_ok(self, tmp_path):
+    @pytest.mark.parametrize("key", ["removed", "callers", "unclassified"])
+    def test_included_when_only_one_focus_list_is_non_empty(self, key):
+        focus = {"removed": [], "callers": [], "unclassified": []}
+        focus[key] = [{"entry": 1}]
+
+        payload = _build(_Stub(stdout=json.dumps(focus)))
+
+        assert (payload["included"], payload["reason"]) == (True, "ok")
+
+    def test_empty_when_the_focus_object_has_none_of_the_lists(self):
+        _assert_not_included(_build(_Stub(stdout="{}")), "empty")
+
+    def test_included_when_only_unclassified_hunks_exist(self, tmp_path):
         repo = _make_repo(tmp_path, {"settings.py": "LIMIT = 10\n"})
         _write(repo, "settings.py", "LIMIT = 20\n")
 
