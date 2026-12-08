@@ -23,7 +23,7 @@ def _ref_resolves(doc: Path, text: str, name: str, subdir: str) -> bool:
         return (REPO_ROOT / subdir / name).exists()
     # The doc names the file with no directory (a skill may appear as its
     # `/name` slash command): resolve it under its own plugin.
-    if re.search(rf"(?<![\w./-])/?{re.escape(name)}(?![\w-])", text):
+    if re.search(rf"(?<![\w./}}-])/?{re.escape(name)}(?![\w-])", text):
         return (_owning_plugin_root(doc) / subdir / name).exists()
     return False
 
