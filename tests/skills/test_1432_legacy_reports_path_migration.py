@@ -39,9 +39,17 @@ _REPORT_PATH_BY_SKILL = {
 }
 
 
+#: A `reports/` not preceded by `.dev-team-` (or any other word, dot or dash),
+#: whatever follows it: catches `reports/`, `reports/{{slug}}/x.md`, `reports/$DATE.md`.
+_BARE_REPORTS_RE = re.compile(r"(?<![\w.-])reports/")
+
+
+def _skill_text(skill: str) -> str:
+    return (PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+
+
 def _report_paths(skill: str) -> list[str]:
-    text = (PLUGIN_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
-    return _REPORT_PATH_RE.findall(text)
+    return _REPORT_PATH_RE.findall(_skill_text(skill))
 
 
 @pytest.mark.parametrize("skill", sorted(_REPORT_PATH_BY_SKILL))
@@ -52,6 +60,7 @@ def test_skill_names_its_report_path_under_the_reports_directory_only(
     assert paths, f"{skill}: no report path found"
     assert _REPORT_PATH_BY_SKILL[skill] in paths
     assert [p for p in paths if not p.startswith(f"{_REPORTS_DIR}/")] == []
+    assert _BARE_REPORTS_RE.findall(_skill_text(skill)) == []
 
 
 def test_issues_from_assessment_names_the_report_path_cd_test_architecture_writes() -> (

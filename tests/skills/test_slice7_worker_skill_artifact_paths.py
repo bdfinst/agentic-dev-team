@@ -17,6 +17,7 @@ import pytest
 from skill_doc_helpers import (
     PLUGIN_ROOT,
     artifact_refs,
+    assert_flags_listed,
     bare_artifact_refs,
 )
 
@@ -40,7 +41,7 @@ FEEDBACK_LEARNING = (
 ).read_text(encoding="utf-8")
 
 _PLANS_WORKFLOW_REF_RE = re.compile(r"(?<![\w/.-])((?:\.claude/)?plans/<workflow>)")
-SESSION_REPORT_SCRIPT = (PLUGIN_ROOT / "scripts" / "session_report.py").read_text(
+SESSION_REVIEW = (PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md").read_text(
     encoding="utf-8"
 )
 _BARE_BY_DESIGN = {"metrics/session-digest.jsonl"}
@@ -96,9 +97,11 @@ def test_feedback_learning_names_no_bare_memory_path() -> None:
     assert [r for r in refs if r.startswith("memory/")] == []
 
 
-def test_session_digest_stays_bare_in_feedback_learning_as_the_report_script_names_it() -> (
+def test_session_digest_stays_bare_in_feedback_learning_as_session_review_appends_it() -> (
     None
 ):
     bare = "metrics/session-digest.jsonl"
+    appended = re.findall(r"--append (\S+)", SESSION_REVIEW)
     assert bare in artifact_refs(FEEDBACK_LEARNING)
-    assert bare in SESSION_REPORT_SCRIPT
+    assert bare in appended
+    assert_flags_listed("scripts/session_report.py", "", ["--append"])

@@ -112,13 +112,13 @@ class TestItIsStillReachable:
         frontmatter = SKILL.read_text(encoding="utf-8").split("---", 2)[1]
         assert "user-invocable: true" in frontmatter
 
-    def test_the_skill_grants_agent_and_names_only_agents_that_exist(self):
+    def test_the_skill_grants_agent_and_dispatches_the_claude_setup_review_agent(self):
         text = SKILL.read_text(encoding="utf-8")
         tools = [
             t.strip() for t in frontmatter_fields(text)["allowed-tools"].split(",")
         ]
         assert "Agent" in tools, "needs the Agent tool to dispatch"
         dispatched = set(re.findall(r"`([a-z][a-z-]*)` agent", text))
-        assert dispatched, "the skill names no agent to dispatch"
+        assert "claude-setup-review" in dispatched, "the skill must name its own agent"
         for name in dispatched:
             assert (PLUGIN_ROOT / "agents" / f"{name}.md").is_file(), name

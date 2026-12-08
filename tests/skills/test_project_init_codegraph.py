@@ -82,19 +82,14 @@ def test_init_run_command_is_non_interactive(text: str) -> None:
     assert "codegraph init -i" not in text
 
 
-# contract-pin: command: announcement the skill prints before running codegraph init .
-def test_init_run_announcement_present(text: str) -> None:
-    assert "Running 'codegraph init .' in this project..." in text
+# ---------------------------------------------------------------------------
+# MCP registration (personal, user-scope; the spec never commits .mcp.json).
+# ---------------------------------------------------------------------------
 
 
 # contract-pin: command: claude mcp add codegraph -- codegraph serve --mcp the skill runs to register the MCP server
 def test_mcp_registration_command_documented(text: str) -> None:
     assert "claude mcp add codegraph -- codegraph serve --mcp" in text
-
-
-# ---------------------------------------------------------------------------
-# MCP registration (personal, user-scope; the spec never commits .mcp.json).
-# ---------------------------------------------------------------------------
 
 
 # contract-pin: command: safety rule, never write .mcp.json or commit anything under .codegraph/

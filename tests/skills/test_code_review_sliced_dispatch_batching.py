@@ -7,10 +7,15 @@ document names is checked against the real program (`--help`), and the
 from __future__ import annotations
 
 import re
-import subprocess
-import sys
 
-from skill_doc_helpers import PLUGIN_ROOT, section
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    assert_flags_listed,
+    flag_listed_in_help,
+    help_text,
+    option_flags,
+    section,
+)
 
 SLICED_MODE = (PLUGIN_ROOT / "skills" / "code-review" / "sliced-mode.md").read_text(
     encoding="utf-8"
@@ -39,38 +44,22 @@ def _documented_call(text: str, script_name: str) -> tuple[str, str]:
     return matching[0]
 
 
-def _help(script_rel: str, *subcommand: str) -> str:
-    script = PLUGIN_ROOT / script_rel
-    assert script.is_file(), f"{script_rel} does not exist in the plugin"
-    result = subprocess.run(
-        [sys.executable, str(script), *subcommand, "--help"],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    return result.stdout
-
-
 def _flags(rest: str) -> list[str]:
-    flags = re.findall(r"(?<!\S)(--[a-z][a-z-]*)", rest)
+    flags = sorted(option_flags(rest))
     assert flags
     return flags
 
 
 def test_panel_dispatch_calls_dispatch_waves_with_flags_the_script_accepts():
     script, rest = _documented_call(_PANEL, "dispatch_waves.py")
-    helptext = _help(script)
-    assert [f for f in _flags(rest) if f not in helptext] == []
+    assert_flags_listed(script, "", _flags(rest))
 
 
 def test_persist_and_drop_calls_dispatch_reconcile_with_flags_the_script_accepts():
     script, rest = _documented_call(_PERSIST_AND_DROP, "dispatch_reconcile.py")
     flags = _flags(rest)
     assert {"--dispatched", "--returned"} <= set(flags)
-    helptext = _help(script)
-    assert [f for f in flags if f not in helptext] == []
+    assert_flags_listed(script, "", flags)
 
 
 def test_persist_and_drop_passes_a_flag_the_ledger_write_section_cli_accepts():
@@ -81,16 +70,15 @@ def test_persist_and_drop_passes_a_flag_the_ledger_write_section_cli_accepts():
     )
     assert named, "write-section call and its flag not found"
     subcommand, flag = named.groups()
-    assert flag in _help("skills/code-review/scripts/ledger.py", subcommand)
+    assert_flags_listed("skills/code-review/scripts/ledger.py", subcommand, [flag])
 
 
 def test_persist_and_drop_emits_a_boundary_event_the_cli_accepts():
     script, rest = _documented_call(_PERSIST_AND_DROP, "boundary_events.py")
-    helptext = _help(script)
     event = re.search(r"--event (\S+)", rest)
     assert event
-    assert [f for f in _flags(rest) if f not in helptext] == []
-    assert event.group(1) in helptext
+    assert_flags_listed(script, "", _flags(rest))
+    assert flag_listed_in_help(event.group(1), help_text(script))
 
 
 def test_persist_and_drop_cross_references_only_existing_code_review_skill_steps():

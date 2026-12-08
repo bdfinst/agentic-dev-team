@@ -89,7 +89,7 @@ def test_js_lane_detection_probe_is_npx_no_install():
 
 
 # contract-pin: path: node_modules/.bin the lane probes for a repo-local oxlint in the user's project
-def test_js_lane_probe_prefers_repo_local_over_global():
+def test_js_lane_probe_names_the_repo_local_node_modules_bin_path():
     s = _flat(_lane_section())
     assert "node_modules/.bin" in s
 
@@ -126,12 +126,12 @@ def test_js_lane_pins_oxlint_minimum_version_with_verify_note():
     assert grep(r"[Vv]erif\w+.*flag", _flat(_lane_section()))
 
 
+# --- /code-review entry — SARIF-native, Tier 3 adapter substituted
+
+
 # contract-pin: command: npx oxlint --format sarif . the skill runs for /code-review
 def test_code_review_entry_invokes_oxlint_with_native_sarif_full_repo():
     assert "npx oxlint --format sarif ." in _oxlint_review_entry()
-
-
-# --- /code-review entry — SARIF-native, Tier 3 adapter substituted
 
 
 def test_code_review_entry_notes_the_tier3_json_adapter_substitution():

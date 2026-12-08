@@ -6,6 +6,8 @@ group; Graphify is a separate opt-in that writes nothing before it accepts).
 
 from __future__ import annotations
 
+from skill_doc_helpers import collapsed, section
+
 from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "project-init" / "SKILL.md"
@@ -15,27 +17,45 @@ def _text() -> str:
     return SKILL.read_text(encoding="utf-8")
 
 
+def _step_4c() -> str:
+    """Step 4c's own text, up to its first `####` per-tool sub-section."""
+    step = section(_text(), r"^### Step 4c", boundary_pattern=r"^#### ")
+    assert step, "SKILL.md has no Step 4c"
+    return step
+
+
+def _keyless_group_block() -> str:
+    """Step 4c from the detection rules through the keyless group prompt and its
+    yes/no branches, up to the Graphify opt-in."""
+    before_graphify = _step_4c().split("**The Graphify opt-in", 1)[0]
+    return before_graphify.split("**The keyless group prompt.**", 1)[1]
+
+
+def _graphify_optin_block() -> str:
+    """Step 4c's Graphify opt-in: its steps and the prompt shown to the user."""
+    return collapsed(_step_4c().split("**The Graphify opt-in", 1)[1])
+
+
 # --- All-or-none keyless group -----------------------------------------------
 
 
-# contract-pin: command: consent gate: [Y/n] prompt recommends yes when a tool is missing
+# contract-pin: command: consent gate of the Step 4c keyless group prompt, which asks once to install the missing CodeGraph and Repowise with a [Y/n] default of yes
 def test_group_recommends_yes_when_missing():
-    # The prompt's recommended default is yes ([Y/n]) when anything is missing.
-    assert "[Y/n]" in _text()
+    assert "[Y/n]" in _keyless_group_block()
 
 
-# contract-pin: schema-field: consent gate: install_declined entry stops re-offering a declined tool
+# contract-pin: schema-field: consent gate of Step 4c, which skips a tool whose install_declined entry in .claude/init-state.json records a prior explicit decline
 def test_group_respects_prior_explicit_decline():
-    text = _text()
-    assert "install_declined" in text
-    assert "excluded from the" in text or "excluded from" in text
+    step = collapsed(_step_4c())
+    assert "install_declined" in step
+    assert "a declined tool is excluded from the" in step
 
 
-# contract-pin: command: consent gate: Graphify opt-in discloses its CLAUDE.md write and git hooks
+# contract-pin: command: consent gate of the Step 4c Graphify opt-in prompt, which must disclose the CLAUDE.md write and the git hooks it installs before the user accepts
 def test_group_discloses_graphify_repo_footprint():
-    text = _text()
-    # The prompt copy must name Graphify's CLAUDE.md write + git hooks.
-    assert "CLAUDE.md" in text and "git hooks" in text
+    optin = _graphify_optin_block()
+    assert "CLAUDE.md" in optin
+    assert "installs git hooks" in optin
 
 
 # --- Repowise sub-section ----------------------------------------------------
@@ -91,23 +111,16 @@ def test_graphify_build_is_idempotent_with_update_fallback():
 # --- #1141: keyless pair decoupled from key-gated Graphify -------------------
 
 
-# contract-pin: command: consent gate: keyless group prompt omits Graphify
+# contract-pin: command: consent gate of the Step 4c keyless group prompt, which lists only CodeGraph and Repowise so accepting the pair never starts Graphify's build
 def test_keyless_group_prompt_omits_graphify():
-    text = _text()
-    # The keyless group prompt lists only CodeGraph + Repowise, so the pair can
-    # be accepted alone without triggering Graphify's key-required build.
-    prompt = text.split("**The keyless group prompt.**", 1)[1].split(
-        "**The Graphify opt-in", 1
-    )[0]
+    prompt = _keyless_group_block()
     assert "CodeGraph" in prompt and "Repowise" in prompt
     assert "Graphify" not in prompt
 
 
-# contract-pin: command: consent gate: Graphify has its own opt-in prompt after the keyless pair
+# contract-pin: command: consent gate of Step 4c, which offers Graphify as a separate opt-in prompt after the keyless pair rather than inside the group prompt
 def test_graphify_is_separate_optin_after_keyless_pair():
-    text = _text()
-    # Graphify is a separate opt-in (repo-level footprint), offered after the pair.
-    assert "its own opt-in prompt after the keyless pair" in text
+    assert "its own opt-in prompt after the keyless pair" in collapsed(_step_4c())
 
 
 # contract-pin: command: ANTHROPIC_API_KEY and GOOGLE_API_KEY probes for the graphify CLI
@@ -118,25 +131,24 @@ def test_graphify_optin_detects_provider_keys():
     assert "GOOGLE_API_KEY" in text
 
 
-# contract-pin: command: consent gate: Graphify integration writes only after the Step 4c opt-in accepts
+# contract-pin: command: consent gate of the Graphify sub-section, whose repo-level file writes run only after the Step 4c Graphify opt-in accepts
 def test_graphify_native_integration_gated_on_optin_accept():
-    text = _text()
-    # The Graphify sub-section documents that its file writes only happen when
-    # the opt-in is accepted — not when a key is present.
-    assert "only after the Graphify opt-in in Step 4c accepts" in text
+    subsection = section(_text(), r"^#### Graphify", boundary_pattern=r"^### ")
+    assert subsection, "SKILL.md has no Graphify sub-section"
+    assert "only after the Graphify opt-in in Step 4c accepts" in collapsed(subsection)
 
 
-# contract-pin: command: names of the CodeGraph, Repowise and Graphify tools that Step 4c installs
+# contract-pin: command: CodeGraph, Repowise and Graphify, the three tools whose install commands Step 4c runs once the user consents
 def test_step_4c_names_the_three_code_lookup_tools():
-    text = _text()
-    assert "CodeGraph" in text and "Repowise" in text and "Graphify" in text
+    step = _step_4c()
+    assert "CodeGraph" in step and "Repowise" in step and "Graphify" in step
 
 
-# contract-pin: command: /project-init re-run hint and the Read/Grep/Glob fallback tools named in the decline message
+# contract-pin: command: consent gate of the Step 4c keyless group prompt, whose "no" branch prints a decline message telling the user agents fall back to Read/Grep/Glob and to re-run /project-init to be offered again
 def test_group_prints_terminal_visible_decline_message():
-    text = _text()
-    assert "fall back to Read/Grep/Glob" in text
-    assert "re-run /project-init" in text
+    block = collapsed(_keyless_group_block())
+    assert "fall back to Read/Grep/Glob" in block
+    assert "re-run /project-init" in block
 
 
 # contract-pin: schema-field: build_failed outcome token the Graphify build step reports

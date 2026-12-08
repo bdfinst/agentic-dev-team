@@ -15,7 +15,7 @@ per-stack counterpart of this file is required for every new stack.
 import re
 import sys
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed, grep, section
+from skill_doc_helpers import PLUGIN_ROOT, grep, section
 
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -134,9 +134,13 @@ def test_reference_file_lists_the_java_discovery_module_and_trigger():
     assert grep(r"discover_java_modules\(repo_root\)", ref)
 
 
-def test_add_a_stack_rules_name_only_symbols_coverage_config_defines():
-    ref = collapsed(REFERENCE.read_text())
-    rules = ref.split("Two rules every stack follows", 1)[1]
+def test_add_a_stack_rules_name_symbols_coverage_config_defines():
+    rules = section(
+        REFERENCE.read_text(),
+        r"^Two rules every stack follows",
+        boundary_pattern=r"^#{1,6} ",
+    )
+    assert rules, "the reference has no 'Two rules every stack follows' paragraph"
     functions = {"discovery_error", "needs_accounting", "drift_check"}
     assert functions <= set(re.findall(r"`([a-z_]+)`", rules))
     for name in functions:

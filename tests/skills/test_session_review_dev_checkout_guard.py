@@ -17,11 +17,19 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed, frontmatter_fields
+from skill_doc_helpers import (
+    INVOCATION_RE,
+    PLUGIN_ROOT,
+    collapsed,
+    frontmatter_fields,
+    help_text,
+)
 
 SESSION_REVIEW = (PLUGIN_ROOT / "skills" / "session-review" / "SKILL.md").read_text(
     encoding="utf-8"
 )
+
+SESSION_REPORT = "scripts/session_report.py"
 
 _PRE_FLIGHT_HEADING_RE = r"Pre-flight — session_report\.py ships.*?(?=###|\Z)"
 
@@ -66,8 +74,16 @@ def test_core_extract_step_runs_the_shipped_session_report_with_a_maintainer_pro
     """Step 2 (Extract) must run the shipped session_report.py, not the
     retired, monorepo-only session_extract.py."""
     body = collapsed(SESSION_REVIEW)
-    script = PLUGIN_ROOT / "scripts" / "session_report.py"
-    assert "${CLAUDE_PLUGIN_ROOT}/scripts/session_report.py" in body
-    assert script.is_file()
-    assert '"maintainer"' in script.read_text(encoding="utf-8")
+    calls = [
+        (script, rest)
+        for line in SESSION_REVIEW.splitlines()
+        for script, rest in INVOCATION_RE.findall(line)
+        if script == SESSION_REPORT
+    ]
+    assert calls, "the skill runs no session_report.py"
+    assert [rest for _, rest in calls if "--profile maintainer" not in rest] == []
+    assert (PLUGIN_ROOT / SESSION_REPORT).is_file()
+    profile_choices = re.search(r"--profile \{([^}]*)\}", help_text(SESSION_REPORT))
+    assert profile_choices, "session_report.py --help shows no --profile choices"
+    assert "maintainer" in profile_choices.group(1).split(",")
     assert "session_extract.py" not in body

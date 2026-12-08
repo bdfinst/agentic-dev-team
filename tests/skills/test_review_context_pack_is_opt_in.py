@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 
+from skill_doc_helpers import section
+
 from _repo_root import REPO_ROOT
 
 SKILL = REPO_ROOT / "plugins/dev-team/skills/code-review/SKILL.md"
@@ -74,8 +76,10 @@ def test_step_4_does_not_instruct_building_the_pack_unconditionally() -> None:
 
 # contract-pin: schema-field: `Context needs`, the agent field (validated by hooks/eval_compliance_check.py) that Step 4's context-payload bullet dispatches on
 def test_the_default_context_payload_is_not_described_as_pack_served() -> None:
-    text = _skill()
-    assert "**Context payload** (controlled by the agent's `Context needs`):" in text
+    step_4 = section(_skill(), r"^### 4\. ", boundary_pattern=r"^### 5\. ")
+    assert step_4, "SKILL.md has no step 4"
+    assert "**Context payload** (controlled by the agent's `Context needs`):" in step_4
+    assert "served from the pack" not in step_4
 
 
 def test_the_adr_link_in_step_4_resolves_to_the_declining_adr() -> None:

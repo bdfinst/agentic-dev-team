@@ -17,14 +17,14 @@ distinct concept as /plan's own shipped default.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
 
-from skill_doc_helpers import PLUGIN_ROOT
+from skill_doc_helpers import PLUGIN_ROOT, canonical_artifact_prefixes
 
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks" / "lib"))
-import artifact_paths
 import boundary_events
 
 HANDOFF = (PLUGIN_ROOT / "skills" / "handoff" / "SKILL.md").read_text(encoding="utf-8")
@@ -47,72 +47,104 @@ ISSUES_FROM_PLAN = (PLUGIN_ROOT / "skills" / "issues-from-plan" / "SKILL.md").re
 PLAN = (PLUGIN_ROOT / "skills" / "plan" / "SKILL.md").read_text(encoding="utf-8")
 
 
-def _resolved(category_dir, tmp_path) -> str:
-    """The project-relative form (`.claude/memory/`) the writers resolve."""
-    return "/".join(category_dir(tmp_path).parts[-2:]) + "/"
+_METRICS_PREFIX, _MEMORY_PREFIX = canonical_artifact_prefixes()
+
+#: The `lesson_validate.py` call in harness-e2e-check Item 5: the fixture-relative
+#: changelog, digest and `-o` output paths it passes.
+_LESSON_VALIDATE_CALL = re.compile(
+    r'lesson_validate\.py"\s*\\\s*'
+    r"--changelog <scratch>/lesson-fixture/(\S+)\s*\\\s*"
+    r"--digest <scratch>/lesson-fixture/(\S+)\s*\\\s*"
+    r"--apply -o <scratch>/lesson-fixture/(\S+)"
+)
 
 
-def _assert_memory_references_use_the_resolved_dir(text: str, tmp_path) -> None:
+def _assert_memory_references_use_the_resolved_dir(text: str) -> None:
     references = re.findall(r"[^\s`\"(]*memory/", text)
     assert references, "the doc names no memory directory"
-    expected = _resolved(artifact_paths.memory_dir, tmp_path)
-    assert {ref for ref in references} == {expected}
+    assert {ref for ref in references} == {_MEMORY_PREFIX}
 
 
-def test_handoff_skill_memory_references_use_the_resolved_memory_dir(tmp_path) -> None:
-    _assert_memory_references_use_the_resolved_dir(HANDOFF, tmp_path)
+def test_handoff_skill_memory_references_use_the_resolved_memory_dir() -> None:
+    _assert_memory_references_use_the_resolved_dir(HANDOFF)
 
 
-def test_summary_templates_memory_references_use_the_resolved_memory_dir(
-    tmp_path,
-) -> None:
-    _assert_memory_references_use_the_resolved_dir(SUMMARY_TEMPLATES, tmp_path)
+def test_summary_templates_memory_references_use_the_resolved_memory_dir() -> None:
+    _assert_memory_references_use_the_resolved_dir(SUMMARY_TEMPLATES)
 
 
-def test_harness_e2e_check_boundary_events_path_is_where_the_writer_logs(
-    tmp_path,
-) -> None:
-    expected = (
-        _resolved(artifact_paths.metrics_dir, tmp_path) + boundary_events.LOG_NAME
-    )
+def test_harness_e2e_check_boundary_events_path_is_where_the_writer_logs() -> None:
+    expected = _METRICS_PREFIX + boundary_events.LOG_NAME
     references = re.findall(r"[^\s`\"(]*boundary-events\.jsonl", HARNESS_E2E)
     assert references, "the skill names no boundary-events log"
     assert set(references) == {expected}
 
 
-def test_harness_e2e_check_fixture_paths_are_the_ones_make_lesson_fixtures_writes(
-    tmp_path,
-) -> None:
-    script = (
-        PLUGIN_ROOT
-        / "skills"
-        / "harness-e2e-check"
-        / "scripts"
-        / "make_lesson_fixtures.py"
-    )
+_MAKE_LESSON_FIXTURES = (
+    PLUGIN_ROOT / "skills" / "harness-e2e-check" / "scripts" / "make_lesson_fixtures.py"
+)
+_LESSON_VALIDATE = (
+    PLUGIN_ROOT / "skills" / "harness-audit" / "scripts" / "lesson_validate.py"
+)
+
+
+def _make_lesson_fixtures(target) -> None:
     subprocess.run(
-        [sys.executable, str(script), "--target", str(tmp_path), "--mode", "validated"],
+        [
+            sys.executable,
+            str(_MAKE_LESSON_FIXTURES),
+            *("--target", str(target), "--mode", "validated"),
+        ],
         capture_output=True,
         text=True,
         check=True,
+        timeout=60,
     )
-    named = set(re.findall(r"<scratch>/lesson-fixture/([\w./-]+)", HARNESS_E2E))
-    assert named
-    for relative in named:
-        if relative.startswith("metrics/"):
-            assert (tmp_path / relative).is_file(), relative
-        else:
-            assert (tmp_path / relative).parent.is_dir(), relative
 
 
-def test_headless_run_memory_references_use_the_resolved_memory_dir(tmp_path) -> None:
-    _assert_memory_references_use_the_resolved_dir(HEADLESS_RUN, tmp_path)
-
-
-def test_human_oversight_protocol_memory_and_plan_examples_use_the_resolved_dirs(
+def test_harness_e2e_check_fixture_paths_are_the_ones_make_lesson_fixtures_writes(
     tmp_path,
 ) -> None:
-    _assert_memory_references_use_the_resolved_dir(HUMAN_OVERSIGHT, tmp_path)
+    _make_lesson_fixtures(tmp_path)
+    named = set(re.findall(r"<scratch>/lesson-fixture/([\w./-]+)", HARNESS_E2E))
+    fixtures = {relative for relative in named if relative.startswith("metrics/")}
+    assert fixtures
+    for relative in fixtures:
+        assert (tmp_path / relative).is_file(), relative
+
+
+def test_harness_e2e_check_validation_output_is_the_target_lesson_validate_writes(
+    tmp_path,
+) -> None:
+    call = _LESSON_VALIDATE_CALL.search(HARNESS_E2E)
+    assert call, "the skill documents no lesson_validate.py call"
+    changelog, digest, output = call.groups()
+    _make_lesson_fixtures(tmp_path)
+    subprocess.run(
+        [
+            sys.executable,
+            str(_LESSON_VALIDATE),
+            *("--changelog", str(tmp_path / changelog)),
+            *("--digest", str(tmp_path / digest)),
+            *("--apply", "-o", str(tmp_path / output)),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    assert output.startswith(_MEMORY_PREFIX.removeprefix(".claude/")), output
+    assert "verdicts" in json.loads((tmp_path / output).read_text(encoding="utf-8"))
+
+
+def test_headless_run_memory_references_use_the_resolved_memory_dir() -> None:
+    _assert_memory_references_use_the_resolved_dir(HEADLESS_RUN)
+
+
+def test_human_oversight_protocol_memory_and_plan_examples_use_the_resolved_dirs() -> (
+    None
+):
+    _assert_memory_references_use_the_resolved_dir(HUMAN_OVERSIGHT)
     default = re.search(r"Default: `([\w.-]+)/<slugified-task>\.md`", PLAN)
     assert default
     plan_examples = re.findall(r'"([\w.-]+)/issue-867[\w.-]*\.md"', HUMAN_OVERSIGHT)
@@ -120,15 +152,12 @@ def test_human_oversight_protocol_memory_and_plan_examples_use_the_resolved_dirs
     assert set(plan_examples) == {default.group(1)}
 
 
-def test_issues_from_plan_search_locations_are_the_memory_dir_and_the_plan_default(
-    tmp_path,
-) -> None:
+def test_issues_from_plan_search_locations_are_the_memory_dir_and_the_plan_default() -> (
+    None
+):
     locations = re.findall(
         r"^- `([\w./-]+/)` directory", ISSUES_FROM_PLAN, re.MULTILINE
     )
     default = re.search(r"Default: `([\w.-]+)/<slugified-task>\.md`", PLAN)
     assert default
-    assert locations == [
-        _resolved(artifact_paths.memory_dir, tmp_path),
-        default.group(1) + "/",
-    ]
+    assert locations == [_MEMORY_PREFIX, default.group(1) + "/"]

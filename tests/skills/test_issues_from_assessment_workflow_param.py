@@ -40,7 +40,7 @@ def _parse_arguments_section() -> str:
     return parse_arguments_section(_text())
 
 
-def _default_workflow_skill_exists(skill_md: Path) -> None:
+def _assert_default_workflow_skill_exists(skill_md: Path) -> None:
     """The skill's `--workflow` bullet gives a default that names a skill."""
     arguments = parse_arguments_section(skill_md.read_text())
     default = re.search(r"Defaults to `([a-z-]+)`", arguments)
@@ -51,7 +51,7 @@ def _default_workflow_skill_exists(skill_md: Path) -> None:
 # --- Step 11.1: --workflow surface -------------------------------------------
 
 
-def test_skill_parse_arguments_and_argument_hint_list_the_sameoption_flags():
+def test_skill_parse_arguments_and_argument_hint_list_the_same_option_flags():
     hinted = option_flags(frontmatter_fields(_text())["argument-hint"])
     assert "--workflow" in hinted
     assert hinted == option_flags(_parse_arguments_section())
@@ -111,15 +111,15 @@ def test_skill_system_tags_snippet_references_workflow():
 
 
 def test_skill_default_workflow_names_an_existing_skill():
-    _default_workflow_skill_exists(SKILL)
+    _assert_default_workflow_skill_exists(SKILL)
 
 
 # --- Step 11.4: coverage-baseline + coverage-delta name test-improve ---------
 
 
 def test_coverage_baseline_default_workflow_names_an_existing_skill():
-    _default_workflow_skill_exists(COV_BASELINE)
+    _assert_default_workflow_skill_exists(COV_BASELINE)
 
 
 def test_coverage_delta_default_workflow_names_an_existing_skill():
-    _default_workflow_skill_exists(COV_DELTA)
+    _assert_default_workflow_skill_exists(COV_DELTA)

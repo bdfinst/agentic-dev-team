@@ -62,7 +62,7 @@ STEP_9_6_SWEEP_FILES = [
 ]
 
 
-# contract-pin: path: .dev-team-reports/ output root the skills write in the user's project (legacy DEV_TEAM_REPORTS/ must not remain)
+# contract-pin: path: .dev-team-reports/, the reports root hooks/lib/artifact_paths.py resolves and report-output-location.md documents (the legacy DEV_TEAM_REPORTS/ must not remain)
 def test_report_output_location_has_no_legacy_dev_team_reports_references():
     assert "DEV_TEAM_REPORTS" not in REPORT_OUTPUT_LOCATION, (
         "report-output-location.md must not reference the legacy bare "
@@ -75,7 +75,7 @@ def test_report_output_location_has_no_legacy_dev_team_reports_references():
     )
 
 
-# contract-pin: path: .dev-team-reports/<agent-name>.md the review-agent skill writes in the user's project
+# contract-pin: path: .dev-team-reports/<agent-name>.md the review-agent skill writes under the root hooks/lib/artifact_paths.py resolves
 def test_review_agent_skill_writes_to_consolidated_location():
     assert "DEV_TEAM_REPORTS" not in REVIEW_AGENT_SKILL, (
         "review-agent/SKILL.md must not reference the legacy bare "
@@ -104,7 +104,7 @@ def test_code_review_skill_and_output_format_write_to_consolidated_location():
     )
 
 
-# contract-pin: path: .dev-team-reports/triage/<slug>.md the triage skill writes in the user's project and hands to report_pdf.py
+# contract-pin: path: .dev-team-reports/triage/<slug>.md the triage skill writes, which hooks/lib/report_pdf.py then renders to PDF
 def test_triage_skill_writes_to_consolidated_location_with_collision_suffix_intact():
     assert "DEV_TEAM_REPORTS" not in TRIAGE_SKILL, (
         "triage/SKILL.md must not reference the legacy bare DEV_TEAM_REPORTS/ path"

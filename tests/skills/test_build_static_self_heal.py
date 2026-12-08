@@ -99,6 +99,7 @@ def _git(*args: str) -> str:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     assert proc.returncode == 0, f"git {' '.join(args)}: {proc.stderr}"
     return proc.stdout
@@ -298,8 +299,15 @@ def test_mechanism_points_at_the_build_time_lanes_registry():
     assert grep(r"Build-time lanes", _mechanism_text())
 
 
-# contract-pin: schema-field: fix_iterations field and DEV_TEAM_REVIEW_VALUE=off toggle of review-value.jsonl, which /build's static self-heal metrics fold writes and honors
+# contract-pin: schema-field: fix_iterations and the DEV_TEAM_REVIEW_VALUE=off opt-out, both defined by the review-value.jsonl schema in knowledge/telemetry-schema.md that /cost-report and /harness-audit read
 def test_mechanism_names_the_fix_iterations_field_and_review_value_opt_out():
+    schema = (PLUGIN_ROOT / "knowledge" / "telemetry-schema.md").read_text(
+        encoding="utf-8"
+    )
+    review_value_schema = section(
+        schema, r"^## `review-value\.jsonl`", boundary_pattern=r"^## "
+    )
     text = _mechanism_text()
-    assert "fix_iterations" in text
-    assert "DEV_TEAM_REVIEW_VALUE=off" in text
+    for token in ("fix_iterations", "DEV_TEAM_REVIEW_VALUE=off"):
+        assert token in review_value_schema, token
+        assert token in text, token

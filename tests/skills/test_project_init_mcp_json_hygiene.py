@@ -89,6 +89,8 @@ def test_repowise_mcp_json_hygiene_uses_same_marker_as_setup_step_11():
     assert 'grep -qF "$MCP_MARKER" .gitignore' in setup_block
 
 
+# Reader: the safety gate the agent follows when `.mcp.json` is already tracked;
+# it must hand the untrack decision to the operator.
 # contract-pin: fix:abca7251
 def test_repowise_mcp_json_already_tracked_defers_to_operator():
     check = collapsed(_mcp_json_standing_check())
@@ -100,9 +102,9 @@ def test_repo_own_gitignore_preseeds_the_mcp_json_marker():
     # This repo is in-repo (not downstream), and the standing check is
     # unconditional for in-repo too — so without pre-seeding the entry here,
     # the very next /project-init (or /setup) run against this checkout would
-    # append the block on the spot, producing exactly the unexpected dirty
-    # working tree issue #1416 is about. Pre-seeding makes that first run a
-    # no-op ("already-covered") instead.
+    # append the block on the spot, producing an unexpected dirty working
+    # tree. Pre-seeding makes that first run a no-op ("already-covered")
+    # instead.
     gitignore = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     assert "# dev-team hygiene — machine-specific MCP config" in gitignore
     assert ".mcp.json" in gitignore

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT
+from skill_doc_helpers import PLUGIN_ROOT, section
 
 SCHEDULING = (
     PLUGIN_ROOT / "skills" / "mutation-night-watch" / "references" / "scheduling.md"
@@ -45,7 +45,9 @@ def test_scheduling_doc_exists():
 
 
 def test_substitute_block_names_an_existing_version_skill():
-    assert "/dev-team:version" in _text()
+    substitute = section(_text(), r"^Substitute:", boundary_pattern=r"^## ")
+    assert substitute, "scheduling.md has no Substitute block"
+    assert "/dev-team:version" in substitute
     assert (PLUGIN_ROOT / "skills" / "version" / "SKILL.md").is_file()
 
 

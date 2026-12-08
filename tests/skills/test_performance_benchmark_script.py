@@ -54,6 +54,7 @@ def _node(snippet: str) -> dict:
             capture_output=True,
             text=True,
             check=True,
+            timeout=60,
         )
     return json.loads(out.stdout)
 
@@ -200,7 +201,11 @@ def _run_benchmark(scenario: dict, options: dict) -> dict:
             "})()"
         )
         out = subprocess.run(
-            [node, "-e", snippet], capture_output=True, text=True, check=True
+            [node, "-e", snippet],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
         )
     return json.loads(out.stdout)
 
@@ -442,13 +447,38 @@ def test_unevaluated_inp_is_listed_beside_a_pass():
     assert result["unevaluated"] == ["INP"]
 
 
-def test_every_metric_the_skill_lists_is_summarized_by_the_script():
-    listed = set(re.findall(r"^\| \*\*(\w+)\*\*", SKILL_MD, flags=re.MULTILINE))
+#: SKILL.md's metric rows, each mapped to the field the script collects it in.
+_METRIC_ROW_FIELDS = {
+    "LCP": "LCP",
+    "CLS": "CLS",
+    "INP": "INP",
+    "TTFB": "TTFB",
+    "FCP": "FCP",
+    "DOM Interactive": "domInteractive",
+    "Load Complete": "loadComplete",
+    "Total transfer size": "totalTransferSize",
+    "JS bundle size": "jsSize",
+    "CSS bundle size": "cssSize",
+    "Image payload": "imageSize",
+    "Request count": "requestCount",
+    "Largest resource": "largestResource",
+}
+#: The one row the script collects but does not summarize per run.
+_COLLECTED_ONLY = {"Largest resource"}
+
+
+def test_every_metric_row_the_skill_lists_maps_to_a_script_field():
+    listed = set(re.findall(r"^\| \*\*([^*]+)\*\*", SKILL_MD, flags=re.MULTILINE))
     summary = _node(
         "console.log(JSON.stringify(b.summarize([{vitals:{},resources:{}}])))"
     )
     assert listed, "SKILL.md lists no metrics"
-    assert listed <= set(summary), listed - set(summary)
+    assert listed == set(_METRIC_ROW_FIELDS), listed ^ set(_METRIC_ROW_FIELDS)
+    for row, field in _METRIC_ROW_FIELDS.items():
+        if row in _COLLECTED_ONLY:
+            assert f"{field}:" in _js(), f"{row}: the script never collects {field}"
+        else:
+            assert field in summary, f"{row}: summarize() has no {field}"
 
 
 def test_report_budget_example_keys_are_ones_check_budget_returns_including_unevaluated():

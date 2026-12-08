@@ -145,8 +145,8 @@ def test_build_start_state_is_written_only_when_missing_or_stale():
 
 
 # /ship branch guard is skipped only when Step 1a chose monitor.
-# contract-pin: fix:d1fb6ad4
-def test_ship_guard_skips_only_for_monitor_and_defines_other_units_branch():
+# contract-pin: command: /ship Step 1c branch guard, a safety gate the model skips only when Step 1a chose monitor
+def test_ship_guard_skips_only_when_1a_chose_monitor():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     assert "only when 1a chose `monitor`" in guard
 
@@ -183,13 +183,13 @@ def test_ship_asks_before_reusing_a_branch_already_merged_into_default():
 
 
 # contract-pin: anchor: ## Build Progress heading and its [x] steps, read by scripts/feature_record.py
-def test_build_resume_keys_on_progress_or_the_status_transition_point():
+def test_build_resume_keys_on_a_checked_step_under_build_progress():
     guard = _section(_text("build"), "### 1.2. Branch guard", "### 1.5.")
     assert "at least one `[x]` step under `## Build Progress`" in guard
 
 
 # contract-pin: command: /build Step 8 runs rm -f on the build-start state file; the shell executes it
-def test_build_step8_removes_state_with_rm_f_and_keeps_decisions_for_pr():
+def test_build_step8_removes_the_state_file_with_rm_f():
     assert "rm -f .claude/memory/build-start-<plan-slug>.json" in _text("build")
 
 
@@ -269,8 +269,8 @@ def test_ship_slug_order_is_cut_then_trim_then_fallback():
 
 
 # /fix checks git ls-files --error-unmatch for the triage record before the ignore check.
-# contract-pin: fix:d1fb6ad4
-def test_fix_checks_whether_the_record_is_already_tracked_first():
+# contract-pin: command: git ls-files --error-unmatch -- <record-path>, the tracked-record check /fix runs before its ignore check
+def test_fix_names_the_git_ls_files_error_unmatch_tracked_check():
     assert "git ls-files --error-unmatch -- <record-path>" in _text("fix")
 
 
@@ -330,8 +330,8 @@ def test_ship_dirty_check_lists_untracked_files_individually():
 
 
 # /ship stops with BRANCH_GUARD_FAILED when a landed branch is found and no user can be asked.
-# contract-pin: fix:d1fb6ad4
-def test_ship_landed_branch_has_a_non_interactive_outcome_and_a_known_limit():
+# contract-pin: command: BRANCH_GUARD_FAILED, the outcome /ship stops with when a landed branch is found and no user can be asked
+def test_ship_landed_branch_names_non_interactive_and_branch_guard_failed():
     guard = _section(_text("ship"), "#### 1c. Branch guard", "### 2. Spec")
     landed = guard.split("For a landed branch")[1].split("5. Target absent")[0]
     assert "non-interactive" in landed

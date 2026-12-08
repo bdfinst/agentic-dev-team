@@ -308,8 +308,8 @@ def test_the_probes_add_no_new_tool_to_the_dedup_chain():
     assert chain in SKILL.read_text()
 
 
-# contract-pin: command: `p/performance`, the semgrep registry pack the skill declines so the agent never passes it to `semgrep --config` (a registry pack needs an outbound call)
-def test_semgrep_registry_performance_packs_are_explicitly_declined():
+# contract-pin: command: `p/performance`, the semgrep `--config` registry pack the skill names so the agent knows not to pass it (a registry pack needs an outbound call)
+def test_the_skill_names_the_semgrep_p_performance_registry_pack():
     assert "p/performance" in SKILL.read_text()
 
 
@@ -322,7 +322,7 @@ def test_parser_documents_the_plugin_rule_shape_and_the_two_tier_rows():
 
 
 # contract-pin: command: the `no-magic-numbers` eslint rule and its `"ignore": [0, 1, -1]` option, a config snippet the doc has a project paste into its eslint config
-def test_the_jsts_magic_number_optin_records_the_measurement_behind_it():
+def test_the_jsts_magic_number_optin_names_the_eslint_rule_and_ignore_option():
     configs = CONFIGS.read_text()
     assert "no-magic-numbers" in configs
     assert '"ignore": [0, 1, -1]' in configs

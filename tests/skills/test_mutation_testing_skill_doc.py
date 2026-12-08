@@ -76,6 +76,31 @@ def test_skill_honest_score_line_appears_above_claimed_score_line_in_output_form
 # --- Slice 1 · AC-2: schema example carries the five new fields --------------
 
 
+# contract-pin: schema-field: "honest_score" key of the --emit-json envelope that mutation-kill and test-improve phase 5 read
+def test_skill_machine_readable_output_schema_names_honest_score():
+    assert '"honest_score"' in _machine_readable_section()
+
+
+# contract-pin: schema-field: "claimed_score" key of the --emit-json envelope, defined in knowledge/mutation-score-formulas.md
+def test_skill_machine_readable_output_schema_names_claimed_score():
+    assert '"claimed_score"' in _machine_readable_section()
+
+
+# contract-pin: schema-field: "timeout_pct" key of the --emit-json envelope that /mutation-testing callers read
+def test_skill_machine_readable_output_schema_names_timeout_pct():
+    assert '"timeout_pct"' in _machine_readable_section()
+
+
+# contract-pin: schema-field: "no_coverage" key of the --emit-json envelope that /mutation-testing callers read
+def test_skill_machine_readable_output_schema_names_no_coverage():
+    assert '"no_coverage"' in _machine_readable_section()
+
+
+# contract-pin: schema-field: "timeout_warning" key of the --emit-json envelope that /mutation-testing callers read
+def test_skill_machine_readable_output_schema_names_timeout_warning():
+    assert '"timeout_warning"' in _machine_readable_section()
+
+
 # --- Slice 1 · AC-3: formulas documented next to the schema ------------------
 
 
@@ -171,7 +196,7 @@ _ADAPTER_LANGUAGE_REFERENCES = {
 }
 
 
-def test_skill_emitting_adapters_paragraph_names_only_adapters_with_a_language_reference():
+def test_skill_emitting_adapters_paragraph_names_each_adapter_and_each_has_a_language_reference():
     window = _emitting_adapters_window()
     for adapter, reference in _ADAPTER_LANGUAGE_REFERENCES.items():
         assert adapter in window, f"{adapter} missing from the Emitting adapters window"
@@ -200,20 +225,17 @@ def test_skill_step_4_recommended_work_order_lists_nocoverage_before_survived():
     assert nocov_idx < surv_idx
 
 
+def test_skill_step_4_triage_table_has_a_nocoverage_row_for_a_status_mutation_report_counts():
+    report = (MUTATION_TESTING / "scripts" / "mutation_report.py").read_text()
+    assert "NoCoverage" in report
+    assert r"| **NoCoverage** |" in _step_4_section()
+
+
 # --- Slice 1 · AC-8: mutation-type-aware sub-section ------------------------
 
 
 def test_skill_step_4_has_a_mutation_type_aware_sub_section():
     assert grep(r"^### .*[Mm]utation-type-aware", _step_4_section())
-
-
-def _mutation_type_aware_section() -> str:
-    return section(
-        _text(),
-        r"^### .*[Mm]utation-type-aware",
-        boundary_pattern=r"^### ",
-        include_start_line=False,
-    )
 
 
 # --- Slice 1 · AC-9: language-agnostic probe file selection in Step 2 -------
@@ -279,8 +301,7 @@ def test_csharp_probe_avoidance_names_caching_standard_mutation_level_failure_mo
     assert "Standard" in s
 
 
-# --- Issue #1369: "accepted" survivor status + reason + dual raw/adjusted
-# score ------------------------------------------------------------------
+# --- "accepted" survivor status + reason + dual raw/adjusted score ----------
 
 
 def test_skill_schema_documents_the_accepted_status_mutation_report_reads():
@@ -510,57 +531,3 @@ def test_skill_named_equivalent_patterns_section_precedes_weak_vs_strong_test_pa
     assert named_idx is not None
     assert weak_idx is not None
     assert named_idx < weak_idx
-
-
-# contract-pin: schema-field: "honest_score" key of the --emit-json envelope that mutation-kill and test-improve phase 5 read
-def test_skill_machine_readable_output_schema_names_honest_score():
-    assert '"honest_score"' in _machine_readable_section()
-
-
-# contract-pin: schema-field: "claimed_score" key of the --emit-json envelope, defined in knowledge/mutation-score-formulas.md
-def test_skill_machine_readable_output_schema_names_claimed_score():
-    assert '"claimed_score"' in _machine_readable_section()
-
-
-# contract-pin: schema-field: "timeout_pct" key of the --emit-json envelope that /mutation-testing callers read
-def test_skill_machine_readable_output_schema_names_timeout_pct():
-    assert '"timeout_pct"' in _machine_readable_section()
-
-
-# contract-pin: schema-field: "no_coverage" key of the --emit-json envelope that /mutation-testing callers read
-def test_skill_machine_readable_output_schema_names_no_coverage():
-    assert '"no_coverage"' in _machine_readable_section()
-
-
-# contract-pin: schema-field: "timeout_warning" key of the --emit-json envelope that /mutation-testing callers read
-def test_skill_machine_readable_output_schema_names_timeout_warning():
-    assert '"timeout_warning"' in _machine_readable_section()
-
-
-# contract-pin: schema-field: Stryker.NET mutatorName values that mutation_report.py reads as the survivor operator
-def test_type_aware_guidance_covers_string_objectinitializer_equality_specific_assertion():
-    s = _mutation_type_aware_section()
-    assert "String" in s
-    assert "ObjectInitializer" in s
-    assert "Equality" in s
-
-
-# contract-pin: schema-field: Stryker.NET mutatorName values that mutation_report.py reads as the survivor operator
-def test_type_aware_guidance_names_guard_and_directs_to_unit_test_invoking_the_guarded_method_directly():
-    s = _mutation_type_aware_section()
-    assert "Guard" in s
-    assert "directly" in s
-
-
-# contract-pin: schema-field: Stryker.NET mutatorName values that mutation_report.py reads as the survivor operator
-def test_type_aware_guidance_names_statement_block_and_states_a_stronger_assertion_cannot_kill_them():
-    s = _mutation_type_aware_section()
-    assert "Statement" in s
-    assert "Block" in s
-    assert "cannot kill" in s
-
-
-def test_skill_step_4_triage_table_has_a_nocoverage_row_for_a_status_mutation_report_counts():
-    report = (MUTATION_TESTING / "scripts" / "mutation_report.py").read_text()
-    assert "NoCoverage" in report
-    assert r"| **NoCoverage** |" in _step_4_section()

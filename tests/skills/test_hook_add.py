@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from skill_doc_helpers import fenced_blocks, frontmatter_fields
+from skill_doc_helpers import fenced_blocks, frontmatter_fields, option_flags
 
 from _repo_root import REPO_ROOT
 
@@ -3583,7 +3583,7 @@ def test_the_interview_offers_the_dispositions_and_user_remedy_flag_the_script_a
         hook_add.ADVISORY,
         hook_add.BLOCKING,
     }
-    flags = set(re.findall(r"(?<![\w-])--[a-z][a-z-]*", interview))
+    flags = option_flags(interview)
     assert flags == {"--user-remedy"}
     for verb in ("check", "scaffold"):
         accepted = subprocess.run(

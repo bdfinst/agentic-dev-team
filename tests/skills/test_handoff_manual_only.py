@@ -39,7 +39,7 @@ def _when_to_summarize() -> str:
     return text[start:end]
 
 
-# contract-pin: command: /handoff slash command is manual-only
+# contract-pin: command: /handoff, the slash command the user types, which the skill states is manual-only so nothing else triggers it
 def test_when_to_summarize_says_manual():
     section = _when_to_summarize()
     assert "`/handoff` is manual" in section

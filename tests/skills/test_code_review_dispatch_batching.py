@@ -19,6 +19,7 @@ from skill_doc_helpers import (
     collapsed,
     flag_listed_in_help,
     help_text,
+    option_flags,
     section,
 )
 
@@ -61,7 +62,7 @@ def _assert_step4_flags_are_listed_by_help(script_name):
     assert match, f"Step 4 has no command running {script_name}"
     script, arguments = match.groups()
     assert (PLUGIN_ROOT / script).is_file(), script
-    flags = re.findall(r"(?<![\w-])--[a-z][a-z-]*", arguments)
+    flags = sorted(option_flags(arguments))
     assert flags, f"Step 4 passes no flags to {script_name}"
     output = help_text(script)
     for flag in flags:
@@ -213,5 +214,6 @@ def test_status_values_links_resolve_to_a_heading_in_the_output_contract():
     for name, doc in (("output-format.md", OUTPUT_FORMAT), ("SKILL.md", CODE_REVIEW)):
         anchors = re.findall(r"review-agent-output-contract\.md#([\w-]+)", doc)
         assert anchors, f"{name} links no output-contract anchor"
+        assert set(anchors) == {"status-values"}, f"{name} links {set(anchors)}"
         for anchor in anchors:
             assert anchor in slugs, f"{name} links a missing heading: #{anchor}"

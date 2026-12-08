@@ -39,11 +39,18 @@ def _headings(text: str) -> dict[str, str]:
 
 
 def _references(text: str) -> list[re.Match[str]]:
-    return [m for m in _REFERENCE_RE.finditer(text) if not m.group("skill")]
+    """Step references in the prose; the step headings themselves are not references."""
+    prose = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
+    return [m for m in _REFERENCE_RE.finditer(prose) if not m.group("skill")]
 
 
 def _words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z]+", text.lower()) if len(w) >= _MIN_WORD}
+
+
+def test_step_headings_are_not_counted_as_references():
+    assert _references("### Step 2: Locate\n\n## Step 3: Run\n") == []
+    assert [m.group("id") for m in _references("See Step 2.\n")] == ["2"]
 
 
 @pytest.mark.parametrize("name", DOCS)

@@ -95,7 +95,7 @@ def test_csharp_installs_nothing_and_honors_a_global_json_pin():
     assert "dotnet format" in s
 
 
-def test_java_install_runs_a_pinned_installer_script_that_exists():
+def test_java_install_runs_an_installer_script_that_exists():
     scripts = re.findall(
         r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/install-java-static-analysis\.py)"',
         _install_section(),

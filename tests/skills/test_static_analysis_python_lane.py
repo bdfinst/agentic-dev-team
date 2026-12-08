@@ -121,7 +121,7 @@ def test_ruff_presence_is_language_conditional_never_required():
 
 
 # contract-pin: path: ruff.toml and pyproject.toml that ruff honors in the user's project
-def test_ruff_honors_project_config_with_no_plugin_curated_rule_set():
+def test_ruff_entry_names_ruff_toml_and_pyproject_toml():
     entry = _flat(_ruff_entry())
     assert "ruff.toml" in entry
     assert "pyproject.toml" in entry
@@ -214,14 +214,14 @@ def test_python_lane_carries_both_detection_probes():
 
 
 # contract-pin: command: black and flake8 autofix providers the lane binds
-def test_python_lane_autofix_providers_include_black_flake8_pair_with_caveat():
+def test_python_lane_autofix_providers_name_black_and_flake8():
     lane = _flat(_python_lane())
     assert "black" in lane
     assert "flake8" in lane
 
 
 # contract-pin: command: pyright diagnostic provider the lane gates on an adapter
-def test_python_lane_diagnostic_providers_gate_pyright_on_an_adapter():
+def test_python_lane_diagnostic_providers_name_pyright():
     lane = _flat(_python_lane())
     assert "pyright" in lane
 

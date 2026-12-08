@@ -31,12 +31,12 @@ def test_coverage_delta_frontmatter_describes_a_multi_workflow_worker():
     assert grep(r"multi-workflow", _text(), ignore_case=True)
 
 
+# --- --workflow parameter, default test-improve -----------------------------
+
+
 # contract-pin: command: --workflow flag of /coverage-delta that /test-improve passes
 def test_coverage_delta_documents_the_workflow_parameter():
     assert "--workflow" in _text()
-
-
-# --- --workflow parameter, default test-improve -----------------------------
 
 
 def test_coverage_delta_workflow_defaults_to_test_improve():

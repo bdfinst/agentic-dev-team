@@ -14,13 +14,13 @@ import sys
 
 import pytest
 from skill_doc_helpers import (
-    INVOCATION_RE,
     PLUGIN_ROOT,
+    Invocation,
+    assert_flags_listed,
     collapsed,
+    documented_invocations,
     fenced_blocks,
-    flag_listed_in_help,
     h2_section,
-    help_text,
 )
 
 SCRIPTS = PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"
@@ -264,25 +264,29 @@ def test_registry_row_lists_refine_spec_as_a_dispatcher(agent: str) -> None:
     assert re.search(r"(?:^|\. )Dispatched by [^|]*`/refine-spec`", row), row
 
 
-def _panel_script_calls() -> list[tuple[str, str]]:
-    """`(script path under the plugin root, flags text)` per quoted python3 call."""
-    return [
-        (script, rest)
+def _panel_script_calls() -> list[Invocation]:
+    """The quoted python3 calls in the panel doc's bash blocks."""
+    return documented_invocations(
+        line
         for block in fenced_blocks(_panel_text(), "bash")
         for line in block.splitlines()
-        for script, rest in INVOCATION_RE.findall(line.strip())
-    ]
+    )
 
 
-@pytest.mark.parametrize(("script", "rest"), _panel_script_calls())
+def _call_id(call: Invocation) -> str:
+    return f"{call.script.rsplit('/', 1)[-1]}-{call.subcommand or 'nosub'}"
+
+
+def test_the_panel_doc_names_at_least_one_script_command() -> None:
+    assert _panel_script_calls()
+
+
+@pytest.mark.parametrize("call", _panel_script_calls(), ids=_call_id)
 def test_every_flag_a_panel_command_names_is_listed_by_the_script(
-    script: str, rest: str
+    call: Invocation,
 ) -> None:
-    flags = re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest)
-    listed = help_text(script)
-
-    assert flags
-    assert not [f for f in flags if not flag_listed_in_help(f, listed)]
+    assert call.flags
+    assert_flags_listed(*call)
 
 
 def test_documented_exit_code_for_a_bad_work_dir_is_the_one_detect_gherkin_returns(
@@ -300,5 +304,6 @@ def test_documented_exit_code_for_a_bad_work_dir_is_the_one_detect_gherkin_retur
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     assert result.returncode == int(documented.group(1))

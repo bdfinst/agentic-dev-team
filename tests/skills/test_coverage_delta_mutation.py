@@ -120,7 +120,7 @@ def test_skill_documents_status_enum_ok_net_new_survivors_first_measurement_tool
         assert grep(rf'"?{val}"?', text), f"missing status value: {val}"
 
 
-def test_skill_status_enum_matches_the_mutation_gate_reference_and_adds_skipped_empty_scope():
+def test_skill_status_enum_equals_the_mutation_gate_reference_enum():
     def statuses(text: str) -> set[str]:
         match = re.search(r'"status":\s*"([^"]+)"', text)
         assert match, "no status enum in the result block"

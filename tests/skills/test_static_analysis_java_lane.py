@@ -380,7 +380,7 @@ def test_custom_rulesets_carry_their_own_excludes():
     assert "their own" in text or "its own" in text
 
 
-# contract-pin: command: PMD, the tool the Java language-setup guide installs and runs diagnostic-only
+# contract-pin: command: PMD, the tool scripts/install-java-static-analysis.py installs and the Java lane runs diagnostic-only
 def test_java_guide_covers_tools_and_roles():
     guide = _flat(_java_guide_section())
     assert "PMD" in guide
@@ -404,7 +404,7 @@ def test_java_guide_covers_opt_out():
     assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _java_guide_section()
 
 
-# contract-pin: command: checkstyle and SpotBugs, the providers the Java lane recognizes
+# contract-pin: command: checkstyle and SpotBugs, the alternative providers the guide lists beside the Java row of the Build-time lanes registry that /build's static self-heal pass reads
 def test_java_guide_covers_recognized_providers():
     guide = _flat(_java_guide_section())
     assert "checkstyle" in guide

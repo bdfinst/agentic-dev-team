@@ -9,8 +9,7 @@ Three contracts:
    Under the self-declared scope system the trigger is defined in the agent's
    own ``scope:`` frontmatter, not hardcoded in this skill.
 2. Agent enumeration keys on the Review Agents section of
-   knowledge/agent-registry.md — not on the retired `Model tier:` body line,
-   which no shipped agent carries (see test_agent_audit_effort.py).
+   knowledge/agent-registry.md.
 3. component-architecture-review declares the canonical frontend file-type
    globs in its own frontmatter so the dispatch rule travels with the agent.
 """
@@ -25,7 +24,6 @@ PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
 AGENTS = PLUGIN_ROOT / "agents"
 SKILLS = PLUGIN_ROOT / "skills"
 CODE_REVIEW = (SKILLS / "code-review" / "SKILL.md").read_text(encoding="utf-8")
-REVIEW_AGENT = (SKILLS / "review-agent" / "SKILL.md").read_text(encoding="utf-8")
 FRONTEND_ARCH = (SKILLS / "frontend-architecture" / "SKILL.md").read_text(
     encoding="utf-8"
 )
@@ -61,11 +59,6 @@ def test_code_review_enumeration_never_reads_the_agents_directory():
     # sanctioned filesystem-listing fallback.
     assert 'Glob("agents/*.md")' in CODE_REVIEW
     assert "EISDIR" in CODE_REVIEW
-
-
-# contract-pin: schema-field: retired Model tier agent body line that the review-agent skill must not key on
-def test_review_agent_skill_does_not_key_on_retired_model_tier_line():
-    assert "Model tier" not in REVIEW_AGENT
 
 
 def test_frontend_architecture_points_at_the_existing_code_review_skill():

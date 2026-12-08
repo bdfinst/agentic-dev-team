@@ -287,7 +287,9 @@ def test_the_trunk_flag_integrate_shares_with_compose_is_a_flag_of_both(
 def test_the_tests_run_on_the_composed_tree_because_integrate_runs_none(
     lane_text: str,
 ) -> None:
-    assert "`integrate` runs none." in step(lane_text, 3)
+    assert "5. Run the tests on the composed tree. `integrate` runs none." in step(
+        lane_text, 3
+    )
 
 
 def test_integrate_runs_all_the_checks_and_reports_each_failing_one(

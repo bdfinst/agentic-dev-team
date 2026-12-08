@@ -103,7 +103,7 @@ def test_template_baseline_provenance_is_unconditionally_git_tracked():
     assert not grep(r"opted in|opt-in", text, ignore_case=True)
 
 
-# contract-pin: path: template names .claude/memory/test-improve and .dev-team-reports/test-improve in the user's project
+# contract-pin: path: .claude/memory/test-improve/ (the run directory scripts/test_improve_resume.py reads) and .dev-team-reports/test-improve/ (the report root), which the template names
 def test_template_has_no_bare_legacy_path_references():
     """Every memory/test-improve/ and reports/test-improve/ reference in the
     shipped template resolves to its relocated .claude/ or .dev-team-reports/
@@ -115,7 +115,7 @@ def test_template_has_no_bare_legacy_path_references():
     assert not re.search(r"(?<!\.dev-team-)reports/test-improve/", text)
 
 
-# contract-pin: path: .dev-team-reports/test-improve/{{slug}}/refactor-backlog.md the skill writes in the user's project
+# contract-pin: path: .dev-team-reports/test-improve/{{slug}}/refactor-backlog.md, the user-facing report scripts/test_improve_resume.py leaves out of its move into .claude/memory/test-improve/
 def test_template_refactor_backlog_targets_dev_team_reports_not_claude_memory():
     text = _text()
     assert ".dev-team-reports/test-improve/{{slug}}/refactor-backlog.md" in text

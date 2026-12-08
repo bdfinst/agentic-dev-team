@@ -18,7 +18,14 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT, REPO_ROOT, grep, section
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    REPO_ROOT,
+    flag_listed_in_help,
+    grep,
+    help_text,
+    section,
+)
 
 SKILL = PLUGIN_ROOT / "skills" / "quality-targets-converge" / "SKILL.md"
 SCRIPTS = PLUGIN_ROOT / "scripts"
@@ -43,18 +50,24 @@ def _step6b() -> str:
 # the workflow's tracked data/ directory, where the steering scripts read them.
 
 
-def test_step_2_coverage_history_path_matches_the_one_coverage_steering_reads():
+def test_step_2_coverage_history_path_matches_the_coverage_steering_documented_usage():
     tracked = ".dev-team-reports/<workflow>/<slug>/data/coverage-history.json"
     steering = (SCRIPTS / "coverage_delta_steering.py").read_text()
     assert tracked in _step2()
     assert "/data/coverage-history.json" in steering
+    assert flag_listed_in_help(
+        "--history", help_text("scripts/coverage_delta_steering.py")
+    )
 
 
-def test_step_2_mutation_history_path_matches_the_one_mutation_steering_reads():
+def test_step_2_mutation_history_path_matches_the_mutation_steering_documented_usage():
     tracked = ".dev-team-reports/<workflow>/<slug>/data/mutation-history.json"
     steering = (SCRIPTS / "mutation_yield_steering.py").read_text()
     assert tracked in _step2()
     assert "/data/mutation-history.json" in steering
+    assert flag_listed_in_help(
+        "--history", help_text("scripts/mutation_yield_steering.py")
+    )
 
 
 # --- Reuse rule placement: BEFORE existing /mutation-testing call ----------
@@ -93,6 +106,11 @@ def test_step_2_reuse_rule_names_git_log_format_for_the_mtime_check():
     assert grep(r"git log.+%cI|format=%cI", _step2())
 
 
+# contract-pin: schema-field: tool_unavailable status of a mutation-history.json entry, which the reuse rule skips
+def test_step_2_reuse_rule_excludes_tool_unavailable_history_entries():
+    assert "tool_unavailable" in _step2()
+
+
 def test_step_2_documents_synthetic_phase_5_write_back_for_freshly_measured_files():
     assert grep(
         r"converge-<iteration>|synthetic.+(entry|writeback|write-back)|write.?back",
@@ -127,6 +145,21 @@ def test_step_2_whole_repo_splice_names_tracked_data_path_as_always_available():
 
 
 # --- converge-<n>.json schema additions ----------------------------------
+
+
+# contract-pin: schema-field: reused_from_history key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
+def test_step_2_converge_iteration_json_example_names_reused_from_history():
+    assert "reused_from_history" in _step2()
+
+
+# contract-pin: schema-field: measured_fresh key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
+def test_step_2_converge_iteration_json_example_names_measured_fresh():
+    assert "measured_fresh" in _step2()
+
+
+# contract-pin: schema-field: total_files key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
+def test_step_2_converge_iteration_json_example_names_total_files():
+    assert "total_files" in _step2()
 
 
 # --- Backward-compat fallback --------------------------------------------
@@ -199,23 +232,3 @@ def test_step_4_step_5_step_text_byte_identical_to_snapshot_fixture():
     current = section(_text(), r"^### 4\.", boundary_pattern=r"^### 6\.")
     expected = SNAPSHOT.read_text()
     assert current.rstrip("\n") == expected.rstrip("\n")
-
-
-# contract-pin: schema-field: reused_from_history key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
-def test_step_2_converge_iteration_json_example_names_reused_from_history():
-    assert "reused_from_history" in _step2()
-
-
-# contract-pin: schema-field: measured_fresh key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
-def test_step_2_converge_iteration_json_example_names_measured_fresh():
-    assert "measured_fresh" in _step2()
-
-
-# contract-pin: schema-field: total_files key of the converge-<n>.json iteration file the /quality-targets-converge loop writes in the user's project
-def test_step_2_converge_iteration_json_example_names_total_files():
-    assert "total_files" in _step2()
-
-
-# contract-pin: schema-field: tool_unavailable status of a mutation-history.json entry, which the reuse rule skips
-def test_step_2_reuse_rule_excludes_tool_unavailable_history_entries():
-    assert "tool_unavailable" in _step2()
