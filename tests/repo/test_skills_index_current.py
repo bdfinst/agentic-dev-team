@@ -126,13 +126,23 @@ def test_a_description_with_a_pipe_is_escaped_for_the_table(tmp_path: Path) -> N
 
 
 def test_catalog_is_grouped_by_capability_not_by_invocation_type() -> None:
-    md = (REPO_ROOT / "plugins" / "dev-team" / "docs" / "skills.md").read_text()
-    assert re.search(r"^## Specs and planning", md, re.MULTILINE)
-    assert re.search(r"^## Testing and coverage", md, re.MULTILINE)
-    assert re.search(r"^## Harness governance and tuning", md, re.MULTILINE)
+    plugin = REPO_ROOT / "plugins" / "dev-team"
+    categories = (plugin / "hooks" / "lib" / "skill_categories.yaml").read_text()
+    capability_groups = re.findall(
+        r"^\s*-\s+name:\s*(.+?)\s*$", categories, re.MULTILINE
+    )
+    assert capability_groups
+    md = (plugin / "docs" / "skills.md").read_text()
+    sections = re.findall(r"^## (.+)$", md, re.MULTILINE)
+    # "Other" is the taxonomy-gap bucket, rendered only when a skill lands in it.
+    capability_sections = sections[:-1] if sections[-1:] == ["Other"] else sections
+    assert capability_sections
+    # empty groups are not rendered, so compare the non-empty ones, in order
+    assert capability_sections == [
+        g for g in capability_groups if g in capability_sections
+    ]
     # the old invocation-type sections are gone
-    assert not re.search(r"^## User-invocable skills", md, re.MULTILINE)
-    assert not re.search(r"^## Agent-loaded skills", md, re.MULTILINE)
+    assert not {"User-invocable skills", "Agent-loaded skills"} & set(sections)
 
 
 def test_options_column_argument_hint_used_verbatim(tmp_path: Path) -> None:

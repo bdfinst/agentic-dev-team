@@ -630,6 +630,19 @@ def test_run_nightwatch_refreshes_reports_after_each_stack(
     assert seen["javascript_already_written"] is True
 
 
+def _summary_section_bullets(summary: str, heading: str) -> list[str]:
+    """Bullet texts under `heading` in MORNING-SUMMARY.md, up to the next
+    heading or the stack table."""
+    lines = summary.splitlines()
+    bullets: list[str] = []
+    for line in lines[lines.index(heading) + 1 :]:
+        if line.startswith(("#", "|")):
+            break
+        if line.startswith("- "):
+            bullets.append(line[2:])
+    return bullets
+
+
 def test_run_nightwatch_skip_mechanical_repair_never_invokes_repair(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -660,8 +673,13 @@ def test_run_nightwatch_skip_mechanical_repair_never_invokes_repair(
     )
 
     summary = (run_dir / "MORNING-SUMMARY.md").read_text(encoding="utf-8")
-    assert "mechanical repair skipped" in summary
-    assert "--skip-mechanical-repair" in summary
+    notes = _summary_section_bullets(summary, "## Notes")
+    assert any(
+        note.startswith(
+            "NOTE: mechanical repair skipped for javascript (--skip-mechanical-repair)"
+        )
+        for note in notes
+    )
 
 
 def test_run_nightwatch_default_still_runs_mechanical_repair(
