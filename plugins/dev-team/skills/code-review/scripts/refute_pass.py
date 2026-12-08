@@ -38,6 +38,7 @@ import copy
 import json
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -105,16 +106,9 @@ def is_review_manipulation_category(value) -> bool:
     )
 
 
-def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
-    """Every error/warning issue except a review-manipulation one, in id order
-    (agent order, then index).
-
-    The key is computed over a copy with ``agent`` set to the reporting
-    agent's name, so the input issue is never changed. Raises ``InputError``
-    when an agent has no name or two agents share one, since the issue ids
-    would not identify one issue.
-    """
-    refs = []
+def _check_agent_names(aggregate: dict) -> None:
+    """Raise ``InputError`` when an ``agents[]`` entry has no name or two
+    entries share one, since the issue ids would not identify one issue."""
     seen_names: set[str] = set()
     for agent in aggregate.get("agents") or []:
         if not isinstance(agent, dict):
@@ -125,15 +119,43 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
         if name in seen_names:
             raise InputError(f"two agents[] entries are both named {name!r}")
         seen_names.add(name)
+
+
+def iter_panel_issues(aggregate: dict) -> Iterator[tuple[str, int, dict]]:
+    """``(agent name, index in that agent's issues list, issue)`` for every
+    issue of every ``agents[]`` entry, in agent order then issue order. Entries
+    and issues that are not objects are skipped, and the index still counts
+    them."""
+    for agent in aggregate.get("agents") or []:
+        if not isinstance(agent, dict):
+            continue
+        name = str(agent.get("agentName", ""))
         for index, issue in enumerate(agent.get("issues") or []):
-            if (
-                isinstance(issue, dict)
-                and _severity(issue) in VERIFIABLE_SEVERITIES
-                and not is_review_manipulation_category(finding_category(issue))
-            ):
-                key = finding_key({**issue, "agent": name})
-                refs.append(IssueRef(f"{name}.{index}", name, issue, key))
-    return refs
+            if isinstance(issue, dict):
+                yield name, index, issue
+
+
+def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
+    """Every error/warning issue except a review-manipulation one, in id order
+    (agent order, then index).
+
+    The key is computed over a copy with ``agent`` set to the reporting
+    agent's name, so the input issue is never changed. Raises ``InputError``
+    when an agent has no name or two agents share one, since the issue ids
+    would not identify one issue.
+    """
+    _check_agent_names(aggregate)
+    return [
+        IssueRef(
+            f"{name}.{index}",
+            name,
+            issue,
+            finding_key({**issue, "agent": name}),
+        )
+        for name, index, issue in iter_panel_issues(aggregate)
+        if _severity(issue) in VERIFIABLE_SEVERITIES
+        and not is_review_manipulation_category(finding_category(issue))
+    ]
 
 
 def _line_of(ref: IssueRef) -> int | None:
@@ -393,14 +415,9 @@ def _rebuilt_entry(entry: dict, constituents: list[_Constituent]) -> dict | None
 
 def _rebuilt_top_findings(aggregate: dict) -> list:
     by_location: dict[tuple, list[_Constituent]] = {}
-    for agent in aggregate.get("agents") or []:
-        if not isinstance(agent, dict):
-            continue
-        name = str(agent.get("agentName", ""))
-        for issue in agent.get("issues") or []:
-            if isinstance(issue, dict):
-                location = (issue.get("file"), issue.get("line"))
-                by_location.setdefault(location, []).append(_Constituent(name, issue))
+    for name, _, issue in iter_panel_issues(aggregate):
+        location = (issue.get("file"), issue.get("line"))
+        by_location.setdefault(location, []).append(_Constituent(name, issue))
     rebuilt = []
     for entry in aggregate["topFindings"]:
         at_location = by_location.get((entry.get("file"), entry.get("line")), [])
@@ -436,11 +453,8 @@ def _drop_supplied_verdicts(aggregate: dict) -> None:
     """Remove ``verdict`` from every issue in ``agents[].issues``. Only this
     module writes one, so a review agent cannot refute its own issue, or
     mark a review-manipulation issue, by emitting a ``verdict``."""
-    for agent in aggregate.get("agents") or []:
-        if isinstance(agent, dict):
-            for issue in agent.get("issues") or []:
-                if isinstance(issue, dict):
-                    issue.pop("verdict", None)
+    for _, _, issue in iter_panel_issues(aggregate):
+        issue.pop("verdict", None)
 
 
 def apply_verdicts(

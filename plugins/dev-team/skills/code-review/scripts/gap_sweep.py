@@ -17,7 +17,7 @@ around that dispatch that a model must not make:
 
 Usage:
     gap_sweep.py prompt --aggregate <path> [--focus-prompt <file>]
-    gap_sweep.py fold   --aggregate <path> [--output <reply.txt>]
+    gap_sweep.py fold   --aggregate <path> [--reply <reply.txt>]
 
 Bad input exits 2 with an empty stdout and the reason on stderr.
 """
@@ -42,6 +42,7 @@ from refute_pass import (
     VERIFIABLE_SEVERITIES,
     InputError,
     is_review_manipulation_category,
+    iter_panel_issues,
     load_aggregate,
     overall_from_totals,
     with_status_word,
@@ -78,14 +79,17 @@ NO_REPLY_REASON = "no readable reply was saved"
 
 REPORTED_HEADING = "## Findings already reported"
 NO_FINDINGS_MARKER = "(none)"
-_MISSING = "?"
+#: Stands in for a file, line, or severity a panel issue lacks.
+UNKNOWN_FIELD_PLACEHOLDER = "?"
 
 
 def _reported_line(issue: dict) -> str:
     """``<file>:<line> [<severity>] <message>`` on one line."""
-    file = issue.get("file") or _MISSING
-    line = issue.get("line", _MISSING)
-    severity = issue.get("severity") or _MISSING
+    file = issue.get("file") or UNKNOWN_FIELD_PLACEHOLDER
+    line = issue.get("line")
+    if not is_line_number(line):
+        line = UNKNOWN_FIELD_PLACEHOLDER
+    severity = issue.get("severity") or UNKNOWN_FIELD_PLACEHOLDER
     message = " ".join(str(issue.get("message") or "").split())
     return f"{file}:{line} [{severity}] {message}".rstrip()
 
@@ -93,13 +97,7 @@ def _reported_line(issue: dict) -> str:
 def _reported_lines(aggregate: dict) -> list[str]:
     """One line per panel issue of any severity, in aggregate order (agent
     order, then issue order)."""
-    return [
-        _reported_line(issue)
-        for agent in aggregate["agents"]
-        if isinstance(agent, dict)
-        for issue in agent.get("issues") or []
-        if isinstance(issue, dict)
-    ]
+    return [_reported_line(issue) for _, _, issue in iter_panel_issues(aggregate)]
 
 
 def _instruction() -> str:
@@ -126,8 +124,8 @@ def build_prompt(aggregate: dict, focus_text: str = "") -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def found_sentence(kept: int) -> str:
-    return f"Gap sweep: {kept} new findings."
+def found_sentence(kept_count: int) -> str:
+    return f"Gap sweep: {kept_count} new findings."
 
 
 def failed_sentence(reason: str) -> str:
@@ -168,10 +166,8 @@ def _panel_locations(aggregate: dict) -> list[tuple[str, int]]:
     refuted or not."""
     return [
         (normalize_path(issue.get("file")), issue["line"])
-        for agent in aggregate["agents"]
-        if isinstance(agent, dict)
-        for issue in agent.get("issues") or []
-        if isinstance(issue, dict) and is_line_number(issue.get("line"))
+        for _, _, issue in iter_panel_issues(aggregate)
+        if is_line_number(issue.get("line"))
     ]
 
 
@@ -193,7 +189,7 @@ def _is_near(location: tuple[str, int], others: list[tuple[str, int]]) -> bool:
     )
 
 
-def _selected_issues(aggregate: dict, issues: list) -> list[dict]:
+def _kept_issues(aggregate: dict, issues: list) -> list[dict]:
     """The issues to keep: the reply's keepable issues, errors first (reply
     order within a severity), without one near a panel issue or an issue
     already kept, then the first ``MAX_SWEEP_FINDINGS``. Dedupe runs before
@@ -248,7 +244,7 @@ def _more_severe(first: str, second: str) -> str:
     return max(first, second, key=lambda word: _OVERALL_RANK.get(word, -1))
 
 
-def _sweep_entry(result: dict, kept: list[dict]) -> dict:
+def _ensure_sweep_entry(result: dict, kept: list[dict]) -> dict:
     """The ``correctness-review`` entry of ``result["agents"]``, created when
     the panel had none, with its status raised to what ``kept`` implies:
     ``fail`` when one is an error, else ``warn``."""
@@ -263,16 +259,15 @@ def _sweep_entry(result: dict, kept: list[dict]) -> dict:
         "agentName": SWEEP_AGENT,
         "status": implied,
         "issues": [],
-        "summary": found_sentence(len(kept)),
     }
     result["agents"].append(entry)
     return entry
 
 
-def _with_found(aggregate: dict, kept: list[dict], dropped: int) -> dict:
+def _with_found(aggregate: dict, kept: list[dict], dropped_count: int) -> dict:
     result = copy.deepcopy(aggregate)
     labelled = [_labelled(issue) for issue in kept]
-    _sweep_entry(result, labelled)["issues"].extend(labelled)
+    _ensure_sweep_entry(result, labelled)["issues"].extend(labelled)
     result.setdefault("topFindings", []).extend(_top_finding(i) for i in labelled)
     totals = dict(result.get("totals") or {})
     for issue in labelled:
@@ -289,7 +284,11 @@ def _with_found(aggregate: dict, kept: list[dict], dropped: int) -> dict:
             with_status_word(aggregate.get("summary"), overall),
             found_sentence(len(labelled)),
         ),
-        gapSweep={"status": STATUS_OK, "findings": len(labelled), "dropped": dropped},
+        gapSweep={
+            "status": STATUS_OK,
+            "findings": len(labelled),
+            "dropped": dropped_count,
+        },
     )
     return result
 
@@ -299,19 +298,19 @@ def fold_reply(aggregate: dict, raw_reply: str | None) -> dict:
     is not changed. ``raw_reply`` is ``None`` when no reply was saved."""
     issues, reason = _reply_issues(raw_reply)
     if issues is None:
-        status = {
+        sweep_status = {
             "status": STATUS_FAILED,
             "findings": 0,
             "dropped": 0,
             "reason": reason,
         }
-        return _unchanged_with(aggregate, status, failed_sentence(reason))
-    kept = _selected_issues(aggregate, issues)
-    dropped = len(issues) - len(kept)
+        return _unchanged_with(aggregate, sweep_status, failed_sentence(reason))
+    kept = _kept_issues(aggregate, issues)
+    dropped_count = len(issues) - len(kept)
     if not kept:
-        status = {"status": STATUS_EMPTY, "findings": 0, "dropped": dropped}
-        return _unchanged_with(aggregate, status, EMPTY_SENTENCE)
-    return _with_found(aggregate, kept, dropped)
+        sweep_status = {"status": STATUS_EMPTY, "findings": 0, "dropped": dropped_count}
+        return _unchanged_with(aggregate, sweep_status, EMPTY_SENTENCE)
+    return _with_found(aggregate, kept, dropped_count)
 
 
 def _load_panel_aggregate(path: str) -> dict:
@@ -347,7 +346,7 @@ def _read_reply(path: str | None) -> str | None:
 
 def _cmd_fold(args: argparse.Namespace) -> str:
     aggregate = _load_panel_aggregate(args.aggregate)
-    return json.dumps(fold_reply(aggregate, _read_reply(args.output))) + "\n"
+    return json.dumps(fold_reply(aggregate, _read_reply(args.reply))) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -359,7 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     prompt.set_defaults(run=_cmd_prompt)
     fold = commands.add_parser("fold", help="fold the sweep reply into the aggregate")
     fold.add_argument("--aggregate", required=True)
-    fold.add_argument("--output")
+    fold.add_argument("--reply")
     fold.set_defaults(run=_cmd_fold)
     args = parser.parse_args(argv)
 

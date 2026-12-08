@@ -46,14 +46,14 @@ def _agent(name: str, *issues: dict) -> dict:
     return {"agentName": name, "status": "fail", "issues": list(issues)}
 
 
-def _write_aggregate(tmp_path, agents: list[dict], name: str = "aggregate.json"):
-    path = tmp_path / name
-    path.write_text(json.dumps({"agents": agents}), encoding="utf-8")
+def _write_aggregate(tmp_path, aggregate: dict) -> str:
+    path = tmp_path / "aggregate.json"
+    path.write_text(json.dumps(aggregate), encoding="utf-8")
     return str(path)
 
 
 def _prompt(tmp_path, agents: list[dict], capsys, *extra: str) -> str:
-    path = _write_aggregate(tmp_path, agents)
+    path = _write_aggregate(tmp_path, {"agents": agents})
     assert gs.main(["prompt", "--aggregate", path, *extra]) == 0
     return capsys.readouterr().out
 
@@ -89,20 +89,14 @@ def _panel_aggregate(overall: str = "warn", **extra) -> dict:
 
 def _fold(tmp_path, capsys, aggregate: dict, reply: str | None) -> dict:
     """Run `fold` on `aggregate` with `reply` saved as the sweep output;
-    `None` passes no `--output`."""
-    argv = ["fold", "--aggregate", _write_aggregate_file(tmp_path, aggregate)]
+    `None` passes no `--reply`."""
+    argv = ["fold", "--aggregate", _write_aggregate(tmp_path, aggregate)]
     if reply is not None:
-        output = tmp_path / "gap-sweep.txt"
-        output.write_text(reply, encoding="utf-8")
-        argv += ["--output", str(output)]
+        saved = tmp_path / "gap-sweep.txt"
+        saved.write_text(reply, encoding="utf-8")
+        argv += ["--reply", str(saved)]
     assert gs.main(argv) == 0
     return json.loads(capsys.readouterr().out)
-
-
-def _write_aggregate_file(tmp_path, aggregate: dict) -> str:
-    path = tmp_path / "panel.json"
-    path.write_text(json.dumps(aggregate), encoding="utf-8")
-    return str(path)
 
 
 def _without_summary_and_sweep(aggregate: dict) -> dict:
@@ -177,16 +171,26 @@ def test_prompt_omits_the_focus_text_when_the_focus_file_is_empty(tmp_path, caps
     assert with_empty == without_flag
 
 
-def test_prompt_marks_a_missing_file_or_line_with_a_placeholder(tmp_path, capsys):
-    agents = [_agent("correctness-review", {"severity": "warning", "message": "x"})]
+@pytest.mark.parametrize(
+    "issue",
+    [
+        {"severity": "warning", "message": "x"},
+        {"severity": "warning", "message": "x", "line": None},
+        {"severity": "warning", "message": "x", "line": "7"},
+    ],
+    ids=["no-file-no-line", "null-line", "string-line"],
+)
+def test_prompt_marks_a_missing_file_or_line_with_a_placeholder(
+    tmp_path, capsys, issue
+):
+    out = _prompt(tmp_path, [_agent("correctness-review", issue)], capsys)
 
-    out = _prompt(tmp_path, agents, capsys)
-
-    assert f"{gs._MISSING}:{gs._MISSING} [warning] x" in out.splitlines()
+    marker = gs.UNKNOWN_FIELD_PLACEHOLDER
+    assert f"{marker}:{marker} [warning] x" in out.splitlines()
 
 
 def test_prompt_cli_prints_the_prompt_for_a_valid_aggregate(tmp_path):
-    path = _write_aggregate(tmp_path, _panel_agents())
+    path = _write_aggregate(tmp_path, {"agents": _panel_agents()})
 
     result = subprocess.run(
         [sys.executable, str(_SCRIPT), "prompt", "--aggregate", path],
@@ -199,41 +203,49 @@ def test_prompt_cli_prints_the_prompt_for_a_valid_aggregate(tmp_path):
     assert result.stdout == gs.build_prompt({"agents": _panel_agents()})
 
 
+SUBCOMMANDS = ["prompt", "fold"]
+
+
+@pytest.mark.parametrize("subcommand", SUBCOMMANDS)
 @pytest.mark.parametrize(
     "content",
     ["not json", json.dumps([1, 2]), json.dumps({"agents": "nope"}), json.dumps({})],
     ids=["not-json", "not-an-object", "agents-not-a-list", "no-agents"],
 )
-def test_bad_input_prompt_refuses_an_untrusted_aggregate(tmp_path, capsys, content):
+def test_bad_input_refuses_an_untrusted_aggregate(
+    tmp_path, capsys, subcommand, content
+):
     path = tmp_path / "aggregate.json"
     path.write_text(content, encoding="utf-8")
 
-    assert gs.main(["prompt", "--aggregate", str(path)]) == EXIT_BAD_INPUT
+    assert gs.main([subcommand, "--aggregate", str(path)]) == EXIT_BAD_INPUT
     assert capsys.readouterr().out == ""
 
 
-def test_bad_input_prompt_refuses_a_missing_aggregate_file(tmp_path, capsys):
+@pytest.mark.parametrize("subcommand", SUBCOMMANDS)
+def test_bad_input_refuses_a_missing_aggregate_file(tmp_path, capsys, subcommand):
     missing = str(tmp_path / "absent.json")
 
-    assert gs.main(["prompt", "--aggregate", missing]) == EXIT_BAD_INPUT
+    assert gs.main([subcommand, "--aggregate", missing]) == EXIT_BAD_INPUT
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("subcommand", SUBCOMMANDS)
+def test_bad_input_refuses_a_missing_aggregate_argument(capsys, subcommand):
+    with pytest.raises(SystemExit) as exit_info:
+        gs.main([subcommand])
+
+    assert exit_info.value.code == EXIT_BAD_INPUT
     assert capsys.readouterr().out == ""
 
 
 def test_bad_input_prompt_refuses_an_unreadable_focus_file(tmp_path, capsys):
-    path = _write_aggregate(tmp_path, _panel_agents())
+    path = _write_aggregate(tmp_path, {"agents": _panel_agents()})
     missing = str(tmp_path / "absent.txt")
 
     code = gs.main(["prompt", "--aggregate", path, "--focus-prompt", missing])
 
     assert code == EXIT_BAD_INPUT
-    assert capsys.readouterr().out == ""
-
-
-def test_bad_input_prompt_refuses_a_missing_aggregate_argument(capsys):
-    with pytest.raises(SystemExit) as exit_info:
-        gs.main(["prompt"])
-
-    assert exit_info.value.code == EXIT_BAD_INPUT
     assert capsys.readouterr().out == ""
 
 
@@ -295,10 +307,10 @@ def test_fold_failed_leaves_the_panel_result_standing(
 
 def test_fold_failed_when_the_output_file_is_missing(tmp_path, capsys):
     panel = _panel_aggregate()
-    path = _write_aggregate_file(tmp_path, panel)
+    path = _write_aggregate(tmp_path, panel)
 
     code = gs.main(
-        ["fold", "--aggregate", path, "--output", str(tmp_path / "absent.txt")]
+        ["fold", "--aggregate", path, "--reply", str(tmp_path / "absent.txt")]
     )
 
     folded = json.loads(capsys.readouterr().out)
@@ -334,6 +346,7 @@ def test_fold_ok_appends_labelled_issues_to_a_created_correctness_entry(
 
     assert folded["gapSweep"] == {"status": "ok", "findings": 3, "dropped": 0}
     entry = _sweep_entry_of(folded)
+    assert set(entry) == {"agentName", "status", "issues"}
     assert entry["status"] == "fail"
     assert entry["issues"] == [{**issue, "source": "gap-sweep"} for issue in found]
     assert folded["agents"][0] == panel["agents"][0]
@@ -446,15 +459,16 @@ def test_fold_ok_a_reply_verdict_is_not_carried_into_the_review(tmp_path, capsys
 
 
 @pytest.mark.parametrize(
-    ("count", "dropped"), [(8, 0), (9, 1)], ids=["at-the-cap", "over-the-cap"]
+    ("over_the_cap", "dropped"), [(0, 0), (1, 1)], ids=["at-the-cap", "over-the-cap"]
 )
-def test_fold_cap_keeps_at_most_eight(tmp_path, capsys, count, dropped):
-    issues = _sweep_issues(count)
+def test_fold_cap_keeps_at_most_the_limit(tmp_path, capsys, over_the_cap, dropped):
+    limit = gs.MAX_SWEEP_FINDINGS
+    issues = _sweep_issues(limit + over_the_cap)
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    assert folded["gapSweep"] == {"status": "ok", "findings": 8, "dropped": dropped}
-    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(issues[:8])
+    assert folded["gapSweep"] == {"status": "ok", "findings": limit, "dropped": dropped}
+    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(issues[:limit])
 
 
 def test_fold_cap_keeps_errors_before_warnings_each_in_reply_order(tmp_path, capsys):
@@ -469,9 +483,14 @@ def test_fold_cap_keeps_errors_before_warnings_each_in_reply_order(tmp_path, cap
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    assert folded["gapSweep"] == {"status": "ok", "findings": 8, "dropped": 3}
+    room_for_warnings = gs.MAX_SWEEP_FINDINGS - len(errors)
+    assert folded["gapSweep"] == {
+        "status": "ok",
+        "findings": gs.MAX_SWEEP_FINDINGS,
+        "dropped": 3,
+    }
     assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(
-        errors + warnings[:4]
+        errors + warnings[:room_for_warnings]
     )
 
 
@@ -541,54 +560,33 @@ def test_fold_dedupe_keeps_the_first_of_two_sweep_issues_near_each_other(
 
 
 def test_fold_dedupe_runs_before_the_cap(tmp_path, capsys):
-    issues = [*_sweep_issues(8), _issue("z.py", 12, "warning", "near the first")]
+    # The second issue is a duplicate of the first. With the cap first, the
+    # ninth issue (z.py:90) would be cut and only 7 would remain.
+    issues = [
+        _issue("z.py", 10, "warning", "first"),
+        _issue("z.py", 11, "warning", "duplicate of the first"),
+        *[_issue("z.py", line, "warning", f"d{line}") for line in range(30, 91, 10)],
+    ]
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    assert folded["gapSweep"] == {"status": "ok", "findings": 8, "dropped": 1}
-    assert _locations(_sweep_entry_of(folded)["issues"]) == _locations(issues[:8])
-
-
-@pytest.mark.parametrize(
-    "content",
-    ["not json", json.dumps([1, 2]), json.dumps({"agents": "nope"}), json.dumps({})],
-    ids=["not-json", "not-an-object", "agents-not-a-list", "no-agents"],
-)
-def test_bad_input_fold_refuses_an_untrusted_aggregate(tmp_path, capsys, content):
-    path = tmp_path / "aggregate.json"
-    path.write_text(content, encoding="utf-8")
-
-    assert gs.main(["fold", "--aggregate", str(path)]) == EXIT_BAD_INPUT
-    assert capsys.readouterr().out == ""
-
-
-def test_bad_input_fold_refuses_a_missing_aggregate_file(tmp_path, capsys):
-    missing = str(tmp_path / "absent.json")
-
-    assert gs.main(["fold", "--aggregate", missing]) == EXIT_BAD_INPUT
-    assert capsys.readouterr().out == ""
-
-
-def test_bad_input_fold_refuses_a_missing_aggregate_argument(capsys):
-    with pytest.raises(SystemExit) as exit_info:
-        gs.main(["fold"])
-
-    assert exit_info.value.code == EXIT_BAD_INPUT
-    assert capsys.readouterr().out == ""
+    assert folded["gapSweep"] == {
+        "status": "ok",
+        "findings": gs.MAX_SWEEP_FINDINGS,
+        "dropped": 1,
+    }
+    assert ("z.py", 90) in _locations(_sweep_entry_of(folded)["issues"])
 
 
 def test_fold_dedupe_a_warning_does_not_suppress_a_nearby_error(tmp_path, capsys):
     issues = [
-        *_sweep_issues(8),
-        _issue("z.py", 200, "warning", "near the error, listed first"),
+        _issue("z.py", 200, "warning", "listed first"),
         _issue("z.py", 201, "error", "the error"),
     ]
 
     folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(*issues))
 
-    kept = _locations(_sweep_entry_of(folded)["issues"])
-    assert ("z.py", 201) in kept
-    assert ("z.py", 200) not in kept
+    assert _locations(_sweep_entry_of(folded)["issues"]) == [("z.py", 201)]
 
 
 @pytest.mark.parametrize(
@@ -655,8 +653,8 @@ def test_fold_failed_when_the_reply_file_is_not_utf8(tmp_path, capsys):
         [
             "fold",
             "--aggregate",
-            _write_aggregate_file(tmp_path, panel),
-            "--output",
+            _write_aggregate(tmp_path, panel),
+            "--reply",
             str(output),
         ]
     )
@@ -748,7 +746,7 @@ def pipeline(tmp_path_factory) -> dict:
     )
 
     folded = _run_script(
-        _SCRIPT, "fold", "--aggregate", "panel.json", "--output", "reply.txt", cwd=repo
+        _SCRIPT, "fold", "--aggregate", "panel.json", "--reply", "reply.txt", cwd=repo
     )
     (repo / "folded.json").write_text(json.dumps(folded), encoding="utf-8")
     selected = _run_script(
