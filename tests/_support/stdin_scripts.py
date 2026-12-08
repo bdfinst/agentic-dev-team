@@ -395,6 +395,14 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         stdin_argv=("--v3-findings-json", "-"),
     ),
     StdinScript(
+        "skills/contract-testing/scripts/pipeline_commands.py",
+        ("quote",),
+        None,
+        "Orders API:1.0.0\n",
+        piped=Golden(0, "'Orders API:1.0.0'\n"),
+        devnull=Golden(0, "\n"),
+    ),
+    StdinScript(
         "scripts/orchestrator.py",
         ("--skip-llm",),
         None,

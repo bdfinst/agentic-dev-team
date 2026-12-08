@@ -32,6 +32,16 @@ import json
 import re
 import shlex
 import sys
+from pathlib import Path
+
+_HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.append(str(_HOOKS_LIB_DIR))
+
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
+
+# The guard's refusal names this to say how to avoid stdin: a shell redirect.
+STDIN_AVOIDING_FLAG = "<"
 
 READ_METHODS = ("GET", "HEAD")
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -137,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "quote":
         try:
-            words = quote_lines(sys.stdin.read().splitlines())
+            words = quote_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG).splitlines())
         except ValueError as fault:
             print(f"pipeline_commands.py: {fault}", file=sys.stderr)
             return EXIT_FAULT
@@ -145,7 +155,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.operation == ["-"]:
         args.operation = [
-            line for line in sys.stdin.read().splitlines() if line.strip()
+            line
+            for line in read_stdin_or_exit(STDIN_AVOIDING_FLAG).splitlines()
+            if line.strip()
         ]
     result = plan(args.operation, _split_names(args.include_writes))
     print(json.dumps(result))

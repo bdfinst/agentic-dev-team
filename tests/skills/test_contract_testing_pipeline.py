@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -627,6 +628,27 @@ def test_quote_prints_one_shell_word_for_each_line():
 def test_quote_rejects_a_value_with_a_control_character():
     done = run_cli("quote", stdin="a\x01b\n")
     assert (done.returncode, done.stdout) == (2, "")
+
+
+@pytest.mark.parametrize("args", [("quote",), ("operations", "-")])
+def test_a_stdin_that_never_reaches_eof_is_refused_not_waited_on(args):
+    """A socket stdin, as under the Bash tool, never ends; the script exits 2
+    with no stdout instead of blocking."""
+    reader, writer = socket.socketpair()
+    try:
+        done = subprocess.run(
+            [sys.executable, str(PLUGIN_ROOT / SCRIPT), *args],
+            stdin=reader,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+    finally:
+        reader.close()
+        writer.close()
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "stdin never reaches EOF" in done.stderr
 
 
 def test_an_artifact_with_no_rest_operation_prints_no_scheduled_command_and_says_so():
