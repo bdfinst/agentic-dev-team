@@ -49,7 +49,6 @@ if str(_HERE) not in sys.path:
 from consolidate import severity_rank, totals_bucket
 from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
-    ACTIONABLE_SEVERITIES,
     FindingKey,
     finding_category,
     finding_key,
@@ -68,6 +67,11 @@ EXIT_BAD_INPUT = 2
 REVIEW_MANIPULATION_CATEGORY = "A08.review-manipulation"
 
 _REVIEW_MANIPULATION_NORMALIZED = REVIEW_MANIPULATION_CATEGORY.casefold()
+
+#: Severities whose issues go to a verifier. It matches
+#: ``finding_signature.ACTIONABLE_SEVERITIES`` today, but the two answer
+#: different questions (what a verifier checks, what starts a fix round).
+VERIFIABLE_SEVERITIES = frozenset({"error", "warning"})
 
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
@@ -121,7 +125,7 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
         for index, issue in enumerate(agent.get("issues") or []):
             if (
                 isinstance(issue, dict)
-                and _severity(issue) in ACTIONABLE_SEVERITIES
+                and _severity(issue) in VERIFIABLE_SEVERITIES
                 and _normalized_category(issue) != _REVIEW_MANIPULATION_NORMALIZED
             ):
                 key = finding_key({**issue, "agent": name})
@@ -336,6 +340,14 @@ def _most_severe(constituents: list[_Constituent]) -> _Constituent:
     return max(constituents, key=lambda c: severity_rank(_severity(c.issue)))
 
 
+def _representative(entry: dict, survivors: list[_Constituent]) -> _Constituent:
+    """The surviving issue an entry that keeps its message stands for: the
+    most severe one whose message the entry shows, or the most severe survivor
+    when none matches (the entry's message is merged text)."""
+    showing = [c for c in survivors if c.issue.get("message") == entry.get("message")]
+    return _most_severe(showing or survivors)
+
+
 def _with_verdict(entry: dict, top: _Constituent | None) -> dict:
     """``entry`` carrying ``top``'s verdict, or none when ``top`` has no
     verdict. An entry never keeps a verdict its representative lacks."""
@@ -353,7 +365,9 @@ def _rebuilt_entry(entry: dict, constituents: list[_Constituent]) -> dict | None
     constituent's, and it has none when that issue has none."""
     survivors = [c for c in constituents if c.issue.get("verdict") != VERDICT_REFUTED]
     if len(survivors) == len(constituents):
-        return _with_verdict(entry, _most_severe(survivors) if survivors else None)
+        return _with_verdict(
+            entry, _representative(entry, survivors) if survivors else None
+        )
     if not survivors:
         return None
     top = _most_severe(survivors)
@@ -434,11 +448,11 @@ def apply_verdicts(
     if stray:
         raise InputError(f"outputs for ids that were not selected: {', '.join(stray)}")
 
-    judgements = {
+    judgment_by_id = {
         ref.id: _judge(ref, raw_outputs_by_id.get(ref.id), sources) for ref in selected
     }
     for ref in selected:
-        ref.issue["verdict"] = judgements[ref.id].verdict
+        ref.issue["verdict"] = judgment_by_id[ref.id].verdict
     for ref, _ in carried:
         ref.issue["verdict"] = VERDICT_REFUTED
 
@@ -446,13 +460,13 @@ def apply_verdicts(
         Refutation(ref, prior_entry.get("evidence"), _prior_key(prior_entry))
         for ref, prior_entry in carried
     ] + [
-        Refutation(ref, judgements[ref.id].evidence, ref.key)
+        Refutation(ref, judgment_by_id[ref.id].evidence, ref.key)
         for ref in selected
-        if judgements[ref.id].verdict == VERDICT_REFUTED
+        if judgment_by_id[ref.id].verdict == VERDICT_REFUTED
     ]
-    unverified = sum(j.verdict == VERDICT_UNVERIFIED for j in judgements.values())
+    unverified = sum(j.verdict == VERDICT_UNVERIFIED for j in judgment_by_id.values())
     deep = {
-        "verified": len(judgements) - unverified,
+        "verified": len(judgment_by_id) - unverified,
         "refuted": len(refutations),
         "unverified": unverified,
         "carried": len(carried),

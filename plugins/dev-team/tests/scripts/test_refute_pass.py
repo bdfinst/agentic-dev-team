@@ -252,10 +252,14 @@ def test_select_a_review_manipulation_category_is_matched_after_normalizing(
     assert _selected_ids(_select(aggregate, tmp_path)) == []
 
 
+# contract-pin: schema-field: the A08.review-manipulation category that security-review emits and select must exclude
 def test_the_security_review_agent_emits_the_category_the_refute_pass_excludes():
     agent = _REPO_ROOT / "plugins" / "dev-team" / "agents" / "security-review.md"
 
-    assert rp.REVIEW_MANIPULATION_CATEGORY in agent.read_text(encoding="utf-8")
+    assert (
+        f"- Category: `{rp.REVIEW_MANIPULATION_CATEGORY}`"
+        in agent.read_text(encoding="utf-8").splitlines()
+    )
 
 
 def test_apply_an_output_for_a_review_manipulation_issue_is_a_stray(tmp_path):
@@ -625,6 +629,97 @@ def test_apply_an_unrefuted_entry_takes_no_verdict_from_a_most_severe_issue_with
     assert result["topFindings"] == [
         _top("error", ["security-review", "B"], "planted text")
     ]
+
+
+def _same_line_errors_aggregate(entry_message: str) -> dict:
+    """Agent A's and agent B's errors at one file:line, merged into one
+    topFindings entry that shows `entry_message`."""
+    agents = [
+        _agent("A", _issue("error", "A says unguarded")),
+        _agent("B", _issue("error", "B says unguarded")),
+    ]
+    return _aggregate(
+        agents,
+        overall="fail",
+        summary="FAIL (2 agents failed). 2 total issues.",
+        top_findings=[_top("error", ["A", "B"], entry_message)],
+    )
+
+
+def test_apply_an_unrefuted_entry_takes_the_verdict_of_the_issue_whose_message_it_shows(
+    tmp_path,
+):
+    outputs = {"A.0": _verdict_raw("PLAUSIBLE"), "B.0": _verdict_raw("CONFIRMED")}
+
+    result = _apply(_same_line_errors_aggregate("B says unguarded"), outputs, tmp_path)
+
+    assert result["topFindings"] == [
+        {**_top("error", ["A", "B"], "B says unguarded"), "verdict": "CONFIRMED"}
+    ]
+
+
+def test_apply_an_unrefuted_entry_showing_no_issues_message_takes_the_most_severe_verdict(
+    tmp_path,
+):
+    outputs = {"A.0": _verdict_raw("PLAUSIBLE"), "B.0": _verdict_raw("CONFIRMED")}
+
+    result = _apply(_same_line_errors_aggregate("merged wording"), outputs, tmp_path)
+
+    assert result["topFindings"][0]["verdict"] == "PLAUSIBLE"
+
+
+class _ReadSpy:
+    """A stand-in for `refute_pass.read_lines` that records each call."""
+
+    def __init__(self, real):
+        self._real = real
+        self.files = []
+
+    def __call__(self, root, file):
+        self.files.append(file)
+        return self._real(root, file)
+
+
+def _sole_agent_with_four_errors() -> dict:
+    return _aggregate(
+        [
+            _agent(
+                "A",
+                *[_issue("error", f"unguarded total {n}", 20 + n) for n in range(4)],
+            )
+        ],
+        overall="fail",
+        summary="FAIL (1 agents failed). 4 total issues.",
+    )
+
+
+def test_apply_reads_no_source_file_unless_a_verdict_is_refuted(tmp_path, monkeypatch):
+    spy = _ReadSpy(rp.read_lines)
+    monkeypatch.setattr(rp, "read_lines", spy)
+    outputs = {
+        "A.0": _verdict_raw("CONFIRMED"),
+        "A.1": _verdict_raw("PLAUSIBLE"),
+        "A.2": "not a verdict",
+    }
+
+    result = _apply(_sole_agent_with_four_errors(), outputs, tmp_path)
+
+    assert [i["verdict"] for i in result["agents"][0]["issues"]] == [
+        "CONFIRMED",
+        "PLAUSIBLE",
+        "UNVERIFIED",
+        "UNVERIFIED",
+    ]
+    assert spy.files == []
+
+
+def test_apply_reads_the_source_file_for_a_refuted_verdict(tmp_path, monkeypatch):
+    spy = _ReadSpy(rp.read_lines)
+    monkeypatch.setattr(rp, "read_lines", spy)
+
+    _apply(_sole_error_aggregate(), {"A.0": _verdict_raw("REFUTED")}, tmp_path)
+
+    assert spy.files == [SOURCE_FILE]
 
 
 _NO_LINE_ISSUE = _issue("error", "unguarded total", None)
