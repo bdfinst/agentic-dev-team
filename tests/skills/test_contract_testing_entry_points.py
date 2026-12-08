@@ -25,6 +25,7 @@ PHASE_4 = TEST_IMPROVE_DIR / "references" / "phase-4-plan-fixes.md"
 PHASE_5 = TEST_IMPROVE_DIR / "references" / "phase-5-improve.md"
 KNOWLEDGE = PLUGIN_ROOT / "knowledge"
 VIRTUAL_SERVICES = KNOWLEDGE / "virtual-service-libraries.md"
+CD_ARCH_KNOWLEDGE = KNOWLEDGE / "cd-test-architecture.md"
 MICROSERVICE_TESTING = KNOWLEDGE / "microservice-testing.md"
 TEST_DESIGN_ADVISOR = SKILLS / "test-design-advisor" / "SKILL.md"
 CONTRACT_REFERENCES = SKILLS / "contract-testing" / "references"
@@ -278,6 +279,45 @@ def test_microcks_gate_check_fails_when_the_cell_changes():
 
 def test_every_catalog_row_has_a_gate_value():
     assert all(r["Gate"] for r in virtual_service_rows(_text(VIRTUAL_SERVICES)))
+
+
+def gate_eligible_double_problems(text: str) -> list[str]:
+    """What is missing from the doubles that the pre-merge gate rule
+    admits; empty when the ephemeral, pinned Microcks mock is named
+    there. The doubles sit in the out-of-band bullet, as the exception
+    to it."""
+    bullet = next(
+        line
+        for line in text.splitlines()
+        if line.startswith("- **Out-of-band / scheduled, always**")
+    )
+    gate_clause = bullet.split("pre-merge-gate-eligible", 1)[0]
+    if "pre-merge-gate-eligible" not in bullet:
+        return ["bullet does not state the doubles are gate-eligible"]
+    problems = []
+    if "Microcks" not in gate_clause:
+        problems.append("Microcks is not among the gate-eligible doubles")
+    for word in ("ephemeral", "pinned"):
+        if word not in gate_clause:
+            problems.append(f"the Microcks mock is not {word}")
+    return problems
+
+
+# contract-pin: anchor: the gate rule admits the ephemeral, pinned Microcks mock
+def test_cd_test_architecture_lists_microcks_among_gate_eligible_doubles():
+    assert gate_eligible_double_problems(_text(CD_ARCH_KNOWLEDGE)) == []
+
+
+def test_cd_test_architecture_microcks_check_fails_when_microcks_is_removed():
+    text = _text(CD_ARCH_KNOWLEDGE).replace(
+        " or an ephemeral, pinned Microcks mock served from the contract artifact (`/contract-testing`)",
+        "",
+    )
+    assert gate_eligible_double_problems(text) == [
+        "Microcks is not among the gate-eligible doubles",
+        "the Microcks mock is not ephemeral",
+        "the Microcks mock is not pinned",
+    ]
 
 
 # --- routing: generation goes to the skill, the checklist stays put ----------
