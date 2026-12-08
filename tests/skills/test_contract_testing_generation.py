@@ -16,8 +16,14 @@ TOOLS_FILE = SKILL_DIR / "references" / "tool-detection.md"
 # Stack rows that name no Testcontainers module. `cli` is the one of them that
 # a consumer test runs on; `container-runtime` is only a preflight check.
 NO_MODULE_STACK = "cli"
+MODULE_STACKS = ["spring-boot", "node", "go", "dotnet"]
 NON_MODULE_ROWS = {NO_MODULE_STACK, "container-runtime"}
-ASSERTIONS = ["Consumer behavior", "Mock invoked", "Request conforms"]
+# Table order: a failed assertion ends the test, so each mutation must reach its
+# own check before the behavior assertion runs.
+ASSERTIONS = ["Mock invoked", "Request conforms", "Consumer behavior"]
+# What the "Expected failing check" cell of a mutation row must name, per
+# assertion that a mutation targets.
+MUTATED_CHECKS = {"request": "Request conforms", "mock-invoked": "Mock invoked"}
 MUTATION_COLUMNS = ["Mutation", "Target", "Expected failing check", "Restore"]
 SCRATCH_TARGET = "scratch copy"
 # Path words that mark a production or hand-written location.
@@ -61,8 +67,8 @@ def mutation_rows(consumer_text: str) -> list[dict[str, str]]:
 
 def mutation_problems(rows: list[dict[str, str]]) -> list[str]:
     """Why the mutation rows break the consumer mutation contract. Empty when
-    there are exactly two rows with a scratch-copy target and a non-empty
-    failing check and restore."""
+    there are exactly two rows with a scratch-copy target, a non-empty restore,
+    and failing checks that name two different assertions."""
     if len(rows) != 2:
         return [f"expected 2 mutation rows, got {len(rows)}"]
     problems = []
@@ -75,13 +81,23 @@ def mutation_problems(rows: list[dict[str, str]]) -> list[str]:
         for column in ("Expected failing check", "Restore"):
             if not row[column]:
                 problems.append(f"{name}: empty {column}")
+    named = [
+        [key for key in MUTATED_CHECKS if key in row["Expected failing check"].lower()]
+        for row in rows
+    ]
+    if any(len(keys) != 1 for keys in named):
+        problems.append(f"each failing check must name one assertion: {named}")
+    elif named[0] == named[1]:
+        problems.append(f"both rows name the {named[0][0]} check")
     return problems
 
 
-def test_setup_table_covers_each_module_stack_then_the_no_module_path(
-    consumer_text, tools_text
-):
-    expected = [*module_stacks(tools_text), NO_MODULE_STACK]
+def test_tool_table_lists_the_four_module_stacks(tools_text):
+    assert module_stacks(tools_text) == MODULE_STACKS
+
+
+def test_setup_table_covers_each_module_stack_then_the_no_module_path(consumer_text):
+    expected = [*MODULE_STACKS, NO_MODULE_STACK]
     assert setup_stack_problems(setup_rows(consumer_text), expected) == []
 
 
@@ -95,15 +111,28 @@ def test_each_module_setup_names_the_module_that_tool_detection_lists(
     setup = {row["Stack"]: row["Setup"] for row in setup_rows(consumer_text)}
     missing = {
         stack: tools[stack]
-        for stack in module_stacks(tools_text)
-        if tools[stack] not in setup[stack]
+        for stack in MODULE_STACKS
+        if tools[stack] not in setup.get(stack, "")
     }
     assert missing == {}
 
 
-def test_setup_check_flags_a_stack_the_tool_table_does_not_list():
-    rows = [{"Stack": "node", "Setup": "x"}, {"Stack": "cli", "Setup": "y"}]
-    assert setup_stack_problems(rows, ["spring-boot", "node", "cli"]) != []
+@pytest.mark.parametrize(
+    ("stacks", "expected"),
+    [
+        (["node", "cli"], ["spring-boot", "node", "cli"]),
+        (["spring-boot", "node", "cli"], ["node", "cli"]),
+        (["cli", "node"], ["node", "cli"]),
+        (["node"], ["node", "cli"]),
+    ],
+)
+def test_setup_check_flags_a_missing_extra_reordered_or_cli_less_stack_list(
+    stacks, expected
+):
+    rows = [{"Stack": stack, "Setup": "x"} for stack in stacks]
+    assert setup_stack_problems(rows, expected) == [
+        f"stacks {stacks} differ from {expected}"
+    ]
 
 
 def test_setup_check_flags_a_stack_with_no_setup_text():
@@ -124,11 +153,13 @@ def test_module_stacks_skip_the_cli_and_runtime_rows():
     assert module_stacks(text) == ["go"]
 
 
-def test_every_consumer_test_makes_the_three_assertions(consumer_text):
+# contract-pin: schema-field: assertion names and order
+def test_assertions_table_lists_the_three_assertions_in_order(consumer_text):
     rows = table_rows(h2_section(consumer_text, "Assertions"))
     assert [row["Assertion"] for row in rows] == ASSERTIONS
 
 
+# contract-pin: schema-field: mutation table columns
 def test_mutation_table_has_the_planned_columns(consumer_text):
     rows = mutation_rows(consumer_text)
     assert rows
@@ -142,9 +173,12 @@ def test_mutation_table_holds_two_scratch_copy_mutations(consumer_text):
 GOOD_ROW = {
     "Mutation": "m",
     "Target": "A scratch copy of the generated test.",
-    "Expected failing check": "the request assertion",
+    "Expected failing check": "The request assertion.",
     "Restore": "Delete the scratch copy.",
 }
+
+
+MOCK_ROW = {**GOOD_ROW, "Expected failing check": "The mock-invoked assertion."}
 
 
 def row_with(**changes: str) -> dict[str, str]:
@@ -154,26 +188,52 @@ def row_with(**changes: str) -> dict[str, str]:
 @pytest.mark.parametrize(
     ("rows", "expected"),
     [
-        ([GOOD_ROW, GOOD_ROW], []),
+        ([GOOD_ROW, MOCK_ROW], []),
         ([GOOD_ROW], ["expected 2 mutation rows, got 1"]),
-        ([GOOD_ROW] * 3, ["expected 2 mutation rows, got 3"]),
+        ([GOOD_ROW, MOCK_ROW, MOCK_ROW], ["expected 2 mutation rows, got 3"]),
         (
-            [row_with(Target="The generated test."), GOOD_ROW],
+            [row_with(Target="The generated test."), MOCK_ROW],
             ["m: Target is not a scratch copy"],
         ),
         (
-            [row_with(Target="A scratch copy of src/main/Client.java"), GOOD_ROW],
+            [row_with(Target="A scratch copy of src/main/Client.java"), MOCK_ROW],
             ["m: Target names a production path"],
         ),
         (
-            [row_with(Target="A scratch copy of a hand-written file"), GOOD_ROW],
+            [row_with(Target="A scratch copy of a hand-written file"), MOCK_ROW],
             ["m: Target names a production path"],
         ),
         (
-            [row_with(**{"Expected failing check": ""}), GOOD_ROW],
-            ["m: empty Expected failing check"],
+            [row_with(**{"Expected failing check": ""}), MOCK_ROW],
+            [
+                "m: empty Expected failing check",
+                "each failing check must name one assertion: [[], ['mock-invoked']]",
+            ],
         ),
-        ([GOOD_ROW, row_with(Restore="")], ["m: empty Restore"]),
+        ([GOOD_ROW, {**MOCK_ROW, "Restore": ""}], ["m: empty Restore"]),
+        (
+            [GOOD_ROW, GOOD_ROW],
+            ["both rows name the request check"],
+        ),
+        (
+            [
+                row_with(Target="The generated test."),
+                {**MOCK_ROW, "Restore": ""},
+            ],
+            ["m: Target is not a scratch copy", "m: empty Restore"],
+        ),
+        ([row_with(Target="A SCRATCH COPY of the generated test."), MOCK_ROW], []),
+        (
+            [
+                row_with(Target="A scratch copy of the production client"),
+                MOCK_ROW,
+            ],
+            ["m: Target names a production path"],
+        ),
+        (
+            [row_with(Target="A scratch copy of app/client.py"), MOCK_ROW],
+            ["m: Target names a production path"],
+        ),
     ],
 )
 def test_mutation_check_flags_each_way_a_row_breaks_the_contract(rows, expected):
