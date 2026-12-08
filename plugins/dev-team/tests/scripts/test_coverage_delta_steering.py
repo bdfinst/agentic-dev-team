@@ -18,6 +18,7 @@ SCRIPTS_DIR = Path(__file__).parent.parent.parent / "scripts"
 SCRIPT = SCRIPTS_DIR / "coverage_delta_steering.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import coverage_delta_steering
 from coverage_delta_steering import (
     DEFAULT_CONSECUTIVE,
     DEFAULT_MIN_LINE_DELTA,
@@ -343,6 +344,17 @@ def test_an_unknown_story_kind_is_counted_as_a_normal_story():
         {**_snapshot("S-3", 70.0), "story_kind": ["contract"]},
     ]
     assert evaluate(story_snapshots(snapshots))["streak"] == 3
+
+
+def test_emptying_skipped_story_kinds_makes_the_contract_story_count_toward_the_streak(
+    monkeypatch,
+):
+    history = [_snapshot("S-1", 70.0), _contract("C-1", 70.0), _snapshot("S-2", 70.0)]
+    assert evaluate(story_snapshots(history))["streak"] == 2
+
+    monkeypatch.setattr(coverage_delta_steering, "SKIPPED_STORY_KINDS", frozenset())
+
+    assert evaluate(story_snapshots(history))["streak"] == 3
 
 
 def test_a_history_of_only_contract_stories_is_insufficient_not_a_crash():
