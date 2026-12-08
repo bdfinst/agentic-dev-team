@@ -6,10 +6,17 @@ from __future__ import annotations
 
 import re
 
-from skill_doc_helpers import PLUGIN_ROOT, all_fenced_blocks, section
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    all_fenced_blocks,
+    fenced_blocks,
+    frontmatter_fields,
+    section,
+)
 
 SKILLS = PLUGIN_ROOT / "skills"
 CD_ARCH_SKILL = SKILLS / "cd-test-architecture" / "SKILL.md"
+COVERAGE_DELTA_SKILL = SKILLS / "coverage-delta" / "SKILL.md"
 
 CONTRACT_COMMAND = re.compile(r"`(/contract-testing [^`]*)`")
 
@@ -106,3 +113,45 @@ def test_gap_table_type_line_lists_both_contract_types():
         _text(CD_ARCH_SKILL), r"^### CD-fitness gaps", boundary_pattern=r"^### Provider"
     )
     assert "`Contract`" in block and "`Provider-side contract`" in block
+
+
+# --- coverage-delta: story kind -------------------------------------------
+
+
+def snapshot_fields(skill_text: str) -> list[str]:
+    """Field names of the snapshot block: the json block that holds
+    `line_pct`. The block has placeholders, so it is read for keys, not
+    parsed as JSON."""
+    for block in fenced_blocks(skill_text, "json"):
+        if '"line_pct"' in block:
+            return re.findall(r'^\s*"(\w+)":', block, re.MULTILINE)
+    raise AssertionError("no json block holds the snapshot's line_pct field")
+
+
+# contract-pin: schema-field: the snapshot block carries story_kind
+def test_snapshot_block_has_a_story_kind_field():
+    assert "story_kind" in snapshot_fields(_text(COVERAGE_DELTA_SKILL))
+
+
+def test_snapshot_field_check_fails_when_the_field_is_removed():
+    text = _text(COVERAGE_DELTA_SKILL).replace(
+        '  "story_kind": "<name-or-null>",\n', ""
+    )
+    assert "story_kind" not in snapshot_fields(text)
+
+
+# contract-pin: frontmatter: the argument hint lists --story-kind
+def test_argument_hint_lists_story_kind():
+    hint = frontmatter_fields(_text(COVERAGE_DELTA_SKILL))["argument-hint"]
+    assert "--story-kind <name>" in hint
+
+
+def test_arguments_section_documents_story_kind():
+    arguments = section(
+        _text(COVERAGE_DELTA_SKILL),
+        r"^## Parse Arguments",
+        boundary_pattern=r"^## Steps",
+    )
+    assert any(
+        line.startswith("- `--story-kind <name>`") for line in arguments.splitlines()
+    )
