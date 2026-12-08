@@ -20,7 +20,7 @@ Add a user-invocable `/web-prototype` skill. It runs a fast, test-free loop for 
 
 The limits of v1:
 
-- v1 is POSIX only (macOS and Linux). On Windows the scripts stop with a "not supported yet" message. This is a deliberate, temporary exception to the cross-OS rule in [ADR 0014](0014-python-for-cross-os-scripts.md).
+- v1 is POSIX only (macOS and Linux). On Windows the scripts stop with a "not supported yet" message. This is a deliberate, temporary exception to the cross-OS rule in [ADR 0014](0014-python-for-cross-os-scripts.md) and [ADR 0015](0015-bash-removal-complete.md).
 - The push guard is best effort. It blocks what the shared Bash segment parser can read and blocks when it cannot tell. It does not stop a push from outside Claude Code.
 - The scope thresholds that trigger the split warning (more than 3 routes, more than 2 clusters, or more than 2 isolated entities) are uncalibrated. They are a starting guess to tune from use.
 
