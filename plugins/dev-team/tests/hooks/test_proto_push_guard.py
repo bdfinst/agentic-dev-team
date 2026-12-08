@@ -182,6 +182,9 @@ def test_the_blocked_row_assertions_accept_the_named_ref_block(
         "git submodule foreach 'echo hi'",
         "find . -exec ls {} \\;",
         "echo digit",
+        # `-e`/`-c` on a command that only prints its arguments.
+        'echo -e "git push fork proto/login"',
+        "printf -c 'git push fork proto/login'",
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:
@@ -502,6 +505,22 @@ _NOT_FULLY_VISIBLE_ROWS = [
         _COMMAND_STRING,
     ),
     ("find . -exec sh -c 'git push fork feature/x' \\;", _COMMAND_STRING),
+    # A command string attached to its option, or given by another option.
+    ('git rebase --exec="git push fork feature/x" main', _COMMAND_STRING),
+    ("git rebase -x'git push fork feature/x' main", _COMMAND_STRING),
+    ("git rebase -x 'git push fork feature/x' main", _COMMAND_STRING),
+    ("git rebase -e 'git push fork feature/x' main", _COMMAND_STRING),
+    (
+        "node -e \"require('child_process').execSync('git push fork feature/x')\"",
+        _COMMAND_STRING,
+    ),
+    ("node --eval 'run(\"git push fork feature/x\")'", _COMMAND_STRING),
+    ("perl -e 'system(\"git push fork feature/x\")'", _COMMAND_STRING),
+    ("perl -E 'system(\"git push fork feature/x\")'", _COMMAND_STRING),
+    ("ruby -e 'system(\"git push fork feature/x\")'", _COMMAND_STRING),
+    ("osascript -e 'do shell script \"git push fork feature/x\"'", _COMMAND_STRING),
+    ("pwsh -Command 'git push fork feature/x'", _COMMAND_STRING),
+    ("tool --command='git push fork feature/x'", _COMMAND_STRING),
     # Config set in the same command that can change what a push sends.
     ("git remote add --mirror=push fork2 /x && git push fork2", _CONFIG_SET),
     ("git config alias.q push; git push fork feature/x", _CONFIG_SET),

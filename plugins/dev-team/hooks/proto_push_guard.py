@@ -107,7 +107,8 @@ _ENV_REDIRECT_RE = re.compile(
 # The text of an unparseable command that may hold a push once quoting is gone.
 _UNPARSED_PUSH_RE = re.compile(rf"git|\b{PUSH}\b", re.IGNORECASE)
 _QUOTE_CHARS_RE = re.compile(r"['\"\\]")
-# Words that make a command run a string argument as a command.
+# Words that make a command run a string argument as a command, compared
+# lowercased and without any `=value` (`--exec="git push"`, `-E`, `-Command`).
 _COMMAND_STRING_MARKERS = frozenset(
     {
         "-exec",
@@ -118,10 +119,23 @@ _COMMAND_STRING_MARKERS = frozenset(
         "--exec",
         "-x",
         "-c",
+        "-e",
+        "--eval",
+        "-command",
+        "--command",
         "run",
         "exec",
     }
 )
+# Short options whose command string may follow in the same word (`-x'git push'`).
+_ATTACHED_COMMAND_OPTIONS = ("-x", "-c", "-e")
+# Commands that print or look up their arguments and never run them.
+_NON_RUNNERS = frozenset(
+    {
+        "echo", "printf", "man", "grep", "rg", "which", "type", "cat", "ls",
+        "less", "head", "tail", "tldr", "git-help",
+    }
+)  # fmt: skip
 _MAX_WORD_DEPTH = 3
 
 
@@ -414,6 +428,15 @@ def _mentions_git_or_push(word: str) -> bool:
     return GIT in lowered or PUSH in lowered
 
 
+def _is_command_string_word(word: str) -> bool:
+    """True for a word that makes the command run a string argument: a marker,
+    with or without `=value`, or a short marker with the string attached."""
+    lowered = word.lower()
+    if lowered.partition("=")[0] in _COMMAND_STRING_MARKERS:
+        return True
+    return len(lowered) > 2 and lowered.startswith(_ATTACHED_COMMAND_OPTIONS)
+
+
 def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
     """True when a segment whose push the scan did not read may still run one."""
     if segment.opaque_reason:
@@ -424,8 +447,10 @@ def _may_run_unseen_push(segment: bash_segments.Segment) -> bool:
         return True
     # A plain command that runs a string argument (`find -exec sh -c '...'`,
     # `git submodule foreach '...'`) and a string argument that is a git push.
+    if command_name(segment.argv[0]) in _NON_RUNNERS:
+        return False
     words = segment.argv[1:]
-    return any(word.lower() in _COMMAND_STRING_MARKERS for word in words) and any(
+    return any(map(_is_command_string_word, words)) and any(
         GIT in word.lower() and PUSH in word.lower() for word in words
     )
 
