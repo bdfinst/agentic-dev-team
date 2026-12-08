@@ -194,6 +194,11 @@ def test_the_blocked_row_assertions_accept_the_named_ref_block(
         "grep -rn git-push docs/",
         "rg 'git push' docs/",
         "which git-push",
+        # A shell or interpreter script that names no git push, or a script file.
+        "bash <<'EOF'\nls\nEOF",
+        "python3 - <<EOF\nprint(1)\nEOF",
+        "bash ./deploy.sh",
+        "echo x | xargs git status",
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:
@@ -485,6 +490,8 @@ _COMMAND_STRING = "a command string runs git inside another command"
 _XARGS = "xargs changes what runs or adds arguments"
 _ASSIGNMENT_PREFIX = "an environment assignment prefix can change what runs"
 _EXPANDED_ARGUMENT = "an argument uses an expansion"
+_SHELL_STDIN = "a shell runs a script file or stdin"
+_STDIN_SCRIPT = "a script is read from stdin"
 
 # (command, why): a push the scan cannot read, with a prototype branch present.
 _NOT_FULLY_VISIBLE_ROWS = [
@@ -558,6 +565,21 @@ _NOT_FULLY_VISIBLE_ROWS = [
     ("$GIT push fork feature/x", _UNREADABLE_COMMAND_WORD),
     ("$(echo git) push fork proto/login", _UNREADABLE_COMMAND_WORD),
     ("echo proto/login | xargs git push fork", _XARGS),
+    # A script fed to a shell or interpreter on stdin.
+    ("bash <<'EOF'\ngit push fork feature/x\nEOF", _SHELL_STDIN),
+    ("bash -s -- arg <<EOF\ngit push fork feature/x\nEOF", _SHELL_STDIN),
+    ("echo 'git push fork feature/x' | sh", _SHELL_STDIN),
+    (
+        'python3 - <<EOF\nimport os\nos.system("git push fork feature/x")\nEOF',
+        _STDIN_SCRIPT,
+    ),
+    ("echo 'git push fork feature/x' | python3 -", _STDIN_SCRIPT),
+    ("echo 'git push fork feature/x' | node", _STDIN_SCRIPT),
+    # A git subcommand the scan cannot read.
+    ("xargs git", _XARGS),
+    ("echo x | xargs -I{} git {} fork feature/x", _XARGS),
+    ("git $CMD fork feature/x", _EXPANDED_ARGUMENT),
+    ('function g { git "$@"; }; g push fork feature/x', _EXPANDED_ARGUMENT),
     # A push that names no prototype ref, but whose command has parts the scan
     # cannot read.
     ("FOO=1 git push fork feature/x", _ASSIGNMENT_PREFIX),

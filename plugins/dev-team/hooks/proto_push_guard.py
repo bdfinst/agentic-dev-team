@@ -98,6 +98,7 @@ _GLOB_REASON = "a refspec word holds a shell glob"
 _CONFIG_SET_REASON = "git configuration is set in this command"
 _WRAPPED_GIT_REASON = "git runs inside another command"
 _COMMAND_STRING_REASON = "a command string runs git inside another command"
+_STDIN_SCRIPT_REASON = "a script is read from stdin"
 # `GIT_DIR=` / `GIT_WORK_TREE=` anywhere, and `env -C <dir>` / `env -C<dir>` /
 # `env --chdir=<dir>` after only assignments and other options.
 _ENV_REDIRECT_RE = re.compile(
@@ -107,6 +108,16 @@ _ENV_REDIRECT_RE = re.compile(
 # The text of an unparseable command that may hold a push once quoting is gone.
 _UNPARSED_PUSH_RE = re.compile(rf"\b{GIT}\b|\b{PUSH}\b", re.IGNORECASE)
 _QUOTE_CHARS_RE = re.compile(r"['\"\\]")
+_GIT_WORD_RE = re.compile(rf"\b{GIT}\b", re.IGNORECASE)
+_PUSH_WORD_RE = re.compile(rf"\b{PUSH}\b", re.IGNORECASE)
+# Shells and interpreters that read a script from stdin when given no script.
+_SHELL_NAME_RE = re.compile(r"(?:ba|z|da|k|c|tc|a)?sh")
+_STDIN_INTERPRETER_RE = re.compile(
+    r"python[\d.]*|node(?:js)?|perl|ruby|php|lua|deno|bun|pwsh|powershell"
+)
+_SHELL_STDIN_FLAG_RE = re.compile(r"-[A-Za-z]*s[A-Za-z]*")
+# A git subcommand as git spells one; anything else (`$CMD`, `{}`) is built.
+_PLAIN_SUBCOMMAND_RE = re.compile(r"[A-Za-z][\w-]*")
 # Words that make a command run a string argument as a command, compared
 # lowercased and without any `=value` (`--exec="git push"`, `-E`, `-Command`).
 _COMMAND_STRING_MARKERS = frozenset(
@@ -440,18 +451,57 @@ class _CommandEnv:
     # GIT_CONFIG_*, `git config <push key>` or `git remote add --mirror`: a push
     # may send more than it names, and an unknown subcommand may be an alias.
     sets_config: bool = False
+    # The text holds a `git` word and a `push` word: a script it feeds to a
+    # shell or interpreter on stdin may run a push.
+    names_git_push: bool = False
+
+
+def _names_git_and_push(command: str) -> bool:
+    text = _QUOTE_CHARS_RE.sub("", command)
+    return bool(_GIT_WORD_RE.search(text) and _PUSH_WORD_RE.search(text))
 
 
 def _command_env(command: str, segments: list[bash_segments.Segment]) -> _CommandEnv:
     return _CommandEnv(
         _ENV_REDIRECT_RE.search(command) is not None,
         _sets_config(command, segments),
+        _names_git_and_push(command),
     )
 
 
 def _mentions_git_or_push(word: str) -> bool:
     lowered = word.lower()
     return GIT in lowered or PUSH in lowered
+
+
+def _reads_stdin_script(segment: bash_segments.Segment) -> bool:
+    """True for a shell or interpreter given no script, so it reads one from
+    stdin (`bash <<EOF`, `... | sh`, `python3 -`)."""
+    if not segment.argv:
+        return False
+    name = command_name(segment.argv[0])
+    is_shell = _SHELL_NAME_RE.fullmatch(name) is not None
+    if not is_shell and _STDIN_INTERPRETER_RE.fullmatch(name) is None:
+        return False
+    args = segment.argv[1:]
+    operands = [word for word in args if word == "-" or not word.startswith("-")]
+    return (
+        not operands
+        or "-" in operands
+        or (is_shell and any(map(_SHELL_STDIN_FLAG_RE.fullmatch, args)))
+    )
+
+
+def _is_dynamic_git(tail: list[str], segment: bash_segments.Segment) -> bool:
+    """True when `git` runs with a subcommand the scan cannot read, in a segment
+    whose arguments or environment can change what runs (`xargs git`,
+    `git $CMD`, `git "$@"`)."""
+    if not (segment.untrusted_reason or segment.opaque_reason):
+        return False
+    if command_name(tail[0]) != GIT:
+        return False
+    subcommand = git_subcommand(tail)
+    return subcommand is None or _PLAIN_SUBCOMMAND_RE.fullmatch(subcommand) is None
 
 
 def _is_command_string_word(word: str) -> bool:
@@ -489,9 +539,11 @@ def _check_segment(
 ) -> str | None:
     unseen_reason = segment.opaque_reason or segment.untrusted_reason
     found_push = False
+    is_dynamic_git = False
     for index, tail in _git_tails(segment.argv):
         push = parse_push(tail, config_set=env.sets_config)
         if push is None:
+            is_dynamic_git = is_dynamic_git or _is_dynamic_git(tail, segment)
             continue
         found_push = True
         if env.is_redirected:
@@ -513,11 +565,13 @@ def _check_segment(
                 message := _check_existing_proto(probe, directories, reason)
             ) is not None:
                 return message
-    if not found_push and _may_run_unseen_push(segment):
+    is_stdin_script = env.names_git_push and _reads_stdin_script(segment)
+    if not found_push and (
+        is_dynamic_git or is_stdin_script or _may_run_unseen_push(segment)
+    ):
         # A push the scan cannot read can only send a prototype branch that exists.
-        return _check_existing_proto(
-            probe, bases, unseen_reason or _COMMAND_STRING_REASON
-        )
+        fallback = _STDIN_SCRIPT_REASON if is_stdin_script else _COMMAND_STRING_REASON
+        return _check_existing_proto(probe, bases, unseen_reason or fallback)
     return None
 
 
