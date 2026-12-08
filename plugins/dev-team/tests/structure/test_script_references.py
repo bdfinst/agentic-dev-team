@@ -81,9 +81,17 @@ def test_hook_command_scripts_exist():
 
 
 def test_scanner_actually_finds_references():
-    """Guard the guard: the regex must match a known-good reference, so a
-    silently-broken pattern can't turn this suite into a no-op."""
-    version_skill = (PLUGIN_ROOT / "skills" / "version" / "SKILL.md").read_text()
-    refs = _PLUGIN_ROOT_REF.findall(version_skill)
-    assert "hooks/py.sh" in refs
-    assert "hooks/lib/plugin_version.py" in refs
+    """Guard the guard: the regex must match known-good references and skip
+    near-misses, and the real docs must yield some, so a silently-broken
+    pattern can't turn this suite into a no-op."""
+    sample = (
+        "run $CLAUDE_PLUGIN_ROOT/hooks/lib/a.py then ${CLAUDE_PLUGIN_ROOT}/hooks/py.sh,"
+        " not ${CLAUDE_PLUGIN_ROOT}/hooks/b.pyc or ${CLAUDE_PLUGIN_ROOT}/x.md"
+    )
+    assert _PLUGIN_ROOT_REF.findall(sample) == ["hooks/lib/a.py", "hooks/py.sh"]
+    found = [
+        ref
+        for doc in _doc_files()
+        for ref in _PLUGIN_ROOT_REF.findall(doc.read_text(encoding="utf-8"))
+    ]
+    assert found

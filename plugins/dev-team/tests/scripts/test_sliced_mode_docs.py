@@ -1,19 +1,53 @@
-"""Content guards for the sliced-mode documentation wiring.
+"""Doc-to-code checks for the sliced-mode documentation wiring.
 
-These assert that SKILL.md and sliced-mode.md document the sliced-review
-behavior the deterministic scripts implement — the prose is the orchestrator's
-contract, so it is verified the same way the repo verifies other skill prose.
-Grows as later slices author their sliced-mode.md sections.
+SKILL.md and sliced-mode.md name script functions, files, agents, flags, and
+paths the sliced-review scripts implement. These checks resolve each name
+against the code (or compare a documented value with the one the script
+uses) instead of pinning wording. Grows as later slices author their
+sliced-mode.md sections.
 """
 
 from __future__ import annotations
 
+import ast
+import importlib.util
+import re
 from pathlib import Path
 
-_SKILL_DIR = Path(__file__).resolve().parents[2] / "skills" / "code-review"
+_PLUGIN_DIR = Path(__file__).resolve().parents[2]
+_SKILL_DIR = _PLUGIN_DIR / "skills" / "code-review"
+_SCRIPTS_DIR = _SKILL_DIR / "scripts"
 _SKILL_MD = (_SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 _SLICED_MD = (_SKILL_DIR / "sliced-mode.md").read_text(encoding="utf-8")
 _OUTPUT_FMT = (_SKILL_DIR / "output-format.md").read_text(encoding="utf-8")
+
+
+def _load_script(name: str):
+    spec = importlib.util.spec_from_file_location(
+        f"_sliced_mode_docs_{name}", _SCRIPTS_DIR / f"{name}.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _script_function_names() -> set[str]:
+    names: set[str] = set()
+    for path in _SCRIPTS_DIR.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names |= {
+            node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+        }
+    return names
+
+
+def _panel_section() -> str:
+    return _SLICED_MD.split("## Per-slice review panel", 1)[1].split("\n## ", 1)[0]
+
+
+def _consolidation_section() -> str:
+    return _SLICED_MD.split("## Consolidation", 1)[1]
 
 
 # --- SKILL.md: flags + activation routing (Slice 1) ---------------------------
@@ -24,34 +58,33 @@ def test_skill_documents_slice_flags():
         assert flag in _SKILL_MD, flag
 
 
-def test_skill_routes_large_full_repo_to_sliced_mode():
-    assert "Auto-engage sliced mode" in _SKILL_MD
-    assert "sliced-mode.md" in _SKILL_MD
+def test_skill_links_to_sliced_mode_md_by_resolvable_path():
+    links = re.findall(r"\]\(([^)#]*sliced-mode\.md)[^)]*\)", _SKILL_MD)
+    assert links
+    for link in links:
+        assert (_SKILL_DIR / link).is_file(), link
 
 
-def test_skill_states_no_slice_escape_hatch_and_exclusions():
-    assert "--no-slice" in _SKILL_MD
-    # Anchored: the non-full-repo-scope statement must actually pair the scope
-    # with "never" auto-engage (not just contain the words somewhere).
-    assert "Non-full-repo scope" in _SKILL_MD
-    non_full = _SKILL_MD.split("Non-full-repo scope", 1)[1][:400]
-    assert "never" in non_full.lower()
-    # --no-slice must be described as forcing the legacy single-pass review.
-    assert "legacy single-pass" in _SKILL_MD
-
-
-def test_skill_states_exact_threshold_does_not_engage():
-    assert "Exactly at 500 files does not auto-engage" in _SKILL_MD
+def test_skill_threshold_tier_matches_the_activation_threshold():
+    activation = _load_script("activation")
+    tier = re.search(r"^\| >(\d+) \|", _SKILL_MD, re.MULTILINE)
+    assert tier, "SKILL.md has no `| >N |` scope-validation tier row"
+    documented = int(tier.group(1))
+    assert documented == activation.LARGE_REPO_THRESHOLD
+    assert activation.should_slice(activation.FULL_REPO, documented) == (False, None)
+    assert activation.should_slice(activation.FULL_REPO, documented + 1)[0] is True
 
 
 # --- sliced-mode.md: overview + terminology + activation (Slice 1) ------------
 
 
-def test_sliced_mode_has_terminology_note():
-    assert "## Terminology" in _SLICED_MD
-    # slice == section mapping is explicit.
-    assert "section-<id>.json" in _SLICED_MD
-    assert "same unit" in _SLICED_MD
+def test_sliced_mode_section_artifact_path_matches_the_ledger_writer():
+    ledger = _load_script("ledger")
+    written = ledger.section_path("", "<id>").as_posix()
+    documented = re.findall(r"`(raw/section-<id>\.json)`", _SLICED_MD)
+    assert documented
+    for path in documented:
+        assert written.endswith(path), path
 
 
 def test_sliced_mode_documents_activation_precedence():
@@ -59,35 +92,39 @@ def test_sliced_mode_documents_activation_precedence():
         assert token in _SLICED_MD, token
 
 
-def test_sliced_mode_documents_partitioning_and_ceiling():
-    assert "partition_files" in _SLICED_MD
-    assert "check_slice_ceiling" in _SLICED_MD
-
-
-def test_sliced_mode_states_context_stays_flat():
-    assert "flat regardless of repo size" in _SLICED_MD
+def test_sliced_mode_functions_exist_in_the_scripts():
+    defined = _script_function_names()
+    assert defined
+    for name in (
+        "should_slice",
+        "partition_files",
+        "check_slice_ceiling",
+        "init_ledger",
+        "write_section",
+        "pending_slices",
+        "check_resume_cap",
+    ):
+        assert name in _SLICED_MD, name
+        assert name in defined, name
 
 
 # --- sliced-mode.md: reduced panel + disclosure (Slice 2) ---------------------
 
 
 def test_sliced_mode_reduced_panel_names_two_agents():
-    panel = _SLICED_MD.split("## Per-slice review panel", 1)[1]
-    assert "correctness-review" in panel
-    assert "structure-review" in panel
-    assert "reduced panel" in panel
+    agents = set(re.findall(r"`([a-z-]+-review)`", _panel_section()))
+    assert {"correctness-review", "structure-review"} <= agents
+    for agent in agents:
+        assert (_PLUGIN_DIR / "agents" / f"{agent}.md").is_file(), agent
 
 
 def test_sliced_mode_declarative_uses_is_declarative_flag():
-    panel = _SLICED_MD.split("## Per-slice review panel", 1)[1].split("##", 1)[0]
-    assert "is_declarative" in panel
-    assert "full panel" in panel
-
-
-def test_sliced_mode_requires_reduced_panel_disclosure():
-    panel = _SLICED_MD.split("## Per-slice review panel", 1)[1].split("##", 1)[0]
-    assert "Disclose the panel" in panel or "discloses" in panel.lower()
-    assert "reduced panel" in panel
+    partition = _load_script("partition")
+    fields = set(re.findall(r"`(\w+): (?:true|false)`", _panel_section()))
+    assert fields
+    record = partition.partition_files(["src/a.py"], 10)[0]
+    for field in fields:
+        assert field in record, field
 
 
 # --- output-format.md: section + ledger schemas (Slice 3) ---------------------
@@ -107,42 +144,6 @@ def test_output_format_documents_ledger_schema():
         assert key in led, key
 
 
-# --- sliced-mode.md: persist-and-drop + progress (Slice 3) --------------------
-
-
-def test_sliced_mode_documents_persist_and_drop():
-    sec = _SLICED_MD.split("## Persist-and-drop", 1)[1].split("\n## ", 1)[0]
-    assert "init_ledger" in sec
-    assert "write_section" in sec
-    assert "one-line tally" in sec
-    # Bounded 2-3 slice parallelism stated.
-    assert "2–3" in sec or "2-3" in sec
-
-
-def test_sliced_mode_documents_progress_and_resume_guidance():
-    sec = _SLICED_MD.split("## Persist-and-drop", 1)[1].split("\n## ", 1)[0]
-    assert "slice k of N" in sec or "k of N" in sec
-    # Interrupted-run guidance points at --resume.
-    assert "--resume" in sec
-    assert "incomplete" in sec.lower()
-
-
-# --- sliced-mode.md: resume (Slice 4) -----------------------------------------
-
-
-def test_sliced_mode_documents_resume_skip_and_cap_guard():
-    sec = _SLICED_MD.split("## Resuming an interrupted run", 1)[1].split("\n## ", 1)[0]
-    assert "pending_slices" in sec
-    assert "check_resume_cap" in sec
-    # Skips slices whose artifact already exists; disk is the source of truth.
-    assert "already exists" in sec
-    assert "source of truth" in sec.lower()
-    # Refuses a changed cap rather than repartitioning.
-    assert "cap" in sec and ("differs" in sec or "desync" in sec)
-    # --resume must not re-initialize the ledger (else prior progress is lost).
-    assert "not" in sec and "re-initialize" in sec
-
-
 # --- output-format.md: consolidated theme-rollup schema (Slice 5) -------------
 
 
@@ -160,36 +161,40 @@ def test_output_format_documents_recurring_themes_schema():
 # --- sliced-mode.md: consolidation + report-only + --json (Slice 5) -----------
 
 
-def test_sliced_mode_documents_consolidation():
-    sec = _SLICED_MD.split("## Consolidation", 1)[1]
-    assert "consolidate.py" in sec
-    assert "file:line" in sec or "file`:`line" in sec.replace("`", "")
-    assert "recurring-theme" in sec.lower() or "recurringThemes" in sec
-    assert "ACCEPTED-RISKS" in sec
+def test_sliced_mode_consolidation_script_exists():
+    scripts = re.findall(r"`(scripts/[\w-]+\.py)`", _consolidation_section())
+    assert "scripts/consolidate.py" in scripts
+    for script in scripts:
+        assert (_SKILL_DIR / script).is_file(), script
 
 
-def test_sliced_mode_states_report_only_and_json():
-    sec = _SLICED_MD.split("## Consolidation", 1)[1]
-    assert "report-only" in sec.lower()
-    # Report + corrections destinations.
+# contract-pin: path: ACCEPTED-RISKS.md, the user-project file the model reads and applies at sliced-mode consolidation per skills/code-review/SKILL.md step 5a
+def test_sliced_mode_consolidation_names_the_accepted_risks_file():
+    assert "ACCEPTED-RISKS.md" in _consolidation_section()
+
+
+# contract-pin: path: .dev-team-reports/code-review.md that /report-pdf reads and ./corrections/ that users pass to /apply-fixes, plus the --json flag users type on /code-review
+def test_sliced_mode_report_only_names_the_report_and_corrections_paths():
+    sec = _consolidation_section()
     assert ".dev-team-reports/code-review.md" in sec
     assert "./corrections/" in sec
-    # --json emits the consolidated object to stdout and writes no file.
-    assert "--json" in sec and "stdout" in sec
-    assert "no" in sec.lower() and "file" in sec.lower()
+    assert "--json" in sec
 
 
 # --- sliced-mode.md: dispatch-failure hash matches SKILL.md's (#2058) ---------
 
 
 def test_sliced_mode_dispatch_failure_hash_uses_branch_diff():
-    # #2058: sliced-mode.md's dispatch-failure boundary event bound its
-    # subject_hash to review_gate_hash.py's DEFAULT mode, not --branch-diff —
-    # desyncing it from SKILL.md's hash for the same content and breaking
-    # pre_pr_review.py's dispatch-failure lookup for sliced-mode runs.
-    assert 'review_gate_hash.py" --branch-diff)' in _SLICED_MD, (
-        "sliced-mode.md's dispatch-failure hash must pass --branch-diff, matching SKILL.md"
+    # The dispatch-failure subject_hash must use review_gate_hash.py's
+    # --branch-diff mode, matching SKILL.md; the default mode desyncs it and
+    # breaks pre_pr_review.py's dispatch-failure lookup for sliced runs.
+    flags = re.findall(r'review_gate_hash\.py"\s+(--[\w-]+)', _SLICED_MD)
+    assert "--branch-diff" in flags
+    script = (_PLUGIN_DIR / "hooks" / "lib" / "review_gate_hash.py").read_text(
+        encoding="utf-8"
     )
+    for flag in flags:
+        assert f'"{flag}"' in script, flag
 
 
 def test_sliced_mode_and_skill_dispatch_failure_hash_invocations_match():

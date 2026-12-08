@@ -51,9 +51,7 @@ def test_reader_round_trips_a_record_built_from_the_documented_schema(tmp_path):
     )
 
 
-def test_skill_documents_the_between_steps_write_and_plan_complete_delete():
+def test_skill_documents_the_between_steps_phase_the_reader_recognizes():
     text = _BUILD_SKILL.read_text(encoding="utf-8")
-    assert f'"phase": "{BETWEEN_STEPS}"' in text
-    assert "do **not** delete the file" in text
-    assert "Clear the file only when the plan's last step completes" in text
-    assert "delete it instead when this was the plan's last step" in text
+    documented_phases = re.findall(r'"phase": "([a-z-]+)"', text)
+    assert BETWEEN_STEPS in documented_phases

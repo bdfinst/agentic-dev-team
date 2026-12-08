@@ -148,7 +148,7 @@ After `/setup` completes, confirm that the system works:
 
 ## What's included
 
-- **19 other agents** — Orchestrator, Software Engineer, QA Engineer, Architect, Product Manager, etc.
+- **20 other agents** — Orchestrator, Software Engineer, QA Engineer, Architect, Product Manager, etc.
 - **28 review agents** (`*-review` and `plan-review-*`) — security-review, domain-review, test-review, naming-review, …
 - **104 skills** — knowledge modules and procedures the team draws on, 99 of them user-invocable as slash commands (`/plan`, `/build`, `/pr`, `/code-review`, `/browse`, `/triage`, …)
 

@@ -881,6 +881,7 @@ class TestSingleSourceNormalization:
         )
         assert "normalized_gate_hash" not in ledger
 
+    # contract-pin: path: hooks/lib/review_gate_normalized_hash.py, which the model runs if skills/code-review/SKILL.md names it, so the retired normalization write must stay unnamed there
     def test_skill_no_longer_references_the_retired_normalization_write(self):
         """`.review-passed` (the two-line, normalization-carrying gate file)
         is retired — `/code-review` now writes only the single-line
