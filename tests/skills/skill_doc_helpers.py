@@ -578,7 +578,9 @@ def documented_invocations(lines: Iterable[str]) -> list[Invocation]:
         script, rest = match.groups()
         words = rest.split()
         first = words[0] if words else ""
-        subcommand = "" if first.startswith(("-", "<", "`", "'", '"')) else first
+        subcommand = (
+            "" if first.startswith(("-", "<", "`", "'", '"', "\\", "$")) else first
+        )
         found.append(
             Invocation(
                 script,

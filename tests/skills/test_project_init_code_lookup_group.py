@@ -25,8 +25,8 @@ def _step_4c() -> str:
 
 
 def _keyless_group_block() -> str:
-    """Step 4c from the detection rules through the keyless group prompt and its
-    yes/no branches, up to the Graphify opt-in."""
+    """Step 4c from after the keyless group prompt marker through its `--yes`
+    note and yes/no branches, up to the Graphify opt-in."""
     before_graphify = _step_4c().split("**The Graphify opt-in", 1)[0]
     return before_graphify.split("**The keyless group prompt.**", 1)[1]
 
@@ -138,7 +138,7 @@ def test_graphify_native_integration_gated_on_optin_accept():
     assert "only after the Graphify opt-in in Step 4c accepts" in collapsed(subsection)
 
 
-# contract-pin: command: CodeGraph, Repowise and Graphify, the three tools whose install commands Step 4c runs once the user consents
+# contract-pin: command: CodeGraph, Repowise and Graphify, the three tools the Step 4c consent prompts name
 def test_step_4c_names_the_three_code_lookup_tools():
     step = _step_4c()
     assert "CodeGraph" in step and "Repowise" in step and "Graphify" in step

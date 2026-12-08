@@ -102,7 +102,7 @@ def _make_lesson_fixtures(target) -> None:
     )
 
 
-def test_harness_e2e_check_fixture_paths_are_the_ones_make_lesson_fixtures_writes(
+def test_harness_e2e_check_metrics_fixture_paths_are_the_ones_make_lesson_fixtures_writes(
     tmp_path,
 ) -> None:
     _make_lesson_fixtures(tmp_path)

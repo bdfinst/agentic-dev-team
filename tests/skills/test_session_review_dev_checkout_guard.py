@@ -81,7 +81,8 @@ def test_core_extract_step_runs_the_shipped_session_report_with_a_maintainer_pro
         if script == SESSION_REPORT
     ]
     assert calls, "the skill runs no session_report.py"
-    assert [rest for _, rest in calls if "--profile maintainer" not in rest] == []
+    profiles = [re.search(r"(?<![\w-])--profile (\S+)", rest) for _, rest in calls]
+    assert [m and m.group(1) for m in profiles] == ["maintainer"] * len(calls)
     assert (PLUGIN_ROOT / SESSION_REPORT).is_file()
     profile_choices = re.search(r"--profile \{([^}]*)\}", help_text(SESSION_REPORT))
     assert profile_choices, "session_report.py --help shows no --profile choices"

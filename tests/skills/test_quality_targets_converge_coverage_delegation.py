@@ -127,7 +127,7 @@ def test_coverage_bullet_has_no_independent_frozen_list_logic():
         assert forbidden not in bullet
 
 
-# contract-pin: command: /coverage-delta's `--story` flag, which /quality-targets-converge's invocation must omit so the worker runs no Story-scoped mutation pass (coverage-delta Step 2b)
+# contract-pin: command: /coverage-delta's `--story`/`--story-files` flags, which start its Story-scoped mutation pass; /quality-targets-converge must pass neither
 def test_extracted_invocation_has_no_independent_story_flag():
     invocation = _extract_coverage_delta_invocation(_text())
     assert "--story" not in invocation

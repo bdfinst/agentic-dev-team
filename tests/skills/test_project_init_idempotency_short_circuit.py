@@ -42,7 +42,7 @@ def test_step_0_reads_last_run_state_from_init_state_json():
     assert "last_run" in section
 
 
-# contract-pin: schema-field: all_slots_bound and capability_tools_resolved, the init-state.json fields Step 6 writes into the user's project
+# contract-pin: schema-field: all_slots_bound and capability_tools_resolved in the user's .claude/init-state.json record, kept for audit and telemetry readers
 def test_step_6_writes_the_slot_and_capability_tool_resolution_fields():
     step_6 = _step_6()
     assert "all_slots_bound" in step_6
