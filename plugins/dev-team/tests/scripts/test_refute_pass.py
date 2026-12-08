@@ -460,6 +460,16 @@ def test_apply_refuted_entry_holds_the_issue_and_the_verifiers_evidence(tmp_path
     ]
 
 
+def test_apply_refuted_entry_keeps_the_source_label_of_its_issue(tmp_path):
+    aggregate = _sole_error_aggregate(
+        _issue("error", "unguarded total", source="gap-sweep")
+    )
+
+    result = _apply(aggregate, {"A.0": _verdict_raw("REFUTED")}, tmp_path)
+
+    assert [entry["source"] for entry in result["refuted"]] == ["gap-sweep"]
+
+
 def test_apply_topfindings_removed(tmp_path):
     result = _apply(_scored_aggregate(), _ERROR_REFUTED_WARNING_PLAUSIBLE, tmp_path)
 

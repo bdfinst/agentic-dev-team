@@ -315,7 +315,9 @@ def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
 
 
 def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
-    return {
+    """The ``refuted[]`` entry for ``ref``. It carries the issue's ``source``
+    label when the issue has one (``gap_sweep.py`` sets it)."""
+    entry = {
         "agentName": ref.agent_name,
         "file": ref.issue.get("file"),
         "line": ref.issue.get("line"),
@@ -324,6 +326,9 @@ def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
         "evidence": evidence,
         "key": {"signature": key.signature, "line": key.line},
     }
+    if "source" in ref.issue:
+        entry["source"] = ref.issue["source"]
+    return entry
 
 
 def _rescored_totals(totals: dict | None, refutations: list[Refutation]) -> dict:

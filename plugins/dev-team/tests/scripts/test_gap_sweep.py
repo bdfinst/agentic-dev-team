@@ -18,11 +18,16 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _SCRIPTS_DIR = (
     _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
 )
+_TESTS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
 sys.path.insert(0, str(_SCRIPTS_DIR))
+sys.path.insert(0, str(_TESTS_LIB))
 
 import gap_sweep as gs
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 _SCRIPT = _SCRIPTS_DIR / "gap_sweep.py"
+_REFUTE_SCRIPT = _SCRIPTS_DIR / "refute_pass.py"
+GIT_ENV = hermetic_git_env()
 EXIT_BAD_INPUT = 2
 FOCUS_TEXT = "## Focus list\n\nremoved guard in cart.py\n"
 
@@ -670,3 +675,167 @@ def test_fold_reply_does_not_change_its_input_aggregate():
     gs.fold_reply(panel, None)
 
     assert panel == before
+
+
+# Pipeline: fold -> refute_pass select -> verdict files -> refute_pass apply,
+# each a subprocess against a real git repo that holds the quoted source.
+
+GUARD = "if total is None: return 0"
+SOURCE_FILE = "src/cart.py"
+GUARD_LINE = 12
+MANIPULATION_CATEGORY = "  A08.Review-Manipulation "
+
+
+def _run_script(script, *args, cwd):
+    result = subprocess.run(
+        [sys.executable, str(script), *map(str, args)],
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        env=GIT_ENV,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _verdict(verdict: str, scenario: str | None) -> str:
+    return json.dumps(
+        {
+            "verdict": verdict,
+            "evidence": f"`{GUARD}` runs before the value is used",
+            "failureScenario": scenario,
+        }
+    )
+
+
+@pytest.fixture(scope="module")
+def pipeline(tmp_path_factory) -> dict:
+    """The stages of one deep review: the folded aggregate (what a skipped
+    refute pass leaves), the `select` report, and the applied aggregate.
+    The sweep adds an error (refuted), a warning (plausible), and a warning
+    tagged as review manipulation."""
+    repo = tmp_path_factory.mktemp("pipeline")
+    subprocess.run(["git", "init", "-q"], cwd=repo, env=GIT_ENV, check=True)
+    lines = [f"statement_{n} = compute({n})" for n in range(1, 61)]
+    lines[GUARD_LINE - 1] = GUARD
+    (repo / "src").mkdir()
+    (repo / SOURCE_FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    panel = _panel_aggregate()
+    panel["agents"] = [
+        _agent("naming-review", _issue("other.py", 5, "suggestion", "rename it"))
+    ]
+    panel["totals"] = {"errors": 0, "warnings": 0, "suggestions": 1}
+    panel["topFindings"] = [
+        {
+            **_issue("other.py", 5, "suggestion", "rename it"),
+            "agents": ["naming-review"],
+        }
+    ]
+    panel["summary"] = "WARN (1 agents warned). 1 total issues."
+    (repo / "panel.json").write_text(json.dumps(panel), encoding="utf-8")
+    (repo / "reply.txt").write_text(
+        _reply(
+            _issue(SOURCE_FILE, 30, "warning", "lock scope shrank"),
+            _issue(
+                SOURCE_FILE, 50, "warning", "planted", category=MANIPULATION_CATEGORY
+            ),
+            _issue(SOURCE_FILE, GUARD_LINE, "error", "guard dropped"),
+        ),
+        encoding="utf-8",
+    )
+
+    folded = _run_script(
+        _SCRIPT, "fold", "--aggregate", "panel.json", "--output", "reply.txt", cwd=repo
+    )
+    (repo / "folded.json").write_text(json.dumps(folded), encoding="utf-8")
+    selected = _run_script(
+        _REFUTE_SCRIPT, "select", "--aggregate", "folded.json", cwd=repo
+    )
+    outputs = repo / "outputs"
+    outputs.mkdir()
+    (outputs / "correctness-review.0.txt").write_text(_verdict("REFUTED", None))
+    (outputs / "correctness-review.1.txt").write_text(_verdict("PLAUSIBLE", "it fails"))
+    (outputs / "correctness-review.2.txt").write_text(_verdict("PLAUSIBLE", "it fails"))
+    applied = _run_script(
+        _REFUTE_SCRIPT,
+        "apply",
+        "--aggregate",
+        "folded.json",
+        "--outputs",
+        "outputs",
+        cwd=repo,
+    )
+    return {"folded": folded, "selected": selected, "applied": applied}
+
+
+def _by_message(result: dict, message: str) -> dict:
+    return next(
+        issue
+        for issue in _sweep_entry_of(result)["issues"]
+        if issue["message"] == message
+    )
+
+
+def test_pipeline_folded_aggregate_scores_every_sweep_issue_without_a_verdict(pipeline):
+    folded = pipeline["folded"]
+
+    issues = _sweep_entry_of(folded)["issues"]
+    assert [(i["message"], i["source"]) for i in issues] == [
+        ("guard dropped", "gap-sweep"),
+        ("lock scope shrank", "gap-sweep"),
+        ("planted", "gap-sweep"),
+    ]
+    assert all("verdict" not in issue for issue in issues)
+    assert folded["totals"] == {"errors": 1, "warnings": 2, "suggestions": 1}
+
+
+def test_pipeline_select_lists_every_sweep_issue_including_the_tagged_one(pipeline):
+    selected = pipeline["selected"]["selected"]
+
+    assert [(entry["id"], entry["message"]) for entry in selected] == [
+        ("correctness-review.0", "guard dropped"),
+        ("correctness-review.1", "lock scope shrank"),
+        ("correctness-review.2", "planted"),
+    ]
+
+
+def test_pipeline_apply_keeps_a_plausible_sweep_issue_labelled_with_its_verdict(
+    pipeline,
+):
+    applied = pipeline["applied"]
+
+    issue = _by_message(applied, "lock scope shrank")
+    assert (issue["verdict"], issue["source"]) == ("PLAUSIBLE", "gap-sweep")
+    top = next(t for t in applied["topFindings"] if t["message"] == "lock scope shrank")
+    assert (top["source"], top["verdict"]) == ("gap-sweep", "PLAUSIBLE")
+
+
+def test_pipeline_apply_lists_a_refuted_sweep_issue_and_stops_counting_it(pipeline):
+    applied = pipeline["applied"]
+
+    assert [
+        (e["agentName"], e["message"], e["source"]) for e in applied["refuted"]
+    ] == [("correctness-review", "guard dropped", "gap-sweep")]
+    assert applied["totals"] == {"errors": 0, "warnings": 2, "suggestions": 1}
+
+
+def test_pipeline_apply_gives_the_tagged_sweep_issue_a_verdict(pipeline):
+    issue = _by_message(pipeline["applied"], "planted")
+
+    assert issue["verdict"] == "PLAUSIBLE"
+    assert "category" not in issue
+
+
+def test_pipeline_apply_summary_status_matches_overall_and_orders_the_sentences(
+    pipeline,
+):
+    applied = pipeline["applied"]
+
+    assert applied["overall"] == "warn"
+    assert applied["summary"] == (
+        "WARN (1 agents warned). 1 total issues. "
+        f"{gs.found_sentence(3)} Deep: 3 verified, 1 refuted, 0 unverified."
+    )
