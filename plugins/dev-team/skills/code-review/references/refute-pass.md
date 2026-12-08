@@ -2,7 +2,7 @@
 
 `SKILL.md` step 5d loads this file under `--deep` only. Without `--deep`, nothing in this file runs, and no `verdict`, `refuted`, or `deep` key is written to the aggregate or the report.
 
-The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its `verdict`. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`. Decision record: [ADR 0048](../../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md).
+The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its verdict. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`. Decision record: [ADR 0048](../../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md).
 
 The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself.
 
@@ -34,7 +34,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 3. **Dispatch.** Dispatch each wave in order, one `finding-verifier` per id, as parallel subagents in one message per wave. Wait for a wave to finish before the next. Pass each verifier the finding fields from `selected`, plus `suggestedFix` from the aggregate when the lens gave one, the finding's file, and the diff for that file. Save each reply, unchanged, to `outputs/<id>.txt`. After each wave print `Refute pass: wave <i> of <w> done (<k> issues).`
 
-4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
+4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
 5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--prior-refuted <prior-refuted.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
    - REFUTED (valid): the issue gets `verdict: "REFUTED"` and an entry in `refuted[]`.

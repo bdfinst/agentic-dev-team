@@ -28,7 +28,11 @@ It follows the [Minimum CD agent configuration](https://migration.minimumcd.org/
 
 See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md#parse-arguments) for the full argument list.
 
-`--deep` runs a [refute pass](#5d-refute-pass---deep) after aggregation. Each `error` and `warning` issue goes to its own `finding-verifier` dispatch, which tries to prove the issue cannot happen. Use it when a review reports issues you suspect are false alarms and you want the review to filter them before the fix loop. It costs one extra dispatch per `error` or `warning` issue. You cannot combine it with `--background`: `--deep` needs a foreground session, and the run stops with an error. In a sliced review the run prints `--deep is ignored in sliced mode.` and continues. `/pr` does not pass `--deep`.
+- `--deep`: a [refute pass](#5d-refute-pass---deep) after aggregation. Each `error` and `warning` issue goes to its own `finding-verifier`, which tries to prove from the code that it cannot happen. Refuted issues leave the status, the fix loop, and the gate.
+  - Use it when you suspect false alarms and want them filtered before the fix loop.
+  - Cost: one verifier dispatch per `error` or `warning` issue.
+  - Do not combine it with `--background`: the run stops with an error, because `--deep` needs a foreground session.
+  - `/pr` does not pass it. A sliced review ignores it.
 
 To give `correctness-review` the focus list of removed hunks and changed-symbol call sites, set `DEV_TEAM_REVIEW_FOCUS=on` in the environment Claude Code starts in (`DEV_TEAM_REVIEW_FOCUS=on claude`, or under `env` in `.claude/settings.json`). A prefix on the `/code-review` slash command does not set it. It is off by default. See [step 4](#4-dispatch-agents-in-parallel).
 

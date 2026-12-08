@@ -29,8 +29,8 @@ A `REFUTED` issue does not count toward `totals`, `overall`, the fix loop, or th
   - The per-issue unit: a refutation removes one issue and no other.
   - The quote check: a refutation without a matching quoted line is rejected.
   - The report: every refuted issue is listed with its evidence and the re-run instruction.
-  - The measurement slice: its 5% tolerance.
-- The quote check bounds fabrication, not misattribution. It proves the quoted line exists near the issue. It does not prove that the line refutes the issue. A verifier can quote a real line and draw the wrong conclusion from it. Only the report listing and the measurement slice catch that case.
+  - A planned measurement: issue #2581, blocked on #2545, will measure the share of labeled true findings the pass marks REFUTED. The epic's decision rule keeps the pass only if that share is under 5%. Until #2581 lands, this limit is unmeasured.
+- The quote check bounds fabrication, not misattribution. It proves the quoted line exists near the issue. It does not prove that the line refutes the issue. A verifier can quote a real line and draw the wrong conclusion from it. Only the report listing, and #2581 once it lands, catch that case.
 - Evidence length is not capped. A cap would cut the verifier's reasoning, which is the part a reader needs to contest a refutation. The cost is a longer report when many issues are refuted.
 - The word "refuted" names this removal only. An issue that `ACCEPTED-RISKS.md` removes stays "suppressed".
 - Without `--deep` nothing changes: no `verdict`, `refuted`, or `deep` field is written, and every issue counts as before.
