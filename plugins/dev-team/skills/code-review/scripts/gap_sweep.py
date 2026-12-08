@@ -210,18 +210,20 @@ def _sweep_signature(issue: dict) -> str:
 
 
 def _kept_issues(aggregate: dict, issues: list) -> list[dict]:
-    """The issues to keep: the reply's keepable issues, errors first (reply
-    order within a severity), without one that repeats a panel finding (same
+    """The issues to keep, each as the review will carry it (see
+    ``_labelled``): the reply's keepable issues, errors first (reply order
+    within a severity), without one that repeats a panel finding (same
     signature, any line), is near a panel issue, or is near an issue already
     kept, then the first ``MAX_SWEEP_FINDINGS``. Dedupe runs before the cap,
     and a more severe issue is considered first, so a warning never suppresses
     a nearby error and a cut issue suppresses nothing.
 
-    A repeat of a panel finding is dropped at any line because a later round
-    could otherwise carry a refutation of the sweep copy onto the panel
-    finding."""
+    The issue is labelled before it is compared, so the signature is the one
+    the stored issue has later. A repeat of a panel finding is dropped at any
+    line because a later round could otherwise carry a refutation of the sweep
+    copy onto the panel finding."""
     ranked = sorted(
-        (issue for issue in issues if _is_keepable(issue)),
+        (labelled for labelled in map(_labelled, issues) if _is_keepable(labelled)),
         key=lambda issue: -severity_rank(issue["severity"]),
     )
     panel_signatures = _panel_signatures(aggregate)
@@ -299,9 +301,22 @@ def _raise_status(entry: dict, kept: list[dict]) -> None:
     entry["status"] = _more_severe(str(entry.get("status")), implied)
 
 
-def _with_found(aggregate: dict, kept: list[dict], dropped_count: int) -> dict:
+def _drop_script_fields(result: dict) -> None:
+    """Remove ``source`` and ``verdict`` from every panel issue and
+    ``topFindings`` entry. Only the scripts write them, so a label a lens
+    supplied cannot pass as the sweep's, or a verdict as the refute pass's."""
+    for _, _, issue in iter_panel_issues(result):
+        issue.pop("source", None)
+        issue.pop("verdict", None)
+    for entry in result.get("topFindings") or []:
+        if isinstance(entry, dict):
+            entry.pop("source", None)
+            entry.pop("verdict", None)
+
+
+def _with_found(aggregate: dict, labelled: list[dict], dropped_count: int) -> dict:
     result = copy.deepcopy(aggregate)
-    labelled = [_labelled(issue) for issue in kept]
+    _drop_script_fields(result)
     entry = _agent_entry(result)
     entry["issues"].extend(labelled)
     _raise_status(entry, labelled)

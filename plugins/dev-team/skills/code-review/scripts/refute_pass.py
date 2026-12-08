@@ -18,8 +18,10 @@ against the current file at the issue's current line; otherwise the issue is
 verified again. A carried entry keeps its original key.
 
 Usage:
-    refute_pass.py select --aggregate <path> [--prior-refuted <path>]
-    refute_pass.py apply  --aggregate <path> --outputs <dir> [--prior-refuted <path>]
+    refute_pass.py select --aggregate <path> [--prior-refuted <path>] [--round <n>]
+    refute_pass.py apply  --aggregate <path> --outputs <dir> [--prior-refuted <path>] [--round <n>]
+
+``--round`` is the fix-loop round (default 1). From round 2 on, the pass removes any ``source`` label from issues and ``topFindings`` entries, because only the gap sweep sets one and it runs in round 1 only.
 
 ``--prior-refuted`` is the earlier round's ``apply`` output (its ``refuted``
 key is read) or just its ``refuted[]`` as a JSON list. One prior entry carries
@@ -198,10 +200,19 @@ def _split_carried(
 
 
 def select_report(
-    aggregate: dict, prior_entries: list[dict], max_parallel: int, root: Path
+    aggregate: dict,
+    prior_entries: list[dict],
+    max_parallel: int,
+    root: Path,
+    *,
+    later_round: bool = False,
 ) -> dict:
     """The ``select`` result: issues to verify, carried ids, dispatch waves.
-    ``root`` is the directory the issues' files resolve against."""
+    ``root`` is the directory the issues' files resolve against.
+    ``later_round`` is true after round 1; see ``_drop_script_fields``."""
+    if later_round:
+        aggregate = copy.deepcopy(aggregate)
+        _drop_script_fields(aggregate, later_round=True)
     selected, carried = _split_carried(
         _verifiable_issues(aggregate), prior_entries, _Sources(root)
     )
@@ -387,12 +398,22 @@ def _summary_with_deep(summary, overall: str, deep: dict) -> str:
     return f"{text} {sentence}".strip()
 
 
-def _drop_supplied_verdicts(aggregate: dict) -> None:
-    """Remove ``verdict`` from every issue in ``agents[].issues``. Only this
-    module writes one, so a review agent cannot refute its own issue, or
-    mark a review-manipulation issue, by emitting a ``verdict``."""
+def _drop_script_fields(aggregate: dict, *, later_round: bool) -> None:
+    """Remove the fields only a script may write. ``verdict`` goes from every
+    issue in ``agents[].issues``: only this module writes one, so a review
+    agent cannot refute its own issue, or mark a review-manipulation issue, by
+    emitting a ``verdict``. After round 1, ``source`` goes from every issue and
+    ``topFindings`` entry too: only the gap sweep sets it, and it runs in round
+    1 only, so a later-round label is self-applied and could otherwise inherit
+    a refutation recorded for a sweep issue."""
     for _, _, issue in iter_panel_issues(aggregate):
         issue.pop("verdict", None)
+        if later_round:
+            issue.pop("source", None)
+    if later_round:
+        for entry in aggregate.get("topFindings") or []:
+            if isinstance(entry, dict):
+                entry.pop("source", None)
 
 
 def apply_verdicts(
@@ -400,11 +421,14 @@ def apply_verdicts(
     raw_outputs_by_id: dict[str, str],
     prior_entries: list[dict],
     root: Path,
+    *,
+    later_round: bool = False,
 ) -> dict:
     """A new aggregate with the verifiers' raw outputs folded in.
-    ``root`` is the directory the issues' files resolve against."""
+    ``root`` is the directory the issues' files resolve against.
+    ``later_round`` is true after round 1; see ``_drop_script_fields``."""
     result = copy.deepcopy(aggregate)
-    _drop_supplied_verdicts(result)
+    _drop_script_fields(result, later_round=later_round)
     sources = _Sources(root)
     selected, carried = _split_carried(
         _verifiable_issues(result), prior_entries, sources
@@ -491,14 +515,24 @@ def _cmd_apply(args: argparse.Namespace) -> dict:
     aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
     return apply_verdicts(
-        aggregate, _read_outputs(args.outputs), prior_entries, repo_root()
+        aggregate,
+        _read_outputs(args.outputs),
+        prior_entries,
+        repo_root(),
+        later_round=args.round > 1,
     )
 
 
 def _cmd_select(args: argparse.Namespace) -> dict:
     aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
-    return select_report(aggregate, prior_entries, resolve_max_parallel(), repo_root())
+    return select_report(
+        aggregate,
+        prior_entries,
+        resolve_max_parallel(),
+        repo_root(),
+        later_round=args.round > 1,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -507,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     select = commands.add_parser("select", help="list the issues to verify")
     select.add_argument("--aggregate", required=True)
     select.add_argument("--prior-refuted")
+    select.add_argument("--round", type=int, default=1)
     select.set_defaults(run=_cmd_select)
     apply = commands.add_parser(
         "apply", help="fold verifier outputs into the aggregate"
@@ -514,6 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     apply.add_argument("--aggregate", required=True)
     apply.add_argument("--outputs", required=True)
     apply.add_argument("--prior-refuted")
+    apply.add_argument("--round", type=int, default=1)
     apply.set_defaults(run=_cmd_apply)
     args = parser.parse_args(argv)
 

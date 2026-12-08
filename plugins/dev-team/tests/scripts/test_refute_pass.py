@@ -939,6 +939,58 @@ def test_carry_a_sweep_refutation_carries_onto_an_issue_with_the_same_source(
     assert report["carried"] == ["A.0"]
 
 
+def _sweep_entry_and_self_labelled_panel_issue() -> tuple[dict, dict]:
+    """A refuted round-1 sweep entry, and a round-2 panel issue that matches
+    it and labels itself `gap-sweep`."""
+    entry = {
+        **_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE),
+        "source": "gap-sweep",
+    }
+    issue = _issue("error", "unguarded total", CARRY_NEAR_LINE, source="gap-sweep")
+    return entry, issue
+
+
+def test_carry_a_later_round_issue_cannot_label_itself_as_the_sweep(tmp_path):
+    entry, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+
+    report = rp.select_report(_round_2(issue), [entry], 10, tmp_path, later_round=True)
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
+def test_carry_apply_in_a_later_round_removes_a_self_applied_source_label(tmp_path):
+    entry, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _write_source(tmp_path, CARRY_GUARD_LINE)
+
+    result = rp.apply_verdicts(
+        _round_2(issue),
+        {"A.0": _verdict_raw("PLAUSIBLE")},
+        [entry],
+        tmp_path,
+        later_round=True,
+    )
+
+    assert "source" not in _issue_with(result, "A", 0)
+    assert result["deep"] == _deep(verified=1)
+
+
+def test_carry_cli_round_flag_marks_a_later_round(tmp_path):
+    entry, issue = _sweep_entry_and_self_labelled_panel_issue()
+    _git_repo(tmp_path, CARRY_GUARD_LINE)
+    files = _cli_input_files(tmp_path, _round_2(issue))
+    prior = tmp_path / "prior.json"
+    prior.write_text(json.dumps([entry]))
+
+    result = _run(
+        *_args("select", files, prior), "--round", 2, cwd=tmp_path, env=GIT_ENV
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _selected_ids(json.loads(result.stdout)) == ["A.0"]
+
+
 def test_carry_a_different_signature_at_the_same_line_is_selected(tmp_path):
     aggregate = _round_2(_issue("error", "swallowed exception", CARRY_GUARD_LINE))
 

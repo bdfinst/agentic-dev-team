@@ -135,9 +135,15 @@ def test_prompt_lists_every_reported_issue_in_aggregate_order(tmp_path, capsys):
 def test_prompt_names_each_miss_pattern_and_the_finding_limit(tmp_path, capsys):
     out = _prompt(tmp_path, _panel_agents(), capsys)
 
-    for pattern in gs.MISS_PATTERNS:
-        assert pattern in out
-    assert f"at most {gs.MAX_SWEEP_FINDINGS}" in out
+    lines = out.splitlines()
+    for pattern in (
+        "moved or extracted code that dropped a guard",
+        "a lock scope that shrank",
+        "a flipped config default",
+        "setup/teardown asymmetry in tests",
+    ):
+        assert f"- {pattern}" in lines
+    assert "at most 8" in out
 
 
 def test_prompt_marks_an_empty_findings_list_with_none(tmp_path, capsys):
@@ -950,6 +956,17 @@ def test_fold_dedupe_drops_a_sweep_issue_repeating_a_panel_finding_at_any_line(
     assert folded["gapSweep"] == {"status": "empty", "findings": 0, "dropped": 1}
 
 
+def test_fold_dedupe_matches_a_panel_finding_after_the_reply_issue_loses_its_rule(
+    tmp_path, capsys
+):
+    # The stored sweep issue has no `rule`, so it would repeat the panel finding.
+    with_rule = {**_issue("a.py", 200, "warning", "unchecked value"), "rule": "x"}
+
+    folded = _fold(tmp_path, capsys, _panel_with_correctness_issue(), _reply(with_rule))
+
+    assert folded["gapSweep"]["status"] == "empty"
+
+
 def test_fold_dedupe_keeps_a_sweep_issue_with_the_message_of_a_panel_finding_in_another_file(
     tmp_path, capsys
 ):
@@ -1038,3 +1055,22 @@ def test_fold_ok_replaces_a_non_list_issues_value_of_the_correctness_entry(
     entry = _sweep_entry_of(folded)
     assert _locations(entry["issues"]) == [("z.py", 10)]
     assert entry["status"] == "fail"
+
+
+def test_fold_ok_removes_a_lens_supplied_source_and_verdict_from_panel_issues(
+    tmp_path, capsys
+):
+    spoofed = _issue(
+        "a.py", 40, "warning", "unchecked value", source="gap-sweep", verdict="REFUTED"
+    )
+    panel = _panel_aggregate()
+    panel["agents"] = [_agent("naming-review", spoofed)]
+    panel["topFindings"][0]["source"] = "gap-sweep"
+
+    folded = _fold(tmp_path, capsys, panel, _reply(_issue("z.py", 10, "warning", "w")))
+
+    panel_issue = folded["agents"][0]["issues"][0]
+    assert "source" not in panel_issue
+    assert "verdict" not in panel_issue
+    assert "source" not in folded["topFindings"][0]
+    assert _sweep_entry_of(folded)["issues"][0]["source"] == "gap-sweep"
