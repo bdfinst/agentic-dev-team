@@ -479,7 +479,13 @@ def _unmatched_prior(
     carried: list[tuple[IssueRef, dict]],
 ) -> list[dict]:
     """Prior refutations no current error/warning issue matches, unchanged.
-    They stay listed but are not counted and do not change ``totals``."""
+    They stay listed but are not counted and do not change ``totals``.
+
+    A prior entry whose key matches a current issue is not returned, whether
+    or not it carried. A carried entry is already listed through its
+    ``Refutation``. An entry that matched but did not carry (changed message,
+    evidence gone, or a nearer issue took it) is dropped: its issue is
+    verified again and lists its own entry if it is REFUTED."""
     current_keys = [ref.key for ref in selected] + [ref.key for ref, _ in carried]
     return [
         copy.deepcopy(entry)

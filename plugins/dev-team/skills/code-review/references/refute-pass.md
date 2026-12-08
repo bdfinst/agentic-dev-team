@@ -12,7 +12,7 @@ Step 5d runs on the aggregate after step 5a. An issue that `ACCEPTED-RISKS.md` s
 
 ## Round and files
 
-Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. Before a pass starts, delete `.claude/memory/refute-pass/round-<n>/` and create it again, so `outputs/` starts empty and no reply from an earlier run reaches `apply`. Keep the round's files there:
+Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. Before a pass starts, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again, so `outputs/` starts empty and no reply from an earlier run reaches `apply`. Keep the round's files there:
 
 | File | Content |
 | --- | --- |
@@ -22,7 +22,7 @@ Each pass is round `<n>`: `1` for the initial panel, then one more for each step
 
 `<id>` is `<agentName>.<index in that agent's issues>`.
 
-For round 2 and later, pass the previous round's `round-<n-1>/applied.json` as `--prior-refuted`. Do not write a list by hand: `applied.json` holds the `refuted[]` that `apply` needs, with each entry's `key`.
+For round 2 and later, pass the previous round's `round-<n-1>/applied.json` as `--prior-refuted`. When that round has no `applied.json` (its pass was skipped), pass the `applied.json` of the latest earlier round that has one, and omit `--prior-refuted` when none has. Do not write a list by hand: `applied.json` holds the `refuted[]` that `apply` needs, with each entry's `key`.
 
 Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<name>.py"`.
 
@@ -37,7 +37,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 2. **Announce.** Print `Refute pass: verifying <n> issues in <w> waves (<c> carried from earlier rounds).` with `<n>` the number of selected ids, `<w>` the number of waves, and `<c>` the number of carried ids.
 
-3. **Dispatch.** Dispatch each wave in order, one `finding-verifier` per id, as parallel subagents in one message per wave. Wait for a wave to finish before the next. Pass each verifier the finding fields from `selected`, plus `suggestedFix` from the aggregate when the lens gave one, the finding's file, and the diff for that file. Save each reply, unchanged, to `outputs/<id>.txt`. After each wave print `Refute pass: wave <i> of <w> done (<k> issues).`
+3. **Dispatch.** Dispatch each wave in order, one `finding-verifier` per id, as parallel subagents in one message per wave. Wait for a wave to finish before the next. A verifier that hangs counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes, then retry it once under step 4. Pass each verifier the finding fields from `selected`, plus `suggestedFix` from the aggregate when the lens gave one, the finding's file, and the diff for that file. Save each reply, unchanged, to `outputs/<id>.txt`. After each wave print `Refute pass: wave <i> of <w> done (<k> issues).`
 
 4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
@@ -53,7 +53,14 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Fix-loop rounds
 
-Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `applied.json`. New `error` and `warning` issues are verified. An issue that matches an earlier refutation carries, and `apply` keeps it in `refuted[]`. One earlier entry carries at most one issue, the nearest by line (the first in agent order on a tie); any other issue that matches it is verified. `refuted[]` accumulates: it also keeps earlier entries that no current issue matches, unchanged and uncounted.
+Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `applied.json`. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
+
+- The issue's `FindingKey` matches the entry's `key`: the same signature, at a line within `LINE_TOLERANCE` (3) lines.
+- The issue's raw `message` equals the entry's `message`.
+- The entry's `evidence` still passes the quote check against the current file at the issue's current line.
+- The issue is the nearest by line to the entry (the first in agent order on a tie). One entry carries at most one issue.
+
+A carried issue is not verified again, and `apply` keeps its entry in `refuted[]` with the entry's original `key`. An issue that matches an entry's key but fails a gate is verified as new. An earlier entry that matches a current key but carries nothing is dropped from `refuted[]`; the new verdict writes the issue's own entry when it is REFUTED. `refuted[]` also keeps, unchanged and uncounted, the earlier entries that match no current issue's key.
 
 A REFUTED issue is not actionable, so it does not start a fix-loop iteration. The round ledger skips it: it is not a new finding, and it leaves no key, so a later round that reports the same finding without a REFUTED verdict counts it as new.
 
