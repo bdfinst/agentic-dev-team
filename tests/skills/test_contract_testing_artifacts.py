@@ -252,11 +252,11 @@ def test_skill_directory_holds_no_credential_like_value():
     [
         "Authorization: Bearer abcdef123456",
         "Authorization: Basic dXNlcjpwYXNzd29yZA==",
-        # Built at runtime so secret scanners do not flag the source line.
+        # Built at runtime so secret scanners do not flag these source lines.
         "key " + "AKIA" + "ABCDEFGHIJKLMNOP",
+        "api_key: " + "sk-live-12345",
         "-----BEGIN RSA PRIVATE KEY-----",
         "password=hunter2hunter2",
-        "api_key: sk-live-12345",
         "TOKEN = abcd1234",
     ],
 )
