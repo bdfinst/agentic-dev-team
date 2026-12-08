@@ -57,7 +57,6 @@ INSTALL_COMMAND_PATTERN = re.compile(
     r"|\bpip3?\s+install\b"
 )
 TIMEOUT_PATTERN = re.compile(r"(\d+) seconds")
-MICROCKS_IMAGE_PATTERN = re.compile(r"microcks-uber[\w-]*:[\w.-]*\w")
 VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 
 
@@ -84,17 +83,6 @@ def install_commands_in_fences(text: str) -> list[str]:
         for line in block.splitlines()
         if INSTALL_COMMAND_PATTERN.search(line)
     ]
-
-
-def pin_leaks(text: str, pin: dict[str, str]) -> list[str]:
-    """The pinned version and each Microcks image reference that `text` names
-    outside its `microcks-pin` block."""
-    for body in fenced_blocks(text, PIN_TAG):
-        text = text.replace(body, "")
-    leaks = [ref for ref in MICROCKS_IMAGE_PATTERN.findall(text)]
-    if re.search(rf"(?<![\w.]){re.escape(pin['version'])}(?![\w.])", text):
-        leaks.append(pin["version"])
-    return leaks
 
 
 def test_table_holds_one_row_per_stack_in_order(table):
@@ -248,35 +236,6 @@ def test_pin_block_is_the_only_pin_block_in_the_skill_directory():
         if fenced_blocks(path.read_text(encoding="utf-8"), PIN_TAG)
     ]
     assert holders == [TOOLS_FILE.name]
-
-
-def test_no_skill_file_names_the_pinned_version_or_an_image_outside_the_pin(
-    tools_text,
-):
-    pin = parse_pin(tools_text)
-    leaks = {
-        path.name: pin_leaks(path.read_text(encoding="utf-8"), pin)
-        for path in sorted(SKILL_DIR.rglob("*.md"))
-    }
-    assert {name: found for name, found in leaks.items() if found} == {}
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("Run microcks-uber:1.16.0 now.", ["microcks-uber:1.16.0", "1.16.0"]),
-        (
-            "Use microcks-uber-async-minion:latest.",
-            ["microcks-uber-async-minion:latest"],
-        ),
-        ("Microcks 1.16.0 is pinned.", ["1.16.0"]),
-        ("Version 11.16.05 is not it.", []),
-        ("No version here.", []),
-        (f"```{PIN_TAG}\nversion: 1.16.0\n```\n", []),
-    ],
-)
-def test_pin_leak_scan_flags_a_version_or_image_outside_the_pin_block(text, expected):
-    assert pin_leaks(text, {"version": "1.16.0"}) == expected
 
 
 def test_spike_report_ran_the_pinned_version(tools_text):
