@@ -74,6 +74,9 @@ def _pin_blocks(text: str) -> list[str]:
     return blocks
 
 
+VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
+
+
 def image_tag_matches(tag: str, version: str, native: bool | None = None) -> bool:
     """Whether an image tag is `version`, or `version` plus the native suffix.
 
@@ -90,6 +93,7 @@ def parse_pin(text: str) -> dict[str, str]:
     keys differ from `PIN_KEYS`, when an image is not under `IMAGE_REGISTRY`,
     when an image has no `@sha256:<64 hex>` digest or a malformed one, when
     the repository is not the one `ALLOWED_IMAGE_BY_KEY` names for its key, or
+    when the version is not three dotted numbers, a key repeats, or
     when an image tag does not match the pinned version. Only the pin needs a
     digest: `image_tag_matches` takes a bare tag, so a text that names tags
     without digests (the spike report) still checks out."""
@@ -99,10 +103,14 @@ def parse_pin(text: str) -> dict[str, str]:
     pin = {}
     for line in blocks[0].splitlines():
         key, _, value = line.partition(":")
+        if key.strip() in pin:
+            raise ValueError(f"pin key {key.strip()!r} appears twice")
         pin[key.strip()] = value.strip()
     if set(pin) != PIN_KEYS:
         raise ValueError(f"pin keys {sorted(pin)} differ from {sorted(PIN_KEYS)}")
     version = pin["version"]
+    if not VERSION_PATTERN.fullmatch(version):
+        raise ValueError(f"version {version!r} is not <major>.<minor>.<patch>")
     for key in sorted(IMAGE_KEYS):
         ref = pin[key]
         if not ref.startswith(IMAGE_REGISTRY):

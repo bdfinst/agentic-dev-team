@@ -8,6 +8,7 @@ exists."""
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -70,7 +71,11 @@ def porcelain_paths(text: str) -> list[str]:
     start = next(i for i, line in enumerate(lines) if "git status --porcelain" in line)
     inline = lines[start].split("--porcelain:", 1)[1].strip()
     if inline:
-        return [] if inline == "(clean)" else re.findall(r"\?\? (\S+)", inline)
+        return (
+            []
+            if inline == "(clean)"
+            else re.findall(r"(?:^|\s)[MADR?]{1,2} (\S+)", inline)
+        )
     found = []
     for line in lines[start + 1 :]:
         match = re.match(r"\s+[ MADR?]{1,2} (\S+)$", line)
@@ -225,3 +230,55 @@ def test_an_artifact_with_no_examples_gets_an_unapproved_draft_and_no_test():
     assert f"Drafts: {draft} (unapproved)" in text
     assert "wrote the drafts and no test" in text
     assert sorted(porcelain_paths(text)) == sorted([AUDIT_LOG, draft])
+
+
+VERDICT = re.compile(
+    r"^Verdict: (\w+)\. (\d+) tests: ([^;]+?)(?:; hard error: ([\w-]+))?\.$"
+)
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)
+def test_the_verdict_line_counts_the_table_rows_and_names_the_result(fixture, scenario):
+    text = read(fixture, scenario)
+    (verdict,) = line_starting(text, "Verdict:")
+    match = VERDICT.match(verdict)
+    assert match, verdict
+    result, total, counts, hard_error = match.groups()
+    statuses = [row["Status"] for row in status_rows(text).values()]
+    assert result == last_line(text).removeprefix(RESULT_PREFIX)
+    assert int(total) == len(statuses)
+    assert counts == ", ".join(
+        f"{count} {status}" for status, count in sorted(Counter(statuses).items())
+    )
+    assert (hard_error is not None) == bool(line_starting(text, "hard error:"))
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)
+def test_a_verified_test_failed_every_mutation_and_a_vacuous_one_passed_one(
+    fixture, scenario
+):
+    for row in status_rows(read(fixture, scenario)).values():
+        cause = row["Cause or failing check"]
+        if row["Status"] == "verified":
+            assert ": passed" not in cause
+            assert "failed on" in cause
+        elif row["Status"] == "vacuous":
+            assert ": passed" in cause
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)
+def test_the_tree_check_exits_non_zero_exactly_when_it_prints_a_hard_error(
+    fixture, scenario
+):
+    text = read(fixture, scenario)
+    (verify,) = line_starting(text, "[7 write boundary]")
+    exit_code = int(verify.rsplit(" exit ", 1)[1])
+    assert (exit_code != 0) == bool(line_starting(text, "hard error:"))
+
+
+def test_each_hash_in_the_rerun_is_the_same_before_and_after():
+    pairs = re.findall(
+        r"^\s+\S+: (\w+) -> (\w+)$", read("java-rest", "rerun"), re.MULTILINE
+    )
+    assert len(pairs) == 2
+    assert all(before == after for before, after in pairs)

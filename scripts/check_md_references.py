@@ -60,6 +60,9 @@ INDEX_EXCLUDE_PREFIXES = (
     # sandbox tree. They are test scaffolding for the bash → python hook
     # migration harness (#574), not references from the repo's own docs.
     "plugins/dev-team/tests/hooks/parity/fixtures/",
+    # Contract-testing fixtures are whole sample projects (src/test/…, pom.xml)
+    # that skill docs name only descriptively.
+    "tests/skills/fixtures/contract_testing/",
 )
 
 PATH_EXTS = ("md", "json", "sh", "py", "svg", "tmpl", "txt", "yml", "yaml", "cfg")

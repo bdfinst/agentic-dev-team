@@ -8,7 +8,7 @@ The Stack column uses the keys in [tool-detection](tool-detection.md#tools). Eac
 
 | Stack | Setup |
 | --- | --- |
-| spring-boot | Create the mock container with the `io.github.microcks:microcks-testcontainers` module. Pass the pinned `uber` image as a `DockerImageName` that you declare with `asCompatibleSubstituteFor` to the reference's repository, because the module rejects a digest-pinned reference without it. Bind both ports that the module exposes, 8080 and 9090, to loopback in a `withCreateContainerCmdModifier` callback, because an exposed port with no binding times out the module's start check. |
+| spring-boot | Create the mock container with the `io.github.microcks:microcks-testcontainers` module. Pass the pinned `uber` image as a `DockerImageName` that you declare with `asCompatibleSubstituteFor` to the reference's repository, because the module rejects a digest-pinned reference without it. Bind ports 8080 and 9090 to loopback in a `withCreateContainerCmdModifier` callback. Without a binding, an exposed port times out the module's start check. |
 | node | Create the mock container with the `@microcks/microcks-testcontainers` module. Pass the pinned `uber` image. |
 | go | Create the mock container with the `microcks.io/testcontainers-go` module. Pass the pinned `uber` image. |
 | dotnet | Create the mock container with the `Microcks.Testcontainers` module. Pass the pinned `uber` image. |

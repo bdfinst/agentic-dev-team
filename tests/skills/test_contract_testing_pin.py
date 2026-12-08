@@ -17,11 +17,13 @@ SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 TOOLS_FILE = SKILL_DIR / "references" / "tool-detection.md"
 LATEST_TAG = "latest"
 
-# An image name starting `microcks-uber`, with an optional registry path before
-# it, an optional tag, and an optional digest. The tag ends on a word character,
-# so a sentence-final period is not part of it.
+# An image under the Microcks registry, or any image named `microcks-uber…`
+# with an optional registry path before it, then an optional tag and an optional
+# digest. The tag ends on a word character, so a sentence-final period is not
+# part of it.
 IMAGE_REF = re.compile(
-    r"(?:[\w.-]+/)*microcks-uber[\w-]*(?::[\w.-]*\w)?(?:@sha256:[0-9a-f]+)?"
+    r"(?:quay\.io/microcks/[\w-]+|(?:[\w.-]+/)*microcks-uber[\w-]*)"
+    r"(?::[\w.-]*\w)?(?:@sha256:[0-9a-f]+)?"
 )
 PINNED_IMAGE = "quay.io/microcks/microcks-uber:1.16.0@sha256:" + "ab12" * 16
 SKILL_FILES = sorted(SKILL_DIR.rglob("*.md"))
@@ -59,7 +61,7 @@ def pin_leaks(text: str, pin: dict[str, str]) -> list[str]:
     for body in fenced_blocks(text, PIN_TAG):
         text = text.replace(body, "")
     leaks = image_refs(text)
-    if re.search(rf"(?<![\w.]){re.escape(pin['version'])}(?![\w.])", text):
+    if re.search(rf"(?<![\d.]){re.escape(pin['version'])}(?!\d|\.\d)", text):
         leaks.append(pin["version"])
     return leaks
 
@@ -71,8 +73,27 @@ def fenced_refs_by_file(skill_files: list[Path]) -> dict[str, list[str]]:
     }
 
 
-def test_the_skill_directory_holds_markdown_to_scan():
-    assert TOOLS_FILE in SKILL_FILES
+def test_the_skill_directory_holds_every_markdown_file_to_scan():
+    names = {path.name for path in SKILL_FILES}
+    assert {
+        "SKILL.md",
+        "tool-detection.md",
+        "consumer-tests.md",
+        "provider-tests.md",
+        "report-and-rerun.md",
+        "run-rules.md",
+        "contract-artifacts.md",
+    } <= names
+
+
+def test_the_file_scans_fail_on_a_skill_file_that_names_a_latest_image(tmp_path, pin):
+    doc = tmp_path / "doc.md"
+    doc.write_text(
+        "```\ndocker run quay.io/microcks/microcks-cli:latest\n```\n", encoding="utf-8"
+    )
+    found = fenced_refs_by_file([doc])
+    assert latest_refs(found["doc.md"]) == ["quay.io/microcks/microcks-cli:latest"]
+    assert unpinned_refs(found["doc.md"], pin) == found["doc.md"]
 
 
 def test_no_fenced_block_in_the_skill_uses_the_latest_tag():
@@ -169,6 +190,8 @@ def test_pin_check_accepts_only_a_reference_equal_to_a_pin_image(fake_pin, ref, 
             ["microcks-uber-async-minion:latest"],
         ),
         ("Microcks 1.16.0 is pinned.", ["1.16.0"]),
+        ("It is pinned to 1.16.0.", ["1.16.0"]),
+        ("Microcks v1.16.0 is pinned.", ["1.16.0"]),
         ("Version 11.16.05 is not it.", []),
         ("No version here.", []),
         (f"```{PIN_TAG}\nversion: 1.16.0\nuber: {PINNED_IMAGE}\n```\n", []),

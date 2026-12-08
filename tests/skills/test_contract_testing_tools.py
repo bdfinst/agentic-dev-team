@@ -9,9 +9,9 @@ import re
 import pytest
 from microcks_pin import (
     IMAGE_KEYS,
-    IMAGE_REGISTRY,
     PIN_TAG,
     RUN_VERSION_PATTERN,
+    VERSION_PATTERN,
     parse_pin,
 )
 from skill_doc_helpers import (
@@ -57,7 +57,6 @@ INSTALL_COMMAND_PATTERN = re.compile(
     r"|\bpip3?\s+install\b"
 )
 TIMEOUT_PATTERN = re.compile(r"(\d+) seconds")
-VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
 
 
 @pytest.fixture(scope="module")
@@ -206,7 +205,6 @@ def test_install_scan_ignores_a_command_in_a_table_cell():
 def test_pin_block_names_a_version_and_the_images_that_use_it(tools_text):
     pin = parse_pin(tools_text)
     assert VERSION_PATTERN.fullmatch(pin["version"])
-    assert [key for key in IMAGE_KEYS if not pin[key].startswith(IMAGE_REGISTRY)] == []
 
 
 def test_each_pinned_image_has_its_own_digest(tools_text):

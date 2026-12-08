@@ -269,6 +269,7 @@ def _cmd_tree_record(args: argparse.Namespace) -> int:
     _refuse_symlink(args.record)
     args.record.parent.mkdir(parents=True, exist_ok=True)
     pending = args.record.with_name(args.record.name + ".tmp")
+    _refuse_symlink(pending)
     pending.write_text(
         json.dumps(snapshot(args.root), sort_keys=True, indent=1), encoding="utf-8"
     )
@@ -300,17 +301,22 @@ def _cmd_scratch_remove(args: argparse.Namespace) -> int:
         return 0
     if target.is_symlink() or not target.is_dir():
         raise ValueError(f"{target} is not a real directory")
-    if target.name != SCRATCH_NAME or not target.resolve().is_relative_to(root):
+    resolved = target.resolve()
+    if (
+        target.name != SCRATCH_NAME
+        or resolved == root
+        or not resolved.is_relative_to(root)
+    ):
         raise ValueError(f"{target} is not a {SCRATCH_NAME} directory inside {root}")
     ignored = subprocess.run(
-        ["git", "-C", str(root), "check-ignore", "-q", "--", str(target.resolve())],
+        ["git", "-C", str(root), "check-ignore", "-q", "--", str(resolved)],
         capture_output=True,
         check=False,
         env=_git_env(),
     )
     if ignored.returncode:
         raise ValueError(f"{target} is not ignored by git")
-    shutil.rmtree(target)
+    shutil.rmtree(resolved)
     return 0
 
 

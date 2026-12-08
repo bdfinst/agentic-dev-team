@@ -986,6 +986,18 @@ def test_a_scratch_directory_outside_the_repo_is_never_removed(repo, tmp_path):
     assert outside.is_dir()
 
 
+def test_a_record_is_never_written_through_a_symbolic_link_at_its_temporary_path(
+    repo, tmp_path
+):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep", encoding="utf-8")
+    scratch = repo / "target" / "contract-testing-scratch"
+    scratch.mkdir()
+    (scratch / "tree-hashes.json.tmp").symlink_to(victim)
+    assert main(["tree", "record", str(repo), str(scratch / "tree-hashes.json")]) == 2
+    assert victim.read_text(encoding="utf-8") == "keep"
+
+
 # --- the small commands ----------------------------------------------------
 
 

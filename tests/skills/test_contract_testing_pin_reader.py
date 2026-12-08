@@ -56,12 +56,12 @@ PIN_CASES = [
         pin_text(
             f"version: 1.16.0\nuber: quay.io/microcks/microcks-uber:1.16.0{DIGEST}"
         ),
-        "keys",
+        "keys .* differ",
         id="missing images",
     ),
     pytest.param(
         pin_text(GOOD_PIN + f"\nextra: quay.io/microcks/microcks-uber:1.16.0{DIGEST}"),
-        "keys",
+        "keys .*extra.* differ",
         id="extra key",
     ),
     pytest.param(
@@ -103,6 +103,21 @@ PIN_CASES = [
         id="repository outside the allow-list",
     ),
     pytest.param(
+        pin_text(GOOD_PIN + "\nversion: 1.16.0"),
+        "pin key 'version' appears twice",
+        id="repeated key",
+    ),
+    pytest.param(
+        pin_text(GOOD_PIN.replace("version: 1.16.0", 'version: 1.16.0"; rm -rf', 1)),
+        "is not <major>.<minor>.<patch>",
+        id="version with a shell fragment",
+    ),
+    pytest.param(
+        pin_text(GOOD_PIN.replace("1.16.0", "latest")),
+        "version 'latest' is not <major>.<minor>.<patch>",
+        id="latest as the pinned version",
+    ),
+    pytest.param(
         pin_text(GOOD_PIN.replace("microcks-uber-async-minion:", "microcks-uber:", 1)),
         "async-minion image 'microcks-uber' is not an allowed image",
         id="repository allowed for another key",
@@ -117,9 +132,12 @@ def test_pin_parser_rejects_a_pin_that_does_not_fit(text, message_pattern):
 
 
 def test_pin_parser_accepts_a_matching_pin():
-    assert parse_pin(pin_text(GOOD_PIN))["uber-native"].endswith(
-        f"1.16.0-native{DIGEST}"
-    )
+    assert parse_pin(pin_text(GOOD_PIN)) == {
+        "version": "1.16.0",
+        "uber": f"quay.io/microcks/microcks-uber:1.16.0{DIGEST}",
+        "uber-native": f"quay.io/microcks/microcks-uber:1.16.0-native{DIGEST}",
+        "async-minion": f"quay.io/microcks/microcks-uber-async-minion:1.16.0{DIGEST}",
+    }
 
 
 def test_pin_parser_ignores_a_pin_block_wrapped_in_a_longer_fence():

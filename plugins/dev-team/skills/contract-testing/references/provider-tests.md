@@ -27,7 +27,7 @@ Pick the SOAP runner from the contract artifact. A SoapUI project that carries a
 
 ## Run path
 
-Use the stack's Microcks module when it has one, except for `ASYNC_API_SCHEMA`, which follows [Async provider tests](#async-provider-tests). Start the pinned `uber` image through the module, load the artifact, and run the test through the module.
+Use the stack's Microcks module when it has one, except for `ASYNC_API_SCHEMA`, which follows [Async provider tests](#async-provider-tests). Start the pinned `uber` image through the module, load the artifact, and run the test through the module. For the spring-boot module, set up the image name and the port bindings as the spring-boot row in [consumer tests](consumer-tests.md#setup-by-stack) says.
 
 A stack with no module (the `cli` row of [tool-detection](tool-detection.md#tools)) uses one of two paths. Pick the first that applies. Every stack with Docker and `microcks-cli` can take the server run, so no stack is limited to the dry-run path:
 
@@ -54,7 +54,7 @@ To limit a run to some operations, pass `--filteredOperations` as a JSON array o
 
 ## Async provider tests
 
-`ASYNC_API_SCHEMA` always uses a server run on every stack, with the three containers below. Start them through the container API of the stack. A dry-run of an async test failed in the tested setup, so never use one.
+`ASYNC_API_SCHEMA` always uses a server run on every stack, with the three containers below. Start them through the container API of the stack. Never use a dry-run for an async test. A dry-run of an async test failed when it was tried.
 
 1. Start three containers on one private network: a single-node Kafka broker, the pinned `uber` image, and the pinned `async-minion` image. The pin block has no broker image. Pin the broker image by tag and digest, and never use `latest`.
 2. Set these on the `uber` container: `ASYNC_API_ENABLED=true`, `ASYNC_MINION_URL`, `KAFKA_BOOTSTRAP_SERVER`, and `TEST_CALLBACK_URL`.
