@@ -36,6 +36,7 @@ ALL_RESULTS = {"passed", "draft-only", "blocked", "not-run", "failed"}
 # Each stop condition and the result it ends the run with.
 EXPECTED_STOPS = {
     "missing-tool": "not-run",
+    "pin-unreadable": "not-run",
     "unparseable-artifact": "not-run",
     "drafts-unapproved": "draft-only",
     "draft-declined": "draft-only",
