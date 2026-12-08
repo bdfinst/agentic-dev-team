@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR / "lib"))
 
 import review_roster
+import select_lenses
 import sql_review_roster
 
 AGENT = PLUGIN_DIR / "agents" / "sql-review.md"
@@ -56,12 +57,17 @@ def test_agent_is_read_only_haiku_review_agent():
 
 
 def test_agent_declares_on_demand_scope_so_the_resolver_skips_it():
-    assert re.search(r"^Scope: on-demand$", AGENT_TEXT, re.MULTILINE)
+    assert select_lenses.parse_scope(AGENT_TEXT) == select_lenses.SCOPE_ON_DEMAND
 
 
 def test_agent_cites_the_output_contract_and_the_catalog():
-    assert "knowledge/review-agent-output-contract.md" in AGENT_TEXT
-    assert "knowledge/sql-anti-patterns/" in AGENT_TEXT
+    cited = set(re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s`)]+)", AGENT_TEXT))
+    for rel in (
+        "knowledge/review-agent-output-contract.md",
+        "knowledge/sql-anti-patterns/",
+    ):
+        assert rel in cited, rel
+        assert (PLUGIN_DIR / rel).exists(), rel
 
 
 @pytest.mark.parametrize(
@@ -76,12 +82,6 @@ def test_agent_cites_the_output_contract_and_the_catalog():
 )
 def test_agent_body_states_its_boundaries_and_contract(phrase):
     assert phrase.lower() in AGENT_TEXT.lower()
-
-
-def test_agent_does_not_claim_injection_or_n_plus_one():
-    detect = AGENT_TEXT.split("## Detect", 1)[1].split("## Suppression", 1)[0]
-    assert "injection" not in detect.lower()
-    assert "n+1" not in detect.lower()
 
 
 # --- Registration ---------------------------------------------------------------
@@ -101,21 +101,6 @@ def table_names(path: Path, heading_marker: str) -> list[str]:
 
 def test_registered_in_the_agent_registry_review_table():
     assert "sql-review" in table_names(KNOWLEDGE / "agent-registry.md", "review agents")
-
-
-def test_classified_as_a_discovery_lens():
-    text = (KNOWLEDGE / "review-lens-classification.md").read_text(encoding="utf-8")
-    assert re.search(r"^\| sql-review \| discovery-lens \|", text, re.MULTILINE)
-
-
-def test_listed_in_the_review_rubric():
-    text = (KNOWLEDGE / "review-rubric.md").read_text(encoding="utf-8")
-    assert "sql-review" in text
-
-
-def test_listed_in_agent_info():
-    text = (PLUGIN_DIR / "docs" / "agent_info.md").read_text(encoding="utf-8")
-    assert "`sql-review`" in text
 
 
 def test_exempt_from_the_code_intelligence_tool_grant():

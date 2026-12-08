@@ -1,3 +1,80 @@
 {
-  "entries": []
+  "entries": [
+    {
+      "name": "test_description_has_no_colon",
+      "reason": "bodies differ by subject: each agent's or skill's description frontmatter (all agents, gherkin-quality-critic, the lane skill)"
+    },
+    {
+      "name": "test_emitted_findings_validate_against_unified_finding_v1",
+      "reason": "bodies differ by subject: the jscpd, lizard and mypy adapters' findings"
+    },
+    {
+      "name": "test_empty_input_yields_no_findings_and_success",
+      "reason": "bodies differ by subject: the jscpd, lizard and mypy adapters"
+    },
+    {
+      "name": "test_expected_findings_use_catalog_ids_and_severities",
+      "reason": "bodies differ by subject: each sql-review eval's expected-findings set (DDL, review, correctness)"
+    },
+    {
+      "name": "test_fixture_and_expected_pair_exist",
+      "reason": "bodies differ by subject: each sql-review eval's fixture pair (DDL, review, correctness, select-star)"
+    },
+    {
+      "name": "test_json_report_smoke",
+      "reason": "bodies differ by subject: each MCP grant-check script (agent tool mapping, review-agent MCP tools, security-assessment MCP tools)"
+    },
+    {
+      "name": "test_main_delegates_first_arg_as_output_path",
+      "reason": "bodies differ by subject: each mutation adapter's main (mutmut, pitest, stryker, stryker_net)"
+    },
+    {
+      "name": "test_main_fails_open_on_internal_error",
+      "reason": "bodies differ by subject: each refactor-test guard hook (bash, freeze, revert)"
+    },
+    {
+      "name": "test_main_no_args_returns_2_with_exact_message",
+      "reason": "bodies differ by subject: each mutation adapter's main (mutmut, pitest, stryker, stryker_net)"
+    },
+    {
+      "name": "test_main_strips_control_characters_from_dirs_display_when_dir_is_missing",
+      "reason": "bodies differ by subject: each gherkin gate script (duplicate titles, failure path, stub)"
+    },
+    {
+      "name": "test_main_strips_control_characters_from_file_path_in_text_output",
+      "reason": "bodies differ by subject: each gherkin gate script (duplicate titles, failure path, stub)"
+    },
+    {
+      "name": "test_malformed_stdin_fails_open",
+      "reason": "bodies differ by subject: each hook (bash regulator, code-intelligence turn mark, knowledge index)"
+    },
+    {
+      "name": "test_malformed_stdin_silent",
+      "reason": "bodies differ by subject: each hook (pre-commit knowledge index, pre-PR review, destructive guard, js-fp review, verify guard)"
+    },
+    {
+      "name": "test_module_source_carries_no_repo_specific_literal",
+      "reason": "bodies differ by subject: each mutation-testing script's source"
+    },
+    {
+      "name": "test_no_new_gate_severity_scheme_or_confidence_score",
+      "reason": "bodies differ by subject: each specs reference doc (completeness sweep, glossary, predictability check)"
+    },
+    {
+      "name": "test_rows_without_an_agent_name_are_skipped",
+      "reason": "bodies differ by subject: each metrics reader (review dispatch ledger, contract failure report, review value coverage)"
+    },
+    {
+      "name": "test_run_nonzero_exit_without_report_writes_empty_and_advises",
+      "reason": "bodies differ by subject: each mutation adapter's run (pitest, stryker, stryker_net)"
+    },
+    {
+      "name": "test_stryker_bin_defaults_to_the_local_tool_manifest_shape",
+      "reason": "bodies differ by subject: each Stryker.NET script's argument parser (slice runner, kill headless, shard pipeline)"
+    },
+    {
+      "name": "test_syntax_is_valid",
+      "reason": "bodies differ by subject: each SessionStart script (ensure code graph tools, ensure npm ci, ensure session archive, session start common)"
+    }
+  ]
 }
