@@ -279,30 +279,32 @@ def _more_severe(first: str, second: str) -> str:
     return max(first, second, key=lambda word: _OVERALL_RANK.get(word, -1))
 
 
-def _ensure_sweep_entry(result: dict, kept: list[dict]) -> dict:
-    """The ``correctness-review`` entry of ``result["agents"]``, created when
-    the panel had none, with its status raised to what ``kept`` implies:
-    ``fail`` when one is an error, else ``warn``."""
-    implied = "fail" if any(i["severity"] == "error" for i in kept) else "warn"
+def _agent_entry(result: dict) -> dict:
+    """The ``correctness-review`` entry of ``result["agents"]``, created empty
+    when the panel had none. Its ``issues`` is always a list."""
     for agent in result["agents"]:
         if isinstance(agent, dict) and agent.get("agentName") == SWEEP_AGENT:
             if not isinstance(agent.get("issues"), list):
                 agent["issues"] = []
-            agent["status"] = _more_severe(str(agent.get("status")), implied)
             return agent
-    entry = {
-        "agentName": SWEEP_AGENT,
-        "status": implied,
-        "issues": [],
-    }
+    entry = {"agentName": SWEEP_AGENT, "issues": []}
     result["agents"].append(entry)
     return entry
+
+
+def _raise_status(entry: dict, kept: list[dict]) -> None:
+    """Raise ``entry``'s status to what ``kept`` implies: ``fail`` when one is
+    an error, else ``warn``. It never lowers a status."""
+    implied = "fail" if any(i["severity"] == "error" for i in kept) else "warn"
+    entry["status"] = _more_severe(str(entry.get("status")), implied)
 
 
 def _with_found(aggregate: dict, kept: list[dict], dropped_count: int) -> dict:
     result = copy.deepcopy(aggregate)
     labelled = [_labelled(issue) for issue in kept]
-    _ensure_sweep_entry(result, labelled)["issues"].extend(labelled)
+    entry = _agent_entry(result)
+    entry["issues"].extend(labelled)
+    _raise_status(entry, labelled)
     result.setdefault("topFindings", []).extend(_top_finding(i) for i in labelled)
     totals = dict(result.get("totals") or {})
     for issue in labelled:
