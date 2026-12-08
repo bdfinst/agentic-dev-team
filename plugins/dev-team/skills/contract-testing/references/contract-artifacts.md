@@ -31,9 +31,9 @@ A draft starts `unapproved` and becomes approved only when a human approves it.
 
 Draft missing examples as a separate examples artifact. The same approval rule applies.
 
-`microcks test --dry-run` loads one `--artifact` only. A dry-run therefore cannot use a separate examples artifact. A server accepts one, and its operation keys read `VERB /path`. Put examples inline only in a contract artifact that the skill drafted itself.
+`microcks test --dry-run` loads one `--artifact` only. A dry-run therefore cannot use a separate examples artifact. A Microcks server accepts one, and its operation keys read `VERB /path`. Put examples inline only in a contract artifact that the skill drafted itself.
 
-An existing contract artifact with no inline examples, on a dry-run-only stack (one that runs `microcks test --dry-run` and has no Microcks server): report each such operation as uncovered with the reason "no examples". Do not draft a separate examples artifact for it. The dry-run cannot load one.
+No stack is limited to the dry-run, so an existing contract artifact whose examples are in a separate artifact takes the server run, which loads that examples artifact ([run path](provider-tests.md#run-path)). Report an operation as uncovered with the reason "no examples" only when no examples exist anywhere and none were drafted or approved.
 
 ## Redaction
 

@@ -4,7 +4,7 @@
 
 ## Containers
 
-1. Take each image from the pin block in [tool-detection](tool-detection.md#version-pin). Never write a version or an image tag in a generated test or in a reference file.
+1. Take each Microcks image reference, digest included, from the pin block in [tool-detection](tool-detection.md#version-pin). A generated test copies the reference as the pin block gives it. Never type a version or an image tag by hand, and never write one in a reference file.
 2. Bind each Microcks port to loopback only. Use the stack's port-binding option, so the published port reads `127.0.0.1:<host>:<container>`.
 3. Wait for each container to answer before the first call. Apply the timeout in [tool-detection](tool-detection.md#progress-and-timeout).
 4. Stop each container when the test ends.

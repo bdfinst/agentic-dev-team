@@ -4,7 +4,7 @@ Preflight (SKILL.md step 2) runs each detect command from the target repo root i
 
 ## Stack detection
 
-The Stack column of the Tools table uses the keys of `knowledge/test-stack-profiles/`. Detection reads the manifests at the target repo root and maps them to a key. `--stack <id>` replaces detection.
+The Stack column of the Tools table uses the keys of `knowledge/test-stack-profiles/`, plus the two rows `cli` and `container-runtime`, which are not stack keys. Detection reads the manifests at the target repo root and maps them to a key. `--stack <id>` replaces detection.
 
 | Key | Manifest signal |
 | --- | --- |
