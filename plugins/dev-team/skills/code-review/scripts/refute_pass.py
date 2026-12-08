@@ -378,6 +378,13 @@ def _rebuilt_top_findings(aggregate: dict) -> list:
 
 
 def _summary_with_deep(summary, overall: str, deep: dict) -> str:
+    """``summary`` with its status word set to ``overall`` and the ``Deep:``
+    sentence appended. ``deep`` counts: ``verified`` is the selected issues
+    with a valid verdict (CONFIRMED, PLAUSIBLE, or REFUTED); ``refuted`` is
+    the new REFUTED issues plus the carried ones; ``unverified`` is the
+    selected issues left UNVERIFIED; ``carried`` is the issues refuted again
+    from an earlier round. The counts may overlap and do not sum to the
+    issue count."""
     text = _STATUS_WORD_RE.sub(overall.upper(), str(summary or ""), count=1)
     sentence = (
         f"Deep: {deep['verified']} verified, {deep['refuted']} refuted, "

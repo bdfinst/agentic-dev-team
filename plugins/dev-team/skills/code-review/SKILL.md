@@ -650,7 +650,7 @@ SUPPRESSED: <file>:<line> [<rule_id>] by ACCEPTED-RISKS rule <rule.id>
 - Rules with `broad: true` (wildcard `rule_id` or multi-file globs) emit an informational notice for auditor attention.
 - Schema-invalid rules fail the run with a parse error naming the rule id.
 
-Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop.
+Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop. A suppressed issue is also removed from its agent's `issues` list, so every later step sees only the issues that remain.
 
 #### 5b. Health scoring
 
@@ -792,7 +792,7 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        Carry forward statuses of agents that passed.
     5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
        aggregate through step 5d with `--prior-refuted` set to the previous
-       round's `refuted[]`.
+       round's `applied.json`.
     5a. **Classify the round against the ledger (#1625).** Run the round
        ledger (below). It decides new-vs-carried by finding signature and
        returns `terminate`/`reason` — honor it: `converged` and `round-cap`

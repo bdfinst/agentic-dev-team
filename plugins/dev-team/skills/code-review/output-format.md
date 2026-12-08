@@ -171,6 +171,17 @@ fields. Each appears in the `--json` object, and each is present only under
   fix-loop round. The list accumulates across rounds.
 - `deep` (only under `--deep`): `{verified, refuted, unverified, carried}`. `summary` ends with
   ` Deep: <v> verified, <r> refuted, <u> unverified.`
+  - `verified`: selected issues with a valid verdict (CONFIRMED, PLAUSIBLE, or REFUTED).
+  - `refuted`: new REFUTED issues plus carried ones.
+  - `unverified`: selected issues left UNVERIFIED.
+  - `carried`: issues refuted again from an earlier round without a new dispatch.
+
+  The counters overlap (a carried issue is also counted in `refuted`) and do not
+  sum to the issue count: suggestions, review-manipulation issues, and earlier
+  entries that no current issue matches are in none of them. The issue `verdict`
+  field above is the verifier's judgment of one issue. It is not a row of the
+  review-verdicts ledger (`.claude/metrics/review-verdicts.jsonl`) whose `verdict`
+  `ledgerSkipped` carries.
 
 Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
 `overall` and the `.pr-review-passed` gate never count them

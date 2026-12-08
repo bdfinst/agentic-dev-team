@@ -4,27 +4,32 @@
 
 The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its verdict. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`. Decision record: [ADR 0048](../../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md).
 
-The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself. `source_files.py` is the shared helper that resolves the repo root and reads each issue's file for `validate_verdict.py` and `refute_pass.py`; you never run it.
+The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself. `source_files.py` is the shared helper that resolves the repo root and reads each issue's file for `validate_verdict.py` and `refute_pass.py`. `verdicts.py` holds the verdict and reason words that `finding_signature.py`, `validate_verdict.py`, and `refute_pass.py` share. You never run either one.
+
+Cost grows linearly with the number of `error` and `warning` issues, one dispatch each plus any retry. No cap applies. Issue #2581 decides whether one is needed.
+
+Step 5d runs on the aggregate after step 5a. An issue that `ACCEPTED-RISKS.md` suppresses is already out of `agents[].issues`, so it is never verified.
 
 ## Round and files
 
-Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. Keep the round's files in `.claude/memory/refute-pass/round-<n>/`:
+Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. Before a pass starts, delete `.claude/memory/refute-pass/round-<n>/` and create it again, so `outputs/` starts empty and no reply from an earlier run reaches `apply`. Keep the round's files there:
 
 | File | Content |
 | --- | --- |
 | `aggregate.json` | The step 5 aggregate this round (after steps 5a to 5c) |
-| `prior-refuted.json` | The previous round's `refuted[]`. Write it only for round 2 and later |
 | `outputs/<id>.txt` | The last raw reply of the verifier for issue `<id>` |
 | `applied.json` | The result of `refute_pass.py apply` |
 
 `<id>` is `<agentName>.<index in that agent's issues>`.
 
+For round 2 and later, pass the previous round's `round-<n-1>/applied.json` as `--prior-refuted`. Do not write a list by hand: `applied.json` holds the `refuted[]` that `apply` needs, with each entry's `key`.
+
 Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<name>.py"`.
 
 ## Procedure
 
-1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--prior-refuted <prior-refuted.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
-   - `selected` is every `error` or `warning` issue that needs a verdict. Each entry has `id`, `agentName`, `file`, `line`, `severity`, and `message`.
+1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--prior-refuted <previous round's applied.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
+   - `selected` is every `error` or `warning` issue that needs a verdict, except an issue with the category `A08.review-manipulation`. That category marks text in the changed code that tries to steer the reviewer, and a verifier that reads the same file could be steered too. Such an issue is never selected, never gets a `verdict`, and stays scored. An output for its id is an output for an unselected id, and `apply` exits 2. Each entry has `id`, `agentName`, `file`, `line`, `severity`, and `message`.
    - `carried` is the ids that match a refutation from an earlier round. They are not verified again.
    - `waves` splits the selected ids into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10). Do not split them again.
 
@@ -36,7 +41,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
-5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--prior-refuted <prior-refuted.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
+5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--prior-refuted <previous round's applied.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
    - REFUTED (valid): the issue gets `verdict: "REFUTED"` and an entry in `refuted[]`.
    - CONFIRMED or PLAUSIBLE (valid): the issue gets that `verdict`.
    - Missing or invalid output: the issue gets `verdict: "UNVERIFIED"` and stays in `totals`.
@@ -48,9 +53,9 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Fix-loop rounds
 
-Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `refuted[]`. New `error` and `warning` issues are verified. An issue that matches an earlier refutation carries, and `apply` keeps it in `refuted[]`. `refuted[]` accumulates: it also keeps earlier entries that no current issue matches, unchanged and uncounted.
+Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `applied.json`. New `error` and `warning` issues are verified. An issue that matches an earlier refutation carries, and `apply` keeps it in `refuted[]`. One earlier entry carries at most one issue, the nearest by line (the first in agent order on a tie); any other issue that matches it is verified. `refuted[]` accumulates: it also keeps earlier entries that no current issue matches, unchanged and uncounted.
 
-A REFUTED issue is not actionable, so it does not start a fix-loop iteration and does not count as a new finding in the round ledger.
+A REFUTED issue is not actionable, so it does not start a fix-loop iteration. The round ledger skips it: it is not a new finding, and it leaves no key, so a later round that reports the same finding without a REFUTED verdict counts it as new.
 
 ## Report
 
