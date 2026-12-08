@@ -253,9 +253,10 @@ def _check_refspec(
         return _unchecked_message("a refspec destination is built by an expansion")
     if "*" in source:
         return _check_glob(source, destination if colon else "", probe, directories)
-    target = destination if colon and destination else source
-    if not colon and (target in ("HEAD", "@") or "@{" in target):
-        # A bare name with no `:dst` pushes to the branch the name resolves to.
+    target = destination or source
+    if not destination and (target in ("HEAD", "@") or "@{" in target):
+        # A name with no destination (`HEAD`, `HEAD:`) pushes to the branch the
+        # name resolves to.
         if target in ("HEAD", "@"):
             return _check_branch(probe, directories)
         for directory in directories:
@@ -319,7 +320,7 @@ def _check_segment(
     probe: Probe,
     env: _CommandEnv,
 ) -> str | None:
-    push = parse_push(segment.argv, env.aliases) if segment.cmd == "git" else None
+    push = parse_push(segment.argv, env.aliases)
     if push is not None and env.is_redirected:
         push = replace(push, is_redirected=True)
     if push is not None and (message := _check_push(push, bases, probe)) is not None:

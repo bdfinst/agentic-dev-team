@@ -8,21 +8,61 @@ Stdlib only.
 
 from __future__ import annotations
 
+import os
 import shlex
 from dataclasses import dataclass
 
+GIT = "git"
 PUSH = "push"
+# The dashed form of `git push`, as a command word of its own.
+_GIT_PUSH_COMMAND = f"{GIT}-{PUSH}"
 ALIAS_PREFIX = "alias."
 # An alias that starts with this runs a shell command.
 SHELL_ALIAS_MARKER = "!"
 
 _MAX_ALIAS_DEPTH = 10
 # git options that take the next word as their value.
-_GIT_VALUE_OPTIONS = {"--namespace", "--super-prefix", "--exec-path"}
+_GIT_VALUE_OPTIONS = {"--namespace", "--super-prefix", "--exec-path", "--attr-source"}
 _GIT_REDIRECTING_OPTIONS = {"--git-dir", "--work-tree"}
-# `git push` options that take the next word as their value.
-_PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
-_BULK_OPTIONS = {"--all", "--branches", "--mirror"}
+# `git push` long options by kind, without the leading `--`. git accepts any
+# unique prefix of one; `-o` is the short form of `push-option`.
+_FLAG, _BULK, _TAGS, _VALUE = "flag", "bulk", "tags", "value"
+_PUSH_LONG_OPTIONS = {
+    **dict.fromkeys(
+        (
+            "verbose",
+            "quiet",
+            "delete",
+            "follow-tags",
+            "atomic",
+            "force",
+            "force-with-lease",
+            "force-if-includes",
+            "thin",
+            "progress",
+            "prune",
+            "dry-run",
+            "porcelain",
+            "set-upstream",
+            "verify",
+            "signed",
+            "ipv4",
+            "ipv6",
+            "help",
+        ),
+        _FLAG,
+    ),
+    # --branches is the newer spelling of --all.
+    **dict.fromkeys(("all", "branches", "mirror"), _BULK),
+    "tags": _TAGS,
+    # These take the next word as their value (no `=`).
+    **dict.fromkeys(
+        ("repo", "push-option", "receive-pack", "exec", "recurse-submodules"), _VALUE
+    ),
+}
+_PUSH_SHORT_VALUE_OPTION = "-o"
+_NEGATION_PREFIX = "no-"
+_FALSE_BOOLEANS = ("false", "no", "off", "0")
 
 
 @dataclass(frozen=True)
@@ -46,6 +86,11 @@ def parse_push(
     `env_aliases` names aliases the environment defines; the scan cannot read
     their expansion.
     """
+    command = os.path.basename(argv[0]).lower() if argv else ""
+    if command == _GIT_PUSH_COMMAND:
+        return _parse_push_arguments(argv[1:], (), False, False, False)
+    if command != GIT:
+        return None
     directories: list[str] = []
     aliases: dict[str, str] = dict.fromkeys(env_aliases, SHELL_ALIAS_MARKER)
     is_redirected = is_bulk = follows_upstream = False
@@ -65,10 +110,10 @@ def parse_push(
                 follows_upstream = True
             i += 2
         elif word == "--config-env" and i + 1 < len(argv):
-            _note_config_env_alias(argv[i + 1], aliases)
+            is_bulk = _note_config_env(argv[i + 1], aliases) or is_bulk
             i += 2
         elif word.startswith("--config-env="):
-            _note_config_env_alias(word.partition("=")[2], aliases)
+            is_bulk = _note_config_env(word.partition("=")[2], aliases) or is_bulk
             i += 1
         elif word in _GIT_REDIRECTING_OPTIONS:
             is_redirected = True
@@ -88,6 +133,8 @@ def parse_push(
         return None
     subcommand, rest = argv[i], argv[i + 1 :]
     for _ in range(_MAX_ALIAS_DEPTH):
+        if subcommand == PUSH:
+            break  # git never expands an alias that shadows a builtin
         expansion = aliases.get(subcommand.lower())
         if expansion is None:
             break
@@ -107,11 +154,14 @@ def parse_push(
     )
 
 
-def _note_config_env_alias(setting: str, aliases: dict[str, str]) -> None:
-    """`--config-env=alias.<name>=<VAR>` reads the expansion from the environment."""
+def _note_config_env(setting: str, aliases: dict[str, str]) -> bool:
+    """`--config-env=<key>=<VAR>` reads the value from the environment: an alias
+    the scan cannot expand, or config of unknown effect. True when the key can
+    make a push send more than the current branch."""
     key = setting.partition("=")[0].lower()
     if key.startswith(ALIAS_PREFIX):
         aliases[key[len(ALIAS_PREFIX) :]] = SHELL_ALIAS_MARKER
+    return _config_pushes_many_branches(key, None)
 
 
 def _alias_words(expansion: str) -> list[str] | None:
@@ -125,13 +175,38 @@ def _alias_words(expansion: str) -> list[str] | None:
         return None
 
 
-def _config_pushes_many_branches(key: str, value: str) -> bool:
-    """`-c push.default=matching` and `-c remote.<n>.push=...` make a bare push
-    send more than the current branch."""
+def _config_pushes_many_branches(key: str, value: str | None) -> bool:
+    """`-c push.default=matching`, `-c remote.<n>.push=...` and
+    `-c remote.<n>.mirror=true` make a push send more than the current branch.
+    A `value` of None is unknown (the environment holds it): assume the worst."""
     key = key.lower()
-    return (key == "push.default" and value == "matching") or (
-        key.startswith("remote.") and key.endswith(".push")
+    if key == "push.default":
+        return value is None or value == "matching"
+    if not key.startswith("remote."):
+        return False
+    if key.endswith(".push"):
+        return True
+    return key.endswith(".mirror") and (
+        value is None or value.lower() not in _FALSE_BOOLEANS
     )
+
+
+def _long_option_kind(name: str) -> str:
+    """What the long option `--<name>` is, as git resolves it: an exact match,
+    else the one option it abbreviates. A negated option takes no value. An
+    ambiguous prefix is an error in git, so it names nothing; a name that
+    matches no known option may be a newer bulk option, so it counts as one."""
+    if name.startswith(_NEGATION_PREFIX):
+        return _FLAG
+    if name in _PUSH_LONG_OPTIONS:
+        return _PUSH_LONG_OPTIONS[name]
+    candidates = [option for option in _PUSH_LONG_OPTIONS if option.startswith(name)]
+    if not candidates:
+        return _BULK
+    if len(candidates) == 1:
+        return _PUSH_LONG_OPTIONS[candidates[0]]
+    kinds = {_PUSH_LONG_OPTIONS[option] for option in candidates}
+    return _BULK if _BULK in kinds else _FLAG
 
 
 def _parse_push_arguments(
@@ -142,7 +217,7 @@ def _parse_push_arguments(
     follows_upstream: bool,
 ) -> Push:
     positionals: list[str] = []
-    pushes_tags = repo_option = False
+    pushes_tags = False
     i = 0
     while i < len(args):
         word = args[i]
@@ -150,19 +225,20 @@ def _parse_push_arguments(
         if word == "--":
             positionals.extend(args[i:])
             break
-        if word in _BULK_OPTIONS:
-            is_bulk = True
-        elif word == "--tags":
-            pushes_tags = True
-        elif word in _PUSH_VALUE_OPTIONS:
-            repo_option = repo_option or word == "--repo"
+        if word == _PUSH_SHORT_VALUE_OPTION:
             i += 1
-        elif word.startswith("--repo="):
-            repo_option = True
+        elif word.startswith("--"):
+            name, equals, _value = word[2:].partition("=")
+            kind = _long_option_kind(name)
+            is_bulk = is_bulk or kind == _BULK
+            pushes_tags = pushes_tags or kind == _TAGS
+            if kind == _VALUE and not equals:
+                i += 1
         elif not word.startswith("-"):
             positionals.append(word)
-    # The first positional is the repository unless `--repo` named it.
-    refspecs = positionals if repo_option else positionals[1:]
+    # The first positional is the repository, even when `--repo` names one:
+    # git-push(1) gives the argument precedence over the option.
+    refspecs = positionals[1:]
     return Push(
         directories,
         is_redirected,

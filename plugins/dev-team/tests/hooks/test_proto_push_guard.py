@@ -176,6 +176,27 @@ def test_other_commands_pass(command: str, tmp_path: Path) -> None:
     assert guard.decide(command, str(repo)) is None
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -c remote.fork.mirror=false push fork feature/x",
+        "git -c alias.push=status push fork feature/x",
+        "git push --no-verify fork feature/x",
+        "git push --recurse-submodules=check fork feature/x",
+        "git --attr-source HEAD push fork feature/x",
+        "git push --repo=fork origin feature/x",
+        "GIT push fork feature/x",
+        "git-push fork feature/x",
+    ],
+)
+def test_a_push_of_another_branch_passes_however_the_command_is_spelled(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    assert guard.decide(command, str(repo)) is None
+
+
 def test_a_bulk_push_passes_when_no_prototype_branch_exists(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "issue-12", with_proto=False)
 
@@ -267,6 +288,33 @@ _OTHER_BLOCKED_ROWS = [
     ("feature/x", "git push fork heads/proto/login"),
     ("feature/x", "git -c push.default=matching push"),
     ("feature/x", "git -c remote.fork.push=refs/heads/*:refs/heads/* push fork"),
+    # An empty destination keeps the source name.
+    ("proto/login", "git push origin HEAD:"),
+    ("proto/login", "git push origin @:"),
+    ("proto/login", "git push origin +HEAD:"),
+    ("feature/x", "git push origin proto/login:"),
+    # git does not expand an alias that shadows a builtin.
+    ("feature/x", "git -c alias.push=status push fork proto/login"),
+    # Options that take a value.
+    ("proto/login", "git push --recurse-submodules on-demand origin"),
+    ("feature/x", "git --attr-source HEAD push fork proto/login"),
+    # A positional repository takes precedence over --repo.
+    ("proto/login", "git push --repo=fork origin"),
+    ("proto/login", "git push --repo fork origin"),
+    # Config that makes the push a mirror push.
+    ("feature/x", "git -c remote.fork.mirror=true push fork"),
+    ("feature/x", "git --config-env=remote.fork.mirror=MIRROR push fork"),
+    # Abbreviated long options.
+    ("feature/x", "git push --mirr fork"),
+    ("feature/x", "git push --al fork"),
+    ("feature/x", "git push --bra fork"),
+    ("proto/login", "git push --recurse on-demand origin"),
+    ("feature/x", "git push --frobnicate fork"),
+    # A command word that is not spelled `git`.
+    ("feature/x", "GIT push fork proto/login"),
+    ("feature/x", "git-push fork proto/login"),
+    ("feature/x", "/usr/lib/git-core/git-push fork proto/login"),
+    ("proto/login", "GIT push"),
 ]
 
 
