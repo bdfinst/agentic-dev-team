@@ -105,15 +105,20 @@ def split_lines(text: str) -> list[str]:
     return [line.removesuffix("\r") for line in lines]
 
 
-def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
-    """The operations of the scheduled command and everything left out. Raises
-    `ValueError` for a name that `check_value` rejects."""
-    for value in (*operations, *include_writes):
-        check_value(value)
+def _canonical(name: str) -> str:
+    """`name` as `VERB /path`, or stripped when it does not have that form."""
+    return normalize(name) or name.strip()
+
+
+def _select(
+    operations: list[str], include_writes: list[str]
+) -> tuple[list[str], list[dict[str, str]], list[str]]:
+    """The operations that the scheduled command runs, each operation left out
+    with its reason, and each named write that is no write of the artifact."""
     kept: list[str] = []
     excluded: list[dict[str, str]] = []
     writes: list[str] = []
-    named = {normalize(name) or name.strip() for name in include_writes}
+    named = {_canonical(name) for name in include_writes}
     for name in operations:
         operation = normalize(name)
         if operation is None:
@@ -133,10 +138,18 @@ def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
     unknown = [
         name
         for name in dict.fromkeys(
-            normalize(item) or item.strip() for item in include_writes if item.strip()
+            _canonical(item) for item in include_writes if item.strip()
         )
         if name not in writes
     ]
+    return kept, excluded, unknown
+
+
+def _render(
+    kept: list[str], excluded: list[dict[str, str]], unknown: list[str]
+) -> dict[str, object]:
+    """The JSON object of the `operations` command, with each operation as a
+    shell-quoted word."""
     return {
         "operations": kept,
         "filteredOperations": shlex.quote(json.dumps(kept, separators=(",", ":"))),
@@ -146,6 +159,14 @@ def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
         "scheduled": bool(kept),
         "reason": None if kept else _no_scheduled_reason(excluded),
     }
+
+
+def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
+    """The operations of the scheduled command and everything left out. Raises
+    `ValueError` for a name that `check_value` rejects."""
+    for value in (*operations, *include_writes):
+        check_value(value)
+    return _render(*_select(operations, include_writes))
 
 
 def _split_names(value: str) -> list[str]:
