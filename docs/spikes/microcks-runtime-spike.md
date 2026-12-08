@@ -12,7 +12,7 @@ Run from the repository root. The spike stops if the `docker info` precheck fail
 
 ```bash
 docker info >/dev/null
-docker run -d --rm --name microcks-spike -p 18585:8080 quay.io/microcks/microcks-uber:1.16.0
+docker run -d --rm --name microcks-spike -p 127.0.0.1:18585:8080 quay.io/microcks/microcks-uber:1.16.0
 curl -s -o /dev/null -F file=@docs/spikes/microcks-runtime-spike/openapi.yaml 'http://localhost:18585/api/artifact/upload?mainArtifact=true'
 curl -s -o /dev/null -F file=@docs/spikes/microcks-runtime-spike/examples.yaml 'http://localhost:18585/api/artifact/upload?mainArtifact=false'
 python3 docs/spikes/microcks-runtime-spike/stub_provider.py 18080
@@ -35,7 +35,7 @@ docker run -d --rm --name microcks-spike-kafka --network microcks-spike-net \
   -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1 \
   -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
   apache/kafka:3.9.1
-docker run -d --rm --name microcks-spike-uber --network microcks-spike-net -p 18586:8080 \
+docker run -d --rm --name microcks-spike-uber --network microcks-spike-net -p 127.0.0.1:18586:8080 \
   -e ASYNC_API_ENABLED=true -e ASYNC_MINION_URL=http://microcks-spike-minion:8081 \
   -e KAFKA_BOOTSTRAP_SERVER=microcks-spike-kafka:9092 \
   -e TEST_CALLBACK_URL=http://microcks-spike-uber:8080 \
