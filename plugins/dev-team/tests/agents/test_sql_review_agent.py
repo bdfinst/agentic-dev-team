@@ -21,7 +21,6 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 sys.path.insert(0, str(SCRIPTS_DIR / "lib"))
 
 import review_roster
-import select_lenses
 import sql_review_roster
 
 AGENT = PLUGIN_DIR / "agents" / "sql-review.md"
@@ -57,6 +56,8 @@ def test_agent_is_read_only_haiku_review_agent():
 
 
 def test_agent_declares_on_demand_scope_so_the_resolver_skips_it():
+    import select_lenses
+
     assert select_lenses.parse_scope(AGENT_TEXT) == select_lenses.SCOPE_ON_DEMAND
 
 
