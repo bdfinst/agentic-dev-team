@@ -15,6 +15,18 @@ import sys
 from pathlib import Path
 
 import pytest
+from skill_doc_helpers import (
+    CONTRACT_TESTING_SCRIPTS_DIR,
+    PLUGIN_ROOT,
+    fenced_blocks,
+    flag_listed_in_help,
+    h2_section,
+    section,
+    table_rows,
+)
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
 from contract_report import (
     HEADER_MARKER,
     INTERRUPTED_CLEAN,
@@ -26,14 +38,6 @@ from contract_report import (
     split_header,
     stamp,
     state,
-)
-from skill_doc_helpers import (
-    PLUGIN_ROOT,
-    fenced_blocks,
-    flag_listed_in_help,
-    h2_section,
-    section,
-    table_rows,
 )
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"

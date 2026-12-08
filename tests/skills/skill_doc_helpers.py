@@ -22,6 +22,9 @@ from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+#: The shipped contract-testing scripts. A test puts this on `sys.path` before it
+#: imports one of them by bare name.
+CONTRACT_TESTING_SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "contract-testing" / "scripts"
 
 #: A shipped-script call in a skill: the script path under the plugin root,
 #: then the rest of the line (subcommand and flags).

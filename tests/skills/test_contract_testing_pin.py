@@ -7,11 +7,20 @@ starts a container or a network call."""
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
+from skill_doc_helpers import (
+    CONTRACT_TESTING_SCRIPTS_DIR,
+    PLUGIN_ROOT,
+    all_fenced_blocks,
+    fenced_blocks,
+)
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
 from microcks_pin import IMAGE_KEYS, PIN_TAG, parse_pin
-from skill_doc_helpers import PLUGIN_ROOT, all_fenced_blocks, fenced_blocks
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 TOOLS_FILE = SKILL_DIR / "references" / "tool-detection.md"

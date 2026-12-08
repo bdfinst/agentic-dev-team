@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
-from microcks_pin import RUN_VERSION_PATTERN, image_tag_matches
-from skill_doc_helpers import split_table_cells, table_rows
+from skill_doc_helpers import (
+    CONTRACT_TESTING_SCRIPTS_DIR,
+    split_table_cells,
+    table_rows,
+)
 
 from _repo_root import REPO_ROOT
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
+from microcks_pin import RUN_VERSION_PATTERN, image_tag_matches
 
 REPORT = REPO_ROOT / "docs/spikes/microcks-runtime-spike.md"
 RESULTS_HEADING = "## Results"

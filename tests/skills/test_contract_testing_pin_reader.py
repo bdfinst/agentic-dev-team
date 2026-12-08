@@ -8,8 +8,11 @@ import subprocess
 import sys
 
 import pytest
+from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, PLUGIN_ROOT
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
 from microcks_pin import PIN_TAG, parse_pin
-from skill_doc_helpers import PLUGIN_ROOT
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 PIN_SCRIPT = SKILL_DIR / "scripts" / "microcks_pin.py"

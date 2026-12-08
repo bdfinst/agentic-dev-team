@@ -18,8 +18,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pipeline_commands
 import pytest
+from skill_doc_helpers import (
+    CONTRACT_TESTING_SCRIPTS_DIR,
+    PLUGIN_ROOT,
+    fenced_blocks,
+    flag_listed_in_help,
+    h2_section,
+    help_text,
+    table_rows,
+)
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
+import pipeline_commands
 from pipeline_commands import (
     NOT_HTTP,
     NOT_REST,
@@ -27,14 +39,6 @@ from pipeline_commands import (
     WRITE_EXCLUDED,
     main,
     plan,
-)
-from skill_doc_helpers import (
-    PLUGIN_ROOT,
-    fenced_blocks,
-    flag_listed_in_help,
-    h2_section,
-    help_text,
-    table_rows,
 )
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"

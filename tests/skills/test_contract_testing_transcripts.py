@@ -8,10 +8,15 @@ exists."""
 from __future__ import annotations
 
 import re
+import sys
 from collections import Counter
 from pathlib import Path
 
 import pytest
+from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, table_rows
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
 from contract_report import (
     INTERRUPTED_CLEAN,
     RESULT_PREFIX,
@@ -19,7 +24,6 @@ from contract_report import (
     TREE_CHANGED,
     rollup,
 )
-from skill_doc_helpers import table_rows
 
 FIXTURES = Path(__file__).parent / "fixtures" / "contract_testing"
 AUDIT_LOG = ".claude/metrics/config-changelog.jsonl"
