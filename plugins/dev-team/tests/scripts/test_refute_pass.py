@@ -359,6 +359,7 @@ def _run(*args, cwd=None, env=None):
         text=True,
         cwd=cwd,
         env=env,
+        timeout=30,
         check=False,
     )
 
@@ -847,25 +848,23 @@ def test_carry_evidence_that_now_sits_inside_a_docstring_is_selected(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("lines", "carried_id"),
+    ("lines", "carried_id", "selected_ids"),
     [
-        ((CARRY_EDGE_LINE, CARRY_GUARD_LINE + 1), "A.1"),
-        ((CARRY_GUARD_LINE - 2, CARRY_NEAR_LINE), "A.0"),
-        ((CARRY_NEAR_LINE, CARRY_GUARD_LINE - 2), "A.0"),
+        ((CARRY_EDGE_LINE, CARRY_GUARD_LINE + 1), "A.1", ["A.0"]),
+        ((CARRY_GUARD_LINE - 2, CARRY_NEAR_LINE), "A.0", ["A.1"]),
+        ((CARRY_NEAR_LINE, CARRY_GUARD_LINE - 2), "A.0", ["A.1"]),
     ],
     ids=["nearest-wins", "tie-first-in-order", "tie-first-in-order-reversed"],
 )
 def test_carry_one_prior_entry_carries_only_the_nearest_issue(
-    tmp_path, lines, carried_id
+    tmp_path, lines, carried_id, selected_ids
 ):
     aggregate = _round_2(*(_issue("error", "unguarded total", n) for n in lines))
 
     report = _carry_select(aggregate, tmp_path)
 
     assert report["carried"] == [carried_id]
-    assert _selected_ids(report) == [
-        f"A.{i}" for i in range(len(lines)) if f"A.{i}" != carried_id
-    ]
+    assert _selected_ids(report) == selected_ids
 
 
 def test_carry_apply_one_prior_entry_refutes_one_issue_and_verifies_the_other(
@@ -1123,10 +1122,11 @@ def test_carry_cli_apply_returns_the_round_1_evidence(tmp_path):
     assert [e["evidence"] for e in output["refuted"]] == [ROUND_1_EVIDENCE]
 
 
-def _assert_rejected(result) -> None:
+def _assert_rejected(result, offender: str) -> None:
+    """Exit 2, nothing on stdout, and stderr naming the offending input."""
     assert result.returncode == 2
     assert result.stdout == ""
-    assert result.stderr.strip()
+    assert offender in result.stderr
 
 
 def _remove(path) -> None:
@@ -1177,7 +1177,7 @@ def test_bad_input_aggregate_missing_or_unusable(tmp_path, subcommand, break_agg
     files = _cli_input_files(tmp_path)
     break_aggregate(files["aggregate"])
 
-    _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path))
+    _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path), "--aggregate")
 
 
 @pytest.mark.parametrize("subcommand", ["select", "apply"])
@@ -1190,15 +1190,24 @@ def test_bad_input_prior_refuted_missing_or_unusable(
     prior_entries_path.write_text("[]")
     break_prior_entries(prior_entries_path)
 
-    _assert_rejected(_run(*_args(subcommand, files, prior_entries_path), cwd=tmp_path))
+    _assert_rejected(
+        _run(*_args(subcommand, files, prior_entries_path), cwd=tmp_path),
+        "--prior-refuted",
+    )
 
 
 @pytest.mark.parametrize("subcommand", ["select", "apply"])
 @pytest.mark.parametrize(
-    "names", [("A", "A"), ("", "B"), ("", "")], ids=["same", "one-empty", "both-empty"]
+    ("names", "reason"),
+    [
+        (("A", "A"), "are both named 'A'"),
+        (("", "B"), "has no agentName"),
+        (("", ""), "has no agentName"),
+    ],
+    ids=["same", "one-empty", "both-empty"],
 )
 def test_bad_input_agents_whose_ids_would_collide_or_be_empty(
-    tmp_path, subcommand, names
+    tmp_path, subcommand, names, reason
 ):
     aggregate = _aggregate(
         [_agent(name, _issue("error", "unguarded total")) for name in names],
@@ -1207,21 +1216,21 @@ def test_bad_input_agents_whose_ids_would_collide_or_be_empty(
     )
     files = _cli_input_files(tmp_path, aggregate)
 
-    _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path))
+    _assert_rejected(_run(*_args(subcommand, files), cwd=tmp_path), reason)
 
 
 def test_bad_input_missing_outputs_directory(tmp_path):
     files = _cli_input_files(tmp_path)
     files["outputs"].rmdir()
 
-    _assert_rejected(_run(*_args("apply", files), cwd=tmp_path))
+    _assert_rejected(_run(*_args("apply", files), cwd=tmp_path), "--outputs")
 
 
 def test_bad_input_output_for_an_unselected_id(tmp_path):
     files = _cli_input_files(tmp_path)
     (files["outputs"] / "A.2.txt").write_text(_verdict_raw("CONFIRMED"))
 
-    _assert_rejected(_run(*_args("apply", files), cwd=tmp_path))
+    _assert_rejected(_run(*_args("apply", files), cwd=tmp_path), "A.2")
 
 
 def test_bad_input_output_for_a_carried_id(tmp_path):
@@ -1229,5 +1238,6 @@ def test_bad_input_output_for_a_carried_id(tmp_path):
     (files["outputs"] / "A.0.txt").write_text(_verdict_raw("CONFIRMED"))
 
     _assert_rejected(
-        _run(*_args("apply", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV)
+        _run(*_args("apply", files, prior_entries_path), cwd=tmp_path, env=GIT_ENV),
+        "A.0",
     )

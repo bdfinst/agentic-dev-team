@@ -393,6 +393,7 @@ class TestCli:
             ],
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         assert json.loads(first.stdout)["new"] == 1
@@ -414,6 +415,7 @@ class TestCli:
             ],
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         payload = json.loads(second.stdout)
@@ -436,6 +438,7 @@ class TestCli:
             input=json.dumps({"findings": [_f()]}),
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         assert json.loads(result.stdout)["new"] == 1
@@ -459,6 +462,7 @@ class TestCli:
             input=json.dumps([_f(verdict="REFUTED")]),
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         assert json.loads(result.stdout)["new"] == expected_new
@@ -478,6 +482,7 @@ class TestCli:
             input=json.dumps([_f()]),
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         assert json.loads(result.stdout)["new"] == 1
@@ -503,7 +508,12 @@ class TestRoundStateLifecycle:
         if reset:
             cmd += ["--reset"]
         result = subprocess.run(
-            cmd, input=json.dumps(findings), capture_output=True, text=True, check=True
+            cmd,
+            input=json.dumps(findings),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
         )
         return json.loads(result.stdout)
 
@@ -589,6 +599,7 @@ class TestRoundStateLifecycle:
             input=json.dumps([_f()]),
             capture_output=True,
             text=True,
+            timeout=30,
             check=True,
         )
         assert json.loads(result.stdout)["new"] == 1

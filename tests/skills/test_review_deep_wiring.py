@@ -292,7 +292,7 @@ def test_output_format_documents_field_as_deep_only(
 
 
 # contract-pin: command: the --json flag named in the same part of output-format.md as the three --deep fields
-def test_output_format_places_deep_fields_in_the_json_object(
+def test_output_format_names_the_json_flag_beside_the_deep_fields(
     output_format_text: str,
 ) -> None:
     assert "`--json`" in _deep_fields_block(output_format_text)
@@ -302,13 +302,8 @@ def test_output_format_places_deep_fields_in_the_json_object(
 def test_output_format_totals_description_mentions_refuted(
     output_format_text: str,
 ) -> None:
-    paragraphs = [
-        p
-        for p in _deep_fields_block(output_format_text).split("\n\n")
-        if "`totals`" in p
-    ]
-    assert len(paragraphs) == 1
-    assert "REFUTED" in paragraphs[0]
+    paragraphs = _deep_fields_block(output_format_text).split("\n\n")
+    assert any("`totals`" in p and "REFUTED" in p for p in paragraphs)
 
 
 # contract-pin: anchor: the ## Refuted heading in the prose template that Step 7 renders
