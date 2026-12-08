@@ -520,8 +520,8 @@ removed or replaced hunk with its enclosing function, and the call sites of
 each changed symbol outside the diff. It prints `{"removed": [...],
 "callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. An entry carries
 `truncated: true` when its lines or call sites were capped; `symbolsTruncated`
-is true when changed symbols past the cap were not searched. No step of this
-skill runs it yet.
+is true when changed symbols past the cap were not searched. Step 4's opt-in
+focus list passes it to `correctness-review`.
 
 ### 4. Run each enabled agent
 
@@ -553,6 +553,21 @@ Prints a manifest naming the pack path, its byte size, and `files_omitted`. Pass
 
 - **The pack narrows repeated reads, not the review.** A lens may still open anything not in the pack — a caller in an unchanged file, a sibling module. Never instruct an agent to treat the pack as the complete world.
 - **`files_omitted` is not optional to relay.** When the manifest reports omissions (a file over the per-file cap, a binary, a body that would exhaust the budget), name those paths in each agent's prompt and tell it to open them directly. The pack body says so too, but a silently skipped file is a coverage hole that reads as a clean review.
+
+**Optional: focus list for correctness-review (opt-in — off by default).** `scripts/focus_payload.py` renders the Step 3 focus list as extra prompt text for `correctness-review`. It does nothing unless the caller sets `DEV_TEAM_REVIEW_FOCUS=on`. Run it after Ledger-scoped dispatch narrowing (below), and only when `correctness-review` is still dispatched this run. Pass the `--scope` of the Step 1 branch actually taken:
+
+- `--path` → `--scope path` (wins over `--since`)
+- `--since <ref>` → `--scope since`, with `--since <ref>`
+- `--all`, or the clean auto-scope full-repository fallback → `--scope all`
+- auto-scope with changes → `--scope auto`
+
+Sliced mode never reaches this step.
+
+```bash
+sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/focus_payload.py" --scope <auto|since|path|all> [--since <ref>]
+```
+
+Prints `{"included": bool, "reason": ..., "detail": ..., "prompt": ...}`. When `included` is true, append `prompt` to the `correctness-review` dispatch prompt only, never to another lens. Step 6a re-dispatches reuse the same `prompt`; do not recompute it. When `reason` is `error`, step 7 reports it. The focus script failing never blocks the review.
 
 - **File scope**: pass only files matching each agent's declared scope. Skip the agent if no files match.
 - **Ledger-scoped dispatch (#2167).** Once every agent's File scope above is known, consult the per-lens verdict ledger before building any dispatch prompt — a repeat review must not pay to re-derive an outcome an exact `(lens, file, content)` match already recorded:
@@ -924,6 +939,8 @@ Track each iteration for the report — template in [`output-format.md`](output-
 **Output paths.** All file artifacts (`./corrections/*.json`, `.claude/memory/.pr-review-passed`) are repo-relative to the target repository's working directory (the cwd `/code-review` was invoked in). Never prepend a scratchpad, sandbox, or session root onto an already-absolute path, and never join two absolute paths. `--json` prints to **stdout** and writes no file.
 
 Read `knowledge/review-template.md` for the structure.
+
+**Focus list unavailable.** When step 4's focus payload had `reason` `error`, print `Focus list unavailable: <detail>; correctness-review ran without it.` in the prose report. Under `--json`, append the same sentence to `summary` (no new field).
 
 **If `--json`: the JSON object is the ONLY thing printed to stdout for this run — non-negotiable, not model discretion.** Emit the aggregated JSON object per the schema in [`output-format.md`](output-format.md#aggregated-json-result---json-flag) to **stdout**, write no report file, and **skip step 8 in this run, regardless of how many issues were found or whether any are actionable.** There is no fallback to prose, and no `corrections/` persistence, in `--json` mode — ever. (`/pr`'s `--json` call already only reads this JSON object's `overall`/`status` field, so this loses nothing a caller depends on.)
 
