@@ -67,8 +67,9 @@ threshold lowers the threshold to that indent (the hunk sits inside that
 block), and reaching indent 0 ends the search with no function, so a block
 under `if __name__ == "__main__":` or a top-level object literal never
 borrows the function above it. A line that closes a multi-line parameter list
-(it starts with `)`, or is a destructuring closer such as `}) {` or
-`}: Props) {`) does not lower the threshold. Python (`def`, `async def`,
+(it starts with `)`, or is a destructuring closer such as `}) {`,
+`}: Props) {` or `} = {}) {`, or continues a pattern, as `}: {` does) does
+not lower the threshold. Python (`def`, `async def`,
 `class`) and JavaScript/TypeScript definitions are recognised:
 `function name(`, `function* name(`, `name = (...) =>`, `name = function`, and
 methods `name(...) {`, each with optional modifiers (`export`, `default`,
@@ -76,8 +77,9 @@ methods `name(...) {`, each with optional modifiers (`export`, `default`,
 `readonly`). A method or arrow field whose parameter list continues on later
 lines (`async load(`, `handle = (`, `load({`) counts when a line at the same
 indent closes it with `) {`, `) =>`, or a destructuring closer (`}) {`,
-`}: Props) => {`, `]) {`); a chained call such as `).then((r) => {` is not
-such a closer. No match means the hunk is unclassified.
+`}: Props) => {`, `]) {`, `} = {}) {`, or `}) => {` after an inline type
+opened by `}: {`); a chained call such as `).then((r) => {` is not such a
+closer. No match means the hunk is unclassified.
 
 Binary files and submodule changes are skipped. Any git failure writes the
 error to stderr, leaves stdout empty, and exits 2; so does a `--base` value
@@ -93,6 +95,7 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -231,16 +234,14 @@ _OPENER_RES = (
     ),
 )
 
-#: A line that closes a parameter list and opens the body: `) {`, `) =>`,
-#: `): T {`, or a destructuring closer such as `}) {`, `}: Props) => {`,
-#: `]) {`. A chained call such as `).then((r) => {` does not match.
-_BLOCK_OPENING_CLOSER_RE = re.compile(
-    r"^(?:\)|[}\]][^(){}\[\]]*\))\s*(?::[^{=]+)?\s*(?:\{|=>)"
-)
+#: What may follow the `)` that closes a parameter list and opens the body:
+#: an optional return type, then `{` or `=>`. A chained call such as
+#: `).then((r) => {` does not match.
+_BODY_OPENING_RE = re.compile(r"\s*(?::[^{=]+)?\s*(?:\{|=>)")
 
-#: A line the backward scan passes without lowering its indent threshold: it
-#: starts with `)`, or is a destructuring closer ending in `{`.
-_SIGNATURE_CLOSER_RE = re.compile(r"^\s*(?:\)|[}\]][^(){}\[\]]*\)[^()]*\{\s*$)")
+#: A destructuring pattern continued by a type or default value that opens a
+#: new bracket on the closer line: `}: {`, `} = {`, `]: [`.
+_PATTERN_CONTINUATION_RE = re.compile(r"^[}\]]\s*[:=].*[{\[]$")
 
 #: Words the method pattern would otherwise read as a method name.
 _NON_DEFINITION_KEYWORDS = frozenset(
@@ -363,9 +364,26 @@ def _lookahead_window(file_lines: list[str], index: int) -> list[str]:
     return file_lines[index : index + SIGNATURE_LOOKAHEAD_LINES]
 
 
+def _closer_verdict(text: str) -> bool | None:
+    """Classify a stripped line at an opener's indent.
+
+    True: it closes the parameter list and opens the body, i.e. its first `)`
+    is followed by an optional type and then `{` or `=>` (`) {`, `}) {`,
+    `} = {}) {`, `}: Props) => {`). None: it continues a destructuring pattern
+    (`}: {`, `} = {`) and the closer is further on. False: anything else.
+    """
+    if not text.startswith((")", "}", "]")):
+        return False
+    close = text.find(")")
+    if close != -1:
+        return _BODY_OPENING_RE.match(text, close + 1) is not None
+    return None if _PATTERN_CONTINUATION_RE.match(text) else False
+
+
 def _closes_signature(lookahead: list[str], opener_indent: int) -> bool:
-    """True when the next line at the opener's indent closes its parameter list
-    and opens the body (`) {`, `) =>`, `}) {`, `}: Props) => {`)."""
+    """True when a later line at the opener's indent closes its parameter list
+    and opens the body; lines indented deeper, and pattern continuations such
+    as `}: {`, are passed over."""
     for line in lookahead:
         if not line.strip():
             continue
@@ -373,8 +391,18 @@ def _closes_signature(lookahead: list[str], opener_indent: int) -> bool:
         if line_indent < opener_indent:
             return False
         if line_indent == opener_indent:
-            return _BLOCK_OPENING_CLOSER_RE.match(line.strip()) is not None
+            verdict = _closer_verdict(line.strip())
+            if verdict is not None:
+                return verdict
     return False
+
+
+def _is_signature_closer(line: str) -> bool:
+    """True for a line the backward scan passes without lowering its threshold:
+    one starting with `)`, a closer of a destructured parameter list, or a
+    pattern continuation such as `}: {`."""
+    text = line.strip()
+    return text.startswith(")") or _closer_verdict(text) is not False
 
 
 def definition_name(line: str, lookahead: list[str] | None = None) -> str | None:
@@ -425,7 +453,7 @@ def enclosing_function(
         return None
     for index in range(start_index - 1, -1, -1):
         line = file_lines[index]
-        if not line.strip() or _SIGNATURE_CLOSER_RE.match(line):
+        if not line.strip() or _is_signature_closer(line):
             continue
         line_indent = _indent_width(line)
         if line_indent >= threshold:
@@ -533,6 +561,16 @@ def _wanted_blob_ids(changes: list[FileChange]) -> list[str]:
         if any(hunk.added_lines for hunk in change.hunks):
             wanted.append(change.new_blob)
     return [blob_id for blob_id in wanted if _is_real_blob(blob_id)]
+
+
+def _release_blobs(
+    blobs: Blobs, pending_reads: Counter[str], change: FileChange
+) -> None:
+    """Drop each blob `change` consumed once no later file needs it."""
+    for blob_id in _wanted_blob_ids([change]):
+        pending_reads[blob_id] -= 1
+        if pending_reads[blob_id] == 0:
+            blobs.pop(blob_id, None)
 
 
 def _parse_batch_output(output: bytes, requested: list[str]) -> Blobs:
@@ -775,7 +813,9 @@ def _find_callers(
 def collect_focus(root: str, base: str) -> dict:
     """Build the focus list for the working tree against `base`."""
     changes = parse_diff(_read_diff(root, base))
-    blobs = _read_blobs(root, _wanted_blob_ids(changes))
+    wanted = _wanted_blob_ids(changes)
+    blobs = _read_blobs(root, wanted)
+    pending_reads = Counter(wanted)
     removed_entries: list[dict] = []
     unclassified_entries: list[dict] = []
     symbols: set[str] = set()
@@ -786,6 +826,7 @@ def collect_focus(root: str, base: str) -> dict:
         unclassified_entries.extend(focus.unclassified_entries)
         symbols |= focus.symbols
         added_positions |= _added_positions(change)
+        _release_blobs(blobs, pending_reads, change)
     ordered = sorted(symbols)
     callers = _find_callers(
         root, ordered[:MAX_SYMBOLS], added_positions, _grep_revision(base)

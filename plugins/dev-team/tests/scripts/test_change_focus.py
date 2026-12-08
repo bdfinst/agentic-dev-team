@@ -795,6 +795,64 @@ ENCLOSING_CASES = [
         "pick",
         id="js-array-destructured-method-opener",
     ),
+    pytest.param(
+        [
+            "const Button = ({",
+            "  label,",
+            "}: {",
+            "  label: string;",
+            "}) => {",
+            "  old();",
+            "};",
+        ],
+        5,
+        "Button",
+        id="ts-inline-object-type-closer",
+    ),
+    pytest.param(
+        [
+            "class Loader {",
+            "  async load({",
+            "    a,",
+            "  } = {}) {",
+            "    old();",
+            "  }",
+            "}",
+        ],
+        4,
+        "load",
+        id="js-destructuring-default-closer",
+    ),
+    pytest.param(
+        [
+            "class Loader {",
+            "  async load({",
+            "    a,",
+            "  } = {",
+            "    a: 1,",
+            "  }) {",
+            "    old();",
+            "  }",
+            "}",
+        ],
+        6,
+        "load",
+        id="js-multi-line-destructuring-default-closer",
+    ),
+    pytest.param(
+        [
+            "function outer() {",
+            "  run({",
+            "    a,",
+            "  }).then(() => {",
+            "    old();",
+            "  });",
+            "}",
+        ],
+        4,
+        "outer",
+        id="js-chained-then-after-an-object-argument",
+    ),
 ]
 
 NOT_DEFINITION_LINES = [
@@ -1448,3 +1506,38 @@ class TestInProcess:
 
         assert len(focus["removed"]) == len(files)
         assert len(cat_file_calls) == 1
+
+
+class TestBlobRelease:
+    @pytest.fixture
+    def hermetic_environment(self, monkeypatch):
+        for name in [n for n in os.environ if n.startswith("GIT_")]:
+            monkeypatch.delenv(name)
+        for name, value in GIT_ENV.items():
+            if name.startswith("GIT_"):
+                monkeypatch.setenv(name, value)
+
+    def test_blob_content_is_released_once_its_file_is_classified(
+        self, tmp_path, monkeypatch, hermetic_environment
+    ):
+        files = {
+            f"f{n}.py": f"def fn_{n}():\n    keep()\n    guard_{n}()\n"
+            for n in range(3)
+        }
+        repo = _make_repo(tmp_path, files)
+        for name, source in files.items():
+            _write(repo, name, source.replace(f"    guard_{name[1]}()\n", ""))
+        monkeypatch.chdir(repo)
+        held_blobs = []
+        real_classify = change_focus._classify_file
+
+        def spy(root, change, blobs):
+            held_blobs.append(len(blobs))
+            return real_classify(root, change, blobs)
+
+        monkeypatch.setattr(change_focus, "_classify_file", spy)
+
+        focus = change_focus.collect_focus(str(repo), "HEAD")
+
+        assert len(focus["removed"]) == len(files)
+        assert held_blobs == [3, 2, 1]
