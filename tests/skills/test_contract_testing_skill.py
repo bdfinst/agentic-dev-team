@@ -75,12 +75,11 @@ PUBLISH_FLAG_PATTERN = re.compile(r"(?<![\w-])(?:-p|--publish)(?:\s+|=)(\S+)")
 PUBLISH_ALL_PATTERN = re.compile(r"(?<![\w-])(?:-P|--publish-all)(?![\w-])")
 CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 ASSESSMENT_INPUT_PATTERN = re.compile(r"cd-test-architecture|assessment", re.IGNORECASE)
-# A step that writes: an imperative that opens a numbered step (apart from the
-# hold "Write no file ..."), or a past-tense claim that something was written
-# unless negated.
+# A step that writes: any form of "write" anywhere in the step, apart from a
+# negation ("not written", "write no file") or a reference to the Write step.
 FILE_WRITE_PATTERN = re.compile(
-    r"^\d+\. Write\b(?! no\b)|(?<!not )(?<!never )\b(?:wrote|written)\b",
-    re.MULTILINE,
+    r"(?<!not )(?<!never )\b(?:writes?|writing|wrote|written)\b(?! no\b)(?! step\b)",
+    re.IGNORECASE,
 )
 REPORT_ARGUMENT_PATTERN = re.compile(r"--report\b|\breport <", re.IGNORECASE)
 STANDALONE_SECTIONS = (
@@ -445,13 +444,16 @@ def test_roles_are_reported_and_confirmed_before_any_write(text):
         ("4. Write the contract tests now.", True),
         ("4. Files were written here.", True),
         ("4. The tests wrote a file.", True),
+        ("4. Install nothing and write a lockfile.", True),
+        ("4. This step writes the config.", True),
+        ("4. Writing the stub comes first.", True),
         ("4. Write no file until the user confirms.", False),
         ("4. The tests are not written yet.", False),
         ("4. Tests are never written here.", False),
         ("4. The text mentions the Write step.", False),
     ],
 )
-def test_write_pattern_reads_an_imperative_or_a_past_tense_claim(line, writes):
+def test_write_pattern_reads_any_unnegated_write(line, writes):
     assert bool(FILE_WRITE_PATTERN.search(line)) is writes
 
 
