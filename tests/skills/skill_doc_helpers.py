@@ -343,6 +343,10 @@ def first_line_outside_code(text: str, pattern: str) -> int | None:
 _CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
 
+#: A separator cell is dashes with optional alignment colons.
+_SEPARATOR_CELL = re.compile(r":?-+:?")
+
+
 def split_table_cells(line: str) -> list[str]:
     """The stripped cells of one markdown table row. An escaped pipe (`\\|`)
     stays inside its cell and is returned as a plain `|`."""
@@ -352,7 +356,9 @@ def split_table_cells(line: str) -> list[str]:
 
 def table_rows(section_text: str) -> list[dict[str, str]]:
     """Rows of the first markdown table in `section_text`, as dicts keyed by
-    the header cells. Returns `[]` when the text holds no table. Raises
+    the header cells. Returns `[]` when the text holds no table or a header
+    only. Raises `ValueError("no separator row")` when the line under the
+    header is not a `| --- |` separator, and
     `ValueError("row N: expected X cells, got Y")` for the first data row (N
     counts from 1) whose cell count differs from the header's."""
     block: list[str] = []
@@ -365,6 +371,8 @@ def table_rows(section_text: str) -> list[dict[str, str]]:
     if len(block) < 2:
         return []
     header = split_table_cells(block[0])
+    if not all(_SEPARATOR_CELL.fullmatch(cell) for cell in split_table_cells(block[1])):
+        raise ValueError("no separator row under the header")
     rows = []
     for number, line in enumerate(block[2:], start=1):
         cells = split_table_cells(line)
@@ -447,20 +455,17 @@ def frontmatter(text: str) -> str:
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
-def fenced_blocks(text: str, tag: str) -> list[str]:
-    """Return the body of every fenced code block whose info string starts
-    with `tag`, in document order (added for test_doctor_skill, #2272).
+def _fenced_blocks_with_info(text: str) -> list[tuple[str, str]]:
+    """Every fenced code block as `(info string, body)`, in document order.
 
     A fence is three or more backticks or tildes, indented at most three
     spaces. It closes only on a fence of the same character that is at least
     as long as the opener, so a four-backtick block can wrap a three-backtick
-    example. The first word of the info string is compared to `tag`
-    (`bash title=x` matches `bash`); untagged blocks never match. An
-    unclosed block yields nothing.
+    example. An unclosed block yields nothing.
     """
-    blocks: list[str] = []
+    blocks: list[tuple[str, str]] = []
     opener: tuple[str, int] | None = None
-    is_tagged_block = False
+    info = ""
     block_lines: list[str] = []
     for line in text.splitlines():
         fence = _FENCE.match(line)
@@ -468,8 +473,6 @@ def fenced_blocks(text: str, tag: str) -> list[str]:
             if fence:
                 marks, info = fence.groups()
                 opener = (marks[0], len(marks))
-                words = info.split()
-                is_tagged_block = bool(words) and words[0] == tag
                 block_lines = []
             continue
         if (
@@ -478,12 +481,32 @@ def fenced_blocks(text: str, tag: str) -> list[str]:
             and len(fence.group(1)) >= opener[1]
             and not fence.group(2).strip()
         ):
-            if is_tagged_block:
-                blocks.append("\n".join(block_lines))
+            blocks.append((info, "\n".join(block_lines)))
             opener = None
             continue
         block_lines.append(line)
     return blocks
+
+
+def fenced_blocks(text: str, tag: str) -> list[str]:
+    """Return the body of every fenced code block whose info string starts
+    with `tag`, in document order (added for test_doctor_skill, #2272).
+
+    The first word of the info string is compared to `tag` (`bash title=x`
+    matches `bash`); untagged blocks never match. Fence rules are those of
+    `_fenced_blocks_with_info`.
+    """
+    return [
+        body
+        for info, body in _fenced_blocks_with_info(text)
+        if info.split()[:1] == [tag]
+    ]
+
+
+def all_fenced_blocks(text: str) -> list[str]:
+    """The body of every fenced code block, whatever its info string (or
+    none), in document order. Fence rules are those of `fenced_blocks`."""
+    return [body for _, body in _fenced_blocks_with_info(text)]
 
 
 def frontmatter_fields(text: str) -> dict[str, str]:
@@ -586,3 +609,71 @@ def flag_listed_in_help(flag: str, help_output: str) -> bool:
     """True when `flag` appears in `help_output` as a whole option name, not as
     a prefix or suffix of a longer one (`--cost` is not listed by `--cost-usd`)."""
     return re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", help_output) is not None
+
+
+# --- Microcks version pin ---------------------------------------------------
+
+PIN_TAG = "microcks-pin"
+PIN_KEYS = frozenset({"version", "uber", "uber-native", "async-minion"})
+IMAGE_KEYS = PIN_KEYS - {"version"}
+NATIVE_SUFFIX = "-native"
+IMAGE_REGISTRY = "quay.io/microcks/"
+#: The repository each pin key may name, under `IMAGE_REGISTRY`.
+ALLOWED_IMAGE_BY_KEY = {
+    "uber": "microcks-uber",
+    "uber-native": "microcks-uber",
+    "async-minion": "microcks-uber-async-minion",
+}
+DIGEST_SEPARATOR = "@"
+#: The digest a pinned image reference must end with.
+DIGEST_PATTERN = re.compile(r"@sha256:[0-9a-f]{64}$")
+#: The line in the spike report that names the Microcks version it ran.
+RUN_VERSION_PATTERN = re.compile(
+    r"^Microcks version run: (\d+\.\d+\.\d+)$", re.MULTILINE
+)
+
+
+def image_tag_matches(tag: str, version: str, native: bool | None = None) -> bool:
+    """Whether an image tag is `version`, or `version` plus the native suffix.
+
+    `native=True` accepts only the native tag, `native=False` only the plain
+    tag, and `None` accepts either."""
+    plain, native_tag = version, version + NATIVE_SUFFIX
+    accepted = {True: [native_tag], False: [plain], None: [plain, native_tag]}
+    return tag in accepted[native]
+
+
+def parse_pin(text: str) -> dict[str, str]:
+    """The single `microcks-pin` block as a key-to-value map. Raises
+    `ValueError` when the text holds no pin block or more than one, when the
+    keys differ from `PIN_KEYS`, when an image is not under `IMAGE_REGISTRY`,
+    when an image has no `@sha256:<64 hex>` digest or a malformed one, when
+    the repository is not the one `ALLOWED_IMAGE_BY_KEY` names for its key, or
+    when an image tag does not match the pinned version. Only the pin needs a
+    digest: `image_tag_matches` takes a bare tag, so a text that names tags
+    without digests (the spike report) still checks out."""
+    blocks = fenced_blocks(text, PIN_TAG)
+    if len(blocks) != 1:
+        raise ValueError(f"expected one {PIN_TAG} block, found {len(blocks)}")
+    pin = {}
+    for line in blocks[0].splitlines():
+        key, _, value = line.partition(":")
+        pin[key.strip()] = value.strip()
+    if set(pin) != PIN_KEYS:
+        raise ValueError(f"pin keys {sorted(pin)} differ from {sorted(PIN_KEYS)}")
+    version = pin["version"]
+    for key in sorted(IMAGE_KEYS):
+        ref = pin[key]
+        if not ref.startswith(IMAGE_REGISTRY):
+            raise ValueError(f"{key} image is not under {IMAGE_REGISTRY}")
+        if DIGEST_SEPARATOR not in ref:
+            raise ValueError(f"{key} image has no digest")
+        digest = DIGEST_PATTERN.search(ref)
+        if digest is None:
+            raise ValueError(f"{key} digest is malformed")
+        name, _, tag = ref[len(IMAGE_REGISTRY) : digest.start()].partition(":")
+        if name != ALLOWED_IMAGE_BY_KEY[key]:
+            raise ValueError(f"{key} image {name!r} is not an allowed image")
+        if not image_tag_matches(tag, version, native=key == "uber-native"):
+            raise ValueError(f"{key} tag {tag!r} does not match version {version}")
+    return pin

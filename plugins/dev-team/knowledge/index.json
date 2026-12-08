@@ -3323,7 +3323,7 @@
   },
   "plugins/dev-team/skills/contract-testing/SKILL.md": {
     "Parse Arguments": {
-      "summary": "Positional: `<component>`.",
+      "summary": "Positional: `<target>`.",
       "anchor": "parse-arguments"
     },
     "Glossary": {
@@ -3363,15 +3363,19 @@
       "anchor": "7-report"
     },
     "Stop conditions": {
-      "summary": "| Condition | Message | Next command | Result line |",
+      "summary": "Each row has an id.",
       "anchor": "stop-conditions"
     },
     "Flag rules": {
-      "summary": "`--approved` skips the role prompt only.",
+      "summary": "`--yes` approves the component and its roles.",
       "anchor": "flag-rules"
     },
+    "Audit trail": {
+      "summary": "Each human gate (roles, artifact or draft approval, other-tool) and each `--yes` bypass appends an `approval` entry to `.claude/metrics/config-changelog.jsonl` in the target repo.",
+      "anchor": "audit-trail"
+    },
     "Constraints": {
-      "summary": "Write only test code, test configuration, test dependencies, and contract artifacts.",
+      "summary": "Write only test code, test configuration, test dependencies, contract artifacts, and the audit entry.",
       "anchor": "constraints"
     },
     "Final line": {

@@ -10,26 +10,41 @@ SKILL.md step 2 (other-tool check) and step 4 (artifact approval) follow the rul
 | Events | AsyncAPI, one operation per test | `ASYNC_API_SCHEMA` |
 | gRPC | `.proto` plus examples | `GRPC_PROTOBUF` |
 | GraphQL | `.graphql` plus examples | `GRAPHQL_SCHEMA` |
-| SOAP | SoapUI project | `SOAP_HTTP` or `SOAP_UI` |
+| SOAP | SoapUI project or WSDL | `SOAP_HTTP` or `SOAP_UI` |
 
-## Existing artifact
+## Existing contract artifact
 
 1. Reuse an existing contract artifact unchanged. Never edit it, and never add examples to it.
-2. Parse-check the artifact before any other work.
-3. If it does not parse, stop. Write no test. Report the file and the parse error.
+2. Parse-check the contract artifact before any other work.
+3. If it does not parse, follow the `unparseable-artifact` condition in [SKILL.md](../SKILL.md#stop-conditions).
 
 ## Drafts
 
-1. With no contract artifact, draft one from the code. Mark it `unverified`.
+A draft starts `unapproved` and becomes approved only when a human approves it.
+
+1. With no contract artifact, draft one from the code. Mark it `unapproved`.
 2. Write no test until the user approves the draft.
-3. If the user declines the draft, write no test. Report the artifact as not approved.
-4. Under `--unattended` or `--approved`, write the drafts and no test. The result is `draft-only`. List the draft paths. The next command is `/contract-testing <component>`.
+3. If the user declines the draft, follow the `draft-declined` condition in [SKILL.md](../SKILL.md#stop-conditions).
+4. When the run is unattended or `--yes`, follow the `drafts-unapproved` condition in [SKILL.md](../SKILL.md#stop-conditions).
 
 ## Examples
 
 Draft missing examples as a separate examples artifact. The same approval rule applies.
 
-`microcks test --dry-run` loads one `--artifact` only. A dry-run therefore cannot use a separate examples artifact. A server accepts one, and its operation keys read `VERB /path`. Put examples inline only in a main artifact that the skill drafted itself. Source: rows 3, 4, and 5 of `docs/spikes/microcks-runtime-spike.md`.
+`microcks test --dry-run` loads one `--artifact` only. A dry-run therefore cannot use a separate examples artifact. A server accepts one, and its operation keys read `VERB /path`. Put examples inline only in a contract artifact that the skill drafted itself.
+
+An existing contract artifact with no inline examples, on a dry-run-only stack (one that runs `microcks test --dry-run` and has no Microcks server): report each such operation as uncovered with the reason "no examples". Do not draft a separate examples artifact for it. The dry-run cannot load one.
+
+## Redaction
+
+Drafts and reports must not leak secrets.
+
+| Where | Rule |
+| --- | --- |
+| Drafted examples | Use synthetic placeholder values, such as `example-id-1` or `user@example.com`. |
+| Values from the project | Never copy a value from config, `.env` files, secrets, or fixtures when it looks like a credential: a key, token, password, connection string, or auth header. |
+| Setup-error cause lines | Replace each auth header, credential, and token with `<redacted>`. |
+| Reports | Replace each auth header, credential, and token with `<redacted>`. |
 
 ## AI Copilot
 
@@ -43,5 +58,5 @@ Microcks AI Copilot is off by default. The Microcks property `ai-copilot.enabled
 | Spring Cloud Contract | Dependency `spring-cloud-starter-contract-verifier`; plugin `spring-cloud-contract-maven-plugin` or `org.springframework.cloud.contract`; a `contracts/` directory under `src/test/resources/` |
 | Specmatic | File `specmatic.json`, `specmatic.yaml`, or `specmatic.yml`; dependency `io.specmatic` or `specmatic` |
 
-- Interactive: name the tool and ask before you add Microcks.
-- `--unattended` or `--approved`: add nothing. The result is `blocked`.
+- Interactive: name the tool and ask before you add Microcks. If the user declines, follow the `other-tool-declined` condition in [SKILL.md](../SKILL.md#stop-conditions).
+- Unattended or `--yes`: add nothing. Follow the `other-tool-unattended` condition in [SKILL.md](../SKILL.md#stop-conditions).
