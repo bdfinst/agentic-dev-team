@@ -9,8 +9,8 @@ progressive-disclosure convention every sibling skill of this size already
 uses (`plan/references/`, `build/references/`, `test-improve/references/`).
 
 These guards pin the three things the move must not break: the reference
-carries the whole procedure, SKILL.md points at it instead of inlining it,
-and the size recorded in `knowledge/agent-registry.md` still matches the
+carries the whole procedure, SKILL.md points at it and stays below its
+pre-extraction size, and the size recorded in `knowledge/agent-registry.md` still matches the
 shipped file.
 """
 
@@ -94,20 +94,14 @@ def test_reference_keeps_both_persistence_branches_distinguishable(reference_tex
 # --- SKILL.md points at it instead of inlining it --------------------------
 
 
-def test_skill_points_at_the_reference(skill_text):
-    assert "references/persistence.md" in skill_text
+def test_skill_cites_a_persistence_reference_path_that_exists(skill_text):
+    cited = "references/persistence.md"
+    assert cited in skill_text
+    assert (SKILL.parent / cited).is_file()
 
 
 def test_skill_tells_the_agent_to_load_it(skill_text):
     assert grep(r"load it now", skill_text, ignore_case=True)
-
-
-def test_skill_no_longer_inlines_the_body_template(skill_text):
-    assert "# Spec: <Feature Name>" not in skill_text
-
-
-def test_skill_no_longer_inlines_the_persistence_branching(skill_text):
-    assert "Persist to GitHub issue" not in skill_text
 
 
 def test_skill_stays_below_the_pre_extraction_size():

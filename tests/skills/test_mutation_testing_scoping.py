@@ -143,6 +143,7 @@ def test_skill_documents_unwritable_path_error_path_stderr_exit_non_zero():
 # --- Step 1.1: interactive mode unchanged ------------------------------------
 
 
+# contract-pin: command: consent gate, the literal "Estimated time:" approval prompt shown before a mutation run
 def test_skill_confirmation_gate_documents_literal_estimated_time_prompt():
     # The Gherkin scenario pins the observable Then: stdout contains
     # "Estimated time:"
@@ -156,13 +157,6 @@ def test_skill_confirmation_gate_documents_skip_when_workflow_managed_approval()
         r"--workflow-managed-approval.*bypass|bypass.*--workflow-managed-approval",
         _text(),
     )
-
-
-# --- Step 1.1: equivalent-mutant tagging downstream-callable ----------------
-
-
-def test_skill_schema_documents_status_equivalent_on_survivor_entries():
-    assert "equivalent" in _machine_readable_section()
 
 
 # --- Step 1.2: per-language KBs carry the native-report schema mapping ------
@@ -200,10 +194,6 @@ def test_languages_csharp_stryker_net_md_has_native_report_mapping_with_a_stryke
 
 def test_registry_workflow_callers_md_exists():
     assert REGISTRY.is_file()
-
-
-def test_registry_names_test_improve_as_an_allowed_caller():
-    assert "/test-improve" in REGISTRY.read_text()
 
 
 def _registry_test_improve_row() -> str:

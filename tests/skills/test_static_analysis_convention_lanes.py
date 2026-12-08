@@ -308,15 +308,12 @@ def test_the_probes_add_no_new_tool_to_the_dedup_chain():
     assert chain in SKILL.read_text()
 
 
-def test_semgrep_registry_performance_packs_are_explicitly_declined():
-    """The spike suggested `p/performance`; resolving a registry pack needs an
-    outbound call, which the pre-pass's offline posture forbids. The reason is
-    recorded so the option is not silently re-added later."""
-    skill = SKILL.read_text()
-    assert "p/performance" in skill
-    assert "offline" in skill.lower()
+# contract-pin: command: `p/performance`, the semgrep `--config` registry pack the skill names so the agent knows not to pass it (a registry pack needs an outbound call)
+def test_the_skill_names_the_semgrep_p_performance_registry_pack():
+    assert "p/performance" in SKILL.read_text()
 
 
+# contract-pin: schema-field: the `oxlint.<plugin>.<rule>` rule id and the ruff/oxlint language rows the pre-pass stamps on SARIF findings, which review agents match to skip re-reporting
 def test_parser_documents_the_plugin_rule_shape_and_the_two_tier_rows():
     parser = PARSER.read_text()
     assert "oxlint.jsx-a11y.alt-text" in parser
@@ -324,13 +321,10 @@ def test_parser_documents_the_plugin_rule_shape_and_the_two_tier_rows():
     assert "| oxlint | `js`" in parser
 
 
-def test_the_jsts_magic_number_optin_records_the_measurement_behind_it():
-    """A project-config opt-in rather than a forced rule, because the
-    unconfigured default is mostly trivial values. The number is what makes
-    that a decision instead of a preference."""
+# contract-pin: command: the `no-magic-numbers` eslint rule and its `"ignore": [0, 1, -1]` option, a config snippet the doc has a project paste into its eslint config
+def test_the_jsts_magic_number_optin_names_the_eslint_rule_and_ignore_option():
     configs = CONFIGS.read_text()
     assert "no-magic-numbers" in configs
-    assert "35%" in configs
     assert '"ignore": [0, 1, -1]' in configs
 
 

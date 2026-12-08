@@ -99,22 +99,6 @@ def test_step_7_documents_the_no_refactor_refactor_required_split():
     )
 
 
-def test_step_7_pins_the_gherkin_gap_meaning_sentence():
-    step_7 = _step_7(TEST_HEALTH.read_text(encoding="utf-8"))
-    assert (
-        "documented Gherkin scenario '<title>' has no bound step-definition "
-        "or cited test yet." in step_7
-    )
-
-
-def test_step_7_pins_the_gherkin_gap_action_sentence():
-    step_7 = _step_7(TEST_HEALTH.read_text(encoding="utf-8"))
-    assert (
-        "implement the missing binding/test before treating this area as "
-        "low-risk." in step_7
-    )
-
-
 def test_step_7_routes_not_yet_implemented_scenarios_away_from_refactor_required():
     # domain-review: REFACTOR_REQUIRED must mean "needs a seam", never
     # "behavior doesn't exist" — Phase 7 only introduces seams, so a

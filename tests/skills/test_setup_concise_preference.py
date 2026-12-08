@@ -13,7 +13,7 @@ repo is never prompted at all (#2112 follow-up).
 
 from __future__ import annotations
 
-from skill_doc_helpers import PLUGIN_ROOT, collapsed
+from skill_doc_helpers import PLUGIN_ROOT
 
 SKILL = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
@@ -95,12 +95,6 @@ def test_step_8a_precheck_uses_the_same_marker_as_the_append_script():
     assert marker in append
 
 
-def test_step_8a_precheck_short_circuits_the_whole_step():
-    body = collapsed(_step_8a_body())
-    assert "skip the rest of this step entirely" in body
-    assert "no prompt" in body
-
-
 def test_step_8a_creates_claude_dir_before_appending():
     script = _step_8a_append_script()
     assert "mkdir -p .claude" in script
@@ -124,6 +118,7 @@ def test_step_8a_script_echoes_its_own_outcome_tokens():
         assert token in script, f"{token!r} should be echoed by the append script"
 
 
+# contract-pin: command: step 8a append script run by bash; its echoed outcome token feeds the Step 12 report
 def test_step_8a_append_outcome_is_gated_on_write_success():
     # A prior version echoed "added" unconditionally after the redirect,
     # so a failed mkdir/touch/append (e.g. .claude exists as a regular

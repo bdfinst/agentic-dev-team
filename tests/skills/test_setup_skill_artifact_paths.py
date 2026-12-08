@@ -16,12 +16,14 @@ from skill_doc_helpers import PLUGIN_ROOT
 SKILL = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
 
+# contract-pin: path: .claude/memory/, .claude/metrics/, .claude/plans/ entries /setup writes to the project .gitignore, read by git; directories defined in hooks/lib/artifact_paths.py
 def test_step_11_appended_block_covers_claude_scoped_domains():
     assert ".claude/memory/" in SKILL
     assert ".claude/metrics/" in SKILL
     assert ".claude/plans/" in SKILL
 
 
+# contract-pin: path: .dev-team-reports/ entry /setup writes to the project .gitignore, read by git; root defined in hooks/lib/artifact_paths.py
 def test_step_11_appended_block_covers_dev_team_reports():
     assert ".dev-team-reports/" in SKILL
     assert ".claude/reports/" not in SKILL
@@ -37,6 +39,7 @@ def test_step_11_marker_was_bumped_for_idempotent_reprovisioning():
     assert "#1406" in SKILL
 
 
+# contract-pin: schema-field: DEV_TEAM_REPORTS env var that /setup describes as an on/off opt-out, never a path override
 def test_no_path_override_claim_remains_for_either_env_var():
     assert "relocated `reports/` via `DEV_TEAM_REPORTS`" not in SKILL
     assert "relocated `metrics/` via" not in SKILL

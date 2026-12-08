@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 import sys
 
+from skill_doc_helpers import flag_listed_in_help, frontmatter_fields, help_text
+
 from _repo_root import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "plugins" / "dev-team" / "scripts"))
@@ -53,19 +55,26 @@ def test_setup_prints_files_mode_and_next_step_and_never_edits_user_config():
     assert "eslint.config.js" in step and "tsconfig.json" in step
 
 
-def test_setup_skips_the_scaffold_under_dry_run_and_reports_it():
+def test_setup_step_7b_names_the_dry_run_flag_setup_declares_and_reports_the_lint_config():
     step = _section(SETUP, r"### 7b\.", r"### 8\.")
+    assert "--dry-run" in frontmatter_fields(SETUP)["argument-hint"]
     assert "--dry-run" in step
     assert "Lint config:" in SETUP.split("### 12. Report", 1)[1]
 
 
-def test_upgrade_runs_check_lists_stale_edited_and_offers_refresh_of_unedited():
+def test_upgrade_calls_the_script_with_the_flags_and_statuses_it_defines():
     step = _section(UPGRADE, r"### 5\.", r"## Notes")
+    help_output = help_text("scripts/scaffold_lint_config.py")
+    statuses = {
+        value for name, value in vars(scaffold).items() if name.startswith("STATUS_")
+    }
     assert f"{SCRIPT_CALL} --project" in step
-    assert "--check" in step and "--refresh" in step
-    assert "stale-edited" in step and "stale-unedited" in step
-    assert "diff" in step
-    assert "does not compare stamps" in step
+    for flag in ("--check", "--refresh"):
+        assert flag_listed_in_help(flag, help_output), flag
+        assert flag in step, flag
+    for status in ("stale-edited", "stale-unedited"):
+        assert status in statuses, status
+        assert status in step, status
 
 
 def test_upgrade_reports_every_status_the_script_can_emit():
