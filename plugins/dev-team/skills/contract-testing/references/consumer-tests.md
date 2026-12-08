@@ -4,7 +4,7 @@ SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A consumer te
 
 ## Setup by stack
 
-The Stack column uses the keys in [tool-detection](tool-detection.md#tools). Take the mock image from the `uber` line of the pin block in [tool-detection](tool-detection.md#version-pin). Never write a version or an image tag in a generated test or in this file.
+The Stack column uses the keys in [tool-detection](tool-detection.md#tools). Each row uses the `uber` image from the pin block. Follow the [container rules](run-rules.md#containers).
 
 | Stack | Setup |
 | --- | --- |
@@ -14,11 +14,8 @@ The Stack column uses the keys in [tool-detection](tool-detection.md#tools). Tak
 | dotnet | Create the mock container with the `Microcks.Testcontainers` module. Pass the pinned `uber` image. |
 | cli | Use this row for a stack with no module row above. Start the pinned `uber` image through the generic container API of the test framework. Load the artifact with `microcks import` against the container's `/api/` URL. |
 
-1. Bind each Microcks port to loopback only. Use the stack's port-binding option, so the published port reads `127.0.0.1:<host>:<container>`.
-2. Wait for the container to answer before the first test call. Apply the timeout in [tool-detection](tool-detection.md#progress-and-timeout).
-3. Load the approved contract artifact, and its examples artifact when one exists, into the mock before the test calls it.
-4. Point the consumer's client at the mock URL. The mock serves a REST operation at `/rest/<service name with + for spaces>/<version>/<path>`.
-5. Stop the container when the test ends.
+1. Load the approved contract artifact, and its examples artifact when one exists, into the mock before the test calls it.
+2. Point the consumer's client at the mock URL. The mock serves a REST operation at `/rest/<service name with + for spaces>/<version>/<path>`.
 
 ## Assertions
 
@@ -34,16 +31,9 @@ The mock returns the example response for any request, so it never rejects a req
 
 ## Mutations
 
-Mutations show that the assertions can fail. Run every row against every consumer test, after the unmutated run passes. The scratch directory is a directory in the build tree that version control ignores, so a copy compiles against the project. A mutated test that still passes gets the `vacuous` status.
+Run every row against every consumer test, after the unmutated run passes. Follow the [mutation rules](run-rules.md#mutations) and the [scratch directory](run-rules.md#scratch-directory) rule.
 
 | Mutation | Target | Expected failing check | Restore |
 | --- | --- | --- | --- |
 | Change the test's input so that the consumer sends a request that breaks the artifact, such as a missing required field. | A scratch copy of the generated test in the scratch directory. | The request assertion. | Delete the scratch copy. The generated test is unchanged. |
 | Skip the call to the mock. | A scratch copy of the generated test in the scratch directory. | The mock-invoked assertion. | Delete the scratch copy. The generated test is unchanged. |
-
-Rules for every mutation:
-
-1. Make each mutation on a scratch copy. Never edit the generated test, production code, or a hand-written file.
-2. Put every copy in the scratch directory. Remove the directory at the end of the run and at the start of the next run.
-3. Run one mutation at a time. Delete its scratch copy before the next one.
-4. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count.

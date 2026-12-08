@@ -1,16 +1,18 @@
-"""Structure of contract-testing/references/consumer-tests.md: the per-stack
-setup table, the three assertions, and the mutation table. No test starts a
-container."""
+"""Structure of contract-testing/references/consumer-tests.md and
+provider-tests.md: the per-stack setup table, the three assertions, the runner
+and run-path tables, and the mutation tables. No test starts a container."""
 
 from __future__ import annotations
 
 import re
 
 import pytest
-from skill_doc_helpers import PLUGIN_ROOT, h2_section, table_rows
+from skill_doc_helpers import PIN_KEYS, PLUGIN_ROOT, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 CONSUMER_FILE = SKILL_DIR / "references" / "consumer-tests.md"
+PROVIDER_FILE = SKILL_DIR / "references" / "provider-tests.md"
+ARTIFACTS_FILE = SKILL_DIR / "references" / "contract-artifacts.md"
 TOOLS_FILE = SKILL_DIR / "references" / "tool-detection.md"
 
 # Stack rows that name no Testcontainers module. `cli` is the one of them that
@@ -26,6 +28,12 @@ ASSERTIONS = ["Mock invoked", "Request conforms", "Consumer behavior"]
 MUTATED_CHECKS = {"request": "Request conforms", "mock-invoked": "Mock invoked"}
 MUTATION_COLUMNS = ["Mutation", "Target", "Expected failing check", "Restore"]
 SCRATCH_TARGET = "scratch copy"
+# A runner id is an upper-case word with underscores, in a code span.
+RUNNER_PATTERN = re.compile(r"`([A-Z][A-Z_]+)`")
+# The run path a stack with no module takes, and the pin key of its image.
+DRY_RUN_PATH = "Dry-run"
+SERVER_RUN_PATH = "Server run"
+PATH_IMAGES = {DRY_RUN_PATH: "uber-native", SERVER_RUN_PATH: "uber"}
 # Path words that mark a production or hand-written location.
 PRODUCTION_PATH = re.compile(
     r"(?:\b(?:src|app|lib|main|pkg|cmd)/)|\bproduction\b|\bhand-written\b",
@@ -36,6 +44,16 @@ PRODUCTION_PATH = re.compile(
 @pytest.fixture(scope="module")
 def consumer_text() -> str:
     return CONSUMER_FILE.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def provider_text() -> str:
+    return PROVIDER_FILE.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def artifacts_text() -> str:
+    return ARTIFACTS_FILE.read_text(encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -65,22 +83,29 @@ def mutation_rows(consumer_text: str) -> list[dict[str, str]]:
     return table_rows(h2_section(consumer_text, "Mutations"))
 
 
+def row_problems(row: dict[str, str]) -> list[str]:
+    """Why one mutation row is not a safe, restorable mutation. Empty when its
+    target is a scratch copy outside production paths and its expected failing
+    check and restore are filled in."""
+    name = row["Mutation"]
+    problems = []
+    if SCRATCH_TARGET not in row["Target"].lower():
+        problems.append(f"{name}: Target is not a scratch copy")
+    if PRODUCTION_PATH.search(row["Target"]):
+        problems.append(f"{name}: Target names a production path")
+    for column in ("Expected failing check", "Restore"):
+        if not row[column]:
+            problems.append(f"{name}: empty {column}")
+    return problems
+
+
 def mutation_problems(rows: list[dict[str, str]]) -> list[str]:
     """Why the mutation rows break the consumer mutation contract. Empty when
-    there are exactly two rows with a scratch-copy target, a non-empty restore,
-    and failing checks that name two different assertions."""
+    there are exactly two rows that pass `row_problems` and whose failing checks
+    name two different assertions."""
     if len(rows) != 2:
         return [f"expected 2 mutation rows, got {len(rows)}"]
-    problems = []
-    for row in rows:
-        name = row["Mutation"]
-        if SCRATCH_TARGET not in row["Target"].lower():
-            problems.append(f"{name}: Target is not a scratch copy")
-        if PRODUCTION_PATH.search(row["Target"]):
-            problems.append(f"{name}: Target names a production path")
-        for column in ("Expected failing check", "Restore"):
-            if not row[column]:
-                problems.append(f"{name}: empty {column}")
+    problems = [problem for row in rows for problem in row_problems(row)]
     named = [
         [key for key in MUTATED_CHECKS if key in row["Expected failing check"].lower()]
         for row in rows
@@ -89,6 +114,61 @@ def mutation_problems(rows: list[dict[str, str]]) -> list[str]:
         problems.append(f"each failing check must name one assertion: {named}")
     elif named[0] == named[1]:
         problems.append(f"both rows name the {named[0][0]} check")
+    return problems
+
+
+def provider_mutation_problems(rows: list[dict[str, str]]) -> list[str]:
+    """Why the provider mutation table breaks its contract. Empty when it holds
+    exactly one row that passes `row_problems`."""
+    if len(rows) != 1:
+        return [f"expected 1 mutation row, got {len(rows)}"]
+    return row_problems(rows[0])
+
+
+def runner_ids(cell: str) -> list[str]:
+    """The runner ids a table cell names, in order."""
+    return RUNNER_PATTERN.findall(cell)
+
+
+def runner_problems(
+    provider_rows: list[dict[str, str]], api_rows: list[dict[str, str]]
+) -> list[str]:
+    """Why the provider runner table does not cover the API types table's
+    runners. Empty when each table lists the same runner set, with no runner
+    twice in the provider table, and every provider row names its target."""
+    expected = {r for row in api_rows for r in runner_ids(row["Runner"])}
+    listed = [r for row in provider_rows for r in runner_ids(row["Runner"])]
+    problems = []
+    if set(listed) != expected:
+        problems.append(
+            f"missing {sorted(expected - set(listed))}, extra {sorted(set(listed) - expected)}"
+        )
+    if len(listed) != len(set(listed)):
+        problems.append(f"runner listed twice in {listed}")
+    problems += [
+        f"{row['Runner']}: empty Target" for row in provider_rows if not row["Target"]
+    ]
+    return problems
+
+
+def run_path_problems(rows: list[dict[str, str]]) -> list[str]:
+    """Why the run-path table does not map each path to its pin key. Empty when
+    the rows are the dry-run and server-run paths, in that order, each with the
+    image key that path needs and a non-empty Applies when."""
+    paths = [row["Path"] for row in rows]
+    if paths != list(PATH_IMAGES):
+        return [f"paths {paths} differ from {list(PATH_IMAGES)}"]
+    problems = []
+    for row in rows:
+        image = row["Image from the pin block"].strip("`")
+        if image not in PIN_KEYS:
+            problems.append(f"{row['Path']}: {image!r} is not a pin key")
+        elif image != PATH_IMAGES[row["Path"]]:
+            problems.append(
+                f"{row['Path']}: image {image!r}, expected {PATH_IMAGES[row['Path']]!r}"
+            )
+        if not row["Applies when"]:
+            problems.append(f"{row['Path']}: empty Applies when")
     return problems
 
 
@@ -238,3 +318,161 @@ def row_with(**changes: str) -> dict[str, str]:
 )
 def test_mutation_check_flags_each_way_a_row_breaks_the_contract(rows, expected):
     assert mutation_problems(rows) == expected
+
+
+API_ROWS = [
+    {"API": "REST", "Runner": "`OPEN_API_SCHEMA`"},
+    {"API": "SOAP", "Runner": "`SOAP_HTTP` or `SOAP_UI`"},
+]
+
+
+def provider_row(runner: str, target: str = "t") -> dict[str, str]:
+    return {"Runner": runner, "Target": target}
+
+
+def test_provider_runners_equal_the_api_types_runners(provider_text, artifacts_text):
+    provider_rows = table_rows(h2_section(provider_text, "Runners"))
+    api_rows = table_rows(h2_section(artifacts_text, "API types"))
+    assert runner_problems(provider_rows, api_rows) == []
+
+
+@pytest.mark.parametrize(
+    ("provider_rows", "expected"),
+    [
+        (
+            [provider_row("`OPEN_API_SCHEMA`"), provider_row("`SOAP_HTTP`")],
+            ["missing ['SOAP_UI'], extra []"],
+        ),
+        (
+            [
+                provider_row("`OPEN_API_SCHEMA`"),
+                provider_row("`SOAP_HTTP`"),
+                provider_row("`SOAP_UI`"),
+                provider_row("`GRPC_PROTOBUF`"),
+            ],
+            ["missing [], extra ['GRPC_PROTOBUF']"],
+        ),
+        (
+            [
+                provider_row("`OPEN_API_SCHEMA`"),
+                provider_row("`SOAP_HTTP`"),
+                provider_row("`SOAP_UI`"),
+                provider_row("`SOAP_UI`"),
+            ],
+            [
+                "runner listed twice in ['OPEN_API_SCHEMA', 'SOAP_HTTP', 'SOAP_UI', 'SOAP_UI']"
+            ],
+        ),
+        (
+            [
+                provider_row("`OPEN_API_SCHEMA`", ""),
+                provider_row("`SOAP_HTTP`"),
+                provider_row("`SOAP_UI`"),
+            ],
+            ["`OPEN_API_SCHEMA`: empty Target"],
+        ),
+        (
+            [
+                provider_row("`OPEN_API_SCHEMA`"),
+                provider_row("`SOAP_HTTP`"),
+                provider_row("`SOAP_UI`"),
+            ],
+            [],
+        ),
+    ],
+)
+def test_runner_check_flags_a_missing_extra_repeated_or_targetless_runner(
+    provider_rows, expected
+):
+    assert runner_problems(provider_rows, API_ROWS) == expected
+
+
+def run_path_row(path: str, image: str, applies: str = "x") -> dict[str, str]:
+    return {"Path": path, "Applies when": applies, "Image from the pin block": image}
+
+
+# contract-pin: schema-field: run-path table paths and their pin keys
+def test_run_path_table_maps_dry_run_to_the_native_image_and_server_run_to_uber(
+    provider_text,
+):
+    rows = table_rows(h2_section(provider_text, "Run path"))
+    assert run_path_problems(rows) == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        (
+            [
+                run_path_row("Dry-run", "`uber-native`"),
+                run_path_row("Server run", "`uber`"),
+            ],
+            [],
+        ),
+        (
+            [
+                run_path_row("Server run", "`uber`"),
+                run_path_row("Dry-run", "`uber-native`"),
+            ],
+            ["paths ['Server run', 'Dry-run'] differ from ['Dry-run', 'Server run']"],
+        ),
+        (
+            [run_path_row("Dry-run", "`uber`"), run_path_row("Server run", "`uber`")],
+            ["Dry-run: image 'uber', expected 'uber-native'"],
+        ),
+        (
+            [
+                run_path_row("Dry-run", "`uber-native`"),
+                run_path_row("Server run", "`latest`"),
+            ],
+            ["Server run: 'latest' is not a pin key"],
+        ),
+        (
+            [
+                run_path_row("Dry-run", "`uber-native`", ""),
+                run_path_row("Server run", "`uber`"),
+            ],
+            ["Dry-run: empty Applies when"],
+        ),
+    ],
+)
+def test_run_path_check_flags_a_wrong_order_image_or_empty_condition(rows, expected):
+    assert run_path_problems(rows) == expected
+
+
+def test_provider_mutation_table_has_the_planned_columns(provider_text):
+    rows = table_rows(h2_section(provider_text, "Mutation"))
+    assert rows
+    assert list(rows[0]) == MUTATION_COLUMNS
+
+
+def test_provider_mutation_table_holds_one_scratch_copy_mutation(provider_text):
+    rows = table_rows(h2_section(provider_text, "Mutation"))
+    assert provider_mutation_problems(rows) == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        ([GOOD_ROW], []),
+        ([], ["expected 1 mutation row, got 0"]),
+        ([GOOD_ROW, MOCK_ROW], ["expected 1 mutation row, got 2"]),
+        (
+            [row_with(Target="The contract artifact.")],
+            ["m: Target is not a scratch copy"],
+        ),
+        (
+            [row_with(Target="A scratch copy of src/main/api.yaml")],
+            ["m: Target names a production path"],
+        ),
+        (
+            [row_with(**{"Expected failing check": ""})],
+            ["m: empty Expected failing check"],
+        ),
+        ([{**GOOD_ROW, "Restore": ""}], ["m: empty Restore"]),
+    ],
+)
+def test_provider_mutation_check_flags_each_way_the_row_breaks_the_contract(
+    rows, expected
+):
+    assert provider_mutation_problems(rows) == expected

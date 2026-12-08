@@ -1,0 +1,22 @@
+# Run rules
+
+[consumer-tests](consumer-tests.md) and [provider-tests](provider-tests.md) share these rules. They apply to every container that a test starts and to every mutation.
+
+## Containers
+
+1. Take each image from the pin block in [tool-detection](tool-detection.md#version-pin). Never write a version or an image tag in a generated test or in a reference file.
+2. Bind each Microcks port to loopback only. Use the stack's port-binding option, so the published port reads `127.0.0.1:<host>:<container>`.
+3. Wait for each container to answer before the first call. Apply the timeout in [tool-detection](tool-detection.md#progress-and-timeout).
+4. Stop each container when the test ends.
+
+## Scratch directory
+
+The scratch directory is a directory in the build tree that version control ignores, so a copy compiles against the project. Remove it at the end of the run and at the start of the next run.
+
+## Mutations
+
+A mutation shows that a test can fail. Run each one after the unmutated run passes. A mutated test that still passes gets the `vacuous` status.
+
+1. Make each mutation on a scratch copy in the scratch directory. Never edit the generated test, the approved artifact, production code, or a hand-written file.
+2. Run one mutation at a time. Delete its scratch copy before the next one.
+3. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count.

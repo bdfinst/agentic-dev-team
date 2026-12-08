@@ -1,0 +1,78 @@
+# Provider tests
+
+SKILL.md step 5 (write) and step 6 (verify) follow the rules here. A provider test runs the Microcks runner for the contract artifact against the component's own system under test (SUT), which the test starts locally.
+
+## Runners
+
+Take the runner from the Runner column of the API types table in [contract-artifacts](contract-artifacts.md#api-types). Give the runner the approved contract artifact. The Target column is what the runner connects to.
+
+| Runner | Target |
+| --- | --- |
+| `OPEN_API_SCHEMA` | The base URL of the local SUT. |
+| `ASYNC_API_SCHEMA` | The Kafka address and the private topic of the test broker. |
+| `GRPC_PROTOBUF` | The host and port of the local SUT. |
+| `GRAPHQL_SCHEMA` | The GraphQL endpoint URL of the local SUT. |
+| `SOAP_HTTP` | The endpoint URL of the local SUT. |
+| `SOAP_UI` | The endpoint URL of the local SUT. |
+
+## System under test
+
+1. Start the SUT locally for the test, from the component's own code.
+2. Replace each dependency of the SUT, such as a database or a downstream service, with an in-process fake or a local stub. The SUT makes no call outside the machine.
+3. Point the runner only at the local SUT. Never use a URL from the artifact's `servers` section.
+4. Stop the SUT when the test ends.
+5. A Microcks container reaches the SUT through `host.docker.internal`. This name was verified on macOS with OrbStack only.
+
+## Run path
+
+Use the stack's Microcks module when it has one. Start the pinned `uber` image through the module, load the artifact, and run the test through the module.
+
+A stack with no module (the `cli` row of [tool-detection](tool-detection.md#tools)) uses one of two paths. Pick the first that applies:
+
+| Path | Applies when | Image from the pin block |
+| --- | --- | --- |
+| Dry-run | The runner is `OPEN_API_SCHEMA` and the contract artifact holds its examples inline. | `uber-native` |
+| Server run | Every other case: the examples are in a separate examples artifact, or the runner is another one. | `uber` |
+
+Dry-run needs the `uber-native` image, and the CLI rejects the plain `uber` image for it. It loads one `--artifact`, so the examples must be inline (see [Examples](contract-artifacts.md#examples)):
+
+```bash
+microcks test '<service>:<version>' <target> OPEN_API_SCHEMA --dry-run \
+  --image <uber-native image> --waitFor 30sec --artifact <artifact path>
+```
+
+A server run starts the pinned `uber` image, loads the artifact and the examples artifact with `microcks import`, and runs the test against that server:
+
+```bash
+microcks test '<service>:<version>' <target> <runner> \
+  --microcksURL=<server URL>/api/ --waitFor 30sec
+```
+
+To limit a run to some operations, pass `--filteredOperations` as a JSON array of `VERB /path` names, such as `'["GET /orders/{id}"]'`. A plain name is a usage error.
+
+## Async provider tests
+
+`ASYNC_API_SCHEMA` always uses a server run. A dry-run of an async test failed in the tested setup, so never use one.
+
+1. Start three containers on one private network: a single-node Kafka broker, the pinned `uber` image, and the pinned `async-minion` image.
+2. Set these on the `uber` container: `ASYNC_API_ENABLED=true`, `ASYNC_MINION_URL`, `KAFKA_BOOTSTRAP_SERVER`, and `TEST_CALLBACK_URL`.
+3. Set these on the minion: `MICROCKS_HOST_PORT`, `KAFKA_BOOTSTRAP_SERVER`, and `ASYNC_PROTOCOLS=,KAFKA`.
+4. Follow the [container rules](run-rules.md#containers) for all three containers.
+5. Make the SUT publish to a private topic that only this test uses. Keep it publishing for the whole `--waitFor` window, because the test passes or fails on the messages it reads in that window.
+6. Never read the topic that the Microcks mock publishes to. It passes with no producer, so it is no evidence about the SUT.
+
+A topic with no messages fails the test, and the output has no reason line.
+
+## Exit code and output
+
+1. Gate on the exit code of the `microcks test` command. Exit 0 means the test passed. Exit 1 means the test ran and failed. Any other code means the command did not run as written, so report a `setup-error`.
+2. On exit 1, read the `[FAIL]` lines to name each failing operation. Read the reason lines to name the field.
+3. A filter that matches no operation passes with exit 0 and no operation lines. Require every expected operation to appear as a `[PASS]` line in the output. An expected operation that is absent makes the run vacuous. Never report it as passing.
+
+## Mutation
+
+Run the mutation on every provider test, after the unmutated run passes. Follow the [mutation rules](run-rules.md#mutations) and the [scratch directory](run-rules.md#scratch-directory) rule.
+
+| Mutation | Target | Expected failing check | Restore |
+| --- | --- | --- | --- |
+| Break one response field of one operation, such as a changed type. Serve a Microcks mock from that artifact. Point the generated provider test at the mock, instead of at the local SUT. | A scratch copy of the contract artifact in the scratch directory. | The runner's schema check on the broken field of that operation. | Stop the mock and delete the scratch copy. The approved artifact and the generated test are unchanged. |
