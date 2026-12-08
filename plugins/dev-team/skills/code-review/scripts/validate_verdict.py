@@ -147,7 +147,7 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
     }
 
 
-def _repo_root() -> Path:
+def repo_root() -> Path:
     """The git top-level directory, or the working directory outside a repo."""
     try:
         proc = subprocess.run(
@@ -162,7 +162,7 @@ def _repo_root() -> Path:
     return Path(proc.stdout.strip())
 
 
-def _normalize_path(value: str) -> str:
+def normalize_path(value: str) -> str:
     """Same normalization as ``finding_signature``: forward slashes, no
     leading ``./``."""
     text = value.replace("\\", "/")
@@ -171,10 +171,10 @@ def _normalize_path(value: str) -> str:
     return text
 
 
-def _read_lines(root: Path, file: str) -> list[str] | None:
+def read_lines(root: Path, file: str) -> list[str] | None:
     """The file's lines, or ``None`` when it cannot be read."""
     try:
-        text = (root / _normalize_path(file)).read_text(
+        text = (root / normalize_path(file)).read_text(
             encoding="utf-8", errors="replace"
         )
     except OSError:
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--line", required=True, type=int, help="1-based issue line")
     args = parser.parse_args(argv)
 
-    result = validate(sys.stdin.read(), _read_lines(_repo_root(), args.file), args.line)
+    result = validate(sys.stdin.read(), read_lines(repo_root(), args.file), args.line)
     print(json.dumps(result))
     return 0
 

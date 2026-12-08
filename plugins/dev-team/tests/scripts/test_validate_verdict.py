@@ -18,9 +18,14 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _SCRIPTS_DIR = (
     _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
 )
+_TESTS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"
 sys.path.insert(0, str(_SCRIPTS_DIR))
+sys.path.insert(0, str(_TESTS_LIB))
 
 import validate_verdict as vv
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
+
+GIT_ENV = hermetic_git_env()
 
 _SCRIPT = _SCRIPTS_DIR / "validate_verdict.py"
 _REASON_WORDS = re.compile(
@@ -205,6 +210,7 @@ def _run_cli(args: list[str], stdin: str, cwd) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         cwd=cwd,
+        env=GIT_ENV,
         timeout=30,
         check=False,
     )
@@ -221,7 +227,7 @@ def test_cli_usage_error_without_file_or_line_exits_2_with_empty_stdout(args, tm
 def test_accepts_a_cli_refutation_checked_against_a_repo_file_from_a_subdirectory(
     tmp_path,
 ):
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "cart.py").write_text(
         "\n".join(_file_lines()) + "\n", encoding="utf-8"
