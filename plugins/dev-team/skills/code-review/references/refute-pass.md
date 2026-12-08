@@ -59,6 +59,7 @@ Each step 6a round that re-aggregates runs this procedure again with round `<n>`
 
 - The issue's `FindingKey` matches the entry's `key`: the same signature, at a line within `LINE_TOLERANCE` (3) lines.
 - The issue's raw `message` equals the entry's `message`.
+- The issue has the same `source` label as the entry, or neither has one. A refuted gap-sweep issue never clears a panel issue that repeats its message.
 - The entry's `evidence` still passes the quote check against the current file at the issue's current line.
 - The issue is the nearest by line to the entry (the first in agent order on a tie). One entry carries at most one issue.
 

@@ -12,19 +12,19 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
 
 ## Procedure
 
-1. **Prepare.** Delete `.claude/memory/refute-pass/<run-id>/round-1/` and create it again. Write the step 5 aggregate (after steps 5a to 5c) to `round-1/panel.json`. When step 4's focus payload had `included: true`, write its `prompt` to `round-1/focus-prompt.txt`. Otherwise write no focus file.
+1. **Prepare.** Delete `.claude/memory/refute-pass/<run-id>/round-1/` and create it again. Write the step 5 aggregate (after steps 5a to 5c) to `round-1/aggregate.json`. When step 4's focus payload had `included: true`, write its `prompt` to `round-1/focus-prompt.txt`. Otherwise write no focus file.
 
 2. **Prompt.** Run `gap_sweep.py prompt` as below. Omit `--focus-prompt` when you wrote no focus file. The script prints the prompt text. It lists every panel finding, adds the focus list when you pass one, and states what to report.
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap_sweep.py" prompt --aggregate .claude/memory/refute-pass/<run-id>/round-1/panel.json [--focus-prompt .claude/memory/refute-pass/<run-id>/round-1/focus-prompt.txt]
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap_sweep.py" prompt --aggregate .claude/memory/refute-pass/<run-id>/round-1/aggregate.json [--focus-prompt .claude/memory/refute-pass/<run-id>/round-1/focus-prompt.txt]
    ```
 
-   Exit 2 means an input cannot be trusted. Print `Gap sweep skipped: <stderr text>`, make `round-1/panel.json` the round-1 `aggregate.json`, and continue with the refute pass.
+   Exit 2 means an input cannot be trusted. Print `Gap sweep skipped: <stderr text>`. Write `<stderr text>` to `round-1/gap-sweep-skipped.txt` with the Write tool, so step 7 can report the skip. Leave `round-1/aggregate.json` as it is, and continue with the refute pass.
 
 3. **Dispatch.** Dispatch `correctness-review` as one subagent. Pass its `model:` and `effort:` frontmatter as declared, and do not override them. Send the prompt text from step 2, then the file list and the diff that step 4 gave this lens. Do not add the focus list again, because the prompt already holds it. Save the reply, unchanged, with the Write tool to `round-1/gap-sweep.txt`.
 
-   The sweep is dispatched once per run. A hung subagent counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes.
+   The sweep is dispatched once per run, with at most two dispatches per run: the second only as the retry in step 4. A hung subagent counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes. Save only the reply of the attempt you are waiting for. Discard a reply that arrives from a superseded attempt (a hung subagent you already retried): do not write it.
 
 4. **Validate and retry.** Run the command below on `round-1/gap-sweep.txt`.
 
@@ -34,10 +34,10 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
 
    When the exit code is 1, or when no reply came, dispatch the same prompt once more and save the new reply over the old one. This is at most one retry. A second invalid or missing reply is not retried. Leave the last reply (or no file) as it is, and the next step reports the sweep as failed.
 
-5. **Fold.** Run `gap_sweep.py fold` as below and save its output as `round-1/aggregate.json`.
+5. **Fold.** Run `gap_sweep.py fold` as below. Write its output over `round-1/aggregate.json` with the Write tool.
 
    ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap_sweep.py" fold --aggregate .claude/memory/refute-pass/<run-id>/round-1/panel.json --reply .claude/memory/refute-pass/<run-id>/round-1/gap-sweep.txt
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap_sweep.py" fold --aggregate .claude/memory/refute-pass/<run-id>/round-1/aggregate.json --reply .claude/memory/refute-pass/<run-id>/round-1/gap-sweep.txt
    ```
 
    The script adds `gapSweep: {status, findings, dropped}` and one sentence to `summary`. The `status` is one of:
@@ -45,14 +45,14 @@ Run the script as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/gap
    - `empty`: the reply held no new issue. Nothing else changed.
    - `failed`: the reply was missing or invalid. The panel result stands, and nothing else changed.
 
-   A reply issue is dropped when it is not an `error` or `warning`, has no `file` or integer `line`, or sits within 3 lines of a panel issue (a refuted one too) or of an issue the sweep already kept. The script also removes any `verdict` and any `A08.review-manipulation` category from a kept issue.
+   A reply issue is dropped when it is not an `error` or `warning`, has no `file` or integer `line`, or repeats a panel finding, or sits within 3 lines of a panel issue (a refuted one too) or of an issue the sweep already kept. A kept issue holds only the lens contract fields. The script removes any `verdict` and any `A08.review-manipulation` category from it.
 
-   Exit 2 means an input cannot be trusted. Handle it as in step 2: delete any empty `aggregate.json` the redirect left, then make `round-1/panel.json` the round-1 `aggregate.json`.
+   Exit 2 means an input cannot be trusted. Handle it as in step 2: write nothing to `round-1/aggregate.json`, and record the skip in `round-1/gap-sweep-skipped.txt`.
 
 6. **Hand over.** `round-1/aggregate.json` is the aggregate the refute pass reads. Continue with [`refute-pass.md`](refute-pass.md).
 
 ## Later rounds and the report
 
-Step 6a rounds do not run the sweep. A step 6a re-aggregation is built from re-dispatched lens replies, so its issues carry no `source` and it has no `gapSweep`. Step 7 takes `gapSweep` and the `## Gap sweep` section from `round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. Field and section formats: [`output-format.md`](../output-format.md).
+Step 6a rounds do not run the sweep. A step 6a re-aggregation is built from re-dispatched lens replies, so its issues carry no `source` and it has no `gapSweep`. Step 7 takes `gapSweep` and the `## Gap sweep` section from `round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. When `round-1/gap-sweep-skipped.txt` exists, the sweep was skipped: step 7 reports `status: "skipped"` with that reason. Field and section formats: [`output-format.md`](../output-format.md).
 
 The refute pass selects every kept sweep issue. The refute pass never selects an issue in the category `A08.review-manipulation`, so `gap_sweep.py` removes that category from sweep issues: it belongs to `security-review`.

@@ -69,7 +69,7 @@ Arguments: $ARGUMENTS
 | `--reason "<text>"` | Override justification (required with `--force`) |
 | `--static-analysis` / `--no-static-analysis` | Force on/off the static analysis pre-pass (Semgrep, ESLint, TypeScript, Ruff, mypy). Auto-enabled when tools are detected. |
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
-| `--deep` | After aggregation (step 5d), run a gap sweep in round 1: one extra `correctness-review` dispatch that reports up to 8 defects the panel missed. Then send each `error`/`warning` issue, sweep findings included, to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the gate, and is listed in `refuted[]`. Cost: one `correctness-review` dispatch plus one verifier dispatch per error/warning issue. Not with `--background`; ignored in sliced mode; `/pr` does not pass it. |
+| `--deep` | After aggregation (step 5d), run a gap sweep in round 1: one extra `correctness-review` dispatch that reports up to 8 defects the panel missed. Then send each `error`/`warning` issue, sweep findings included, to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the gate, and is listed in `refuted[]`. Cost: one `correctness-review` dispatch (plus one retry on a bad reply), at most 8 verifier dispatches for its findings, and one verifier dispatch per panel error/warning issue. Not with `--background`; ignored in sliced mode; `/pr` does not pass it. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
 
 `--deep` with `--background` stops before step 1 with:
@@ -708,7 +708,7 @@ When multiple agents flag the same `file:line`, emit one `topFindings` entry: `s
 
 #### 5d. Gap sweep and refute pass (`--deep` only)
 
-Skipped without `--deep`: nothing here runs and the aggregate is unchanged. With `--deep`, round 1 first reads `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/gap-sweep.md` and runs the gap sweep. Then read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/refute-pass.md` and follow it. The sweep runs in round 1 only: later step 6a rounds run the refute pass alone. The applied aggregate the refute pass produces replaces this step's aggregate for steps 6 to 9.
+Skipped without `--deep`: nothing here runs and the aggregate is unchanged. With `--deep`, round 1 first reads `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/gap-sweep.md` and runs the gap sweep. Then read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/refute-pass.md` and follow it. The sweep runs in round 1 only: later step 6a rounds run the refute pass alone. The applied aggregate the refute pass produces replaces this step's aggregate for steps 6 to 9. When the refute pass is skipped, `round-1/aggregate.json` is this step's aggregate for steps 6 to 9: it holds the folded sweep, or the unchanged panel aggregate when the sweep was skipped.
 
 Only `refute_pass.py` writes `verdict`. `apply` drops any `verdict` an agent supplied before it writes its own, and without `--deep` no step honors a `verdict`: a review agent cannot refute its own issue.
 
@@ -960,7 +960,7 @@ Read `knowledge/review-template.md` for the structure.
 
 **Focus list unavailable.** When step 4's focus payload had `reason` `error`, print `Focus list unavailable: <detail>; correctness-review ran without it.` in the prose report. Under `--json`, append the same sentence to `summary` (no new field).
 
-**Gap sweep (`--deep` only).** Take `gapSweep` from `.claude/memory/refute-pass/<run-id>/round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. Copy it into the final `--json` object, and write the `## Gap sweep` section from the same file. A step 6a round rebuilds its issues from re-dispatched lenses, so its aggregate has no `gapSweep` and its issues carry no `source`.
+**Gap sweep (`--deep` only).** Take `gapSweep` from `.claude/memory/refute-pass/<run-id>/round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. Copy it into the final `--json` object, and write the `## Gap sweep` section from the same file. When `round-1/gap-sweep-skipped.txt` exists, the sweep was skipped: set `gapSweep` to `{"status": "skipped", "reason": <its text>}`, append `Gap sweep skipped: <reason>; the panel result stands.` to `summary`, and print that sentence under `## Gap sweep`. A step 6a round rebuilds its issues from re-dispatched lenses, so its aggregate has no `gapSweep` and its issues carry no `source`.
 
 **If `--json`: the JSON object is the ONLY thing printed to stdout for this run — non-negotiable, not model discretion.** Emit the aggregated JSON object per the schema in [`output-format.md`](output-format.md#aggregated-json-result---json-flag) to **stdout**, write no report file, and **skip step 8 in this run, regardless of how many issues were found or whether any are actionable.** There is no fallback to prose, and no `corrections/` persistence, in `--json` mode — ever. (`/pr`'s `--json` call already only reads this JSON object's `overall`/`status` field, so this loses nothing a caller depends on.)
 

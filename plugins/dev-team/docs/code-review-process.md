@@ -30,7 +30,7 @@ See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugi
 
 - `--deep`: a gap sweep and a [refute pass](#5d-refute-pass---deep) after aggregation. In round 1, one extra `correctness-review` dispatch reports up to 8 defects the panel missed. Then each `error` and `warning` issue, sweep findings included, goes to its own `finding-verifier`, which tries to prove from the code that it cannot happen. Refuted issues leave the status, the fix loop, and the gate.
   - Use it when you suspect false alarms and want them filtered before the fix loop, or when you want a second look for missed defects.
-  - Cost: one `correctness-review` dispatch plus one verifier dispatch per `error` or `warning` issue.
+  - Cost: one `correctness-review` dispatch (plus one retry on a bad reply), at most 8 verifier dispatches for its findings, and one verifier dispatch per panel `error` or `warning` issue.
   - Do not combine it with `--background`: the run stops with an error, because `--deep` needs a foreground session.
   - `/pr` does not pass it. A sliced review ignores it.
 
@@ -196,7 +196,7 @@ The canonical rubric (severity × confidence → actionable) lives in the
 
 Runs only with `--deep`; without it nothing here runs and no `verdict`, `refuted`, `deep`, or `gapSweep` field appears.
 
-In round 1, a gap sweep runs first. One `correctness-review` dispatch gets the panel's findings and reports only defects they do not hold, at most 8. Its findings join the aggregate as `correctness-review` issues labelled `source: "gap-sweep"`, so the steps below verify them with the rest. The script, files, and wording are in [`references/gap-sweep.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/references/gap-sweep.md).
+In round 1, a gap sweep runs first. One `correctness-review` dispatch gets the panel's findings and reports only defects they do not hold, at most 8. Its findings join the aggregate as `correctness-review` issues labelled `source: "gap-sweep"`, so the steps below verify them with the rest. The script, files, and wording are in [`references/gap-sweep.md`](../skills/code-review/references/gap-sweep.md).
 
 1. `refute_pass.py select` picks the `error` and `warning` issues to verify and splits them into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10).
 2. Each wave dispatches one `finding-verifier` per issue. The verifier is read-only. It returns a verdict: `CONFIRMED`, `PLAUSIBLE`, or `REFUTED`. It answers `PLAUSIBLE` when it cannot decide.

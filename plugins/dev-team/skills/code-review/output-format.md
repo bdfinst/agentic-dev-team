@@ -189,7 +189,9 @@ The gap sweep adds two more fields, each present only under `--deep`:
 - `gapSweep` (only under `--deep`): `{status, findings, dropped}`, plus `reason`
   when `status` is `failed`. `status` is `ok`, `empty`, or `failed`. `findings`
   is the number of issues kept, at most 8. `dropped` counts every reply issue
-  not kept. `summary` gains one sentence: `Gap sweep: <k> new findings.`,
+  not kept. When the sweep was skipped because an input could not be trusted,
+  step 7 writes `{status: "skipped", reason}` with no counts and appends
+  `Gap sweep skipped: <reason>; the panel result stands.` to `summary`. `summary` gains one sentence: `Gap sweep: <k> new findings.`,
   `Gap sweep: no new findings.`, or
   `Gap sweep failed: <reason>; the panel result stands.`
 - `source` (only under `--deep`): `"gap-sweep"`. It marks an issue the gap
@@ -463,8 +465,8 @@ scored.
 
 A `## Gap sweep` section (only under `--deep`) comes before `## Refuted`. It
 lists the issues with `source: "gap-sweep"` and their verdicts. When `gapSweep`
-has status `empty`, it reads `No new findings.` When the status is `failed`, it
-holds the failure sentence from `summary`.
+has status `empty`, it reads `No new findings.` When the status is `failed` or
+`skipped`, it holds the failure or skip sentence from `summary`.
 
 ```text
 ## Gap sweep

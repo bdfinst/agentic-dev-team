@@ -48,7 +48,8 @@ def output_format_text() -> str:
 
 @pytest.fixture(scope="module")
 def gap_sweep():
-    """`gap_sweep.py` loaded by path, so the test touches no `sys.path`."""
+    """`gap_sweep.py` loaded by path. Its own import shim adds the scripts
+    directory to `sys.path` so it can reach its sibling modules."""
     spec = importlib.util.spec_from_file_location("gap_sweep", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -62,6 +63,8 @@ def _skill_step(skill_text: str, heading: str) -> str:
 
 def _assert_in_order(text: str, names: list[str]) -> None:
     """Each name's first occurrence appears after the previous name's."""
+    for name in names:
+        assert name in text, f"{name!r} is missing"
     positions = [text.index(name) for name in names]
     assert positions == sorted(positions), f"names out of order: {names}"
     assert len(set(positions)) == len(positions)
@@ -87,11 +90,18 @@ def test_skill_deep_argument_row_names_the_gap_sweep(skill_text: str) -> None:
     assert "gap sweep" in rows[0].lower()
 
 
-# contract-pin: schema-field: Step 7 takes gapSweep from round 1's applied.json
+# contract-pin: schema-field: Step 7 takes gapSweep from round 1's applied.json, and reports a skipped sweep from its marker file
 def test_skill_step_7_takes_gap_sweep_from_round_1_applied(skill_text: str) -> None:
     step = _skill_step(skill_text, r"7\. Generate report")
-    assert "gapSweep" in step
-    assert "round-1/applied.json" in step
+    for name in ("gapSweep", "round-1/applied.json", "gap-sweep-skipped.txt"):
+        assert name in step, f"step 7 must contain {name!r}"
+
+
+# contract-pin: path: Step 5d names round-1/aggregate.json as the aggregate for steps 6 to 9 when the refute pass is skipped
+def test_skill_step_5d_names_the_round_1_aggregate_for_a_skipped_refute_pass(
+    skill_text: str,
+) -> None:
+    assert "round-1/aggregate.json" in _skill_step(skill_text, r"5d\.")
 
 
 # ---------------------------------------------------------------- reference
@@ -111,16 +121,22 @@ def test_reference_names_the_steps_in_call_order(reference_text: str) -> None:
 
 
 # contract-pin: command: the dispatch and retry limits the dispatching model follows
-@pytest.mark.parametrize("literal", ["dispatched once per run", "at most one retry"])
+@pytest.mark.parametrize(
+    "literal",
+    ["dispatched once per run", "at most one retry", "at most two dispatches per run"],
+)
 def test_reference_states_the_dispatch_limits(
     reference_text: str, literal: str
 ) -> None:
     assert literal in reference_text
 
 
-# contract-pin: path: the focus file name the reference saves and passes to `prompt`
-def test_reference_names_the_focus_prompt_file(reference_text: str) -> None:
-    assert "focus-prompt.txt" in reference_text
+# contract-pin: path: the files the reference saves and the later steps read
+@pytest.mark.parametrize(
+    "name", ["focus-prompt.txt", "gap-sweep.txt", "gap-sweep-skipped.txt"]
+)
+def test_reference_names_the_files_it_saves(reference_text: str, name: str) -> None:
+    assert name in reference_text
 
 
 # contract-pin: command: every flag in the reference's gap_sweep.py commands is one the script lists in --help
@@ -134,8 +150,12 @@ def test_reference_commands_use_only_flags_the_script_defines(
     ]
     assert {call.subcommand for call in commands} == {"prompt", "fold"}
     for call in commands:
-        assert call.flags, f"{call.subcommand} example passes no flags"
+        assert "--aggregate" in call.flags, f"{call.subcommand} passes no --aggregate"
         assert_flags_listed(call.script, call.subcommand, call.flags)
+    fold_flags = {
+        flag for call in commands if call.subcommand == "fold" for flag in call.flags
+    }
+    assert "--reply" in fold_flags
 
 
 # ---------------------------------------------------------------- output format
@@ -172,15 +192,30 @@ def test_output_format_shows_the_gap_sweep_summary_sentences(
     assert gap_sweep.failed_sentence("<reason>") in bullet
 
 
+def _paragraph_before_heading(text: str, heading: str) -> str:
+    """The paragraph that introduces `heading`'s fenced template: the last
+    blank-line-separated paragraph before the fence that holds the heading."""
+    heading_at = text.index(f"\n{heading}\n")
+    fence_at = text.rindex("```", 0, heading_at)
+    return text[:fence_at].rstrip().rsplit("\n\n", 1)[-1]
+
+
 # contract-pin: anchor: the ## Gap sweep heading in the prose template, described as deep-only
 def test_output_format_prose_template_has_the_gap_sweep_section(
     output_format_text: str,
 ) -> None:
     assert re.search(r"^## Gap sweep$", output_format_text, re.MULTILINE)
-    lead = output_format_text[: output_format_text.index("\n## Gap sweep\n")].rsplit(
-        "\n\n", 2
-    )[-2:]
-    assert "only under `--deep`" in " ".join(lead)
+    lead = _paragraph_before_heading(output_format_text, "## Gap sweep")
+    assert "only under `--deep`" in lead
+
+
+# contract-pin: schema-field: the skipped status and sentence step 7 writes when the sweep did not run
+def test_output_format_documents_the_skipped_gap_sweep(
+    output_format_text: str,
+) -> None:
+    flat = " ".join(_bullet(output_format_text, "gapSweep").split())
+    assert 'status: "skipped"' in flat
+    assert "Gap sweep skipped: <reason>; the panel result stands." in flat
 
 
 # ---------------------------------------------------------------- process doc
