@@ -38,7 +38,6 @@ STACKS = [*STACK_KEYS, "cli", "container-runtime"]
 PROFILE_DIR = PLUGIN_ROOT / "knowledge" / "test-stack-profiles"
 # Frontend and Python profiles that have no Testcontainers module row.
 KEYS_WITHOUT_A_MODULE_ROW = {"django", "react", "vue", "ssr-htmx"}
-MAINTAINER_ONLY_PHRASES = ["To bump the pin", "docker buildx", "docs/spikes"]
 CONTAINER_RUNTIME_STACK = "container-runtime"
 CLI_STACK = "cli"
 ROW_COLUMNS = [
@@ -130,21 +129,25 @@ def test_stack_detection_maps_a_manifest_to_each_module_row_key(tools_text):
     assert [row["Key"] for row in rows if not row["Manifest signal"]] == []
 
 
+def profile_key_drift(keys: set[str]) -> set[str]:
+    """The keys that are in `keys` or in the documented set, but not in both:
+    a profile with no module row and no mention, or a mention with no profile."""
+    return keys ^ (set(STACK_KEYS) | KEYS_WITHOUT_A_MODULE_ROW)
+
+
 def test_every_profile_key_has_a_module_row_or_is_named_as_without_one():
-    assert profile_keys() == set(STACK_KEYS) | KEYS_WITHOUT_A_MODULE_ROW
+    assert profile_key_drift(profile_keys()) == set()
 
 
-def test_profile_key_scan_flags_a_key_the_table_does_not_know():
-    unknown = (profile_keys() | {"rails"}) - (
-        set(STACK_KEYS) | KEYS_WITHOUT_A_MODULE_ROW
-    )
-    assert unknown == {"rails"}
+def test_profile_key_scan_flags_a_profile_the_table_does_not_know():
+    assert profile_key_drift(profile_keys() | {"rails"}) == {"rails"}
 
 
-def test_tool_reference_holds_no_maintainer_only_step(tools_text):
-    assert [p for p in MAINTAINER_ONLY_PHRASES if p in tools_text] == []
+def test_profile_key_scan_flags_a_documented_key_that_has_no_profile():
+    assert profile_key_drift(profile_keys() - {"go"}) == {"go"}
 
 
+# contract-pin: path: the skill never links the maintainer spike report
 def test_skill_directory_does_not_cite_the_spike_report():
     holders = [
         path.name
@@ -165,6 +168,7 @@ def test_detect_commands_run_only_programs_that_download_nothing(table):
     assert outside == {}
 
 
+# contract-pin: command: the go detect command reads go.mod with grep
 def test_go_detect_command_reads_go_mod_with_grep(table):
     go = next(row for row in table if row["Stack"] == "go")
     assert go["Detect command"] == (

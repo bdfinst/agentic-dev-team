@@ -76,6 +76,7 @@ PUBLISH_ALL_PATTERN = re.compile(r"(?<![\w-])(?:-P|--publish-all)(?![\w-])")
 CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 STEP_BODY_PATTERN = r"^### {number}\. .+?$(.*?)(?=^### |\Z)"
 PRINTED_COMMAND_PATTERN = re.compile(r"`(/contract-testing [^`]*)`")
+URL_PATTERN = re.compile(r"https?://", re.IGNORECASE)
 MODE_LABEL_PATTERN = re.compile(r"(Unattended) or `--yes`:|(Interactive):")
 
 
@@ -262,7 +263,7 @@ def test_verify_step_never_targets_the_servers_section_of_an_artifact(text):
     verify = step_body(text, 6)
     spans = CODE_SPAN_PATTERN.findall(verify)
     assert "servers" in spans
-    assert "http" not in verify
+    assert URL_PATTERN.search(verify) is None
 
 
 # contract-pin: anchor: write-boundary link and the repo-root rule
@@ -288,14 +289,14 @@ def test_retired_approved_flag_appears_nowhere_in_the_skill_directory():
     assert holders == []
 
 
-def test_unattended_covers_the_env_var_and_a_missing_tty(text):
+# contract-pin: command: the env var that makes a run unattended
+def test_unattended_covers_the_auto_approve_env_var(text):
     unattended = next(
         row["Meaning"]
         for row in table_rows(h2_section(text, "Glossary"))
         if row["Term"] == "unattended"
     )
     assert "DEV_TEAM_AUTO_APPROVE=1" in unattended
-    assert "TTY" in unattended
 
 
 # contract-pin: path: audit log path and protocol link

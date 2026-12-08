@@ -388,13 +388,22 @@ def operations_rows(pipeline_text: str) -> list[dict[str, str]]:
     return table_rows(h2_section(pipeline_text, "Operations"))
 
 
+def method_table_problems(rows: list[dict[str, str]]) -> list[str]:
+    """Why the Operations table is not GET and HEAD as read plus POST, PUT,
+    PATCH, and DELETE as write."""
+    expected = {"read": READ_METHODS, "write": WRITE_METHODS}
+    found = method_classes(rows)
+    return [
+        f"{name}: {found.get(name)} differs from {methods}"
+        for name, methods in expected.items()
+        if found.get(name) != methods
+    ]
+
+
 def test_method_table_lists_get_and_head_as_read_and_exactly_four_writes(
     pipeline_text,
 ):
-    assert method_classes(operations_rows(pipeline_text)) == {
-        "read": READ_METHODS,
-        "write": WRITE_METHODS,
-    }
+    assert method_table_problems(operations_rows(pipeline_text)) == []
 
 
 def test_method_table_check_fails_a_table_with_a_missing_write_method():
@@ -402,7 +411,9 @@ def test_method_table_check_fails_a_table_with_a_missing_write_method():
         {"Method": "GET, HEAD", "Class": "read"},
         {"Method": "POST, PUT, DELETE", "Class": "write"},
     ]
-    assert method_classes(rows)["write"] != WRITE_METHODS
+    assert method_table_problems(rows) == [
+        "write: ['POST', 'PUT', 'DELETE'] differs from ['POST', 'PUT', 'PATCH', 'DELETE']"
+    ]
 
 
 def test_script_and_table_agree_on_the_write_methods(pipeline_text):

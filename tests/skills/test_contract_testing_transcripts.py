@@ -1,9 +1,24 @@
 """Recorded runtime transcripts of the contract-testing skill on the fixture
-projects in `fixtures/contract_testing/`. Each transcript holds the report and
-the result line of one real run: a person ran the skill's steps by hand against
-a throwaway git repo, with Docker and Maven. These tests read the saved files
-only. They start no container, so they run in CI, where no container runtime
-exists."""
+projects in `fixtures/contract_testing/`.
+
+Provenance. Each transcript holds the report and the result line of one real
+run on the pinned Microcks 1.16.0 (the runtime check of the build, Step 3.5): a
+person ran the skill's steps by hand against a throwaway git repo, with Docker
+and Maven, and saved the output. Nobody wrote or edited a transcript by hand,
+so a change to one is a new recording, never a fix to make a test pass. The
+transcripts are the only evidence that the report format works against a real
+run, so a test that fails on one reports a defect in the skill or a stale
+recording.
+
+Two kinds of test read them. Fixture-integrity tests check that the recording
+is complete and clean: one transcript for each listed scenario, one result line,
+no host path, and the same hash before and after a rerun. Behavior tests check
+what the recording shows about the skill: the result line is the rollup of the
+status table, a vacuous test names the mutation that passed, and a changed
+production file is a hard error.
+
+These tests read the saved files only. They start no container, so they run in
+CI, where no container runtime exists."""
 
 from __future__ import annotations
 
@@ -54,6 +69,22 @@ TABLE_SCENARIOS = [
 ]
 
 
+# The statuses that each recorded status table holds.
+STATUSES_BY_SCENARIO = {
+    ("java-rest", "passed"): {"verified"},
+    ("java-rest", "rerun"): {"verified"},
+    ("java-rest", "edited-not-updated"): {"verified"},
+    ("java-rest", "interrupted"): {"verified"},
+    ("java-rest", "setup-error"): {"setup-error"},
+    ("java-rest", "tree-changed"): {"verified"},
+    ("java-rest", "vacuous"): {"vacuous", "verified"},
+}
+
+
+def scenarios_with(status: str) -> list[tuple[str, str]]:
+    return sorted(key for key, held in STATUSES_BY_SCENARIO.items() if status in held)
+
+
 def read(fixture: str, scenario: str) -> str:
     return (FIXTURES / fixture / "transcripts" / f"{scenario}.txt").read_text(
         encoding="utf-8"
@@ -67,6 +98,15 @@ def last_line(text: str) -> str:
 def status_rows(text: str) -> dict[str, dict[str, str]]:
     """The status table rows, keyed by file."""
     return {row["File"]: row for row in table_rows(text)}
+
+
+def causes_with_status(fixture: str, scenario: str, status: str) -> list[str]:
+    """The cause or failing-check cell of each table row that has `status`."""
+    return [
+        row["Cause or failing check"]
+        for row in status_rows(read(fixture, scenario)).values()
+        if row["Status"] == status
+    ]
 
 
 def porcelain_paths(text: str) -> list[str]:
@@ -281,17 +321,26 @@ def test_the_verdict_line_counts_the_table_rows_and_names_the_result(fixture, sc
     assert (hard_error is not None) == bool(line_starting(text, "hard error:"))
 
 
-@pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)
-def test_a_verified_test_failed_every_mutation_and_a_vacuous_one_passed_one(
+@pytest.mark.parametrize(("fixture", "scenario"), sorted(STATUSES_BY_SCENARIO))
+def test_each_status_table_holds_the_statuses_the_run_was_recorded_with(
     fixture, scenario
 ):
-    for row in status_rows(read(fixture, scenario)).values():
-        cause = row["Cause or failing check"]
-        if row["Status"] == "verified":
-            assert ": passed" not in cause
-            assert "failed on" in cause
-        elif row["Status"] == "vacuous":
-            assert ": passed" in cause
+    found = {row["Status"] for row in status_rows(read(fixture, scenario)).values()}
+    assert found == STATUSES_BY_SCENARIO[(fixture, scenario)]
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), scenarios_with("verified"))
+def test_a_verified_test_failed_every_mutation(fixture, scenario):
+    causes = causes_with_status(fixture, scenario, "verified")
+    assert causes
+    assert [c for c in causes if ": passed" in c or "failed on" not in c] == []
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), scenarios_with("vacuous"))
+def test_a_vacuous_test_passed_at_least_one_mutation(fixture, scenario):
+    causes = causes_with_status(fixture, scenario, "vacuous")
+    assert causes
+    assert [c for c in causes if ": passed" not in c] == []
 
 
 @pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)

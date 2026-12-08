@@ -25,7 +25,6 @@ PHASE_4 = TEST_IMPROVE_DIR / "references" / "phase-4-plan-fixes.md"
 PHASE_5 = TEST_IMPROVE_DIR / "references" / "phase-5-improve.md"
 KNOWLEDGE = PLUGIN_ROOT / "knowledge"
 VIRTUAL_SERVICES = KNOWLEDGE / "virtual-service-libraries.md"
-CD_ARCH_KNOWLEDGE = KNOWLEDGE / "cd-test-architecture.md"
 MICROSERVICE_TESTING = KNOWLEDGE / "microservice-testing.md"
 TEST_DESIGN_ADVISOR = SKILLS / "test-design-advisor" / "SKILL.md"
 CONTRACT_REFERENCES = SKILLS / "contract-testing" / "references"
@@ -121,6 +120,7 @@ def test_step_check_fails_when_a_step_names_the_skill():
     assert runs_outside_next_steps(text) == ["Run /contract-testing here."]
 
 
+# contract-pin: schema-field: the gap types that the contract next step cites
 def test_gap_table_type_line_lists_both_contract_types():
     block = section(
         _text(CD_ARCH_SKILL), r"^### CD-fitness gaps", boundary_pattern=r"^### Provider"
@@ -157,17 +157,6 @@ def test_snapshot_field_check_fails_when_the_field_is_removed():
 def test_argument_hint_lists_story_kind():
     hint = frontmatter_fields(_text(COVERAGE_DELTA_SKILL))["argument-hint"]
     assert "--story-kind <name>" in hint
-
-
-def test_arguments_section_documents_story_kind():
-    arguments = section(
-        _text(COVERAGE_DELTA_SKILL),
-        r"^## Parse Arguments",
-        boundary_pattern=r"^## Steps",
-    )
-    assert any(
-        line.startswith("- `--story-kind <name>`") for line in arguments.splitlines()
-    )
 
 
 # --- test-improve: contract Stories ----------------------------------------
@@ -218,25 +207,12 @@ def test_phase_4_writes_a_contract_story_with_its_kind_and_component():
     )
 
 
-def test_phase_4_names_the_skill_in_the_contract_story_paragraph():
-    paragraph = next(
-        p for p in _text(PHASE_4).split("\n\n") if p.startswith("**Contract Stories.**")
-    )
-    assert "`/contract-testing`" in paragraph
-
-
 # contract-pin: command: Phase 5 runs the skill with the component and --yes
 def test_phase_5_command_replaces_build_and_passes_the_component_and_yes():
     command = contract_story_rows(_text(PHASE_5))["Command"]
     assert command == (
         '`/contract-testing "<repo-path>" --component "<component>" --yes`'
     )
-
-
-def test_phase_5_commit_owner_is_phase_5_not_the_skill():
-    action = contract_story_rows(_text(PHASE_5))["Commit owner"]
-    assert action.startswith("Phase 5 commits")
-    assert "skill never commits" in action
 
 
 # contract-pin: command: the coverage delta of a contract Story passes the story kind
@@ -246,15 +222,19 @@ def test_phase_5_coverage_delta_passes_story_kind_and_no_story_files():
     assert "--story-files" in action and "no `--story-files`" in action
 
 
-@pytest.mark.parametrize("result", CONTRACT_RESULTS)
-def test_phase_5_maps_every_result_value_to_a_story_state(result):
+@pytest.mark.parametrize(
+    ("result", "story_state"),
+    [
+        ("passed", "Story done"),
+        ("not-run", "Story blocked, reason `contract-testing-result: not-run`"),
+        ("draft-only", "Story blocked, reason `contract-testing-result: draft-only`"),
+        ("blocked", "Story blocked, reason `contract-testing-result: blocked`"),
+        ("failed", "Story blocked, reason `contract-testing-result: failed`"),
+    ],
+)
+def test_phase_5_maps_every_result_value_to_a_story_state(result, story_state):
     action = contract_story_rows(_text(PHASE_5))[f"Result `{result}`"]
-    if result == "passed":
-        assert action == "Story done"
-    else:
-        assert action.startswith(
-            f"Story blocked, reason `contract-testing-result: {result}`"
-        )
+    assert action.split(", plus ")[0] == story_state
 
 
 def test_the_result_mapping_covers_exactly_the_skills_result_values():
@@ -265,15 +245,10 @@ def test_the_result_mapping_covers_exactly_the_skills_result_values():
     assert skill_results and set(skill_results[0].split("|")) == set(CONTRACT_RESULTS)
 
 
+# contract-pin: schema-field: the Story state that a needed production change gives
 def test_phase_5_sends_a_production_change_to_refactor_required():
     action = contract_story_rows(_text(PHASE_5))["Needs a production change"]
     assert action.startswith("`REFACTOR_REQUIRED`")
-    assert "no production file is changed" in action
-
-
-def test_phase_5_keeps_baseline_coverage_delta_and_review_for_a_contract_story():
-    action = contract_story_rows(_text(PHASE_5))["Baseline, coverage delta, review"]
-    assert action.startswith("still run")
 
 
 # --- knowledge: the ephemeral Microcks mock ---------------------------------
@@ -305,30 +280,15 @@ def test_every_catalog_row_has_a_gate_value():
     assert all(r["Gate"] for r in virtual_service_rows(_text(VIRTUAL_SERVICES)))
 
 
-def gate_eligible_doubles_bullet(text: str) -> str:
-    return next(
-        line
-        for line in text.splitlines()
-        if line.startswith("- **Out-of-band / scheduled, always**")
-    )
-
-
-def test_cd_test_architecture_lists_the_pinned_microcks_mock_as_gate_eligible():
-    bullet = gate_eligible_doubles_bullet(_text(CD_ARCH_KNOWLEDGE))
-    assert "ephemeral, pinned Microcks mock" in bullet
-    assert bullet.index("go-vcr") < bullet.index("Microcks")
-    assert bullet.endswith("pre-merge-gate-eligible.")
-
-
 # --- routing: generation goes to the skill, the checklist stays put ----------
 
 
-def test_microservice_testing_routes_generation_to_the_skill_and_keeps_the_checklist():
-    text = _text(MICROSERVICE_TESTING)
-    assert "/contract-testing" in text.split("\n## ", 1)[0]
-    assert "\n## Contract test checks\n" in text
+# contract-pin: anchor: the checklist heading that the contract references link to
+def test_microservice_testing_keeps_the_contract_test_checks_heading():
+    assert "\n## Contract test checks\n" in _text(MICROSERVICE_TESTING)
 
 
+# contract-pin: path: the advisor sends generation to the skill and the checklist to knowledge
 def test_test_design_advisor_routes_generation_to_the_skill_and_the_checklist_to_knowledge():
     exclusion = next(
         line

@@ -131,9 +131,27 @@ def test_api_type_table_has_one_row_per_api_type(artifacts_text):
     assert [row["API"] for row in rows if not row["Contract artifact"]] == []
 
 
+def runner_problems(rows: list[dict[str, str]]) -> list[str]:
+    """Why the API-type rows do not map each API to its runners: a missing API,
+    an unexpected API, or an API with other runners than expected."""
+    found = runners_by_api(rows)
+    problems = [
+        f"missing API {api}" for api in EXPECTED_RUNNER_BY_API if api not in found
+    ]
+    problems += [
+        f"unexpected API {api}" for api in found if api not in EXPECTED_RUNNER_BY_API
+    ]
+    problems += [
+        f"{api}: runners {sorted(found[api])} differ from {sorted(expected)}"
+        for api, expected in EXPECTED_RUNNER_BY_API.items()
+        if api in found and found[api] != expected
+    ]
+    return problems
+
+
 def test_api_type_table_maps_each_api_to_its_runners(artifacts_text):
     rows = table_rows(h2_section(artifacts_text, "API types"))
-    assert runners_by_api(rows) == EXPECTED_RUNNER_BY_API
+    assert runner_problems(rows) == []
 
 
 def synthetic_rows(runner_by_api: dict[str, str]) -> list[dict[str, str]]:
@@ -143,29 +161,39 @@ def synthetic_rows(runner_by_api: dict[str, str]) -> list[dict[str, str]]:
     ]
 
 
+GOOD_RUNNERS = {
+    "REST": "`OPEN_API_SCHEMA`",
+    "Events": "`ASYNC_API_SCHEMA`",
+    "gRPC": "`GRPC_PROTOBUF`",
+    "GraphQL": "`GRAPHQL_SCHEMA`",
+    "SOAP": "`SOAP_HTTP` or `SOAP_UI`",
+}
+
+
+def test_runner_check_accepts_the_expected_runners():
+    assert runner_problems(synthetic_rows(GOOD_RUNNERS)) == []
+
+
 def test_runner_check_fails_when_a_runner_row_is_missing():
-    without_grpc = {k: v for k, v in EXPECTED_RUNNER_BY_API.items() if k != "gRPC"}
-    rows = synthetic_rows(
-        {
-            api: " or ".join(f"`{r}`" for r in sorted(rs))
-            for api, rs in without_grpc.items()
-        }
-    )
-    assert runners_by_api(rows) != EXPECTED_RUNNER_BY_API
+    rows = synthetic_rows({k: v for k, v in GOOD_RUNNERS.items() if k != "gRPC"})
+    assert runner_problems(rows) == ["missing API gRPC"]
+
+
+def test_runner_check_fails_when_an_unexpected_api_row_is_added():
+    rows = synthetic_rows({**GOOD_RUNNERS, "Thrift": "`THRIFT`"})
+    assert runner_problems(rows) == ["unexpected API Thrift"]
 
 
 def test_runner_check_fails_when_two_apis_swap_their_runners():
     swapped = {
-        "REST": "`ASYNC_API_SCHEMA`",
-        "Events": "`OPEN_API_SCHEMA`",
-        "gRPC": "`GRPC_PROTOBUF`",
-        "GraphQL": "`GRAPHQL_SCHEMA`",
-        "SOAP": "`SOAP_HTTP` or `SOAP_UI`",
+        **GOOD_RUNNERS,
+        "REST": GOOD_RUNNERS["Events"],
+        "Events": GOOD_RUNNERS["REST"],
     }
-    found = runners_by_api(synthetic_rows(swapped))
-    union = set().union(*found.values())
-    assert union == set().union(*EXPECTED_RUNNER_BY_API.values())
-    assert found != EXPECTED_RUNNER_BY_API
+    assert runner_problems(synthetic_rows(swapped)) == [
+        "REST: runners ['ASYNC_API_SCHEMA'] differ from ['OPEN_API_SCHEMA']",
+        "Events: runners ['OPEN_API_SCHEMA'] differ from ['ASYNC_API_SCHEMA']",
+    ]
 
 
 def test_other_tool_table_lists_each_tool_with_a_detect_signal(artifacts_text):
