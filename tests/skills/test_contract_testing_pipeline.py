@@ -611,8 +611,9 @@ def test_operations_read_from_stdin_give_the_same_plan_as_arguments():
     assert json.loads(done.stdout) == plan(SIX_METHODS, ["POST /orders"])
 
 
+@needs_bash
 def test_quote_prints_one_shell_word_for_each_line():
-    hostile = 'it\'s $(id) `x` "y";z'
+    hostile = 'it\'s "y";z & | < > ( ) * ?'
     done = run_cli("quote", stdin=f"Orders API:1.0.0\n{hostile}\n")
     words = done.stdout.splitlines()
     assert words[0] == "'Orders API:1.0.0'"
@@ -625,11 +626,82 @@ def test_quote_prints_one_shell_word_for_each_line():
     assert echoed.stdout.rstrip("\n") == hostile
 
 
-def test_quote_rejects_a_value_with_a_control_character():
-    done = run_cli("quote", stdin="a\x01b\n")
+def test_quote_gives_a_crlf_line_the_word_without_the_carriage_return():
+    done = run_cli("quote", stdin="Orders\r\nBilling\r\n")
+    assert (done.returncode, done.stdout.splitlines()) == (0, ["Orders", "Billing"])
+
+
+# Each character is one that `str.splitlines` treats as a line break, or a
+# control, bidi, or separator character that could forge a line of output.
+UNSAFE_CHARS = [
+    "\x01",
+    "\x0b",
+    "\x0c",
+    "\x1c",
+    "\x1d",
+    "\x1e",
+    "\x7f",
+    "\x85",
+    "\x9f",
+    "\r",
+    "\u2028",
+    "\u2029",
+    "\u200b",
+    "\u202e",
+]
+
+
+@pytest.mark.parametrize("char", UNSAFE_CHARS)
+def test_quote_rejects_a_value_with_a_control_or_line_break_character(char):
+    done = run_cli("quote", stdin=f"a{char}b\n")
     assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(f"a{char}b") in done.stderr
 
 
+@pytest.mark.parametrize("char", UNSAFE_CHARS)
+def test_operations_from_stdin_reject_a_line_with_a_control_or_line_break_character(
+    char,
+):
+    done = run_cli("operations", "-", stdin=f"GET /a{char}POST /b\n")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(f"GET /a{char}POST /b") in done.stderr
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["$(id)", "`id`", "${{ secrets.TOKEN }}", "{{ x }}", "a}}b", "$(var)", "a$b"],
+)
+def test_quote_rejects_a_value_that_a_pipeline_would_expand(value):
+    done = run_cli("quote", stdin=f"{value}\n")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(value) in done.stderr
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["GET /a/${{ secrets.TOKEN }}", "GET /a/$(id)", "GET /a/`id`", "GET /{{x}}"],
+)
+def test_operations_reject_a_name_that_a_pipeline_would_expand(operation):
+    done = run_cli("operations", operation)
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii(operation) in done.stderr
+
+
+def test_operations_reject_an_include_writes_name_that_a_pipeline_would_expand():
+    done = run_cli("operations", "--include-writes", "POST /a/$(id)", "GET /a")
+    assert (done.returncode, done.stdout) == (2, "")
+    assert ascii("POST /a/$(id)") in done.stderr
+
+
+def test_a_path_template_with_single_braces_is_not_rejected():
+    done = run_cli("operations", "GET /orders/{id}")
+    assert (done.returncode, json.loads(done.stdout)["operations"]) == (
+        0,
+        ["GET /orders/{id}"],
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a socket stdin is POSIX-only")
 @pytest.mark.parametrize("args", [("quote",), ("operations", "-")])
 def test_a_stdin_that_never_reaches_eof_is_refused_not_waited_on(args):
     """A socket stdin, as under the Bash tool, never ends; the script exits 2

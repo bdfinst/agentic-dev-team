@@ -21,8 +21,11 @@ operation, plus each write operation (POST, PUT, PATCH, DELETE) that
     reason              why no scheduled command is printed, else null
 
 The `quote` command reads one value for each stdin line and prints each value
-as one shell word, in the same order. It exits 2 and prints nothing when a
-value holds a control character. Exit 2 means a usage fault. The rules are in references/pipeline-commands.md.
+as one shell word, in the same order. Lines end at `\\n` only, and a `\\r` before
+it is dropped. Both commands exit 2, and print nothing, when a value holds a
+control, bidi, or separator character, or text that a pipeline expands: `$`, a
+backtick, `{{`, or `}}`. Exit 2 means a usage fault. The rules are in
+references/pipeline-commands.md.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ import json
 import re
 import shlex
 import sys
+import unicodedata
 from pathlib import Path
 
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
@@ -50,6 +54,12 @@ NOT_HTTP = "not an HTTP read or write operation"
 NOTHING_TO_RUN = "no read operation and no named write operation"
 NOT_REST = "no REST operation: the scheduled command covers REST operations only"
 EXIT_FAULT = 2
+#: Unicode categories of a character that can forge a line of output or change
+#: how it reads: control, format (bidi, zero width), and line or paragraph
+#: separator.
+UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+#: Text that a CI system expands, such as `${{ x }}`, `$(var)`, or a backtick.
+EXPANDED_TEXT = ("$", "`", "{{", "}}")
 OPERATION = re.compile(r"([A-Za-z]+)\s+(/\S*)")
 
 
@@ -72,8 +82,34 @@ def _no_scheduled_reason(excluded: list[dict[str, str]]) -> str:
     return NOTHING_TO_RUN
 
 
+def has_unsafe_character(text: str) -> bool:
+    """Whether `text` holds a control, bidi, zero-width, or separator character."""
+    return any(unicodedata.category(char) in UNSAFE_CATEGORIES for char in text)
+
+
+def check_value(value: str) -> None:
+    """Raises `ValueError` naming `value` when it holds an unsafe character or
+    text that a pipeline expands."""
+    if has_unsafe_character(value):
+        raise ValueError(f"{value!a}: the value holds a control character")
+    if any(text in value for text in EXPANDED_TEXT):
+        raise ValueError(f"{value!a}: the value holds text that a pipeline expands")
+
+
+def split_lines(text: str) -> list[str]:
+    """The lines of `text`, split at `\\n` only. One `\\r` before the break is
+    dropped, and a final break adds no empty line."""
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return [line.removesuffix("\r") for line in lines]
+
+
 def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
-    """The operations of the scheduled command and everything left out."""
+    """The operations of the scheduled command and everything left out. Raises
+    `ValueError` for a name that `check_value` rejects."""
+    for value in (*operations, *include_writes):
+        check_value(value)
     kept: list[str] = []
     excluded: list[dict[str, str]] = []
     writes: list[str] = []
@@ -117,11 +153,10 @@ def _split_names(value: str) -> list[str]:
 
 
 def quote_lines(lines: list[str]) -> list[str]:
-    """Each value of `lines` as one shell word. A control character in a value
-    raises `ValueError`."""
+    """Each value of `lines` as one shell word. A value that `check_value`
+    rejects raises `ValueError`."""
     for line in lines:
-        if any(ord(char) < 32 or ord(char) == 127 for char in line):
-            raise ValueError("a value holds a control character")
+        check_value(line)
     return [shlex.quote(line) for line in lines]
 
 
@@ -145,21 +180,21 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if args.command == "quote":
-        try:
-            words = quote_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG).splitlines())
-        except ValueError as fault:
-            print(f"pipeline_commands.py: {fault}", file=sys.stderr)
-            return EXIT_FAULT
-        print("\n".join(words))
-        return 0
-    if args.operation == ["-"]:
-        args.operation = [
-            line
-            for line in read_stdin_or_exit(STDIN_AVOIDING_FLAG).splitlines()
-            if line.strip()
-        ]
-    result = plan(args.operation, _split_names(args.include_writes))
+    try:
+        if args.command == "quote":
+            words = quote_lines(split_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG)))
+            print("\n".join(words))
+            return 0
+        if args.operation == ["-"]:
+            args.operation = [
+                line
+                for line in split_lines(read_stdin_or_exit(STDIN_AVOIDING_FLAG))
+                if line.strip()
+            ]
+        result = plan(args.operation, _split_names(args.include_writes))
+    except ValueError as fault:
+        print(f"pipeline_commands.py: {fault}", file=sys.stderr)
+        return EXIT_FAULT
     print(json.dumps(result))
     return 0
 
