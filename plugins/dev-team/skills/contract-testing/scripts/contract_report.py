@@ -32,6 +32,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+import unicodedata
+from itertools import islice
 from pathlib import Path, PurePosixPath
 
 RESULT_PREFIX = "contract-testing-result: "
@@ -60,6 +63,10 @@ SCRATCH_NAME = "contract-testing-scratch"
 #: never excuses a change to it.
 PIPELINE_DIRS = (".github/workflows", ".circleci")
 PIPELINE_FILES = frozenset({".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml"})
+#: Unicode categories of a character that can forge a line of output or change
+#: how it reads: control, format (bidi, zero width), and line or paragraph
+#: separator.
+UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
 INTERRUPTED_CLEAN = "previous run interrupted: tree verified unchanged"
 EXIT_FAILED = 1
 EXIT_FAULT = 2
@@ -132,15 +139,17 @@ def _git_env() -> dict[str, str]:
 
 
 def _git_names(root: Path, *flags: str) -> set[str]:
-    done = subprocess.run(
+    listing = subprocess.run(
         ["git", "-C", str(root), "ls-files", *flags, "-z"],
         capture_output=True,
         check=False,
         env=_git_env(),
     )
-    if done.returncode:
-        raise ValueError(f"git ls-files failed: {done.stderr.decode(errors='replace')}")
-    return {os.fsdecode(p) for p in done.stdout.split(b"\0") if p}
+    if listing.returncode:
+        raise ValueError(
+            f"git ls-files failed: {listing.stderr.decode(errors='replace')}"
+        )
+    return {os.fsdecode(p) for p in listing.stdout.split(b"\0") if p}
 
 
 def _file_hash(path: Path) -> str:
@@ -158,10 +167,18 @@ def _file_hash(path: Path) -> str:
 
 
 def _is_own(path: Path) -> bool:
+    """Whether `path` is a generated file whose header matches its body. A file
+    with no header marker in its first lines is never read further."""
     if path.is_symlink():
         return False
     try:
-        return state(path.read_text(encoding="utf-8")) == OWN
+        with path.open(encoding="utf-8") as handle:
+            if not any(
+                HEADER_MARKER in line for line in islice(handle, HEADER_SEARCH_LINES)
+            ):
+                return False
+            handle.seek(0)
+            return state(handle.read()) == OWN
     except (OSError, UnicodeDecodeError):
         return False
 
@@ -232,10 +249,15 @@ def _under(name: str, roots: frozenset[str]) -> bool:
     return any(name == root or name.startswith(root + "/") for root in roots)
 
 
+def has_unsafe_character(text: str) -> bool:
+    """Whether `text` holds a control, bidi, zero-width, or separator character."""
+    return any(unicodedata.category(char) in UNSAFE_CATEGORIES for char in text)
+
+
 def _describe(name: str, problem: str, command: str | None) -> str:
-    """One problem line. A name with a control character is shown escaped and
+    """One problem line. A name with an unsafe character is shown escaped and
     gets no command, so it cannot forge a line of output."""
-    if any(ord(char) < 32 or char == "\x7f" for char in name):
+    if has_unsafe_character(name):
         return f"{name!a}: {problem}. Fix it by hand."
     if command is None:
         return f"{shlex.quote(name)}: {problem}. Git cannot restore it."
@@ -309,23 +331,30 @@ def _cmd_state(args: argparse.Namespace) -> int:
 
 
 def _cmd_tree_record(args: argparse.Namespace) -> int:
-    _refuse_symlink(args.record)
-    args.record.parent.mkdir(parents=True, exist_ok=True)
-    pending = args.record.with_name(args.record.name + ".tmp")
-    _refuse_symlink(pending)
-    pending.write_text(
-        json.dumps(snapshot(args.root), sort_keys=True, indent=1), encoding="utf-8"
+    _refuse_symlink(args.record_path)
+    args.record_path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(snapshot(args.root), sort_keys=True, indent=1)
+    # A unique, exclusively created temporary file cannot be a planted link.
+    handle, pending = tempfile.mkstemp(
+        dir=args.record_path.parent, prefix=args.record_path.name + ".", suffix=".tmp"
     )
-    os.replace(pending, args.record)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as pending_file:
+            pending_file.write(text)
+        os.replace(pending, args.record_path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(pending)
+        raise
     return 0
 
 
 def _cmd_tree_verify(args: argparse.Namespace) -> int:
-    before = _load_record(args.record)
+    before = _load_record(args.record_path)
     allowed = {_allowed_name(args.root, value) for value in args.allow}
     # A record outside the repo is never listed, so it needs no entry.
     with contextlib.suppress(ValueError):
-        allowed.add(_allowed_name(args.root, str(args.record)))
+        allowed.add(_allowed_name(args.root, str(args.record_path)))
     roots = frozenset(
         _generated_root(args.root, value) for value in args.generated_root
     )
@@ -358,13 +387,13 @@ def _cmd_scratch_remove(args: argparse.Namespace) -> int:
         or not resolved.is_relative_to(root)
     ):
         raise ValueError(f"{target} is not a {SCRATCH_NAME} directory inside {root}")
-    ignored = subprocess.run(
+    check_ignore = subprocess.run(
         ["git", "-C", str(root), "check-ignore", "-q", "--", str(resolved)],
         capture_output=True,
         check=False,
         env=_git_env(),
     )
-    if ignored.returncode:
+    if check_ignore.returncode:
         raise ValueError(f"{target} is not ignored by git")
     shutil.rmtree(resolved)
     return 0
@@ -386,18 +415,28 @@ def _parser() -> argparse.ArgumentParser:
         "--comment", required=True, help="comment template with one {}"
     )
     stamper.set_defaults(run=_cmd_stamp)
-    status = commands.add_parser("state", help="print own, edited, or foreign")
-    status.add_argument("file", type=Path)
-    status.set_defaults(run=_cmd_state)
+    state_parser = commands.add_parser("state", help="print own, edited, or foreign")
+    state_parser.add_argument("file", type=Path)
+    state_parser.set_defaults(run=_cmd_state)
     tree = commands.add_parser("tree", help="record or verify file hashes")
     actions = tree.add_subparsers(dest="action", required=True)
-    record = actions.add_parser("record", help="record the hash of every file")
-    record.add_argument("root", type=Path)
-    record.add_argument("record", type=Path, help="JSON file that holds the hashes")
-    record.set_defaults(run=_cmd_tree_record)
+    record_parser = actions.add_parser("record", help="record the hash of every file")
+    record_parser.add_argument("root", type=Path)
+    record_parser.add_argument(
+        "record_path",
+        metavar="record",
+        type=Path,
+        help="JSON file that holds the hashes",
+    )
+    record_parser.set_defaults(run=_cmd_tree_record)
     verify = actions.add_parser("verify", help="check the files against a record")
     verify.add_argument("root", type=Path)
-    verify.add_argument("record", type=Path, help="JSON file that holds the hashes")
+    verify.add_argument(
+        "record_path",
+        metavar="record",
+        type=Path,
+        help="JSON file that holds the hashes",
+    )
     verify.add_argument(
         "--allow", action="append", default=[], help="path the skill may change"
     )

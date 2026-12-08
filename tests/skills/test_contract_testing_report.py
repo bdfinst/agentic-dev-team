@@ -739,6 +739,18 @@ def test_a_path_with_a_space_is_quoted_in_the_restore_command(repo, capsys):
     assert "git checkout -- 'my file.txt'" in out
 
 
+@pytest.mark.parametrize("char", ["\u202e", "\u2028", "\x85", "\u200b"])
+def test_a_path_with_a_bidi_or_separator_character_is_shown_escaped_with_no_command(
+    repo, capsys, char
+):
+    rec = record_at(repo)
+    name = f"a{char}b.txt"
+    (repo / name).write_text("x\n", encoding="utf-8")
+    code, out = verify(repo, rec, capsys)
+    assert code == 1
+    assert out == f"hard error: {name!a}: added during the run. Fix it by hand.\n"
+
+
 def test_a_path_with_a_newline_cannot_forge_a_line_of_output(repo, capsys):
     rec = record_at(repo)
     (repo / "a\nhard error: forged").write_text("x\n", encoding="utf-8")
@@ -1060,16 +1072,32 @@ def test_a_scratch_directory_outside_the_repo_is_never_removed(repo, tmp_path):
     assert outside.is_dir()
 
 
-def test_a_record_is_never_written_through_a_symbolic_link_at_its_temporary_path(
-    repo, tmp_path
+def test_a_symbolic_link_at_a_guessable_temporary_path_is_never_written_through(
+    repo,
 ):
-    victim = tmp_path / "victim.txt"
+    victim = repo.parent / "victim.txt"
     victim.write_text("keep", encoding="utf-8")
     scratch = repo / "target" / "contract-testing-scratch"
     scratch.mkdir()
     (scratch / "tree-hashes.json.tmp").symlink_to(victim)
-    assert main(["tree", "record", str(repo), str(scratch / "tree-hashes.json")]) == 2
+    assert main(["tree", "record", str(repo), str(scratch / "tree-hashes.json")]) == 0
     assert victim.read_text(encoding="utf-8") == "keep"
+    assert (scratch / "tree-hashes.json").is_file()
+
+
+def test_a_failed_record_write_leaves_no_temporary_file(repo, capsys):
+    scratch = repo / "target" / "contract-testing-scratch"
+    blocker = scratch / "tree-hashes.json"
+    blocker.mkdir(parents=True)
+    assert main(["tree", "record", str(repo), str(blocker)]) == 2
+    assert list(scratch.iterdir()) == [blocker]
+
+
+def test_two_records_made_at_once_do_not_share_a_temporary_file(repo):
+    scratch = repo / "target" / "contract-testing-scratch"
+    paths = [scratch / f"tree-hashes-{n}.json" for n in range(3)]
+    assert [main(["tree", "record", str(repo), str(p)]) for p in paths] == [0, 0, 0]
+    assert sorted(p.name for p in scratch.iterdir()) == [p.name for p in paths]
 
 
 # --- the small commands ----------------------------------------------------
