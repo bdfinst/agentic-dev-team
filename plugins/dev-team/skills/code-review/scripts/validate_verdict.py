@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 # Reach the sibling modules regardless of cwd or sys.path mode.
@@ -182,15 +183,12 @@ def quote_holds(evidence: str, file_lines: list[str] | None, line: int | None) -
     return _quote_rejection(evidence, file_lines, line) is None
 
 
-def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
-    """Check ``raw`` against the verdict contract.
+def check_shape(raw: str) -> dict:
+    """Check ``raw`` against the verdict contract except the quote check.
 
-    ``file_lines`` is the issue's file split into lines, or ``None`` when the
-    file is unreadable or absent; ``line`` is the issue's 1-based line, or
-    ``None`` when the issue has none (a line below 1 counts as none). Returns
-    ``{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}``;
-    ``reason`` is ``None`` when valid, else the one reason word that starts
-    ``error``.
+    Returns the ``validate()`` result shape. A valid result holds the parsed
+    ``verdict``, ``evidence``, and ``failureScenario``; a REFUTED one is still
+    unchecked against the file. An invalid result names its reason.
     """
     extracted = extract_json_object(raw)
     if extracted.failure_shape == SHAPE_EMPTY:
@@ -215,9 +213,6 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
     if verdict == VERDICT_REFUTED:
         if scenario is not None and not isinstance(scenario, str):
             return _invalid(REASON_FAILURE_SCENARIO, "must be a string or null")
-        rejection = _quote_rejection(evidence, file_lines, line)
-        if rejection is not None:
-            return rejection
     elif _is_blank(scenario):
         return _invalid(
             REASON_FAILURE_SCENARIO,
@@ -232,6 +227,33 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
         "reason": None,
         "error": None,
     }
+
+
+def validate_reading(
+    raw: str, read_file_lines: Callable[[], list[str] | None], line: int | None
+) -> dict:
+    """``validate()`` with the file read on demand: ``read_file_lines`` is
+    called only for a REFUTED verdict that passed ``check_shape``, the one
+    verdict that needs a quote check."""
+    result = check_shape(raw)
+    if result["valid"] and result["verdict"] == VERDICT_REFUTED:
+        rejection = _quote_rejection(result["evidence"], read_file_lines(), line)
+        if rejection is not None:
+            return rejection
+    return result
+
+
+def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
+    """Check ``raw`` against the verdict contract.
+
+    ``file_lines`` is the issue's file split into lines, or ``None`` when the
+    file is unreadable or absent; ``line`` is the issue's 1-based line, or
+    ``None`` when the issue has none (a line below 1 counts as none). Returns
+    ``{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}``;
+    ``reason`` is ``None`` when valid, else the one reason word that starts
+    ``error``.
+    """
+    return validate_reading(raw, lambda: file_lines, line)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -254,7 +276,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--output-from {args.output_from} is not readable: {error}")
     else:
         raw = read_stdin_or_exit("--output-from")
-    result = validate(raw, read_lines(repo_root(), args.file), args.line)
+    result = validate_reading(
+        raw, lambda: read_lines(repo_root(), args.file), args.line
+    )
     print(json.dumps(result))
     return 0
 

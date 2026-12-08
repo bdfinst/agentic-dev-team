@@ -57,8 +57,8 @@ from finding_signature import (
     match_carried,
 )
 from source_files import read_lines, repo_root
-from validate_verdict import quote_holds, validate
-from verdicts import REASON_UNREADABLE, VERDICT_REFUTED, VERDICT_UNVERIFIED
+from validate_verdict import quote_holds, validate_reading
+from verdicts import VERDICT_REFUTED, VERDICT_UNVERIFIED
 
 EXIT_BAD_INPUT = 2
 
@@ -299,12 +299,9 @@ def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgement:
     verdict, the one verdict that needs a quote check."""
     if raw is None:
         return Judgement(VERDICT_UNVERIFIED, None)
-    line = _line_of(ref)
-    result = validate(raw, None, line)
-    if result["reason"] == REASON_UNREADABLE:
-        # With no file lines, only a REFUTED verdict that passed every other
-        # check is rejected as "unreadable"; judge it against the real file.
-        result = validate(raw, sources.lines(ref.issue.get("file")), line)
+    result = validate_reading(
+        raw, lambda: sources.lines(ref.issue.get("file")), _line_of(ref)
+    )
     if not result["valid"]:
         return Judgement(VERDICT_UNVERIFIED, None)
     return Judgement(result["verdict"], result["evidence"])

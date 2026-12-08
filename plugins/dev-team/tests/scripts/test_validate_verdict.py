@@ -459,3 +459,29 @@ def test_rejects_a_cli_refutation_of_a_missing_file_as_unreadable(tmp_path):
     result = json.loads(proc.stdout)
     assert result["valid"] is False
     assert "unreadable" in result["error"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected_valid"),
+    [
+        (_verdict_json("CONFIRMED", "e", SCENARIO), True),
+        (_verdict_json("MAYBE", "e", SCENARIO), False),
+        ("not json", False),
+    ],
+    ids=["confirmed", "bad-verdict", "not-json"],
+)
+def test_cli_reads_the_source_file_only_for_a_well_formed_refutation(
+    tmp_path, monkeypatch, capsys, raw, expected_valid
+):
+    reply = tmp_path / "reply.txt"
+    reply.write_text(raw, encoding="utf-8")
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the source file was read")
+
+    monkeypatch.setattr(vv, "read_lines", forbidden)
+
+    exit_code = vv.main(["--file", "a.py", "--line", "1", "--output-from", str(reply)])
+
+    assert exit_code == 0
+    assert json.loads(capsys.readouterr().out)["valid"] is expected_valid
