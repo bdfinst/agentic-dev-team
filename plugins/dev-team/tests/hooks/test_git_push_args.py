@@ -37,6 +37,9 @@ from git_push_args import (
         (["git", "push", "fork", "--", "-x"], Push(refspecs=("-x",))),
         (["git", "-C", "d", "push"], Push(directories=("d",))),
         (["git", "--git-dir=d", "push"], Push(is_redirected=True)),
+        (["git", "--git-dir", "d", "push"], Push(is_redirected=True)),
+        (["git", "--work-tree", "d", "push"], Push(is_redirected=True)),
+        (["git", "--work-tree=d", "push"], Push(is_redirected=True)),
     ],
 )
 def test_parse_push_reads_the_push_a_command_line_asks_for(
@@ -65,6 +68,14 @@ def test_parse_push_reads_the_push_a_command_line_asks_for(
         ),
         (["git", "p", "fork", "x"], frozenset({"p"}), Push(has_unreadable_alias=True)),
         (["git", "p", "fork", "x"], frozenset(), None),
+        # An empty alias expands to nothing.
+        (["git", "-c", "alias.p=", "p"], frozenset(), None),
+        # An alias loop is deeper than any sane chain: unreadable.
+        (
+            ["git", "-c", "alias.a=b", "-c", "alias.b=a", "a"],
+            frozenset(),
+            Push(has_unreadable_alias=True),
+        ),
     ],
 )
 def test_parse_push_expands_aliases_the_command_line_defines(
@@ -96,6 +107,9 @@ def test_parse_push_expands_aliases_the_command_line_defines(
         ),
         (["git", "--attr-source", "HEAD", "push", "fork", "a"], Push(refspecs=("a",))),
         (["git", "--attr-source=HEAD", "push", "fork", "a"], Push(refspecs=("a",))),
+        (["git", "--namespace", "n", "push", "fork", "a"], Push(refspecs=("a",))),
+        (["git", "--exec-path", "p", "push", "fork", "a"], Push(refspecs=("a",))),
+        (["git", "--super-prefix", "p", "push", "fork", "a"], Push(refspecs=("a",))),
     ],
 )
 def test_parse_push_skips_the_value_of_an_option_that_takes_one(

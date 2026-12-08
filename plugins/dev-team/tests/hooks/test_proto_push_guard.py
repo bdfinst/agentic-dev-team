@@ -773,6 +773,25 @@ def test_an_upstream_push_to_a_prototype_branch_is_blocked(
     _assert_blocks_proto_push(f"git -c push.default={default} push fork", repo)
 
 
+def test_an_upstream_push_from_a_prototype_branch_is_blocked_by_name(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path, _BRANCH)
+
+    _assert_blocks_proto_push("git -c push.default=upstream push fork", repo)
+
+
+def test_an_upstream_push_fails_closed_when_the_current_branch_cannot_be_read(
+    tmp_path: Path,
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    message = guard.decide("git -c push.default=upstream push fork", str(plain))
+
+    assert message == _could_not_be_checked("the current branch could not be read")
+
+
 @pytest.mark.parametrize("tracked", [None, "handoff/x"])
 def test_an_upstream_push_elsewhere_passes(tracked: str | None, tmp_path: Path) -> None:
     repo = _repo(tmp_path, "feature/x")
