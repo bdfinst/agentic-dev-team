@@ -592,6 +592,7 @@ def test_cli_non_review_agents_never_appear(files):
     both = set(out["lenses"]) | set(out["warnings"])
     for nonlens in (
         "acceptance-examiner",
+        "finding-verifier",
         "progress-guardian",
         "quality-reviewer",
         "spec-reviewer",

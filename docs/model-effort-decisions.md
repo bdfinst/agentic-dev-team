@@ -62,6 +62,7 @@ Cost is the USD the CLI reported, summed over all trials of one arm, not a figur
 - `opus: not run`: `correctness-review` was skipped by the opus stress batch; its results would carry its known recall gap.
 - `harness gap: Phase 0 not reproduced`: `test-review`'s Phase 0 mechanical pre-phase is not reproduced by this harness. The sonnet stress batch ran it anyway: its verdict was keep (the haiku arm lost recall, 11/55 against 20/55), so the row is unchanged.
 - `harness gap: sandbox denials`: the CLI sandbox denied the agent's own tool calls in too many trials to grade the rubric or every fixture, so the run cannot move the tier.
+- `finding-verifier` (sonnet/medium, new): a narrow judgment over one finding and its file. A wrong `REFUTED` hides a real defect, so the tier is above `haiku`; one finding needs no `opus` or `high` effort. One fixture exists (`fv-guarded-null`), below the three a tier decision needs, so the row is `keep` with `insufficient fixtures`; live verifier quality is measured in a later slice.
 - A blank reason is accepted only on a keep row with fewer than 3 fixtures.
 
 ## Decisions
@@ -83,6 +84,7 @@ Cost is the USD the CLI reported, summed over all trials of one arm, not a figur
 | data-flow-tracer | plugins/dev-team/agents/data-flow-tracer.md | sonnet | high | sonnet | high | keep | 3 | failed eval |  |
 | doc-review | plugins/dev-team/agents/doc-review.md | haiku | medium | haiku | low | downgrade | 8 | eval:20261115T012930Z-doc-review-haiku-medium-d12f; model:claude-haiku-5-5; effort:low; fixtures:8; trials:5; delta:0; cost:0.0862->0.0683 | 0.0179 |
 | domain-review | plugins/dev-team/agents/domain-review.md | opus | high | sonnet | high | downgrade | 7 | eval:20261116T110405Z-domain-review-opus-high-a988; model:claude-sonnet-5-5; effort:high; fixtures:7; trials:5; delta:0; cost:5.9257->2.6769 | 3.2488 |
+| finding-verifier | plugins/dev-team/agents/finding-verifier.md | sonnet | medium | sonnet | medium | keep | 1 | insufficient fixtures |  |
 | gherkin-quality-critic | plugins/dev-team/agents/gherkin-quality-critic.md | sonnet | high | haiku | high | downgrade | 15 | eval:20261207T091552Z-gherkin-quality-critic-sonnet-high-0c64; model:claude-haiku-5-5; effort:high; fixtures:15; trials:5; delta:0; cost:1.2879->0.0909 | 1.1970 |
 | js-fp-review | plugins/dev-team/agents/js-fp-review.md | haiku | medium | haiku | low | downgrade | 9 | eval:20261009T122901Z-js-fp-review-haiku-medium-9363; model:claude-haiku-5-5; effort:low; fixtures:9; trials:5; delta:0; cost:0.146->0.126 | 0.020 |
 | mutation-kill | plugins/dev-team/agents/mutation-kill.md | opus | high | opus | high | keep | 3 | harness gap: sandbox denials |  |

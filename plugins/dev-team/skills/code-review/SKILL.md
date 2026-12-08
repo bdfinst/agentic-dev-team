@@ -6,7 +6,7 @@ argument-hint: >-
   [--expand <finding-id>|all]
   [--internal] [--force --reason "<text>"]
   [--static-analysis|--no-static-analysis] [--init-risks] [--background]
-  [--pdf]
+  [--deep] [--pdf]
 user-invocable: true
 allowed-tools: >-
   Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent,
@@ -69,7 +69,14 @@ Arguments: $ARGUMENTS
 | `--reason "<text>"` | Override justification (required with `--force`) |
 | `--static-analysis` / `--no-static-analysis` | Force on/off the static analysis pre-pass (Semgrep, ESLint, TypeScript, Ruff, mypy). Auto-enabled when tools are detected. |
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
+| `--deep` | After aggregation (step 5d), send each `error`/`warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the gate, and is listed in `refuted[]`. Cost: one verifier dispatch per error/warning issue. Not with `--background`; ignored in sliced mode; `/pr` does not pass it. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
+
+`--deep` with `--background` stops before step 1 with:
+
+```
+ERROR: --deep cannot be combined with --background. Re-run with one of them; --deep needs a foreground session to dispatch verifiers.
+```
 
 Step 1a updates the branch from `origin/<default>` first. `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip that update. See [`base-sync.md`](base-sync.md).
 
@@ -132,6 +139,7 @@ even past the threshold; Exactly at 500 files does not auto-engage.
 **Non-full-repo scope** (`--path`, `--since`, auto-scoped uncommitted changes)
 **never** auto-engages, regardless of file count — the review proceeds exactly
 as before this feature. Sliced mode is **report-only** (no interactive fix loop).
+Under sliced mode `--deep` prints `--deep is ignored in sliced mode.` and the run continues unchanged.
 
 **1d. Documentation-only short-circuit.** After the target set is known, classify each file. A file is **documentation** when it matches a doc type or path:
 
@@ -642,7 +650,7 @@ SUPPRESSED: <file>:<line> [<rule_id>] by ACCEPTED-RISKS rule <rule.id>
 - Rules with `broad: true` (wildcard `rule_id` or multi-file globs) emit an informational notice for auditor attention.
 - Schema-invalid rules fail the run with a parse error naming the rule id.
 
-Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop.
+Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop. A suppressed issue is also removed from its agent's `issues` list, so every later step sees only the issues that remain.
 
 #### 5b. Health scoring
 
@@ -698,9 +706,15 @@ When multiple agents flag the same `file:line`, emit one `topFindings` entry: `s
 
 **Condensation cap.** Condense each surviving finding to ≤ 3 lines per finding before final synthesis output — the essential defect description and fix, not each agent's full reasoning. Applies only to the human-facing summary/report; `topFindings` entries keep their full `message`/`suggestedFix` text unchanged.
 
+#### 5d. Refute pass (`--deep` only)
+
+Skipped without `--deep`: nothing here runs and the aggregate is unchanged. With `--deep`, read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/refute-pass.md` and follow it. The applied aggregate it produces replaces this step's aggregate for steps 6 to 9.
+
+Only `refute_pass.py` writes `verdict`. `apply` drops any `verdict` an agent supplied before it writes its own, and without `--deep` no step honors a `verdict`: a review agent cannot refute its own issue.
+
 ### 6. Present findings and ask for direction
 
-If zero actionable issues, skip to step 7.
+If zero actionable issues, skip to step 7. With `--deep`, honor `verdict: "REFUTED"` only when this round's step 5d `apply` produced the aggregate (its `applied.json` exists): then a REFUTED issue is never actionable (`finding_signature.is_actionable` with `honor_verdict`). Without `--deep`, or when step 5d was skipped this round, a `verdict` is ignored.
 
 Otherwise present the Review Findings prompt (template: [`output-format.md`](output-format.md#review-findings-prompt-interactive--step-6)) and ask: **"Fix these issues automatically, or save as report only?"**
 
@@ -778,7 +792,9 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        "$CLAUDE_PLUGIN_ROOT/scripts/verify_tier.py" --agent <name>`. Full
        contract: [`knowledge/verification-mode.md`](../../knowledge/verification-mode.md).
        Carry forward statuses of agents that passed.
-    5. Re-aggregate. Reclassify remaining issues.
+    5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
+       aggregate through step 5d with `--prior-refuted` set to the previous
+       round's `applied.json`.
     5a. **Classify the round against the ledger (#1625).** Run the round
        ledger (below). It decides new-vs-carried by finding signature and
        returns `terminate`/`reason` — honor it: `converged` and `round-cap`
@@ -806,6 +822,8 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --run-id "$RUN_ID" \
   --state .claude/memory/review-round-state.json
 ```
+
+With `--deep`, add `--deep-applied` so the ledger skips REFUTED issues, only when this round's `refute_pass.py apply` produced the findings' aggregate (its `applied.json` exists). When step 5d was skipped this round, omit the flag. Without `--deep`, never pass it.
 
 It prints `{"round", "new", "carried", "actionable_new", "ledger_reset",
 "terminate", "reason"}` and maintains the durable ledger at
@@ -950,7 +968,7 @@ Read `knowledge/review-template.md` for the structure.
 
 **A sentence describing the JSON is not the JSON.** A completed run whose final text reads like "Aggregated JSON emitted to stdout per `--json` contract; run stops here" — with no `{...}` object actually present anywhere in that text — is a contract violation, not compliance, even though it correctly stopped rather than proceeding further. The literal final output of the turn must be the JSON object itself, not a narration of having produced it. If the next action being considered is a summary sentence announcing that the JSON was (or is about to be) emitted, that is the signal to emit the actual object instead — there is no valid end state for a `--json` run that consists of prose alone.
 
-Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
+Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). With `--deep`, tag each error/warning line with its verdict and add the `## Refuted` section, as that template shows. For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
 
 ```bash
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/render_tiered_findings.py" --findings <path-to-this-round's-finding-list.json> [--expand <finding-id>|all]

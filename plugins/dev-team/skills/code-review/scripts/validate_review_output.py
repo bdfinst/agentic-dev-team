@@ -50,6 +50,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, NamedTuple
 
 # skills/code-review/scripts -> skills/code-review -> skills -> plugin root
 _PLUGIN_ROOT = Path(__file__).resolve().parents[3]
@@ -286,56 +287,64 @@ def _failure(shape: str, extraction: str | None, error: str) -> dict:
     return {"valid": False, "shape": shape, "extraction": extraction, "error": error}
 
 
-def _try_parse(candidate: str, extraction: str) -> dict:
-    """Parse and validate a recovered JSON-shaped candidate. ``candidate`` is
-    always a complete text span (a fenced code block's contents, or a
-    balanced ``{...}`` substring) — a ``json.loads`` failure here means the
-    JSON is malformed, not truncated (truncation is decided earlier, by
-    whether a balanced candidate was found at all)."""
+class ExtractResult(NamedTuple):
+    """Outcome of recovering a JSON value from raw agent text, before any
+    contract check. ``parsed`` is the decoded value (``None`` on failure);
+    ``extraction`` is how it was framed (``None`` when no JSON-shaped
+    candidate was recovered); ``failure_shape`` is ``None`` on success or one
+    of the failure shape constants; ``error`` is the failure message or
+    ``None``. A ``malformed-json`` failure keeps its ``extraction``."""
+
+    parsed: Any
+    extraction: str | None
+    failure_shape: str | None
+    error: str | None
+
+
+def _extracted(parsed, extraction: str) -> ExtractResult:
+    return ExtractResult(parsed, extraction, None, None)
+
+
+def _extract_failure(shape: str, extraction: str | None, error: str) -> ExtractResult:
+    return ExtractResult(None, extraction, shape, error)
+
+
+def _try_parse(candidate: str, extraction: str) -> ExtractResult:
+    """Decode a recovered JSON-shaped candidate. ``candidate`` is always a
+    complete text span (a fenced code block's contents, or a balanced
+    ``{...}`` substring) — a ``json.loads`` failure here means the JSON is
+    malformed, not truncated (truncation is decided earlier, by whether a
+    balanced candidate was found at all)."""
     try:
-        parsed = json.loads(candidate)
+        return _extracted(json.loads(candidate), extraction)
     except json.JSONDecodeError as exc:
-        return _failure(SHAPE_MALFORMED_JSON, extraction, str(exc))
-    error = _validate_schema(parsed)
-    return _success(extraction) if error is None else _schema_drift(extraction, error)
+        return _extract_failure(SHAPE_MALFORMED_JSON, extraction, str(exc))
 
 
-def classify_and_validate(raw_text: str) -> dict:
-    """Classify ``raw_text`` (an agent's raw final-turn text) against the
-    review-agent output contract.
+def extract_json_object(raw: str) -> ExtractResult:
+    """Recover a JSON value from ``raw`` without applying the review-agent
+    contract, so callers with a different schema share the framing cascade.
 
-    Returns ``{"valid": bool, "shape": str, "extraction": str|None, "error":
-    str|None}``. Tries, in order: (1) a strict parse of the stripped text as
-    -is, (2) a fenced ```json code block, (3) the first balanced ``{...}``
-    object, tolerating a prose preamble or trailing prose. Each
-    successfully-recovered candidate is then checked against the contract's
-    required shape; a ``schema-drift`` or ``malformed-json`` failure carries
-    the ``extraction`` shape that recovered the candidate, rather than
-    discarding that information — including when the candidate came from a
-    fenced block that itself failed to parse (no further fallback is
+    Tries, in order: (1) a strict parse of the stripped text as-is, (2) a
+    fenced ```json code block, (3) the first balanced ``{...}`` object,
+    tolerating a prose preamble or trailing prose. No further fallback is
     attempted once a fence is found; a fence match requires a closing
-    delimiter, so its contents are a complete span, never a truncation). A
-    ``{`` that never balances (in the fenceless path) is reported as
-    ``truncated``; a balanced object that still fails to parse (unquoted
-    keys, a trailing comma, a Python-repr dict) is reported as
-    ``malformed-json`` — distinct from ``truncated``, since the output
-    finished, it just wasn't valid JSON.
+    delimiter, so its contents are a complete span, never a truncation. A
+    ``{`` that never balances (in the fenceless path) is ``truncated``; a
+    balanced object that still fails to parse (unquoted keys, a trailing
+    comma, a Python-repr dict) is ``malformed-json`` — distinct from
+    ``truncated``, since the output finished, it just wasn't valid JSON.
     """
-    stripped = raw_text.strip()
+    stripped = raw.strip()
     if not stripped:
-        return _failure(SHAPE_EMPTY, None, "output was empty or whitespace-only")
+        return _extract_failure(
+            SHAPE_EMPTY, None, "output was empty or whitespace-only"
+        )
 
     try:
-        parsed = json.loads(stripped)
+        return _extracted(json.loads(stripped), SHAPE_CLEAN)
     except json.JSONDecodeError:
         pass
-    else:
-        error = _validate_schema(parsed)
-        return (
-            _success(SHAPE_CLEAN)
-            if error is None
-            else _schema_drift(SHAPE_CLEAN, error)
-        )
 
     fenced = _extract_fenced_json(stripped)
     if fenced is not None:
@@ -347,13 +356,33 @@ def classify_and_validate(raw_text: str) -> dict:
         return _try_parse(candidate, extraction)
 
     if unbalanced:
-        return _failure(
+        return _extract_failure(
             SHAPE_TRUNCATED,
             None,
             "unbalanced braces — output likely truncated at a token limit",
         )
 
-    return _failure(SHAPE_NOT_JSON, None, "no JSON object found in output")
+    return _extract_failure(SHAPE_NOT_JSON, None, "no JSON object found in output")
+
+
+def classify_and_validate(raw_text: str) -> dict:
+    """Classify ``raw_text`` (an agent's raw final-turn text) against the
+    review-agent output contract.
+
+    Returns ``{"valid": bool, "shape": str, "extraction": str|None, "error":
+    str|None}``. Extracts the JSON via ``extract_json_object``, then checks
+    the recovered value against the contract's required shape; a
+    ``schema-drift`` or ``malformed-json`` failure carries the ``extraction``
+    shape that recovered the candidate, rather than discarding that
+    information.
+    """
+    extracted = extract_json_object(raw_text)
+    if extracted.failure_shape is not None:
+        return _failure(extracted.failure_shape, extracted.extraction, extracted.error)
+    error = _validate_schema(extracted.parsed)
+    if error is None:
+        return _success(extracted.extraction)
+    return _schema_drift(extracted.extraction, error)
 
 
 def _resolve_stream(cwd: Path, *, migrate: bool = True) -> Path:
@@ -497,7 +526,9 @@ __all__ = (
     "SHAPE_SCHEMA_DRIFT",
     "SHAPE_TRUNCATED",
     "SUCCESS_SHAPES",
+    "ExtractResult",
     "build_failure_entry",
     "classify_and_validate",
+    "extract_json_object",
     "log_failure",
 )
