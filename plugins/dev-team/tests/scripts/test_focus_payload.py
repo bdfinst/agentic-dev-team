@@ -130,7 +130,7 @@ def _fenced_block(prompt):
     return fence, "\n".join(lines[start + 1 : end])
 
 
-def _assert_not_included(payload, reason):
+def assert_not_included(payload, reason):
     assert payload["included"] is False
     assert payload["reason"] == reason
     assert payload["prompt"] == ""
@@ -139,8 +139,8 @@ def _assert_not_included(payload, reason):
     assert "\n" not in detail
 
 
-def _assert_not_included_with(payload, reason, detail):
-    _assert_not_included(payload, reason)
+def assert_not_included_with(payload, reason, detail):
+    assert_not_included(payload, reason)
     assert payload["detail"] == detail
 
 
@@ -248,7 +248,7 @@ class TestOff:
             repo, "--scope", "since", "--since", MISSING_REF, focus=value
         )
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
 
     @pytest.mark.parametrize("value", [None, "", "1", "true", "off", "onn"])
     def test_non_on_values_are_off_and_skip_the_focus_script(self, tmp_path, value):
@@ -258,7 +258,7 @@ class TestOff:
             repo, "--scope", "since", "--since", MISSING_REF, focus=value
         )
 
-        _assert_not_included(payload, "off")
+        assert_not_included(payload, "off")
 
 
 class TestScope:
@@ -268,12 +268,12 @@ class TestScope:
     ):
         payload = _payload(tmp_path, "--scope", scope)
 
-        _assert_not_included(payload, "scope")
+        assert_not_included(payload, "scope")
 
     def test_scope_control_since_outside_a_repo_errors(self, tmp_path):
         payload = _payload(tmp_path, "--scope", "since", "--since", "HEAD~1")
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
 
 
 class TestError:
@@ -284,7 +284,7 @@ class TestError:
 
         payload = _payload(repo, "--scope", "since", "--since", MISSING_REF)
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert MISSING_REF in payload["detail"]
 
     def test_error_nonzero_exit_with_valid_json_uses_first_nonblank_stderr_line(self):
@@ -292,14 +292,14 @@ class TestError:
             stdout=_focus_json(), stderr="\n  boom: bad base  \nsecond\n", returncode=2
         )
 
-        _assert_not_included_with(_build(stub), "error", "boom: bad base")
+        assert_not_included_with(_build(stub), "error", "boom: bad base")
 
     def test_error_nonzero_exit_without_stderr_reports_the_exit_code(self):
         stub = _Stub(stdout="", stderr="", returncode=7)
 
         payload = _build(stub)
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert "7" in payload["detail"]
 
     @pytest.mark.parametrize(
@@ -315,7 +315,7 @@ class TestError:
     ):
         payload = _build(_Stub(stdout=stdout))
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert cause in payload["detail"]
 
     def test_error_timeout_detail_names_the_timeout(self):
@@ -323,7 +323,7 @@ class TestError:
 
         payload = _build(stub)
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert f"{focus_payload.FOCUS_TIMEOUT_SECONDS}s" in payload["detail"]
 
     def test_error_runner_decodes_output_as_utf8_with_replacement(self):
@@ -339,7 +339,7 @@ class TestError:
 
         payload = _build(stub)
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert "exec failed second line" in payload["detail"]
 
     def test_error_prompt_at_the_cap_is_included(self):
@@ -361,7 +361,7 @@ class TestError:
 
         payload = _build(_Stub(stdout=stdout))
 
-        _assert_not_included(payload, "error")
+        assert_not_included(payload, "error")
         assert str(focus_payload.MAX_PROMPT_CHARS) in payload["detail"]
 
     def test_error_unavailable_sentence_is_prefix_detail_and_fallback_clause(self):
@@ -377,12 +377,12 @@ class TestEmpty:
     def test_empty_clean_working_tree_reports_empty(self, tmp_path):
         repo = _make_repo(tmp_path, {"pricing.py": PRICING_WITH_GUARD})
 
-        _assert_not_included(_payload(repo, "--scope", "auto"), "empty")
+        assert_not_included(_payload(repo, "--scope", "auto"), "empty")
 
     def test_empty_when_all_three_lists_are_empty(self):
         stdout = json.dumps({"removed": [], "callers": [], "unclassified": []})
 
-        _assert_not_included(_build(_Stub(stdout=stdout)), "empty")
+        assert_not_included(_build(_Stub(stdout=stdout)), "empty")
 
     @pytest.mark.parametrize("key", ["removed", "callers", "unclassified"])
     def test_included_when_only_one_focus_list_is_non_empty(self, key):
@@ -394,7 +394,7 @@ class TestEmpty:
         assert (payload["included"], payload["reason"]) == (True, "ok")
 
     def test_empty_when_the_focus_object_has_none_of_the_lists(self):
-        _assert_not_included(_build(_Stub(stdout="{}")), "empty")
+        assert_not_included(_build(_Stub(stdout="{}")), "empty")
 
     def test_included_when_only_unclassified_hunks_exist(self, tmp_path):
         repo = _make_repo(tmp_path, {"settings.py": "LIMIT = 10\n"})
