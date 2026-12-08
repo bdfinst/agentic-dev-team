@@ -17,6 +17,7 @@ result as JSON, and always exits 0 for a well-formed invocation; a missing
 
 Usage:
     validate_verdict.py --file <repo-relative path> --line <n> < raw.txt
+    validate_verdict.py --file <repo-relative path> --line <n> --output-from raw.txt
 
 Every ``error`` starts with exactly one reason word: ``empty``, ``json``,
 ``verdict``, ``evidence``, ``failureScenario``, ``quote``, or ``unreadable``.
@@ -34,7 +35,12 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+_HOOKS_LIB_DIR = _HERE.parents[2] / "hooks" / "lib"
+if str(_HOOKS_LIB_DIR) not in sys.path:
+    sys.path.append(str(_HOOKS_LIB_DIR))
+
 from source_files import read_lines, repo_root
+from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
 from validate_review_output import SHAPE_EMPTY, extract_json_object
 
 VERDICT_CONFIRMED = "CONFIRMED"
@@ -162,13 +168,25 @@ def validate(raw: str, file_lines: list[str] | None, line: int | None) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate a finding-verifier verdict read from stdin."
+        description="Validate a finding-verifier verdict read from stdin "
+        "or from --output-from."
     )
     parser.add_argument("--file", required=True, help="repo-relative path of the issue")
     parser.add_argument("--line", required=True, type=int, help="1-based issue line")
+    parser.add_argument(
+        "--output-from",
+        help="read the verifier's raw output from this file instead of stdin",
+    )
     args = parser.parse_args(argv)
 
-    result = validate(sys.stdin.read(), read_lines(repo_root(), args.file), args.line)
+    if args.output_from:
+        try:
+            raw = Path(args.output_from).read_text(encoding="utf-8", errors="replace")
+        except OSError as error:
+            parser.error(f"--output-from {args.output_from} is not readable: {error}")
+    else:
+        raw = read_stdin_or_exit("--output-from")
+    result = validate(raw, read_lines(repo_root(), args.file), args.line)
     print(json.dumps(result))
     return 0
 

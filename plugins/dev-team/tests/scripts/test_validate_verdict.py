@@ -271,6 +271,22 @@ def test_cli_usage_error_without_file_or_line_exits_2_with_empty_stdout(args, tm
     assert proc.stdout == ""
 
 
+def test_accepts_a_cli_verdict_read_from_an_output_file_instead_of_stdin(tmp_path):
+    (tmp_path / "reply.txt").write_text(
+        _verdict_json("PLAUSIBLE", "an unexcluded boundary", "items is empty"),
+        encoding="utf-8",
+    )
+
+    proc = _run_cli(
+        ["--file", "missing.py", "--line", "1", "--output-from", "reply.txt"],
+        "",
+        tmp_path,
+    )
+
+    assert proc.returncode == 0
+    assert json.loads(proc.stdout)["verdict"] == "PLAUSIBLE"
+
+
 def test_accepts_a_cli_refutation_checked_against_a_repo_file_from_a_subdirectory(
     tmp_path,
 ):
