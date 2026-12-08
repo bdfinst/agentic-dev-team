@@ -307,6 +307,11 @@ class Unparseable(ValueError):
     """The command cannot be segmented safely."""
 
 
+# `Segment.opaque_reason` values that callers match on.
+OPAQUE_COMMAND_WORD = "the command word is an expansion or glob"
+OPAQUE_BUILT_SCRIPT = "the script is built from an expansion or glob"
+
+
 @dataclass
 class Segment:
     argv: list[str]
@@ -1177,9 +1182,9 @@ def _unwrap(
         argv, redirects, untrusted_reason=untrusted, evaluated_reason=evaluated_reason
     )
     if _DYNAMIC_WORD_RE.search(argv[0]) or _LIVE_GLOB_RE.search(argv[0]):
-        segment.opaque_reason = "the command word is an expansion or glob"
+        segment.opaque_reason = OPAQUE_COMMAND_WORD
     elif _builds_script_dynamically(argv):
-        segment.opaque_reason = "the script is built from an expansion or glob"
+        segment.opaque_reason = OPAQUE_BUILT_SCRIPT
     elif any(_DYNAMIC_WORD_RE.search(word) for word in argv[1:]):
         segment.untrusted_reason = (
             segment.untrusted_reason or "an argument uses an expansion"

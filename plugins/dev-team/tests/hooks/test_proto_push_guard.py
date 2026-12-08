@@ -385,6 +385,88 @@ def test_a_glob_refspec_passes_when_it_sends_nothing_to_a_prototype_branch(
     assert guard.decide("git push fork 'refs/heads/*:refs/heads/*'", str(repo)) is None
 
 
+def _not_fully_visible(why: str) -> str:
+    # Literal on purpose: the hook's own message builder is not the oracle.
+    return (
+        "[BLOCK] proto_push_guard: proto/login is a local-only prototype branch "
+        f"and must not be pushed, and this command is not fully visible ({why}) "
+        "so it may push it. Run /web-prototype graduate to publish a handoff "
+        "branch for review instead.\n"
+    )
+
+
+_GIT_RUNS_INSIDE = "git runs inside another command"
+_CONFIG_SET = "git configuration is set in this command"
+_REFSPEC_GLOB = "a refspec word holds a shell glob"
+_UNREADABLE_COMMAND_WORD = "the command word is an expansion or glob"
+_UNREADABLE_SCRIPT = "the script is built from an expansion or glob"
+
+# (command, why): a push the scan cannot read, with a prototype branch present.
+_NOT_FULLY_VISIBLE_ROWS = [
+    ("xcrun git push fork feature/x", _GIT_RUNS_INSIDE),
+    ("xcrun GIT -C . push fork feature/x", _GIT_RUNS_INSIDE),
+    ("export GIT_CONFIG_GLOBAL=/dev/null; git push fork feature/x", _CONFIG_SET),
+    ("export GIT_CONFIG_SYSTEM=/dev/null; git push fork feature/x", _CONFIG_SET),
+    ("export GIT_CONFIG=/dev/null; git push fork feature/x", _CONFIG_SET),
+    ("export GIT_CONFIG_COUNT=0; git push fork feature/x", _CONFIG_SET),
+    ("export GIT_CONFIG_PARAMETERS=\"'x.y=z'\"; git push fork feature/x", _CONFIG_SET),
+    (
+        "git config remote.fork.push 'refs/heads/*:refs/heads/*' && git push fork",
+        _CONFIG_SET,
+    ),
+    ("git config remote.fork.mirror true && git push fork", _CONFIG_SET),
+    ("git config --local push.default matching; git push", _CONFIG_SET),
+    ("git push fork prot?/login", _REFSPEC_GLOB),
+    ("git push fork 'prot[o]/login'", _REFSPEC_GLOB),
+    ('bash -c "$CMD"', _UNREADABLE_SCRIPT),
+    ("$GIT push fork feature/x", _UNREADABLE_COMMAND_WORD),
+]
+
+
+@pytest.mark.parametrize(("command", "why"), _NOT_FULLY_VISIBLE_ROWS)
+def test_a_push_the_scan_cannot_read_is_blocked_when_a_prototype_branch_exists(
+    command: str, why: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    assert guard.decide(command, str(repo)) == _not_fully_visible(why)
+
+
+@pytest.mark.parametrize(
+    "command", [command for command, _why in _NOT_FULLY_VISIBLE_ROWS]
+)
+def test_a_push_the_scan_cannot_read_passes_when_no_prototype_branch_exists(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x", with_proto=False)
+
+    assert guard.decide(command, str(repo)) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git config user.name someone && git push fork feature/x",
+        "git config --get remote.fork.url; git push fork feature/x",
+        "export GIT_TRACE=1; git push fork feature/x",
+        "GIT_TRACE=1 xcrun git status",
+        "xcrun git status",
+        "git config push.default matching",
+    ],
+)
+def test_config_or_a_wrapper_that_cannot_change_a_push_passes(
+    command: str, tmp_path: Path
+) -> None:
+    repo = _repo(tmp_path, "feature/x")
+
+    assert guard.decide(command, str(repo)) is None
+
+
+def test_a_probe_argument_that_git_cannot_take_reads_as_unknown() -> None:
+    assert guard.git_probe("a\0b", ["status"]) is None
+    assert guard.git_probe(".", ["rev-parse", "a\0b"]) is None
+
+
 def test_a_command_that_is_not_fully_visible_says_so_when_it_blocks(
     tmp_path: Path,
 ) -> None:
