@@ -46,3 +46,4 @@
 * [44. Critic stage for the review-fix loop](0044-critic-stage-for-the-review-fix-loop.md)
 * [45. Remove the autoship workflow](0045-remove-the-autoship-workflow.md)
 * [46. Optional MCP enhancers are detected, never bundled](0046-optional-mcp-enhancers-are-detected-never-bundled.md)
+* [47. Add a web-prototype skill that bypasses the delivery pipeline](0047-web-prototype-skill.md)
