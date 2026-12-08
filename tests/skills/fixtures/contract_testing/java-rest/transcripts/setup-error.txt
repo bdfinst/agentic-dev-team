@@ -1,0 +1,34 @@
+$ /contract-testing "<tmp>" --component "orders" --yes --unattended
+[1 component] detected: orders; matched --component orders
+[2 preflight] stack spring-boot (pom.xml); container-runtime: present; cli: present; io.github.microcks:microcks-testcontainers: present
+  version pin 1.16.0; uber image quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+[3 roles] consumer (OrderClient), provider (OrderServer); --yes approved without asking
+[4 artifact] openapi.yaml parses; reused unchanged; inline examples present; operations: POST /orders
+[5 write boundary] tree hashes recorded
+  write: src/test/java/example/orders/OrderConsumerContractTest.java: own, body changed, updated
+  write: src/test/java/example/orders/OrderProviderContractTest.java: own, body changed, updated
+[7 write boundary] contract_report.py tree verify (--allow .claude/metrics/config-changelog.jsonl) exit 0
+  git status --porcelain:
+     M .claude/metrics/config-changelog.jsonl
+     M src/test/java/example/orders/OrderConsumerContractTest.java
+     M src/test/java/example/orders/OrderProviderContractTest.java
+
+Verdict: failed. 2 tests: 2 setup-error.
+
+| File | Operation | Status | Cause or failing check |
+| --- | --- | --- | --- |
+| src/test/java/example/orders/OrderConsumerContractTest.java | POST /orders | setup-error | image pull failed for quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000: not found (Status 404) |
+| src/test/java/example/orders/OrderProviderContractTest.java | POST /orders | setup-error | image pull failed for quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000: not found (Status 404) |
+
+Next (OrderConsumerContractTest.java): docker pull "quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000", then /contract-testing "<tmp>" --component "orders"
+Next (OrderProviderContractTest.java): docker pull "quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000", then /contract-testing "<tmp>" --component "orders"
+
+Coverage:
+- covered: none
+- uncovered: none
+
+Orphans and drafts: none
+
+Edited, not updated: none
+
+contract-testing-result: failed

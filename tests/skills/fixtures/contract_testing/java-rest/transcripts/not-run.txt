@@ -1,0 +1,8 @@
+$ /contract-testing "<tmp>" --component "orders" --yes --unattended
+[1 component] detected: orders; matched --component orders
+[2 preflight] stack spring-boot (pom.xml); container-runtime: missing; cli: present; io.github.microcks:microcks-testcontainers: present
+  missing container-runtime (`docker info` exited 1: failed to connect to the docker API at unix:///nonexistent/docker.sock; check if the path is correct and if the daemon is running: dial unix /nonexistent/docker). Install: brew install --cask docker-desktop
+
+No test ran. Run the install command, then:
+/contract-testing "<tmp>" --component "orders"
+contract-testing-result: not-run
