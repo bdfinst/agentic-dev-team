@@ -78,6 +78,9 @@ _WRAPPER_CASE_PATTERN = "env | nice | nohup | timeout | xargs | sudo | doas | se
 # Commands that may run another one after their own words: the stub's
 # wrappers, and `command`, which the stub's shell turns off as a builtin.
 _PREFIX_COMMANDS = {*_WRAPPER_CASE_PATTERN.split(" | "), "command"}
+# One printf writes a whole record, so processes that log at once (pipeline
+# stages, background jobs) cannot interleave inside one. The marker is the
+# record's last argument, so it is followed by the NUL every argument gets.
 _RECORD_END = "\x1e"
 _MIN_BASH_MAJOR_VERSION = 4  # `command_not_found_handle` arrived in bash 4.0
 _SEED_RUN_TIMEOUT_SECONDS = 600
@@ -119,8 +122,7 @@ command_not_found_handle() {{
         esac
       done ;;
   esac
-  printf '%s\\0' "$@" >> "$DIFF_LOG"
-  printf '{_RECORD_END}' >> "$DIFF_LOG"
+  printf '%s\\0' "$@" '{_RECORD_END}' >> "$DIFF_LOG"
   return 127
 }}
 """
@@ -347,10 +349,12 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
         timed_out = True
     finally:
         # The shell and anything it left running, such as a `disown`ed job.
-        with contextlib.suppress(ProcessLookupError):
+        # macOS answers PermissionError when the group holds only an exited
+        # job it has not yet reaped: nothing is left to kill.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(child.pid, signal.SIGKILL)
         child.wait()
-    chunks = log.read_bytes().decode("utf-8", "replace").split(_RECORD_END)
+    chunks = log.read_bytes().decode("utf-8", "replace").split(f"{_RECORD_END}\0")
     ran = [chunk.split("\0")[:-1] for chunk in chunks if chunk]
     return [*ran, _TIMED_OUT] if timed_out else ran
 
@@ -487,6 +491,31 @@ def test_stub_logs_what_bash_runs(sandbox):
         ["rm", "q"],
         ["id"],
     ]
+
+
+def test_stub_keeps_each_record_whole_when_commands_run_at_once(sandbox):
+    """Pipeline stages and background jobs log from separate processes. A
+    record written in two appends lets another process land between them and
+    merge two commands into one logged argv."""
+    runs = 100
+    assert (
+        sorted(
+            map(
+                tuple,
+                _run_in_bash(
+                    f"for i in {{1..{runs}}}; do aa 1 2 | bb 3 4 5 & done", sandbox
+                ),
+            )
+        )
+        == [("aa", "1", "2")] * runs + [("bb", "3", "4", "5")] * runs
+    )
+
+
+def test_a_job_that_exits_as_the_shell_does_is_not_an_error(sandbox):
+    """macOS refuses to signal a group that holds an exited job it has not yet
+    reaped, so the clean-up kill must tolerate that refusal."""
+    for _ in range(100):
+        assert _run_in_bash(": & disown", sandbox) == []
 
 
 def test_a_reintroduced_bypass_fails_the_comparison(sandbox, monkeypatch):
