@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith(ORDERS_PREFIX):
-            order_id = self.path[len(ORDERS_PREFIX) :]
+            order_id = self.path.removeprefix(ORDERS_PREFIX)
             self._send(200, {"id": order_id, "sku": "widget", "quantity": 2})
         else:
             self._send(404, {"error": "not found"})
@@ -64,4 +64,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
+    # Binding 0.0.0.0 lets the container reach the host via host.docker.internal.
     HTTPServer(("0.0.0.0", port), Handler).serve_forever()
