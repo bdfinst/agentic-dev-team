@@ -63,3 +63,39 @@ def test_read_lines_returns_none_for_a_symlink_pointing_outside_the_root(
         pytest.skip("symlinks unavailable on this platform")
 
     assert source_files.read_lines(project, "src/link.txt") is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "//host/share/secret.txt",
+        "\\\\host\\share\\secret.txt",
+        "C:/secret.txt",
+        "C:\\secret.txt",
+        "C:secret.txt",
+        "/etc/passwd",
+        "src/../../secret.txt",
+        "src\\..\\..\\secret.txt",
+    ],
+    ids=[
+        "unc-forward-slashes",
+        "unc-backslashes",
+        "drive-letter-forward-slash",
+        "drive-letter-backslash",
+        "drive-relative",
+        "posix-absolute",
+        "embedded-parent-escape",
+        "embedded-backslash-parent-escape",
+    ],
+)
+def test_read_lines_rejects_an_escaping_name_before_any_filesystem_call(
+    project, monkeypatch, name
+):
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("the filesystem was touched")
+
+    monkeypatch.setattr(source_files.Path, "resolve", forbidden)
+    monkeypatch.setattr(source_files.Path, "is_file", forbidden)
+    monkeypatch.setattr(source_files.Path, "read_text", forbidden)
+
+    assert source_files.read_lines(project, name) is None
