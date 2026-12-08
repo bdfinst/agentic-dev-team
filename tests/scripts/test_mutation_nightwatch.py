@@ -62,7 +62,7 @@ def test_detect_javascript_tolerates_malformed_package_json(tmp_path: Path) -> N
 
 def test_detect_python_via_requirements_dev(tmp_path: Path) -> None:
     (tmp_path / "requirements-dev.txt").write_text(
-        "mutmut<3\npytest\n", encoding="utf-8"
+        "mutmut>=3.9\npytest\n", encoding="utf-8"
     )
     assert stacks_lib._detect_python(tmp_path) is True
 
@@ -271,43 +271,58 @@ def test_measure_javascript_errors_when_tool_missing(
     assert result.status == "error"
 
 
-def test_measure_python_parses_mutmut_junitxml(
+def _fake_mutmut(monkeypatch: pytest.MonkeyPatch, returncode: int, meta=None):
+    monkeypatch.setattr(stacks_lib.mutmut3, "version_problem", lambda: None)
+
+    def run_logged(cmd, cwd, log_path, **_kwargs):
+        if meta is not None:
+            (cwd / "mutants").mkdir()
+            (cwd / "mutants" / "calc.py.meta").write_text(json.dumps(meta))
+        return subprocess.CompletedProcess(cmd, returncode)
+
+    monkeypatch.setattr(stacks_lib, "_run_logged", run_logged)
+
+
+def test_measure_python_scores_mutmut_results(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    junit_xml = """<?xml version="1.0"?>
-<testsuite>
-  <testcase name="mut1" file="calc.py" line="10">
-    <failure message="bad_survived"/>
-  </testcase>
-  <testcase name="mut2" file="calc.py" line="20"/>
-</testsuite>"""
+    (tmp_path / "calc.py").touch()
+    _fake_mutmut(
+        monkeypatch,
+        0,
+        {"exit_code_by_key": {"calc.x_f__mutmut_1": 0, "calc.x_f__mutmut_2": 1}},
+    )
 
-    monkeypatch.setattr(
-        stacks_lib,
-        "_run_logged",
-        lambda cmd, cwd, log_path, **k: subprocess.CompletedProcess(cmd, 1),
-    )
-    monkeypatch.setattr(
-        stacks_lib.subprocess,
-        "run",
-        lambda cmd, **k: subprocess.CompletedProcess(
-            cmd, 0, stdout=junit_xml, stderr=""
-        ),
-    )
     result = stacks_lib.measure_python(tmp_path, tmp_path)
+
     assert result.status == "measured"
-    assert result.summary.killed == 1
-    assert result.summary.survived == 1
+    assert (result.summary.killed, result.summary.survived) == (1, 1)
     assert result.survivors[0]["file"] == "calc.py"
-    assert result.survivors[0]["status"] == "survived"
+    assert not (tmp_path / "mutants").exists()
 
 
-def test_measure_python_errors_when_run_does_not_execute(
+@pytest.mark.parametrize(
+    ("returncode", "detail"), [(1, "run failed"), (0, "no results")]
+)
+def test_measure_python_errors_without_a_usable_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, returncode, detail
+) -> None:
+    _fake_mutmut(monkeypatch, returncode)
+
+    result = stacks_lib.measure_python(tmp_path, tmp_path)
+
+    assert result.status == "error"
+    assert detail in result.detail
+
+
+def test_measure_python_errors_on_unsupported_version(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(stacks_lib, "_run_logged", lambda *a, **k: None)
+    monkeypatch.setattr(stacks_lib.mutmut3, "version_problem", lambda: "too old")
+
     result = stacks_lib.measure_python(tmp_path, tmp_path)
-    assert result.status == "error"
+
+    assert (result.status, result.detail) == ("error", "too old")
 
 
 def test_measure_csharp_skips_without_unique_sln(tmp_path: Path) -> None:
@@ -426,10 +441,15 @@ def test_sleep_inhibitor_windows_calls_set_thread_execution_state(
     )  # one on enter (with ES_SYSTEM_REQUIRED), one on exit (reset)
 
 
-def test_sleep_inhibitor_unknown_platform_without_tools_notes() -> None:
+def test_sleep_inhibitor_unknown_platform_without_tools_names_the_platform_in_its_note() -> (
+    None
+):
     inhibitor = nightwatch.SleepInhibitor(system_name="Plan9", which=lambda name: None)
     with inhibitor:
-        assert inhibitor.note is not None
+        assert inhibitor.method is None
+        assert inhibitor.note and inhibitor.note.startswith(
+            "NOTE: sleep inhibition unavailable on Plan9"
+        )
 
 
 # =============================================================================

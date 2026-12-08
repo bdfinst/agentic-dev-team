@@ -17,7 +17,7 @@ from pathlib import Path
 import mutation_kill_loop_python as loop
 import mutation_kill_shared
 import pytest
-from _mutation_kill_loop_python_test_helpers import _ctx, _junit, _killed, _survived
+from _mutation_kill_loop_python_test_helpers import _ctx, _killed, _report, _survived
 from _mutation_test_helpers import git_hermetic, hermetic_git_env
 
 
@@ -120,7 +120,7 @@ def test_run_for_file_stops_immediately_on_zero_survivors(tmp_path: Path, monkey
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_killed("Mutant #1", "src/a.py", 1)),
+        lambda *a, **k: _report(_killed("Mutant #1", "src/a.py", 1)),
     )
 
     def fake_generate(*_args):
@@ -141,18 +141,9 @@ def test_run_for_file_stops_immediately_on_zero_survivors(tmp_path: Path, monkey
 def test_run_for_file_does_not_treat_zero_mutants_as_convergence(
     tmp_path: Path, monkeypatch
 ):
-    """mutmut<3 crashes on Python 3.13+ ('TypeError: cannot pickle
-    itertools.count object', #1359) and produces a junitxml report with
-    zero testcases at all — indistinguishable from real survivors=0 by
-    count alone. run_for_file must not log "no survivors — done" (a false
-    convergence claim) for this case, and must never call generate()."""
-    empty_junit = (
-        '<?xml version="1.0" ?>\n'
-        '<testsuites disabled="0" errors="0" failures="0" tests="0" time="0.0">'
-        '<testsuite disabled="0" errors="0" failures="0" name="mutmut" '
-        'skipped="0" tests="0" time="0"/></testsuites>\n'
-    )
-    monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: empty_junit)
+    """A file with no results is indistinguishable from survivors=0 by count
+    alone, so the loop must not claim convergence or call generate()."""
+    monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: _report())
 
     calls = {"generate": 0}
 
@@ -184,9 +175,9 @@ def test_run_for_file_generates_inserts_and_commits_on_green(
     """One round: survivors found -> generate -> insert -> compile+test pass
     -> commit. Then a second scoped run reports zero survivors, so the loop
     stops cleanly without a second commit attempt."""
-    xml_with_survivor = _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
-    xml_clean = _junit(_killed("Mutant #1", "src/a.py", 3))
-    responses = [xml_with_survivor, xml_clean]
+    report_with_survivor = _report(_survived("Mutant #1", "src/a.py", 3))
+    report_clean = _report(_killed("Mutant #1", "src/a.py", 3))
+    responses = [report_with_survivor, report_clean]
     monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: responses.pop(0))
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -226,7 +217,7 @@ def test_run_for_file_with_no_label_override_provider_uses_the_frozen_generator_
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -265,7 +256,7 @@ def test_run_for_file_uses_the_label_override_provider_for_the_commit_trailer(
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -306,7 +297,7 @@ def test_run_for_file_reverts_on_failing_scoped_test(tmp_path: Path, monkeypatch
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: False)
@@ -337,8 +328,8 @@ def test_run_for_file_reverts_on_failing_scoped_test(tmp_path: Path, monkeypatch
 
 def test_run_for_file_stops_on_no_improvement(tmp_path: Path, monkeypatch):
     """Same survivor count twice in a row must stop the loop, not loop forever."""
-    same_xml = _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
-    responses = [same_xml, same_xml]
+    same_report = _report(_survived("Mutant #1", "src/a.py", 3))
+    responses = [same_report, same_report]
     monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: responses.pop(0))
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -383,13 +374,12 @@ def test_run_for_file_stops_on_no_improvement(tmp_path: Path, monkeypatch):
 def test_max_rounds_exhausted_while_survivors_keep_improving(
     tmp_path: Path, monkeypatch
 ):
-    xml_two_survivors = _junit(
+    report_two_survivors = _report(
         _survived("Mutant #1", "src/a.py", 3),
         _survived("Mutant #2", "src/a.py", 5),
-        failures=2,
     )
-    xml_one_survivor = _junit(_survived("Mutant #1", "src/a.py", 3), failures=1)
-    responses = [xml_two_survivors, xml_one_survivor]
+    report_one_survivor = _report(_survived("Mutant #1", "src/a.py", 3))
+    responses = [report_two_survivors, report_one_survivor]
     monkeypatch.setattr(loop, "run_scoped_mutmut", lambda *a, **k: responses.pop(0))
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -439,7 +429,7 @@ def test_failed_commit_reverts_and_stops_the_round(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -477,7 +467,7 @@ def test_revert_failure_after_failed_commit_is_fatal(tmp_path: Path, monkeypatch
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: True)
@@ -504,7 +494,7 @@ def test_revert_failure_after_build_failure_is_fatal(tmp_path: Path, monkeypatch
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: False)
     monkeypatch.setattr(loop, "git_revert", lambda tf, **k: False)
@@ -527,7 +517,7 @@ def test_revert_failure_after_test_failure_is_fatal(tmp_path: Path, monkeypatch)
     monkeypatch.setattr(
         loop,
         "run_scoped_mutmut",
-        lambda *a, **k: _junit(_survived("Mutant #1", "src/a.py", 3), failures=1),
+        lambda *a, **k: _report(_survived("Mutant #1", "src/a.py", 3)),
     )
     monkeypatch.setattr(loop, "python_compiles", lambda *a, **k: True)
     monkeypatch.setattr(loop, "run_scoped_pytest", lambda *a, **k: False)

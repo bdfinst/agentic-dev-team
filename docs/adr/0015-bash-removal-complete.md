@@ -4,7 +4,7 @@ Date: 2026-07-02
 
 ## Status
 
-Accepted. Supersedes the transition-era clauses of [ADR 0014](0014-python-for-cross-os-scripts.md) for the `plugins/dev-team/` surface. The [ADR 0014 amendment on scaffolded templates](0014-python-for-cross-os-scripts.md#amendment-scaffolded-templates) exempts JavaScript and TypeScript templates written into a user's project, and the contributor-only Node test harness for them in `plugins/dev-team/templates/eslint/dev/`. [ADR 0046](0046-web-prototype-skill.md) makes a temporary POSIX-only exception for the `/web-prototype` v1 scripts.
+Accepted. Supersedes the transition-era clauses of [ADR 0014](0014-python-for-cross-os-scripts.md) for the `plugins/dev-team/` surface. The [ADR 0014 amendment on scaffolded templates](0014-python-for-cross-os-scripts.md#amendment-scaffolded-templates) exempts JavaScript and TypeScript templates written into a user's project, and the contributor-only Node test harness for them in `plugins/dev-team/templates/eslint/dev/`. [ADR 0047](0047-web-prototype-skill.md) makes a temporary POSIX-only exception for the `/web-prototype` v1 scripts.
 
 ## Context
 

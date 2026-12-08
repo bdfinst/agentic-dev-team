@@ -4,7 +4,7 @@ Date: 2026-07-02
 
 ## Status
 
-Accepted, superseded by [ADR 0015](0015-bash-removal-complete.md) for the shipped-script surface (the bash → Python migration completed with epic #572), and by [ADR 0031](0031-raise-shipped-python-floor-to-3-10.md) for the "Minimum Python version" design question below (the floor moved 3.8 → 3.10; every other decision here stands). Amended 2026-11-25 for scaffolded templates: see [Amendment: scaffolded templates](#amendment-scaffolded-templates). Excepted by [ADR 0046](0046-web-prototype-skill.md) for the `/web-prototype` v1 scripts, which are POSIX only until Windows support lands.
+Accepted, superseded by [ADR 0015](0015-bash-removal-complete.md) for the shipped-script surface (the bash → Python migration completed with epic #572), and by [ADR 0031](0031-raise-shipped-python-floor-to-3-10.md) for the "Minimum Python version" design question below (the floor moved 3.8 → 3.10; every other decision here stands). Amended 2026-11-25 for scaffolded templates: see [Amendment: scaffolded templates](#amendment-scaffolded-templates). Excepted by [ADR 0047](0047-web-prototype-skill.md) for the `/web-prototype` v1 scripts, which are POSIX only until Windows support lands.
 
 ## Context
 

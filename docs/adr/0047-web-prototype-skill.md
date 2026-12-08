@@ -1,4 +1,4 @@
-# 46. Add a web-prototype skill that bypasses the delivery pipeline
+# 47. Add a web-prototype skill that bypasses the delivery pipeline
 
 Date: 2026-12-06
 

@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -267,8 +268,29 @@ def test_main_defaults_to_todays_date(
     )
 
 
-def test_today_is_a_valid_local_date() -> None:
-    assert datetime.date.fromisoformat(report_slug._today_iso()) is not None
+def _local_today_iso() -> str:
+    return datetime.datetime.now().astimezone().date().isoformat()
+
+
+# UTC+14 and UTC-12: at any instant, at least one of them has a local date
+# that differs from the UTC date, so a UTC implementation fails one case.
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
+@pytest.mark.parametrize("zone", ["Etc/GMT-14", "Etc/GMT+12"])
+def test_today_is_the_local_date(zone: str) -> None:
+    saved = os.environ.get("TZ")
+    os.environ["TZ"] = zone
+    time.tzset()
+    try:
+        before = _local_today_iso()
+        today = report_slug._today_iso()
+        after = _local_today_iso()
+    finally:
+        if saved is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = saved
+        time.tzset()
+    assert before <= today <= after
 
 
 @pytest.mark.parametrize(

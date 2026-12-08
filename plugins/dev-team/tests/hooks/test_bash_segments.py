@@ -82,6 +82,70 @@ def test_wrappers_are_stripped(wrapped):
     assert _argvs(wrapped) == [["ls"]]
 
 
+@pytest.mark.parametrize(
+    ("command", "redirects"),
+    [
+        ("flock f git push", ["> f"]),
+        ("flock -n -w 5 lock git push", ["> lock"]),
+        ("flock -- f git push", ["> f"]),
+        ("flock - git push", ["> -"]),
+        ("taskset 0x1 git push", []),
+        ("taskset -c 0-2 git push", []),
+        ("caffeinate -i -t 9 git push", []),
+        ("chrt -f 10 git push", []),
+        ("unbuffer -p git push", []),
+        ("ltrace -f git push", []),
+        ("ltrace -x main -w 5 git push", []),
+        ("chrt --other git push", []),
+        ("chrt -o -- git push", []),
+        ("chrt -o +0 git push", []),
+        ("chrt -o ' 0' git push", []),
+    ],
+)
+def test_process_wrappers_are_stripped(command, redirects):
+    segment = bs.parse(command)[0]
+    assert segment.argv == ["git", "push"], command
+    assert segment.redirects == redirects and not segment.opaque_reason
+
+
+@pytest.mark.parametrize(
+    ("command", "redirects"),
+    [
+        ("chroot root git push", []),
+        ("firejail git push", []),
+        ("strace -f -o out git push", ["> out"]),
+        ("strace -oout git push", ["> out"]),
+        ("strace --output=out git push", ["> out"]),
+        ("strace --output out git push", ["> out"]),
+        ("ltrace -o out git push", ["> out"]),
+    ],
+)
+def test_wrappers_that_change_what_runs_are_untrusted(command, redirects):
+    segment = bs.parse(command)[0]
+    assert segment.argv == ["git", "push"], command
+    assert segment.redirects == redirects and segment.untrusted_reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "flock -c 'git push' f",
+        "taskset -p 1 123",
+        "chrt -p 10 123",
+        "strace -p 123",
+        "watch git push",
+        "firejail --net=none git push",
+        "flock -xn f git push",
+        "flock f -c 'git push'",
+        "flock -n 9 --command 'git push'",
+        "flock -- f -c 'git push'",
+        "nohup - git push",
+    ],
+)
+def test_wrapper_forms_with_no_plain_command_word_are_opaque(command):
+    assert bs.parse(command)[0].opaque_reason, command
+
+
 def test_xargs_wrapper_is_stripped_with_its_flags():
     assert _argvs("ls | xargs -I {} -n 1 rm {}") == [["ls"], ["rm", "{}"]]
 
@@ -542,3 +606,49 @@ def test_bare_brace_in_a_parameter_is_unparseable():
 
 def test_quote_nested_in_a_parameter_inside_a_substitution_does_not_close_it():
     assert ["git", "push"] in _argvs('echo "$(echo "${y:-"a)"}"; git push)"')
+
+
+def test_chrt_priority_is_an_ascii_number():
+    """strtol reads no other digits, so chrt 2.41+ runs `٣` as the command."""
+    assert bs.parse("chrt -o ٣ git push")[0].argv[0] == "٣"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "strace -p 123 git push",
+        "ltrace -p 1 git push",
+        "taskset -p 1 git push",
+        "chrt -p 10 git push",
+        "chrt -m git push",
+    ],
+)
+def test_a_pid_or_query_option_hides_no_command(command):
+    """After `-p PID` the rest names no command bash would run."""
+    assert "runs no plain command word" in bs.parse(command)[0].opaque_reason
+
+
+def test_chrt_without_a_command_after_end_of_options_is_opaque():
+    assert bs.parse("chrt -f --")[0].opaque_reason
+
+
+def test_chrt_priority_does_not_take_trailing_whitespace():
+    assert bs.parse("chrt -o '0 ' git push")[0].argv[0] == "0 "
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "strace -o '|git push' true",
+        "strace -o'!git push' true",
+        "strace --output='|git push' true",
+        "strace -o{x,'|git push'} true",
+        'strace -o "$P" true',
+        "strace -o ?git true",
+        "ltrace -o [a]git true",
+    ],
+)
+def test_an_output_file_that_can_name_a_command_is_opaque(command):
+    """strace/ltrace pipe output to `|cmd` or `!cmd`; an expansion or glob
+    can build that name."""
+    assert "can pipe its output" in bs.parse(command)[0].opaque_reason

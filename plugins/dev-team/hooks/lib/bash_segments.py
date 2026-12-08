@@ -240,12 +240,67 @@ _WRAPPERS.update(
             {"-c", "-n", "--class", "--classdata"},
             {"-t", "--ignore"},
         ),
+        "flock": (
+            {"-w", "-E", "--wait", "--timeout", "--conflict-exit-code"},
+            {"-s", "-x", "-e", "-u", "-n", "-o", "-F", "-v"}
+            | {"--shared", "--exclusive", "--unlock", "--nonblock", "--nb"}
+            | {"--close", "--no-fork", "--verbose"},
+        ),
+        "taskset": (set(), {"-a", "-c", "--all-tasks", "--cpu-list"}),
+        "caffeinate": ({"-t", "-w"}, {"-d", "-i", "-s", "-u", "-m"}),
+        "chrt": (
+            {"-T", "-P", "-D", "--sched-runtime", "--sched-period"}
+            | {"--sched-deadline"},
+            {"-a", "-b", "-d", "-e", "-f", "-i", "-o", "-r", "-R", "-v"}
+            | {"--all-tasks", "--batch", "--deadline", "--ext", "--fifo"}
+            | {"--idle", "--other", "--rr", "--reset-on-fork", "--verbose"},
+        ),
+        "unbuffer": (set(), {"-p"}),
+        "chroot": ({"--userspec", "--groups"}, {"--skip-chdir"}),
+        "strace": (
+            {"-o", "-e", "-p", "-s", "-u", "-E", "-a", "-b", "-I", "-O", "-P", "-S"}
+            | {"-X", "--output"},
+            {"-f", "-ff", "-c", "-C", "-d", "-D", "-i", "-k", "-q", "-qq", "-r"}
+            | {"-t", "-tt", "-ttt", "-T", "-v", "-w", "-x", "-xx", "-y", "-yy"}
+            | {"-z", "-Z"},
+        ),
+        "ltrace": (
+            {"-o", "-e", "-p", "-s", "-u", "-a", "-A", "-D", "-F", "-l", "-n"}
+            | {"-w", "-x", "--output", "--where"},
+            {"-b", "-c", "-C", "-f", "-i", "-r", "-S", "-t", "-tt", "-ttt", "-T"}
+            | {"--demangle"},
+        ),
+        "watch": (set(), set()),
+        "firejail": (set(), set()),
     }
 )
 # These change what runs, or as whom, or add arguments the rules never see.
-_UNTRUSTED_WRAPPERS = {"env", "exec", "builtin", "xargs", "sudo", "doas"}
+_UNTRUSTED_WRAPPERS = {"env", "exec", "builtin", "xargs", "sudo", "doas"} | {
+    "chroot",
+    "firejail",
+}
 _SPLIT_STRING_FLAGS = ("-S", "--split-string")
-_TIME_OUTPUT_FLAGS = ("-o", "--output")
+# Wrappers whose output option writes a file.
+_OUTPUT_FLAGS = {
+    "time": ("-o", "--output"),
+    "strace": ("-o", "--output"),
+    "ltrace": ("-o", "--output"),
+}
+# Wrappers that take positional operands before the command word: a timeout
+# duration, a lock file, a CPU mask, a priority, a new root.
+_WRAPPER_OPERANDS = {"timeout": 1, "flock": 1, "taskset": 1, "chrt": 1, "chroot": 1}
+# Options after which no plain command word follows: a command string run by
+# a shell, or a running process acted on by its PID.
+_NO_COMMAND_FLAGS = {
+    "flock": {"-c", "--command"},
+    "taskset": {"-p", "--pid"},
+    "chrt": {"-p", "--pid", "-m", "--max"},
+    "strace": {"-p"},
+    "ltrace": {"-p"},
+}
+# Wrappers that join their arguments into a shell command string.
+_SHELL_STRING_WRAPPERS = {"watch"}
+_CHRT_PRIORITY_RE = re.compile(r"[ \t\n\v\f\r]*[+-]?[0-9]+")
 
 
 class Unparseable(ValueError):
@@ -875,14 +930,19 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
     )
     if "/" in argv[0]:
         untrusted = untrusted or f"{argv[0]} is a path-qualified wrapper"
-    opaque = ""
+    opaque = (
+        f"{name} runs its arguments as a shell command string"
+        if name in _SHELL_STRING_WRAPPERS
+        else ""
+    )
     added: list[str] = []
+    operands = _WRAPPER_OPERANDS.get(name, 0)
     while rest and not opaque:
         head = rest[0]
         if head == "--":
             rest.pop(0)
-            if name == "timeout" and rest:
-                rest.pop(0)  # the duration
+            if operands:
+                opaque = _take_operands(name, rest, operands, added)
             while name == "env" and rest and "=" in rest[0]:
                 rest.pop(0)
             break
@@ -893,14 +953,18 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)  # env takes any `x=y` word as an assignment
         elif name == "nice" and re.fullmatch(r"-\d+", head):
             rest.pop(0)
-        elif name == "timeout" and not head.startswith("-"):
-            rest.pop(0)  # the duration (strtod: `1e3`, `inf`, `0x10`, ...)
+        elif operands and (head == "-" or not head.startswith("-")):
+            opaque = _take_operands(name, rest, operands, added)
             break
+        elif flag in _NO_COMMAND_FLAGS.get(name, ()):
+            opaque = f"{name} {flag} runs no plain command word"
         elif flag in value_flags:
-            if name == "time" and flag in _TIME_OUTPUT_FLAGS:
-                untrusted = untrusted or "time -o writes a file"
+            if flag in _OUTPUT_FLAGS.get(name, ()):
+                untrusted = untrusted or f"{name} {flag} writes a file"
                 values = [head[len(flag) :].lstrip("=")] if inline else rest[1:2]
                 added.extend(f"> {v}" for v in values)
+                if any(_may_pipe_to_a_command(v) for v in values):
+                    opaque = f"{name} {flag} can pipe its output to a command"
             if flag in _SPLIT_STRING_FLAGS and name == "env":
                 opaque = "env -S runs a command string"
             rest = rest[1:] if inline else rest[2:]
@@ -910,9 +974,39 @@ def _strip_wrapper(argv: list[str]) -> _Stripped:
             rest.pop(0)
         elif head.startswith("-") and len(head) > 1:
             opaque = f"{name} has an unrecognized option"
+        elif head == "-":
+            opaque = f"{name} takes `-` as an operand, not a command"
         else:
             break
     return _Stripped(rest, untrusted, opaque, added)
+
+
+def _take_operands(name: str, rest: list[str], count: int, added: list[str]) -> str:
+    """Remove a wrapper's operands from `rest`; the opaque reason, if any.
+
+    timeout's duration is strtod (`1e3`, `inf`, `0x10`, ...). chrt 2.41+
+    takes no priority for a policy without one, so a word that is not a
+    number (strtol: `+0`, ` 7`) is the command. `flock FILE -c` runs a
+    command string."""
+    if name != "chrt" or _CHRT_PRIORITY_RE.fullmatch(rest[0] if rest else ""):
+        added.extend(_operand_redirects(name, rest[:count]))
+        del rest[:count]
+    if name == "flock" and rest[:1] in (["-c"], ["--command"]):
+        return "flock FILE -c runs a command string"
+    return ""
+
+
+def _may_pipe_to_a_command(value: str) -> bool:
+    """strace/ltrace pipe output to a command named by `|cmd` or `!cmd`; an
+    expansion or glob can build either."""
+    return value.startswith(("|", "!")) or bool(
+        _DYNAMIC_WORD_RE.search(value) or _LIVE_GLOB_RE.search(value)
+    )
+
+
+def _operand_redirects(name: str, operands: list[str]) -> list[str]:
+    """`flock FILE cmd` creates FILE, as a redirect would."""
+    return [f"> {operand}" for operand in operands] if name == "flock" else []
 
 
 # Variables whose assignment changes what later commands run or where they look.

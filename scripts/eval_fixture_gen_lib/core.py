@@ -63,6 +63,10 @@ class Target:
     match: dict = field(default_factory=dict)
     provenance: str = ""
     blocked: str | None = None
+    # Extra findings the cap allows beyond the seed's, in place of the default
+    # PLANTED_FINDING_ALLOWANCE, when a run showed the reviewer reports more.
+    cap_allowance: int | None = None
+    cap_basis: str = ""
 
 
 @dataclass(frozen=True)
@@ -190,11 +194,17 @@ def build_entry(
             }
         )
     seed_cap = _seed_cap(seed_block, profile)
-    allowance = PLANTED_FINDING_ALLOWANCE if planted else 0
+    measured = planted and target.cap_allowance is not None
+    allowance = (
+        target.cap_allowance
+        if measured
+        else (PLANTED_FINDING_ALLOWANCE if planted else 0)
+    )
     block["maxFindings"] = seed_cap + allowance
     cap_note = f"the seed's cap of {seed_cap}" + (
         f" plus {allowance} for the planted finding" if planted else ""
     )
+    measured_note = f" {target.cap_basis}" if measured and target.cap_basis else ""
     block["_calibration"] = {
         "source": "generated",
         "generator": GENERATOR,
@@ -202,7 +212,13 @@ def build_entry(
         "seed": profile.stem,
         "note": (
             f"Label follows from the mutation: {target.summary}. maxFindings is "
-            f"{cap_note}, not measured against a live run."
+            f"{cap_note}, "
+            + (
+                "raised after a live run."
+                if measured
+                else "not measured against a live run."
+            )
+            + measured_note
             + (f" {target.provenance}" if target.provenance else "")
         ),
     }
