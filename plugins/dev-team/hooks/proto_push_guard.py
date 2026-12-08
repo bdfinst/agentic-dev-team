@@ -105,7 +105,7 @@ _ENV_REDIRECT_RE = re.compile(
     r"|\benv(?:\s+(?:\w+=\S*|-u\s*\S+|-[^\sCu]\S*))*\s+(?:-\w*C|--chdir)"
 )
 # The text of an unparseable command that may hold a push once quoting is gone.
-_UNPARSED_PUSH_RE = re.compile(rf"git|\b{PUSH}\b", re.IGNORECASE)
+_UNPARSED_PUSH_RE = re.compile(rf"\b{GIT}\b|\b{PUSH}\b", re.IGNORECASE)
 _QUOTE_CHARS_RE = re.compile(r"['\"\\]")
 # Words that make a command run a string argument as a command, compared
 # lowercased and without any `=value` (`--exec="git push"`, `-E`, `-Command`).
@@ -136,6 +136,11 @@ _NON_RUNNERS = frozenset(
         "less", "head", "tail", "tldr", "git-help",
     }
 )  # fmt: skip
+# `git config` options and subcommands that only read.
+_CONFIG_READ_OPTIONS = frozenset(
+    {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list"}
+)
+_CONFIG_READ_SUBCOMMANDS = frozenset({"get", "list"})
 _MAX_WORD_DEPTH = 3
 
 
@@ -362,7 +367,10 @@ def _runs_unseen_script(segment: bash_segments.Segment) -> bool:
 
 def _git_tails(argv: list[str]) -> list[tuple[int, list[str]]]:
     """`(index, argv[index:])` for every word that runs git or `git-push`, so
-    a wrapper (`xcrun git push`, `uv run git push`) does not hide the push."""
+    a wrapper (`xcrun git push`, `uv run git push`) does not hide the push.
+    A command that only prints or looks up its arguments has none."""
+    if argv and command_name(argv[0]) in _NON_RUNNERS:
+        return []
     return [
         (index, argv[index:])
         for index, word in enumerate(argv)
@@ -370,11 +378,29 @@ def _git_tails(argv: list[str]) -> list[tuple[int, list[str]]]:
     ]
 
 
+def _after_subcommand(tail: list[str], subcommand: str) -> list[str]:
+    """The words after the first word that spells `subcommand` (lowercased)."""
+    names = [word.lower() for word in tail]
+    return tail[names.index(subcommand) + 1 :]
+
+
+def _reads_config_only(args: list[str]) -> bool:
+    """True for `git config --get ...`, `--list` and the `get`/`list` subcommands."""
+    operands = [word for word in args if not word.startswith("-")]
+    return any(word in _CONFIG_READ_OPTIONS for word in args) or (
+        bool(operands) and operands[0] in _CONFIG_READ_SUBCOMMANDS
+    )
+
+
 def _edits_push_config(argv: list[str]) -> bool:
     """True for `git config <push key> ...` and `git remote add --mirror ...`."""
     for _index, tail in _git_tails(argv):
         subcommand = git_subcommand(tail)
-        if subcommand == "config" and any(map(is_push_config_key, tail[1:])):
+        if (
+            subcommand == "config"
+            and any(map(is_push_config_key, tail[1:]))
+            and not _reads_config_only(_after_subcommand(tail, subcommand))
+        ):
             return True
         if subcommand == "remote" and any(
             word.lower().startswith("--mirror") for word in tail[1:]

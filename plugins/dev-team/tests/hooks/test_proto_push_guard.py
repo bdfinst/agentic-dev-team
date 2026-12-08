@@ -185,6 +185,15 @@ def test_the_blocked_row_assertions_accept_the_named_ref_block(
         # `-e`/`-c` on a command that only prints its arguments.
         'echo -e "git push fork proto/login"',
         "printf -c 'git push fork proto/login'",
+        # `git` and `push` as parts of other words, in a command the parser rejects.
+        "echo digit; ((1))",
+        "for ((i=0;i<3;i++)); do cat .gitignore; done",
+        # Commands that only print or look up the words `git push`.
+        "echo git push",
+        "man git-push",
+        "grep -rn git-push docs/",
+        "rg 'git push' docs/",
+        "which git-push",
     ],
 )
 def test_other_commands_pass(command: str, tmp_path: Path) -> None:
@@ -581,6 +590,14 @@ def test_a_push_the_scan_cannot_read_passes_when_no_prototype_branch_exists(
     [
         "git config user.name someone && git push fork feature/x",
         "git config --get remote.fork.url; git push fork feature/x",
+        # Reading push-related config sets nothing.
+        "git config --get push.default && git push fork feature/x",
+        "git config --get-all alias.p && git push fork feature/x",
+        "git config --get-regexp '^alias[.]' && git push fork feature/x",
+        "git config --list && git push fork feature/x",
+        "git config -l && git push fork feature/x",
+        "git config get push.default && git push fork feature/x",
+        "git config list && git push fork feature/x",
         "export GIT_TRACE=1; git push fork feature/x",
         "GIT_TRACE=1 xcrun git status",
         "xcrun git status",
