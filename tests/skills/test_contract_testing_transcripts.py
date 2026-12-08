@@ -10,6 +10,12 @@ transcripts are the only evidence that the report format works against a real
 run, so a test that fails on one reports a defect in the skill or a stale
 recording.
 
+The java-rest transcripts record `tree verify` without `--generated-root`,
+because they were recorded before that flag existed. A current run passes
+`--generated-root <generated test dir>` for the directory that holds the
+generated tests, or the tree check reports each new generated file as added.
+The transcripts are not re-recorded for this: the rest of each run is unchanged.
+
 Two kinds of test read them. Fixture-integrity tests check that the recording
 is complete and clean: one transcript for each listed scenario, one result line,
 no host path, and the same hash before and after a rerun. Behavior tests check
