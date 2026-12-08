@@ -1,0 +1,255 @@
+"""Unit tests for skills/code-review/scripts/validate_verdict.py.
+
+`validate()` is exercised in-process. The CLI is exercised as a subprocess for
+its usage errors and one end-to-end run.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+
+import pytest
+
+from _repo_root import REPO_ROOT as _REPO_ROOT
+
+_SCRIPTS_DIR = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
+sys.path.insert(0, str(_SCRIPTS_DIR))
+
+import validate_verdict as vv
+
+_SCRIPT = _SCRIPTS_DIR / "validate_verdict.py"
+_REASON_WORDS = re.compile(
+    r"empty|json|verdict|evidence|failureScenario|quote|unreadable"
+)
+
+QUOTED_LINE = "if total is None: return 0"
+ISSUE_LINE = 12
+SCENARIO = "total is None when the cart is empty, so the sum raises"
+
+
+def _file_lines(line_text: str = QUOTED_LINE, at: int = ISSUE_LINE) -> list[str]:
+    """A 40-line file with `line_text` at 1-based line `at`."""
+    lines = [f"filler line {n}" for n in range(1, 41)]
+    lines[at - 1] = line_text
+    return lines
+
+
+def _verdict_json(verdict: str, evidence: str, scenario) -> str:
+    return json.dumps(
+        {"verdict": verdict, "evidence": evidence, "failureScenario": scenario}
+    )
+
+
+def _frame(framing: str, payload: str) -> str:
+    if framing == "plain":
+        return payload
+    if framing == "fenced":
+        return f"```json\n{payload}\n```"
+    return f"I checked the code. Here is my verdict:\n{payload}\nHope that helps."
+
+
+def _assert_rejected(result: dict, reason: str) -> None:
+    assert result["valid"] is False
+    assert set(_REASON_WORDS.findall(result["error"])) == {reason}
+
+
+@pytest.mark.parametrize("framing", ["plain", "fenced", "prose-wrapped"])
+@pytest.mark.parametrize("verdict", ["CONFIRMED", "PLAUSIBLE", "REFUTED"])
+def test_accepts_each_verdict_in_each_framing(framing, verdict):
+    evidence = f"line 12 reads `{QUOTED_LINE}` so the guard exists"
+    raw = _frame(framing, _verdict_json(verdict, evidence, SCENARIO))
+
+    result = vv.validate(raw, _file_lines(), ISSUE_LINE)
+
+    assert result == {
+        "valid": True,
+        "verdict": verdict,
+        "evidence": evidence,
+        "failureScenario": SCENARIO,
+        "error": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("verdict", "evidence", "scenario", "reason"),
+    [
+        ("MAYBE", "e", SCENARIO, "verdict"),
+        ("refuted", "e", None, "verdict"),
+        ("CONFIRMED", None, SCENARIO, "evidence"),
+        ("CONFIRMED", "", SCENARIO, "evidence"),
+        ("CONFIRMED", ["a", "b"], SCENARIO, "evidence"),
+        ("CONFIRMED", "e", "", "failureScenario"),
+        ("PLAUSIBLE", "e", "", "failureScenario"),
+        ("CONFIRMED", "e", ["x"], "failureScenario"),
+        ("REFUTED", "e", ["x"], "failureScenario"),
+    ],
+)
+def test_rejects_a_verdict_object_that_breaks_the_contract(
+    verdict, evidence, scenario, reason
+):
+    payload = {"verdict": verdict, "failureScenario": scenario}
+    if evidence is not None:
+        payload["evidence"] = evidence
+
+    result = vv.validate(json.dumps(payload), _file_lines(), ISSUE_LINE)
+
+    _assert_rejected(result, reason)
+
+
+def test_rejects_empty_output():
+    _assert_rejected(vv.validate("  \n", _file_lines(), ISSUE_LINE), "empty")
+
+
+@pytest.mark.parametrize("raw", ["no verdict here", "[1, 2]", '"CONFIRMED"'])
+def test_rejects_output_that_is_not_a_json_object(raw):
+    _assert_rejected(vv.validate(raw, _file_lines(), ISSUE_LINE), "json")
+
+
+def test_accepts_a_refutation_with_null_failure_scenario():
+    raw = _verdict_json("REFUTED", f"`{QUOTED_LINE}` guards it", None)
+
+    result = vv.validate(raw, _file_lines(), ISSUE_LINE)
+
+    assert result["valid"] is True
+    assert result["failureScenario"] is None
+
+
+def test_accepts_a_confirmation_when_the_file_is_unreadable():
+    raw = _verdict_json("CONFIRMED", "the caller passes None", SCENARIO)
+
+    result = vv.validate(raw, None, ISSUE_LINE)
+
+    assert result["valid"] is True
+    assert result["verdict"] == "CONFIRMED"
+
+
+def _refuted(evidence: str) -> str:
+    return _verdict_json("REFUTED", evidence, None)
+
+
+def test_accepts_a_refutation_quoting_an_8_char_line_10_lines_away():
+    lines = _file_lines("return x", at=ISSUE_LINE + 10)
+
+    result = vv.validate(_refuted("it does `return x` early"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+def test_accepts_a_refutation_quoting_a_line_10_lines_before():
+    lines = _file_lines("return x", at=ISSUE_LINE - 10)
+
+    result = vv.validate(_refuted("it does `return x` early"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+def test_accepts_a_quote_that_differs_only_in_whitespace_runs():
+    lines = _file_lines("    if total is None:\treturn   0")
+
+    result = vv.validate(_refuted(f"guarded by {QUOTED_LINE}"), lines, ISSUE_LINE)
+
+    assert result["valid"] is True
+
+
+def test_rejects_a_refutation_quoting_no_file_line():
+    result = vv.validate(
+        _refuted("the code looks fine to me"), _file_lines(), ISSUE_LINE
+    )
+
+    _assert_rejected(result, "quote")
+
+
+def test_rejects_a_refutation_quoting_only_a_line_11_lines_away():
+    lines = _file_lines("return x", at=ISSUE_LINE + 11)
+
+    result = vv.validate(_refuted("it does `return x` early"), lines, ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_rejects_a_refutation_quoting_only_a_7_char_line():
+    lines = _file_lines("return;")
+
+    result = vv.validate(_refuted("it hits `return;` first"), lines, ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_rejects_a_refutation_quoting_a_line_in_different_letter_case():
+    result = vv.validate(_refuted(QUOTED_LINE.upper()), _file_lines(), ISSUE_LINE)
+
+    _assert_rejected(result, "quote")
+
+
+def test_rejects_a_refutation_when_the_file_is_unreadable():
+    result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), None, ISSUE_LINE)
+
+    _assert_rejected(result, "unreadable")
+
+
+def test_rejects_a_refutation_for_an_issue_without_a_line():
+    result = vv.validate(_refuted(f"`{QUOTED_LINE}`"), _file_lines(), None)
+
+    _assert_rejected(result, "quote")
+
+
+def _run_cli(args: list[str], stdin: str, cwd) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(_SCRIPT), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        timeout=30,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("args", [["--line", "12"], ["--file", "a.py"], []])
+def test_cli_usage_error_without_file_or_line_exits_2_with_empty_stdout(args, tmp_path):
+    proc = _run_cli(args, _refuted(QUOTED_LINE), tmp_path)
+
+    assert proc.returncode == 2
+    assert proc.stdout == ""
+
+
+def test_accepts_a_cli_refutation_checked_against_a_repo_file_from_a_subdirectory(
+    tmp_path,
+):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "cart.py").write_text(
+        "\n".join(_file_lines()) + "\n", encoding="utf-8"
+    )
+    evidence = f"line 12 reads `{QUOTED_LINE}`"
+
+    proc = _run_cli(
+        ["--file", "./src/cart.py", "--line", str(ISSUE_LINE)],
+        _refuted(evidence),
+        tmp_path / "src",
+    )
+
+    assert proc.returncode == 0
+    assert json.loads(proc.stdout) == {
+        "valid": True,
+        "verdict": "REFUTED",
+        "evidence": evidence,
+        "failureScenario": None,
+        "error": None,
+    }
+
+
+def test_rejects_a_cli_refutation_of_a_missing_file_as_unreadable(tmp_path):
+    proc = _run_cli(
+        ["--file", "gone.py", "--line", "3"], _refuted(QUOTED_LINE), tmp_path
+    )
+
+    assert proc.returncode == 0
+    result = json.loads(proc.stdout)
+    assert result["valid"] is False
+    assert "unreadable" in result["error"]
