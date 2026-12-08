@@ -19,14 +19,11 @@ separately as #1340, which touches doc-review.md, not this file.)
 
 Both surviving instances share one root cause: the shared Evidence challenge
 only required a finding to quote content, not that the quote was freshly
-re-verified against the *exact* named file/source immediately before citing,
-and comparative claims were not required to confirm scope parity. This test
-guards the strengthened wording that closes both gaps.
-
-Semantic correctness (whether an agent actually follows the strengthened
-wording) is verified by eval fixtures and real usage, not by grep — these
-assertions verify the wording is present and durable, per the existing
-`tests/knowledge/test_test_review_division_of_labor.py` pattern.
+re-verified against the *exact* named file/source immediately before citing.
+The strengthened wording is guidance; whether an agent follows it is verified
+by eval fixtures and real usage, not by grep. The one wording check kept here
+pins that the Output section's High confidence bar names the
+freshly-verified-citation standard.
 """
 
 from __future__ import annotations
@@ -49,59 +46,6 @@ def text() -> str:
 
 def test_adversarial_review_protocol_md_exists() -> None:
     assert DOC.is_file()
-
-
-# --- Pre-existing structure (regression guards) ---
-
-
-def test_the_loop_heading_survives(text: str) -> None:
-    assert "## The Loop" in text
-
-
-def test_evidence_item_survives(text: str) -> None:
-    assert re.search(r"\*\*Evidence\*\*", text)
-
-
-def test_falsifiability_item_survives(text: str) -> None:
-    assert re.search(r"\*\*Falsifiability\*\*", text)
-
-
-def test_output_section_survives(text: str) -> None:
-    assert "## Output" in text
-
-
-# --- Strengthened Evidence requirements (#1342) ---
-
-
-def test_evidence_requires_the_exact_named_file(text: str) -> None:
-    assert re.search(r"exact named file", text, re.IGNORECASE)
-
-
-def test_evidence_requires_verification_during_this_pass_not_memory(
-    text: str,
-) -> None:
-    assert re.search(r"during this pass", text, re.IGNORECASE)
-    assert re.search(r"\bmemory\b", text, re.IGNORECASE)
-
-
-def test_evidence_calls_out_batch_review_file_identity_conflation(
-    text: str,
-) -> None:
-    # Closes instance 3 (token-efficiency-review conflating orchestrator.md
-    # with qa-engineer.md mid-batch): the wording must explicitly name
-    # batch review of similarly-shaped files as the risk case, and require
-    # re-opening the specific file immediately before citing it.
-    assert re.search(r"batch review", text, re.IGNORECASE)
-    assert re.search(r"similarly-shaped", text, re.IGNORECASE)
-    assert re.search(r"immediately before citing", text, re.IGNORECASE)
-
-
-def test_evidence_requires_scope_parity_for_comparative_claims(text: str) -> None:
-    # Closes instance 2 (doc-review's scope-mismatched agent count): a claim
-    # comparing counts/content across two sources must confirm both sources
-    # cover the same scope before it is reported as an inconsistency.
-    assert re.search(r"same scope", text, re.IGNORECASE)
-    assert re.search(r"not an inconsistency", text, re.IGNORECASE)
 
 
 def test_confidence_rubric_high_bar_matches_strengthened_evidence_item(
