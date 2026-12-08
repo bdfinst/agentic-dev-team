@@ -25,7 +25,7 @@ _LIB_DIR = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from review_verdicts import emit_review_verdict, hash_file, load_verdicts
+from review_verdicts import emit_review_verdict, hash_file
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "SKILL.md"
 OUTPUT_FORMAT = (
@@ -162,6 +162,11 @@ def test_output_format_ledger_row_example_has_the_fields_review_verdicts_writes(
     example = json.loads(block.split("\n```", 1)[0])
     (entry,) = example["ledgerSkipped"]
     assert set(entry) == {"lens", "file", "verdict"}
-    row = load_verdicts(_root_with_ledger_row(tmp_path, "pass"))
-    assert len(row) == 1
-    assert set(entry["verdict"]) == set(row[0])
+    ledger = (
+        _root_with_ledger_row(tmp_path, "pass")
+        / ".claude"
+        / "metrics"
+        / "review-verdicts.jsonl"
+    )
+    (row,) = [json.loads(line) for line in ledger.read_text().splitlines()]
+    assert set(entry["verdict"]) == set(row)
