@@ -27,7 +27,7 @@ Every consumer test makes all three assertions. A test with fewer is not generat
 | Request conforms | Record the request that the consumer sends, with an interceptor, a spy, or a recording transport on the consumer's HTTP client. Assert the recorded method, path, and each required body field with its type, as the artifact defines them. |
 | Consumer behavior | Assert what the consumer does with the mock's response, such as the value it returns or the state it sets. Assert only fields that the consumer reads. |
 
-The mock returns the example response for any request, so it never rejects a request that breaks the artifact. The request assertion on the recorded request is the only check on what the consumer sends.
+The invocation endpoint was run on the pinned image: before any call it answers with an empty body, and after a call it answers with JSON that holds `dailyCount`. The mock returns the example response for any request, so it never rejects a request that breaks the artifact. The request assertion on the recorded request is the only check on what the consumer sends.
 
 ## Mutations
 

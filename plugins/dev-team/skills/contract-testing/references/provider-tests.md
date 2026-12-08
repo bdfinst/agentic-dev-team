@@ -40,7 +40,7 @@ Use Testcontainers host-port exposure, because it works on every Docker runtime,
 | Go | The `testcontainers.WithHostPortAccess(<port>)` container option. The constant `testcontainers.HostInternal` holds the host name. |
 | Any other module | The host-port exposure API of that module. |
 
-Only the Java form has been run. The Node and Go rows come from the Testcontainers documentation for each language.
+Only the Java form has been run. The Node and Go rows come from the Testcontainers documentation for each language. The claim above that a Linux Docker Engine lacks that host name is not yet run: no run on a Linux host has confirmed it.
 
 ## Run path
 

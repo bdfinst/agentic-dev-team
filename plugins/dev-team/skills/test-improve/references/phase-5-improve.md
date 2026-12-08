@@ -82,6 +82,9 @@ assignment alone is not a substitute for worktree isolation here.
    is a maximal run of consecutive Stories in the approved order whose target
    files fall in one bucket; a module with a single Story is a batch of one,
    which behaves **exactly** as the per-Story dispatch did.
+   A `kind: contract` Story is never batched: it has no production file to
+   mutate, so it runs alone and ends the batch that precedes it (see
+   [Contract Stories](#contract-stories-kind-contract)).
 
    Steps 1-4 above still run **per Story**, unchanged — the build, the binding
    mode, the coverage delta, and the steering check are per-Story signals and
@@ -179,7 +182,7 @@ assignment alone is not a substitute for worktree isolation here.
 
 #### Contract Stories (`kind: contract`)
 
-A contract Story runs `/contract-testing` in place of `/build`, one Story at a time under the isolation rule above. The skill writes test code, test configuration, test dependencies, and contract artifacts only. Mutation-kill (step 5) skips the Story: it has no production file to mutate, and the skill's own fail-first check is its mutation evidence.
+A contract Story runs `/contract-testing` in place of `/build`, one Story at a time under the isolation rule above. The skill writes test code, test configuration, test dependencies, and contract artifacts only. Mutation-kill (step 5) skips the Story: it has no production file to mutate, and the skill's own [mutation runs](../../contract-testing/references/run-rules.md#mutations) are its mutation evidence.
 
 | Case | Action or Story state |
 | --- | --- |
