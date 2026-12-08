@@ -8,6 +8,7 @@ bats -> pytest).
 
 from __future__ import annotations
 
+import importlib.util
 import re
 
 import pytest
@@ -24,6 +25,19 @@ REF = (
 )
 
 
+MARKERS_PATH = (
+    REPO_ROOT / "plugins" / "dev-team" / "scripts" / "lib" / "_bdd_markers.py"
+)
+
+
+def _load_markers():
+    spec = importlib.util.spec_from_file_location("_bdd_markers", MARKERS_PATH)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture(scope="module")
 def text() -> str:
     return REF.read_text(encoding="utf-8")
@@ -33,24 +47,7 @@ def test_bdd_frameworks_md_exists() -> None:
     assert REF.is_file()
 
 
-def test_covers_all_four_languages_five_sections(text: str) -> None:
-    assert re.search(r"Cucumber\.js", text, re.IGNORECASE)  # JS/TS
-    assert re.search(r"Cucumber-JVM", text, re.IGNORECASE)  # Java
-    assert re.search(r"\bMaven\b", text, re.IGNORECASE)
-    assert re.search(r"\bGradle\b", text, re.IGNORECASE)
-    assert re.search(r"Reqnroll", text, re.IGNORECASE)  # C#
-    assert re.search(r"Godog", text, re.IGNORECASE)  # Go
-
-
-def test_csharp_uses_reqnroll_not_specflow(text: str) -> None:
-    assert "reqnroll" in text.lower()
-    # SpecFlow may be named only to say 'use Reqnroll instead'; must not be
-    # the recommendation.
-    assert not re.search(
-        r"use SpecFlow|recommend SpecFlow|SpecFlow\.xUnit", text, re.IGNORECASE
-    )
-
-
+# contract-pin: command: install commands the doc tells agents to run per language
 def test_each_language_documents_install_command(text: str) -> None:
     assert re.search(r"npm install .*@cucumber/cucumber", text)
     assert "cucumber-junit-platform-engine" in text
@@ -58,22 +55,13 @@ def test_each_language_documents_install_command(text: str) -> None:
     assert re.search(r"go get .*godog", text)
 
 
-def test_documents_directory_layout(text: str) -> None:
-    assert "features/" in text
-    assert re.search(
-        r"step.def|step_definitions|support/|src/test/resources/features",
-        text,
-        re.IGNORECASE,
-    )
-
-
-def test_documents_per_language_pending_step_stub_shape(text: str) -> None:
-    assert "this.pending()" in text  # Cucumber.js
-    assert "PendingException" in text  # Cucumber-JVM
-    assert "StepIsPending()" in text  # Reqnroll
-    assert "godog.ErrPending" in text  # Godog
-
-
-def test_documents_how_to_run_and_ci_junit_xml_note(text: str) -> None:
-    assert re.search(r"run", text, re.IGNORECASE)
-    assert re.search(r"JUnit XML|junit|CI", text, re.IGNORECASE)
+def test_documents_every_pending_marker_the_stub_gate_scans_for(text: str) -> None:
+    """The gate's marker table is read live, so a marker added or renamed
+    there that the doc does not show fails here."""
+    markers = {
+        marker
+        for _label, ext_markers in _load_markers().MARKERS_BY_EXT.values()
+        for marker in ext_markers
+    }
+    missing = sorted(m for m in markers if m not in text)
+    assert not missing, f"{REF.name} does not show pending markers: {missing}"

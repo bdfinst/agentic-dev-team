@@ -3107,12 +3107,16 @@
       "anchor": "parse-arguments"
     },
     "Progress tracking": {
-      "summary": "Priority order:",
+      "summary": "Copy this checklist and mark each item as it completes.",
       "anchor": "progress-tracking"
     },
     "Steps": {
-      "summary": "Priority order:",
+      "summary": "Run the steps in the order that follows.",
       "anchor": "steps"
+    },
+    "1a. Bring the branch up to date": {
+      "summary": "Run this step before step 1, so the target list and the staging in step 1 use the current base.",
+      "anchor": "1a-bring-the-branch-up-to-date"
     },
     "1. Determine target files": {
       "summary": "Priority order:",

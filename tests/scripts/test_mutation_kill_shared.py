@@ -105,10 +105,9 @@ def test_target_met_stops_the_file_and_is_terminal():
 
 def test_target_met_exactly_at_the_threshold_stops():
     """Phase 8 gates on >= target, so the loop must stop AT it, not past it."""
-    assert (
-        shared.stop_reason(5, 20, honest_score=80.0, target_honest_score=80.0)
-        is not None
-    )
+    decision = shared.stop_reason(5, 20, honest_score=80.0, target_honest_score=80.0)
+    assert decision is not None and decision.terminal is True
+    assert "80.0%" in str(decision)
 
 
 def test_below_target_does_not_stop_on_the_target_clause():

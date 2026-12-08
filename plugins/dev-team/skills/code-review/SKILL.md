@@ -10,11 +10,12 @@ argument-hint: >-
 user-invocable: true
 allowed-tools: >-
   Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent,
-  Bash(git diff *), Bash(npx *), Bash(npm run *),
+  Bash(git diff *), Bash(git add *), Bash(npx *), Bash(npm run *),
   Bash(pnpm *), Bash(yarn *), Bash(tsc *), Bash(eslint *),
   Bash(git log *), Bash(gh run *), Bash(semgrep *),
   Bash(gitleaks *), Bash(lizard *), Bash(jscpd *),
-  Bash(ruff *), Bash(mypy *), Skill(review-agent *)
+  Bash(ruff *), Bash(mypy *), Skill(review-agent *),
+  Bash(python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/sync_base.py" *)
 ---
 
 # Code Review
@@ -70,9 +71,14 @@ Arguments: $ARGUMENTS
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
 
+Step 1a updates the branch from `origin/<default>` first. `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip that update. See [`base-sync.md`](base-sync.md).
+
 ## Progress tracking
 
+Copy this checklist and mark each item as it completes.
+
 ```text
+- [ ] Branch brought up to date (or skipped)
 - [ ] Target files determined
 - [ ] Documentation-only check (short-circuit if all docs)
 - [ ] Pre-flight gates passed
@@ -88,6 +94,12 @@ Arguments: $ARGUMENTS
 ```
 
 ## Steps
+
+Run the steps in the order that follows.
+
+### 1a. Bring the branch up to date
+
+Run this step before step 1, so the target list and the staging in step 1 use the current base. Read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/base-sync.md` ([`base-sync.md`](base-sync.md)) and follow it. It maps the flags to `--skip-reason`, runs `sync_base.py start`, and gives a fixed report line and next action for every result, including conflict resolution and the test and lint check that must pass before any agent runs. Do not run `git stash`. Stop the review when the update cannot finish.
 
 ### 1. Determine target files
 
@@ -121,7 +133,7 @@ even past the threshold; Exactly at 500 files does not auto-engage.
 **never** auto-engages, regardless of file count — the review proceeds exactly
 as before this feature. Sliced mode is **report-only** (no interactive fix loop).
 
-**Documentation-only short-circuit.** After the target set is known, classify each file. A file is **documentation** when it matches a doc type or path:
+**1d. Documentation-only short-circuit.** After the target set is known, classify each file. A file is **documentation** when it matches a doc type or path:
 
 - extension `.md`, `.mdx`, `.markdown`, `.rst`, `.txt`, `.adoc`
 - any path under a `docs/` directory
@@ -1013,7 +1025,7 @@ requiring a fresh `/code-review` run against the branch's current diff (or
 a `--since <base>`-scoped re-review, which now closes cleanly per the
 paragraph above) before opening the PR.
 
-**If `--agent <name>` was used** (a sanctioned single-agent review — it deliberately dispatches exactly 1 agent, which now clears the dispatch-ledger gate's `>= 1` distinct-dispatch floor on its own since #2147 lowered it from 2; the explicit exemption event below is consequently no longer load-bearing for this case, but is still written for an unambiguous, explicit audit trail rather than relying on the ordinary count path to imply "this was a sanctioned single-agent review" after the fact), record that as an explicit, auditable exemption event bound to this same hash **contemporaneously** with the write above — same pattern as the doc-only short-circuit's exemption event (step 1a):
+**If `--agent <name>` was used** (a sanctioned single-agent review — it deliberately dispatches exactly 1 agent, which now clears the dispatch-ledger gate's `>= 1` distinct-dispatch floor on its own since #2147 lowered it from 2; the explicit exemption event below is consequently no longer load-bearing for this case, but is still written for an unambiguous, explicit audit trail rather than relying on the ordinary count path to imply "this was a sanctioned single-agent review" after the fact), record that as an explicit, auditable exemption event bound to this same hash **contemporaneously** with the write above — same pattern as the doc-only short-circuit's exemption event (step 1d):
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/boundary_events.py" --event single-agent --subject-hash "$HASH"

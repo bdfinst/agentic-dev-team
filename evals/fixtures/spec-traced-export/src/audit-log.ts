@@ -39,7 +39,7 @@ export function exportAuditCsv(
     return { ok: false, reason: "forbidden" };
   }
   const rows = [...log.entries()]
-    .sort((a, b) => a.time.localeCompare(b.time))
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time))
     .map((e) => [e.time, e.actor, e.target, e.from, e.to].map(csvCell).join(","));
   return { ok: true, csv: [CSV_HEADER, ...rows].join("\n") };
 }
