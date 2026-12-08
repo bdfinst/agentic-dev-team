@@ -461,6 +461,9 @@ a `## Refuted` section (omit it when `refuted` is empty):
 These issues do not count toward the status or the gate. Re-run without --deep to score them.
 ```
 
+In the table, write each `|` in `Message` and `Evidence` as `\|` so the cell
+keeps its columns.
+
 The word "refuted" names this removal only. An issue that
 `ACCEPTED-RISKS.md` removes stays "suppressed".
 
