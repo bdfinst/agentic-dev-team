@@ -152,6 +152,9 @@ _CONFIG_READ_OPTIONS = frozenset(
     {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "-l", "--list"}
 )
 _CONFIG_READ_SUBCOMMANDS = frozenset({"get", "list"})
+# Options that set the upstream of a branch, by subcommand.
+_UPSTREAM_LONG_OPTIONS = frozenset({"--set-upstream-to", "--set-upstream", "--track"})
+_UPSTREAM_SHORT_OPTIONS = {"branch": "ut", "checkout": "t", "switch": "t"}
 _MAX_WORD_DEPTH = 3
 
 
@@ -351,6 +354,8 @@ def _check_refspec(
 def _check_push(push: Push, bases: list[str | None], probe: Probe) -> str | None:
     if push.has_unreadable_alias:
         return _unchecked_message("a git alias runs a command the scan cannot see")
+    if push.may_be_alias:
+        return None  # the caller checks the prototype branches that exist
     directories = _effective_directories(bases, push)
     for spec in push.refspecs:
         if (message := _check_refspec(spec, probe, directories)) is not None:
@@ -403,14 +408,36 @@ def _reads_config_only(args: list[str]) -> bool:
     )
 
 
+def _sets_upstream(subcommand: str, args: list[str]) -> bool:
+    """True for `git branch -u <upstream>`, `--set-upstream-to` and `--track`,
+    and `git checkout|switch --track`: they write `branch.<n>.merge`."""
+    shorts = _UPSTREAM_SHORT_OPTIONS.get(subcommand)
+    if shorts is None:
+        return False
+    for word in args:
+        if word == "--":
+            break
+        if word.startswith("--"):
+            if word.partition("=")[0] in _UPSTREAM_LONG_OPTIONS:
+                return True
+        elif word.startswith("-") and any(flag in shorts for flag in word[1:]):
+            return True
+    return False
+
+
 def _edits_push_config(argv: list[str]) -> bool:
-    """True for `git config <push key> ...` and `git remote add --mirror ...`."""
+    """True for `git config <push key> ...`, `git remote add --mirror ...` and a
+    command that sets an upstream (`git branch -u ...`)."""
     for _index, tail in _git_tails(argv):
         subcommand = git_subcommand(tail)
         if (
             subcommand == "config"
             and any(map(is_push_config_key, tail[1:]))
             and not _reads_config_only(_after_subcommand(tail, subcommand))
+        ):
+            return True
+        if subcommand and _sets_upstream(
+            subcommand, _after_subcommand(tail, subcommand)
         ):
             return True
         if subcommand == "remote" and any(
@@ -554,7 +581,7 @@ def _check_segment(
         # branch, but only one that exists.
         reason = (
             _CONFIG_SET_REASON
-            if env.sets_config
+            if env.sets_config or push.sets_config
             else _WRAPPED_GIT_REASON
             if index
             else unseen_reason

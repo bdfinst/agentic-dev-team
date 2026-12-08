@@ -286,8 +286,11 @@ def test_parse_push_reads_a_branch_override_that_no_push_follows() -> None:
 @pytest.mark.parametrize(
     ("argv", "expected"),
     [
-        (["git", "p", "fork", "a"], Push(has_unreadable_alias=True)),
-        (["git", "-C", "d", "p"], Push(("d",), has_unreadable_alias=True)),
+        (["git", "p", "fork", "a"], Push(may_be_alias=True)),
+        (["git", "-C", "d", "p"], Push(("d",), may_be_alias=True)),
+        (["git", "bisect", "start"], None),
+        (["git", "format-patch", "-1"], None),
+        (["git", "check-ignore", "x"], None),
         (["git", "push", "fork", "a"], Push(refspecs=("a",))),
         (["git", "status"], None),
         (["git", "Status"], None),
@@ -299,6 +302,35 @@ def test_parse_push_reads_an_unknown_subcommand_as_a_possible_alias_when_config_
     argv: list[str], expected: Push | None
 ) -> None:
     assert parse_push(argv, config_set=True) == expected
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (
+            ["git", "-c", "include.path=x.cfg", "p"],
+            Push(may_be_alias=True, sets_config=True),
+        ),
+        (
+            ["git", "-c", "includeIf.gitdir:/x/.path=y", "p"],
+            Push(may_be_alias=True, sets_config=True),
+        ),
+        (
+            ["git", "--config-env=include.path=V", "p"],
+            Push(may_be_alias=True, sets_config=True),
+        ),
+        (["git", "-c", "include.path=x.cfg", "status"], None),
+        (
+            ["git", "-c", "include.path=x.cfg", "push", "fork", "a"],
+            Push(refspecs=("a",), sets_config=True),
+        ),
+        (["git", "-c", "include.x=y", "p"], None),
+    ],
+)
+def test_parse_push_reads_an_included_config_file_as_config_the_scan_cannot_read(
+    argv: list[str], expected: Push | None
+) -> None:
+    assert parse_push(argv) == expected
 
 
 def test_parse_push_leaves_an_unknown_subcommand_alone_when_no_config_is_set() -> None:

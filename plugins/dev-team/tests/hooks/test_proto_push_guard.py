@@ -391,30 +391,6 @@ _FAIL_CLOSED_ROWS = [
     ("git push fork main:proto/{1..3}", _DESTINATION_EXPANSION),
     # An alias that starts with an option changes the git invocation itself.
     ("git -c 'alias.p=-C ../repo-proto-login push' p", _UNSEEN_ALIAS),
-    # Config set in the same command, found in assignment words however quoted.
-    ("git config alias.p push && git p fork proto/login", _UNSEEN_ALIAS),
-    ("GIT.EXE config alias.p push && git p fork proto/login", _UNSEEN_ALIAS),
-    (
-        (
-            "GIT_CONF''IG_COUNT=1 GIT_CONFIG_KEY_0=al''ias.p GIT_CONFIG_VALUE_0=push "
-            "git p fork proto/login"
-        ),
-        _UNSEEN_ALIAS,
-    ),
-    (
-        (
-            "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; "
-            "xcrun git p fork proto/login"
-        ),
-        _UNSEEN_ALIAS,
-    ),
-    (
-        (
-            'bash -c "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p '
-            'GIT_CONFIG_VALUE_0=push git p fork proto/login"'
-        ),
-        _UNSEEN_ALIAS,
-    ),
     ("xcrun git -c alias.p='!true' p", _UNSEEN_ALIAS),
     # An upstream set on the command line is not the one the scan reads.
     (
@@ -559,6 +535,54 @@ _NOT_FULLY_VISIBLE_ROWS = [
     ),
     ("git config remote.fork.mirror true && git push fork", _CONFIG_SET),
     ("git config --local push.default matching; git push", _CONFIG_SET),
+    # An unknown subcommand after config set in the same command, found in
+    # assignment words however quoted: it may be an alias for a push.
+    ("git config alias.p push && git p fork proto/login", _CONFIG_SET),
+    ("GIT.EXE config alias.p push && git p fork proto/login", _CONFIG_SET),
+    (
+        (
+            "GIT_CONF''IG_COUNT=1 GIT_CONFIG_KEY_0=al''ias.p GIT_CONFIG_VALUE_0=push "
+            "git p fork proto/login"
+        ),
+        _CONFIG_SET,
+    ),
+    (
+        (
+            "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push; "
+            "xcrun git p fork proto/login"
+        ),
+        _CONFIG_SET,
+    ),
+    (
+        (
+            'bash -c "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p '
+            'GIT_CONFIG_VALUE_0=push git p fork proto/login"'
+        ),
+        _CONFIG_SET,
+    ),
+    (
+        (
+            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push "
+            "git p fork proto/login"
+        ),
+        _CONFIG_SET,
+    ),
+    (
+        "env GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p fork proto/login",
+        _CONFIG_SET,
+    ),
+    # Config included from a file the scan cannot read.
+    ("git -c include.path=x.cfg frobnicate fork", _CONFIG_SET),
+    ("git -c include.path=x.cfg push fork feature/x", _CONFIG_SET),
+    ("git -c includeIf.gitdir:/x/.path=y push fork feature/x", _CONFIG_SET),
+    ("git --config-env=include.path=V push fork feature/x", _CONFIG_SET),
+    # An upstream set in the same command.
+    ("git branch -u fork/x; git push fork feature/x", _CONFIG_SET),
+    ("git branch --set-upstream-to=fork/x; git push fork feature/x", _CONFIG_SET),
+    ("git branch --track y fork/x; git push fork feature/x", _CONFIG_SET),
+    ("git checkout -b y --track fork/x; git push fork feature/x", _CONFIG_SET),
+    ("git checkout -t fork/x; git push fork feature/x", _CONFIG_SET),
+    ("git switch --track fork/x; git push fork feature/x", _CONFIG_SET),
     ("git push fork prot?/login", _REFSPEC_GLOB),
     ("git push fork 'prot[o]/login'", _REFSPEC_GLOB),
     ('bash -c "$CMD"', _UNREADABLE_SCRIPT),
@@ -628,6 +652,15 @@ def test_a_push_the_scan_cannot_read_passes_when_no_prototype_branch_exists(
         "export GIT_CONFIG_GLOBAL=/dev/null; git status",
         "GIT_CONFIG_COUNT=0 git pull",
         "git config user.name x && git pull",
+        # Builtins that no config can turn into a push.
+        "git config alias.p push; git bisect start",
+        "git config alias.p push; git gc",
+        "git config alias.p push; git cherry-pick abc",
+        "git -c include.path=x.cfg status",
+        # Not upstream edits.
+        "git checkout -b y && git push fork feature/x",
+        "git branch --no-track y && git push fork feature/x",
+        "git checkout -- file && git push fork feature/x",
     ],
 )
 def test_config_or_a_wrapper_that_cannot_change_a_push_passes(
@@ -698,11 +731,6 @@ def test_an_alias_chain_or_alias_case_still_names_the_pushed_prototype_ref(
     [
         "git --config-env=alias.p=PUSH_ALIAS p fork proto/login",
         "git --config-env alias.p=PUSH_ALIAS p fork proto/login",
-        (
-            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push "
-            "git p fork proto/login"
-        ),
-        "env GIT_CONFIG_PARAMETERS=\"'alias.p=push'\" git p fork proto/login",
         "git -c alias.a=b -c alias.b=a a fork proto/login",
     ],
 )

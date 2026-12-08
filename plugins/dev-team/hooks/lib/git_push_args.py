@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 GIT = "git"
 PUSH = "push"
@@ -72,6 +72,8 @@ _PUSH_CONFIG_KEY_RE = re.compile(
     r"|remote\..+\.(?:push|mirror)|branch\..+\.(?:merge|remote|pushremote)",
     re.IGNORECASE,
 )
+# Config keys that pull in another file, whose content the scan cannot read.
+_INCLUDE_KEY_RE = re.compile(r"include(?:if)?\..*path", re.IGNORECASE)
 # Git builtins that never run a push, so config set in the same command cannot
 # make them one. An alias that shadows a builtin is never expanded.
 _NON_PUSH_BUILTINS = frozenset(
@@ -82,7 +84,10 @@ _NON_PUSH_BUILTINS = frozenset(
         "worktree", "cherry-pick", "revert", "mv", "rm", "grep", "blame",
         "describe", "ls-files", "ls-remote", "rev-list", "shortlog", "clean",
         "reflog", "show-ref", "symbolic-ref", "for-each-ref", "cat-file",
-        "submodule", "help", "version",
+        "submodule", "help", "version", "bisect", "gc", "am", "apply", "notes",
+        "cherry", "format-patch", "update-ref", "merge-base", "sparse-checkout",
+        "maintenance", "range-diff", "archive", "bundle", "fsck", "prune",
+        "repack", "hash-object", "check-ignore",
     }
 )  # fmt: skip
 
@@ -98,6 +103,11 @@ class Push:
     pushes_tags: bool = False
     has_unreadable_alias: bool = False  # an alias the scan cannot expand
     follows_upstream: bool = False  # -c push.default=upstream: a bare push follows it
+    # Config set on the command line may make an unknown subcommand an alias for
+    # a push; the scan cannot tell which.
+    may_be_alias: bool = False
+    # `-c include.path=...`: an included file the scan cannot read sets config.
+    sets_config: bool = False
 
 
 def command_name(word: str) -> str:
@@ -123,6 +133,7 @@ class _GitHead:
     is_bulk: bool = False
     follows_upstream: bool = False
     overrides_branch: bool = False  # `-c branch.<n>.<key>=...`
+    includes_config: bool = False  # `-c include.path=...`
 
 
 def _read_git_head(argv: list[str], env_aliases: frozenset[str]) -> _GitHead:
@@ -136,6 +147,7 @@ def _read_git_head(argv: list[str], env_aliases: frozenset[str]) -> _GitHead:
         elif word == "-c" and i + 1 < len(argv):
             key, _, value = argv[i + 1].partition("=")
             head.overrides_branch = head.overrides_branch or _is_branch_key(key)
+            head.includes_config = head.includes_config or _is_include_key(key)
             if key.lower().startswith(ALIAS_PREFIX):
                 head.aliases[key[len(ALIAS_PREFIX) :].lower()] = value
             elif _config_pushes_many_branches(key, value):
@@ -195,6 +207,7 @@ def parse_push(
         return None
     head = _read_git_head(argv, env_aliases)
     directories, is_redirected = tuple(head.directories), head.is_redirected
+    config_set = config_set or head.includes_config
     if head.index >= len(argv):
         return None
     subcommand, rest = argv[head.index], argv[head.index + 1 :]
@@ -215,18 +228,28 @@ def parse_push(
         return Push(directories, is_redirected, has_unreadable_alias=True)
     if subcommand != PUSH:
         if config_set and subcommand.lower() not in _NON_PUSH_BUILTINS:
-            return Push(directories, is_redirected, has_unreadable_alias=True)
+            return Push(
+                directories,
+                is_redirected,
+                may_be_alias=True,
+                sets_config=head.includes_config,
+            )
         return None
     if head.follows_upstream and head.overrides_branch:
         # The upstream the push follows is set on the command line: unreadable.
         return Push(directories, is_redirected, has_unreadable_alias=True)
-    return _parse_push_arguments(
+    push = _parse_push_arguments(
         rest, directories, is_redirected, head.is_bulk, head.follows_upstream
     )
+    return replace(push, sets_config=head.includes_config)
 
 
 def _is_branch_key(key: str) -> bool:
     return key.lower().startswith("branch.")
+
+
+def _is_include_key(key: str) -> bool:
+    return _INCLUDE_KEY_RE.fullmatch(key) is not None
 
 
 def _apply_config_env(setting: str, head: _GitHead) -> None:
@@ -237,6 +260,7 @@ def _apply_config_env(setting: str, head: _GitHead) -> None:
     if key.startswith(ALIAS_PREFIX):
         head.aliases[key[len(ALIAS_PREFIX) :]] = SHELL_ALIAS_MARKER
     head.overrides_branch = head.overrides_branch or _is_branch_key(key)
+    head.includes_config = head.includes_config or _is_include_key(key)
     head.is_bulk = _config_pushes_many_branches(key, None) or head.is_bulk
 
 
