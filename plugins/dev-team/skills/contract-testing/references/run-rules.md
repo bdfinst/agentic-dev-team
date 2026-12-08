@@ -19,4 +19,4 @@ A mutation shows that a test can fail. Run each one after the unmutated run pass
 
 1. Make each mutation on a scratch copy in the scratch directory. Never edit the generated test, the approved artifact, production code, or a hand-written file.
 2. Run one mutation at a time. Delete its scratch copy before the next one.
-3. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count.
+3. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count. The test gets the `setup-error` status ([statuses](report-and-rerun.md#statuses)).

@@ -242,10 +242,10 @@ def test_verify_step_never_targets_the_servers_section_of_an_artifact(text):
     assert "http" not in verify
 
 
-def test_write_step_defers_the_boundary_and_keeps_writes_inside_the_repo(text):
+# contract-pin: anchor: write-boundary link and the repo-root rule
+def test_write_step_links_the_boundary_and_keeps_writes_inside_the_repo(text):
     write = step_body(text, 5)
-    assert "write boundary" in write
-    assert "Report step" in write
+    assert "report-and-rerun.md#write-boundary" in write
     assert "target repo root" in write
 
 
