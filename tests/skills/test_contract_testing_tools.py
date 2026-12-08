@@ -7,17 +7,19 @@ from __future__ import annotations
 import re
 
 import pytest
-from skill_doc_helpers import (
+from microcks_pin import (
     IMAGE_KEYS,
     IMAGE_REGISTRY,
     PIN_TAG,
+    RUN_VERSION_PATTERN,
+    parse_pin,
+)
+from skill_doc_helpers import (
     PLUGIN_ROOT,
     REPO_ROOT,
-    RUN_VERSION_PATTERN,
     all_fenced_blocks,
     fenced_blocks,
     h2_section,
-    parse_pin,
     table_rows,
 )
 
@@ -225,109 +227,18 @@ def test_each_pinned_image_has_its_own_digest(tools_text):
     assert len(set(digests)) == len(IMAGE_KEYS)
 
 
-DIGEST = "@sha256:" + "ab12" * 16
-GOOD_PIN = (
-    "version: 1.16.0\n"
-    f"uber: quay.io/microcks/microcks-uber:1.16.0{DIGEST}\n"
-    f"uber-native: quay.io/microcks/microcks-uber:1.16.0-native{DIGEST}\n"
-    f"async-minion: quay.io/microcks/microcks-uber-async-minion:1.16.0{DIGEST}"
+PIN_READER_COMMAND = re.compile(
+    r'^python3 "\$\{CLAUDE_PLUGIN_ROOT\}/([^"]+microcks_pin\.py)" '
+    r'"\$\{CLAUDE_PLUGIN_ROOT\}/([^"]+)"$',
+    re.MULTILINE,
 )
 
 
-def pin_text(block: str, copies: int = 1) -> str:
-    return f"```{PIN_TAG}\n{block}\n```\n" * copies
-
-
-PIN_CASES = [
-    pytest.param(None, "found 0", id="no pin block"),
-    pytest.param(
-        pin_text(GOOD_PIN, copies=2),
-        "found 2",
-        id="two pin blocks",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace("microcks-uber:1.16.0@", "microcks-uber:latest@")),
-        "uber tag 'latest' does not match version",
-        id="latest tag",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace("1.16.0-native", "1.16.0")),
-        "uber-native tag",
-        id="native tag without suffix",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace("uber:1.16.0@", "uber:1.16.0-native@", 1)),
-        "uber tag",
-        id="plain tag with the native suffix",
-    ),
-    pytest.param(
-        pin_text(
-            f"version: 1.16.0\nuber: quay.io/microcks/microcks-uber:1.16.0{DIGEST}"
-        ),
-        "keys",
-        id="missing images",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN + f"\nextra: quay.io/microcks/microcks-uber:1.16.0{DIGEST}"),
-        "keys",
-        id="extra key",
-    ),
-    pytest.param(
-        pin_text(
-            GOOD_PIN.replace("quay.io/microcks/microcks-uber:", "docker.io/x/uber:", 1)
-        ),
-        "uber image is not under",
-        id="wrong registry",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace(DIGEST, "", 1)),
-        "uber image has no digest",
-        id="missing digest",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace(DIGEST, "@sha256:abc123", 1)),
-        "uber digest is malformed",
-        id="short digest",
-    ),
-    pytest.param(
-        pin_text(
-            GOOD_PIN.replace(DIGEST, DIGEST.upper().replace("SHA256", "sha256"), 1)
-        ),
-        "uber digest is malformed",
-        id="uppercase digest",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace(DIGEST, "@md5:" + "ab" * 16, 1)),
-        "uber digest is malformed",
-        id="digest of another algorithm",
-    ),
-    pytest.param(
-        pin_text(
-            GOOD_PIN.replace(
-                "quay.io/microcks/microcks-uber:", "quay.io/microcks/evil:", 1
-            )
-        ),
-        "uber image 'evil' is not an allowed image",
-        id="repository outside the allow-list",
-    ),
-    pytest.param(
-        pin_text(GOOD_PIN.replace("microcks-uber-async-minion:", "microcks-uber:", 1)),
-        "async-minion image 'microcks-uber' is not an allowed image",
-        id="repository allowed for another key",
-    ),
-]
-
-
-@pytest.mark.parametrize(("text", "message_pattern"), PIN_CASES)
-def test_pin_parser_rejects_a_pin_that_does_not_fit(text, message_pattern):
-    with pytest.raises(ValueError, match=message_pattern):
-        parse_pin(text if text is not None else "no block\n")
-
-
-def test_pin_parser_accepts_a_matching_pin():
-    assert parse_pin(pin_text(GOOD_PIN))["uber-native"].endswith(
-        f"1.16.0-native{DIGEST}"
-    )
+# contract-pin: command: the command that reads the pin with the shipped script
+def test_reference_tells_the_agent_to_read_the_pin_with_the_shipped_script(tools_text):
+    commands = PIN_READER_COMMAND.findall("\n".join(fenced_blocks(tools_text, "bash")))
+    assert [(PLUGIN_ROOT / script).is_file() for script, _ in commands] == [True]
+    assert [(PLUGIN_ROOT / target) for _, target in commands] == [TOOLS_FILE]
 
 
 def test_pin_block_is_the_only_pin_block_in_the_skill_directory():
@@ -361,7 +272,7 @@ def test_no_skill_file_names_the_pinned_version_or_an_image_outside_the_pin(
         ("Microcks 1.16.0 is pinned.", ["1.16.0"]),
         ("Version 11.16.05 is not it.", []),
         ("No version here.", []),
-        (f"```{PIN_TAG}\n{GOOD_PIN}\n```\n", []),
+        (f"```{PIN_TAG}\nversion: 1.16.0\n```\n", []),
     ],
 )
 def test_pin_leak_scan_flags_a_version_or_image_outside_the_pin_block(text, expected):

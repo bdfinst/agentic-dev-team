@@ -90,6 +90,41 @@ def runners_by_api(rows: list[dict[str, str]]) -> dict[str, set[str]]:
     }
 
 
+def soap_clauses(rows: list[dict[str, str]]) -> dict[str, str]:
+    """The SOAP row's runner cell split into one clause per runner, keyed by the
+    runner the clause names. Raises `ValueError` when a clause names no runner or
+    more than one."""
+    cell = next(row["Runner"] for row in rows if row["API"] == "SOAP")
+    clauses = {}
+    for clause in cell.split(";"):
+        runners = RUNNER_TOKEN_PATTERN.findall(clause)
+        if len(runners) != 1:
+            raise ValueError(f"expected one runner in {clause.strip()!r}")
+        clauses[runners[0]] = clause.strip()
+    return clauses
+
+
+# contract-pin: schema-field: SOAP runner selection clauses, one per runner
+def test_soap_row_picks_soap_ui_for_assertions_and_soap_http_otherwise(artifacts_text):
+    clauses = soap_clauses(table_rows(h2_section(artifacts_text, "API types")))
+    assert set(clauses) == {"SOAP_UI", "SOAP_HTTP"}
+    assert "assertions" in clauses["SOAP_UI"]
+    assert "no assertions" not in clauses["SOAP_UI"]
+    assert "SoapUI project" in clauses["SOAP_UI"]
+    assert "WSDL" in clauses["SOAP_HTTP"]
+    assert "no assertions" in clauses["SOAP_HTTP"]
+
+
+@pytest.mark.parametrize(
+    "cell",
+    ["`SOAP_HTTP` or `SOAP_UI`", "for a WSDL", "`SOAP_UI` for assertions; for a WSDL"],
+)
+def test_soap_clause_check_rejects_a_clause_without_exactly_one_runner(cell):
+    rows = [{"API": "SOAP", "Runner": cell}]
+    with pytest.raises(ValueError, match="expected one runner"):
+        soap_clauses(rows)
+
+
 def test_api_type_table_has_one_row_per_api_type(artifacts_text):
     rows = table_rows(h2_section(artifacts_text, "API types"))
     assert [row["API"] for row in rows] == list(EXPECTED_RUNNER_BY_API)

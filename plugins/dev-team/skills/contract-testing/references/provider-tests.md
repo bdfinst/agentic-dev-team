@@ -15,6 +15,8 @@ Take the runner from the Runner column of the API types table in [contract-artif
 | `SOAP_HTTP` | The endpoint URL of the local SUT. |
 | `SOAP_UI` | The endpoint URL of the local SUT. |
 
+Pick the SOAP runner from the contract artifact. A SoapUI project that carries assertions runs on `SOAP_UI`, which runs those assertions. A WSDL, or a SoapUI project with no assertions, runs on `SOAP_HTTP`, which validates against the WSDL schema.
+
 ## System under test
 
 1. Start the SUT locally for the test, from the component's own code.

@@ -10,7 +10,7 @@ SKILL.md step 2 (other-tool check) and step 4 (artifact approval) follow the rul
 | Events | AsyncAPI, one operation per test | `ASYNC_API_SCHEMA` |
 | gRPC | `.proto` plus examples | `GRPC_PROTOBUF` |
 | GraphQL | `.graphql` plus examples | `GRAPHQL_SCHEMA` |
-| SOAP | SoapUI project or WSDL | `SOAP_HTTP` or `SOAP_UI` |
+| SOAP | SoapUI project or WSDL | `SOAP_UI` for a SoapUI project that carries assertions; `SOAP_HTTP` for a WSDL, or for a SoapUI project with no assertions |
 
 ## Existing contract artifact
 

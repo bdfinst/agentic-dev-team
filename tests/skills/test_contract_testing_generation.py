@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 
 import pytest
-from skill_doc_helpers import PIN_KEYS, PLUGIN_ROOT, h2_section, table_rows
+from microcks_pin import PIN_KEYS
+from skill_doc_helpers import PLUGIN_ROOT, h2_section, table_rows
 
 SKILL_DIR = PLUGIN_ROOT / "skills" / "contract-testing"
 CONSUMER_FILE = SKILL_DIR / "references" / "consumer-tests.md"
@@ -341,12 +342,28 @@ def test_mutation_check_flags_each_way_a_row_breaks_the_contract(rows, expected)
 
 API_ROWS = [
     {"API": "REST", "Runner": "`OPEN_API_SCHEMA`"},
-    {"API": "SOAP", "Runner": "`SOAP_HTTP` or `SOAP_UI`"},
+    {
+        "API": "SOAP",
+        "Runner": "`SOAP_UI` for a project with assertions; `SOAP_HTTP` for a WSDL",
+    },
 ]
 
 
 def provider_row(runner: str, target: str = "t") -> dict[str, str]:
     return {"Runner": runner, "Target": target}
+
+
+def runners_in_sentence_naming(text: str, phrase: str) -> list[str]:
+    """The runner ids in the first sentence of `text` that holds `phrase`."""
+    sentence = next(s for s in re.split(r"(?<=\.)\s+", text) if phrase in s)
+    return runner_ids(sentence)
+
+
+# contract-pin: schema-field: SOAP runner selection sentences
+def test_provider_tests_pick_the_soap_runner_from_the_artifact(provider_text):
+    text = " ".join(provider_text.split())
+    assert runners_in_sentence_naming(text, "carries assertions") == ["SOAP_UI"]
+    assert runners_in_sentence_naming(text, "A WSDL, or") == ["SOAP_HTTP"]
 
 
 def test_provider_runners_equal_the_api_types_runners(provider_text, artifacts_text):

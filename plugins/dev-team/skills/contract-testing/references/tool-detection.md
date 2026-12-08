@@ -44,3 +44,9 @@ async-minion: quay.io/microcks/microcks-uber-async-minion:1.16.0@sha256:a3b27ad7
 ```
 
 Each image reference is `image:tag@sha256:<digest>`. The digest is the manifest-list digest of the tag. Generated tests pass the full reference, digest included, so a moved tag cannot change the image.
+
+Read the pin with the script, never by eye. It prints the pin as JSON and exits 2 with a message when the pin is missing or malformed. Treat exit 2 as a `setup-error` and write no test.
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/microcks_pin.py" "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/references/tool-detection.md"
+```

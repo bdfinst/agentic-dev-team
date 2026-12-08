@@ -5,12 +5,8 @@ from __future__ import annotations
 import re
 
 import pytest
-from skill_doc_helpers import (
-    RUN_VERSION_PATTERN,
-    image_tag_matches,
-    split_table_cells,
-    table_rows,
-)
+from microcks_pin import RUN_VERSION_PATTERN, image_tag_matches
+from skill_doc_helpers import split_table_cells, table_rows
 
 from _repo_root import REPO_ROOT
 
