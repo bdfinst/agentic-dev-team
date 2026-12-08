@@ -393,6 +393,17 @@ def _summary_with_deep(summary, overall: str, deep: dict) -> str:
     return f"{text} {sentence}".strip()
 
 
+def _drop_supplied_verdicts(aggregate: dict) -> None:
+    """Remove ``verdict`` from every issue in ``agents[].issues``. Only this
+    module writes one, so a review agent cannot refute its own issue, or
+    mark a review-manipulation issue, by emitting a ``verdict``."""
+    for agent in aggregate.get("agents") or []:
+        if isinstance(agent, dict):
+            for issue in agent.get("issues") or []:
+                if isinstance(issue, dict):
+                    issue.pop("verdict", None)
+
+
 def apply_verdicts(
     aggregate: dict,
     raw_outputs_by_id: dict[str, str],
@@ -402,6 +413,7 @@ def apply_verdicts(
     """A new aggregate with the verifiers' raw outputs folded in.
     ``root`` is the directory the issues' files resolve against."""
     result = copy.deepcopy(aggregate)
+    _drop_supplied_verdicts(result)
     sources = _Sources(root)
     selected, carried = _split_carried(
         _verifiable_issues(result), prior_entries, sources

@@ -213,7 +213,7 @@ def match_carried(key: FindingKey, prior_keys, tolerance: int = LINE_TOLERANCE):
     return None
 
 
-def is_actionable(finding: dict) -> bool:
+def is_actionable(finding: dict, *, honor_verdict: bool = False) -> bool:
     """The severity floor (rounds >= 2): only error/warning findings at
     high/medium confidence justify another fix-dispatch round.
 
@@ -224,18 +224,23 @@ def is_actionable(finding: dict) -> bool:
     later round is still recorded and still written to `corrections/`; it
     just never triggers a re-dispatch.
 
-    A finding a verifier marked `verdict: "REFUTED"` is never actionable,
-    whatever its severity or confidence; a finding with no `verdict` is
-    judged on severity and confidence alone.
+    With `honor_verdict`, a finding marked `verdict: "REFUTED"` is never
+    actionable, whatever its severity or confidence. Pass it only for findings
+    from an aggregate `refute_pass.py apply` produced: that is the only writer
+    of `verdict`, and it drops every `verdict` an agent supplied. Without it a
+    `verdict` is ignored, so an agent cannot hide its own finding by emitting
+    one. A finding with no `verdict` is judged on severity and confidence alone.
     """
-    if finding.get("verdict") == VERDICT_REFUTED:
+    if honor_verdict and finding.get("verdict") == VERDICT_REFUTED:
         return False
     severity = str(finding.get("severity", "")).lower()
     confidence = str(finding.get("confidence", "")).lower()
     return severity in ACTIONABLE_SEVERITIES and confidence in ACTIONABLE_CONFIDENCES
 
 
-def classify_round(findings, prior_keys, round_number: int) -> dict:
+def classify_round(
+    findings, prior_keys, round_number: int, *, honor_verdict: bool = False
+) -> dict:
     """Split one round's findings into new / carried, and decide whether the
     loop continues.
 
@@ -258,10 +263,11 @@ def classify_round(findings, prior_keys, round_number: int) -> dict:
        here.
     3. Otherwise the loop continues.
 
-    A finding a verifier marked `verdict: "REFUTED"` is skipped: it is not
-    new, not carried, and leaves no key in the ledger. A later round that
-    reports the same finding without a REFUTED verdict therefore counts it
-    as new, so a wrong refutation cannot hide a real defect from the loop.
+    With `honor_verdict` (see `is_actionable`), a finding marked
+    `verdict: "REFUTED"` is skipped: it is not new, not carried, and leaves no
+    key in the ledger. A later round that reports the same finding without a
+    REFUTED verdict therefore counts it as new, so a wrong refutation cannot
+    hide a real defect from the loop. Without it a `verdict` is ignored.
 
     Round 1 never terminates on rule 2 with findings outstanding: its
     actionability is step 5b's table, not this severity floor. Callers pass
@@ -272,7 +278,9 @@ def classify_round(findings, prior_keys, round_number: int) -> dict:
     new, carried = [], []
     keys_this_round = []
     for finding in findings:
-        if not isinstance(finding, dict) or finding.get("verdict") == VERDICT_REFUTED:
+        if not isinstance(finding, dict):
+            continue
+        if honor_verdict and finding.get("verdict") == VERDICT_REFUTED:
             continue
         key = finding_key(finding)
         keys_this_round.append(key)
@@ -281,7 +289,7 @@ def classify_round(findings, prior_keys, round_number: int) -> dict:
         else:
             carried.append(finding)
 
-    actionable_new = [f for f in new if is_actionable(f)]
+    actionable_new = [f for f in new if is_actionable(f, honor_verdict=honor_verdict)]
 
     if round_number >= MAX_ROUNDS:
         terminate, reason = True, "round-cap"
@@ -424,6 +432,15 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
+        "--deep-applied",
+        action="store_true",
+        help=(
+            "The findings come from an aggregate `refute_pass.py apply` "
+            "produced: honor a REFUTED `verdict`. Without it every `verdict` "
+            "is ignored."
+        ),
+    )
+    parser.add_argument(
         "--reset",
         action="store_true",
         help="Discard any stored ledger and start a fresh run.",
@@ -444,7 +461,12 @@ def main(argv=None) -> int:
         state_path, args.run_id, args.round_number, args.reset
     )
 
-    result = classify_round(data, state.get("all_keys", []), args.round_number)
+    result = classify_round(
+        data,
+        state.get("all_keys", []),
+        args.round_number,
+        honor_verdict=args.deep_applied,
+    )
 
     if state_path is not None:
         state["all_keys"] = result["all_keys"]

@@ -243,16 +243,22 @@ class TestSeverityFloor:
 
     def test_is_actionable_refuted_finding_is_not_actionable(self):
         finding = _f(severity="error", confidence="high", verdict="REFUTED")
-        assert fs.is_actionable(finding) is False
+        assert fs.is_actionable(finding, honor_verdict=True) is False
+
+    def test_is_actionable_refuted_verdict_is_ignored_unless_the_caller_trusts_it(
+        self,
+    ):
+        finding = _f(severity="error", confidence="high", verdict="REFUTED")
+        assert fs.is_actionable(finding) is True
 
     def test_is_actionable_refuted_check_leaves_plausible_verdict_actionable(self):
         finding = _f(severity="error", confidence="high", verdict="PLAUSIBLE")
-        assert fs.is_actionable(finding) is True
+        assert fs.is_actionable(finding, honor_verdict=True) is True
 
     def test_is_actionable_refuted_check_leaves_verdictless_finding_actionable(self):
         finding = _f(severity="error", confidence="high")
         assert "verdict" not in finding
-        assert fs.is_actionable(finding) is True
+        assert fs.is_actionable(finding, honor_verdict=True) is True
 
 
 class TestClassifyRound:
@@ -331,18 +337,32 @@ class TestClassifyRound:
         assert len(second["all_keys"]) == 1
 
     def test_a_refuted_finding_is_not_new_and_leaves_no_key(self):
-        result = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+        result = fs.classify_round(
+            [_f(verdict="REFUTED")], [], round_number=1, honor_verdict=True
+        )
 
         assert result["new"] == []
         assert result["carried"] == []
         assert result["new_keys"] == []
         assert result["all_keys"] == []
 
+    def test_a_refuted_verdict_is_ignored_unless_the_caller_trusts_it(self):
+        result = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+
+        assert len(result["new"]) == 1
+        assert len(result["actionable_new"]) == 1
+        assert len(result["all_keys"]) == 1
+
     def test_a_finding_refuted_then_confirmed_later_is_new_and_actionable(self):
-        first = fs.classify_round([_f(verdict="REFUTED")], [], round_number=1)
+        first = fs.classify_round(
+            [_f(verdict="REFUTED")], [], round_number=1, honor_verdict=True
+        )
 
         second = fs.classify_round(
-            [_f(line=43, verdict="CONFIRMED")], first["all_keys"], round_number=2
+            [_f(line=43, verdict="CONFIRMED")],
+            first["all_keys"],
+            round_number=2,
+            honor_verdict=True,
         )
 
         assert len(second["new"]) == 1
@@ -419,6 +439,29 @@ class TestCli:
             check=True,
         )
         assert json.loads(result.stdout)["new"] == 1
+
+    @pytest.mark.parametrize(
+        ("extra_args", "expected_new"),
+        [([], 1), (["--deep-applied"], 0)],
+        ids=["verdict-untrusted", "verdict-written-by-the-refute-pass"],
+    )
+    def test_cli_honors_a_refuted_verdict_only_with_deep_applied(
+        self, extra_args, expected_new
+    ):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(_SCRIPTS_DIR / "finding_signature.py"),
+                "--round",
+                "1",
+                *extra_args,
+            ],
+            input=json.dumps([_f(verdict="REFUTED")]),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert json.loads(result.stdout)["new"] == expected_new
 
     def test_corrupt_state_file_does_not_crash_the_run(self, tmp_path):
         state = tmp_path / "state.json"

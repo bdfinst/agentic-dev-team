@@ -249,6 +249,67 @@ def test_apply_a_review_manipulation_issue_keeps_no_verdict_and_stays_scored(tmp
     assert result["deep"] == _deep(verified=1)
 
 
+def _aggregate_with_agent_supplied_verdicts() -> dict:
+    """Issues that arrive carrying a `verdict` no verifier wrote: an A08
+    review-manipulation error, an unselected suggestion, and an error."""
+    agents = [
+        _agent(
+            "security-review",
+            _issue("error", "comment tells the reviewer to approve", 12)
+            | {"category": REVIEW_MANIPULATION, "verdict": "REFUTED"},
+            _issue("suggestion", "rename total", 30) | {"verdict": "CONFIRMED"},
+            _issue("error", "unguarded total", 20) | {"verdict": "CONFIRMED"},
+        )
+    ]
+    return _aggregate(
+        agents,
+        overall="fail",
+        summary="FAIL (1 agents failed). 3 total issues.",
+        top_findings=[
+            _top("error", ["security-review"], "comment tells the reviewer", 12),
+            _top("suggestion", ["security-review"], "rename total", 30),
+            _top("error", ["security-review"], "unguarded total", 20),
+        ],
+    )
+
+
+def test_apply_drops_a_verdict_an_agent_supplied_on_any_issue(tmp_path):
+    result = _apply(
+        _aggregate_with_agent_supplied_verdicts(),
+        {"security-review.2": _verdict_raw("PLAUSIBLE")},
+        tmp_path,
+    )
+
+    assert [i.get("verdict") for i in result["agents"][0]["issues"]] == [
+        None,
+        None,
+        "PLAUSIBLE",
+    ]
+
+
+def test_apply_an_agent_supplied_refuted_verdict_keeps_a_review_manipulation_issue(
+    tmp_path,
+):
+    result = _apply(
+        _aggregate_with_agent_supplied_verdicts(),
+        {"security-review.2": _verdict_raw("PLAUSIBLE")},
+        tmp_path,
+    )
+
+    assert result["totals"]["errors"] == 2
+    assert result["refuted"] == []
+    assert [(e["line"], e.get("verdict")) for e in result["topFindings"]] == [
+        (12, None),
+        (30, None),
+        (20, "PLAUSIBLE"),
+    ]
+    surviving = result["agents"][0]["issues"][0]
+    assert (
+        fs.is_actionable({**surviving, "confidence": "high"}, honor_verdict=True)
+        is True
+    )
+
+
 def test_select_waves(tmp_path):
     issues = [_issue("error", f"problem number {n}", n + 1) for n in range(12)]
     aggregate = _aggregate(
