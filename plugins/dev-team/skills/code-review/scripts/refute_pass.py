@@ -234,7 +234,7 @@ def _load_json(path: str, label: str):
         raise InputError(f"{label} {path} is not readable JSON: {error}") from error
 
 
-def _load_aggregate(path: str) -> dict:
+def load_aggregate(path: str) -> dict:
     aggregate = _load_json(path, "--aggregate")
     if not isinstance(aggregate, dict):
         raise InputError(f"--aggregate {path} must hold a JSON object")
@@ -523,7 +523,7 @@ def _read_outputs(directory: str) -> dict[str, str]:
 
 
 def _cmd_apply(args: argparse.Namespace) -> dict:
-    aggregate = _load_aggregate(args.aggregate)
+    aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
     return apply_verdicts(
         aggregate, _read_outputs(args.outputs), prior_entries, repo_root()
@@ -531,7 +531,7 @@ def _cmd_apply(args: argparse.Namespace) -> dict:
 
 
 def _cmd_select(args: argparse.Namespace) -> dict:
-    aggregate = _load_aggregate(args.aggregate)
+    aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
     return select_report(aggregate, prior_entries, resolve_max_parallel(), repo_root())
 
