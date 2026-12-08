@@ -714,7 +714,7 @@ Only `refute_pass.py` writes `verdict`. `apply` drops any `verdict` an agent sup
 
 ### 6. Present findings and ask for direction
 
-If zero actionable issues, skip to step 7. With `--deep`, an issue with `verdict: "REFUTED"` is never actionable (`finding_signature.is_actionable` with `honor_verdict`). Without `--deep` a `verdict` is ignored.
+If zero actionable issues, skip to step 7. With `--deep`, honor `verdict: "REFUTED"` only when this round's step 5d `apply` produced the aggregate (its `applied.json` exists): then a REFUTED issue is never actionable (`finding_signature.is_actionable` with `honor_verdict`). Without `--deep`, or when step 5d was skipped this round, a `verdict` is ignored.
 
 Otherwise present the Review Findings prompt (template: [`output-format.md`](output-format.md#review-findings-prompt-interactive--step-6)) and ask: **"Fix these issues automatically, or save as report only?"**
 
@@ -823,7 +823,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --state .claude/memory/review-round-state.json
 ```
 
-With `--deep`, add `--deep-applied` so the ledger skips REFUTED issues; the findings must come from an aggregate `refute_pass.py apply` produced. Without `--deep`, never pass it.
+With `--deep`, add `--deep-applied` so the ledger skips REFUTED issues, only when this round's `refute_pass.py apply` produced the findings' aggregate (its `applied.json` exists). When step 5d was skipped this round, omit the flag. Without `--deep`, never pass it.
 
 It prints `{"round", "new", "carried", "actionable_new", "ledger_reset",
 "terminate", "reason"}` and maintains the durable ledger at

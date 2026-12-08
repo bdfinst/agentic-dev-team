@@ -12,7 +12,7 @@ Step 5d runs on the aggregate after step 5a. An issue that `ACCEPTED-RISKS.md` s
 
 ## Round and files
 
-Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. Before a pass starts, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again, so `outputs/` starts empty and no reply from an earlier run reaches `apply`. Keep the round's files there:
+Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. At the start of every round, before step 1 runs, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again. Do this even for a round whose pass is then skipped. `outputs/` then starts empty, no reply from an earlier invocation reaches `apply`, and a skipped round never leaves an earlier invocation's `applied.json` for the fallback rule below to pick up. Keep the round's files there:
 
 | File | Content |
 | --- | --- |
@@ -21,6 +21,8 @@ Each pass is round `<n>`: `1` for the initial panel, then one more for each step
 | `applied.json` | The result of `refute_pass.py apply` |
 
 `<id>` is `<agentName>.<index in that agent's issues>`.
+
+Concurrent `/code-review` runs in one checkout over the same targets are not supported. They share the `<run-id>` directory, the same limit as the round ledger at `.claude/memory/review-round-state.json`.
 
 For round 2 and later, pass the previous round's `round-<n-1>/applied.json` as `--prior-refuted`. When that round has no `applied.json` (its pass was skipped), pass the `applied.json` of the latest earlier round that has one, and omit `--prior-refuted` when none has. Do not write a list by hand: `applied.json` holds the `refuted[]` that `apply` needs, with each entry's `key`.
 
@@ -33,11 +35,11 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
    - `carried` is the ids that match a refutation from an earlier round. They are not verified again.
    - `waves` splits the selected ids into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10). Do not split them again.
 
-   Exit 2 means an input cannot be trusted. Print `Refute pass skipped: <stderr text>`, keep the step 5 aggregate unchanged (every issue stays scored), and continue to step 6.
+   Exit 2 means an input cannot be trusted. Print `Refute pass skipped: <stderr text>`, keep the step 5 aggregate unchanged (every issue stays scored), and continue to step 6. This round has no `applied.json`, so step 6 does not honor a `verdict` and step 6a omits `--deep-applied` this round.
 
 2. **Announce.** Print `Refute pass: verifying <n> issues in <w> waves (<c> carried from earlier rounds).` with `<n>` the number of selected ids, `<w>` the number of waves, and `<c>` the number of carried ids.
 
-3. **Dispatch.** Dispatch each wave in order, one `finding-verifier` per id, as parallel subagents in one message per wave. Wait for a wave to finish before the next. A verifier that hangs counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes, then retry it once under step 4. Pass each verifier the finding fields from `selected`, plus `suggestedFix` from the aggregate when the lens gave one, the finding's file, and the diff for that file. Save each reply, unchanged, to `outputs/<id>.txt`. After each wave print `Refute pass: wave <i> of <w> done (<k> issues).`
+3. **Dispatch.** Dispatch each wave in order, one `finding-verifier` per id, as parallel subagents in one message per wave. Wait for a wave to finish before the next. A verifier that hangs counts as no reply: detect it as [`knowledge/long-run-waiting.md`](../../../knowledge/long-run-waiting.md#detecting-a-hung-subagent) describes, then retry it once under step 4. Pass each verifier the finding fields from `selected`, plus `suggestedFix` from the aggregate when the lens gave one, the finding's file, and the diff for that file. Save each reply, unchanged, to `outputs/<id>.txt`, but only the reply of the attempt you are waiting for. A reply that arrives from a superseded attempt (a hung verifier you already retried, or an earlier try) is discarded: do not write it. After each wave print `Refute pass: wave <i> of <w> done (<k> issues).`
 
 4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
@@ -47,7 +49,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
    - Missing or invalid output: the issue gets `verdict: "UNVERIFIED"` and stays in `totals`.
    - Carried: handled as REFUTED with the earlier evidence.
    - `totals` drops one per REFUTED issue, `overall` and `summary` are recomputed, and `deep: {verified, refuted, unverified, carried}` is added. `summary` ends with `Deep: <v> verified, <r> refuted, <u> unverified.`
-   - Exit 2 means an input cannot be trusted. Handle it as in step 1.
+   - Exit 2 means an input cannot be trusted. Handle it as in step 1: delete any empty `applied.json` the redirect left, so this round has none.
 
 6. **Replace.** `applied.json` replaces the step 5 aggregate for steps 6 to 9. If step 6a already recorded an escalation (round cap, iteration limit, or same issues persist), set `overall: "fail"` again after `apply`, so a re-run cannot mask it. Steps 6, 7, and 9 read only this aggregate.
 

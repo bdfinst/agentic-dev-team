@@ -201,21 +201,27 @@ def test_skill_wiring_step_5d_points_at_the_reference_under_deep(
     skill_text: str,
 ) -> None:
     body = _body(_skill_step(skill_text, r"5d\."))
-    assert "references/refute-pass.md" in body
-    assert "--deep" in body
+    assert "references/refute-pass.md" in body, "Step 5d must point at the reference"
+    assert "--deep" in body, "Step 5d must say it runs only under --deep"
 
 
 # contract-pin: schema-field: the REFUTED verdict and is_actionable predicate that keep refuted issues out of the fix loop
 def test_skill_wiring_step_6_names_is_actionable_and_refuted(skill_text: str) -> None:
     step = _skill_step(skill_text, r"6\. Present findings")
-    assert "is_actionable" in step
-    assert "REFUTED" in step
+    assert "is_actionable" in step, "Step 6 must name the actionability predicate"
+    assert "REFUTED" in step, "Step 6 must name the verdict it excludes"
 
 
 # contract-pin: command: the --prior-refuted flag that Step 6a passes to the refute pass
 def test_skill_wiring_step_6a_names_prior_refuted(skill_text: str) -> None:
     step = _skill_step(skill_text, r"6a\. Review-fix loop")
     assert "--prior-refuted" in step
+
+
+# contract-pin: command: the --deep-applied flag that Step 6a passes to the round ledger only when this round's apply produced the aggregate
+def test_skill_wiring_step_6a_names_deep_applied(skill_text: str) -> None:
+    step = _skill_step(skill_text, r"6a\. Review-fix loop")
+    assert "--deep-applied" in step
 
 
 # contract-pin: anchor: the ## Refuted section heading that Step 7 renders
@@ -271,7 +277,7 @@ def test_skill_wiring_reference_retries_an_invalid_output_once(
     reference_text: str,
 ) -> None:
     body = _procedure_step_bodies(reference_text)["Validate and retry"]
-    assert re.search(r"\bonce\b", body)
+    assert "retried once" in body
 
 
 # contract-pin: command: /pr must not pass --deep, so its review stays the single-pass gate
