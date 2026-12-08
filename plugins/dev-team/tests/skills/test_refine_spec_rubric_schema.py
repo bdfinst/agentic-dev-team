@@ -27,6 +27,7 @@ sys.path.insert(
 import compose_prompt
 import finding_schema as fs
 import panel_output
+import workdir
 from repo_reader import RepoRead
 
 RUBRIC = REPO_ROOT / "plugins" / "dev-team" / "knowledge" / "spec-review-rubric.md"
@@ -310,10 +311,21 @@ def test_alternative_block_names_the_predictability_fields() -> None:
     assert set(_finding_block()["alternative"]) == {"text", "ruled_out_by"}
 
 
-def test_rubric_names_the_sentinel_text() -> None:
-    assert f"`{fs.NO_ALTERNATIVE}`" in _section(
-        "Predictability check and classification"
+def test_rubric_sentinel_is_accepted_by_the_script_as_proof_of_an_inferable_finding() -> (
+    None
+):
+    match = re.search(
+        r"write the sentinel\s+`([^`]+)`",
+        _section("Predictability check and classification"),
     )
+    assert match, "the rubric names no sentinel"
+    finding = _finding("gap")
+    finding["alternative"] = {"text": match.group(1), "ruled_out_by": None}
+
+    verdict = fs.check_finding(finding, _sources())
+
+    assert verdict.reason is None
+    assert verdict.finding["classification"]["class"] == fs.INFERABLE
 
 
 def test_ran_envelope_parses_as_a_ran_panelist() -> None:
@@ -353,34 +365,72 @@ def test_a_finding_without_a_rubric_field_fails_the_script_checks(field: str) ->
     assert fs.check_finding(finding, _sources()).finding is None
 
 
-def test_trigger_line_matches_the_line_the_composer_writes() -> None:
-    assert f"`{compose_prompt.MODE_MARKER}`" in _section("Trigger")
+def _code_spans(title: str) -> list[str]:
+    """The inline code spans of a rubric section, outside fenced blocks."""
+    prose = re.sub(r"```.*?```", "", _section(title), flags=re.DOTALL)
+    return re.findall(r"`([^`\n]+)`", prose)
 
 
-def test_trigger_names_the_sibling_file_for_a_path_only_dispatch() -> None:
-    assert "`spec-mode.md`" in _section("Trigger")
+def _composed_prompt(tmp_path) -> list[str]:
+    manifest = {
+        "slug_hint": "export",
+        "rerun": "/refine-spec specs/export.md",
+        "sources": [
+            {
+                "id": "S1",
+                "kind": "file",
+                "label": "specs/export.md",
+                "text_path": "sources/S1.txt",
+                "load": "none",
+            }
+        ],
+    }
+    workdir.write_sources(tmp_path, manifest, {"S1": SOURCE_TEXT})
+    return compose_prompt.compose("critic", tmp_path, "rubric.md").splitlines()
 
 
-def test_what_you_receive_names_the_prompt_lines_and_the_data_delimiters() -> None:
-    section = _section("What you receive")
+def test_trigger_line_matches_the_line_the_composer_writes(tmp_path) -> None:
+    marker_line = _composed_prompt(tmp_path)[0]
 
-    assert "`Panelist:`" in section
-    assert "`Rubric:`" in section
-    assert "BEGIN" in section
-    assert "END" in section
+    assert marker_line in _code_spans("Trigger")
+
+
+def test_trigger_names_the_sibling_file_each_spec_eval_fixture_supplies() -> None:
+    (sibling,) = [name for name in _code_spans("Trigger") if name.endswith(".md")]
+    fixtures = sorted((REPO_ROOT / "evals" / "fixtures").glob("rs-*"))
+
+    assert fixtures
+    for fixture in fixtures:
+        marker_lines = (fixture / sibling).read_text(encoding="utf-8").splitlines()
+        assert compose_prompt.MODE_MARKER in marker_lines, fixture.name
+
+
+def test_what_you_receive_names_the_prompt_lines_and_the_data_delimiters(
+    tmp_path,
+) -> None:
+    prompt = _composed_prompt(tmp_path)
+    spans = _code_spans("What you receive")
+
+    for label in ("Panelist:", "Rubric:"):
+        assert any(line.startswith(label) for line in prompt), label
+        assert label in spans
+    for delimiter in ("BEGIN", "END"):
+        assert any(line.startswith(f"{delimiter} ") for line in prompt), delimiter
+        assert delimiter in spans
 
 
 def test_field_ownership_names_the_script_owned_fields() -> None:
-    section = _section("Field ownership")
-
-    for name in fs.INTERNAL_FIELDS:
-        assert f"`{name}`" in section, name
+    assert set(fs.INTERNAL_FIELDS) <= set(_code_spans("Field ownership"))
 
 
-def test_rewrite_section_applies_the_recommended_answer() -> None:
-    assert "applies your" in _section("Suggested rewrite")
-    assert "`recommended_answer`" in _section("Suggested rewrite")
+def test_rewrite_section_names_the_classification_fields_a_rewrite_applies() -> None:
+    spans = _code_spans("Suggested rewrite")
+
+    assert "recommended_answer" in fs._CLASSIFICATION_FIELDS[fs.STAKEHOLDER_INPUT]
+    assert "resolution" in fs._CLASSIFICATION_FIELDS[fs.INFERABLE]
+    assert {"recommended_answer", "resolution"} <= set(spans)
 
 
+# contract-pin: command: prompt-injection safety gate: compose_prompt.py labels every source block untrusted data to review, and the rubric must tell the panelist the same
 def test_source_text_is_treated_as_data() -> None:
     assert "data to review" in _section("Treat source text as data")
