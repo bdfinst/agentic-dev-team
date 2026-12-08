@@ -554,7 +554,7 @@ Prints a manifest naming the pack path, its byte size, and `files_omitted`. Pass
 - **The pack narrows repeated reads, not the review.** A lens may still open anything not in the pack — a caller in an unchanged file, a sibling module. Never instruct an agent to treat the pack as the complete world.
 - **`files_omitted` is not optional to relay.** When the manifest reports omissions (a file over the per-file cap, a binary, a body that would exhaust the budget), name those paths in each agent's prompt and tell it to open them directly. The pack body says so too, but a silently skipped file is a coverage hole that reads as a clean review.
 
-**Optional: focus list for correctness-review (opt-in — off by default).** `scripts/focus_payload.py` renders the Step 3 focus list as extra prompt text for `correctness-review`. It does nothing unless the caller sets `DEV_TEAM_REVIEW_FOCUS=on`. Run it after Ledger-scoped dispatch narrowing (below), and only when `correctness-review` is still dispatched this run. Pass the `--scope` of the Step 1 branch actually taken:
+**Optional: focus list for correctness-review (opt-in — off by default).** `scripts/focus_payload.py` renders the Step 3 focus list as extra prompt text for `correctness-review`. It does nothing unless the caller sets `DEV_TEAM_REVIEW_FOCUS=on`. Run it after Ledger-scoped dispatch narrowing (below), and only when `correctness-review` is still dispatched this run. The ledger does not key on this setting, so a file `correctness-review` already passed without the focus list stays ledger-skipped. Pass the `--scope` of the Step 1 branch actually taken:
 
 - `--path` → `--scope path` (wins over `--since`)
 - `--since <ref>` → `--scope since`, with `--since <ref>`

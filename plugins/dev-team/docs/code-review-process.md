@@ -27,7 +27,7 @@ It follows the [Minimum CD agent configuration](https://migration.minimumcd.org/
 
 See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md#parse-arguments) for the full argument list.
 
-To give `correctness-review` the focus list of removed hunks and changed-symbol call sites, set `DEV_TEAM_REVIEW_FOCUS=on` (`DEV_TEAM_REVIEW_FOCUS=on /code-review`). It is off by default. See [step 4](#4-dispatch-agents-in-parallel).
+To give `correctness-review` the focus list of removed hunks and changed-symbol call sites, set `DEV_TEAM_REVIEW_FOCUS=on` in the environment Claude Code starts in (`DEV_TEAM_REVIEW_FOCUS=on claude`, or under `env` in `.claude/settings.json`). A prefix on the `/code-review` slash command does not set it. It is off by default. See [step 4](#4-dispatch-agents-in-parallel).
 
 ## Pipeline
 
@@ -163,7 +163,7 @@ agent declares `model:` (an alias, a full model ID, or `inherit`) and
 `effort:` directly in its frontmatter. This is the native Claude Code sub-agent
 contract, and the harness resolves it before dispatch (ADR 0026).
 
-**Focus list for `correctness-review` (opt-in).** With `DEV_TEAM_REVIEW_FOCUS=on`, the orchestrator runs `skills/code-review/scripts/focus_payload.py` and appends its focus list to the `correctness-review` prompt only. The list names each removed hunk and each call site of a changed symbol, so the lens can check what the new code no longer enforces. It is off by default and stays opt-in until the measurement slice decides. It applies to auto-scoped and `--since` runs only, and only when `correctness-review` runs. If the focus script fails, times out, or returns an oversized list, the lens runs without it and the report says `Focus list unavailable: <detail>; correctness-review ran without it.`
+**Focus list for `correctness-review` (opt-in).** With `DEV_TEAM_REVIEW_FOCUS=on`, the orchestrator runs `skills/code-review/scripts/focus_payload.py` and appends its focus list to the `correctness-review` prompt only. The list names each removed hunk and each call site of a changed symbol, so the lens can check what the new code no longer enforces. It is off by default and stays opt-in until the measurement slice decides. It applies to auto-scoped and `--since` runs only, and only when `correctness-review` runs. If the focus script fails, times out, or returns an oversized list, the lens runs without it and the report says `Focus list unavailable: <detail>; correctness-review ran without it.` The verdict ledger does not record the setting: a file that already passed `correctness-review` without the focus list is ledger-skipped on a later focus-on run, so it gets no focus list.
 
 Each agent returns a JSON result: `{agentName, status, modelTier, issues[], summary}`. See [`skills/code-review/output-format.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/output-format.md).
 

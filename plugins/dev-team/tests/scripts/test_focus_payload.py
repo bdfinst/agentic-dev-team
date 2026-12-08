@@ -34,7 +34,7 @@ EXIT_USAGE = 2
 RUN_TIMEOUT_SECONDS = 60
 GIT_ENV = hermetic_git_env()
 ENV_VAR = focus_payload.ENV_VAR
-ON = {ENV_VAR: "on"}
+ENV_ON = {ENV_VAR: focus_payload.ENV_ENABLED_VALUE}
 MISSING_REF = "no-such-ref"
 
 PRICING_WITH_GUARD = (
@@ -81,7 +81,7 @@ def _guard_removed_repo(tmp_path):
     return repo
 
 
-def _env(focus):
+def _build_env(focus):
     """Hermetic env with the opt-in variable set to `focus`, or removed for None."""
     env = {key: value for key, value in GIT_ENV.items() if key != ENV_VAR}
     if focus is not None:
@@ -93,7 +93,7 @@ def _run(cwd, *args, focus="on"):
     return subprocess.run(
         [sys.executable, str(_SCRIPT), *args],
         cwd=cwd,
-        env=_env(focus),
+        env=_build_env(focus),
         capture_output=True,
         text=True,
         check=False,
@@ -101,7 +101,7 @@ def _run(cwd, *args, focus="on"):
     )
 
 
-def _payload(cwd, *args, focus="on"):
+def _run_payload(cwd, *args, focus="on"):
     result = _run(cwd, *args, focus=focus)
     assert result.returncode == EXIT_OK, result.stderr
     return json.loads(result.stdout)
@@ -121,7 +121,7 @@ def _change_focus_stdout(cwd, base):
     return result.stdout
 
 
-def _fenced_block(prompt):
+def _extract_fenced_block(prompt):
     """(opening fence, text up to the next line that is exactly that fence)."""
     lines = prompt.split("\n")
     start = next(i for i, line in enumerate(lines) if FENCE_RE.match(line))
@@ -159,7 +159,7 @@ class _Stub:
         return self._result
 
 
-def _focus_json(pad=0):
+def _make_focus_json(pad=0):
     """Focus JSON with one removed entry and `pad` characters of filler."""
     return json.dumps(
         {
@@ -171,7 +171,7 @@ def _focus_json(pad=0):
     )
 
 
-def _build(stub, scope="auto", since=None, env=ON):
+def _build(stub, scope="auto", since=None, env=ENV_ON):
     return focus_payload.build_payload(scope, since, env, runner=stub)
 
 
@@ -179,7 +179,7 @@ class TestIncluded:
     def test_included_when_on_and_guard_removed_reports_ok(self, tmp_path):
         repo = _guard_removed_repo(tmp_path)
 
-        payload = _payload(repo, "--scope", "auto")
+        payload = _run_payload(repo, "--scope", "auto")
 
         assert payload["included"] is True
         assert payload["reason"] == "ok"
@@ -190,7 +190,7 @@ class TestIncluded:
     ):
         repo = _guard_removed_repo(tmp_path)
 
-        prompt = _payload(repo, "--scope", "auto")["prompt"]
+        prompt = _run_payload(repo, "--scope", "auto")["prompt"]
 
         assert prompt.startswith("## Focus list\n")
         assert "`removed`" in prompt
@@ -202,7 +202,9 @@ class TestIncluded:
     ):
         repo = _guard_removed_repo(tmp_path)
 
-        _, block = _fenced_block(_payload(repo, "--scope", "auto")["prompt"])
+        _, block = _extract_fenced_block(
+            _run_payload(repo, "--scope", "auto")["prompt"]
+        )
 
         expected = json.loads(_change_focus_stdout(repo, "HEAD"))
         assert expected["removed"]
@@ -214,9 +216,9 @@ class TestIncluded:
         repo = _guard_removed_repo(tmp_path)
         _git(repo, "commit", "-q", "-am", "drop guard")
 
-        payload = _payload(repo, "--scope", "since", "--since", "HEAD~1")
+        payload = _run_payload(repo, "--scope", "since", "--since", "HEAD~1")
 
-        _, block = _fenced_block(payload["prompt"])
+        _, block = _extract_fenced_block(payload["prompt"])
         expected = json.loads(_change_focus_stdout(repo, "HEAD~1...HEAD"))
         assert expected["removed"]
         assert json.loads(block) == expected
@@ -228,7 +230,7 @@ class TestIncluded:
     def test_included_runner_receives_derived_base_and_timeout(
         self, scope, since, base
     ):
-        stub = _Stub(stdout=_focus_json())
+        stub = _Stub(stdout=_make_focus_json())
 
         _build(stub, scope, since)
 
@@ -244,7 +246,7 @@ class TestOff:
     ):
         repo = _make_repo(tmp_path, {"pricing.py": PRICING_WITH_GUARD})
 
-        payload = _payload(
+        payload = _run_payload(
             repo, "--scope", "since", "--since", MISSING_REF, focus=value
         )
 
@@ -254,7 +256,7 @@ class TestOff:
     def test_non_on_values_are_off_and_skip_the_focus_script(self, tmp_path, value):
         repo = _make_repo(tmp_path, {"pricing.py": PRICING_WITH_GUARD})
 
-        payload = _payload(
+        payload = _run_payload(
             repo, "--scope", "since", "--since", MISSING_REF, focus=value
         )
 
@@ -266,12 +268,12 @@ class TestScope:
     def test_scope_path_or_all_skips_the_focus_script_outside_a_repo(
         self, tmp_path, scope
     ):
-        payload = _payload(tmp_path, "--scope", scope)
+        payload = _run_payload(tmp_path, "--scope", scope)
 
         assert_not_included(payload, "scope")
 
     def test_scope_control_since_outside_a_repo_errors(self, tmp_path):
-        payload = _payload(tmp_path, "--scope", "since", "--since", "HEAD~1")
+        payload = _run_payload(tmp_path, "--scope", "since", "--since", "HEAD~1")
 
         assert_not_included(payload, "error")
 
@@ -282,14 +284,16 @@ class TestError:
     ):
         repo = _make_repo(tmp_path, {"pricing.py": PRICING_WITH_GUARD})
 
-        payload = _payload(repo, "--scope", "since", "--since", MISSING_REF)
+        payload = _run_payload(repo, "--scope", "since", "--since", MISSING_REF)
 
         assert_not_included(payload, "error")
         assert MISSING_REF in payload["detail"]
 
     def test_error_nonzero_exit_with_valid_json_uses_first_nonblank_stderr_line(self):
         stub = _Stub(
-            stdout=_focus_json(), stderr="\n  boom: bad base  \nsecond\n", returncode=2
+            stdout=_make_focus_json(),
+            stderr="\n  boom: bad base  \nsecond\n",
+            returncode=2,
         )
 
         assert_not_included_with(_build(stub), "error", "boom: bad base")
@@ -326,8 +330,8 @@ class TestError:
         assert_not_included(payload, "error")
         assert f"{focus_payload.FOCUS_TIMEOUT_SECONDS}s" in payload["detail"]
 
-    def test_error_runner_decodes_output_as_utf8_with_replacement(self):
-        stub = _Stub(stdout=_focus_json())
+    def test_included_runner_decodes_output_as_utf8_with_replacement(self):
+        stub = _Stub(stdout=_make_focus_json())
 
         _build(stub)
 
@@ -342,9 +346,13 @@ class TestError:
         assert_not_included(payload, "error")
         assert "exec failed second line" in payload["detail"]
 
-    def test_error_prompt_at_the_cap_is_included(self):
-        base = len(focus_payload.render_prompt(_focus_json()))
-        stub = _Stub(stdout=_focus_json(pad=focus_payload.MAX_PROMPT_CHARS - base))
+    def test_error_cap_boundary_prompt_exactly_at_cap_is_still_included(self):
+        unpadded_length = len(focus_payload.render_prompt(_make_focus_json()))
+        stub = _Stub(
+            stdout=_make_focus_json(
+                pad=focus_payload.MAX_PROMPT_CHARS - unpadded_length
+            )
+        )
 
         payload = _build(stub)
 
@@ -353,8 +361,10 @@ class TestError:
         assert payload["reason"] == "ok"
 
     def test_error_prompt_one_over_the_cap_is_dropped_and_detail_names_the_cap(self):
-        base = len(focus_payload.render_prompt(_focus_json()))
-        stdout = _focus_json(pad=focus_payload.MAX_PROMPT_CHARS - base + 1)
+        unpadded_length = len(focus_payload.render_prompt(_make_focus_json()))
+        stdout = _make_focus_json(
+            pad=focus_payload.MAX_PROMPT_CHARS - unpadded_length + 1
+        )
         assert len(focus_payload.render_prompt(stdout)) == (
             focus_payload.MAX_PROMPT_CHARS + 1
         )
@@ -377,7 +387,7 @@ class TestEmpty:
     def test_empty_clean_working_tree_reports_empty(self, tmp_path):
         repo = _make_repo(tmp_path, {"pricing.py": PRICING_WITH_GUARD})
 
-        assert_not_included(_payload(repo, "--scope", "auto"), "empty")
+        assert_not_included(_run_payload(repo, "--scope", "auto"), "empty")
 
     def test_empty_when_all_three_lists_are_empty(self):
         stdout = json.dumps({"removed": [], "callers": [], "unclassified": []})
@@ -400,9 +410,9 @@ class TestEmpty:
         repo = _make_repo(tmp_path, {"settings.py": "LIMIT = 10\n"})
         _write(repo, "settings.py", "LIMIT = 20\n")
 
-        payload = _payload(repo, "--scope", "auto")
+        payload = _run_payload(repo, "--scope", "auto")
 
-        focus = json.loads(_fenced_block(payload["prompt"])[1])
+        focus = json.loads(_extract_fenced_block(payload["prompt"])[1])
         assert focus["removed"] == []
         assert focus["callers"] == []
         assert focus["unclassified"]
@@ -420,9 +430,9 @@ class TestFence:
         repo = _make_repo(tmp_path, {"render.py": source})
         _write(repo, "render.py", "def render(text):\n    return text\n")
 
-        prompt = _payload(repo, "--scope", "auto")["prompt"]
+        prompt = _run_payload(repo, "--scope", "auto")["prompt"]
 
-        fence, block = _fenced_block(prompt)
+        fence, block = _extract_fenced_block(prompt)
         expected = json.loads(_change_focus_stdout(repo, "HEAD"))
         assert FIVE_BACKTICKS in block
         assert fence == "`" * (len(FIVE_BACKTICKS) + 1)
@@ -431,7 +441,9 @@ class TestFence:
     def test_fence_is_three_backticks_when_the_json_has_none(self, tmp_path):
         repo = _guard_removed_repo(tmp_path)
 
-        fence, _ = _fenced_block(_payload(repo, "--scope", "auto")["prompt"])
+        fence, _ = _extract_fenced_block(
+            _run_payload(repo, "--scope", "auto")["prompt"]
+        )
 
         assert fence == "```"
 
