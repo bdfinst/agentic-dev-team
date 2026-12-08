@@ -211,7 +211,13 @@ def is_actionable(finding: dict) -> bool:
     than "should this be fixed at all?". A suggestion-tier finding from a
     later round is still recorded and still written to `corrections/`; it
     just never triggers a re-dispatch.
+
+    A finding a verifier marked `verdict: "REFUTED"` is never actionable,
+    whatever its severity or confidence; a finding with no `verdict` is
+    judged on severity and confidence alone.
     """
+    if finding.get("verdict") == "REFUTED":
+        return False
     severity = str(finding.get("severity", "")).lower()
     confidence = str(finding.get("confidence", "")).lower()
     return severity in ACTIONABLE_SEVERITIES and confidence in ACTIONABLE_CONFIDENCES

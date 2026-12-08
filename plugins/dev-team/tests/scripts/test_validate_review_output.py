@@ -64,6 +64,39 @@ class TestCleanValid:
         assert result["shape"] == vac.SHAPE_CLEAN
 
 
+class TestExtractJsonObject:
+    def test_extract_json_object_returns_parsed_value_for_clean_json(self):
+        result = vac.extract_json_object(_VALID_PAYLOAD)
+        assert result.parsed == json.loads(_VALID_PAYLOAD)
+        assert result.extraction == vac.SHAPE_CLEAN
+        assert result.failure_shape is None
+        assert result.error is None
+
+    def test_extract_json_object_returns_parsed_value_for_fenced_json(self):
+        result = vac.extract_json_object(f"```json\n{_VALID_PAYLOAD}\n```")
+        assert result.parsed == json.loads(_VALID_PAYLOAD)
+        assert result.extraction == vac.SHAPE_FENCED
+        assert result.failure_shape is None
+
+    def test_extract_json_object_returns_parsed_value_for_prose_preamble(self):
+        result = vac.extract_json_object(f"Here is my review:\n\n{_VALID_PAYLOAD}")
+        assert result.parsed == json.loads(_VALID_PAYLOAD)
+        assert result.extraction == vac.SHAPE_PROSE_PREAMBLE
+        assert result.failure_shape is None
+
+    def test_extract_json_object_reports_failure_shape_without_schema_check(self):
+        result = vac.extract_json_object('{"status": "warn", "issues": [')
+        assert result.parsed is None
+        assert result.extraction is None
+        assert result.failure_shape == vac.SHAPE_TRUNCATED
+        assert result.error
+
+    def test_extract_json_object_does_not_apply_the_contract_schema(self):
+        result = vac.extract_json_object('{"unrelated": 1}')
+        assert result.parsed == {"unrelated": 1}
+        assert result.failure_shape is None
+
+
 class TestEmpty:
     def test_empty_string_is_classified_empty(self):
         result = vac.classify_and_validate("")

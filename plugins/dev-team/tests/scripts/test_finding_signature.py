@@ -241,6 +241,19 @@ class TestSeverityFloor:
             fs.is_actionable(_f(severity=severity, confidence=confidence)) is expected
         )
 
+    def test_is_actionable_refuted_finding_is_not_actionable(self):
+        finding = _f(severity="error", confidence="high", verdict="REFUTED")
+        assert fs.is_actionable(finding) is False
+
+    def test_is_actionable_refuted_check_leaves_plausible_verdict_actionable(self):
+        finding = _f(severity="error", confidence="high", verdict="PLAUSIBLE")
+        assert fs.is_actionable(finding) is True
+
+    def test_is_actionable_refuted_check_leaves_verdictless_finding_actionable(self):
+        finding = _f(severity="error", confidence="high")
+        assert "verdict" not in finding
+        assert fs.is_actionable(finding) is True
+
 
 class TestClassifyRound:
     def test_first_round_findings_are_all_new(self):
