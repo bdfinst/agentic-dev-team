@@ -979,6 +979,65 @@ def test_carry_keeps_unmatched_prior_entries_listed_without_counting_them(tmp_pa
     assert result["totals"]["errors"] == 0
 
 
+def test_carry_apply_two_prior_entries_for_one_issue_carry_it_once(tmp_path):
+    second_prior = _prior_entry(
+        "A",
+        _issue("error", "unguarded total", CARRY_GUARD_LINE + 1),
+        "a second earlier refutation",
+    )
+    prior_entries = [*_round_1_entries(), second_prior]
+    aggregate = _round_2(_issue("error", "unguarded total", CARRY_NEAR_LINE))
+
+    result = _apply(aggregate, {}, tmp_path, prior_entries, CARRY_GUARD_LINE)
+
+    assert [e["evidence"] for e in result["refuted"]] == [ROUND_1_EVIDENCE]
+    assert result["deep"] == _deep(refuted=1, carried=1)
+    assert result["totals"]["errors"] == 0
+
+
+def test_carry_apply_a_changed_message_is_verified_and_the_old_entry_is_dropped(
+    tmp_path,
+):
+    round_1 = _issue("error", "unguarded total 1", CARRY_GUARD_LINE)
+    prior_entries = [_prior_entry("A", round_1, ROUND_1_EVIDENCE)]
+    aggregate = _round_2(_issue("error", "unguarded total 2", CARRY_GUARD_LINE + 1))
+
+    result = _apply(
+        aggregate,
+        {"A.0": _verdict_raw("PLAUSIBLE")},
+        tmp_path,
+        prior_entries,
+        CARRY_GUARD_LINE,
+    )
+
+    assert result["refuted"] == []
+    assert result["deep"] == _deep(verified=1)
+    assert result["totals"]["errors"] == 1
+    assert _issue_with(result, "A", 0)["verdict"] == "PLAUSIBLE"
+
+
+def test_carry_apply_a_changed_message_refuted_again_lists_only_the_new_entry(
+    tmp_path,
+):
+    round_1 = _issue("error", "unguarded total 1", CARRY_GUARD_LINE)
+    prior_entries = [_prior_entry("A", round_1, ROUND_1_EVIDENCE)]
+    aggregate = _round_2(_issue("error", "unguarded total 2", CARRY_GUARD_LINE + 1))
+
+    result = _apply(
+        aggregate,
+        {"A.0": _verdict_raw("REFUTED")},
+        tmp_path,
+        prior_entries,
+        CARRY_GUARD_LINE,
+    )
+
+    assert [(e["message"], e["key"]["line"]) for e in result["refuted"]] == [
+        ("unguarded total 2", CARRY_GUARD_LINE + 1)
+    ]
+    assert result["deep"] == _deep(verified=1, refuted=1)
+    assert result["totals"]["errors"] == 0
+
+
 def test_carry_a_carried_issue_folds_out_of_a_merged_topfindings_entry(tmp_path):
     agents = [
         _agent("A", _issue("error", "unguarded total", CARRY_GUARD_LINE + 1)),
@@ -1120,6 +1179,35 @@ def test_carry_cli_apply_returns_the_round_1_evidence(tmp_path):
     output = json.loads(result.stdout)
     assert output["deep"] == _deep(refuted=1, carried=1)
     assert [e["evidence"] for e in output["refuted"]] == [ROUND_1_EVIDENCE]
+
+
+def test_carry_cli_round_trip_apply_output_feeds_the_next_selection(tmp_path):
+    _git_repo(tmp_path)
+    round_1 = _cli_input_files(tmp_path, _sole_error_aggregate())
+    (round_1["outputs"] / "A.0.txt").write_text(_verdict_raw("REFUTED"))
+    applied = _run(*_args("apply", round_1), cwd=tmp_path, env=GIT_ENV)
+    assert applied.returncode == 0
+    applied_path = tmp_path / "applied.json"
+    applied_path.write_text(applied.stdout)
+    round_2 = tmp_path / "round-2.json"
+    round_2.write_text(
+        json.dumps(_round_2(_issue("error", "unguarded total", GUARD_LINE + 1)))
+    )
+
+    result = _run(
+        "select",
+        "--aggregate",
+        round_2,
+        "--prior-refuted",
+        applied_path,
+        cwd=tmp_path,
+        env=GIT_ENV,
+    )
+
+    assert result.returncode == 0
+    report = json.loads(result.stdout)
+    assert report["carried"] == ["A.0"]
+    assert report["selected"] == []
 
 
 def _assert_rejected(result, offender: str) -> None:
