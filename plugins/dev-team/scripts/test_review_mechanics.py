@@ -26,8 +26,8 @@ instead of re-deriving them in prose:
 
 Test-region boundaries (the `it()`/`test()` call for JS/TS, the annotated
 method for C#/Java) are found by depth-counting over a MASKED copy of the
-file (`_mask_code`) with string/template/char literals and comments blanked
-out first — a stray `)`/`(`/`{`/`}` inside a title, comment, or string body
+file (`_mask_code`) with string/template/char literals and comments (`#`
+for Python, `//`/`/* */` otherwise) blanked out first — a stray `)`/`(`/`{`/`}` inside a title, comment, or string body
 can no longer early-close a region or drive the balance past EOF. For JS/TS,
 the no-assertion and missing-await checks additionally never see the
 description-string argument itself — `_js_content_slice` derives a
@@ -254,12 +254,13 @@ def _mask_code(text: str, lang: str | None = None) -> str:
     recognizing real code inside `${}`. Out of scope for this fix pass."""
     out = list(text)
     i, n = 0, len(text)
-    python = lang == "python"
+    is_python = lang == "python"
+    line_comment = "#" if is_python else "//"
     while i < n:
         two = text[i : i + 2]
-        if (python and text[i] == "#") or (not python and two == "//"):
+        if text.startswith(line_comment, i):
             i = _mask_line_comment(out, text, i)
-        elif not python and two == "/*":
+        elif not is_python and two == "/*":
             end = text.find("*/", i + 2)
             j_end = end + 2 if end != -1 else n
             for j in range(i, j_end):

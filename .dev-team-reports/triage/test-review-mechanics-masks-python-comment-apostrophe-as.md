@@ -26,11 +26,11 @@ The test-review mechanics script masks string literals and comments before depth
 
 ## Acceptance Criteria
 
-- [ ] Root cause is addressed (not just symptom)
-- [ ] All new tests pass
-- [ ] Existing tests still pass
-- [ ] No regressions introduced
-- [ ] PR #2599's `test_web_prototype_server.py` gives zero `no-assertion` findings
+- [x] Root cause is addressed (not just symptom)
+- [x] All new tests pass
+- [x] Existing tests still pass
+- [x] No regressions introduced
+- [x] PR #2599's `test_web_prototype_server.py` gives zero `no-assertion` findings
 
 ## Resolution
 
