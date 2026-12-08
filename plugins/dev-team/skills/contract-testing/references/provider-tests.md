@@ -70,6 +70,7 @@ A topic with no messages fails the test, and the output has no reason line. A fa
 1. Gate on the exit code of the `microcks test` command. Exit 0 means the test passed. Exit 1 means the test ran and failed, except for the no-reason-line case above. Any other code means the command did not run as written, so report a `setup-error`.
 2. On exit 1, read the `[FAIL]` lines to name each failing operation. Read the reason lines to name the field.
 3. A filter that matches no operation passes with exit 0 and no operation lines. Require every expected operation to appear as a `[PASS]` line in the output. An expected operation that is absent was not tested. Never report it as passing.
+4. A module returns a result object, not an exit code. Its success flag takes the place of exit 0, and each test case's operation name takes the place of a `[PASS]` line. Require every expected operation among the test cases, then read the failed steps' messages to name the field.
 
 ## Mutation
 

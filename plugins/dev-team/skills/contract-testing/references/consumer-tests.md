@@ -8,14 +8,14 @@ The Stack column uses the keys in [tool-detection](tool-detection.md#tools). Eac
 
 | Stack | Setup |
 | --- | --- |
-| spring-boot | Create the mock container with the `io.github.microcks:microcks-testcontainers` module. Pass the pinned `uber` image. |
+| spring-boot | Create the mock container with the `io.github.microcks:microcks-testcontainers` module. Pass the pinned `uber` image as a `DockerImageName` that you declare with `asCompatibleSubstituteFor` to the reference's repository, because the module rejects a digest-pinned reference without it. Bind both ports that the module exposes, 8080 and 9090, to loopback in a `withCreateContainerCmdModifier` callback, because an exposed port with no binding times out the module's start check. |
 | node | Create the mock container with the `@microcks/microcks-testcontainers` module. Pass the pinned `uber` image. |
 | go | Create the mock container with the `microcks.io/testcontainers-go` module. Pass the pinned `uber` image. |
 | dotnet | Create the mock container with the `Microcks.Testcontainers` module. Pass the pinned `uber` image. |
 | cli | Use this row for a stack with no module row above. Start the pinned `uber` image through the generic container API of the test framework. Load the artifact with `microcks import` against the container's `/api/` URL. |
 
 1. Load the approved contract artifact, and its examples artifact when one exists, into the mock before the test calls it.
-2. Point the consumer's client at the mock URL. The mock serves a REST operation at `/rest/<service name with + for spaces>/<version>/<path>`.
+2. Point the consumer's client at the mock URL. The mock serves a REST operation at `/rest/<service name with + for spaces>/<version>/<path>`. A module helper that builds this URL, such as the Java `getRestMockEndpoint`, writes the service name as you give it, so pass the name with `+` for each space.
 
 ## Assertions
 

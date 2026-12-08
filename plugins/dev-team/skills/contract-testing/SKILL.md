@@ -55,8 +55,8 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 2. Detect other contract tools in the project, such as Pact. Use the detect signals in [contract-artifacts](references/contract-artifacts.md#other-contract-tools).
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
-5. If a needed tool is missing, follow the `missing-tool` condition.
-6. If another contract tool exists, name it and ask before you add Microcks. If the user declines, follow the `other-tool-declined` condition. When the run is unattended or `--yes`, follow the `other-tool-unattended` condition.
+5. If another contract tool exists, name it and ask before you add Microcks. If the user declines, follow the `other-tool-declined` condition. When the run is unattended or `--yes`, follow the `other-tool-unattended` condition. Check this before a missing tool, so a project that uses another tool is not asked to install Microcks tools first.
+6. If a needed tool is missing, follow the `missing-tool` condition.
 
 ### 3. Roles
 

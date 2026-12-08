@@ -82,7 +82,7 @@ The skill writes test code, test configuration, test dependencies, and contract 
 1. Resolve every write path, and write only a path that stays inside the target repo root. Never write through a symbolic link.
 2. Name the scratch directory `contract-testing-scratch`, and create it inside an ignored build-tree directory, as [run-rules](run-rules.md#scratch-directory) says. Put the hash record at `<scratch root>/tree-hashes.json`.
 3. At the start of the Write step, look for the scratch root of an interrupted run. If it exists, read its record before anything else.
-4. Verify that record: `contract_report.py tree verify "<target>" "<record>" --interrupted`. When nothing changed, it prints `previous run interrupted: tree verified unchanged`. Remove the scratch root after the check, as step 7 says.
+4. Verify that record: `contract_report.py tree verify "<target>" "<record>" --interrupted --allow .claude/metrics/config-changelog.jsonl`. The roles gate of this run has already appended to the audit log, so the check must allow it. When nothing changed, it prints `previous run interrupted: tree verified unchanged`. Remove the scratch root after the check, as step 7 says.
 5. Create the scratch root, and record every tracked or non-ignored file: `contract_report.py tree record "<target>" "<record>"`. The record lists the files that `git ls-files -co --exclude-standard` names.
 6. At the Report step, run `contract_report.py tree verify "<target>" "<record>"`. Add `--allow <path>` for the audit log, `.claude/metrics/config-changelog.jsonl`, and for each file that the Write step changed and that cannot carry a [header](#generated-file-header): a test dependency file, a test configuration file, or a contract artifact. Then remove the scratch root, as step 7 says.
 7. Remove the scratch root with `contract_report.py scratch remove "<target>" "<scratch root>"`. It refuses a path that is not a real `contract-testing-scratch` directory inside the repo that git ignores.
@@ -108,7 +108,7 @@ A generated body holds no timestamp, no random value, and no run id, so the same
 Read each generated file with `contract_report.py state <file>`. It prints `own`, `edited`, or `foreign`.
 
 1. Update an `own` file only when its new body differs from the old one. An unchanged artifact therefore changes no file.
-2. Skip an `edited` file. Do not mutate or rewrite it. Run it, report its status, and list it as "edited, not updated".
+2. Skip an `edited` file. Do not rewrite it. Run it and its mutations on scratch copies, as for any test, report its status, and list it as "edited, not updated".
 3. Leave a `foreign` file, such as a hand-written test, unchanged.
 4. Delete nothing.
 5. List each generated test whose operation is no longer in the artifact as an orphan. Do not run it, and do not count it in the result.
