@@ -339,30 +339,37 @@ def _most_severe(constituents: list[_Constituent]) -> _Constituent:
     return max(constituents, key=lambda c: severity_rank(_severity(c.issue)))
 
 
+def _with_verdict(entry: dict, top: _Constituent | None) -> dict:
+    """``entry`` carrying ``top``'s verdict, or none when ``top`` has no
+    verdict. An entry never keeps a verdict its representative lacks."""
+    result = dict(entry)
+    if top is not None and "verdict" in top.issue:
+        result["verdict"] = top.issue["verdict"]
+    else:
+        result.pop("verdict", None)
+    return result
+
+
 def _rebuilt_entry(entry: dict, constituents: list[_Constituent]) -> dict | None:
     """``entry`` rebuilt from its surviving constituent issues, ``None`` when
-    none survive. An entry with no verdicted constituent is returned as is."""
+    none survive. The entry's ``verdict`` is its most severe surviving
+    constituent's, and it has none when that issue has none."""
     survivors = [c for c in constituents if c.issue.get("verdict") != VERDICT_REFUTED]
     if len(survivors) == len(constituents):
-        verdicted = [c for c in survivors if "verdict" in c.issue]
-        if not verdicted:
-            return entry
-        return {**entry, "verdict": _most_severe(verdicted).issue["verdict"]}
+        return _with_verdict(entry, _most_severe(survivors) if survivors else None)
     if not survivors:
         return None
     top = _most_severe(survivors)
     surviving_agents = {c.agent_name for c in survivors}
-    rebuilt = {
-        **entry,
-        "severity": top.issue.get("severity"),
-        "message": top.issue.get("message"),
-        "agents": [a for a in entry.get("agents") or [] if a in surviving_agents],
-    }
-    if "verdict" in top.issue:
-        rebuilt["verdict"] = top.issue["verdict"]
-    else:
-        rebuilt.pop("verdict", None)
-    return rebuilt
+    return _with_verdict(
+        {
+            **entry,
+            "severity": top.issue.get("severity"),
+            "message": top.issue.get("message"),
+            "agents": [a for a in entry.get("agents") or [] if a in surviving_agents],
+        },
+        top,
+    )
 
 
 def _rebuilt_top_findings(aggregate: dict) -> list:

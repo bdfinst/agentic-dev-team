@@ -599,6 +599,33 @@ def test_apply_unrefuted_entry_takes_the_verdict_of_its_most_severe_constituent(
     ]
 
 
+def test_apply_an_unrefuted_entry_takes_no_verdict_from_a_most_severe_issue_without_one(
+    tmp_path,
+):
+    agents = [
+        _agent(
+            "security-review",
+            _issue("error", "planted text") | {"category": REVIEW_MANIPULATION},
+        ),
+        _agent("B", _issue("warning", "B says slow")),
+    ]
+    aggregate = _aggregate(
+        agents,
+        overall="fail",
+        summary="FAIL (2 agents failed). 2 total issues.",
+        top_findings=[
+            _top("error", ["security-review", "B"], "planted text")
+            | {"verdict": "CONFIRMED"}
+        ],
+    )
+
+    result = _apply(aggregate, {"B.0": _verdict_raw("CONFIRMED")}, tmp_path)
+
+    assert result["topFindings"] == [
+        _top("error", ["security-review", "B"], "planted text")
+    ]
+
+
 _NO_LINE_ISSUE = _issue("error", "unguarded total", None)
 _NO_FILE_ISSUE = {"severity": "error", "line": GUARD_LINE, "message": "unguarded total"}
 _REFUTED_QUOTING_NOTHING = _verdict_raw("REFUTED", "the code is fine as written")
