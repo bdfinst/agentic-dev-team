@@ -273,7 +273,7 @@ class Refutation(NamedTuple):
     key: FindingKey
 
 
-class Judgement(NamedTuple):
+class Judgment(NamedTuple):
     """The outcome of one verifier output: a valid verdict or UNVERIFIED."""
 
     verdict: str
@@ -293,18 +293,18 @@ def overall_from_totals(totals: dict, dispatch_failures: list) -> str:
     return "pass"
 
 
-def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgement:
+def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
     """A verifier's raw output for ``ref``, or UNVERIFIED when it is missing
     or fails the verdict contract. The source file is read only for a REFUTED
     verdict, the one verdict that needs a quote check."""
     if raw is None:
-        return Judgement(VERDICT_UNVERIFIED, None)
+        return Judgment(VERDICT_UNVERIFIED, None)
     result = validate_reading(
         raw, lambda: sources.lines(ref.issue.get("file")), _line_of(ref)
     )
     if not result["valid"]:
-        return Judgement(VERDICT_UNVERIFIED, None)
-    return Judgement(result["verdict"], result["evidence"])
+        return Judgment(VERDICT_UNVERIFIED, None)
+    return Judgment(result["verdict"], result["evidence"])
 
 
 def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
