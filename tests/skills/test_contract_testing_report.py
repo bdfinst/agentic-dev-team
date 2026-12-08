@@ -55,7 +55,6 @@ UNCOVERED_REASONS = [
     "no examples",
     "unsupported artifact type",
     "runner not available for the stack",
-    "write operation excluded",
     "tool missing",
 ]
 # The status each numbered rule of the Statuses section gives, in rule order.
@@ -395,8 +394,8 @@ def test_unknown_status_is_rejected():
 # --- coverage and setup errors ---------------------------------------------
 
 
-# contract-pin: anchor: the five uncovered reasons
-def test_uncovered_reasons_are_exactly_the_five_the_report_allows(report_text):
+# contract-pin: anchor: the four uncovered reasons
+def test_uncovered_reasons_are_exactly_the_four_the_report_allows(report_text):
     assert uncovered_problems(table_rows(h2_section(report_text, "Coverage"))) == []
 
 
@@ -405,8 +404,8 @@ def test_uncovered_reasons_are_exactly_the_five_the_report_allows(report_text):
     [
         (UNCOVERED_REASONS, []),
         (
-            UNCOVERED_REASONS[:4],
-            [f"reasons {UNCOVERED_REASONS[:4]} differ from {UNCOVERED_REASONS}"],
+            UNCOVERED_REASONS[:3],
+            [f"reasons {UNCOVERED_REASONS[:3]} differ from {UNCOVERED_REASONS}"],
         ),
         (
             [*UNCOVERED_REASONS, "vague"],

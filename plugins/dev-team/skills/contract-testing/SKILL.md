@@ -18,7 +18,7 @@ Role: worker. This skill writes consumer and provider contract tests for one com
 - `--stack <id>` — a `test-stack-profiles` key. It overrides stack detection. [tool-detection](references/tool-detection.md#stack-detection) lists the keys.
 - `--yes` — approves the component and its roles. Every other gate that needs an answer stops at its stop row instead of asking.
 - `--unattended` — never ask a question. Stop at the first gate that needs a human (see Stop conditions). The run is also unattended when `DEV_TEAM_AUTO_APPROVE=1` is set or stdin is not a TTY, as in the [Human Oversight Protocol](../human-oversight-protocol/SKILL.md#audit-trail).
-- `--include-writes <op,...>` — the write operations (POST, PUT, PATCH, DELETE) to include in a printed scheduled command. Without it, only GET and HEAD operations run. It takes effect on the scheduled command that the pipeline-commands step prints (a later step).
+- `--include-writes <op,...>` — the write operations (POST, PUT, PATCH, DELETE), each named `VERB /path`, to include in the printed scheduled verification command. Without it, that command runs only GET and HEAD operations. It does not limit the generated tests, which run before merge against the local system under test or mock.
 
 ## Glossary
 
@@ -93,7 +93,7 @@ Follow [contract-artifacts](references/contract-artifacts.md) for the artifact r
 ### 7. Report
 
 1. Verify the tree against the recorded hashes, as the [write boundary](references/report-and-rerun.md#write-boundary) says. A changed file is a hard error.
-2. Print the report in the [layout](references/report-and-rerun.md#layout) order.
+2. Print the report in the [layout](references/report-and-rerun.md#layout) order. Print the [pipeline commands](references/pipeline-commands.md) as the section before the result line. Edit no pipeline file.
 3. Roll the statuses up to the result as [Result](references/report-and-rerun.md#result) says. A vacuous test never yields `passed`.
 4. Print the final line (see Final line).
 

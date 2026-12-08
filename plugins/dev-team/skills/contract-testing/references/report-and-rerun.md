@@ -6,7 +6,7 @@ The script `contract_report.py` computes the result line, the file headers, and 
 
 ## Layout
 
-Print the report in this order. Print every section except Pipeline commands, even when it is empty, and write "none" for an empty one.
+Print the report in this order. Print every section, even when it is empty, and write "none" for an empty one.
 
 | Order | Section | Content |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Print the report in this order. Print every section except Pipeline commands, ev
 | 3 | Coverage | The covered operations first. Then each uncovered operation or unsupported artifact with a reason from the [reason list](#coverage). |
 | 4 | Orphans and drafts | Each [orphan](#reruns) and each `unapproved` draft, with its path. |
 | 5 | Edited, not updated | Each generated file that you skipped because a person edited it. |
-| 6 | Pipeline commands | The commands that the pipeline-commands step prints. Omit this section until that step defines it. |
+| 6 | Pipeline commands | The pre-merge command, then the scheduled verification command or the reason there is none, as [pipeline-commands](pipeline-commands.md) says. It also lists each operation that the scheduled command leaves out. Write "none" when the run generated no test. |
 | 7 | Result line | The last line of the output. |
 
 ## Statuses
@@ -73,8 +73,9 @@ An operation is covered when the skill generated a test for it, whatever the sta
 | no examples | No examples exist in any artifact, and none were drafted or approved. |
 | unsupported artifact type | The artifact is not in the [API types](contract-artifacts.md#api-types) table. |
 | runner not available for the stack | The stack has no way to run the artifact's runner. |
-| write operation excluded | The operation is a POST, PUT, PATCH, or DELETE, and `--include-writes` does not name it. |
 | tool missing | A tool that the operation's test needs is missing. |
+
+A write operation with a generated test is covered. The scheduled command can leave it out, and the Pipeline commands section reports that as `write operation excluded`, not this section.
 
 ## Write boundary
 

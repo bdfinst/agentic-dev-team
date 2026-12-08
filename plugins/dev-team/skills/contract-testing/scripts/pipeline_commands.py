@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Pick the operations that the scheduled verification command runs.
+
+    pipeline_commands.py operations [--include-writes '<op,...>'] [<op> ...]
+
+Each `<op>` is an operation of the contract artifact, named `VERB /path`. The
+command prints one JSON object. The scheduled command runs every GET and HEAD
+operation, plus each write operation (POST, PUT, PATCH, DELETE) that
+`--include-writes` names. The object has these keys:
+
+    operations          the operations that the scheduled command runs
+    filteredOperations  `operations` as a shell-quoted JSON array
+    expected            `operations` as shell-quoted words, for a loop
+    excluded            each operation left out, with its reason
+    unknown             each named write that is not a write operation of the
+                        artifact; it is left out
+    scheduled           false when there is nothing to run
+    reason              why no scheduled command is printed, else null
+
+Exit 2 means a usage fault. The rules are in references/pipeline-commands.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shlex
+import sys
+
+READ_METHODS = ("GET", "HEAD")
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+WRITE_EXCLUDED = "write operation excluded"
+NOT_HTTP = "not an HTTP read or write operation"
+NOTHING_TO_RUN = "no read operation and no named write operation"
+OPERATION = re.compile(r"([A-Za-z]+)\s+(/\S*)")
+
+
+def normalize(name: str) -> str | None:
+    """`name` as `VERB /path` with an upper-case verb, or `None` when it does
+    not have that form."""
+    found = OPERATION.fullmatch(name.strip())
+    return f"{found.group(1).upper()} {found.group(2)}" if found else None
+
+
+def _verb(operation: str) -> str:
+    return operation.partition(" ")[0]
+
+
+def plan(operations: list[str], include_writes: list[str]) -> dict[str, object]:
+    """The operations of the scheduled command and everything left out."""
+    kept: list[str] = []
+    excluded: list[dict[str, str]] = []
+    writes: list[str] = []
+    named = {normalize(name) or name.strip() for name in include_writes}
+    for name in operations:
+        operation = normalize(name)
+        if operation is None:
+            excluded.append({"operation": name, "reason": NOT_HTTP})
+        elif operation in kept or operation in writes:
+            continue
+        elif _verb(operation) in READ_METHODS:
+            kept.append(operation)
+        elif _verb(operation) in WRITE_METHODS:
+            writes.append(operation)
+            if operation in named:
+                kept.append(operation)
+            else:
+                excluded.append({"operation": operation, "reason": WRITE_EXCLUDED})
+        else:
+            excluded.append({"operation": operation, "reason": NOT_HTTP})
+    unknown = [
+        name
+        for name in dict.fromkeys(
+            normalize(item) or item.strip() for item in include_writes if item.strip()
+        )
+        if name not in writes
+    ]
+    return {
+        "operations": kept,
+        "filteredOperations": shlex.quote(json.dumps(kept, separators=(",", ":"))),
+        "expected": " ".join(shlex.quote(operation) for operation in kept),
+        "excluded": excluded,
+        "unknown": unknown,
+        "scheduled": bool(kept),
+        "reason": None if kept else NOTHING_TO_RUN,
+    }
+
+
+def _split_names(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=(__doc__ or "").split("\n\n", maxsplit=1)[0]
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    picked = commands.add_parser("operations", help="pick the scheduled operations")
+    picked.add_argument(
+        "--include-writes",
+        default="",
+        help="comma-separated write operations to include, as 'VERB /path'",
+    )
+    picked.add_argument("operation", nargs="*", help="an artifact operation")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    result = plan(args.operation, _split_names(args.include_writes))
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
