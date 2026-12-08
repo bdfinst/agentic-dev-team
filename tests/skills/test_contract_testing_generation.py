@@ -359,6 +359,16 @@ def runners_in_sentence_naming(text: str, phrase: str) -> list[str]:
     return runner_ids(sentence)
 
 
+def test_no_shipped_file_points_a_container_at_host_docker_internal():
+    uses = [
+        f"{path.name}: {line}"
+        for path in sorted(SKILL_DIR.rglob("*.md"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if "host.docker.internal" in line and "Never use" not in line
+    ]
+    assert uses == []
+
+
 # contract-pin: schema-field: SOAP runner selection sentences
 def test_provider_tests_pick_the_soap_runner_from_the_artifact(provider_text):
     text = " ".join(provider_text.split())

@@ -60,6 +60,7 @@ EXPECTED_TERMS = {
     "contract-violation",
     "setup-error",
     "not-run",
+    "tree-changed",
 }
 RUN_MODE_LABELS = {"Unattended", "Interactive"}
 LOOPBACK_PREFIX = "127.0.0.1:"

@@ -24,7 +24,7 @@ Next (OrderConsumerContractTest.java): docker pull "quay.io/microcks/microcks-ub
 Next (OrderProviderContractTest.java): docker pull "quay.io/microcks/microcks-uber:1.16.0@sha256:0000000000000000000000000000000000000000000000000000000000000000", then /contract-testing "<tmp>" --component "orders"
 
 Coverage:
-- covered: none
+- covered: POST /orders
 - uncovered: none
 
 Orphans and drafts: none

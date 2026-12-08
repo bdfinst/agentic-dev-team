@@ -23,7 +23,24 @@ Pick the SOAP runner from the contract artifact. A SoapUI project that carries a
 2. Replace each dependency of the SUT, such as a database or a downstream service, with an in-process fake or a local stub. The SUT makes no call outside the machine.
 3. Point the runner only at the local SUT. Never use a URL from the artifact's `servers` section. The one exception is the [provider mutation](#mutation), which points a scratch copy of the test at a mock.
 4. Stop the SUT when the test ends.
-5. A Microcks container reaches the SUT through `host.docker.internal`. Only macOS with OrbStack has been checked for this name. Other Docker runtimes can differ.
+5. A Microcks container reaches the SUT as [Reach the SUT from a container](#reach-the-sut-from-a-container) says.
+
+### Reach the SUT from a container
+
+Use Testcontainers host-port exposure, because it works on every Docker runtime, including Linux CI. Never use `host.docker.internal`: Docker Desktop and OrbStack define it, and a Linux Docker Engine does not.
+
+1. Start the SUT.
+2. Expose the SUT port before any container starts.
+3. Give the runner the target `host.testcontainers.internal:<SUT port>`.
+
+| Module | Expose the SUT port |
+| --- | --- |
+| Java | `Testcontainers.exposeHostPorts(<port>)` |
+| Node | `TestContainers.exposeHostPorts(<port>)` |
+| Go | The `testcontainers.WithHostPortAccess(<port>)` container option. The constant `testcontainers.HostInternal` holds the host name. |
+| Any other module | The host-port exposure API of that module. |
+
+Only the Java form has been run. The Node and Go rows come from the Testcontainers documentation for each language.
 
 ## Run path
 
@@ -63,11 +80,11 @@ To limit a run to some operations, pass `--filteredOperations` as a JSON array o
 5. Make the SUT publish to a private topic that only this test uses. Keep it publishing for the whole `--waitFor` window, because the test passes or fails on the messages it reads in that window.
 6. Never read the topic that the Microcks mock publishes to. It passes with no producer, so it is no evidence about the SUT.
 
-A topic with no messages fails the test, and the output has no reason line. A failure with no reason line can also mean that Microcks or the SUT cannot reach the broker, so check the network before you report a contract problem.
+A topic with no messages fails the test, and the output has no reason line. A failure with no reason line can also mean that Microcks or the SUT cannot reach the broker. In both cases the runner checked no message, so the run is not a contract failure. Report the test as `setup-error` with the cause line `no reason line; check broker reachability`, as [statuses](report-and-rerun.md#statuses) says.
 
 ## Exit code and output
 
-1. Gate on the exit code of the `microcks test` command. Exit 0 means the test passed. Exit 1 means the test ran and failed, except for the no-reason-line case above. Any other code means the command did not run as written, so report a `setup-error`.
+1. Gate on the exit code of the `microcks test` command. Exit 0 means the test passed. Exit 1 means the test ran and failed, except for an async test with no reason line (see [Async provider tests](#async-provider-tests)). Any other code means the command did not run as written, so report a `setup-error`.
 2. On exit 1, read the `[FAIL]` lines to name each failing operation. Read the reason lines to name the field.
 3. A filter that matches no operation passes with exit 0 and no operation lines. Require every expected operation to appear as a `[PASS]` line in the output. An expected operation that is absent was not tested. Never report it as passing.
 4. A module returns a result object, not an exit code. Its success flag takes the place of exit 0, and each test case's operation name takes the place of a `[PASS]` line. Require every expected operation among the test cases, then read the failed steps' messages to name the field.

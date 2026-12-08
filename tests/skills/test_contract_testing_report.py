@@ -79,8 +79,15 @@ OUTLINE_ROWS = [
     (["verified", "not-run"], "not-run"),
     (["setup-error", "not-run"], "failed"),
 ]
-SETUP_CAUSES = ["Image pull fails", "Port in use", "Container start timeout"]
-PLACEHOLDER = re.compile(r"<(?:target|component|image|port|container)>")
+SETUP_CAUSES = [
+    "Image pull fails",
+    "Port in use",
+    "Container start timeout",
+    "Async run fails with no reason line",
+]
+PLACEHOLDER = re.compile(
+    r"<(?:target|component|image|port|container|broker container)>"
+)
 RESULT_CELL = re.compile(r"`contract-testing-result: ([^`]+)`")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 SCRIPT_COMMAND = re.compile(r"contract_report\.py ((?:tree |scratch )?\w+)")
@@ -114,7 +121,7 @@ def result_table_problems(rows: list[dict[str, str]]) -> list[str]:
     orders = [row["Order"] for row in rows]
     if orders != [str(n) for n in range(1, len(rows) + 1)]:
         return [f"orders {orders} are not 1..{len(rows)}"]
-    listed = [t for row in rows for t in sorted(tokens(row["Statuses that give it"]))]
+    listed = [t for row in rows for t in sorted(tokens(row["Inputs that give it"]))]
     expected = TEST_STATUSES | {TREE_CHANGED, NO_TESTS}
     problems = []
     if set(listed) != expected:
@@ -132,7 +139,7 @@ def evaluate(rows: list[dict[str, str]], statuses: list[str]) -> str:
     `no tests` token."""
     seen = set(statuses) or {NO_TESTS}
     for row in rows:
-        if tokens(row["Statuses that give it"]) & seen:
+        if tokens(row["Inputs that give it"]) & seen:
             return row["Result"].strip("`")
     raise ValueError(f"no row matches {statuses}")
 
@@ -332,17 +339,17 @@ def test_table_check_flags_a_status_missing_from_every_row(report_text):
     rows = result_table(report_text)
     rows[0] = {
         **rows[0],
-        "Statuses that give it": "`vacuous`, `setup-error`, `tree-changed`",
+        "Inputs that give it": "`vacuous`, `setup-error`, `tree-changed`",
     }
     assert result_table_problems(rows) == ["missing ['contract-violation'], extra []"]
 
 
 def test_table_check_flags_a_status_listed_in_two_rows(report_text):
     rows = result_table(report_text)
-    rows[2] = {**rows[2], "Statuses that give it": "`verified`, `not-run`"}
+    rows[2] = {**rows[2], "Inputs that give it": "`verified`, `not-run`"}
     assert result_table_problems(rows) == [
         "token listed twice in "
-        + str(sorted(t for r in rows for t in tokens(r["Statuses that give it"])))
+        + str(sorted(t for r in rows for t in tokens(r["Inputs that give it"])))
     ]
 
 

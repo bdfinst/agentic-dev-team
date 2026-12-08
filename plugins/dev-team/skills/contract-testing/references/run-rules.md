@@ -8,6 +8,7 @@
 2. Bind each Microcks port to loopback only. Use the stack's port-binding option, so the published port reads `127.0.0.1:<host>:<container>`.
 3. Wait for each container to answer before the first call. Apply the timeout in [tool-detection](tool-detection.md#progress-and-timeout).
 4. Stop each container when the test ends.
+5. A container that calls a service on the host reaches it through Testcontainers host-port exposure, as [provider tests](provider-tests.md#reach-the-sut-from-a-container) says. Never use `host.docker.internal`.
 
 ## Scratch directory
 
@@ -18,5 +19,6 @@ The scratch directory is named `contract-testing-scratch`. It is a directory in 
 A mutation shows that a test can fail. Run each one after the unmutated run passes. A mutated test that still passes gets the `vacuous` status.
 
 1. Make each mutation on a scratch copy in the scratch directory. Never edit the generated test, the approved artifact, production code, or a hand-written file.
-2. Run one mutation at a time. Delete its scratch copy before the next one.
-3. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count. The test gets the `setup-error` status ([statuses](report-and-rerun.md#statuses)).
+2. Give each scratch copy a test class name that no other class in the build uses, and name its file for that class. The build compiles the scratch directory beside the original tests, so a copy with the original's class name in the same package fails with `duplicate class`. Choose a name that the `-Dtest=<copy>` filter selects alone.
+3. Run one mutation at a time. Delete its scratch copy before the next one.
+4. Name the failing check in the report. A copy counts as failed only when the expected check ran and failed. A copy that stops earlier, such as with a compile error, does not count. The test gets the `setup-error` status ([statuses](report-and-rerun.md#statuses)).

@@ -1,4 +1,4 @@
-// contract-testing generated sha256:c8b647dd3c4480daf52bc5bac00fa899df28e99282dcba9ff625eeb391f240d3
+// contract-testing generated sha256:8941ffb4e11b812d7e49ab1bf3933f3f5105a04f504fd815920d57ed85f7dcbd
 // operation: POST /orders
 package example.orders;
 
@@ -15,6 +15,7 @@ import io.github.microcks.testcontainers.model.TestRunnerType;
 import java.io.File;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 /** Runs the OPEN_API_SCHEMA runner of Microcks against a locally started OrderServer. */
@@ -31,31 +32,36 @@ class OrderProviderContractTest {
     void orderServerConformsToTheContract() throws Exception {
         OrderServer sut = new OrderServer("127.0.0.1", 0);
         sut.start();
-        try (MicrocksContainer microcks = new MicrocksContainer(DockerImageName.parse(MICROCKS_IMAGE)
-                .asCompatibleSubstituteFor("quay.io/microcks/microcks-uber"))
-                .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPortBindings(
-                        new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(8080)),
-                        new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(9090))))) {
-            microcks.start();
-            microcks.importAsMainArtifact(new File("openapi.yaml"));
-            String endpoint = "http://host.docker.internal:" + sut.port();
-            TestResult result = microcks.testEndpoint(new TestRequest.Builder()
-                    .serviceId(SERVICE + ":" + VERSION)
-                    .runnerType(TestRunnerType.OPEN_API_SCHEMA)
-                    .testEndpoint(endpoint)
-                    .timeout(30000L)
-                    .build());
+        try {
+            // Expose the SUT port before any container starts. A container then reaches the
+            // host through host.testcontainers.internal, on every Docker runtime and in Linux CI.
+            Testcontainers.exposeHostPorts(sut.port());
+            try (MicrocksContainer microcks = new MicrocksContainer(DockerImageName.parse(MICROCKS_IMAGE)
+                    .asCompatibleSubstituteFor("quay.io/microcks/microcks-uber"))
+                    .withCreateContainerCmdModifier(cmd -> cmd.getHostConfig().withPortBindings(
+                            new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(8080)),
+                            new PortBinding(Ports.Binding.bindIp("127.0.0.1"), ExposedPort.tcp(9090))))) {
+                microcks.start();
+                microcks.importAsMainArtifact(new File("openapi.yaml"));
+                String endpoint = "http://host.testcontainers.internal:" + sut.port();
+                TestResult result = microcks.testEndpoint(new TestRequest.Builder()
+                        .serviceId(SERVICE + ":" + VERSION)
+                        .runnerType(TestRunnerType.OPEN_API_SCHEMA)
+                        .testEndpoint(endpoint)
+                        .timeout(30000L)
+                        .build());
 
-            // The expected operation must appear in the runner output, or nothing was tested.
-            assertTrue(result.getTestCaseResults().stream().anyMatch(c -> OPERATION.equals(c.getOperationName())),
-                    "operation-absent: " + OPERATION + " is not in the runner output");
+                // The expected operation must appear in the runner output, or nothing was tested.
+                assertTrue(result.getTestCaseResults().stream().anyMatch(c -> OPERATION.equals(c.getOperationName())),
+                        "operation-absent: " + OPERATION + " is not in the runner output");
 
-            // The runner's schema check: every operation passes, or the failure names the field.
-            String failures = result.getTestCaseResults().stream()
-                    .filter(c -> !c.isSuccess())
-                    .map(TestCaseResult::getOperationName)
-                    .collect(Collectors.joining(", "));
-            assertTrue(result.isSuccess(), "schema-check: failed on " + failures + "; " + describe(result));
+                // The runner's schema check: every operation passes, or the failure names the field.
+                String failures = result.getTestCaseResults().stream()
+                        .filter(c -> !c.isSuccess())
+                        .map(TestCaseResult::getOperationName)
+                        .collect(Collectors.joining(", "));
+                assertTrue(result.isSuccess(), "schema-check: failed on " + failures + "; " + describe(result));
+            }
         } finally {
             sut.stop();
         }

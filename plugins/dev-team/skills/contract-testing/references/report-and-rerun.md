@@ -23,7 +23,7 @@ Print the report in this order. Print every section except Pipeline commands, ev
 Give each test one status. Apply the rules in this order, and stop at the first that fits:
 
 1. A needed tool is missing or the artifact does not parse: `not-run`.
-2. The unmutated run has a container, pull, port, or timeout failure: `setup-error`.
+2. The unmutated run has a container, pull, port, or timeout failure, or an async run fails with no reason line: `setup-error`.
 3. The unmutated run fails on a contract check: `contract-violation`. Run no mutation for it.
 4. Any mutation passes, or an expected operation is absent from the runner output: `vacuous`.
 5. Any mutation stops on a check other than the expected one, such as a compile error: `setup-error`.
@@ -34,7 +34,7 @@ Give each test one status. Apply the rules in this order, and stop at the first 
 | `verified` | The test passed, and it failed on its expected check under each mutation. | None. Keep the test. |
 | `vacuous` | A mutation passed, or an expected operation is absent from the runner output, so the test did not test it. Never report it as passing. | Strengthen the check that the mutation row names, or remove the test. Then rerun. |
 | `contract-violation` | The test failed on the unmutated run. Name the failing operation. | Fix the code or the contract artifact for that operation. Then rerun. |
-| `setup-error` | The test did not get a fair run. A container, pull, port, or timeout failed, or a mutation copy stopped on a check other than the expected one. The test is not verified. | Fix the cause that the cause line names. Then rerun. |
+| `setup-error` | The test did not get a fair run. A container, pull, port, or timeout failed, an async run failed with no reason line, or a mutation copy stopped on a check other than the expected one. The test is not verified. | Fix the cause that the cause line names. Then rerun. |
 | `not-run` | The test could not run. A needed tool is missing, or a contract artifact does not parse. | Install the tool or fix the artifact. Then rerun. |
 
 ### Setup errors
@@ -46,26 +46,27 @@ A `setup-error` needs a cause line and a next command. Redact the cause line as 
 | Image pull fails | The image reference and the pull error. | `docker pull "<image>"`, then `/contract-testing "<target>" --component "<component>"`. |
 | Port in use | The port and the process or container that holds it. | `docker ps --filter "publish=<port>"`, stop the holder, then `/contract-testing "<target>" --component "<component>"`. |
 | Container start timeout | The image, and the seconds that passed. | `docker logs "<container>"`, then `/contract-testing "<target>" --component "<component>"`. |
+| Async run fails with no reason line | The line `no reason line; check broker reachability`. | `docker logs "<broker container>"`, then `/contract-testing "<target>" --component "<component>"`. |
 
 [tool-detection](tool-detection.md#progress-and-timeout) sets the pull and start timeout.
 
 ## Result
 
-Give the whole run one result. The first row of this table that matches any test status gives the result:
+Give the whole run one result. The first row of this table that matches any test status or the run-level input gives the result:
 
-| Order | Result | Statuses that give it |
+| Order | Result | Inputs that give it |
 | --- | --- | --- |
 | 1 | `failed` | `vacuous`, `contract-violation`, `setup-error`, `tree-changed` |
 | 2 | `not-run` | `not-run`, no tests |
 | 3 | `passed` | `verified` |
 
-`tree-changed` is a [write boundary](#write-boundary) error. A run with no generated test gives `not-run`. `draft-only` and `blocked` come from the stop table in [SKILL.md](../SKILL.md#stop-conditions), before any test runs.
+`tree-changed` is not a test status. It is a run-level input that a [write boundary](#write-boundary) hard error sets, and it forces the result to `failed` whatever the test statuses are. It never appears in the status table. A run with no generated test gives `not-run`. `draft-only` and `blocked` come from the stop table in [SKILL.md](../SKILL.md#stop-conditions), before any test runs.
 
-Print the last line with `contract_report.py result <status>...`. Give it one status for each test, and add `tree-changed` after a hard error.
+Print the last line with `contract_report.py result <status>...`. Give it one test status for each test, and add the run-level input `tree-changed` after a hard error.
 
 ## Coverage
 
-An operation is covered when a generated test ran it. List every other operation and every unsupported artifact under one reason from this list, and no other reason:
+An operation is covered when the skill generated a test for it, whatever the status of that test. The status table shows the result of the test. An operation is uncovered when no test was generated for it. List every uncovered operation and every unsupported artifact under one reason from this list, and no other reason:
 
 | Reason | Use when |
 | --- | --- |
@@ -89,7 +90,7 @@ The skill writes test code, test configuration, test dependencies, and contract 
 
 The check skips each new or changed file whose [header](#generated-file-header) matches its body, because the skill generated it. It does not skip a hand-written or edited file, even when that file now carries a header.
 
-A file that changed, vanished, or appeared is a hard error. Print the file name and its restore command. For a changed or deleted file that git tracks and that had no uncommitted edit, the command is `git checkout -- <path>`. For any other file, the check says that git cannot restore it, so tell the person which file to recover. Give the run the `tree-changed` status, and stop the run. A hard error at the start of a run stops it before any write. After an interrupted run, the lines say "since the interrupted run": the person may have edited the file, so do not run the restore command without asking.
+A file that changed, vanished, or appeared is a hard error. Print the file name and its restore command. For a changed or deleted file that git tracks and that had no uncommitted edit, the command is `git checkout -- <path>`. For any other file, the check says that git cannot restore it, so tell the person which file to recover. Set the run-level input `tree-changed`, and stop the run. A hard error at the start of a run stops it before any write. After an interrupted run, the lines say "since the interrupted run": the person may have edited the file, so do not run the restore command without asking.
 
 ## Generated-file header
 

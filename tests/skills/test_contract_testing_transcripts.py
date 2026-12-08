@@ -170,6 +170,8 @@ def test_a_hand_edited_test_is_skipped_run_and_listed_as_edited_not_updated():
 
 
 def test_a_failed_image_pull_is_a_setup_error_that_names_the_image_and_the_next_command():
+    # The run forces the pull failure by pinning an all-zero digest, so the zeros in this
+    # transcript are intended: no registry holds an image with that digest.
     text = read("java-rest", "setup-error")
     rows = status_rows(text)
     assert {row["Status"] for row in rows.values()} == {"setup-error"}
@@ -182,6 +184,16 @@ def test_a_failed_image_pull_is_a_setup_error_that_names_the_image_and_the_next_
     assert all(
         'docker pull "quay.io/microcks/microcks-uber:' in line for line in next_commands
     )
+
+
+@pytest.mark.parametrize(("fixture", "scenario"), TABLE_SCENARIOS)
+def test_every_operation_with_a_generated_test_is_covered_whatever_its_status(
+    fixture, scenario
+):
+    text = read(fixture, scenario)
+    (covered,) = line_starting(text, "- covered:")
+    operations = {row["Operation"] for row in status_rows(text).values()}
+    assert set(covered.removeprefix("- covered: ").split(", ")) == operations
 
 
 def test_a_production_file_changed_mid_run_is_a_hard_error_that_names_the_file_and_how_to_restore_it():
@@ -209,6 +221,18 @@ def test_a_test_that_cannot_fail_is_vacuous_and_fails_the_run():
     assert "broken request: passed" in weak["Cause or failing check"]
     assert "skipped mock call: passed" in weak["Cause or failing check"]
     assert rows[PROVIDER_TEST]["Status"] == "verified"
+
+
+def test_the_provider_test_reaches_the_service_through_an_exposed_host_port():
+    source = (FIXTURES / "java-rest" / "generated" / PROVIDER_TEST).read_text(
+        encoding="utf-8"
+    )
+    assert "host.docker.internal" not in source
+    assert "host.testcontainers.internal:" in source
+    # The port must be exposed before the Microcks container starts.
+    assert source.index("Testcontainers.exposeHostPorts(") < source.index(
+        "microcks.start()"
+    )
 
 
 def test_a_stopped_container_runtime_is_a_missing_tool_that_runs_no_test():

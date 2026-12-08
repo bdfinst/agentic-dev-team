@@ -34,8 +34,9 @@ Role: worker. This skill writes consumer and provider contract tests for one com
 | verified | The test passed, and failed under each mutation. |
 | vacuous | The test still passed under a mutation, or an expected operation is absent from the runner output. Never report it as passing. |
 | contract-violation | The test failed on the unmutated run. Name the failing operation. |
-| setup-error | A container, pull, port, or timeout failure, or a mutation copy that stops on the wrong check. Give a cause line. |
+| setup-error | A container, pull, port, or timeout failure, an async run that fails with no reason line, or a mutation copy that stops on the wrong check. Give a cause line. |
 | not-run | The test could not run: a needed tool is missing, or a contract artifact does not parse. |
+| tree-changed | Not a test status. A run-level input: a file changed during the run, which forces the result `failed`. |
 
 ## Steps
 
