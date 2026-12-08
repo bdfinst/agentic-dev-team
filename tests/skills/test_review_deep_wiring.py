@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+from itertools import pairwise
 
 import pytest
 from skill_doc_helpers import (
@@ -223,19 +224,40 @@ def test_skill_wiring_step_7_names_the_refuted_section(skill_text: str) -> None:
     assert "## Refuted" in step
 
 
-# contract-pin: command: the reference's script names, in the order the procedure runs them
+#: Each procedure step's bold label with the script or agent that step runs,
+#: in the order the procedure runs them.
+PROCEDURE_STEPS = [
+    ("Select", "refute_pass.py select"),
+    ("Dispatch", "finding-verifier"),
+    ("Validate and retry", "validate_verdict.py"),
+    ("Apply", "refute_pass.py apply"),
+]
+
+
+def _procedure_step_bodies(reference_text: str) -> dict[str, str]:
+    """Each `PROCEDURE_STEPS` step's text, from its label to the next label."""
+    procedure = reference_text[reference_text.index("## Procedure") :]
+    starts = [procedure.index(f"**{label}.**") for label, _ in PROCEDURE_STEPS]
+    ends = [*starts[1:], len(procedure)]
+    return {
+        label: procedure[start:end]
+        for (label, _), start, end in zip(PROCEDURE_STEPS, starts, ends, strict=True)
+    }
+
+
+# contract-pin: anchor: the step labels that order the procedure, each holding the script or agent it runs
 def test_skill_wiring_reference_runs_scripts_in_order(reference_text: str) -> None:
     procedure = reference_text[reference_text.index("## Procedure") :]
-    positions = [
-        procedure.index(name)
-        for name in (
-            "refute_pass.py select",
-            "finding-verifier",
-            "validate_verdict.py",
-            "refute_pass.py apply",
+    positions = {
+        label: procedure.index(f"**{label}.**") for label, _ in PROCEDURE_STEPS
+    }
+    for (earlier, _), (later, _) in pairwise(PROCEDURE_STEPS):
+        assert positions[earlier] < positions[later], (
+            f"step {earlier!r} must come before step {later!r}"
         )
-    ]
-    assert positions == sorted(positions)
+    bodies = _procedure_step_bodies(reference_text)
+    for label, command in PROCEDURE_STEPS:
+        assert command in bodies[label], f"step {label!r} must name {command!r}"
 
 
 # contract-pin: command: the start and per-wave progress lines the procedure prints
@@ -244,12 +266,12 @@ def test_skill_wiring_reference_holds_progress_lines(reference_text: str) -> Non
     assert "Refute pass: wave <i> of <w> done" in reference_text
 
 
-# contract-pin: anchor: the step label that marks where the procedure validates and retries a verifier reply
-def test_skill_wiring_reference_has_the_validate_and_retry_step(
+# contract-pin: command: the retry limit the Validate and retry step gives the dispatching model
+def test_skill_wiring_reference_retries_an_invalid_output_once(
     reference_text: str,
 ) -> None:
-    procedure = reference_text[reference_text.index("## Procedure") :]
-    assert procedure.count("**Validate and retry.**") == 1
+    body = _procedure_step_bodies(reference_text)["Validate and retry"]
+    assert re.search(r"\bonce\b", body)
 
 
 # contract-pin: command: /pr must not pass --deep, so its review stays the single-pass gate
@@ -269,14 +291,11 @@ def test_output_format_documents_field_as_deep_only(
     assert re.search(rf"^- `{field}` \(only under `--deep`\)", block, re.MULTILINE)
 
 
-# contract-pin: schema-field: the --json flag named in the same part of output-format.md as the three --deep fields
+# contract-pin: command: the --json flag named in the same part of output-format.md as the three --deep fields
 def test_output_format_places_deep_fields_in_the_json_object(
     output_format_text: str,
 ) -> None:
-    block = _deep_fields_block(output_format_text)
-    assert "`--json`" in block
-    for field in DEEP_FIELDS:
-        assert f"- `{field}`" in block
+    assert "`--json`" in _deep_fields_block(output_format_text)
 
 
 # contract-pin: schema-field: the totals description that names REFUTED issues under --deep
