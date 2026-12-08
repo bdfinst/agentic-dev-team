@@ -197,6 +197,7 @@ def test_design_section_cites_conflicts_with_an_input_and_a_repo_citation() -> N
     assert 'See "Repo citations" in the rubric' in section
 
 
+# contract-pin: anchor: ### Repo citations heading of spec-review-rubric.md named by the design section
 def test_rubric_has_the_repo_citations_heading_the_design_section_names() -> None:
     rubric = (PLUGIN_ROOT / "knowledge" / "spec-review-rubric.md").read_text(
         encoding="utf-8"
@@ -235,6 +236,7 @@ def test_security_section_overrides_the_output_discipline_and_output_format() ->
     )
 
 
+# contract-pin: anchor: ## Output discipline heading the spec-mode security override targets
 def test_security_output_discipline_the_section_overrides_still_exists() -> None:
     outside = _outside_section(panel_roster.SECURITY_PANELIST)
 

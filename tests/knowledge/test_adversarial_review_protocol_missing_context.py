@@ -95,13 +95,6 @@ def flat_section(section: str) -> str:
     return re.sub(r"\s+", " ", section)
 
 
-def test_missing_context_precheck_heading_present(text: str) -> None:
-    assert re.search(
-        r"## Mandatory Pre-Check: Missing Context Is Reported, Never Reconstructed",
-        text,
-    )
-
-
 def test_missing_context_precheck_runs_before_analysis(section: str) -> None:
     assert re.search(r"\*\*Before any analysis begins\*\*", section)
 

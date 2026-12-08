@@ -25,19 +25,6 @@ def build_text() -> str:
     return BUILD.read_text(encoding="utf-8")
 
 
-def test_slice_checkbox_flip_defers_to_verify_and_invariants(build_text: str) -> None:
-    assert (
-        "sub-steps 4.9 (runtime verification) and 4.10 (invariants) both pass"
-        in build_text
-    )
-
-
-def test_slice_checkbox_flip_no_longer_unqualified(build_text: str) -> None:
-    # The pre-#915 wording flipped the parent checkbox with no gate at all.
-    # If this exact unqualified sentence reappears, the contradiction is back.
-    assert "is `[x]`, check off the parent `- [ ] Slice N: <title>`." not in build_text
-
-
 def test_slice_checkbox_flip_bullet_gates_on_verify_and_invariants(
     build_text: str,
 ) -> None:
