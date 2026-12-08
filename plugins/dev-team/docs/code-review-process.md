@@ -22,10 +22,13 @@ It follows the [Minimum CD agent configuration](https://migration.minimumcd.org/
 /code-review --agent test-review  # single agent (delegates to /review-agent)
 /code-review --json             # machine-readable output (CI)
 /code-review --background       # drift review (no gates, structural agents only)
+/code-review --deep             # verify each error/warning issue; refuted issues leave the score
 /code-review --force --reason "release freeze"  # skip gates, logged
 ```
 
 See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md#parse-arguments) for the full argument list.
+
+`--deep` runs a [refute pass](#5d-refute-pass---deep) after aggregation. Each `error` and `warning` issue goes to its own `finding-verifier` dispatch, which tries to prove the issue cannot happen. Use it when a review reports issues you suspect are false alarms and you want the review to filter them before the fix loop. It costs one extra dispatch per `error` or `warning` issue. You cannot combine it with `--background`: `--deep` needs a foreground session, and the run stops with an error. In a sliced review the run prints `--deep is ignored in sliced mode.` and continues. `/pr` does not pass `--deep`.
 
 To give `correctness-review` the focus list of removed hunks and changed-symbol call sites, set `DEV_TEAM_REVIEW_FOCUS=on` in the environment Claude Code starts in (`DEV_TEAM_REVIEW_FOCUS=on claude`, or under `env` in `.claude/settings.json`). A prefix on the `/code-review` slash command does not set it. It is off by default. See [step 4](#4-dispatch-agents-in-parallel).
 
@@ -184,6 +187,17 @@ The loop auto-applies error/warning findings at high or medium confidence.
 Everything else (any `confidence: none`, and all suggestions) is report-only.
 The canonical rubric (severity × confidence → actionable) lives in the
 [review-corrections flow](triage-workflow.md#4-the-review-corrections-flow).
+
+### 5d. Refute pass (`--deep`)
+
+Runs only with `--deep`; without it nothing here runs and no `verdict`, `refuted`, or `deep` field appears.
+
+1. `refute_pass.py select` picks the `error` and `warning` issues to verify and splits them into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10).
+2. Each wave dispatches one `finding-verifier` per issue. The verifier is read-only. It returns a verdict: `CONFIRMED`, `PLAUSIBLE`, or `REFUTED`. It answers `PLAUSIBLE` when it cannot decide.
+3. `validate_verdict.py` checks each reply. A `REFUTED` reply must quote a source line of at least 8 characters within 10 lines of the issue. An invalid or missing reply is retried once. If it fails again, the issue stays in the review as `UNVERIFIED`.
+4. `refute_pass.py apply` folds the verdicts into the aggregate. A `REFUTED` issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[]` and is listed in `refuted[]` with its evidence. The report ends with a `## Refuted` section that says how to score those issues: re-run without `--deep`.
+
+In the fix loop, each round runs the pass again. An issue refuted in an earlier round carries forward and is not verified again. The scripts, files, and wording are in [`references/refute-pass.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/references/refute-pass.md).
 
 ### 6. Fix or report only?
 

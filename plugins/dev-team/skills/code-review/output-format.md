@@ -155,6 +155,30 @@ rules — `dispatchFailures` and fix-loop escalation — after the totals-based
 `overall` computation, so either one always wins regardless of the per-agent
 severity mix.
 
+**`--deep` fields.** The refute pass (`references/refute-pass.md`) adds three
+fields. Each appears in the `--json` object, and each is present only under
+`--deep`: a run without `--deep` writes none of them.
+
+- `verdict` (only under `--deep`): `CONFIRMED`, `PLAUSIBLE`, `REFUTED`, or
+  `UNVERIFIED`. It is set on
+  each `error` and `warning` issue in `agents[].issues` and on the matching
+  `topFindings` entry (the highest-severity surviving issue's verdict).
+  Suggestions never carry one.
+- `refuted` (only under `--deep`): a list of `{agentName, file, line, severity, message, evidence,
+  key: {signature, line}}`, one per REFUTED issue. `evidence` is the verifier's
+  text, verbatim, with the quoted line that refutes the issue; it is not capped
+  in length. `key` is the issue's cross-round identity, read by the next
+  fix-loop round. The list accumulates across rounds.
+- `deep` (only under `--deep`): `{verified, refuted, unverified, carried}`. `summary` ends with
+  ` Deep: <v> verified, <r> refuted, <u> unverified.`
+
+Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
+`overall` and the `.pr-review-passed` gate never count them.
+`agents[].status` stays as the lens returned it, before refutation. A
+`topFindings` entry whose every `error` and `warning` issue is REFUTED, and that
+has no `suggestion` issue, is removed; otherwise it stays, rebuilt from the
+surviving issues.
+
 **`--json` output contract.** When `--json` is set, the object above is the
 run's *only* output: printed to stdout, and no `corrections/*.json` files or
 `.pr-review-passed` gate file are written — regardless of scope (`--path`,
@@ -409,6 +433,24 @@ The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it
 when there is at least one entry, regardless of how the rest of the panel
 scored.
+
+Under `--deep`, each `error` and `warning` line carries its verdict tag
+(`[CONFIRMED]`, `[PLAUSIBLE]`, or `[UNVERIFIED]`), and one line after the
+`Overall:` line prints the `Deep:` sentence from `summary`. The report ends with
+a `## Refuted` section (omit it when `refuted` is empty):
+
+```text
+## Refuted
+
+| Agent | File:line | Message | Evidence |
+|-------|-----------|---------|----------|
+| correctness-review | src/cart.py:42 | Division by zero when items is empty | `if not items: return 0` guards the division |
+
+These issues do not count toward the status or the gate. Re-run without --deep to score them.
+```
+
+The word "refuted" names this removal only. An issue that
+`ACCEPTED-RISKS.md` removes stays "suppressed".
 
 When the opt-in focus list failed with `reason: "error"`, print one line after
 the `Overall:` line: `Focus list unavailable: <detail>; correctness-review ran
