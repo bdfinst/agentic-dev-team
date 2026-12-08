@@ -1,7 +1,7 @@
 ---
 name: finding-verifier
 description: Read-only verifier that tries to refute one code-review finding by reading the code and returns one JSON verdict (CONFIRMED, PLAUSIBLE, or REFUTED); dispatched by /code-review --deep, once per finding, never directly
-tools: Read, Grep, Glob
+tools: Read, Grep, Glob, mcp__codegraph__*, mcp__plugin_repowise_repowise__get_context, mcp__plugin_repowise_repowise__get_symbol, mcp__plugin_repowise_repowise__search_codebase, mcp__plugin_repowise_repowise__get_risk
 model: sonnet
 effort: medium
 color: cyan
@@ -48,7 +48,7 @@ Default to `PLAUSIBLE` when you cannot decide either way. A wrong REFUTED hides 
 
 For `REFUTED`, `evidence` must quote, verbatim, one line of source text from the finding's `file`. The line must satisfy all of these:
 
-- It lies within 10 lines of the finding's `line`, in either direction, inclusive.
+- It lies within 10 lines of the finding's `line`, in either direction, inclusive. When the finding has no `line`, do not return `REFUTED`.
 - Its text, after trimming and collapsing runs of whitespace to one space, is at least 8 characters long. A short line such as `return;` or `}` does not count.
 - You copy it exactly, including letter case. Do not paraphrase, reword, or re-case it.
 
@@ -67,5 +67,5 @@ Reply with exactly one JSON object and nothing else: no prose before or after it
 ```
 
 - `verdict` is exactly `CONFIRMED`, `PLAUSIBLE`, or `REFUTED`, in upper case.
-- `evidence` is a non-empty string.
-- `failureScenario` is a non-empty string for `CONFIRMED` and `PLAUSIBLE`. For `REFUTED` it may be an empty string.
+- `evidence` is a non-blank string (not only whitespace).
+- `failureScenario` is a non-empty string for `CONFIRMED` and `PLAUSIBLE`. For `REFUTED` it may be an empty string or `null`.
