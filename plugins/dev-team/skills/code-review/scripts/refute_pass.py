@@ -161,11 +161,14 @@ def _evidence_still_holds(entry: dict, ref: IssueRef, sources: _Sources) -> bool
 
 def _carries(ref: IssueRef, entry: dict, sources: _Sources) -> bool:
     """True when ``ref`` can carry ``entry``'s refutation: its key matches,
-    its raw message is unchanged, and the old evidence still holds in the
-    file."""
+    its raw message is unchanged, it has the same ``source`` label (or none),
+    and the old evidence still holds in the file. The ``source`` match keeps a
+    refuted issue from one origin from clearing a same-message issue from
+    another."""
     return (
         match_carried(ref.key, [_prior_key(entry)]) is not None
         and entry.get("message") == ref.issue.get("message")
+        and entry.get("source") == ref.issue.get("source")
         and _evidence_still_holds(entry, ref, sources)
     )
 

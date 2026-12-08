@@ -46,7 +46,12 @@ from aggregate_io import (
     with_status_word,
 )
 from consolidate import severity_rank, totals_bucket
-from finding_signature import LINE_TOLERANCE, is_line_number, normalize_path
+from finding_signature import (
+    LINE_TOLERANCE,
+    finding_key,
+    is_line_number,
+    normalize_path,
+)
 from validate_review_output import classify_and_validate, extract_json_object
 
 #: The most findings one sweep may add to the review.
@@ -77,7 +82,8 @@ _OVERALL_RANK = {"pass": 0, "warn": 1, "fail": 2}
 EMPTY_SENTENCE = "Gap sweep: no new findings."
 NO_REPLY_REASON = "no readable reply was saved"
 
-REPORTED_HEADING = "## Findings already reported"
+REPORTED_TITLE = "Findings already reported"
+REPORTED_HEADING = f"## {REPORTED_TITLE}"
 NO_FINDINGS_MARKER = "(none)"
 #: Stands in for a file, line, or severity a panel issue lacks.
 UNKNOWN_FIELD_PLACEHOLDER = "?"
@@ -104,8 +110,9 @@ def _instruction() -> str:
     patterns = "\n".join(f"- {pattern}" for pattern in MISS_PATTERNS)
     return (
         "## Gap sweep\n\n"
-        "Review the same change again. Report only defects that the list "
-        "above does not hold. Report only `error` or `warning` findings, at "
+        "Review the same change again. Report only defects that the "
+        f'"{REPORTED_TITLE}" list does not hold. Report only '
+        "`error` or `warning` findings, at "
         f"most {MAX_SWEEP_FINDINGS}, each with a `file` and a `line`.\n\n"
         "Look first for what a first pass tends to miss:\n\n"
         f"{patterns}\n\n"
@@ -189,44 +196,72 @@ def _is_near(location: tuple[str, int], others: list[tuple[str, int]]) -> bool:
     )
 
 
+def _panel_signatures(aggregate: dict) -> set[str]:
+    """The identity signature of every panel issue, at any line."""
+    return {
+        finding_key({**issue, "agent": name}).signature
+        for name, _, issue in iter_panel_issues(aggregate)
+    }
+
+
+def _sweep_signature(issue: dict) -> str:
+    """The signature ``issue`` would have as a ``correctness-review`` issue."""
+    return finding_key({**issue, "agent": SWEEP_AGENT}).signature
+
+
 def _kept_issues(aggregate: dict, issues: list) -> list[dict]:
     """The issues to keep: the reply's keepable issues, errors first (reply
-    order within a severity), without one near a panel issue or an issue
-    already kept, then the first ``MAX_SWEEP_FINDINGS``. Dedupe runs before
-    the cap, and a more severe issue is considered first, so a warning never
-    suppresses a nearby error and a cut issue suppresses nothing."""
+    order within a severity), without one that repeats a panel finding (same
+    signature, any line), is near a panel issue, or is near an issue already
+    kept, then the first ``MAX_SWEEP_FINDINGS``. Dedupe runs before the cap,
+    and a more severe issue is considered first, so a warning never suppresses
+    a nearby error and a cut issue suppresses nothing.
+
+    A repeat of a panel finding is dropped at any line because a later round
+    could otherwise carry a refutation of the sweep copy onto the panel
+    finding."""
     ranked = sorted(
         (issue for issue in issues if _is_keepable(issue)),
         key=lambda issue: -severity_rank(issue["severity"]),
     )
+    panel_signatures = _panel_signatures(aggregate)
     seen = _panel_locations(aggregate)
     kept = []
     for issue in ranked:
         location = (normalize_path(issue["file"]), issue["line"])
-        if not _is_near(location, seen):
-            kept.append(issue)
-            seen.append(location)
+        if _sweep_signature(issue) in panel_signatures or _is_near(location, seen):
+            continue
+        kept.append(issue)
+        seen.append(location)
     return kept[:MAX_SWEEP_FINDINGS]
 
 
-#: Issue fields that can carry a category tag (see ``finding_category``).
-_CATEGORY_FIELDS = ("category", "smell", "rule", "ruleId")
+#: The issue fields of the lens output contract. A kept sweep issue holds only
+#: these, so a reply cannot set an identity or verdict field such as ``agent``
+#: or ``verdict``.
+_LENS_ISSUE_FIELDS = (
+    "severity",
+    "confidence",
+    "file",
+    "line",
+    "message",
+    "suggestedFix",
+    "category",
+)
 
 
 def _labelled(issue: dict) -> dict:
-    """The kept issue as the review carries it. A verdict in the reply is
-    dropped: only the refute pass writes one. A review-manipulation tag is
-    dropped too: that category belongs to ``security-review``, and on a sweep
-    issue it would exempt a made-up finding from verification."""
-    return {
-        **{
-            key: value
-            for key, value in issue.items()
-            if key != "verdict"
-            and not (key in _CATEGORY_FIELDS and is_review_manipulation_category(value))
-        },
-        "source": SWEEP_SOURCE,
+    """The kept issue as the review carries it: the contract fields of the
+    reply issue and the sweep label. A review-manipulation category is dropped:
+    it belongs to ``security-review``, and on a sweep issue it would exempt a
+    made-up finding from verification."""
+    kept = {
+        field: issue[field]
+        for field in _LENS_ISSUE_FIELDS
+        if field in issue
+        and not (field == "category" and is_review_manipulation_category(issue[field]))
     }
+    return {**kept, "source": SWEEP_SOURCE}
 
 
 def _top_finding(issue: dict) -> dict:

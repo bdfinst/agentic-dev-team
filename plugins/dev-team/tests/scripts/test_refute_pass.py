@@ -907,6 +907,38 @@ def test_carry_beyond_tolerance_is_selected_again(tmp_path, line):
     assert report["carried"] == []
 
 
+def test_carry_a_sweep_refutation_does_not_carry_onto_a_panel_issue(tmp_path):
+    # A refuted sweep issue that repeats a panel message a few lines away must
+    # not clear the real panel finding in the next round.
+    sweep_entry = {
+        **_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE),
+        "source": "gap-sweep",
+    }
+    panel_issue = _issue("error", "unguarded total", CARRY_NEAR_LINE)
+
+    report = _carry_select(_round_2(panel_issue), tmp_path, [sweep_entry])
+
+    assert _selected_ids(report) == ["A.0"]
+    assert report["carried"] == []
+
+
+def test_carry_a_sweep_refutation_carries_onto_an_issue_with_the_same_source(
+    tmp_path,
+):
+    sweep_entry = {
+        **_prior_entry("A", _ROUND_1_ISSUE, ROUND_1_EVIDENCE),
+        "source": "gap-sweep",
+    }
+    sweep_issue = _issue(
+        "error", "unguarded total", CARRY_NEAR_LINE, source="gap-sweep"
+    )
+
+    report = _carry_select(_round_2(sweep_issue), tmp_path, [sweep_entry])
+
+    assert report["selected"] == []
+    assert report["carried"] == ["A.0"]
+
+
 def test_carry_a_different_signature_at_the_same_line_is_selected(tmp_path):
     aggregate = _round_2(_issue("error", "swallowed exception", CARRY_GUARD_LINE))
 

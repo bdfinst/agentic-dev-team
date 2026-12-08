@@ -159,6 +159,18 @@ def test_prompt_adds_a_non_empty_focus_file_verbatim_after_the_findings(
     assert out.index("c.py:7") < out.index(FOCUS_TEXT)
 
 
+def test_prompt_instruction_names_the_findings_list_not_just_the_list_above(
+    tmp_path, capsys
+):
+    focus = tmp_path / "focus-prompt.txt"
+    focus.write_text(FOCUS_TEXT, encoding="utf-8")
+
+    out = _prompt(tmp_path, _panel_agents(), capsys, "--focus-prompt", str(focus))
+
+    instruction = out[out.index(FOCUS_TEXT) + len(FOCUS_TEXT) :]
+    assert "Findings already reported" in instruction
+
+
 def test_prompt_omits_the_focus_text_when_the_focus_file_is_empty(tmp_path, capsys):
     focus = tmp_path / "focus-prompt.txt"
     focus.write_text("  \n", encoding="utf-8")
@@ -837,3 +849,59 @@ def test_pipeline_apply_summary_status_matches_overall_and_orders_the_sentences(
         "WARN (1 agents warned). 1 total issues. "
         f"{gs.found_sentence(3)} Deep: 3 verified, 1 refuted, 0 unverified."
     )
+
+
+def _panel_with_correctness_issue() -> dict:
+    panel = _panel_aggregate()
+    panel["agents"] = [
+        _agent("correctness-review", _issue("a.py", 40, "warning", "unchecked value"))
+    ]
+    return panel
+
+
+def test_fold_dedupe_drops_a_sweep_issue_repeating_a_panel_finding_at_any_line(
+    tmp_path, capsys
+):
+    # Far from the panel issue, so only the shared signature can drop it.
+    repeat = _issue("a.py", 200, "warning", "unchecked value")
+
+    folded = _fold(tmp_path, capsys, _panel_with_correctness_issue(), _reply(repeat))
+
+    assert folded["gapSweep"] == {"status": "empty", "findings": 0, "dropped": 1}
+
+
+def test_fold_dedupe_keeps_a_sweep_issue_with_the_message_of_a_panel_finding_in_another_file(
+    tmp_path, capsys
+):
+    other_file = _issue("b.py", 200, "warning", "unchecked value")
+
+    folded = _fold(
+        tmp_path, capsys, _panel_with_correctness_issue(), _reply(other_file)
+    )
+
+    assert folded["gapSweep"]["findings"] == 1
+
+
+def test_fold_ok_keeps_only_the_lens_contract_fields_of_a_reply_issue(tmp_path, capsys):
+    issue = {
+        **_issue("z.py", 10, "warning", "w"),
+        "confidence": "high",
+        "suggestedFix": "guard it",
+        "category": "off-by-one",
+        "agent": "security-review",
+        "agentName": "security-review",
+        "verdict": "CONFIRMED",
+        "note": "extra",
+    }
+
+    folded = _fold(tmp_path, capsys, _panel_aggregate(), _reply(issue))
+
+    assert _sweep_entry_of(folded)["issues"] == [
+        {
+            **_issue("z.py", 10, "warning", "w"),
+            "confidence": "high",
+            "suggestedFix": "guard it",
+            "category": "off-by-one",
+            "source": "gap-sweep",
+        }
+    ]
