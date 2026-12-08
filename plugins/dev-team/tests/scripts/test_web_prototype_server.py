@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import fcntl
 import json
 import os
 import re
@@ -963,9 +962,12 @@ class TestBindRace:
         _configured(main_repo, "--cmd", _serve_cmd())
 
         def sleep(seconds):
-            # Give the losing server ample time to exit before the answer is
-            # confirmed, so a loaded machine cannot make the stranger pass.
-            time.sleep(3 if seconds == wps.ANSWER_CONFIRM_S else seconds)
+            # Before the stranger's answer is confirmed, wait for the losing
+            # server to exit, so a loaded machine cannot make the stranger pass.
+            if seconds == wps.ANSWER_CONFIRM_S and len(spawned) == 1:
+                spawned[0].wait(timeout=30)
+            else:
+                time.sleep(seconds)
 
         rt = wps.Runtime(pick_port=lambda: next(ports), spawn=spawn, sleep=sleep)
         try:
@@ -1458,7 +1460,8 @@ class TestKillProcessGroup:
 
             monkeypatch.setattr(os, "killpg", refuse)
 
-            assert wps.kill_process_group(zombie.pid) is None
+            wps.kill_process_group(zombie.pid)
+
             assert calls == [(zombie.pid, signal.SIGKILL)]
         finally:
             zombie.wait()
@@ -1831,7 +1834,10 @@ class TestUnreadableStartTime:
 @posix_only
 class TestWorktreeLock:
     @pytest.mark.parametrize("command", ["start", "stop", "find"])
-    def test_a_held_lock_fails_at_once_and_touches_nothing(self, main_repo, command):
+    def test_a_held_lock_fails_at_once_and_touches_nothing(
+        self, main_repo, command, capsys
+    ):
+        fcntl = pytest.importorskip("fcntl")
         _configured(main_repo, "--cmd", "serve {port}")
         state = _write_state(main_repo, pid=4242)
         world = FakeWorld()
@@ -1847,53 +1853,87 @@ class TestWorktreeLock:
         assert world.spawned == []
         assert world.killed == []
         assert json.loads(state.read_text())["pid"] == 4242
+        assert "another start, stop, or find" in capsys.readouterr().err
 
-    def test_the_lock_is_released_after_a_command(self, main_repo):
+    def test_a_start_that_fails_releases_the_lock(self, main_repo, capsys):
         _configured(main_repo, "--cmd", "serve {port}")
-        world = FakeWorld(procs=[FakeProc(900), FakeProc(901)])
-        assert (
-            wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime()) == 0
+        _write_state(main_repo, pid=4242)
+        failed = wps.main(
+            ["start", "--repo", str(main_repo)], runtime=_runtime(answers=False)
         )
+        capsys.readouterr()
 
         code = wps.main(["stop", "--repo", str(main_repo)], runtime=_runtime())
 
+        assert failed == wps.EXIT_FAILED
         assert code == wps.EXIT_OK
+        assert "stopped the dev server" in capsys.readouterr().out
 
 
 @posix_only
 class TestSpawnWithoutState:
-    def test_a_failed_state_write_stops_the_spawned_server(
-        self, main_repo, monkeypatch
-    ):
+    def test_a_failure_between_spawn_and_state_write_stops_the_server(self, main_repo):
         _configured(main_repo, "--cmd", "serve {port}")
         world = FakeWorld()
 
-        def disk_full(*args):
-            raise OSError("No space left on device")
+        def interrupted(pid):
+            raise KeyboardInterrupt
 
-        monkeypatch.setattr(wps, "_write_state", disk_full)
+        rt = dataclasses.replace(world.runtime(), start_time=interrupted)
 
-        with pytest.raises(OSError):
-            wps.main(["start", "--repo", str(main_repo)], runtime=world.runtime())
+        with pytest.raises(KeyboardInterrupt):
+            wps.main(["start", "--repo", str(main_repo)], runtime=rt)
 
         assert world.killed == [900]
+        assert not wps.paths(main_repo).state.exists()
 
 
+@posix_only
 class TestZombieLeader:
-    def test_a_zombie_leader_is_not_alive(self, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def _a_leader_that_is_not_our_child(self, monkeypatch):
         monkeypatch.setattr(os, "waitpid", lambda pid, flags: (0, 0))
         monkeypatch.setattr(os, "getpgid", lambda pid: pid)
-        monkeypatch.setattr(wps, "process_stat", lambda pid: "Z")
 
-        assert not wps.is_live_group_leader(4242)
+    @pytest.mark.parametrize("stat", ["Z", "Z+", "Zs"])
+    def test_a_zombie_leader_is_not_alive(self, stat):
+        assert not wps.is_live_group_leader(
+            4242, read_stat=lambda pid: stat, has_live_members=lambda pgid: False
+        )
+
+    def test_a_zombie_leader_whose_workers_still_run_is_alive(self):
+        assert wps.is_live_group_leader(
+            4242, read_stat=lambda pid: "Z", has_live_members=lambda pgid: True
+        )
 
     @pytest.mark.parametrize("stat", ["Ss", "S+", None])
-    def test_a_running_or_unreadable_leader_is_alive(self, monkeypatch, stat):
-        monkeypatch.setattr(os, "waitpid", lambda pid, flags: (0, 0))
-        monkeypatch.setattr(os, "getpgid", lambda pid: pid)
-        monkeypatch.setattr(wps, "process_stat", lambda pid: stat)
+    def test_a_running_or_unreadable_leader_is_alive(self, stat):
+        assert wps.is_live_group_leader(4242, read_stat=lambda pid: stat)
 
-        assert wps.is_live_group_leader(4242)
+
+@posix_only
+class TestProcessStat:
+    def test_a_running_process_is_not_a_zombie(self):
+        proc = subprocess.Popen(["sleep", "30"])
+        try:
+            stat = wps.process_stat(proc.pid)
+            assert stat is not None
+            assert not stat.startswith("Z")
+        finally:
+            proc.kill()
+            proc.wait()
+
+    def test_an_unreaped_dead_child_is_a_zombie(self):
+        proc = subprocess.Popen(["true"])
+        try:
+            assert _wait_until(
+                lambda: (wps.process_stat(proc.pid) or "").startswith("Z")
+            )
+        finally:
+            proc.wait()
+
+    def test_no_such_process_has_no_stat(self):
+        assert wps.process_stat(_dead_pid()) is None
 
 
 class TestPortReachesTheFramework:
@@ -1914,7 +1954,9 @@ class TestPortReachesTheFramework:
         assert found.needs_command
         assert "more than one command" in found.reason
 
-    @pytest.mark.parametrize("body", ["tsc && vite", "rimraf dist; next dev"])
+    @pytest.mark.parametrize(
+        "body", ["tsc && vite", "rimraf dist; next dev", "vite 2>&1", "vite >&2"]
+    )
     def test_a_command_before_the_framework_is_fine(self, body):
         found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
 
@@ -1941,8 +1983,17 @@ class TestNodeBindFailureDump:
 
     def test_a_node_dump_about_the_chosen_port_is_a_lost_race(self):
         log = (
-            "Error: listen EADDRINUSE: address already in use :::51234\n"
             "  code: 'EADDRINUSE',\n"
+            "Error: listen EADDRINUSE: address already in use :::51234\n"
+        )
+
+        assert wps.log_shows_lost_port_race(log, 51234)
+
+    def test_a_dump_naming_another_port_and_the_chosen_one_is_a_lost_race(self):
+        log = (
+            "Port 24678 is in use, trying another one...\n"
+            "  code: 'EADDRINUSE',\n"
+            "Error: listen EADDRINUSE: address already in use :::51234\n"
         )
 
         assert wps.log_shows_lost_port_race(log, 51234)
@@ -1969,6 +2020,7 @@ class TestHttpAnswers:
         assert not wps.http_answers(f"http://localhost:{_free_port()}")
 
 
+@posix_only
 class TestDelayedAnswer:
     def test_the_url_is_reported_after_several_unanswered_polls(
         self, main_repo, capsys

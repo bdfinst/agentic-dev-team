@@ -100,8 +100,10 @@ PS_LISTING_TIMEOUT_S = 10
 #: The lowest pid a server can have: 0 and 1 are the kernel and init.
 LOWEST_SERVER_PID = 2
 
-#: Loopback address the detected commands bind to. Frameworks that listen on
-#: every interface by default (Next.js, react-scripts) would otherwise put a
+#: Loopback address the detected commands bind to. `next dev` and react-scripts
+#: listen on 0.0.0.0 unless told otherwise
+#: (https://nextjs.org/docs/app/api-reference/cli/next,
+#: https://create-react-app.dev/docs/advanced-configuration/), which would put a
 #: prototype on the local network; the script only ever uses localhost.
 LOOPBACK_HOST = "127.0.0.1"
 
@@ -145,6 +147,8 @@ PORT_FORMS = (
 #: `vite | pino-pretty`) or goes through a runner of several (`concurrently`)
 #: would hand appended arguments to the wrong command.
 MORE_COMMANDS_AFTER = re.compile(r"[&|;]")
+#: A redirection such as `2>&1` holds an `&` but runs no other command.
+FD_REDIRECTION = re.compile(r"\d*[<>]&\d*-?")
 MULTI_COMMAND_RUNNER = re.compile(
     r"(?<![\w-])(?:concurrently|run-p|run-s|npm-run-all)(?![\w-])"
 )
@@ -157,8 +161,9 @@ PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=
 
 #: Config files at the project root that name a framework when no dev script
 #: exists. Order matters: SvelteKit projects carry a vite config too. `npx --no`
-#: runs only a locally installed binary: without it, npx with no TTY downloads
-#: and runs the latest registry package of that name.
+#: runs only a locally installed binary; without it, npx with no TTY installs a
+#: missing package from the registry without asking
+#: (https://docs.npmjs.com/cli/commands/npm-exec).
 MARKER_COMMANDS = (
     (
         ("svelte.config.js", "svelte.config.ts", "svelte.config.mjs"),
@@ -256,7 +261,7 @@ def _port_reaches_another_command(body: str) -> bool:
         match = pattern.search(body)
         if match and port_args:
             return bool(
-                MORE_COMMANDS_AFTER.search(body[match.end() :])
+                MORE_COMMANDS_AFTER.search(FD_REDIRECTION.sub("", body[match.end() :]))
                 or MULTI_COMMAND_RUNNER.search(body)
             )
     return False
@@ -483,12 +488,16 @@ def process_stat(pid: int) -> str | None:
     return result.stdout.strip() or None
 
 
-def is_live_group_leader(pid: int) -> bool:
+def is_live_group_leader(
+    pid: int,
+    read_stat: Callable[[int], str | None] | None = None,
+    has_live_members: Callable[[int], bool] | None = None,
+) -> bool:
     """True when `pid` is a live process group leader, which is what `start`
     makes every server. A process that is not a leader is a stranger that reused
-    the pid, and must never be signalled. A zombie is dead: where init does not
-    reap orphans (a container), a killed server stays one, and its group id still
-    reads as its pid. When `ps` cannot say, the leader counts as alive, so the
+    the pid, and must never be signalled. A zombie is dead unless its group still
+    holds live workers: where init does not reap orphans (a container), a killed
+    server stays one, and its group id still reads as its pid. When `ps` cannot say, the leader counts as alive, so the
     state is kept rather than a live server forgotten."""
     try:
         reaped, _ = os.waitpid(pid, os.WNOHANG)  # reap our own exited child
@@ -502,8 +511,11 @@ def is_live_group_leader(pid: int) -> bool:
             return False
     except ProcessLookupError:
         return False
-    stat = process_stat(pid)
-    return stat is None or not stat.startswith("Z")
+    stat = (read_stat or process_stat)(pid)
+    if stat is None or not stat.startswith("Z"):
+        return True
+    # A dead leader whose workers still run is still a server to stop.
+    return (has_live_members or _group_has_live_members)(pid)
 
 
 def _group_has_live_members(pgid: int) -> bool:
@@ -732,9 +744,10 @@ class Identity(enum.Enum):
 def identify_server(state: dict, rt: Runtime) -> Identity:
     """OURS only for the process `start` recorded: a live group leader that is not
     this script's own group and still has the start time recorded with its pid.
-    A stranger that reused the pid must never be signalled. When `ps` cannot read
-    the start time of a live leader the answer is UNKNOWN, never STRANGER: the
-    state is then kept, not deleted with the server still running."""
+    A stranger that reused the pid must never be signalled. State with no recorded
+    start time is a STRANGER's without asking `ps` (`start` never records a server
+    without one). When `ps` cannot read the start time of a live leader, the
+    answer is UNKNOWN: the state is kept, not deleted with the server running."""
     pid = state["pid"]
     if is_own_group(pid) or not rt.leader_alive(pid):
         return Identity.STRANGER
@@ -846,17 +859,26 @@ def _abandon(where: Paths, proc: Process, rt: Runtime) -> None:
 
 def _spawn_and_record(
     where: Paths, repo: Path, rt: Runtime, command: str, port: int, url: str
-) -> tuple[Process, int | None]:
+) -> Process:
     """Spawn the server and record it. A failure between the two (a full disk,
-    a signal) stops the server, so no running server is left without state."""
+    a signal) stops the server, so no running server is left without state. A
+    server whose start time `ps` cannot read is stopped at once: a later process
+    with its pid could not be told from it, and state without a start time would
+    be taken for a stranger's."""
     proc = rt.spawn(command, repo, where.log)
     try:
         start_epoch = rt.start_time(proc.pid)
+        if start_epoch is None:
+            raise ScriptError(
+                f"cannot read the start time of process {proc.pid} with ps, so "
+                "a later process with the same pid could not be told from the "
+                "server; stopped it"
+            )
         _write_state(where, proc.pid, port, url, command, start_epoch)
     except BaseException:
         _abandon(where, proc, rt)
         raise
-    return proc, start_epoch
+    return proc
 
 
 def start_server(repo: Path, rt: Runtime, out: TextIO, err: TextIO) -> int:
@@ -889,7 +911,7 @@ def _start_locked(
         port = rt.pick_port()
         url = f"http://localhost:{port}"
         resolved = command.replace(PORT_PLACEHOLDER, str(port))
-        proc, start_epoch = _spawn_and_record(where, repo, rt, resolved, port, url)
+        proc = _spawn_and_record(where, repo, rt, resolved, port, url)
         print(
             f"waiting up to {timeout_s} s for the dev server on port {port}",
             file=out,
@@ -897,13 +919,6 @@ def _start_locked(
         )
         outcome = _wait_for_answer(proc, url, timeout_s, rt)
         if outcome is WaitOutcome.ANSWERED:
-            if start_epoch is None:
-                _abandon(where, proc, rt)
-                raise ScriptError(
-                    f"cannot read the start time of process {proc.pid} with ps, so "
-                    "a later process with the same pid could not be told from the "
-                    "server; stopped it"
-                )
             print(url, file=out, flush=True)
             return EXIT_OK
         _abandon(where, proc, rt)

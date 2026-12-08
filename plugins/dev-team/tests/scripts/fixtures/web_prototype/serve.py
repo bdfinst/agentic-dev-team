@@ -3,7 +3,8 @@
     serve.py PORT [--delay S] [--exit CODE] [--bind-race-once MARKER] [--pid-file FILE]
                   [--child-pid-file FILE] [--status CODE]
 
-Answers every GET with 200 (or --status CODE) on 127.0.0.1:PORT. Options make it misbehave on cue:
+Answers every GET with 200 (or --status CODE) on 127.0.0.1:PORT. Options
+make it misbehave on cue:
 --delay waits before it listens, --exit exits without listening, and
 --bind-race-once fails once (the marker file records that it did) the way a
 server that lost a port race does. --child-pid-file starts a child in the
