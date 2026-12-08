@@ -548,6 +548,7 @@ def test_a_push_the_scan_cannot_read_is_checked_in_the_repository_it_targets(
     message = guard.decide(command, str(other))
 
     assert message is not None, command
+    assert message.startswith("[BLOCK] proto_push_guard:"), message
 
 
 @pytest.mark.parametrize(
