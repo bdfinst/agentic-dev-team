@@ -22,6 +22,13 @@ from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+#: The shipped contract-testing scripts. A test puts this on `sys.path` before it
+#: imports one of them by bare name.
+CONTRACT_TESTING_SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "contract-testing" / "scripts"
+#: The line in the Microcks spike report that names the version it ran.
+SPIKE_RUN_VERSION_PATTERN = re.compile(
+    r"^Microcks version run: (\d+\.\d+\.\d+)$", re.MULTILINE
+)
 
 #: A shipped-script call in a skill: the script path under the plugin root,
 #: then the rest of the line (subcommand and flags).
@@ -339,6 +346,51 @@ def first_line_outside_code(text: str, pattern: str) -> int | None:
     return None
 
 
+#: A cell boundary is a pipe that is not escaped.
+_CELL_SPLIT = re.compile(r"(?<!\\)\|")
+
+
+#: A separator cell is dashes with optional alignment colons.
+_SEPARATOR_CELL = re.compile(r":?-+:?")
+
+
+def split_table_cells(line: str) -> list[str]:
+    """The stripped cells of one markdown table row. An escaped pipe (`\\|`)
+    stays inside its cell and is returned as a plain `|`."""
+    inner = line.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip().replace("\\|", "|") for cell in _CELL_SPLIT.split(inner)]
+
+
+def table_rows(section_text: str) -> list[dict[str, str]]:
+    """Rows of the first markdown table in `section_text`, as dicts keyed by
+    the header cells. Returns `[]` when the text holds no table or a header
+    only. Raises `ValueError("no separator row")` when the line under the
+    header is not a `| --- |` separator, and
+    `ValueError("row N: expected X cells, got Y")` for the first data row (N
+    counts from 1) whose cell count differs from the header's."""
+    block: list[str] = []
+    for raw in section_text.splitlines():
+        line = raw.strip()
+        if line.startswith("|"):
+            block.append(line)
+        elif block:
+            break
+    if len(block) < 2:
+        return []
+    header = split_table_cells(block[0])
+    if not all(_SEPARATOR_CELL.fullmatch(cell) for cell in split_table_cells(block[1])):
+        raise ValueError("no separator row under the header")
+    rows = []
+    for number, line in enumerate(block[2:], start=1):
+        cells = split_table_cells(line)
+        if len(cells) != len(header):
+            raise ValueError(
+                f"row {number}: expected {len(header)} cells, got {len(cells)}"
+            )
+        rows.append(dict(zip(header, cells, strict=True)))
+    return rows
+
+
 def headings_outside_code(text: str, level: int) -> list[str]:
     """Titles of the `level`-deep markdown headings (`## ` for level 2) found
     outside fenced code blocks, in file order."""
@@ -410,20 +462,17 @@ def frontmatter(text: str) -> str:
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
-def fenced_blocks(text: str, tag: str) -> list[str]:
-    """Return the body of every fenced code block whose info string starts
-    with `tag`, in document order (added for test_doctor_skill, #2272).
+def _fenced_blocks_with_info(text: str) -> list[tuple[str, str]]:
+    """Every fenced code block as `(info string, body)`, in document order.
 
     A fence is three or more backticks or tildes, indented at most three
     spaces. It closes only on a fence of the same character that is at least
     as long as the opener, so a four-backtick block can wrap a three-backtick
-    example. The first word of the info string is compared to `tag`
-    (`bash title=x` matches `bash`); untagged blocks never match. An
-    unclosed block yields nothing.
+    example. An unclosed block yields nothing.
     """
-    blocks: list[str] = []
+    blocks: list[tuple[str, str]] = []
     opener: tuple[str, int] | None = None
-    is_tagged_block = False
+    info = ""
     block_lines: list[str] = []
     for line in text.splitlines():
         fence = _FENCE.match(line)
@@ -431,8 +480,6 @@ def fenced_blocks(text: str, tag: str) -> list[str]:
             if fence:
                 marks, info = fence.groups()
                 opener = (marks[0], len(marks))
-                words = info.split()
-                is_tagged_block = bool(words) and words[0] == tag
                 block_lines = []
             continue
         if (
@@ -441,12 +488,32 @@ def fenced_blocks(text: str, tag: str) -> list[str]:
             and len(fence.group(1)) >= opener[1]
             and not fence.group(2).strip()
         ):
-            if is_tagged_block:
-                blocks.append("\n".join(block_lines))
+            blocks.append((info, "\n".join(block_lines)))
             opener = None
             continue
         block_lines.append(line)
     return blocks
+
+
+def fenced_blocks(text: str, tag: str) -> list[str]:
+    """Return the body of every fenced code block whose info string starts
+    with `tag`, in document order (added for test_doctor_skill, #2272).
+
+    The first word of the info string is compared to `tag` (`bash title=x`
+    matches `bash`); untagged blocks never match. Fence rules are those of
+    `_fenced_blocks_with_info`.
+    """
+    return [
+        body
+        for info, body in _fenced_blocks_with_info(text)
+        if info.split()[:1] == [tag]
+    ]
+
+
+def all_fenced_blocks(text: str) -> list[str]:
+    """The body of every fenced code block, whatever its info string (or
+    none), in document order. Fence rules are those of `fenced_blocks`."""
+    return [body for _, body in _fenced_blocks_with_info(text)]
 
 
 def frontmatter_fields(text: str) -> dict[str, str]:

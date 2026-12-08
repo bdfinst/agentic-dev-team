@@ -285,3 +285,17 @@ once ruff covered the surface. Black + flake8 remain a recognized
 Retiring a tool from the plugin (deleting its entry and adapter) additionally follows the
 [adapter deprecation policy](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/static-analysis-integration/maintenance.md):
 demote, warn, then remove at the next major contract version. Never delete silently.
+
+## Bumping the `/contract-testing` Microcks pin
+
+The pin block in
+[`skills/contract-testing/references/tool-detection.md`](../skills/contract-testing/references/tool-detection.md)
+is the only place that names the Microcks version or an image tag.
+
+1. For each new image tag, get its manifest-list digest with
+   `docker buildx imagetools inspect <image:tag> --format '{{json .Manifest.Digest}}'`.
+2. Edit the `microcks-pin` block: the `version` key, then each image reference
+   as `image:tag@sha256:<digest>`.
+3. Re-run the spike report check, `tests/docs/test_microcks_spike_report.py`,
+   and `tests/skills/test_contract_testing_tools.py`. The report must record
+   the pinned version.

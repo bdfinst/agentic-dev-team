@@ -150,6 +150,6 @@ After `/setup` completes, confirm that the system works:
 
 - **20 other agents** — Orchestrator, Software Engineer, QA Engineer, Architect, Product Manager, etc.
 - **28 review agents** (`*-review` and `plan-review-*`) — security-review, domain-review, test-review, naming-review, …
-- **103 skills** — knowledge modules and procedures the team draws on, 98 of them user-invocable as slash commands (`/plan`, `/build`, `/pr`, `/code-review`, `/browse`, `/triage`, …)
+- **104 skills** — knowledge modules and procedures the team draws on, 99 of them user-invocable as slash commands (`/plan`, `/build`, `/pr`, `/code-review`, `/browse`, `/triage`, …)
 
 Full catalogs: [Agents](docs/agent_info.md) · [Skills](docs/skills.md) · [Workflows](docs/workflows.md)

@@ -1,7 +1,7 @@
 ---
 name: coverage-delta
 description: "Multi-workflow coverage delta worker: re-run the coverage tool against the current suite, compute the line+branch delta from the baseline, and post it to the parent issue."
-argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>]"
+argument-hint: "<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>] [--story-kind <name>]"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Bash, Write
 ---
@@ -22,6 +22,7 @@ Arguments: $ARGUMENTS
 - `--workflow <name>` — the workflow namespace under `.claude/memory/`. Defaults to `test-improve`. Orchestrators pass their own namespace (e.g. `/test-improve` passes `test-improve` for its Phase-5 per-Story deltas).
 - `--story <id-or-path>` — optional Story this delta is attributed to. Used as the snapshot label.
 - `--story-files <glob-or-comma-list>` — production-code files the Story touched (typically from `/build`'s commit diff, tests filtered out). When both `--story` AND a non-empty `--story-files` are present, Step 2b runs scoped mutation; otherwise it is a no-op so `/quality-targets-converge` can keep calling this worker without `--story-files` exactly as before.
+- `--story-kind <name>` — optional kind of Story, recorded as `story_kind` in the snapshot. `/test-improve` passes `contract` for a contract-test Story; `coverage_delta_steering.py` leaves that kind out of the flat-coverage streak. Omit it for a normal Story.
 
 ## Steps
 
@@ -122,6 +123,7 @@ Parse line + branch percentages with the same logic `/coverage-baseline` used. C
   "phase": <phase-number-or-null>,
   "captured_at": "<ISO-8601>",
   "story": "<id-or-path-or-null>",
+  "story_kind": "<name-or-null>",
   "line_pct": <current>,
   "branch_pct": <current>,
   "line_delta": <current - baseline>,
