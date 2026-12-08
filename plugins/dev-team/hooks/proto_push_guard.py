@@ -11,18 +11,21 @@ Contract (docs/python-hook-contract.md):
     Exit  : 2 to block, 0 to allow; an uncaught crash re-raises (exit 1) and is
             recorded as fail-open.
 
-Best effort. Not covered: a push that runs inside a script or tool the command
-only names (`make deploy`), a script piped into a shell, a git alias set in
-a config file, a push the repository config redirects (`push.default=matching|upstream`,
-`remote.<n>.push`, `remote.<n>.mirror`; the same options passed with `-c` are
-covered, and so is any `GIT_CONFIG_*` assignment, `git config` of those keys or
-`git remote add --mirror` in the same command, which is checked against the
-prototype branches that exist), an alias or `GIT_CONFIG_*` set in an earlier
-tool call, a refspec word
-built wholly by an expansion (`"$SPEC"` can name a prototype destination; only
-a prototype branch that exists is checked), a subcommand built by an
-expansion, `git send-pack`, and a `cd` the scan cannot see. It cannot stop a
-person who runs git in their own terminal.
+Best effort. A push it cannot read (config set in the same command, a script
+on stdin, a built subcommand or refspec) is checked against the prototype
+branches that exist, so only a command that could send one is blocked.
+
+Not covered:
+- Config set in an earlier tool call or in a config file on disk (an alias,
+  `push.default=matching|upstream`, `remote.<n>.push|mirror`). The same set in
+  this command (`-c`, `GIT_CONFIG_*`, `git config`, `include.path`,
+  `git branch -u`) is covered.
+- Shell aliases and functions from the user's rc file (an oh-my-zsh `gp`).
+- A script the command only names (`make deploy`, a script file run by path).
+- A separate clone reached by a `cd` or wrapper chdir the scan does not know.
+- A time budget over all git probes; each probe has its own timeout.
+- A crash in the hook itself: it exits non-blocking (fail-open).
+- `git send-pack`, and a person who runs git in their own terminal.
 
 The prefix literal lives in `lib/proto_branch.py`.
 """
