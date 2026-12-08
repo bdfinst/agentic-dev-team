@@ -78,13 +78,10 @@ _WRAPPER_CASE_PATTERN = "env | nice | nohup | timeout | xargs | sudo | doas | se
 # Commands that may run another one after their own words: the stub's
 # wrappers, and `command`, which the stub's shell turns off as a builtin.
 _PREFIX_COMMANDS = {*_WRAPPER_CASE_PATTERN.split(" | "), "command"}
-# One printf writes a whole record, so processes that log at once (pipeline
-# stages, background jobs) cannot interleave inside one. The marker is the
-# record's last argument, so it is followed by the NUL every argument gets.
-_RECORD_END = "\x1e"
 _MIN_BASH_MAJOR_VERSION = 4  # `command_not_found_handle` arrived in bash 4.0
 _SEED_RUN_TIMEOUT_SECONDS = 600
 _COMMAND_TIMEOUT_SECONDS = 10
+_REAP_TIMEOUT_SECONDS = 5
 _CORPUS_RNG_SEED = 2553
 # The parser and regulator tests parsed 454 commands when this was written.
 _MIN_SEEDS = 400
@@ -99,7 +96,10 @@ _MIN_GENERATED_COMPARED_SHARE = 0.65
 _MIN_SEED_RAN_SHARE = 0.65
 _MIN_GENERATED_RAN_SHARE = 0.4
 
-# The stub. A wrapper followed by a shell or `eval` runs the rest as real
+# The stub. Each process that logs appends to a file of its own, named for its
+# pid, so processes that log at once (pipeline stages, background jobs) never
+# write to the same file. A record is its argument count, then the arguments,
+# each ended by a NUL: no argument can forge or end a record early. A wrapper followed by a shell or `eval` runs the rest as real
 # bash, so `sudo bash -c 'x'` logs `x`, not the wrapper. The real bash path
 # is written in as `@BASH@`, never exported, so a command cannot reach it.
 # PATH is read-only, and `command`, `hash`, and `enable` are off, so a
@@ -122,7 +122,7 @@ command_not_found_handle() {{
         esac
       done ;;
   esac
-  printf '%s\\0' "$@" '{_RECORD_END}' >> "$DIFF_LOG"
+  printf '%s\\0' "$#" "$@" >> "$DIFF_LOG_DIR/$BASHPID"
   return 127
 }}
 """
@@ -321,14 +321,15 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
     prelude_file.write_text(
         _PRELUDE.replace("@BASH@", shlex.quote(_BASH_PATH)), encoding="utf-8"
     )
-    log = sandbox / "argv.log"
-    log.write_bytes(b"")
+    log_dir = sandbox / "argv"
+    shutil.rmtree(log_dir, ignore_errors=True)
+    log_dir.mkdir()
     env = {
         "PATH": str(empty_path_dir),
         "DIFF_PATH": str(empty_path_dir),
         "HOME": str(home),
         "BASH_ENV": str(prelude_file),
-        "DIFF_LOG": str(log),
+        "DIFF_LOG_DIR": str(log_dir),
         "DIFF_CMD": command,
         "LC_ALL": "C",
     }
@@ -353,10 +354,29 @@ def _run_in_bash(command: str, sandbox: Path) -> list[list[str]]:
         # job it has not yet reaped: nothing is left to kill.
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(child.pid, signal.SIGKILL)
-        child.wait()
-    chunks = log.read_bytes().decode("utf-8", "replace").split(f"{_RECORD_END}\0")
-    ran = [chunk.split("\0")[:-1] for chunk in chunks if chunk]
+        # A refused group kill must not leave the shell running.
+        try:
+            child.wait(timeout=_REAP_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+    ran = [argv for log in sorted(log_dir.iterdir()) for argv in _read_records(log)]
     return [*ran, _TIMED_OUT] if timed_out else ran
+
+
+def _read_records(log: Path) -> list[list[str]]:
+    """The argvs in one process's log. A record cut short by the kill, which
+    can only be the last, is dropped."""
+    fields = log.read_bytes().decode("utf-8", "replace").split("\0")[:-1]
+    records = []
+    i = 0
+    while i < len(fields) and fields[i].isdigit():
+        count = int(fields[i])
+        if i + 1 + count > len(fields):
+            break
+        records.append(fields[i + 1 : i + 1 + count])
+        i += 1 + count
+    return records
 
 
 # Every bash reserved word, apart from the parser's own smaller table. Out of
@@ -484,38 +504,62 @@ def test_corpus_holds_seeds_however_the_tests_build_them():
 
 
 def test_stub_logs_what_bash_runs(sandbox):
-    assert _run_in_bash(
-        "git push; sudo bash -c 'rm q'; flock f sh -c 'id'", sandbox
+    # One file per logging process, so the order the commands ran in is lost.
+    assert sorted(
+        _run_in_bash("git push; sudo bash -c 'rm q'; flock f sh -c 'id'", sandbox)
     ) == [
         ["git", "push"],
-        ["rm", "q"],
         ["id"],
+        ["rm", "q"],
     ]
 
 
-def test_stub_keeps_each_record_whole_when_commands_run_at_once(sandbox):
-    """Pipeline stages and background jobs log from separate processes. A
-    record written in two appends lets another process land between them and
-    merge two commands into one logged argv."""
-    runs = 100
-    assert (
-        sorted(
-            map(
-                tuple,
-                _run_in_bash(
-                    f"for i in {{1..{runs}}}; do aa 1 2 | bb 3 4 5 & done", sandbox
-                ),
-            )
-        )
-        == [("aa", "1", "2")] * runs + [("bb", "3", "4", "5")] * runs
+@pytest.mark.parametrize(
+    "arg",
+    ["\n".join(["x" * 50] * 100), "a\x1e"],
+    ids=["newline-bearing", "ending-in-the-old-record-separator"],
+)
+def test_concurrent_commands_are_each_logged_whole(sandbox, arg):
+    """Pipeline stages and background jobs log from separate processes. Each
+    argv must come back whole: a record split across writes interleaves with
+    another's, and an argument that looks like a record boundary cannot end
+    one early."""
+    runs = 30
+    quoted = shlex.quote(arg)
+    ran = _run_in_bash(
+        f"for i in {{1..{runs}}}; do aa {quoted} | bb {quoted} & done", sandbox
     )
+    assert sorted(ran) == [["aa", arg]] * runs + [["bb", arg]] * runs
 
 
-def test_a_job_that_exits_as_the_shell_does_is_not_an_error(sandbox):
+def test_a_refused_group_kill_is_not_an_error(sandbox, monkeypatch):
     """macOS refuses to signal a group that holds an exited job it has not yet
-    reaped, so the clean-up kill must tolerate that refusal."""
-    for _ in range(100):
-        assert _run_in_bash(": & disown", sandbox) == []
+    reaped: the clean-up kill must tolerate that."""
+
+    def refuse(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "killpg", refuse)
+    assert _run_in_bash(": ", sandbox) == []
+
+
+def test_a_refused_group_kill_cannot_hang_the_run(sandbox, monkeypatch):
+    def refuse(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    def give_up(signum, frame):
+        raise AssertionError("the run hung after the group kill was refused")
+
+    monkeypatch.setattr(os, "killpg", refuse)
+    monkeypatch.setattr(sys.modules[__name__], "_COMMAND_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(sys.modules[__name__], "_REAP_TIMEOUT_SECONDS", 1)
+    previous = signal.signal(signal.SIGALRM, give_up)
+    signal.alarm(15)
+    try:
+        assert _run_in_bash("while :; do :; done", sandbox) == [_TIMED_OUT]
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def test_a_reintroduced_bypass_fails_the_comparison(sandbox, monkeypatch):
