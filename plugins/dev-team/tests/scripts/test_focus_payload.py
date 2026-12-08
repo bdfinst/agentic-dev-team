@@ -238,6 +238,14 @@ class TestIncluded:
         assert argv == [sys.executable, str(_CHANGE_FOCUS), "--base", base]
         assert kwargs["timeout"] == focus_payload.FOCUS_TIMEOUT_SECONDS
 
+    def test_included_runner_decodes_output_as_utf8_with_replacement(self):
+        stub = _Stub(stdout=_make_focus_json())
+
+        _build(stub)
+
+        _, kwargs = stub.calls[0]
+        assert (kwargs["encoding"], kwargs["errors"]) == ("utf-8", "replace")
+
 
 class TestOff:
     @pytest.mark.parametrize("value", ["on", "ON", " on ", "\ton\t"])
@@ -330,14 +338,6 @@ class TestError:
         assert_not_included(payload, "error")
         assert f"{focus_payload.FOCUS_TIMEOUT_SECONDS}s" in payload["detail"]
 
-    def test_included_runner_decodes_output_as_utf8_with_replacement(self):
-        stub = _Stub(stdout=_make_focus_json())
-
-        _build(stub)
-
-        _, kwargs = stub.calls[0]
-        assert (kwargs["encoding"], kwargs["errors"]) == ("utf-8", "replace")
-
     def test_error_start_failure_reports_one_line_detail(self):
         stub = _Stub(raises=OSError("exec failed\nsecond line"))
 
@@ -374,7 +374,7 @@ class TestError:
         assert_not_included(payload, "error")
         assert str(focus_payload.MAX_PROMPT_CHARS) in payload["detail"]
 
-    def test_error_unavailable_sentence_is_prefix_detail_and_fallback_clause(self):
+    def test_unavailable_sentence_joins_prefix_detail_and_fallback_clause(self):
         expected = (
             f"{focus_payload.UNAVAILABLE_PREFIX} boom; "
             "correctness-review ran without it."
