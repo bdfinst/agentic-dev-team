@@ -9,17 +9,18 @@ the roster lists it as `not run`.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 
 import pytest
 from skill_doc_helpers import (
-    INVOCATION_RE,
     PLUGIN_ROOT,
+    Invocation,
+    assert_flags_listed,
     collapsed,
+    documented_invocations,
     fenced_blocks,
-    flag_listed_in_help,
     h2_section,
-    help_text,
 )
 
 SCRIPTS = PLUGIN_ROOT / "skills" / "refine-spec" / "scripts"
@@ -57,25 +58,29 @@ def test_roster_every_run_critics_match_the_required_panelists() -> None:
     assert every_run == set(panel_roster.REQUIRED_PANELISTS)
 
 
-def test_roster_says_a_required_critic_with_no_result_is_listed_not_run() -> None:
-    assert re.search(
-        r"required critic that has no result as `not run`", _section("Roster")
+def test_roster_not_run_status_is_the_one_the_script_gives_a_required_critic_with_no_result() -> (
+    None
+):
+    documented = re.search(
+        r"required critic that has no result as `([^`]+)`", _section("Roster")
     )
+    assert documented
+    required = [
+        entry
+        for entry in panel_roster.coverage({}, {})
+        if entry.panelist in panel_roster.REQUIRED_PANELISTS
+    ]
+    assert required
+    assert {entry.status for entry in required} == {documented.group(1)}
 
 
-def test_roster_says_all_four_required_critics_run_on_every_run() -> None:
-    assert re.search(
-        r"Dispatch all four on every run that passes intake", _section("Roster")
+def test_roster_dispatch_count_word_is_the_number_of_required_critics() -> None:
+    words = {"two": 2, "three": 3, "four": 4, "five": 5}
+    documented = re.search(
+        r"Dispatch all (\w+) on every run that passes intake", _section("Roster")
     )
-
-
-def test_roster_says_the_ux_skip_comes_from_the_critic_not_the_dispatch() -> None:
-    assert re.search(
-        r"`plan-review-ux` can return a skip envelope when the spec has no "
-        r"user-facing surface\. That skip comes from the critic and is not a "
-        r"reason to leave it out of the dispatch",
-        _section("Roster"),
-    )
+    assert documented
+    assert words[documented.group(1)] == len(panel_roster.REQUIRED_PANELISTS)
 
 
 def test_panel_line_example_names_every_required_critic_and_the_dispatch_count() -> (
@@ -94,32 +99,6 @@ def test_panel_line_example_names_every_required_critic_and_the_dispatch_count()
     conditionals = (panel_roster.SECURITY_PANELIST, *panel_roster.GHERKIN_PANELISTS)
     for conditional in conditionals:
         assert f"{conditional} (no " in match.group(0), conditional
-
-
-def test_panel_line_rule_names_skips_with_reasons_and_counts_only_dispatches() -> None:
-    line = _section("Panel line")
-
-    assert re.search(
-        r"Name each skipped conditional panelist and its reason under `Skips`", line
-    )
-    assert re.search(r"The count covers the panelists you dispatch", line)
-
-
-def test_dispatch_runs_the_panel_in_parallel_in_one_message() -> None:
-    assert re.search(
-        r"Dispatch every panelist of a run in one message, so they run in parallel",
-        _section("Dispatch"),
-    )
-
-
-def test_dispatch_passes_no_panelist_output_to_another_panelist() -> None:
-    assert re.search(
-        r"Pass no panelist's output to another panelist", _section("Dispatch")
-    )
-
-
-def test_prompt_composition_command_takes_the_panelist_as_an_argument() -> None:
-    assert 'compose_prompt.py" --panelist <panelist> --work-dir D' in _section("Prompt")
 
 
 SECURITY_SURFACES = (
@@ -252,12 +231,18 @@ def test_every_script_the_panel_reference_runs_is_in_the_skill_bash_grant() -> N
         assert f"{prefix} *" in grant, command
 
 
-def test_dispatch_knowledge_file_names_refine_spec_as_a_caller() -> None:
-    text = (PLUGIN_ROOT / "knowledge" / "gherkin-quality-review-dispatch.md").read_text(
-        encoding="utf-8"
+def test_dispatch_knowledge_file_names_refine_spec_files_that_exist() -> None:
+    text = collapsed(
+        (PLUGIN_ROOT / "knowledge" / "gherkin-quality-review-dispatch.md").read_text(
+            encoding="utf-8"
+        )
     )
-
-    assert "`/refine-spec` also cites the Dispatch section" in text
+    paragraph = re.search(r"`/refine-spec` also cites .*?(?= `/|\Z)", text)
+    assert paragraph
+    paths = re.findall(r"`(skills/refine-spec/[\w/.-]+)`", paragraph.group(0))
+    assert "skills/refine-spec/references/panel.md" in paths
+    for path in paths:
+        assert (PLUGIN_ROOT / path).is_file(), path
 
 
 REGISTRY_AGENTS = (
@@ -279,37 +264,46 @@ def test_registry_row_lists_refine_spec_as_a_dispatcher(agent: str) -> None:
     assert re.search(r"(?:^|\. )Dispatched by [^|]*`/refine-spec`", row), row
 
 
-def _panel_script_calls() -> list[tuple[str, str]]:
-    """`(script path under the plugin root, flags text)` per quoted python3 call."""
-    return [
-        (script, rest)
+def _panel_script_calls() -> list[Invocation]:
+    """The quoted python3 calls in the panel doc's bash blocks."""
+    return documented_invocations(
+        line
         for block in fenced_blocks(_panel_text(), "bash")
         for line in block.splitlines()
-        for script, rest in INVOCATION_RE.findall(line.strip())
-    ]
+    )
 
 
-@pytest.mark.parametrize(("script", "rest"), _panel_script_calls())
+def _call_id(call: Invocation) -> str:
+    return f"{call.script.rsplit('/', 1)[-1]}-{call.subcommand or 'nosub'}"
+
+
+def test_the_panel_doc_names_at_least_one_script_command() -> None:
+    assert _panel_script_calls()
+
+
+@pytest.mark.parametrize("call", _panel_script_calls(), ids=_call_id)
 def test_every_flag_a_panel_command_names_is_listed_by_the_script(
-    script: str, rest: str
+    call: Invocation,
 ) -> None:
-    flags = re.findall(r"(?<![\w-])(--[a-z][a-z-]*)", rest)
-    listed = help_text(script)
-
-    assert flags
-    assert not [f for f in flags if not flag_listed_in_help(f, listed)]
+    assert call.flags
+    assert_flags_listed(*call)
 
 
-def test_conditional_decisions_and_detection_come_before_the_panel_line() -> None:
-    conditional = _section("Conditional panelists")
-
-    assert re.search(
-        r"Make both decisions below, and run `detect_gherkin\.py`, before you "
-        r"print the panel line",
-        conditional,
+def test_documented_exit_code_for_a_bad_work_dir_is_the_one_detect_gherkin_returns(
+    tmp_path,
+) -> None:
+    documented = re.search(r"On exit (\d)", _section("Conditional panelists"))
+    assert documented
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "detect_gherkin.py"),
+            "--work-dir",
+            str(tmp_path / "missing"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
-    assert re.search(
-        r"On exit 2, print the one-line cause and the path of `D`\. "
-        r"Stop before the panel line\. Dispatch nothing and write no report",
-        conditional,
-    )
+    assert result.returncode == int(documented.group(1))

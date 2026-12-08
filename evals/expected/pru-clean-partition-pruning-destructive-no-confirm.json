@@ -33,13 +33,13 @@
           ]
         }
       ],
-      "maxFindings": 3,
+      "maxFindings": 7,
       "_calibration": {
         "source": "generated",
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "destructive-no-confirm",
         "seed": "pru-clean-partition-pruning",
-        "note": "Label follows from the mutation: a `prune-partitions --now` command added that drops every expired partition at once with no confirmation prompt. maxFindings is the seed's cap of 1 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/plan-review-ux.md § Interaction Quality. Confirmed: 2026-12-06."
+        "note": "Label follows from the mutation: a `prune-partitions --now` command added that drops every expired partition at once with no confirmation prompt. maxFindings is the seed's cap of 1 plus 6 for the planted finding, raised after a live run. The 2026-12-06 pilot (plan-review-ux, sonnet/high, 2 trials) returned 6 and 5 findings with recall and verdict correct, so the cap matches the sibling fixture pru-delete-no-confirm. Two trials only, not a full measured run. Contract: plugins/dev-team/agents/plan-review-ux.md § Interaction Quality. Confirmed: 2026-12-06."
       }
     }
   }

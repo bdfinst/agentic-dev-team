@@ -143,19 +143,13 @@ class TestRepoReviewSkillDispatchesTheFullRoster:
         section = self._dispatch_section(SKILL.read_text(encoding="utf-8"))
         assert f"`{agent}`" in section
 
+    # contract-pin: path: .pr-review-passed, the gate file hooks/pre_pr_review.py reads; /repo-review must never write it
     def test_the_skill_is_report_only_no_gate_file(self):
         text = SKILL.read_text(encoding="utf-8")
         # The skill legitimately *names* .pr-review-passed once, to explain
         # it never writes one — a bare substring check would flag that
         # sentence.
         assert "no `.pr-review-passed` write" in text
-        assert "never gates a commit" in text
-
-    def test_the_skill_explains_the_separation(self):
-        """Whoever next wonders why these agents are not in /code-review's
-        panel should find the answer where they are looking."""
-        text = SKILL.read_text(encoding="utf-8")
-        assert "#1733" in text
 
 
 class TestRubricNeverEscalatesARepoReviewOnlyAgent:

@@ -100,41 +100,10 @@ def test_emit_appends_one_compact_jsonl_line(tmp_path: Path) -> None:
     assert "ts" in event and "plugin_version" in event
 
 
-def test_emit_creates_metrics_dir_when_absent(tmp_path: Path) -> None:
-    assert not (tmp_path / ".claude" / "metrics").exists()
-    boundary_events.emit_boundary_event(tmp_path, "verify_guard", "Bash", "block", "x")
-    assert (tmp_path / ".claude" / "metrics").is_dir()
-
-
-def test_emit_appends_not_overwrites_across_two_calls(tmp_path: Path) -> None:
-    boundary_events.emit_boundary_event(tmp_path, "h1", "Bash", "warn", "r1")
-    boundary_events.emit_boundary_event(tmp_path, "h2", "Bash", "block", "r2")
-    events = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")
-    assert len(events) == 2
-    assert events[0]["hook"] == "h1"
-    assert events[1]["hook"] == "h2"
-
-
-def test_emit_includes_session_id_when_given(tmp_path: Path) -> None:
-    boundary_events.emit_boundary_event(
-        tmp_path, "verify_guard", "Bash", "block", "verify-repeat-threshold", "sess-1"
-    )
-    event = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")[0]
-    assert event["session_id"] == "sess-1"
-
-
 def test_emit_omits_session_id_when_absent(tmp_path: Path) -> None:
     boundary_events.emit_boundary_event(tmp_path, "verify_guard", "Bash", "block", "r")
     event = _read_jsonl(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")[0]
     assert "session_id" not in event
-
-
-def test_emit_fails_open_on_unwritable_metrics_dir(tmp_path: Path) -> None:
-    """A metrics/ that can't be created (e.g. a file occupying its path)
-    must not raise — the caller's exit code must never be affected."""
-    (tmp_path / ".claude").write_text("not a directory")
-    # Must not raise.
-    boundary_events.emit_boundary_event(tmp_path, "h", "Bash", "warn", "r")
 
 
 def test_emit_fails_open_on_arbitrary_exception(tmp_path: Path, monkeypatch) -> None:

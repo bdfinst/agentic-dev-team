@@ -1176,7 +1176,8 @@ def test_record_exits_one_with_empty_stdout_on_bad_input(bad_input) -> None:
 
 def test_record_reports_bad_input_as_one_record_prefixed_line(bad_input) -> None:
     attempt, _ = bad_input
-    assert re.fullmatch(r"record: [^\n]+\n", attempt.process.stderr) is not None
+    stderr = attempt.process.stderr
+    assert re.fullmatch(r"record: [^\n]+\n", stderr), stderr
 
 
 def test_record_names_the_offending_thing_on_stderr(bad_input) -> None:

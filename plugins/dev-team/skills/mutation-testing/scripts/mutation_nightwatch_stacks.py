@@ -13,7 +13,7 @@ report writer, the CLI) stays there.
 Detection mirrors ``references/tool-detection.md``. Measurement reuses
 ``mutation_report.py`` for scoring rather than reimplementing a parser —
 ``SUPPORTED_STACKS`` is exactly the set that module can already score
-(Stryker-shaped JSON, or mutmut's junitxml); pitest and go-mutesting are
+(Stryker-shaped JSON, or mutmut's result files); pitest and go-mutesting are
 detected but not measured — see the module-level note on ``SUPPORTED_STACKS``.
 
 Stdlib-only. See ADR 0014.
@@ -29,7 +29,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hooks" / "lib"))
+
 import mutation_report
+import mutmut3
 
 # =============================================================================
 # Stack detection — mirrors references/tool-detection.md's rules, but as
@@ -106,7 +109,7 @@ STACK_DETECTORS = {
 }
 
 # The subset mutation_report.py can already score (Stryker-shaped JSON, or
-# mutmut's junitxml). pitest (XML) and go-mutesting (stdout, advisory-only)
+# mutmut's result files). pitest (XML) and go-mutesting (stdout, advisory-only)
 # have no parser there yet — see the module docstring's "Emitting adapters"
 # note in SKILL.md. Recognized-but-unsupported stacks are reported, never
 # guessed.
@@ -230,8 +233,8 @@ class StackResult:
     duration_seconds: float = 0.0
     # The native report path on disk, when the tool produces one at a fixed
     # convention path (Stryker-shaped JSON: javascript, csharp). ``None``
-    # for mutmut (python) — junitxml is captured in-memory, not written to
-    # a fixed path — and for any non-"measured" status. Consumed by
+    # for mutmut (python) — its results are read into memory and `mutants/`
+    # is not kept — and for any non-"measured" status. Consumed by
     # mutation_exclude_policy.py's per-file drafting (#1757), which needs
     # the native report to compute a per-file score, not just the
     # already-flattened `survivors` list.
@@ -258,8 +261,7 @@ def _flat_survivors(report_path: Path, stack: str) -> list[dict]:
     return out
 
 
-def _flat_survivors_mutmut(xml_text: str, stack: str) -> list[dict]:
-    data = mutation_report.parse_mutmut_junitxml(xml_text)
+def _flat_survivors_mutmut(data: dict, stack: str) -> list[dict]:
     out: list[dict] = []
     for file_key, info in data.get("files", {}).items():
         for mutant in info.get("mutants", []):
@@ -323,40 +325,38 @@ def measure_python(
 ) -> StackResult:
     log_path = run_dir / "python.log"
     start = time.monotonic()
-    run_result = _run_logged(["mutmut", "run"], repo_root, log_path, timeout=timeout)
-    if run_result is None:
+
+    def error(message: str) -> StackResult:
         return StackResult(
             "python",
             "mutmut",
             StackStatus.ERROR,
-            f"mutmut run did not execute — see {log_path.name}",
+            message,
             duration_seconds=time.monotonic() - start,
         )
+
+    problem = mutmut3.version_problem()
+    if problem is not None:
+        return error(problem)
     try:
-        xml_result = subprocess.run(
-            ["mutmut", "junitxml"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        return StackResult(
-            "python",
-            "mutmut",
-            StackStatus.ERROR,
-            f"mutmut junitxml failed: {exc}",
-            duration_seconds=time.monotonic() - start,
-        )
-    duration = time.monotonic() - start
+        with mutmut3.fresh_results(repo_root):
+            run_result = _run_logged(
+                [*mutmut3.argv(), "run"], repo_root, log_path, timeout=timeout
+            )
+            if run_result is None or run_result.returncode != 0:
+                return error(f"mutmut run failed — see {log_path.name}")
+            data = mutmut3.read_results(repo_root)
+    except OSError as exc:
+        return error(str(exc))
+    if not data["files"]:
+        return error(f"mutmut produced no results — see {log_path.name}")
     return StackResult(
         "python",
         "mutmut",
         StackStatus.MEASURED,
-        summary=mutation_report.score_mutmut_junitxml(xml_result.stdout),
-        survivors=_flat_survivors_mutmut(xml_result.stdout, "python"),
-        duration_seconds=duration,
+        summary=mutation_report.score_data(data),
+        survivors=_flat_survivors_mutmut(data, "python"),
+        duration_seconds=time.monotonic() - start,
     )
 
 

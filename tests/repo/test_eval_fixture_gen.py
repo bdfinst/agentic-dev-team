@@ -2066,7 +2066,24 @@ def test_a_planted_plan_finding_gets_the_seed_cap_plus_room_for_its_scenario(
     generate_ok(corpus, case.seed, case.mutation, case.index)
 
     block = only_agent_block(entry_of(corpus, case_id(case)))
-    assert block["maxFindings"] == seed_cap + 2, "room for the finding and its scenario"
+    target = PROFILES[case.seed].targets[case.mutation][(case.index or 1) - 1]
+    room = 2 if target.cap_allowance is None else target.cap_allowance
+    assert block["maxFindings"] == seed_cap + room, (
+        "room for the finding and its scenario"
+    )
+
+
+def test_a_cap_raised_after_a_live_run_says_so_in_the_calibration_note(
+    corpus: Path,
+) -> None:
+    generate_ok(corpus, PRUNING, "destructive-no-confirm")
+
+    block = only_agent_block(entry_of(corpus, f"{PRUNING}-destructive-no-confirm"))
+
+    assert block["maxFindings"] == 7
+    note = block["_calibration"]["note"]
+    assert "raised after a live run" in note
+    assert "not measured against a live run" not in note
 
 
 PLAN_REFUSALS = (

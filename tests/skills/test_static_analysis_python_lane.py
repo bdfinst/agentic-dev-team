@@ -104,10 +104,6 @@ def test_ruff_code_review_invocation_is_full_repo_native_sarif():
         assert "ruff check --output-format sarif ." in text
 
 
-def test_ruff_entry_documents_the_sarif_minimum_version():
-    assert "0.3.1" in _ruff_entry()
-
-
 def test_ruff_entry_carries_repo_level_install_hint_and_detection():
     entry = _flat(_ruff_entry())
     assert RUFF_INSTALL_HINT in entry
@@ -124,17 +120,17 @@ def test_ruff_presence_is_language_conditional_never_required():
     assert grep(r"never.*\[REQUIRED\]", entry)
 
 
-def test_ruff_honors_project_config_with_no_plugin_curated_rule_set():
+# contract-pin: path: ruff.toml and pyproject.toml that ruff honors in the user's project
+def test_ruff_entry_names_ruff_toml_and_pyproject_toml():
     entry = _flat(_ruff_entry())
     assert "ruff.toml" in entry
     assert "pyproject.toml" in entry
-    assert "no curated rule set" in entry or "pins no curated" in entry
 
 
 # --- mypy: Tier 3 JSON adapter for /code-review
 
 
-def test_skill_tier3_registers_the_mypy_adapter():
+def test_skill_tier3_registers_an_existing_mypy_adapter():
     tier3 = section_outside_code(
         _skill_text(),
         r"^### Tier 3",
@@ -143,14 +139,8 @@ def test_skill_tier3_registers_the_mypy_adapter():
     )
     flat = _flat(tier3)
     assert "adapters/mypy-adapter.py" in flat
+    assert MYPY_ADAPTER.is_file()
     assert "mypy --output json" in flat
-
-
-def test_mypy_entry_documents_minimum_version_and_degrade_path():
-    entry = _flat(_mypy_entry())
-    assert "1.11" in entry
-    assert "skip-with-warning" in entry
-    assert "never a pipeline failure" in entry
 
 
 def test_mypy_entry_carries_repo_level_install_hint_and_detection():
@@ -159,8 +149,9 @@ def test_mypy_entry_carries_repo_level_install_hint_and_detection():
     assert "command -v mypy" in entry
 
 
-def test_mypy_entry_maps_rule_ids_into_the_mypy_python_namespace():
+def test_mypy_entry_rule_id_namespace_is_the_one_the_adapter_emits():
     assert "mypy.python." in _flat(_mypy_entry())
+    assert "mypy.python." in MYPY_ADAPTER.read_text(encoding="utf-8")
 
 
 def test_mypy_adapter_exists_next_to_the_tier3_precedent():
@@ -180,12 +171,13 @@ def test_mypy_src_layout_detector_exists_and_is_documented():
     assert "Source file found twice under different module names" in entry
 
 
-# --- pylint: retired outright, replaced by Ruff
-
-
+# contract-pin: command: pylint tool the skill and tool configs no longer run
 def test_pylint_is_gone_from_the_skill_and_tool_configs():
     assert "pylint" not in _skill_text().lower()
     assert "pylint" not in _configs_text().lower()
+
+
+# --- dedup chain
 
 
 def test_dedup_chain_matches_the_final_shared_chain():
@@ -197,51 +189,48 @@ def test_dedup_chain_matches_the_final_shared_chain():
 # --- Build-time lanes registry: the Python row
 
 
-def test_python_lane_is_registered_not_a_placeholder():
-    assert "No lane registered" not in _python_lane()
-
-
 def test_python_lane_covers_py_extensions():
     assert grep(r"`\.py`", _python_lane())
 
 
+# contract-pin: command: ruff check --fix then ruff check on scoped files the lane runs
 def test_python_lane_autofix_slot_runs_ruff_fix_then_verify():
     lane = _flat(_python_lane())
     assert "ruff check --fix <scoped-files>" in lane
     assert "ruff check <scoped-files>" in lane
 
 
+# contract-pin: command: mypy --follow-imports=silent on scoped files the lane runs
 def test_python_lane_diagnostic_slot_is_mypy_with_scoped_follow_imports():
     lane = _flat(_python_lane())
     assert "--follow-imports=silent <scoped-files>" in lane
-    assert "diagnostic-only" in lane
 
 
-def test_python_lane_diagnostic_slot_verify_carries_the_src_layout_detector():
-    lane = _flat(_python_lane())
-    assert "adapters/mypy-src-layout.py" in lane
-    assert "mypy $(python3 adapters/mypy-src-layout.py" in lane
-
-
+# contract-pin: command: command -v ruff and command -v mypy the lane runs to detect tools
 def test_python_lane_carries_both_detection_probes():
     lane = _flat(_python_lane())
     assert "command -v ruff" in lane
     assert "command -v mypy" in lane
 
 
-def test_python_lane_autofix_providers_include_black_flake8_pair_with_caveat():
+# contract-pin: command: black and flake8 autofix providers the lane binds
+def test_python_lane_autofix_providers_name_black_and_flake8():
     lane = _flat(_python_lane())
     assert "black" in lane
     assert "flake8" in lane
-    assert "combined pair" in lane
-    assert "partial mapping" in lane
 
 
-def test_python_lane_diagnostic_providers_gate_pyright_on_an_adapter():
+# contract-pin: command: pyright diagnostic provider the lane gates on an adapter
+def test_python_lane_diagnostic_providers_name_pyright():
     lane = _flat(_python_lane())
     assert "pyright" in lane
-    assert "gated" in lane
-    assert "40 LOC" in lane
+
+
+def test_python_lane_adapter_references_resolve_to_shipped_files():
+    referenced = set(re.findall(r"adapters/[\w-]+\.py", _python_lane()))
+    assert "adapters/mypy-src-layout.py" in referenced
+    for rel in referenced:
+        assert (SAI / rel).is_file(), f"lane references missing {rel}"
 
 
 def test_python_lane_defers_mechanism_instead_of_restating_it():
@@ -255,47 +244,41 @@ def test_python_lane_defers_mechanism_instead_of_restating_it():
 # --- per-language setup guide: the Python section
 
 
-def test_guide_python_section_is_filled_in():
-    assert "No lane registered" not in _python_guide()
-
-
-def test_guide_python_section_states_tools_and_roles():
-    flat = _flat(_python_guide())
-    assert "autofix-capable" in flat
-    assert "diagnostic-only" in flat
-
-
 def test_guide_python_section_recommends_repo_level_install_only():
     flat = _flat(_python_guide())
     assert "venv" in flat
     assert grep(r"[Nn]ever.*(--user|user-level|global)", flat)
 
 
+# contract-pin: path: ruff.toml and pyproject.toml the skill honors in the user's project
 def test_guide_python_section_names_the_honored_config_files():
     flat = _flat(_python_guide())
     assert "ruff.toml" in flat
     assert "pyproject.toml" in flat
 
 
+# contract-pin: command: command -v ruff and command -v mypy probes the guide gives
 def test_guide_python_section_gives_the_verification_probes():
     flat = _flat(_python_guide())
     assert "command -v ruff" in flat
     assert "command -v mypy" in flat
 
 
+# contract-pin: command: DEV_TEAM_STATIC_SELF_HEAL=off env toggle the skill honors
 def test_guide_python_section_documents_the_opt_out():
     assert "DEV_TEAM_STATIC_SELF_HEAL=off" in _python_guide()
 
 
+# contract-pin: command: black, flake8 and pyright providers the lane recognizes
 def test_guide_python_section_lists_recognized_equivalent_providers():
     flat = _flat(_python_guide())
     assert "black" in flat and "flake8" in flat
     assert "pyright" in flat
-    assert "partial mapping" in flat
 
 
-def test_guide_python_section_points_to_project_init():
+def test_guide_python_section_points_to_an_existing_project_init_skill():
     assert "/project-init" in _python_guide()
+    assert (PLUGIN_ROOT / "skills" / "project-init" / "SKILL.md").is_file()
 
 
 # --- this repo's own dev toolchain

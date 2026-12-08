@@ -41,6 +41,7 @@ def test_the_fake_curl_shim_no_longer_exists() -> None:
 # ---------------------------------------------------------------------------
 
 
+# contract-pin: path: retired model-probe script path and /v1/models endpoint that the setup skill must not tell the agent to run, since the script no longer exists
 def test_setup_skill_md_does_not_reference_the_model_probe() -> None:
     skill = REPO_ROOT / "plugins" / "dev-team" / "skills" / "setup" / "SKILL.md"
     text = skill.read_text()

@@ -139,9 +139,27 @@ class TestMutationKillScriptsDocumented:
 
 
 class TestRunAll:
-    def test_run_all_aggregates_every_registered_check(self):
-        findings = repo_invariants.run_all()
-        assert isinstance(findings, list)
+    def test_run_all_concatenates_the_findings_of_every_registered_check_in_order(
+        self, monkeypatch
+    ):
+        received_changed_files = []
+
+        def first(changed_files):
+            received_changed_files.append(changed_files)
+            return [{"invariant": "first"}]
+
+        def second(changed_files):
+            received_changed_files.append(changed_files)
+            return [{"invariant": "second-a"}, {"invariant": "second-b"}]
+
+        monkeypatch.setattr(repo_invariants, "CHECKS", [first, second])
+
+        assert repo_invariants.run_all(["x.md"]) == [
+            {"invariant": "first"},
+            {"invariant": "second-a"},
+            {"invariant": "second-b"},
+        ]
+        assert received_changed_files == [["x.md"], ["x.md"]]
 
     def test_main_prints_json_findings_object(self, capsys):
         exit_code = repo_invariants.main([])
@@ -166,10 +184,12 @@ class TestChangesetScoping:
         )
         assert repo_invariants.check_scope_glob_matches_skip_prose(None) == []
 
-    def test_every_registered_check_accepts_the_changed_files_argument(self):
+    def test_every_registered_check_is_silent_on_the_real_repo_for_no_or_an_empty_changeset(
+        self,
+    ):
         for check in repo_invariants.CHECKS:
-            assert check(None) is not None
-            assert check([]) is not None
+            assert check(None) == [], check.__name__
+            assert check([]) == [], check.__name__
 
     def test_run_all_is_clean_against_the_real_repo_with_no_changeset(self):
         assert repo_invariants.run_all(None) == []
@@ -397,10 +417,6 @@ class TestBacklogSweep:
     detector's correctness is pinned by the synthetic fixtures above, which
     cannot be invalidated by someone fixing the corpus.
     """
-
-    def test_sweep_all_runs_against_the_real_corpus_without_error(self):
-        findings = repo_invariants._sweep_all()
-        assert isinstance(findings, list)
 
     def test_every_sweep_finding_is_well_formed(self):
         for finding in repo_invariants._sweep_all():

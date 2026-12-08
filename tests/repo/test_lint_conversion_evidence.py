@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 
 from _repo_root import REPO_ROOT
 
 STATUS_CHECKS = REPO_ROOT / ".github" / "required-status-checks.json"
 MEASUREMENTS = REPO_ROOT / "plugins/dev-team/templates/eslint/dev/MEASUREMENTS.md"
 UPGRADE_SKILL = REPO_ROOT / "plugins/dev-team/skills/upgrade/SKILL.md"
+SCAFFOLD_SCRIPT = REPO_ROOT / "plugins/dev-team/scripts/scaffold_lint_config.py"
 CORPUS = REPO_ROOT / "plugins/dev-team/templates/eslint/dev/corpus"
 LIVE_EVAL = CORPUS / "live-eval-js-fp-review.json"
 EVAL_FIXTURES = "evals/fixtures/"
@@ -70,8 +73,21 @@ def test_measurements_record_typed_and_untyped_lint_times():
 
 def test_upgrade_skill_drives_scaffold_check_and_refresh():
     skill = UPGRADE_SKILL.read_text(encoding="utf-8")
-    assert re.search(r"scaffold_lint_config\.py\"? .*--check", skill)
-    assert re.search(r"scaffold_lint_config\.py\"? .*--refresh", skill)
+    called_flags = set(re.findall(r"--[a-z][a-z-]*", "\n".join(_scaffold_calls(skill))))
+    assert {"--check", "--refresh"} <= called_flags
+    help_text = subprocess.run(
+        [sys.executable, str(SCAFFOLD_SCRIPT), "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    unknown = {flag for flag in called_flags if flag not in help_text}
+    assert not unknown, f"the skill passes flags the script does not list: {unknown}"
+
+
+def _scaffold_calls(skill: str) -> list[str]:
+    return [ln for ln in skill.splitlines() if "scaffold_lint_config.py" in ln]
 
 
 def _live_agent_lines() -> set[tuple[str, int]]:

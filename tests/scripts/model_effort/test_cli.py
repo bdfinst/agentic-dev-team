@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import timedelta
 from types import SimpleNamespace
 
 import model_effort_ab
@@ -78,8 +79,8 @@ class TestDepsDefaults:
 
         assert model_effort_ab.Deps().stdin_is_tty() is is_tty
 
-    def test_default_clock_reads_a_timezone_aware_time(self):
-        assert model_effort_ab.Deps().clock().tzinfo is not None
+    def test_default_clock_reads_utc_time(self):
+        assert model_effort_ab.Deps().clock().utcoffset() == timedelta(0)
 
     def test_each_default_deps_has_its_own_random_generator(self):
         assert model_effort_ab.Deps().rng is not model_effort_ab.Deps().rng

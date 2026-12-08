@@ -3,7 +3,7 @@
 After the cadence switch, no shipped doc may present RED-GREEN-REFACTOR as
 the unconditional default: every shipped markdown file that names the TDD
 cycle must also carry the code-first-default / opt-in framing, and the core
-docs state the default explicitly, citing the recommendations synthesis.
+docs cite the recommendations synthesis.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from _repo_root import REPO_ROOT
 
@@ -64,27 +65,24 @@ def test_no_shipped_doc_makes_an_unconditional_tdd_default_claim() -> None:
     )
 
 
-def test_plugin_claude_md_names_the_code_first_default_citing_recommendations() -> None:
-    claude_md = (PLUGIN_ROOT / "CLAUDE.md").read_text()
-    flat = re.sub(r"\s+", " ", claude_md)
-    assert "Code-First Small Batches" in claude_md
-    assert "docs/experiments/RECOMMENDATIONS.md" in claude_md
-    assert re.search(r"sole build cadence", flat, re.IGNORECASE)
+def _assert_cites_the_recommendations_doc(doc: Path) -> None:
+    recommendations = REPO_ROOT / "docs" / "experiments" / "RECOMMENDATIONS.md"
+    assert recommendations.is_file()
+    cited = {
+        REPO_ROOT / m
+        for m in re.findall(r"docs/experiments/[\w.-]+\.md", doc.read_text())
+    }
+    assert recommendations in cited
 
 
-def test_orchestrator_fast_path_uses_the_resolved_cadence() -> None:
-    orchestrator = (PLUGIN_ROOT / "agents" / "orchestrator.md").read_text()
-    start = orchestrator.index("### No-plan fast path")
-    end = orchestrator.index("### Demonstration of saving")
-    section = re.sub(r"\s+", " ", orchestrator[start:end])
-    assert re.search(r"code-first", section, re.IGNORECASE)
-    assert re.search(r"sole build cadence", section, re.IGNORECASE)
+def test_plugin_claude_md_cites_an_existing_recommendations_doc() -> None:
+    _assert_cites_the_recommendations_doc(PLUGIN_ROOT / "CLAUDE.md")
 
 
-def test_request_processing_flow_states_the_default_cadence() -> None:
-    flow = (PLUGIN_ROOT / "knowledge" / "request-processing-flow.md").read_text()
-    assert "Code-First Small Batches" in flow
-    assert "docs/experiments/RECOMMENDATIONS.md" in flow
+def test_request_processing_flow_cites_an_existing_recommendations_doc() -> None:
+    _assert_cites_the_recommendations_doc(
+        PLUGIN_ROOT / "knowledge" / "request-processing-flow.md"
+    )
 
 
 def test_knowledge_index_is_current_after_the_sweep() -> None:

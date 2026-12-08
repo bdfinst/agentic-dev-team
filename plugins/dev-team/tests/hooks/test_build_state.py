@@ -191,4 +191,6 @@ def test_z_suffix_timestamps_parse(repo):
     now = time.time()
     stamp = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     _write_state(repo, _record(written_at=stamp))
-    assert read_active_build_state(repo, now=now) is not None
+    assert read_active_build_state(repo, now=now) == BuildState(
+        "test", "2.1", "plans/foo.md"
+    )

@@ -26,7 +26,9 @@ not by comment alone").
 A fourth category, `_COPIED_OUT_BY_OPERATOR`, covers ADR 0032 § "4. Shipped
 for copy-out": docs instructing the operator to copy a script into their own
 project, where a bare path is correct because the file no longer lives in
-the plugin once copied.
+the plugin once copied. Its premise test checks the doc still has the line
+telling the operator to copy the script into their project's `scripts/` and
+that the script still ships in the plugin.
 """
 
 from __future__ import annotations
@@ -236,7 +238,9 @@ INTENTIONAL_WIDE_SCAN_INVOCATIONS = {
     # into THEIR OWN project before running it there — the bare path is
     # correct because the file deliberately no longer lives in the plugin
     # once copied. Premise checked by
-    # test_copied_out_exemption_still_instructs_operator_to_copy.
+    # test_copied_out_exemption_doc_tells_operator_to_copy_a_script_that_ships_in_the_plugin:
+    # the doc still tells the operator to copy the script into their
+    # project's `scripts/`, and the script still ships in the plugin.
     (
         "skills/mutation-testing/references/languages/csharp-stryker-net.md",
         "python3 scripts/csharp_stryker_net_wrapper.py \\",
@@ -358,17 +362,34 @@ def test_branch_local_exemption_is_still_gated_behind_in_repo_detection():
         )
 
 
-def test_copied_out_exemption_still_instructs_operator_to_copy():
-    """Premise for `_COPIED_OUT_BY_OPERATOR` entries: the doc must still
-    tell the operator to copy the script into their OWN project — the
-    premise that makes a bare path correct rather than merely unqualified."""
-    for rel_path, _line, category in INTENTIONAL_WIDE_SCAN_INVOCATIONS:
-        if category != _COPIED_OUT_BY_OPERATOR:
-            continue
+def test_copied_out_exemption_doc_tells_operator_to_copy_a_script_that_ships_in_the_plugin():
+    """Premise for `_COPIED_OUT_BY_OPERATOR` entries: the exempted doc still
+    has a line telling the operator to copy the script into their own
+    project's `scripts/`, and that script still ships in the plugin, so there
+    is a file to copy out."""
+    copied_out = [
+        (rel_path, line)
+        for rel_path, line, category in INTENTIONAL_WIDE_SCAN_INVOCATIONS
+        if category == _COPIED_OUT_BY_OPERATOR
+    ]
+    assert copied_out
+    for rel_path, line in copied_out:
+        match = re.search(r"scripts/([\w-]+\.py)", line)
+        assert match, f"no script path in the exempted invocation {line!r}"
+        script = match.group(1)
         text = (PLUGIN_ROOT / rel_path).read_text(encoding="utf-8")
-        assert "your repo" in text or "your project" in text, (
-            f"{rel_path} no longer instructs the operator to copy the script into their own "
-            "project — the premise behind its bare-invocation exemption no longer holds."
+        copy_instruction = re.compile(
+            rf"\bcopy\b[^\n]*`{re.escape(script)}`[^\n]*\binto your (?:repo|project)'s `scripts/`",
+            re.IGNORECASE,
+        )
+        assert copy_instruction.search(text), (
+            f"{rel_path} no longer tells the operator to copy {script} into "
+            "their project's `scripts/` - the premise behind its "
+            "bare-invocation exemption no longer holds."
+        )
+        assert list(PLUGIN_ROOT.rglob(script)), (
+            f"{script} no longer ships in the plugin, so the doc has "
+            "nothing to copy out."
         )
 
 

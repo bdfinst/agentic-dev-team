@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import re
+
 from skill_doc_helpers import PLUGIN_ROOT, grep, section_outside_code
 
 SKILL = PLUGIN_ROOT / "skills" / "gherkin-derive" / "SKILL.md"
@@ -13,8 +15,13 @@ def _text() -> str:
     return SKILL.read_text()
 
 
-def test_documents_running_the_failure_path_gate():
-    assert "gherkin_failure_path_gate.py" in _text()
+def test_failure_path_gate_command_names_a_script_that_exists():
+    scripts = re.findall(
+        r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/gherkin_failure_path_gate\.py)"',
+        _text(),
+    )
+    assert scripts
+    assert [s for s in scripts if not (PLUGIN_ROOT / s).is_file()] == []
 
 
 def test_scope_names_both_xunit_with_annotations_and_bdd_runner():
