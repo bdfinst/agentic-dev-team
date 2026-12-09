@@ -145,7 +145,21 @@ def test_a_finding_ids_block_with_no_expected_findings_is_a_clean_case():
     grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
 
     assert grading.expects_no_finding
-    assert grade(grading, [ERROR_FINDING]) == []
+    assert grade(grading, [ERROR_FINDING]) != []
+
+
+def test_a_clean_finding_ids_block_ignores_its_own_caps_so_any_finding_is_a_false_positive():
+    block = {
+        **LENS_CASE_ENTRY["agents"][LENS],
+        "expectedFindingIds": [],
+        "maxFindings": 3,
+        "maxBySeverity": {"suggestion": 3},
+    }
+
+    grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
+
+    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) != []
+    assert grade(grading, []) == []
 
 
 def test_a_finding_ids_block_with_expected_findings_is_not_clean():

@@ -73,9 +73,9 @@ def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
         )
     grader = entry_grader(block)
     if grader == FINDING_IDS:
-        return CaseGrading(
-            block, expects_no_finding=not block.get("expectedFindingIds")
-        )
+        if block.get("expectedFindingIds"):
+            return CaseGrading(block, expects_no_finding=False)
+        return CaseGrading(_without_caps(block), expects_no_finding=True)
     if grader != VERDICT:
         raise UnconvertibleCaseError(
             case,
@@ -85,6 +85,14 @@ def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
     if block.get("expectedStatus") == CLEAN_STATUS:
         return CaseGrading(_clean_spec(), expects_no_finding=True)
     return CaseGrading(_finding_spec(case, lens, block), expects_no_finding=False)
+
+
+def _without_caps(block: dict) -> dict:
+    """A clean case's block with every finding a violation, whatever caps the block set."""
+    return {
+        **{key: value for key, value in block.items() if key != "maxBySeverity"},
+        "maxFindings": 0,
+    }
 
 
 def _base_spec() -> dict:
