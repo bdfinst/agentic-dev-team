@@ -14,4 +14,10 @@ The module registers mutations only. Real seed profiles for the code family are
 registered in Slice 7; until then only tests supply seeds.
 """
 
-from . import comparison  # noqa: F401  (registers the comparison mutations)
+from . import (
+    comparison,  # noqa: F401  (registers the comparison mutations)
+    design,  # noqa: F401
+    runtime,  # noqa: F401
+    surface,  # noqa: F401
+    tests_family,  # noqa: F401
+)
