@@ -529,7 +529,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py"
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py" --since <ref>
 ```
 
-Then add the manifest-governed reactivity lenses and `sql-review` by their own rules. `--force` and `--agent <name>` bypass the three gates; dispatch the `select_lenses.py` roster then. A non-zero exit means the roster could not be computed: treat it as `fail`, the same as an unreadable registry. A stderr line `diff-signal gate not applied: N binary file(s) omitted (over 1 MiB each, or 8 MiB together): <paths>` is not an error: a binary that large, or one that would take the binaries read so far past the total, is left out of the patch the diff-signal gate reads, so that gate skips no lens, and the roster is the larger one. Report the line.
+Then add the manifest-governed reactivity lenses and `sql-review` by their own rules. `--force` and `--agent <name>` bypass the three gates; dispatch the `select_lenses.py` roster then. A non-zero exit means the roster could not be computed: treat it as `fail`, the same as an unreadable registry.
 
 **Focus list.** `$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/change_focus.py --base <rev>`
 lists, for a diff, each

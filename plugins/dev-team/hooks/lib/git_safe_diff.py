@@ -128,8 +128,7 @@ def run_safe_git_diff(
     `errors`: how a `text=True` read treats output bytes that are not valid
     text (`"replace"`). `None` (the default) leaves the strict decoding of
     every pre-existing caller, so such output raises `UnicodeDecodeError`. For
-    a caller that reads a `--text` patch, whose binary files render as raw
-    bytes.
+    a caller that reads a patch, whose text files may use another encoding.
 
     Raises on subprocess launch failure — callers keep their own
     try/except around this call, since `_staged_names()` and
@@ -168,18 +167,17 @@ def git_stdout(
     args: Sequence[str],
     *,
     timeout: float,
-    stdin: str | None = None,
 ) -> str | None:
     """`git <args>` stdout in `cwd`, or `None` on a non-zero exit, a timeout,
-    a launch failure, or output that is not UTF-8 text. `stdin` is the text fed
-    to git; the default is empty input, so git never reads the caller's stdin.
+    a launch failure, or output that is not UTF-8 text. Git gets
+    empty input, so it never reads the caller's stdin.
 
     For a read-only probe whose caller treats every failure alike. A caller
     that needs to tell failures apart runs `subprocess.run` itself."""
     try:
         completed = subprocess.run(
             ["git", *args],
-            input=stdin if stdin is not None else "",
+            input="",
             cwd=str(cwd) if cwd is not None else None,
             capture_output=True,
             text=True,

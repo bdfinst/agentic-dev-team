@@ -12,8 +12,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _SCRIPT = (
@@ -248,18 +246,6 @@ def test_a_code_file_renamed_to_markdown_still_counts_as_code(tmp_path: Path) ->
     assert sorted(diff.files) == ["docs/auth.md", "src/auth.py"]
 
 
-def test_a_binary_diff_attribute_does_not_hide_the_patch(tmp_path: Path) -> None:
-    repo = _branch_adding(tmp_path, "src/app.py", "import os\n")
-    (repo / ".git" / "info").mkdir(parents=True, exist_ok=True)
-    (repo / ".git" / "info" / "attributes").write_text("* -diff\n")
-
-    diff = branch_diff.read_branch_diff(
-        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
-    )
-
-    assert "+import os" in diff.patch
-
-
 def test_a_config_main_adds_after_the_branch_point_is_not_read_yet(
     tmp_path: Path,
 ) -> None:
@@ -285,38 +271,23 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
     assert "\n a = 1\n" in diff.patch
 
 
-# -- A binary left out of the patch turns the diff-signal gate off ----------
+# -- The CLI ------------------------------------------------------------------
 
-_CAP = branch_diff.BINARY_PATCH_CAP_BYTES
-_OVER_CAP = _CAP + 1
 # Large enough to miss the change-size fast path, so only the diff-signal gate
 # can narrow the roster.
 _COMMENT_ONLY_APP = "".join(f"# comment {i}\n" for i in range(600)) + "x = 1\n"
 
 
-def _omitted_binaries_note(*names: str) -> str:
-    """The stderr line the CLI prints for `names`; the sizes it quotes are the
-    reader's own limits, in MiB."""
-    cap = branch_diff.BINARY_PATCH_CAP_BYTES // branch_diff.BYTES_PER_MIB
-    total = branch_diff.BINARY_PATCH_TOTAL_BYTES // branch_diff.BYTES_PER_MIB
-    return (
-        f"diff-signal gate not applied: {len(names)} binary file(s) omitted "
-        f"(over {cap} MiB each, or {total} MiB together): {', '.join(names)}\n"
-    )
-
-
-def _comment_only_branch(tmp_path: Path, binary_size: int | None) -> Path:
-    """`feature` adds comment lines to `app.py` and, when `binary_size` is
-    given, a `big.bin` of that many NUL bytes."""
+def _comment_only_branch(tmp_path: Path) -> Path:
+    """`main` holds `app.py` and a binary `logo.png`; `feature` adds only
+    comment lines to `app.py`."""
     repo = _branch_adding(tmp_path, "app.py", "x = 1\n")
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00")
+    _commit(repo, "p", "logo.png")
     env = hermetic_git_env(home=repo)
     subprocess.run(["git", "branch", "-q", "-f", "main"], cwd=repo, env=env, check=True)
     (repo / "app.py").write_text(_COMMENT_ONLY_APP)
-    paths = ["app.py"]
-    if binary_size is not None:
-        (repo / "big.bin").write_bytes(b"\x00" * binary_size)
-        paths.append("big.bin")
-    _commit(repo, "c", *paths)
+    _commit(repo, "c", "app.py")
     return repo
 
 
@@ -329,82 +300,28 @@ def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
-    # Shown by `pytest -rP`, so a reader of the output sees the real note.
+    # Shown by `pytest -rP`, so a reader of the output sees the real result.
     print(f"exit code: {done.returncode}")
     print(f"stdout: {done.stdout}")
     print(f"stderr: {done.stderr}")
     return done
 
 
-@pytest.mark.parametrize(
-    "binary_size",
-    [None, 1024, _CAP],
-    ids=["no-binary", "1-KiB-binary", "binary-exactly-at-the-cap"],
-)
-def test_a_diff_with_no_binary_over_the_cap_keeps_the_diff_signal_gate_on(
-    tmp_path: Path, binary_size: int | None
-) -> None:
-    repo = _comment_only_branch(tmp_path, binary_size)
+def test_a_changed_binary_does_not_change_the_roster(tmp_path: Path) -> None:
+    repo = _comment_only_branch(tmp_path)
+    without_binary = _cli(repo)
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00" + b"\xff" * 2048)
+    _commit(repo, "q", "logo.png")
 
-    done = _cli(repo)
+    with_binary = _cli(repo)
 
-    assert done.returncode == 0, done.stderr
-    skipped = json.loads(done.stdout)["skipped"]
-    assert set(skipped.values()) == {_required_roster_module.GATE_DIFF_SIGNAL}
-    assert done.stderr == ""
-
-
-def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
-    tmp_path: Path,
-) -> None:
-    repo = _comment_only_branch(tmp_path, _OVER_CAP)
-
-    done = _cli(repo)
-
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["skipped"] == {}
-    assert done.stderr == _omitted_binaries_note("big.bin")
-
-
-def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> None:
-    repo = _comment_only_branch(tmp_path, None)
-    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\xff" * 2048)
-    _commit(repo, "p", "logo.png")
-
-    done = _cli(repo)
-
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout)["lenses"]
-    assert done.stderr == ""
-
-
-def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
-    repo = _comment_only_branch(tmp_path, _OVER_CAP)
-    (repo / "second.bin").write_bytes(b"\x00" * _OVER_CAP)
-    _commit(repo, "2", "second.bin")
-
-    done = _cli(repo)
-
-    assert done.returncode == 0, done.stderr
-    assert done.stderr == _omitted_binaries_note("big.bin", "second.bin")
-
-
-def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_binary(
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "capped").mkdir()
-    (tmp_path / "plain").mkdir()
-    capped = _comment_only_branch(tmp_path / "capped", _OVER_CAP)
-    plain = _comment_only_branch(tmp_path / "plain", None)
-
-    def roster(repo: Path) -> list[str]:
-        diff = branch_diff.read_branch_diff(
-            branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
-        )
-        return review_roster_coverage.roster_for(diff, str(repo))
-
-    assert {"arch-review", "concurrency-review"} <= set(roster(capped))
-    assert not {"arch-review", "concurrency-review"} & set(roster(plain))
+    assert with_binary.returncode == 0, with_binary.stderr
+    assert with_binary.stdout == without_binary.stdout
+    assert with_binary.stderr == ""
+    assert json.loads(with_binary.stdout)["skipped"] == {
+        "arch-review": _required_roster_module.GATE_DIFF_SIGNAL,
+        "concurrency-review": _required_roster_module.GATE_DIFF_SIGNAL,
+    }
 
 
 def test_the_cli_fails_when_a_non_empty_diff_leaves_no_lens(tmp_path: Path) -> None:

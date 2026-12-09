@@ -16,10 +16,7 @@ by four deterministic gates (the names `skipped` reports):
 3. `change-size` (`change_size.py`): on a fast-path diff, every
    `Scope: always` lens not in `keepAgents`.
 4. `diff-signal` (`change_impact.py`): `arch-review` and
-   `concurrency-review` when the diff proves their subject absent. Not applied
-   when the diff left a large binary out of its patch
-   (`BranchDiff.omitted_binaries`): the patch is then incomplete, so it cannot
-   prove a subject absent.
+   `concurrency-review` when the diff proves their subject absent.
 
 Not included: lenses step 3 adds on top by other rules (the manifest-
 governed framework-reactivity lenses and the SQL detector's `sql-review`).
@@ -120,7 +117,6 @@ def required_roster(
     numstat: str,
     patch: str,
     root: str | None = None,
-    apply_diff_signal: bool = True,
     registry: Path | None = None,
 ) -> dict | None:
     """`{"lenses": [...], "skipped": {lens: gate}}` for a diff, or `None`.
@@ -130,7 +126,7 @@ def required_roster(
     same range. `added=None` means no change-type data: added-only lenses
     then match like plain globs (the resolver's fail-safe widening).
     `root` is the checkout `review-config.json` is read from; `None`
-    disables nothing. `apply_diff_signal=False` skips the diff-signal gate.
+    disables nothing.
     `registry` is the agent registry the resolver reads; the default is the
     plugin's own.
     """
@@ -149,9 +145,8 @@ def required_roster(
     if size["qualifiesForFastPath"]:
         for lens in _scope_always_lenses() - set(size["keepAgents"]):
             skipped.setdefault(lens, GATE_CHANGE_SIZE)
-    if apply_diff_signal:
-        for lens in change_impact.evaluate(patch, extra_files=files)["skipLenses"]:
-            skipped.setdefault(lens, GATE_DIFF_SIGNAL)
+    for lens in change_impact.evaluate(patch, extra_files=files)["skipLenses"]:
+        skipped.setdefault(lens, GATE_DIFF_SIGNAL)
 
     kept = [lens for lens in lenses if lens not in skipped]
     return {
@@ -163,29 +158,17 @@ def required_roster(
 def roster_from_diff(diff, root: str | None) -> dict | None:
     """`required_roster()`'s result for a `BranchDiff`, or `None` when the
     roster cannot be trusted: the resolver failed, or a non-empty diff left
-    no lens at all. The diff-signal gate is skipped when the diff omitted a
-    large binary from its patch. The CLI and the PR gate both call this, so
-    they agree."""
+    no lens at all. The CLI and the PR gate both call this, so they agree."""
     result = required_roster(
         diff.files,
         diff.added,
         diff.numstat,
         diff.patch,
         root=root,
-        apply_diff_signal=not diff.omitted_binaries,
     )
     if result is None or (diff.files and not result["lenses"]):
         return None
     return result
-
-
-def _omitted_binaries_note(omitted: tuple[str, ...]) -> str:
-    return (
-        f"diff-signal gate not applied: {len(omitted)} binary file(s) omitted "
-        f"(over {branch_diff.BINARY_PATCH_CAP_BYTES // branch_diff.BYTES_PER_MIB} "
-        f"MiB each, or {branch_diff.BINARY_PATCH_TOTAL_BYTES // branch_diff.BYTES_PER_MIB} "
-        f"MiB together): {', '.join(omitted)}"
-    )
 
 
 def main(argv=None) -> int:
@@ -208,8 +191,6 @@ def main(argv=None) -> int:
     if result is None:
         print("ERROR: the lens roster could not be computed", file=sys.stderr)
         return 1
-    if diff.omitted_binaries:
-        print(_omitted_binaries_note(diff.omitted_binaries), file=sys.stderr)
     print(json.dumps(result, sort_keys=True))
     return 0
 
