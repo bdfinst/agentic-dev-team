@@ -12,14 +12,13 @@ from __future__ import annotations
 import re
 import sys
 
-from skill_doc_helpers import process_doc_options_section, section
+from skill_doc_helpers import PROCESS_DOC, process_doc_options_section, section
 
 from _repo_root import REPO_ROOT
 
 SKILL_DIR = REPO_ROOT / "plugins/dev-team/skills/code-review"
 SKILL = SKILL_DIR / "SKILL.md"
 OUTPUT_FORMAT = SKILL_DIR / "output-format.md"
-PROCESS_DOC = REPO_ROOT / "plugins/dev-team/docs/code-review-process.md"
 
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
 import focus_payload

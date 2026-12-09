@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import check_code_review_doc_options as checker
 
 SCRIPT = REPO_ROOT / "scripts" / "check_code_review_doc_options.py"
+CLI_TIMEOUT_SECONDS = 60
 REAL_SKILL_DIR = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review"
 DOC_WITHOUT_OPTIONS_SECTION = (
     Path(__file__).parent
@@ -262,7 +263,9 @@ def test_row_quality_problem_is_reported_by_option(deep_row, expected):
         ("`DEV_TEAM_TELEMETRY` does not gate this log.", []),
         ("Compare with `git diff --name-only` first.", []),
         ("```\ngit commit --no-verify\n```", []),
-        ("Run `claude --old-flag` then `/review --other`.", []),
+        ("Run `claude --old-flag` then `/review-agent --other`.", []),
+        ("Run `/code-reviewer --other` first.", []),
+        ("Run `/review --old-flag` to try it.", ["stale-prose: --old-flag"]),
     ],
     ids=[
         "flag-in-inline-invocation",
@@ -275,6 +278,8 @@ def test_row_quality_problem_is_reported_by_option(deep_row, expected):
         "tool-flag-in-code-span",
         "tool-flag-in-fence",
         "flag-of-another-command",
+        "flag-of-command-sharing-a-prefix",
+        "flag-in-alias-invocation",
     ],
 )
 def test_stale_prose_is_found_only_in_code_review_invocations_and_env_tokens(
@@ -407,6 +412,7 @@ def run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         check=False,
         text=True,
         cwd=cwd,
+        timeout=CLI_TIMEOUT_SECONDS,
     )
 
 

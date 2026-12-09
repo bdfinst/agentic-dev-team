@@ -38,7 +38,7 @@ Each row gives the behavior when the option is absent. Flags go on the command l
 | `--since <ref>` | Off (auto-scope) | You want every file changed since a ref, such as `main`. A ref other than the default branch skips the [branch update](#1a-bring-the-branch-up-to-date). |
 | `--path <dir>` | Off (auto-scope) | You want one directory, not the changed files. It wins over `--since` and `--all`. |
 | `--all` | Off (auto-scope) | You want the full repository although uncommitted changes exist. A repository over 500 files engages sliced mode. |
-| `--slice <N>` | Off. `--slice <N>` engages sliced mode at any repository size. Without it, a full-repository scope over 500 files engages sliced mode, at 50 files per slice. | You want sliced review of a smaller repository, or a cap other than 50 files per slice. Each slice is module-aligned. |
+| `--slice <N>` | Off (sliced mode auto-engages on a full-repository scope over 500 files, 50 files per slice). | You want sliced review at any repository size, or a cap other than 50 files per slice. Each slice is module-aligned. |
 | `--resume` | Off | A sliced run stopped part way and you want to skip the slices whose section artifact is on disk. It applies to sliced runs only. |
 | `--no-slice` | Off | You want the single-pass review of a full repository over 500 files. Without it, that size engages sliced mode. |
 | `--json` | Off (prose report) | A CI job or script reads the result. It never prompts and changes no code. |
@@ -50,7 +50,7 @@ Each row gives the behavior when the option is absent. Flags go on the command l
 | `--reason "<text>"` | None | You pass `--force`, which requires it. The text goes to `.claude/metrics/override-audit.jsonl`. |
 | `--static-analysis` / `--no-static-analysis` | Auto (on when tools are detected) | You want to force the [static analysis pre-pass](#2b-static-analysis-pre-pass) on, or off although tools exist. Pre-pass findings reach each agent as issues already reported. |
 | `--background` | Off | You want a drift review of the default branch: `doc-review`, `arch-review`, `naming-review`, and `structure-review` only. It skips pre-flight gates and cannot combine with `--deep`. |
-| `--deep` | Off | You suspect false alarms or missed defects and accept the extra dispatches (see [step 5d](#5d-refute-pass---deep)). It adds a gap sweep (one `correctness-review` dispatch) and one verifier dispatch per `error` or `warning` issue; a sliced review ignores it, and `--background` rejects it. |
+| `--deep` | Off | You suspect false alarms or missed defects and accept the extra dispatches (see [step 5d](#5d-refute-pass---deep)). It adds a gap sweep (one `correctness-review` dispatch) and one verifier dispatch per `error` or `warning` issue, except review-manipulation issues and issues refuted in an earlier round; a sliced review ignores it, and `--background` rejects it. |
 | `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` | `10` | You want a different ceiling on how many agents run in one wave. A value that is empty, too long, or not a positive integer falls back to 10. |
 | `DEV_TEAM_REVIEW_CONTEXT_PACK` | Off (unset) | You want one shared context pack for the panel, not a file read by each agent. Set it to `on`; it is off by default because the measured saving is small. |
 | `DEV_TEAM_REVIEW_FOCUS` | Off (unset) | You want `correctness-review` to get a focus list of removed hunks and changed-symbol call sites (see [step 4](#4-dispatch-agents-in-parallel)). Set it to `on` in the environment Claude Code starts in, because a prefix on the slash command does not set it. |
@@ -231,7 +231,7 @@ Runs only with `--deep`; without it nothing here runs and no `verdict`, `refuted
 
 In round 1, a gap sweep runs first. One `correctness-review` dispatch gets the panel's findings and reports only defects they do not hold, at most 8. Its findings join the aggregate as `correctness-review` issues labelled `source: "gap-sweep"`, so the steps below verify them with the rest. The script, files, and wording are in [`references/gap-sweep.md`](../skills/code-review/references/gap-sweep.md).
 
-1. `refute_pass.py select` picks the `error` and `warning` issues to verify and splits them into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10).
+1. `refute_pass.py select` picks the `error` and `warning` issues to verify and splits them into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10). It skips two kinds of issue. Review-manipulation issues (category `A08.review-manipulation`, text in the changed code that tries to steer the reviewer) are never verified and stay scored. Issues carried as refuted from an earlier round are not verified again.
 2. Each wave dispatches one `finding-verifier` per issue. The verifier is read-only. It returns a verdict: `CONFIRMED`, `PLAUSIBLE`, or `REFUTED`. It answers `PLAUSIBLE` when it cannot decide.
 3. `validate_verdict.py` checks each reply. A `REFUTED` reply must quote a source line of at least 8 characters within 10 lines of the issue. An invalid or missing reply is retried once. If it fails again, the issue stays in the review as `UNVERIFIED`.
 4. `refute_pass.py apply` folds the verdicts into the aggregate. A `REFUTED` issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[]` and is listed in `refuted[]` with its evidence. The report ends with a `## Refuted` section that says how to score those issues: re-run without `--deep`.
@@ -283,10 +283,10 @@ The round cap normally binds before the iteration limit. The final report includ
 
 Output format depends on the `--json` flag:
 
-- **JSON** — a single aggregated object with overall status, per-agent results, totals, fix summary, and token estimate. CI can consume it. The object is the only stdout output. The run writes no report file and skips step 8.
+- **JSON** — a single aggregated object. It holds `overall`, `agents[]`, `totals`, `topFindings`, `tokenEstimate`, `dispatchFailures`, and `ledgerSkipped`. A non-empty `dispatchFailures`, or a fix loop that exits by escalation, forces `overall` to `fail`. CI can consume it. The object is the only stdout output. The run writes no report file and skips step 8.
 - **Prose** — a markdown report following [`knowledge/review-template.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/knowledge/review-template.md). The run also writes it to `.dev-team-reports/code-review.md` unless `--internal` is set. It contains a summary table, pre-flight status, institutional context, issues by file (sorted by severity), a loop iteration table, recommendations, and tool availability.
 
-The report tags remaining issues (not auto-fixed) as `[confidence: none]`, `[auto-fix failed — human review required]`, or `[suggestion]`.
+The report renders each remaining issue (not auto-fixed) as one line with its `severity/confidence`, such as `warning/none`. The fix-loop log marks a fix that broke the tests as `[auto-fix failed — human review required]`.
 
 ### 8. Correction prompts
 

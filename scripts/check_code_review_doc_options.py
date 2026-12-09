@@ -31,7 +31,7 @@ HEADER_ROWS = 2  # the header row and the separator row under it
 PLACEHOLDERS = {"-", "n/a", "tbd", "todo"}
 MAX_USE_IT_WHEN_SENTENCES = 2
 INLINE_CODE_RE = re.compile(r"`([^`]+)`")
-INVOCATION = "/code-review"
+INVOCATIONS = ("/code-review", "/review")  # the command and its alias
 # Names the doc may mention that are not review options, each with the reason.
 PROSE_ALLOWLIST = {
     "DEV_TEAM_TELEMETRY": (
@@ -137,6 +137,14 @@ class OptionRow:
     def malformed(self) -> bool:
         return len(self.cells) != len(OPTIONS_HEADER) or not self.names
 
+    @property
+    def default(self) -> str:
+        return self.cells[1]
+
+    @property
+    def use_it_when(self) -> str:
+        return self.cells[2]
+
 
 def _is_table_row(line: str) -> bool:
     return line.lstrip().startswith("|")
@@ -202,16 +210,20 @@ def _row_problems(rows: list[OptionRow]) -> list[str]:
             problems.append(f"malformed row: {row.label}")
             continue
         name = row.names[0]
-        _, default, use_it_when = row.cells
-        problems += _cell_problems(name, "default", default)
-        problems += _cell_problems(name, "use-it-when", use_it_when)
-        if len(SENTENCE_BREAK_RE.split(use_it_when)) > MAX_USE_IT_WHEN_SENTENCES:
+        problems += _cell_problems(name, "default", row.default)
+        problems += _cell_problems(name, "use-it-when", row.use_it_when)
+        if len(SENTENCE_BREAK_RE.split(row.use_it_when)) > MAX_USE_IT_WHEN_SENTENCES:
             problems.append(f"use-it-when too long: {name}")
     return problems
 
 
+def _command_name(command: str) -> str:
+    """The first whitespace-separated token of ``command``, or "" when blank."""
+    return next(iter(command.split()), "")
+
+
 def _invocation_flags(doc_text: str) -> list[str]:
-    """Flags in code spans or fenced lines that start with ``/code-review``."""
+    """Flags in code spans or fenced lines that start with a review command."""
     commands: list[str] = []
     for line, in_fence in _fenced_lines(doc_text):
         if in_fence:
@@ -221,7 +233,7 @@ def _invocation_flags(doc_text: str) -> list[str]:
     return [
         flag
         for command in commands
-        if command.startswith(INVOCATION)
+        if _command_name(command) in INVOCATIONS
         for flag in FLAG_RE.findall(command)
     ]
 
