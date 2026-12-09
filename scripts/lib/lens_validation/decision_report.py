@@ -11,7 +11,9 @@ from collections.abc import Sequence
 
 from .decide import DECISIONS
 from .labels import BASELINE_AGENT, CORRECTNESS_LABEL, GENERALIST_LABEL
-from .metrics import UngradeableCase
+from .metrics import STRONGER_BASELINE_RULE, UngradeableCase
+from .planning import DEFAULT_TRIALS
+from .stats import MIN_GRADEABLE_TRIALS, MIN_MATCHING_TRIALS
 from .verdicts import LensVerdict
 
 NO_DATA = "no data"
@@ -32,10 +34,26 @@ GLOSSARY = (
         f"Baseline arm: `{BASELINE_AGENT}` on its own model/effort",
     ),
     ("Lens arm", "The lens under test"),
-    ("Caught", "≥2 of 3 gradeable trials match the case's expected finding"),
+    (
+        "Caught",
+        (
+            f"≥{MIN_MATCHING_TRIALS} of {DEFAULT_TRIALS} gradeable trials match "
+            "the case's expected finding"
+        ),
+    ),
+    (
+        "Caught on a clean case",
+        (
+            "The arm reported a finding on a case that has none: a false positive, "
+            "not a catch"
+        ),
+    ),
     (
         "Ungradeable",
-        "Fewer than 2 gradeable trials after harness errors; never counted as a miss",
+        (
+            f"Fewer than {MIN_GRADEABLE_TRIALS} gradeable trials after harness "
+            "errors; never counted as a miss"
+        ),
     ),
     (
         "Unique catch",
@@ -44,14 +62,7 @@ GLOSSARY = (
             f"(for {BASELINE_AGENT}: {GENERALIST_LABEL} did not)"
         ),
     ),
-    (
-        "Stronger baseline",
-        (
-            "The baseline arm with more catches on the lens's finding cases; on a "
-            "tie, the one with the lower clean-case false-positive rate; if still "
-            f"tied, {CORRECTNESS_LABEL}"
-        ),
-    ),
+    ("Stronger baseline", STRONGER_BASELINE_RULE),
     ("Decisions", f"{_DECISION_NAMES} (exact strings)"),
     (
         "Field evidence",

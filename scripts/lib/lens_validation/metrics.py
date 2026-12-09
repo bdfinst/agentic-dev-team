@@ -18,6 +18,12 @@ from .lens_run import LensRun
 from .stats import CaseOutcome, case_outcome, wilson_interval
 
 UNKNOWN_SEVERITY = "unknown"
+# How the stronger baseline is picked; the decision report's glossary quotes it.
+STRONGER_BASELINE_RULE = (
+    "The baseline arm with more catches on the lens's finding cases; on a "
+    "tie, the one with the lower clean-case false-positive rate; if still "
+    f"tied, {CORRECTNESS_LABEL}"
+)
 # The interval of a rate with no finding case to measure it on: it says nothing.
 NO_EVIDENCE_INTERVAL = (0.0, 1.0)
 # What a clean case's trials say when the arm reported a finding: a match is a clean answer.
