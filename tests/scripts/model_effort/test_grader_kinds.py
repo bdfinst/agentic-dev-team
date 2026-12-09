@@ -1939,6 +1939,22 @@ class TestTierChangeEligibility:
             artifact.tier_change_eligible(runs, grader_config.DEFAULT_GRADING) is False
         )
 
+    def test_an_arm_is_not_held_to_a_fixture_the_plan_never_gave_it(self):
+        runs = self._arm_runs({"baseline": 10, "candidate": 10})
+        stem = runs[0].fixture_trials[0].stem
+        planned = [("baseline", stem), ("candidate", stem)]
+
+        assert (
+            artifact.tier_change_eligible(runs, self.RUBRIC, planned_pairs=planned)
+            is True
+        )
+        assert (
+            artifact.tier_change_eligible(
+                runs, self.RUBRIC, planned_pairs=[*planned, ("baseline", "never-ran")]
+            )
+            is False
+        )
+
     def test_deterministic_graders_are_eligible_with_any_completed_trials(self):
         runs = self._arm_runs({"baseline": 1, "candidate": 1})
 

@@ -64,7 +64,13 @@ class TestEstimateRun:
         monkeypatch.setattr(estimate, "OUTPUT_TOKENS_PER_TRIAL", PINNED_OUTPUT_TOKENS)
 
     def _estimate(
-        self, tmp_path, fixtures, arms=None, trials=3, pricing_table=TEST_PRICING
+        self,
+        tmp_path,
+        fixtures,
+        arms=None,
+        trials=3,
+        pricing_table=TEST_PRICING,
+        completed=(),
     ):
         # Each trial sends 4000 chars (system prompt padded to fill what the 3000-char
         # fixture and the user prompt leave) = 1000 tokens, doubled by the pinned
@@ -80,6 +86,7 @@ class TestEstimateRun:
             fixtures,
             trials,
             pricing_table,
+            completed=completed,
         )
 
     def test_each_arm_costs_input_plus_output_priced_times_fixtures_times_trials(
@@ -97,6 +104,43 @@ class TestEstimateRun:
         assert result.cost_usd_for_arm("baseline") == pytest.approx(0.06)
         assert result.cost_usd_for_arm("candidate") == pytest.approx(0.015)
         assert result.estimated_total_usd == pytest.approx(0.075)
+
+    def test_trials_already_completed_are_not_priced_and_the_per_trial_estimate_holds(
+        self, tmp_path
+    ):
+        fixtures = [
+            _file_fixture_of_size(tmp_path, "a.txt", 3000),
+            _file_fixture_of_size(tmp_path, "b.txt", 3000),
+        ]
+        planned_per_arm = len(fixtures) * 3
+        baseline_done = [("baseline", "a", 1), ("baseline", "a", 2)]
+        candidate_done = [("candidate", "b", 3)]
+        full = self._estimate(tmp_path, fixtures)
+
+        resumed = self._estimate(
+            tmp_path, fixtures, completed=[*baseline_done, *candidate_done]
+        )
+
+        baseline_share = (planned_per_arm - len(baseline_done)) / planned_per_arm
+        candidate_share = (planned_per_arm - len(candidate_done)) / planned_per_arm
+        assert resumed.cost_usd_for_arm("baseline") == pytest.approx(
+            full.cost_usd_for_arm("baseline") * baseline_share
+        )
+        assert resumed.cost_usd_for_arm("candidate") == pytest.approx(
+            full.cost_usd_for_arm("candidate") * candidate_share
+        )
+        assert resumed.per_trial_usd("baseline") == pytest.approx(
+            full.per_trial_usd("baseline")
+        )
+
+    def test_a_completed_key_outside_the_plan_prices_nothing_off(self, tmp_path):
+        fixtures = [_file_fixture_of_size(tmp_path, "a.txt", 3000)]
+        outside = [("baseline", "unplanned", 1), ("baseline", "a", 99)]
+
+        resumed = self._estimate(tmp_path, fixtures, completed=outside)
+
+        full = self._estimate(tmp_path, fixtures)
+        assert resumed.cost_usd_for_arm("baseline") == full.cost_usd_for_arm("baseline")
 
     def test_directory_fixture_counts_the_summed_size_of_its_files(self, tmp_path):
         directory = tmp_path / "d" / "service"

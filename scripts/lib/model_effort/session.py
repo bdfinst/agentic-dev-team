@@ -7,8 +7,10 @@ touching the process's real streams.
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Collection
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TextIO
 
@@ -24,7 +26,7 @@ from . import (
     verdict,
 )
 from .errors import UsageError
-from .execution import TrialKey, TrialRunner, run_trials
+from .execution import NO_PRIOR_RUN, PriorRun, TrialRunner, run_trials
 from .formatting import format_usd
 from .plan import RunPlan
 from .rubric_judge import ProcessRunner
@@ -61,14 +63,19 @@ def run_session(
     run_trial: TrialRunner,
     guard: interrupts.RunGuard,
     run_judge_process: ProcessRunner | None = None,
-    completed: Collection[TrialKey] = (),
+    prior: PriorRun = NO_PRIOR_RUN,
     render_progress: RenderProgress = report.render_progress,
     shape_artifact: ShapeArtifact | None = None,
+    checkpoint: bool = False,
 ) -> int:
     """Run the plan from estimate to artifact and return the exit code.
 
-    `completed` trials are not run again, `render_progress` words each progress
-    line, and `shape_artifact` rewrites the built artifact before it is saved.
+    `prior` is what an earlier session of the same run did: its trials are not
+    run again and its spend counts toward `spend_limit`. `render_progress` words
+    each progress line, and `shape_artifact` rewrites the built artifact before
+    it is saved. With `checkpoint`, the artifact is rewritten (as an interrupted
+    run's) after every recorded trial, so a killed process keeps each paid trial;
+    a checkpoint that cannot be written is skipped, and the final save reports.
 
     The interrupt signals are held through `guard` from just before the first
     trial until the artifact is saved and the summary printed; `guard.started` is
@@ -81,7 +88,7 @@ def run_session(
         UsageError: a model is unpriced, or the estimate is above `spend_limit`.
     """
     run_estimate = estimate_and_echo(
-        plan, settings, spend_limit, pricing_table, console
+        plan, settings, spend_limit, pricing_table, console, prior
     )
     refusal = approval.refusal_unless_approved(
         assume_yes=assume_yes,
@@ -106,7 +113,14 @@ def run_session(
             run_judge_process=run_judge_process,
             spend_limit=spend_limit,
             on_trial=print_progress,
-            completed=completed,
+            prior=prior,
+            checkpoint=(
+                partial(
+                    write_checkpoint, plan, run_estimate, shape_artifact=shape_artifact
+                )
+                if checkpoint
+                else None
+            ),
         )
         exit_code = finish_run(
             plan, run, run_estimate, console, shape_artifact=shape_artifact
@@ -126,10 +140,13 @@ def estimate_and_echo(
     spend_limit: SpendLimit | None,
     pricing_table: dict,
     console: Console,
+    prior: PriorRun = NO_PRIOR_RUN,
 ) -> estimate.RunEstimate:
     """Price the run, print the configuration and estimate, then enforce the spend limit.
 
     The echo comes before the limit check so a refused run still shows the figures.
+    A run that finishes an earlier session (`prior`) prices only the trials still
+    to run, and the limit applies to that estimate plus what the session spent.
 
     Raises:
         UsageError: a model is unpriced, or the estimate is above `spend_limit`.
@@ -146,14 +163,19 @@ def estimate_and_echo(
             if plan.arm_stems is not None
             else None
         ),
+        completed=prior.completed,
     )
     for line in config_echo.render_config(plan, settings, run_estimate):
         print(line, file=console.stderr)
-    if spend_limit is not None and spend_limit.refuses(
-        run_estimate.estimated_total_usd
-    ):
+    total_usd = run_estimate.estimated_total_usd + prior.charged_usd
+    if spend_limit is not None and spend_limit.refuses(total_usd):
+        already_spent = (
+            f", with {format_usd(prior.charged_usd)} already spent,"
+            if prior.charged_usd
+            else ""
+        )
         raise UsageError(
-            f"estimated total {format_usd(run_estimate.estimated_total_usd)} is above "
+            f"estimated total {format_usd(total_usd)}{already_spent} is above "
             f"--max-cost {format_usd(spend_limit.max_cost_usd)}: raise --max-cost, "
             "or lower --trials or --fixtures"
         )
@@ -179,28 +201,8 @@ def finish_run(
     if run.started_trials == 0:
         print(report.render_no_trials_notice(), file=console.stderr)
         return EXIT_FAILED
-    fixture_stems = [fixture.stem for fixture in plan.fixtures]
-    stress_verdict = (
-        verdict.stress_verdict(
-            plan.agent, run.arm_runs, plan.grading, fixture_stems, run.abort_reason
-        )
-        if plan.stress
-        else None
-    )
-    data = artifact.build_artifact(
-        plan.metadata,
-        run.arm_runs,
-        run_estimate,
-        plan.profile,
-        run.abort_reason,
-        plan.grading,
-        fixture_stems=fixture_stems,
-        verdict=(
-            verdict.verdict_dict(stress_verdict) if stress_verdict is not None else None
-        ),
-    )
-    if shape_artifact is not None:
-        data = shape_artifact(data)
+    stress_verdict = _stress_verdict(plan, run)
+    data = _artifact_data(plan, run, run_estimate, stress_verdict, shape_artifact)
     save_exit_code = save_artifact(
         plan.artifact_path, artifact_store.render_artifact(data), console
     )
@@ -219,6 +221,62 @@ def finish_run(
     if save_exit_code == EXIT_OK:
         print(f"artifact written: {plan.artifact_path}", file=console.stderr)
     return save_exit_code if run.is_complete else EXIT_FAILED
+
+
+def _stress_verdict(plan: RunPlan, run: RunResult) -> verdict.Verdict | None:
+    if not plan.stress:
+        return None
+    return verdict.stress_verdict(
+        plan.agent,
+        run.arm_runs,
+        plan.grading,
+        [fixture.stem for fixture in plan.fixtures],
+        run.abort_reason,
+    )
+
+
+def _artifact_data(
+    plan: RunPlan,
+    run: RunResult,
+    run_estimate: estimate.RunEstimate,
+    stress_verdict: verdict.Verdict | None,
+    shape_artifact: ShapeArtifact | None,
+) -> dict:
+    data = artifact.build_artifact(
+        plan.metadata,
+        run.arm_runs,
+        run_estimate,
+        plan.profile,
+        run.abort_reason,
+        plan.grading,
+        fixture_stems=[fixture.stem for fixture in plan.fixtures],
+        verdict=(
+            verdict.verdict_dict(stress_verdict) if stress_verdict is not None else None
+        ),
+        planned_pairs=plan.planned_pairs() if plan.arm_stems is not None else None,
+    )
+    return shape_artifact(data) if shape_artifact is not None else data
+
+
+def write_checkpoint(
+    plan: RunPlan,
+    run_estimate: estimate.RunEstimate,
+    run: RunResult,
+    *,
+    shape_artifact: ShapeArtifact | None = None,
+) -> None:
+    """Replace the artifact with the trials recorded so far, as an interrupted run's.
+
+    A write that fails is skipped: the run goes on, and the final save reports a
+    failure that persists.
+    """
+    data = _artifact_data(
+        plan, run, run_estimate, _stress_verdict(plan, run), shape_artifact
+    )
+    with suppress(OSError):
+        artifact_store.write_artifact(
+            plan.artifact_path, artifact_store.render_artifact(data)
+        )
 
 
 def save_artifact(path: Path, text: str, console: Console) -> int:

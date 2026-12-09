@@ -11,7 +11,8 @@ arm finds the trials that count for it.
 from __future__ import annotations
 
 from model_effort.artifact import SUPERSEDED_KEY
-from model_effort.outcome import Outcome, TrialKind, trial_kind
+from model_effort.eligibility import graded_counts_justify_tier_change
+from model_effort.outcome import GRADED_OUTCOMES, Outcome, TrialKind, trial_kind
 
 from .arms import CORRECTNESS_LABEL
 from .planning import LensPlan
@@ -27,6 +28,7 @@ def shape_artifact(data: dict, run: LensPlan, previous: dict | None = None) -> d
     """
     if previous is not None:
         data = merge_resumed(previous, data)
+        data = {**data, "tier_change_eligible": _merged_tier_change_eligible(data, run)}
     shaped = {
         **data,
         META_KEY: {
@@ -34,11 +36,30 @@ def shape_artifact(data: dict, run: LensPlan, previous: dict | None = None) -> d
             "trials_per_case": run.trials.count,
             "cases": list(run.cases.stems),
             "lens_cases": sorted(run.cases.lens_stems),
+            "grading_lenses": {
+                case.stem: case.grading_lens for case in run.cases.cases
+            },
         },
     }
     if run.same_arm:
         shaped["arms"] = [*data["arms"], _lens_view(data["arms"], run)]
     return shaped
+
+
+def _merged_tier_change_eligible(data: dict, run: LensPlan) -> bool:
+    """Whether the graded trials of both sessions meet the floor, on the pairs the plan runs."""
+    graded = {
+        (arm["label"], fixture["stem"]): sum(
+            1
+            for trial in fixture["trials"]
+            if Outcome(trial["outcome"]) in GRADED_OUTCOMES
+        )
+        for arm in data["arms"]
+        for fixture in arm["fixtures"]
+    }
+    return graded_counts_justify_tier_change(
+        graded, run.plan.planned_pairs(), run.plan.grading
+    )
 
 
 def _lens_view(arms: list[dict], run: LensPlan) -> dict:
@@ -70,8 +91,8 @@ def merge_resumed(previous: dict, data: dict) -> dict:
 
     A harness-error trial the later run ran again stays, marked `superseded`,
     beside its replacement. Totals add up everything either run did, superseded
-    trials included, since they were paid for. The original creation time and
-    commit stay.
+    trials included, since they were paid for, and so do the estimates. The
+    original creation time and commit stay.
     """
     later = {arm["label"]: arm for arm in data["arms"]}
     arms = [_merge_arm(arm, later.pop(arm["label"], None)) for arm in previous["arms"]]
@@ -97,6 +118,10 @@ def _merge_arm(earlier: dict, later: dict | None) -> dict:
         "model_id": model_id,
         "model_id_note": note,
         "session_config": later["session_config"] or earlier["session_config"],
+        "estimated_cost_usd": earlier["estimated_cost_usd"]
+        + later["estimated_cost_usd"],
+        "estimated_judge_cost_usd": earlier["estimated_judge_cost_usd"]
+        + later["estimated_judge_cost_usd"],
         "fixtures": [*fixtures, *later_fixtures.values()],
         "totals": _summed(earlier["totals"], later["totals"]),
     }

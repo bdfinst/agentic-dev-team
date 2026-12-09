@@ -16,6 +16,9 @@ from .outcome import TrialResult
 from .run_status import AbortReason, RunStatus
 from .trial_count import TrialCount
 
+# One planned trial: arm label, fixture stem, 1-based trial number.
+TrialKey = tuple[str, str, int]
+
 
 @dataclass(frozen=True)
 class RunMetadata:

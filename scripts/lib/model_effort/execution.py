@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import interrupts, invocation, paths, rubric_judge, stop_rules, transcript
@@ -27,6 +27,7 @@ from .run_types import (
     ArmRun,
     FixtureTrials,
     RunResult,
+    TrialKey,
     TrialProgress,
     TrialSettings,
 )
@@ -38,8 +39,26 @@ TrialRunner = Callable[[Path, invocation.TrialConfig, float], TrialProcessRecord
 # dispatches, the sandbox's test results or the answer's prose, so an answer with
 # no JSON is still graded (a dispatch-set entry that expects a verdict fails it).
 JSON_GRADED_KINDS = frozenset({GraderKind.EXPECTED_FINDINGS})
-# One planned trial: arm label, fixture stem, 1-based trial number.
-TrialKey = tuple[str, str, int]
+
+
+@dataclass(frozen=True)
+class PriorRun:
+    """What an earlier session of the same run already did, for a run that finishes it.
+
+    `completed` trials are not run again. `charged_usd` is what the earlier
+    session was charged, counted toward the spend limit so `--max-cost` bounds
+    the whole run. `outcomes_by_arm` seeds each arm's outcome history, so the
+    stop rule for an arm that never got a first answer judges the arm by its
+    whole run, not by the first trial this session happens to rerun.
+    """
+
+    completed: frozenset[TrialKey] = frozenset()
+    charged_usd: float = 0.0
+    outcomes_by_arm: Mapping[str, Sequence[Outcome]] = field(default_factory=dict)
+
+
+# A run with no earlier session.
+NO_PRIOR_RUN = PriorRun()
 
 
 @dataclass(frozen=True)
@@ -57,13 +76,17 @@ class _TrialSlot:
 class _Ledger:
     """Completed trials so far, in the shapes the stop rules and the artifact need."""
 
-    def __init__(self, plan: RunPlan, run_estimate: RunEstimate) -> None:
+    def __init__(
+        self, plan: RunPlan, run_estimate: RunEstimate, prior: PriorRun
+    ) -> None:
         self._plan = plan
         self._run_estimate = run_estimate
+        self._prior_charged_usd = prior.charged_usd
         self._results_by_arm_and_fixture: dict[tuple[str, str], list[TrialResult]] = {}
         self._numbers_by_arm_and_fixture: dict[tuple[str, str], list[int]] = {}
         self._outcomes_by_arm: dict[str, list[Outcome]] = {
-            arm.label: [] for arm in plan.arms
+            arm.label: list(prior.outcomes_by_arm.get(arm.label, ()))
+            for arm in plan.arms
         }
         self._charged_usd: list[float] = []
 
@@ -82,7 +105,7 @@ class _Ledger:
 
     @property
     def cumulative_charged_usd(self) -> float:
-        return total_cost_usd(self._charged_usd)
+        return total_cost_usd([self._prior_charged_usd, *self._charged_usd])
 
     def arm_runs(self, trials_per_fixture: int) -> list[ArmRun]:
         return [
@@ -120,11 +143,18 @@ def run_trials(
     on_trial: Callable[[TrialProgress], None] | None = None,
     run_judge_process: rubric_judge.ProcessRunner | None = None,
     clock: Callable[[], float] = time.monotonic,
-    completed: Collection[TrialKey] = (),
+    prior: PriorRun = NO_PRIOR_RUN,
+    checkpoint: Callable[[RunResult], None] | None = None,
 ) -> RunResult:
     """Run trials in order until the plan is done, a stop rule fires or the run is cut short.
 
-    A trial in `completed` is skipped: an earlier run already finished it.
+    A trial in `prior.completed` is skipped: an earlier session already finished
+    it. What that session was charged counts toward the spend limit and the
+    progress totals.
+
+    `checkpoint` is called after each recorded trial with what the run holds so
+    far (an interrupted run's shape), so the caller can keep every paid trial
+    on disk should the process be killed.
 
     `run_estimate` prices a trial or a rubric judgement that reports no cost, so the
     spend limit still sees it; a judge's reported cost is charged, failed judgements included. `run_judge_process` runs the
@@ -140,8 +170,8 @@ def run_trials(
     graded or recorded is found before the next trial starts and ends the run.
     """
     executor = _TrialExecutor(plan, settings, run_trial, run_judge_process, clock)
-    ledger = _Ledger(plan, run_estimate)
-    slots = [slot for slot in executor.slots() if slot.key not in completed]
+    ledger = _Ledger(plan, run_estimate, prior)
+    slots = [slot for slot in executor.slots() if slot.key not in prior.completed]
     started_trials = 0
     abort_reason: AbortReason | None = None
     stopping_trial: TrialProgress | None = None
@@ -155,8 +185,18 @@ def run_trials(
             progress = dataclasses.replace(
                 executor.progress(slot, result),
                 cumulative_charged_usd=ledger.cumulative_charged_usd,
-                estimated_total_usd=run_estimate.estimated_total_usd,
+                estimated_total_usd=run_estimate.estimated_total_usd
+                + prior.charged_usd,
             )
+            if checkpoint is not None:
+                checkpoint(
+                    RunResult(
+                        arm_runs=ledger.arm_runs(settings.trials.count),
+                        abort_reason=AbortReason.INTERRUPT,
+                        started_trials=started_trials,
+                        stopping_trial=None,
+                    )
+                )
             if on_trial is not None:
                 on_trial(progress)
             stop_reason = stop_rules.check_stop(

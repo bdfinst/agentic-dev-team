@@ -19,10 +19,16 @@ output with no finding is a miss; a timeout, a CLI error or an output that does
 not parse is a harness error and says nothing about the lens.
 
 Progress goes to stderr, one line per trial: `<arm> <case> n/N spent $x of $est`.
-With --resume <artifact>, trials that matched or missed are not run again, each
-harness error is run again with its earlier record kept (`superseded: true`), and
-the artifact is finished in place. Ctrl-C and SIGTERM end the run, keeping the
-completed trials in a valid artifact with status `incomplete`.
+The artifact is rewritten as `incomplete` after every trial, so a process killed
+outright keeps each paid trial. With --resume <artifact>, trials that matched or
+missed are not run again, each harness error is run again with its earlier record
+kept (`superseded: true`), and the artifact is finished in place. A resumed run
+counts what the earlier session spent toward --max-cost, and its estimate prices
+only the trials still to run. An artifact killed before its first trial finished
+is an empty file; resuming it starts the run over under the same run ID. One run
+holds an artifact at a time, through a `<artifact>.lock` file beside it. Ctrl-C and
+SIGTERM end the run, keeping the completed trials in a valid artifact with status
+`incomplete`.
 
 Exit codes:
   0  the run completed and the artifact was written
@@ -31,7 +37,7 @@ Exit codes:
      completed trials), or the artifact could not be written (its JSON is printed
      to stdout so paid results survive)
   2  usage error or pre-run refusal, including an unknown lens (the valid names
-     are listed, the nearest match first)
+     are listed, the nearest match first) and an artifact another run holds
 Messages go to stderr.
 """
 
@@ -40,6 +46,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 
@@ -49,6 +56,7 @@ if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
 from lens_validation import lens_artifact, planning, report, resume
+from lens_validation.artifact_lock import artifact_lock
 from model_effort import session
 from model_effort.cli_args import (
     add_run_args,
@@ -59,6 +67,7 @@ from model_effort.cli_args import (
 )
 from model_effort.deps import Deps
 from model_effort.errors import UsageError
+from model_effort.execution import NO_PRIOR_RUN
 from model_effort.interrupts import RunGuard
 from model_effort.trial_count import TrialCount
 
@@ -111,59 +120,67 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
 def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
     console = console_from(deps)
     spend_limit = spend_limit_from(args.max_cost_usd)
-    previous = _load_previous(args)
-    with planning.plan_lens_run(
-        args.lens,
-        trials=_trial_count(args, previous),
-        extra_cases=previous.cases if previous else args.cases,
-        runs_dir=args.runs_dir,
-        now=deps.clock(),
-        rng=deps.rng,
-        git_sha=deps.read_git_sha(),
-        eval_paths=deps.eval_paths,
-        pricing_table=deps.pricing_table,
-        resume=(previous.run_id, previous.path) if previous else None,
-    ) as run:
-        if previous is not None:
-            resume.refuse_changed_run(previous, run)
-        return session.run_session(
-            run.plan,
-            trial_settings_from(args, run.trials),
-            spend_limit,
-            console,
-            assume_yes=args.yes,
-            pricing_table=deps.pricing_table,
-            run_trial=deps.run_trial,
-            guard=guard,
-            completed=previous.completed if previous else (),
-            render_progress=partial(
-                report.render_progress,
-                prior_spend_usd=previous.spent_usd if previous else 0.0,
-            ),
-            shape_artifact=partial(
-                lens_artifact.shape_artifact,
-                run=run,
-                previous=previous.data if previous else None,
-            ),
+    with ExitStack() as held:
+        previous = (
+            held.enter_context(resume.locked_previous(args.resume, args.lens))
+            if args.resume is not None
+            else None
         )
+        _refuse_options_the_artifact_fixes(args, previous)
+        recorded = previous.recorded if previous else None
+        with planning.plan_lens_run(
+            args.lens,
+            trials=_trial_count(args, recorded),
+            extra_cases=recorded.cases if recorded else args.cases,
+            runs_dir=args.runs_dir,
+            now=deps.clock(),
+            rng=deps.rng,
+            git_sha=deps.read_git_sha(),
+            eval_paths=deps.eval_paths,
+            pricing_table=deps.pricing_table,
+            resume=(previous.run_id, previous.path) if previous else None,
+        ) as run:
+            if previous is None:
+                held.enter_context(artifact_lock(run.plan.artifact_path))
+            else:
+                resume.refuse_changed_run(previous, run)
+            return session.run_session(
+                run.plan,
+                trial_settings_from(args, run.trials),
+                spend_limit,
+                console,
+                assume_yes=args.yes,
+                pricing_table=deps.pricing_table,
+                run_trial=deps.run_trial,
+                guard=guard,
+                prior=previous.prior() if previous else NO_PRIOR_RUN,
+                render_progress=report.render_progress,
+                shape_artifact=partial(
+                    lens_artifact.shape_artifact,
+                    run=run,
+                    previous=previous.data if previous and previous.recorded else None,
+                ),
+                checkpoint=True,
+            )
 
 
-def _load_previous(args: argparse.Namespace) -> resume.Previous | None:
-    if args.resume is None:
-        return None
+def _refuse_options_the_artifact_fixes(
+    args: argparse.Namespace, previous: resume.Previous | None
+) -> None:
+    if previous is None or previous.recorded is None:
+        return
     if args.trials is not None or args.cases:
         raise UsageError(
             "--resume takes the trials and cases from the artifact: drop --trials "
             "and --cases"
         )
-    return resume.load_previous(args.resume, args.lens)
 
 
 def _trial_count(
-    args: argparse.Namespace, previous: resume.Previous | None
+    args: argparse.Namespace, recorded: resume.RecordedRun | None
 ) -> TrialCount:
-    if previous is not None:
-        return TrialCount(previous.trials_per_case, TRIALS_RESUMED_REASON)
+    if recorded is not None:
+        return TrialCount(recorded.trials_per_case, TRIALS_RESUMED_REASON)
     if args.trials is not None:
         return TrialCount(args.trials, TRIALS_FLAG_REASON)
     return TrialCount(planning.DEFAULT_TRIALS, TRIALS_DEFAULT_REASON)

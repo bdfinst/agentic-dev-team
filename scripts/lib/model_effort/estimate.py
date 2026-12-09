@@ -14,7 +14,8 @@ measuring fixture sizes.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -26,6 +27,7 @@ from .errors import UsageError
 from .fixtures import ResolvedFixture
 from .rubric_file import Judge
 from .rubric_judge import JUDGE_SYSTEM_PROMPT, fixture_material
+from .run_types import TrialKey
 
 if TYPE_CHECKING:
     from .outcome import TrialResult
@@ -131,11 +133,14 @@ def estimate_run(
     judge: Judge | None = None,
     judge_sees_changes: bool = False,
     arm_fixtures: Mapping[str, Sequence[ResolvedFixture]] | None = None,
+    completed: Collection[TrialKey] = (),
 ) -> RunEstimate:
     """Estimate each arm's cost: (input + output allowance) priced, times fixtures times trials.
 
     An arm's input is sized from its own system prompt. With `arm_fixtures`, an
     arm runs the fixtures listed under its label instead of all of `fixtures`.
+    With `completed`, a run that finishes an earlier one, only the trials still to
+    run are priced: each arm's cost is prorated over them.
 
     With a rubric `judge`, also estimate one judgement per trial of every arm;
     `judge_sees_changes` (a sandboxed agent) adds an answer-sized allowance for
@@ -149,26 +154,23 @@ def estimate_run(
     fixtures_of = {
         arm.label: (arm_fixtures or {}).get(arm.label, fixtures) for arm in arms
     }
+    remaining = _remaining_trials(fixtures_of, trials_per_fixture, completed)
     return RunEstimate(
         by_arm=tuple(
             (
                 arm.label,
-                _arm_cost_usd(
+                _estimated_arm_cost_usd(
+                    arm,
                     rates[arm.label],
-                    _arm_input_tokens(arm, fixtures_of[arm.label]),
-                    len(fixtures_of[arm.label]),
+                    fixtures_of[arm.label],
                     trials_per_fixture,
+                    remaining[arm.label],
                 ),
             )
             for arm in arms
         ),
         total_trials_per_arm=len(fixtures) * trials_per_fixture,
-        trials_by_arm=tuple(
-            (label, len(cases) * trials_per_fixture)
-            for label, cases in fixtures_of.items()
-        )
-        if arm_fixtures
-        else (),
+        trials_by_arm=tuple(remaining.items()) if arm_fixtures or completed else (),
         arm_count=len(arms),
         judge_usd=(
             _judge_cost_usd(judge, fixtures, pricing_table, judge_sees_changes)
@@ -260,6 +262,40 @@ def _input_tokens(system_prompt: str, fixture: ResolvedFixture) -> float:
         + len(invocation.fixture_prompt(fixture.path, fixture.task))
     )
     return chars / CHARS_PER_TOKEN * TOOL_TURN_MULTIPLIER
+
+
+def _remaining_trials(
+    fixtures_of: Mapping[str, Sequence[ResolvedFixture]],
+    trials_per_fixture: int,
+    completed: Collection[TrialKey],
+) -> dict[str, int]:
+    """Each arm's planned trials that are not in `completed`."""
+    done = Counter(
+        label
+        for label, stem, number in completed
+        if label in fixtures_of
+        and stem in {fixture.stem for fixture in fixtures_of[label]}
+        and 1 <= number <= trials_per_fixture
+    )
+    return {
+        label: len(cases) * trials_per_fixture - done[label]
+        for label, cases in fixtures_of.items()
+    }
+
+
+def _estimated_arm_cost_usd(
+    arm: Arm,
+    rate: dict,
+    fixtures: Sequence[ResolvedFixture],
+    trials_per_fixture: int,
+    remaining: int,
+) -> float:
+    """The arm's cost over every planned trial, prorated to `remaining` when some are done."""
+    planned = len(fixtures) * trials_per_fixture
+    cost = _arm_cost_usd(
+        rate, _arm_input_tokens(arm, fixtures), len(fixtures), trials_per_fixture
+    )
+    return cost if remaining == planned else cost * remaining / planned
 
 
 def _arm_cost_usd(

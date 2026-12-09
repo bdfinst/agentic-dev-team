@@ -89,6 +89,14 @@ class RunPlan:
         """The fixtures `arm` runs, in plan order."""
         return tuple(f for f in self.fixtures if self.runs(arm, f))
 
+    def planned_pairs(self) -> tuple[tuple[str, str], ...]:
+        """Every (arm label, fixture stem) pair the plan runs."""
+        return tuple(
+            (arm.label, fixture.stem)
+            for arm in self.arms
+            for fixture in self.fixtures_for(arm)
+        )
+
 
 @contextmanager
 def plan_run(

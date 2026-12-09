@@ -9,7 +9,7 @@ schema is the one the A/B harness contract defines.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from .arm import BASELINE_LABEL
 from .arm_totals import ArmTotals, compute_arm_totals
@@ -43,6 +43,7 @@ def build_artifact(
     grading: AgentGrading = DEFAULT_GRADING,
     fixture_stems: Sequence[str] = (),
     verdict: dict | None = None,
+    planned_pairs: Collection[tuple[str, str]] | None = None,
 ) -> dict:
     """Build the artifact dict, joining each arm's results with its pre-run estimate.
 
@@ -57,7 +58,8 @@ def build_artifact(
     it; `judge` names the pinned rubric judge, or is null.
 
     `tier_change_eligible` says whether the graded trials may move a tier (see
-    `tier_change_eligible`).
+    `tier_change_eligible`); `planned_pairs` names the (arm, fixture) pairs the
+    plan runs when arms run different fixtures.
 
     A stress-matrix run passes its `verdict` (`verdict.verdict_dict`); the
     artifact then records `mode: stress` and the verdict, for the decision
@@ -74,7 +76,9 @@ def build_artifact(
         "agent": metadata.agent,
         "grader": grading.kind.value,
         "judge": _judge_dict(grading),
-        "tier_change_eligible": tier_change_eligible(arm_runs, grading, fixture_stems),
+        "tier_change_eligible": tier_change_eligible(
+            arm_runs, grading, fixture_stems, planned_pairs
+        ),
         "fidelity": SANDBOX_FIDELITY if grading.sandbox else FIDELITY,
         "knowledge_dir": metadata.knowledge_dir,
         "session_config": _baseline_session_config(arms),
