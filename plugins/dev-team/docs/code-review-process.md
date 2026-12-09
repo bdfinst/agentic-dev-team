@@ -49,7 +49,7 @@ flowchart TD
     C -->|clean tree| D2[Full repo]
     D1 --> DC{1d. All files docs-only?}
     D2 --> DC
-    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>write .pr-review-passed if auto-scoped + stop]
+    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>call write_pr_review_gate.py + stop]
     DC -->|no| E[1b. REVIEW-CONTEXT.md]
     E --> F[1c. Probe MCP tools]
     F --> G[2. Pre-flight gates]
@@ -69,7 +69,7 @@ flowchart TD
     P -->|no| Q[Escalate remaining to human]
     Q --> R
     R --> S[8. Save correction prompts]
-    S --> T[9. Write .pr-review-passed if applicable]
+    S --> T[9. Call write_pr_review_gate.py if applicable]
 ```
 
 ### 1a. Bring the branch up to date
@@ -99,7 +99,7 @@ Auto-scope (the default) runs `git diff --name-only` plus `git diff --cached --n
 
 ### 1d. Documentation-only short-circuit
 
-After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When auto-scoped to uncommitted changes, it writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked (#1886). It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
+After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When auto-scoped to uncommitted changes or scoped with `--since`, it records the `doc-only` event and calls `write_pr_review_gate.py --overall pass`, which writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked (#1886). It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
 
 Documentation = `.md`/`.mdx`/`.rst`/`.txt`/`.adoc`, `docs/**`, and root docs (`README*`, `CHANGELOG*`, `LICENSE*`, …). The exception is **functional Claude-config markdown** (`.claude/**`, `agents/`, `skills/`, `prompts/`, `knowledge/`, `templates/agents/`, `CLAUDE.md`, `AGENTS.md`). `/code-review` always reviews that markdown. `--force --reason`, `--agent`, and `--background` bypass the short-circuit.
 

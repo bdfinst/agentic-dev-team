@@ -64,7 +64,9 @@ the #1763 dispatch-failure veto taking priority over every exemption.
 ROSTER COVERAGE: a dispatch count cannot tell a full panel from a partial
 one, and the orchestrator picks which lenses it dispatches. The gate
 therefore recomputes the lens roster for the branch diff with the same
-resolver `/code-review` uses (`hooks/lib/review_roster_coverage.py`) and
+computation `/code-review` step 3 dispatches from
+(`skills/code-review/scripts/required_roster.py`, through
+`hooks/lib/review_roster_coverage.py`) and
 blocks unless every roster lens has an in-window dispatch for this content.
 A roster it cannot compute blocks. A single-agent `--agent <name>` review
 is a partial panel, so its exemption event no longer opens the gate.
@@ -86,9 +88,10 @@ DELIBERATELY DROPPED, not carried forward from `pre_commit_review.py`
    `gh pr create` analogue (a PR is always opened against whatever is
    already committed to the branch).
 
-CLOSED (#1886 follow-up, extended by #1904 Bug 2b): `skills/code-review/SKILL.md`
-step 9 WRITES `.claude/memory/.pr-review-passed` with a hash bound to the
-branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
+CLOSED (#1886 follow-up, extended by #1904 Bug 2b): `/code-review` step 9
+calls `skills/code-review/scripts/write_pr_review_gate.py`, which applies
+this module's own evidence checks and only then writes
+`.claude/memory/.pr-review-passed` with a hash bound to the branch diff (`branch_diff_gate_hash(default_base_ref(cwd), cwd)`, via this
 module's own `review_gate_hash.py --branch-diff` CLI mode), for an
 auto-scoped uncommitted-changes review OR a `--since <base>`-scoped one
 that passed — the latter is the shape `/pr`'s own `/dev-team:code-review --since
@@ -183,7 +186,6 @@ try:
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
-    from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
     from hook_output import block  # type: ignore[import-not-found]
     from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
         is_doc_only_changeset as _is_doc_only_changeset,
@@ -200,6 +202,7 @@ try:
     )
     from review_roster_coverage import (  # type: ignore[import-not-found]
         BranchDiff,
+        git_diff_runner,
         missing_lenses,
         read_branch_diff,
         roster_for,
@@ -240,9 +243,6 @@ except ImportError:  # pragma: no cover - degraded-import fallback
         if not fail_open:
             raise OSError("atomic_state unavailable (degraded import)")
 
-    def run_safe_git_diff(extra_flags, cwd=None, text=False, target=None):  # type: ignore[misc]
-        raise OSError("git_safe_diff unavailable (degraded import)")
-
     def _is_doc_only_changeset(files: list[str]) -> bool:  # type: ignore[misc]
         return False
 
@@ -275,7 +275,13 @@ except ImportError:  # pragma: no cover - degraded-import fallback
     def roster_for(diff, root):  # type: ignore[misc]
         return None
 
-    def missing_lenses(roster, dispatched):  # type: ignore[misc]
+    def git_diff_runner(cwd, targets):  # type: ignore[misc]
+        def run_diff(flags):
+            raise OSError("review_roster_coverage unavailable (degraded import)")
+
+        return run_diff
+
+    def missing_lenses(roster, dispatched_agents):  # type: ignore[misc]
         return list(roster)
 
 
@@ -392,8 +398,8 @@ def _missing_lenses_message(missing: list[str]) -> str:
     return (
         f"BLOCKED: Review lenses required for this branch diff were not "
         f"dispatched: {', '.join(missing)}. A partial panel does not open "
-        "the PR gate — run /dev-team:code-review with the full roster "
-        "select_lenses.py returns before opening a PR.\n"
+        "the PR gate — run /dev-team:code-review, which dispatches the roster "
+        "required_roster.py computes for this diff, before opening a PR.\n"
         "\n" + _BYPASS_HINT
     )
 
@@ -415,24 +421,10 @@ def _branch_diff(base_ref: str, cwd: str | None):
     git could not be asked at all — same `None`-means-"couldn't determine"
     contract `pre_commit_review.py`'s own `_staged_names()` established."""
 
-    def run_diff(flags: list[str]) -> str:
-        completed = run_safe_git_diff(
-            flags, cwd=(cwd or None), text=True, target=f"{base_ref}...HEAD"
-        )
-        if completed.returncode != 0:
-            raise OSError(f"git diff {' '.join(flags)} failed")
-        return completed.stdout
-
     try:
-        return read_branch_diff(run_diff)
+        return read_branch_diff(git_diff_runner(cwd or None, [f"{base_ref}...HEAD"]))
     except Exception:  # noqa: BLE001 - "couldn't determine", not "nothing changed"
         return None
-
-
-def _expected_roster(diff, cwd: str) -> list[str] | None:
-    """The lens roster `/code-review` must dispatch for `diff`, or `None`
-    when it cannot be computed."""
-    return roster_for(diff, cwd)
 
 
 def _current_branch(cwd: str | None = None) -> str:
@@ -572,7 +564,7 @@ def _roster_coverage_verdict(evidence, cwd: str, diff) -> GateVerdict | None:
     """Block unless every lens the resolver computes for the branch diff
     has an in-window dispatch for this content. The roster is recomputed
     here, never taken from the orchestrator."""
-    roster = _expected_roster(diff, cwd)
+    roster = roster_for(diff, cwd)
     if roster is None:
         return GateVerdict(
             False, _ROSTER_UNRESOLVABLE_MESSAGE, "lens-roster-unresolvable"
@@ -656,7 +648,10 @@ def _evidence_verdict(
         if not verdict.passed:
             return verdict
 
-        return _roster_coverage_verdict(evidence, cwd, diff) or verdict
+        roster_verdict = _roster_coverage_verdict(evidence, cwd, diff)
+        if roster_verdict is not None:
+            return roster_verdict
+        return GateVerdict(True)
     except Exception:  # noqa: BLE001 - fail CLOSED: an unexpected error is not a pass
         return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
 

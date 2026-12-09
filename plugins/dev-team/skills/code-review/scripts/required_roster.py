@@ -21,8 +21,15 @@ governed framework-reactivity lenses and the SQL detector's `sql-review`).
 `--force` and `--agent <name>` bypass the gates; a forced review dispatches
 a superset of this roster.
 
+A lens the project disables in `review-config.json` (`"enabled": false`)
+is left out too, with the gate `review-config`; step 3 honors the same flag.
+A malformed config disables nothing.
+
+The CLI reads the diff through `review_roster_coverage.read_branch_diff`,
+the reader the gate itself uses, so both see the same file list and patch.
+
 `required_roster()` returns `None`, never a short roster, when the resolver
-cannot read its registry or a file list. Stdlib-only.
+cannot read its registry. Stdlib-only.
 """
 
 from __future__ import annotations
@@ -42,15 +49,19 @@ for _path in (_HERE, _PLUGIN_ROOT / "scripts", _PLUGIN_ROOT / "hooks" / "lib"):
 import change_impact
 import change_shape
 import change_size
-import name_status  # type: ignore[import-not-found]
+import review_roster_coverage  # type: ignore[import-not-found]
 import select_lenses  # type: ignore[import-not-found]
 
-# Resolver warnings that mean the roster is incomplete, not merely annotated.
-_UNREADABLE_PREFIXES = (
-    "unreadable-registry:",
-    "unreadable-files-from:",
-    "unreadable-added-from:",
-)
+# The resolver warning that means the roster is incomplete, not annotated.
+_UNREADABLE_REGISTRY = "unreadable-registry:"
+
+# Names of the gates that narrow the roster, as `skipped` reports them.
+GATE_REVIEW_CONFIG = "review-config"
+GATE_CHANGE_SHAPE = "change-shape"
+GATE_CHANGE_SIZE = "change-size"
+GATE_DIFF_SIGNAL = "diff-signal"
+
+_REVIEW_CONFIG = "review-config.json"
 
 
 def _scope_always_lenses() -> set[str]:
@@ -58,6 +69,23 @@ def _scope_always_lenses() -> set[str]:
         _PLUGIN_ROOT / "agents", _PLUGIN_ROOT / "knowledge" / "agent-registry.md"
     )
     return {name for name, scope, _ in roster if scope == select_lenses.SCOPE_ALWAYS}
+
+
+def _disabled_lenses(root: str | None) -> set[str]:
+    """Lenses `review-config.json` at `root` disables. A missing or
+    malformed config disables nothing: the gate then requires more, not
+    less."""
+    if root is None:
+        return set()
+    try:
+        agents = json.loads((Path(root) / _REVIEW_CONFIG).read_text())["agents"]
+        return {
+            name
+            for name, settings in agents.items()
+            if isinstance(settings, dict) and settings.get("enabled") is False
+        }
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
 
 
 def required_roster(
@@ -77,42 +105,26 @@ def required_roster(
     lenses, warnings = select_lenses.resolve_lenses(
         files, None if added is None else set(added), root=root
     )
-    if any(w.startswith(_UNREADABLE_PREFIXES) for w in warnings):
+    if any(w.startswith(_UNREADABLE_REGISTRY) for w in warnings):
         return None
 
     skipped: dict[str, str] = {}
+    for lens in sorted(_disabled_lenses(root)):
+        skipped.setdefault(lens, GATE_REVIEW_CONFIG)
     for lens in change_shape.lenses_to_skip(files):
-        skipped.setdefault(lens, "change-shape")
+        skipped.setdefault(lens, GATE_CHANGE_SHAPE)
     size = change_size.evaluate(numstat.splitlines())
     if size["qualifiesForFastPath"]:
         for lens in _scope_always_lenses() - set(size["keepAgents"]):
-            skipped.setdefault(lens, "change-size")
+            skipped.setdefault(lens, GATE_CHANGE_SIZE)
     for lens in change_impact.evaluate(patch, extra_files=files)["skipLenses"]:
-        skipped.setdefault(lens, "diff-signal")
+        skipped.setdefault(lens, GATE_DIFF_SIGNAL)
 
     kept = [lens for lens in lenses if lens not in skipped]
     return {
         "lenses": kept,
         "skipped": {lens: gate for lens, gate in skipped.items() if lens in lenses},
     }
-
-
-def _git_diff(args: list[str]) -> str:
-    completed = subprocess.run(
-        [
-            "git",
-            "-c",
-            "diff.relative=false",
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            *args,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return completed.stdout
 
 
 def main(argv=None) -> int:
@@ -124,19 +136,16 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
 
-    ranges = [[f"{args.since}...HEAD"]] if args.since else [[], ["--cached"]]
+    targets = [f"{args.since}...HEAD"] if args.since else [None, "--cached"]
+    cwd = str(Path.cwd())
     try:
-        name_lines = "".join(_git_diff(["--name-status", *r]) for r in ranges)
-        numstat = "".join(_git_diff(["--numstat", *r]) for r in ranges)
-        patch = "".join(_git_diff(["--no-color", *r]) for r in ranges)
-    except (OSError, subprocess.CalledProcessError) as error:
+        diff = review_roster_coverage.read_branch_diff(
+            review_roster_coverage.git_diff_runner(cwd, targets)
+        )
+    except (OSError, subprocess.SubprocessError) as error:
         print(f"ERROR: git diff failed: {error}", file=sys.stderr)
         return 1
-    changes = name_status.evaluate(name_lines.splitlines())
-    files = list(dict.fromkeys(f["path"] for f in changes["files"]))
-    result = required_roster(
-        files, changes["added"], numstat, patch, root=str(Path.cwd())
-    )
+    result = required_roster(diff.files, diff.added, diff.numstat, diff.patch, root=cwd)
     if result is None:
         print("ERROR: the lens roster could not be computed", file=sys.stderr)
         return 1

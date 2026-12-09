@@ -5,10 +5,10 @@
 every review regardless of diff size — a 2-line registry-table-row removal
 (issue #1331's fix: 2 files, ~1 added line) pays the same review cost as a
 25-file structural migration (issue #1334's fix: 537 added lines). The
-pre-PR hook (`hooks/pre_pr_review.py`, #1886) has no coupling to which or how
-many agents ran — it only checks that `/code-review` produced a matching
-`.pr-review-passed` hash — so the panel-size decision is entirely Step 3's to
-make, and today it makes no such distinction.
+PR gate (`hooks/pre_pr_review.py`) requires a dispatch of every lens in the
+roster `required_roster.py` computes, and that roster applies this gate's
+`keepAgents` result — so narrowing the panel here also narrows what the gate
+requires.
 
 This module is the deterministic gate, sibling to `change_shape.py` (#1254,
 which gates by file *type*). This gate gates by file *size*: given the target
@@ -23,7 +23,8 @@ lines, ~1 added) qualify while issue #1334's fix (537 added lines) does not —
 weighting total added+deleted would keep #1331's fix on the slow path,
 defeating this gate's own motivating example.
 
-**Gate-machinery carve-out.** Any file under `hooks/` or `skills/code-review/`
+**Gate-machinery carve-out.** Any file with a `hooks/` or `skills/code-review/`
+path segment, at any depth (so repo-relative `plugins/dev-team/hooks/...` too)
 — the enforcement mechanism and this gate's own review orchestration —
 always disqualifies, at any size. A change to the gate's own logic is exactly
 the case where a cheap, self-certifying review would be a problem, so it is
@@ -144,8 +145,8 @@ def parse_numstat(lines: Iterable[str]) -> NumstatResult:
 
 def is_gate_machinery(path: str) -> bool:
     """True when `path` is under the review/gate enforcement machinery."""
-    normalized = str(path).strip().replace("\\", "/")
-    return any(normalized.startswith(prefix) for prefix in _GATE_MACHINERY_PREFIXES)
+    normalized = "/" + str(path).strip().replace("\\", "/").lstrip("/")
+    return any(f"/{prefix}" in normalized for prefix in _GATE_MACHINERY_PREFIXES)
 
 
 def qualifies_for_fast_path(result: NumstatResult) -> bool:

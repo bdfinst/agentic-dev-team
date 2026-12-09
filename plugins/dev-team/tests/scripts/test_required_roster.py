@@ -84,3 +84,94 @@ def test_a_small_diff_to_gate_machinery_keeps_the_full_panel(tmp_path: Path) -> 
 
     assert "change-size" not in result["skipped"].values()
     assert "structure-review" in result["lenses"]
+
+
+_HOOKS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
+if str(_HOOKS_LIB) not in sys.path:
+    sys.path.insert(0, str(_HOOKS_LIB))
+
+import review_roster_coverage  # type: ignore[import-not-found]
+
+_rr = review_roster_coverage._import_required_roster()
+
+
+def test_a_lens_review_config_disables_is_not_required(tmp_path: Path) -> None:
+    repo = _branch_adding(tmp_path, "a.ts", "v1\n")
+    assert "security-review" in _roster(repo)["lenses"]
+    (repo / "review-config.json").write_text(
+        json.dumps({"agents": {"security-review": {"enabled": False}}})
+    )
+
+    result = _roster(repo)
+
+    assert "security-review" not in result["lenses"]
+    assert result["skipped"]["security-review"] == "review-config"
+
+
+def test_a_malformed_review_config_disables_nothing(tmp_path: Path) -> None:
+    repo = _branch_adding(tmp_path, "a.ts", "v1\n")
+    expected = _roster(repo)["lenses"]
+    (repo / "review-config.json").write_text("{not json")
+
+    assert _roster(repo)["lenses"] == expected
+
+
+def test_an_unreadable_registry_yields_no_roster(monkeypatch) -> None:
+    monkeypatch.setattr(
+        _rr.select_lenses,
+        "resolve_lenses",
+        lambda *a, **k: (["security-review"], ["unreadable-registry: gone"]),
+    )
+
+    assert _rr.required_roster(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "") is None
+
+
+def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(monkeypatch) -> None:
+    monkeypatch.setattr(
+        _rr, "required_roster", lambda *a, **k: {"lenses": [], "skipped": {}}
+    )
+    diff = review_roster_coverage.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+
+    assert review_roster_coverage.roster_for(diff, None) is None
+
+
+def test_a_non_ascii_path_reaches_the_roster_unquoted(tmp_path: Path) -> None:
+    repo = _branch_adding(tmp_path, "src/café.ts", "v1\n")
+
+    diff = review_roster_coverage.read_branch_diff(
+        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert diff.files == ["src/café.ts"]
+
+
+def test_a_code_file_renamed_to_markdown_still_counts_as_code(tmp_path: Path) -> None:
+    repo = _branch_adding(tmp_path, "src/auth.py", "def check():\n    return 1\n")
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "branch", "-q", "-f", "main"], cwd=repo, env=env, check=True)
+    (repo / "docs").mkdir()
+    subprocess.run(
+        ["git", "mv", "src/auth.py", "docs/auth.md"], cwd=repo, env=env, check=True
+    )
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            "mv",
+        ],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+
+    diff = review_roster_coverage.read_branch_diff(
+        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert sorted(diff.files) == ["docs/auth.md", "src/auth.py"]

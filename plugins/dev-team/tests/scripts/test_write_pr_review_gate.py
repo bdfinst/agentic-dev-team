@@ -22,7 +22,7 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _PLUGIN = _REPO_ROOT / "plugins" / "dev-team"
 _SCRIPT = _PLUGIN / "skills" / "code-review" / "scripts" / "write_pr_review_gate.py"
 _HOOK = _PLUGIN / "hooks" / "pre_pr_review.py"
-_SELECT_LENSES = _PLUGIN / "scripts" / "select_lenses.py"
+_REQUIRED_ROSTER = _PLUGIN / "skills" / "code-review" / "scripts" / "required_roster.py"
 
 for _lib in (_PLUGIN / "tests" / "lib", _PLUGIN / "hooks" / "lib"):
     if str(_lib) not in sys.path:
@@ -40,33 +40,52 @@ _LEDGER = Path(".claude") / "metrics" / "boundary-events.jsonl"
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """`main` with one commit, then `feature` adding `a.ts`."""
-    env = hermetic_git_env(home=tmp_path)
+    return _feature_repo(tmp_path, "a.ts")
 
-    def git(*args: str) -> None:
-        subprocess.run(["git", *args], cwd=tmp_path, env=env, check=True)
 
-    git("init", "-q", "-b", "main")
-    git("config", "user.email", "t@t")
-    git("config", "user.name", "t")
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", *args], cwd=repo, env=hermetic_git_env(home=repo), check=True
+    )
+
+
+def _feature_repo(tmp_path: Path, path: str) -> Path:
+    """`main` with one commit, then `feature` adding `path`."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "user.email", "t@t")
+    _git(tmp_path, "config", "user.name", "t")
     (tmp_path / "base.txt").write_text("base\n")
-    git("add", "base.txt")
-    git("commit", "-q", "-m", "initial")
-    git("checkout", "-q", "-b", "feature")
-    (tmp_path / "a.ts").write_text("v1\n")
-    git("add", "a.ts")
-    git("commit", "-q", "-m", "feature work")
+    _git(tmp_path, "add", "base.txt")
+    _git(tmp_path, "commit", "-q", "-m", "initial")
+    _git(tmp_path, "checkout", "-q", "-b", "feature")
+    target = tmp_path / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("v1\n")
+    _git(tmp_path, "add", path)
+    _git(tmp_path, "commit", "-q", "-m", "feature work")
     return tmp_path
 
 
 def _roster(repo: Path) -> list[str]:
+    """The roster the gate requires, from the CLI step 3 dispatches from."""
     completed = subprocess.run(
-        ["python3", str(_SELECT_LENSES), "--files", "a.ts", "--added", "a.ts"],
+        ["python3", str(_REQUIRED_ROSTER), "--since", "main"],
         cwd=str(repo),
+        env=hermetic_git_env(home=repo),
         capture_output=True,
         text=True,
         check=True,
     )
-    return json.loads(completed.stdout)["lenses"]
+    lenses = json.loads(completed.stdout)["lenses"]
+    assert len(lenses) >= 2, lenses
+    return lenses
+
+
+def _stale_gate(repo: Path) -> None:
+    """A gate file an earlier review left, holding the current hash."""
+    gate = repo / _GATE
+    gate.parent.mkdir(parents=True, exist_ok=True)
+    gate.write_text(branch_diff_gate_hash("main", cwd=repo) + "\n")
 
 
 def _ledger(repo: Path, rows: list[tuple[str, str, str]]) -> str:
@@ -110,7 +129,7 @@ def _env() -> dict[str, str]:
     }
 
 
-def _write_gate(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run_gate_writer(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["python3", str(_SCRIPT), *args],
         cwd=str(repo),
@@ -139,7 +158,7 @@ def test_a_full_panel_review_writes_the_gate_and_the_pr_hook_accepts_it(
 ) -> None:
     subject_hash = _dispatched(repo, _roster(repo))
 
-    result = _write_gate(repo, "--overall", overall)
+    result = _run_gate_writer(repo, "--overall", overall)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / _GATE).read_text().strip() == subject_hash
@@ -149,10 +168,12 @@ def test_a_full_panel_review_writes_the_gate_and_the_pr_hook_accepts_it(
 def test_a_partial_panel_is_refused_naming_the_missing_lens(repo: Path) -> None:
     roster = _roster(repo)
     _dispatched(repo, roster[:-1])
+    _stale_gate(repo)
 
-    result = _write_gate(repo, "--overall", "pass")
+    result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
+    assert "lens-roster-incomplete" in result.stderr
     assert roster[-1] in result.stderr
     assert not (repo / _GATE).exists()
 
@@ -161,22 +182,67 @@ def test_a_dispatch_failure_on_record_is_refused(repo: Path) -> None:
     roster = _roster(repo)
     _dispatched(repo, roster)
     _ledger(repo, [("code-review", "dispatch-failure", roster[0])])
+    _stale_gate(repo)
 
-    result = _write_gate(repo, "--overall", "pass")
+    result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
+    assert "dispatch-failure" in result.stderr
     assert not (repo / _GATE).exists()
 
 
 @pytest.mark.parametrize(
-    "args",
-    [["--overall", "fail"], ["--overall", "warn", "--escalated"]],
+    ("args", "reason"),
+    [
+        (["--overall", "fail"], "overall result is fail"),
+        (["--overall", "warn", "--escalated"], "escalated"),
+    ],
     ids=["overall-fail", "escalated-warn"],
 )
-def test_a_failing_or_escalated_review_is_refused(repo: Path, args: list[str]) -> None:
+def test_a_failing_or_escalated_review_is_refused(
+    repo: Path, args: list[str], reason: str
+) -> None:
     _dispatched(repo, _roster(repo))
+    _stale_gate(repo)
 
-    result = _write_gate(repo, *args)
+    result = _run_gate_writer(repo, *args)
+
+    assert result.returncode == 1
+    assert reason in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_branch_diff_that_cannot_be_computed_is_refused(repo: Path) -> None:
+    _dispatched(repo, _roster(repo))
+    _stale_gate(repo)
+    _git(repo, "branch", "-q", "-D", "main")
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert "could not compute the branch diff" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+_DOC_ONLY_EVENT = ("code-review", "bypass", "doc-only-review-exempt")
+
+
+def test_a_doc_only_diff_with_its_exemption_event_writes_the_gate(
+    tmp_path: Path,
+) -> None:
+    repo = _feature_repo(tmp_path, "docs/guide.md")
+    subject_hash = _ledger(repo, [_DOC_ONLY_EVENT])
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+
+
+def test_a_doc_only_event_does_not_cover_a_code_diff(repo: Path) -> None:
+    _ledger(repo, [_DOC_ONLY_EVENT])
+
+    result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
     assert not (repo / _GATE).exists()
@@ -187,7 +253,7 @@ def test_a_refusal_removes_a_gate_file_left_by_an_earlier_review(repo: Path) -> 
     (repo / _GATE).parent.mkdir(parents=True, exist_ok=True)
     (repo / _GATE).write_text(subject_hash + "\n")
 
-    result = _write_gate(repo, "--overall", "pass")
+    result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
     assert not (repo / _GATE).exists()

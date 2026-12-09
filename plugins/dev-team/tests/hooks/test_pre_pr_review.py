@@ -144,46 +144,15 @@ def _cli_json(repo: Path, script: Path, *args: str, stdin: str = "") -> dict:
     return json.loads(completed.stdout)
 
 
-def _git_out(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=str(repo), capture_output=True, text=True, check=True
-    ).stdout
-
-
 def _step_3_roster(repo: Path) -> list[str]:
-    """The panel `/code-review` step 3 dispatches for the fixture diff: the
-    resolver's roster narrowed by the change-shape, change-size, and
-    diff-signal gates, each run through its own CLI as step 3 documents."""
-    lib = str(_REPO_ROOT / "plugins" / "dev-team" / "scripts")
-    if lib not in sys.path:
-        sys.path.insert(0, lib)
-    import select_lenses  # type: ignore[import-not-found]
-
-    roster = _roster(repo)
-    shape = _cli_json(repo, _CODE_REVIEW_SCRIPTS / "change_shape.py", "--files", "a.ts")
-    size = _cli_json(
-        repo,
-        _CODE_REVIEW_SCRIPTS / "change_size.py",
-        "--numstat-from",
-        "-",
-        stdin=_git_out(repo, "diff", "--numstat", "main...HEAD"),
-    )
-    impact = _cli_json(
-        repo,
-        _CODE_REVIEW_SCRIPTS / "change_impact.py",
-        "--files",
-        "a.ts",
-        stdin=_git_out(repo, "diff", "--no-color", "main...HEAD"),
-    )
-    scopes, _ = select_lenses.build_review_roster(
-        select_lenses._HERE.parent / "agents",
-        select_lenses._HERE.parent / "knowledge" / "agent-registry.md",
-    )
-    always = {name for name, scope, _ in scopes if scope == select_lenses.SCOPE_ALWAYS}
-    kept = [lens for lens in roster if lens not in shape["skipLenses"]]
-    if size["qualifiesForFastPath"]:
-        kept = [l for l in kept if l not in always or l in size["keepAgents"]]
-    return [lens for lens in kept if lens not in impact["skipLenses"]]
+    """The panel `/code-review` step 3 dispatches for the fixture diff:
+    `required_roster.py`'s output, the resolver's roster narrowed by the
+    change-shape, change-size, and diff-signal gates."""
+    lenses = _cli_json(
+        repo, _CODE_REVIEW_SCRIPTS / "required_roster.py", "--since", "main"
+    )["lenses"]
+    assert len(lenses) >= 2, lenses
+    return lenses
 
 
 def _current_hash(repo: Path) -> str:
@@ -514,6 +483,7 @@ def test_partial_lens_panel_blocks_and_names_the_missing_lens(repo: Path) -> Non
     _write_dispatch_events(repo, roster[:-1], h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
+    assert "were not dispatched" in result.stdout
     assert roster[-1] in result.stdout
     assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
 
@@ -523,6 +493,8 @@ def test_single_dispatch_against_a_multi_lens_roster_blocks(repo: Path) -> None:
     _write_dispatch_events(repo, ["security-review"], h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
+    assert "were not dispatched" in result.stdout
+    assert "correctness-review" in result.stdout
 
 
 def test_unresolvable_lens_roster_blocks(
@@ -626,6 +598,7 @@ def test_single_agent_exemption_does_not_cover_a_partial_panel(repo: Path) -> No
     _write_single_agent_exemption(repo, h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
+    assert "were not dispatched" in result.stdout
 
 
 def test_single_agent_exemption_without_any_dispatch_evidence_blocks(
@@ -770,6 +743,8 @@ def test_single_real_dispatch_then_gh_pr_create_blocks_end_to_end(repo: Path) ->
 
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 2
+    assert "were not dispatched" in result.stdout
+    assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
 
 
 # --- degraded-import fallback shape -----------------------------------------

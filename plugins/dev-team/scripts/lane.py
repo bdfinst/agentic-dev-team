@@ -679,6 +679,7 @@ def _branch_diff(lane_path: Path, trunk_ref: str):
                 text=True,
                 target=target,
                 timeout=lane_core.GIT_TIMEOUT_SECONDS,
+                config_overrides=review_roster_coverage.DIFF_CONFIG_OVERRIDES,
             )
         except subprocess.TimeoutExpired as failure:
             raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure

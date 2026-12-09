@@ -552,24 +552,29 @@ def test_the_review_gate_restores_the_environment_when_the_evaluation_raises(
     assert dict(os.environ) == before
 
 
-def test_the_review_gates_changed_file_list_runs_filtered_and_with_a_timeout(
+def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
     composed_with_origin, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("GIT_DIR", str(other_repository(tmp_path) / ".git"))
-    seen: list[tuple[dict, str | None]] = []
+    seen: list[tuple[list[str], dict, str | None]] = []
     real = lane.git_safe_diff.run_safe_git_diff
 
-    def spy(*args, **kwargs):
-        seen.append((kwargs, os.environ.get("GIT_DIR")))
-        return real(*args, **kwargs)
+    def spy(flags, **kwargs):
+        seen.append((list(flags), kwargs, os.environ.get("GIT_DIR")))
+        return real(flags, **kwargs)
 
     monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", spy)
 
     refusals_for(composed_with_origin)
 
-    assert seen
-    for kwargs, git_dir in seen:
+    assert [flags[0] for flags, _, _ in seen] == [
+        "--name-status",
+        "--numstat",
+        "--no-color",
+    ]
+    for _, kwargs, git_dir in seen:
         assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
+        assert kwargs["config_overrides"] == ("core.quotePath=false",)
         assert git_dir is None
 
 

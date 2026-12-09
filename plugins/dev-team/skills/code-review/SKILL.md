@@ -359,7 +359,7 @@ It runs `sql_anti_patterns.py --gate` and prints `{"dispatch", "status", "messag
 - `dispatch: false`, `status: "ok"` — no SQL in the changeset (docs, SQL-free source). Do not dispatch `sql-review`, and do not report it.
 - `status: "error"` — the detector failed. Do not skip the lens and do not report a pass. Report `sql-review` with status error, naming `message`, and carry `dispatchFailure` into step 5's `dispatchFailures` list (`attempts: 0`: the lens never ran). This is fail-equivalent, same as any other lens that never ran.
 
-If `review-config.json` exists at the repo root, honor its per-agent `"enabled": false` flags.
+If `review-config.json` exists at the repo root, honor its per-agent `"enabled": false` flags. `required_roster.py` (below) applies them and reports each disabled lens under the gate `review-config`.
 
 **Change-shape gate for low-yield lenses (#1254).** After the eligible roster is
 known, drop the two low-yield code lenses (`performance-review`,
@@ -517,7 +517,7 @@ structural signal — exactly the diff shape this gate skips. Widen
 which lens probably no-ops. Same evidence-first discipline
 `knowledge/verification-mode.md` applies to tier-down opt-ins.
 
-**Compute the roster to dispatch with `required_roster.py`.** For a diff-scoped run, dispatch the `lenses` this script prints. It runs `select_lenses.py` and the change-shape, change-size, and diff-signal gates above, in that order, over the same diff. The PR gate recomputes the roster with the same function, so a panel narrowed by hand is refused at `gh pr create`. Report its `skipped` map (lens to gate) as the skip notes above:
+**Compute the roster to dispatch with `required_roster.py`.** For a diff-scoped run, dispatch the `lenses` this script prints. It runs `select_lenses.py`, the `review-config.json` flags, and the change-shape, change-size, and diff-signal gates above, in that order, over the same diff. The PR gate recomputes the roster with the same function, so a panel narrowed by hand is refused at `gh pr create`. Report its `skipped` map (lens to gate) as the skip notes above:
 
 ```bash
 # Auto-scope (uncommitted changes):
