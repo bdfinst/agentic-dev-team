@@ -13,7 +13,7 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -320,3 +320,165 @@ def test_the_writer_and_the_hook_refuse_one_branch_with_the_same_rule(
     assert writer_result.returncode == 1
     assert writer_rule is not None, writer_result.stderr
     assert hook_rules == [writer_rule.group(1)] == ["lens-roster-incomplete"]
+
+
+# -- The round ledger decides escalation ------------------------------------
+
+_RUN_ID_CLI = _PLUGIN / "hooks" / "lib" / "review_run_id.py"
+_ROUND_LEDGER = Path(".claude") / "memory" / "review-round-state.json"
+_UNBLOCK = "fix the outstanding findings and rerun /dev-team:code-review"
+_OTHER_CHANGESET = "round ledger ignored: it belongs to another changeset"
+_OTHER_RUN_ID = "0123456789abcdef"
+
+
+def _run_id(repo: Path) -> str:
+    """The branch's run id, from the CLI step 6a calls."""
+    completed = subprocess.run(
+        ["python3", str(_RUN_ID_CLI), "--branch-diff"],
+        cwd=str(repo),
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return completed.stdout.strip()
+
+
+def _write_round_ledger(
+    repo: Path,
+    *,
+    reason: str | None,
+    run_id: str | None = None,
+    age: timedelta = timedelta(hours=1),
+    rounds: list[dict] | None = None,
+) -> None:
+    started_at = datetime.now(timezone.utc) - age
+    ledger = repo / _ROUND_LEDGER
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(
+        json.dumps(
+            {
+                "run_id": run_id or _run_id(repo),
+                "started_at": started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "all_keys": [],
+                "rounds": (
+                    [{"round": 3, "reason": reason}] if rounds is None else rounds
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize(
+    ("reason", "message"),
+    [
+        ("round-cap", "round cap reached"),
+        (None, "fix loop unfinished"),
+        ("stalled", "fix loop ended with stalled"),
+    ],
+    ids=["round-cap", "unfinished", "stalled"],
+)
+def test_an_unconverged_round_ledger_refuses_without_the_escalation_flag(
+    repo: Path, reason: str | None, message: str
+) -> None:
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason=reason)
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert "round 3" in result.stderr
+    assert _UNBLOCK in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_converged_round_ledger_writes_the_gate(repo: Path) -> None:
+    subject_hash = _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="converged")
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+
+
+def test_a_converged_ledger_does_not_excuse_a_missing_lens(repo: Path) -> None:
+    _dispatched(repo, _roster(repo)[:-1])
+    _write_round_ledger(repo, reason="converged")
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert "lens-roster-incomplete" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_ledger_for_another_changeset_is_noted_and_leaves_the_decision_to_the_flag(
+    repo: Path,
+) -> None:
+    subject_hash = _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="round-cap", run_id=_OTHER_RUN_ID)
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _OTHER_CHANGESET in result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+
+
+@pytest.mark.parametrize(
+    "ledger",
+    [
+        pytest.param(None, id="absent"),
+        pytest.param("{not json", id="malformed"),
+        pytest.param([], id="empty-rounds"),
+        pytest.param(timedelta(hours=24, minutes=1), id="24h01m-old"),
+    ],
+)
+def test_an_unusable_round_ledger_is_no_evidence_so_the_gate_is_written(
+    repo: Path, ledger: str | list | timedelta | None
+) -> None:
+    subject_hash = _dispatched(repo, _roster(repo))
+    if isinstance(ledger, timedelta):
+        _write_round_ledger(repo, reason="round-cap", age=ledger)
+    elif isinstance(ledger, list):
+        _write_round_ledger(repo, reason=None, rounds=ledger)
+    elif ledger is not None:
+        (repo / _ROUND_LEDGER).parent.mkdir(parents=True, exist_ok=True)
+        (repo / _ROUND_LEDGER).write_text(ledger, encoding="utf-8")
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+    assert _OTHER_CHANGESET not in result.stderr
+
+
+def test_a_round_ledger_just_under_24_hours_old_still_refuses(repo: Path) -> None:
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=23, minutes=59))
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert "round cap reached" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "ledger_run_id", [None, _OTHER_RUN_ID], ids=["this-changeset", "another"]
+)
+def test_the_escalation_flag_refuses_whatever_the_ledger_says(
+    repo: Path, ledger_run_id: str | None
+) -> None:
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="round-cap", run_id=ledger_run_id)
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass", "--escalated")
+
+    assert result.returncode == 1
+    assert not (repo / _GATE).exists()

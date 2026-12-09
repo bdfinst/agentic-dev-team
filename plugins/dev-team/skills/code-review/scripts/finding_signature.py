@@ -82,6 +82,12 @@ ACTIONABLE_CONFIDENCES = frozenset({"high", "medium"})
 #: than round 9.
 MAX_ROUNDS = 4
 
+#: A round's `reason`: the loop ended because no new actionable finding was left.
+REASON_CONVERGED = "converged"
+
+#: A round's `reason`: the loop ended because it hit `MAX_ROUNDS`.
+REASON_ROUND_CAP = "round-cap"
+
 _TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?")
 _LINE_REF_RE = re.compile(
     r"(?::\d+(?::\d+)?\b)|(?:\bl(?:ine)?s?\.?\s*\d+(?:\s*[-,]\s*\d+)*)", re.IGNORECASE
@@ -292,9 +298,9 @@ def classify_round(
     actionable_new = [f for f in new if is_actionable(f, honor_verdict=honor_verdict)]
 
     if round_number >= MAX_ROUNDS:
-        terminate, reason = True, "round-cap"
+        terminate, reason = True, REASON_ROUND_CAP
     elif not actionable_new:
-        terminate, reason = True, "converged"
+        terminate, reason = True, REASON_CONVERGED
     else:
         terminate, reason = False, None
 
@@ -328,7 +334,8 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _age_seconds(iso: str) -> float | None:
+def _age_seconds(iso: str, now=None) -> float | None:
+    """Seconds from `iso` to `now` (default: the current time)."""
     from datetime import datetime, timezone
 
     try:
@@ -337,14 +344,14 @@ def _age_seconds(iso: str) -> float | None:
         )
     except (TypeError, ValueError):
         return None
-    return (datetime.now(timezone.utc) - stamp).total_seconds()
+    return ((now or datetime.now(timezone.utc)) - stamp).total_seconds()
 
 
 def _empty_state() -> dict:
     return {"rounds": [], "all_keys": [], "run_id": None, "started_at": None}
 
 
-def _load_state(state_path, run_id, round_number: int, force_reset: bool):
+def _load_state(state_path, run_id, round_number: int, force_reset: bool, now=None):
     """Load the durable ledger, discarding it when it belongs to a different
     run. Returns `(state, reset_reason)`; `reset_reason` is `None` when a
     stored ledger was legitimately resumed.
@@ -387,13 +394,52 @@ def _load_state(state_path, run_id, round_number: int, force_reset: bool):
     if run_id is not None and stored.get("run_id") != run_id:
         return _empty_state(), "run-id-mismatch"
 
-    age = _age_seconds(stored.get("started_at"))
+    age = _age_seconds(stored.get("started_at"), now)
     if age is not None and age > STATE_TTL_SECONDS:
         return _empty_state(), "stale-state"
 
     stored.setdefault("rounds", [])
     stored.setdefault("all_keys", [])
     return stored, None
+
+
+class RoundOutcome(NamedTuple):
+    """How a review's round ledger ended, as `last_round_outcome` reads it.
+
+    `found` is False when no usable ledger exists for this run id: it is
+    absent, malformed, empty, stale, or built for another changeset. Then
+    `reason` and `round_number` are `None`, and `other_changeset` says whether
+    the ledger was skipped because it belongs to another run id. When `found`
+    is True, `reason` is the last round's `reason` (`None` while the loop was
+    still running) and `round_number` is that round's number.
+    """
+
+    found: bool
+    reason: str | None
+    round_number: int | None
+    other_changeset: bool
+
+
+def last_round_outcome(state_path, run_id, *, now=None) -> RoundOutcome:
+    """Read the last round of the ledger at `state_path` for `run_id`, without
+    writing. A ledger counts only when `_load_state` would resume it: the same
+    run id and under `STATE_TTL_SECONDS` old at `now` (default: the current
+    time). A malformed ledger, or one with no rounds, counts as no evidence."""
+    state, reset_reason = _load_state(state_path, run_id, 2, False, now=now)
+    no_evidence = RoundOutcome(False, None, None, reset_reason == "run-id-mismatch")
+    rounds = state.get("rounds")
+    if reset_reason is not None or not isinstance(rounds, list) or not rounds:
+        return no_evidence
+    last = rounds[-1]
+    if not isinstance(last, dict):
+        return no_evidence
+    round_number = last.get("round")
+    return RoundOutcome(
+        True,
+        last.get("reason"),
+        round_number if is_line_number(round_number) else None,
+        False,
+    )
 
 
 def _read_stdin(flag: str) -> str:

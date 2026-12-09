@@ -711,6 +711,21 @@ Every later round records itself the same way from step 6a — see that step's
 "Record each round" item for the `--fix-diff` argument that turns
 `fix_provenance_new` into the "the previous fix introduced this" signal.
 
+**Reset the round ledger at round 1.** Also classify round 1 against the round
+ledger (step 6a's "Round ledger and termination rules"), with the same
+findings file and the `RUN_ID` that block computes. Round 1 discards any ledger
+an earlier review left, so the gate writer in step 9 never reads an earlier
+review's round cap as this review's escalation:
+
+```bash
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
+  --round 1 --findings <path-to-this-round's-findings.json> \
+  --run-id "$RUN_ID" \
+  --state .claude/memory/review-round-state.json
+```
+
+Do not pass `--deep-applied`: the refute pass has not run yet.
+
 #### 5c. Consolidate cross-agent findings
 
 When multiple agents flag the same `file:line`, emit one `topFindings` entry: `severity` = the single **highest** enum for that finding, `agents` = an array of the reporting agents (e.g. `["structure-review", "correctness-review"]`). Never pack multiple values into `severity` or any agent scalar — no slash- or comma-joined strings. Every scalar field stays single-valued; multi-agent attribution lives only in the `agents: []` array. Schema: [`output-format.md`](output-format.md#aggregated-json-result---json-flag).
@@ -1052,13 +1067,13 @@ Who decides each condition:
 | Condition | Decided by |
 | --- | --- |
 | `overall` (`pass`/`warn`/`fail`; a non-empty `dispatchFailures` list forces `fail`, per step 7) | This review's aggregated result, passed as `--overall` |
-| Step 6a exited by escalation (iteration limit, round cap, not converging), at any severity | This review, passed as `--escalated` |
+| Step 6a exited by escalation (iteration limit, round cap, not converging), at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. `--escalated` can only make the check stricter; it never opens the gate |
 | Branch-diff hash | The writer (`review_gate_hash` branch-diff mode, same as the PR hook) |
 | No outstanding `dispatch-failure` event for this content — the gate file must not be written while any dispatch failure is outstanding | The writer, from the dispatch ledger |
 | Every required lens dispatched recently for this content | The writer, from the dispatch ledger against the roster it recomputes from the diff — never this run's own roster |
 | Doc-only exemption | The writer, from the `doc-only` boundary event plus its own doc-only check of the diff |
 
-`hooks/pre_pr_review.py` applies the same ledger checks again at `gh pr create` time, through the same function, so a gate file written any other way still has to pass them. A refusal exits 1 and names the reason on stderr. Report it; do not retry the write. A `--agent <name>` review is a partial panel: the writer refuses it, and the PR needs a full `/code-review` first.
+`hooks/pre_pr_review.py` applies the same ledger checks again at `gh pr create` time, through the same function, so a gate file written any other way still has to pass them. A refusal exits 1 and names the reason on stderr. Report it; do not retry the write. A refusal for an unfinished or escalated fix loop names its own way out: fix the outstanding findings and rerun `/dev-team:code-review`, whose round 1 resets the round ledger. A `--agent <name>` review is a partial panel: the writer refuses it, and the PR needs a full `/code-review` first.
 
 ## Lint candidate finder
 

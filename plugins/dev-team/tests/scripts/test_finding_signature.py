@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -539,6 +540,121 @@ class TestRoundStateLifecycle:
 
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["new"] == 1
+
+
+_CLOCK = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _write_ledger(path, *, run_id="abc", started_at=None, rounds=None):
+    path.write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "started_at": started_at or _stamp(_CLOCK - timedelta(hours=1)),
+                "all_keys": [],
+                "rounds": (
+                    [{"round": 4, "reason": "round-cap"}] if rounds is None else rounds
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+class TestLastRoundOutcome:
+    """The writer's read-only view of the ledger: what ended the last round, or
+    that there is no usable evidence."""
+
+    def test_a_usable_ledger_reports_its_last_rounds_reason_and_number(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(
+            state,
+            rounds=[
+                {"round": 1, "reason": None},
+                {"round": 2, "reason": "converged"},
+            ],
+        )
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(True, "converged", 2, False)
+
+    def test_a_round_still_running_reports_no_reason(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=[{"round": 1, "reason": None}])
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert (outcome.found, outcome.reason) == (True, None)
+
+    def test_a_ledger_for_another_run_id_is_no_evidence_and_is_reported(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, run_id="other")
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, True)
+
+    def test_an_absent_ledger_is_no_evidence(self, tmp_path):
+        outcome = fs.last_round_outcome(tmp_path / "missing.json", "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        "content",
+        ["{not json", "[]", json.dumps({"run_id": "abc", "rounds": []})],
+        ids=["malformed", "not-an-object", "empty-rounds"],
+    )
+    def test_a_malformed_or_empty_ledger_is_no_evidence(self, tmp_path, content):
+        state = tmp_path / "s.json"
+        state.write_text(content, encoding="utf-8")
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        ("age", "found"),
+        [
+            (timedelta(hours=23, minutes=59), True),
+            (timedelta(hours=24, minutes=1), False),
+        ],
+        ids=["23h59m-honored", "24h01m-ignored"],
+    )
+    def test_a_ledger_older_than_24_hours_is_no_evidence(self, tmp_path, age, found):
+        state = tmp_path / "s.json"
+        _write_ledger(state, started_at=_stamp(_CLOCK - age))
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome.found is found
+
+    def test_reading_never_writes_the_ledger(self, tmp_path):
+        state = tmp_path / "s.json"
+        _write_ledger(state, run_id="other")
+        before = state.read_text(encoding="utf-8")
+
+        fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert state.read_text(encoding="utf-8") == before
+
+
+def test_round_one_with_no_findings_over_a_round_capped_ledger_converges(tmp_path):
+    state = tmp_path / "s.json"
+    _write_ledger(
+        state, started_at=_stamp(datetime.now(timezone.utc) - timedelta(hours=1))
+    )
+
+    result = _run_cli(["--round", "1", "--run-id", "abc", "--state", str(state)], "[]")
+
+    assert result.returncode == 0, result.stderr
+    assert fs.last_round_outcome(state, "abc") == fs.RoundOutcome(
+        True, "converged", 1, False
+    )
 
 
 def test_normalize_path_uses_forward_slashes_and_drops_a_leading_dot_slash():
