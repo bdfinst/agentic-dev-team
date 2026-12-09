@@ -21,7 +21,7 @@ import pytest
 from model_effort import estimate, external, paths
 from model_effort.agent_file import load_agent_file
 from model_effort.agent_spec import build_agent_spec
-from model_effort.arm import Arm
+from model_effort.arm import Arm, SystemPrompt
 from model_effort.fixtures import resolve_fixtures
 
 # An arm may cost less than estimated, never more.
@@ -45,7 +45,12 @@ def _arm_estimate_usd(
     agent: str, system_prompt: str, arm: dict, pricing: dict
 ) -> float:
     """Today's estimate for the trials the arm actually ran, fixture by fixture."""
-    model_arm = Arm(arm["label"], arm["model_id"], arm["effort"])
+    model_arm = Arm(
+        arm["label"],
+        arm["model_id"],
+        arm["effort"],
+        SystemPrompt(system_prompt, "agent.md"),
+    )
     total = 0.0
     for fixture_block in arm["fixtures"]:
         (fixture,) = resolve_fixtures(
@@ -53,7 +58,6 @@ def _arm_estimate_usd(
         )
         run_estimate = estimate.estimate_run(
             [model_arm],
-            system_prompt,
             [fixture],
             len(fixture_block["trials"]),
             pricing,

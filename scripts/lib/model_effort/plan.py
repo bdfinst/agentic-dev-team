@@ -70,6 +70,10 @@ class RunPlan:
     # True for a stress-matrix run: current, step-down and step-up arms, and a verdict.
     stress: bool = False
 
+    def __post_init__(self) -> None:
+        for arm in self.arms:
+            arm.require_prompt()
+
     @property
     def fixtures(self) -> tuple[ResolvedFixture, ...]:
         """The fixtures to run, as paths into the plan's snapshot."""
@@ -147,12 +151,7 @@ def plan_run(
     )
     _refuse_fixtures_the_grader_cannot_use(agent, grading, fixtures)
     _check_expected_entries(agent, fixtures, eval_paths)
-    arms = tuple(
-        agent_spec.with_prompt(arm)
-        for arm in _arms_for(
-            agent, agent_spec, candidate_model, candidate_effort, stress_axis
-        )
-    )
+    arms = _arms_for(agent, agent_spec, candidate_model, candidate_effort, stress_axis)
     named = arms[0] if stress_axis is not None else arms[-1]
     if grading.judge is not None:
         check_judge_tier(grading.judge, [arm.model for arm in arms])
@@ -212,7 +211,9 @@ def _arms_for(
     stress_axis: Axis | None,
 ) -> tuple[Arm, ...]:
     if stress_axis is not None:
-        arms = stress_arms(agent_spec.model, agent_spec.effort, stress_axis)
+        arms = stress_arms(
+            agent_spec.model, agent_spec.effort, stress_axis, agent_spec.arm
+        )
         if len(arms) == 1:
             raise UsageError(
                 f"agent {agent!r} at {agent_spec.model}/{agent_spec.effort} "
@@ -220,7 +221,7 @@ def _arms_for(
             )
         return arms
     baseline = agent_spec.baseline_arm()
-    candidate = Arm(
+    candidate = agent_spec.arm(
         CANDIDATE_LABEL,
         candidate_model or baseline.model,
         candidate_effort or baseline.effort,

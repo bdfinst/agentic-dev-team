@@ -22,8 +22,8 @@ from .outcome import Outcome, resolve_outcome
 from .paths import EvalPaths, SnapshotPaths
 from .tools import resolve_tool_profile
 
-# The one place a trial outcome becomes a harness-error class. `PASS` has no
-# entry: it carries the agent's native JSON instead of an error.
+# The dispatch error-class view of the outcomes that `outcome.trial_kind` calls
+# harness errors. `PASS` has no entry: it carries the agent's native JSON.
 CLASS_TIMEOUT = "timeout"
 CLASS_DISPATCH_ERROR = "dispatch_error"
 CLASS_PARSE_FAILURE = "parse_failure"

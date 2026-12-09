@@ -19,7 +19,7 @@ from model_effort import (
     paths,
     tools,
 )
-from model_effort.arm import CANDIDATE_LABEL, Arm
+from model_effort.arm import CANDIDATE_LABEL, Arm, SystemPrompt
 
 
 def write_agent_file(
@@ -108,7 +108,7 @@ def trial_config(
             label=CANDIDATE_LABEL,
             model=model,
             effort=effort,
-            system_prompt=system_prompt,
+            prompt=SystemPrompt(system_prompt, "agent.md"),
         ),
         profile=profile,
         snapshot_paths=snapshot_paths or snapshot_paths_with(),

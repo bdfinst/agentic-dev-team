@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import io
 import json
 from pathlib import Path
 
@@ -18,11 +17,11 @@ from ab_results import (
     trial_result,
 )
 from ab_stub_claude import StubClaude, flag_value, verdict_call
-from model_effort import artifact, estimate, execution, invocation, runner, session
+from model_effort import artifact, estimate, execution, invocation, runner
 from model_effort.agent_spec import AgentSpec
-from model_effort.arm import BASELINE_LABEL, Arm
+from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm, SystemPrompt
 from model_effort.fixtures import FixtureKind
-from model_effort.outcome import GRADED_OUTCOMES, Outcome
+from model_effort.outcome import GRADED_OUTCOMES, Outcome, TrialKind, trial_kind
 from model_effort.paths import REPO_ROOT
 from model_effort.run_status import AbortReason
 from model_effort.run_types import ArmRun, FixtureTrials, TrialSettings
@@ -47,7 +46,7 @@ def _estimate(trials_per_arm: int, labels=tuple(ARM_PROMPTS)) -> estimate.RunEst
 
 def _plan_with_prompted_arms(scout_plan):
     arms = tuple(
-        Arm(label, "haiku", "low", system_prompt=prompt, prompt_source=source)
+        Arm(label, "haiku", "low", SystemPrompt(prompt, source))
         for label, (prompt, source) in ARM_PROMPTS.items()
     )
     return dataclasses.replace(scout_plan, arms=arms)
@@ -80,7 +79,7 @@ def test_the_artifact_records_each_arms_prompt_source():
     runs = [
         dataclasses.replace(
             arm_run_of(label, [trial_result(Outcome.PASS)]),
-            arm=Arm(label, "haiku", "high", prompt, source),
+            arm=Arm(label, "haiku", "high", SystemPrompt(prompt, source)),
         )
         for label, (prompt, source) in ARM_PROMPTS.items()
     ]
@@ -92,34 +91,6 @@ def test_the_artifact_records_each_arms_prompt_source():
     assert {arm["label"]: arm["prompt_source"] for arm in built["arms"]} == {
         label: source for label, (_, source) in ARM_PROMPTS.items()
     }
-
-
-def test_an_arm_with_its_own_prompt_keeps_it_and_its_source():
-    arm = Arm("lens", "haiku", "low", system_prompt="own", prompt_source="own.md")
-
-    assert arm.with_default_prompt("default", "default.md") == arm
-
-
-def test_an_arm_with_no_prompt_takes_the_given_prompt_and_source():
-    arm = Arm("lens", "haiku", "low")
-
-    filled = arm.with_default_prompt("default", "default.md")
-
-    assert (filled.system_prompt, filled.prompt_source) == ("default", "default.md")
-
-
-def test_an_arm_with_a_prompt_but_no_source_gets_the_given_source():
-    arm = Arm("lens", "haiku", "low", system_prompt="own")
-
-    filled = arm.with_default_prompt("default", "default.md")
-
-    assert (filled.system_prompt, filled.prompt_source) == ("own", "default.md")
-
-
-def test_an_empty_prompt_is_a_prompt_not_an_unset_one():
-    arm = Arm("lens", "haiku", "low", system_prompt="", prompt_source="empty.md")
-
-    assert arm.with_default_prompt("default", "default.md") == arm
 
 
 def test_building_the_command_for_an_arm_with_no_prompt_names_the_arm():
@@ -139,41 +110,45 @@ def test_the_baseline_arm_records_the_agent_files_repo_relative_path():
         BASELINE_LABEL,
         "sonnet",
         "high",
-        system_prompt="You scout.",
-        prompt_source="plugins/dev-team/agents/scout.md",
+        SystemPrompt("You scout.", "plugins/dev-team/agents/scout.md"),
     )
+
+
+def test_an_arm_built_through_the_agent_spec_runs_the_agents_prompt_on_its_own_model():
+    agent_file = REPO_ROOT / "plugins" / "dev-team" / "agents" / "scout.md"
+    spec = AgentSpec("sonnet", "high", "You scout.", agent_file)
+
+    arm = spec.arm(CANDIDATE_LABEL, "haiku", "low")
+
+    assert (arm.model, arm.effort, arm.prompt) == (
+        "haiku",
+        "low",
+        SystemPrompt("You scout.", "plugins/dev-team/agents/scout.md"),
+    )
+
+
+def test_a_plan_refuses_an_arm_with_no_prompt_naming_the_arm(scout_plan):
+    arms = (*scout_plan.arms, Arm("promptless", "haiku", "low"))
+
+    with pytest.raises(ValueError, match="'promptless' has no system prompt"):
+        dataclasses.replace(scout_plan, arms=arms)
 
 
 SHORT_PROMPT = "s" * 100
 LONG_PROMPT = "l" * 40_000
 
 
-def _estimated_total(planned, prompts, pricing_table=TEST_PRICING) -> float:
-    arms = tuple(
-        dataclasses.replace(arm, system_prompt=prompt, prompt_source="p.md")
-        for arm, prompt in zip(planned.arms, prompts, strict=True)
+def test_the_estimate_sizes_each_arm_from_its_own_prompt(scout_plan):
+    arms = (
+        Arm("short", "haiku", "low", SystemPrompt(SHORT_PROMPT, "p.md")),
+        Arm("long", "haiku", "low", SystemPrompt(LONG_PROMPT, "p.md")),
     )
-    settings = TrialSettings(TrialCount(1, "test"), TIMEOUT_SECONDS, "claude")
-    console = session.Console(
-        io.StringIO(), lambda: False, io.StringIO(), io.StringIO()
+
+    run_estimate = estimate.estimate_run(arms, scout_plan.fixtures, 1, TEST_PRICING)
+
+    assert run_estimate.cost_usd_for_arm("short") < run_estimate.cost_usd_for_arm(
+        "long"
     )
-    return session.estimate_and_echo(
-        dataclasses.replace(planned, arms=arms),
-        settings,
-        None,
-        pricing_table,
-        console,
-    ).estimated_total_usd
-
-
-def test_the_estimate_sizes_every_arm_from_the_longest_arm_prompt(world, scout_plan):
-    all_short = _estimated_total(scout_plan, [SHORT_PROMPT, SHORT_PROMPT])
-    long_first = _estimated_total(scout_plan, [LONG_PROMPT, SHORT_PROMPT])
-    long_last = _estimated_total(scout_plan, [SHORT_PROMPT, LONG_PROMPT])
-    all_long = _estimated_total(scout_plan, [LONG_PROMPT, LONG_PROMPT])
-
-    assert all_short < long_first
-    assert long_first == long_last == all_long
 
 
 def _record_runs():
@@ -182,7 +157,7 @@ def _record_runs():
     match = dataclasses.replace(match, matched_severity="error")
     miss = trial_result(Outcome.GRADED_FAIL, cost=0.5, wall_clock_s=7.0)
     timeout = dataclasses.replace(
-        trial_result(Outcome.TIMEOUT, cost=0.0, wall_clock_s=30.0),
+        trial_result(Outcome.TIMEOUT, cost=0.0, cost_reported=False, wall_clock_s=30.0),
         error="trial exceeded the time limit",
     )
     return [arm_run_of("lens", [match, miss, timeout])]
@@ -205,30 +180,33 @@ def test_read_artifact_returns_every_trial_record_field_the_writer_emitted():
             arm="lens",
             case_id="f",
             trial_index=1,
-            kind=artifact.TrialKind.MATCH,
+            kind=TrialKind.MATCH,
             harness_error_reason=None,
             matched_severity="error",
             cost_usd=0.25,
+            cost_reported=True,
             wall_clock_s=12.5,
         ),
         artifact.TrialRecord(
             arm="lens",
             case_id="f",
             trial_index=2,
-            kind=artifact.TrialKind.MISS,
+            kind=TrialKind.MISS,
             harness_error_reason=None,
             matched_severity=None,
             cost_usd=0.5,
+            cost_reported=True,
             wall_clock_s=7.0,
         ),
         artifact.TrialRecord(
             arm="lens",
             case_id="f",
             trial_index=3,
-            kind=artifact.TrialKind.HARNESS_ERROR,
+            kind=TrialKind.HARNESS_ERROR,
             harness_error_reason="trial exceeded the time limit",
             matched_severity=None,
             cost_usd=0.0,
+            cost_reported=False,
             wall_clock_s=30.0,
         ),
     )
@@ -258,7 +236,7 @@ def test_every_trial_that_could_not_be_graded_reads_back_as_a_harness_error(outc
 
     (record,) = read.trials
     assert (record.kind, record.harness_error_reason) == (
-        artifact.TrialKind.HARNESS_ERROR,
+        TrialKind.HARNESS_ERROR,
         f"{outcome.value} happened",
     )
 
@@ -338,5 +316,53 @@ def test_each_trial_records_the_wall_clock_seconds_it_took(world, scout_plan):
         for arm_run in result.arm_runs
         for fixture in arm_run.fixture_trials
     }
-    assert len(set(elapsed_by_trial.values())) == len(elapsed_by_trial) == 4
+    planned_trials = len(scout_plan.arms) * len(scout_plan.fixtures)
+    assert (
+        len(set(elapsed_by_trial.values())) == len(elapsed_by_trial) == planned_trials
+    )
     assert recorded == elapsed_by_trial
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (Outcome.PASS, TrialKind.MATCH),
+        (Outcome.GRADED_FAIL, TrialKind.MISS),
+        *[
+            (member, TrialKind.HARNESS_ERROR)
+            for member in Outcome
+            if member not in GRADED_OUTCOMES
+        ],
+    ],
+)
+def test_a_trial_with_no_gradeable_output_is_a_harness_error_never_a_miss(
+    outcome, expected
+):
+    assert trial_kind(outcome) is expected
+
+
+def _record(kind: TrialKind, reason: str | None) -> artifact.TrialRecord:
+    return artifact.TrialRecord(
+        arm="lens",
+        case_id="f",
+        trial_index=1,
+        kind=kind,
+        harness_error_reason=reason,
+        matched_severity=None,
+        cost_usd=0.0,
+        cost_reported=True,
+        wall_clock_s=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        (TrialKind.HARNESS_ERROR, None),
+        (TrialKind.MATCH, "unexpected reason"),
+        (TrialKind.MISS, "unexpected reason"),
+    ],
+)
+def test_a_record_has_a_reason_exactly_when_it_is_a_harness_error(kind, reason):
+    with pytest.raises(ValueError, match="lens/f/1"):
+        _record(kind, reason)

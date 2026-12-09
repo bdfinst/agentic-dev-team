@@ -43,6 +43,24 @@ INFRA_OUTCOMES = frozenset({Outcome.CLI_ERROR, Outcome.TIMEOUT, Outcome.JUDGE_ER
 GRADED_OUTCOMES = frozenset({Outcome.PASS, Outcome.GRADED_FAIL})
 
 
+class TrialKind(StrEnum):
+    """What one trial came to, for the cases a lens is judged on."""
+
+    MATCH = "match"
+    MISS = "miss"
+    HARNESS_ERROR = "harness_error"
+
+
+def trial_kind(outcome: Outcome) -> TrialKind:
+    """A graded pass is a match and any other graded outcome a miss.
+
+    A trial with no gradeable output is a harness error, never a miss.
+    """
+    if outcome not in GRADED_OUTCOMES:
+        return TrialKind.HARNESS_ERROR
+    return TrialKind.MATCH if outcome is Outcome.PASS else TrialKind.MISS
+
+
 class GraderUnavailableError(RuntimeError):
     """The grader could not judge the answer for a reason outside the answer."""
 

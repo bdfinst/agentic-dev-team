@@ -122,7 +122,6 @@ def fixture_size_bytes(path: Path) -> int:
 
 def estimate_run(
     arms: Sequence[Arm],
-    system_prompt: str,
     fixtures: Sequence[ResolvedFixture],
     trials_per_fixture: int,
     pricing_table: dict,
@@ -131,21 +130,26 @@ def estimate_run(
 ) -> RunEstimate:
     """Estimate each arm's cost: (input + output allowance) priced, times fixtures times trials.
 
+    An arm's input is sized from its own system prompt.
+
     With a rubric `judge`, also estimate one judgement per trial of every arm;
     `judge_sees_changes` (a sandboxed agent) adds an answer-sized allowance for
     the diff of what the trial changed.
 
     Raises:
         UsageError: an arm's or the judge's model has no rate in `pricing_table`.
+        ValueError: an arm has no system prompt.
     """
     rates = _rates_by_arm(arms, pricing_table)
-    input_tokens = sum(_input_tokens(system_prompt, fixture) for fixture in fixtures)
     return RunEstimate(
         by_arm=tuple(
             (
                 arm.label,
                 _arm_cost_usd(
-                    rates[arm.label], input_tokens, len(fixtures), trials_per_fixture
+                    rates[arm.label],
+                    _arm_input_tokens(arm, fixtures),
+                    len(fixtures),
+                    trials_per_fixture,
                 ),
             )
             for arm in arms
@@ -226,6 +230,12 @@ def _rates_by_arm(arms: Sequence[Arm], pricing_table: dict) -> dict[str, dict]:
             "or choose a priced model, because the cost estimate and spend limit need a rate"
         )
     return rates
+
+
+def _arm_input_tokens(arm: Arm, fixtures: Sequence[ResolvedFixture]) -> float:
+    """Input tokens one trial of `arm` on each fixture is assumed to send, summed."""
+    prompt = arm.require_prompt().text
+    return sum(_input_tokens(prompt, fixture) for fixture in fixtures)
 
 
 def _input_tokens(system_prompt: str, fixture: ResolvedFixture) -> float:

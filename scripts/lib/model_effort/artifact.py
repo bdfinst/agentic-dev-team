@@ -1,22 +1,22 @@
-"""Assemble the run artifact: pure data in, JSON-ready dict out.
+"""Build the run artifact and read it back; both directions are pure.
 
-No clock, git, random or file access happens here; the CLI supplies those and
-the artifact store does the write. The schema is the one the A/B harness
-contract defines.
+`build_artifact` turns run data into a JSON-ready dict and `read_artifact` turns
+a built dict into typed trial records. No clock, git, random or file access
+happens here; the CLI supplies those and the artifact store does the write. The
+schema is the one the A/B harness contract defines.
 """
 
 from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping, Sequence
-from enum import StrEnum
 
 from .arm import BASELINE_LABEL
 from .arm_totals import ArmTotals, compute_arm_totals
 from .eligibility import tier_change_eligible
 from .estimate import RunEstimate
 from .grader_config import DEFAULT_GRADING, AgentGrading
-from .outcome import Outcome, TrialResult
+from .outcome import Outcome, TrialKind, TrialResult, trial_kind
 from .paths import relative_to_repo
 from .run_status import AbortReason, RunStatus
 from .run_types import ArmRun, FixtureTrials, RunMetadata
@@ -110,7 +110,7 @@ def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) 
         "model_id": model_id,
         "model_id_note": model_id_note,
         "effort": arm.effort,
-        "prompt_source": arm.prompt_source,
+        "prompt_source": None if arm.prompt is None else arm.prompt.source,
         "tools_enabled": list(profile.enabled_tools),
         "tools_withheld": list(profile.withheld_tools),
         "trials_per_fixture": arm_run.trials_per_fixture,
@@ -189,14 +189,6 @@ class ArtifactSchemaError(ValueError):
     """An artifact was written under a schema version this reader does not read."""
 
 
-class TrialKind(StrEnum):
-    """What one trial came to, for the cases a lens is judged on."""
-
-    MATCH = "match"
-    MISS = "miss"
-    HARNESS_ERROR = "harness_error"
-
-
 @dataclasses.dataclass(frozen=True)
 class TrialRecord:
     """One trial: where it ran, how it came out, and what it cost.
@@ -204,7 +196,9 @@ class TrialRecord:
     `trial_index` is 1-based within the arm's trials on the case. The reason is
     set exactly for a harness error. `matched_severity` is the severity of the
     expected finding the trial matched; nothing sets it yet, so it is always
-    `None` until the grading steps that record it land.
+    `None` until the grading steps that record it land. `cost_reported` is false
+    when the trial's stream reported no cost, so `cost_usd` of 0.0 is then not a
+    measurement.
     """
 
     arm: str
@@ -214,7 +208,17 @@ class TrialRecord:
     harness_error_reason: str | None
     matched_severity: str | None
     cost_usd: float
+    cost_reported: bool
     wall_clock_s: float
+
+    def __post_init__(self) -> None:
+        is_error = self.kind is TrialKind.HARNESS_ERROR
+        if is_error != (self.harness_error_reason is not None):
+            raise ValueError(
+                f"trial {self.arm}/{self.case_id}/{self.trial_index}: a reason is "
+                f"set exactly for a harness error, got kind {self.kind.value!r} "
+                f"and reason {self.harness_error_reason!r}"
+            )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -224,10 +228,6 @@ class RunArtifact:
     run_id: str
     incomplete: bool
     trials: tuple[TrialRecord, ...]
-
-
-# A graded answer is a match or a miss; any other outcome means the trial could not be graded.
-_GRADED_KINDS = {Outcome.PASS: TrialKind.MATCH, Outcome.GRADED_FAIL: TrialKind.MISS}
 
 
 def read_artifact(raw: Mapping) -> RunArtifact:
@@ -254,7 +254,7 @@ def read_artifact(raw: Mapping) -> RunArtifact:
 
 
 def _trial_record(trial: Mapping) -> TrialRecord:
-    kind = _GRADED_KINDS.get(Outcome(trial["outcome"]), TrialKind.HARNESS_ERROR)
+    kind = trial_kind(Outcome(trial["outcome"]))
     return TrialRecord(
         arm=trial["arm"],
         case_id=trial["case_id"],
@@ -265,5 +265,6 @@ def _trial_record(trial: Mapping) -> TrialRecord:
         else None,
         matched_severity=trial["matched_severity"],
         cost_usd=trial["cost_usd"],
+        cost_reported=trial["cost_reported"],
         wall_clock_s=trial["wall_clock_s"],
     )

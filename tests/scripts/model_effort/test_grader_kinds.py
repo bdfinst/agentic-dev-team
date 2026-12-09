@@ -40,7 +40,7 @@ from model_effort import (
     trial_count,
     work_diff,
 )
-from model_effort.arm import Arm
+from model_effort.arm import Arm, SystemPrompt
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.formatting import format_usd
@@ -1768,10 +1768,14 @@ class TestJudgeCost:
             expected_clean=False,
         )
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
-        arms = [Arm("baseline", "haiku", "low"), Arm("candidate", "sonnet", "low")]
+        prompt = SystemPrompt("p", "agent.md")
+        arms = [
+            Arm("baseline", "haiku", "low", prompt),
+            Arm("candidate", "sonnet", "low", prompt),
+        ]
 
-        one = estimate.estimate_run(arms, "p", [fixture], 1, PRICING, judge=judge)
-        three = estimate.estimate_run(arms, "p", [fixture], 3, PRICING, judge=judge)
+        one = estimate.estimate_run(arms, [fixture], 1, PRICING, judge=judge)
+        three = estimate.estimate_run(arms, [fixture], 3, PRICING, judge=judge)
 
         assert one.judge_usd > 0
         assert three.judge_usd == pytest.approx(3 * one.judge_usd)
@@ -1781,7 +1785,7 @@ class TestJudgeCost:
         self, tmp_path
     ):
         judge = rubric_file.Judge(OPUS_JUDGE, "high", Path("r.md"), RUBRIC_TEXT, ("a",))
-        arms = [Arm("baseline", "haiku", "low")]
+        arms = [Arm("baseline", "haiku", "low", SystemPrompt("p", "agent.md"))]
 
         def estimate_judge_usd(name: str) -> float:
             path = tmp_path / name
@@ -1793,7 +1797,7 @@ class TestJudgeCost:
                 expected_clean=False,
             )
             return estimate.estimate_run(
-                arms, "p", [fixture], 1, PRICING, judge=judge
+                arms, [fixture], 1, PRICING, judge=judge
             ).judge_usd
 
         short = estimate_judge_usd("a")

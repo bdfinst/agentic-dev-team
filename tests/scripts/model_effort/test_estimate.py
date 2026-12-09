@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ from ab_results import flat_run_estimate, trial_result
 from ab_world import arm_block, cli, passing_stub, read_artifact
 from model_effort import estimate, invocation
 from model_effort import fixtures as fixture_resolution
-from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm
+from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm, SystemPrompt
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.outcome import Outcome
@@ -73,9 +74,12 @@ class TestEstimateRun:
             _priced_arm("candidate", "haiku"),
         ]
         prompt_chars = len(invocation.build_user_prompt(staged_name(fixtures[0].path)))
-        system_prompt = "s" * (4000 - 3000 - prompt_chars)
+        prompt = SystemPrompt("s" * (4000 - 3000 - prompt_chars), "agent.md")
         return estimate.estimate_run(
-            arms, system_prompt, fixtures, trials, pricing_table
+            [dataclasses.replace(arm, prompt=prompt) for arm in arms],
+            fixtures,
+            trials,
+            pricing_table,
         )
 
     def test_each_arm_costs_input_plus_output_priced_times_fixtures_times_trials(
