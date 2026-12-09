@@ -135,15 +135,20 @@ def _require_inside_repo(approvals_dir: Path) -> None:
 
 
 def _committed_text(path: Path, shown: str) -> str | None:
-    """The text of `path` at HEAD, or None unless neither the index nor the working tree differs from it.
+    """The text of `path` at HEAD of this repository, or None unless neither the index nor the working tree differs from it.
+
+    Git runs at the repository root on the path relative to it, so a file in a
+    nested repository or submodule is no blob of this repository's HEAD.
 
     Raises:
         UsageError: git cannot be run.
     """
-    held = _git(path, shown, "show", f"HEAD:./{path.name}")
+    relative = (path.parent.resolve() / path.name).relative_to(REPO_ROOT.resolve())
+    spec = relative.as_posix()
+    held = _git(shown, "show", f"HEAD:./{spec}")
     if held.returncode != 0:
         return None
-    if _git(path, shown, "diff", "--quiet", "HEAD", "--", path.name).returncode != 0:
+    if _git(shown, "diff", "--quiet", "HEAD", "--", spec).returncode != 0:
         return None
     try:
         return held.stdout.decode("utf-8")
@@ -151,11 +156,11 @@ def _committed_text(path: Path, shown: str) -> str | None:
         return None
 
 
-def _git(path: Path, shown: str, *args: str) -> subprocess.CompletedProcess[bytes]:
-    """`git <args>` run in the directory of `path`."""
+def _git(shown: str, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """`git <args>` run at the root of this repository."""
     try:
         return subprocess.run(
-            ["git", *args], cwd=path.parent, capture_output=True, check=False
+            ["git", *args], cwd=REPO_ROOT, capture_output=True, check=False
         )
     except OSError as error:
         raise _refusal(

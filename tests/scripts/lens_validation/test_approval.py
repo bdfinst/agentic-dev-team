@@ -229,6 +229,18 @@ class TestRequireApproval:
         assert message.startswith(f"{approval.OUTSIDE_REPO}:")
         assert "To fix:" in message
 
+    def test_a_record_committed_in_a_nested_repository_is_not_committed_at_the_outer_head(
+        self, tmp_path
+    ):
+        estimate = sweep_of()
+        nested = tmp_path / ".cache" / "x"
+        directory = nested / "approvals"
+        directory.mkdir(parents=True)
+        write_record(directory, estimate, committed=False)
+        commit_file(nested, directory / f"{estimate.hash}.json")
+
+        assert refusal_of(estimate, directory).startswith(f"{approval.NOT_COMMITTED}:")
+
     def test_a_record_outside_any_git_repository_is_not_committed(self, tmp_path):
         estimate = sweep_of()
         write_record(tmp_path, estimate, committed=False)
