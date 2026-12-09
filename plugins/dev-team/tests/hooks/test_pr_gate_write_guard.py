@@ -242,6 +242,10 @@ def test_a_block_of_the_round_ledger_is_recorded_under_its_own_rule(
         f"echo x > {_GATE}.bak",
         "echo x > .claude/memory/other-file",
         f'python3 "{_WRITER}" --overall pass',
+        (
+            "python3 plugins/dev-team/skills/code-review/scripts/"
+            "write_pr_review_gate.py --overall pass"
+        ),
         f'python3 "{_SIGNATURE}" --round 1 --state {_LEDGER} --run-id abc',
         # the multi-line call /dev-team:code-review documents for each round
         (
