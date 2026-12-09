@@ -41,7 +41,7 @@ def test_two_sites_on_one_line_get_distinct_finding_ids_and_a_lone_site_keeps_it
     source = "ok = a < b < c\nalso = d < e\n"
 
     targets = operator_swap_targets(
-        "slots.py", source, ast.Lt, "<=", finding="boundary", keywords=("<=",)
+        "slots.py", source, ast.Lt, "<=", finding_id_prefix="boundary", keywords=("<=",)
     )
 
     assert [target.finding_id for target in targets] == [

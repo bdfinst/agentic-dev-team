@@ -28,7 +28,7 @@ def lt_to_le_targets(path: str, source: str) -> tuple[Target, ...]:
         source,
         ast.Lt,
         "<=",
-        finding=LT_TO_LE,
+        finding_id_prefix=LT_TO_LE,
         keywords=_LT_TO_LE_KEYWORDS,
         match={"severityAnyOf": list(_LT_TO_LE_SEVERITIES)},
     )

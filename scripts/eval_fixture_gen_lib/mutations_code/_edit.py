@@ -63,15 +63,15 @@ def operator_swap_targets(
     ast_type: type,
     new: str,
     *,
-    finding: str,
+    finding_id_prefix: str,
     keywords: tuple[str, ...],
     match: dict | None = None,
 ) -> tuple[Target, ...]:
     """One target per `ast_type` comparison in the seed's Python file `path`.
 
-    Each target's finding id is `<finding>-<file stem>-line-<line>`; when a line
-    holds several sites each id gains `-<n>`, its place on that line, so two sites
-    never share an id. A seed with no site gets one blocked target, so the
+    Each target's finding id is `<finding_id_prefix>-<file stem>-line-<line>`;
+    when a line holds several sites each id gains `-<n>`, its place on that
+    line, so two sites never share an id. A seed with no site gets one blocked target, so the
     generator refuses the mutation and says how many sites it found.
     """
     token = COMPARISON_TOKENS[ast_type]
@@ -90,7 +90,7 @@ def operator_swap_targets(
     for site in sites:
         place_on_line[site.line] += 1
         suffix = f"-{place_on_line[site.line]}" if sites_on_line[site.line] > 1 else ""
-        ids.append(f"{finding}-{stem}-line-{site.line}{suffix}")
+        ids.append(f"{finding_id_prefix}-{stem}-line-{site.line}{suffix}")
     return tuple(
         Target(
             summary=f"`{token}` at {path} line {site.line} becomes `{new}`",
