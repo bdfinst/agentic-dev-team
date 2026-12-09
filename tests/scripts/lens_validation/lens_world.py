@@ -55,6 +55,33 @@ class LensWorld:
         return self.root / "runs"
 
     @property
+    def approvals_dir(self) -> Path:
+        return self.root / "approvals"
+
+    @property
+    def estimates_dir(self) -> Path:
+        return self.root / "estimates"
+
+    @property
+    def metering_path(self) -> Path:
+        """Where a test puts its metering; no file there means every cost is modelled."""
+        return self.root / "cost-metering.jsonl"
+
+    @property
+    def path_flags(self) -> list[str]:
+        """The flags that point a run at this world's directories, never at the repo's."""
+        return [
+            "--runs-dir",
+            str(self.runs_dir),
+            "--approvals-dir",
+            str(self.approvals_dir),
+            "--estimates-dir",
+            str(self.estimates_dir),
+            "--metering",
+            str(self.metering_path),
+        ]
+
+    @property
     def stub_dir(self) -> Path:
         return self.root / "stub"
 

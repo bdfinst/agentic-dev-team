@@ -53,6 +53,12 @@ def render_stop_notice(run: RunResult) -> str:
             f"error: run stopped early ({reason.value}): charged cost passed "
             "--max-cost; raise --max-cost to run the rest"
         )
+    if reason is AbortReason.SPEND_CEILING:
+        return (
+            f"error: run stopped early ({reason.value}): the next trial could pass "
+            "the approved amount plus its margin, so it was not dispatched. Raise "
+            "approved_usd in the approval record, then --resume the artifact"
+        )
     if reason is AbortReason.INFRA_FAILURE and run.stopping_trial is not None:
         trial = run.stopping_trial
         cause = escape_unprintable(trial.result.error or NO_ERROR_TEXT)

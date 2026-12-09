@@ -30,8 +30,9 @@ from .execution import NO_PRIOR_RUN, PriorRun, TrialRunner, run_trials
 from .formatting import format_usd
 from .plan import RunPlan
 from .rubric_judge import ProcessRunner
+from .run_status import AbortReason
 from .run_types import RunResult, TrialProgress, TrialSettings
-from .stop_rules import SpendLimit
+from .stop_rules import SpendCeiling, SpendLimit
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -67,6 +68,7 @@ def run_session(
     render_progress: RenderProgress = report.render_progress,
     shape_artifact: ShapeArtifact | None = None,
     checkpoint: bool = False,
+    ceiling: SpendCeiling | None = None,
 ) -> int:
     """Run the plan from estimate to artifact and return the exit code.
 
@@ -76,6 +78,7 @@ def run_session(
     it is saved. With `checkpoint`, the artifact is rewritten (as an interrupted
     run's) after every recorded trial, so a killed process keeps each paid trial;
     a checkpoint that cannot be written is skipped, and the final save reports.
+    With `ceiling`, a trial that could pass it is not dispatched (see `run_trials`).
 
     The interrupt signals are held through `guard` from just before the first
     trial until the artifact is saved and the summary printed; `guard.started` is
@@ -112,6 +115,7 @@ def run_session(
             run_trial=run_trial,
             run_judge_process=run_judge_process,
             spend_limit=spend_limit,
+            ceiling=ceiling,
             on_trial=print_progress,
             prior=prior,
             checkpoint=(
@@ -199,7 +203,13 @@ def finish_run(
     before anything is printed, so a failing terminal cannot cost the paid results.
     """
     if run.started_trials == 0:
-        print(report.render_no_trials_notice(), file=console.stderr)
+        # A ceiling that blocks the first trial is a stop with its own advice, not an interrupt.
+        notice = (
+            report.render_stop_notice(run)
+            if run.abort_reason is AbortReason.SPEND_CEILING
+            else report.render_no_trials_notice()
+        )
+        print(notice, file=console.stderr)
         return EXIT_FAILED
     stress_verdict = _stress_verdict(plan, run)
     data = _artifact_data(plan, run, run_estimate, stress_verdict, shape_artifact)

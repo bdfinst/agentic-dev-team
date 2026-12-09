@@ -12,6 +12,7 @@ from ab_constants import SONNET_MODEL_ID, TRIAL_COST
 from ab_results import TIMED_OUT_RECORD
 from ab_signals import signal_own_thread
 from ab_stub_claude import verdict_call
+from lens_approval import approve
 from lens_artifacts import CORRECTNESS, GENERALIST
 from lens_world import FINDING_CASES, LENS, OUTSIDE_CASE, LensWorld
 from model_effort import process_record
@@ -121,14 +122,22 @@ def run_lens(
     *args: str,
     claude_bin: str = "unused-claude",
     yes: bool = True,
+    approved: bool = True,
+    approved_usd: float | None = None,
 ) -> int:
+    """Run the CLI over `world`.
+
+    Unless `approved` is False, a committed approval comes first: of exactly this
+    run's estimate, or of `approved_usd`.
+    """
+    if approved:
+        approve(world, deps, *args, approved_usd=approved_usd)
     argv = [
         *args,
         *(["--yes"] if yes else []),
         "--claude-bin",
         claude_bin,
-        "--runs-dir",
-        str(world.runs_dir),
+        *world.path_flags,
     ]
     return lens_validation_run.main(argv, deps=deps)
 

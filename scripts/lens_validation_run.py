@@ -20,6 +20,16 @@ A trial is gradeable when its output parses to the shared output contract. An
 output with no finding is a miss; a timeout, a CLI error or an output that does
 not parse is a harness error and says nothing about the lens.
 
+A live run needs a human's approval of its estimate. `--estimate-only` prices the
+run (every arm's dispatches at its metered or modelled cost, from --metering),
+writes the estimate file, prints the path of the approval record that approves it
+and dispatches nothing. A live run recomputes the estimate and refuses, exit 2,
+unless `<approvals dir>/<estimate hash>.json` is tracked by git, names that
+hash and approves at least the estimate. Once spend plus the next trial's
+estimated cost would pass the approved amount plus 10%, that trial is not
+dispatched: the artifact is kept as `incomplete` and the run exits 1. --max-cost
+is a further cap and applies as before.
+
 Progress goes to stderr, one line per trial: `<arm> <case> n/N spent $x of $est`.
 The artifact is rewritten as `incomplete` after every trial, so a process killed
 outright keeps each paid trial. With --resume <artifact>, trials that matched or
@@ -34,12 +44,14 @@ SIGTERM end the run, keeping the completed trials in a valid artifact with statu
 
 Exit codes:
   0  the run completed and the artifact was written
-  1  the run was declined, or stopped early (spend limit, systemic failure, Ctrl-C
+  1  the run was declined, or stopped early (spend limit or approval ceiling,
+     systemic failure, Ctrl-C
      or a termination signal, or an unexpected error; the artifact keeps the
      completed trials), or the artifact could not be written (its JSON is printed
      to stdout so paid results survive)
   2  usage error or pre-run refusal, including an unknown lens (the valid names
-     are listed, the nearest match first) and an artifact another run holds
+     are listed, the nearest match first), an artifact another run holds and a
+     live run without a valid approval
 Messages go to stderr.
 """
 
@@ -57,7 +69,15 @@ _PACKAGE_PARENT = Path(__file__).resolve().parent / "lib"
 if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
-from lens_validation import lens_artifact, planning, report, resume
+from lens_validation import (
+    approval,
+    estimate,
+    lens_artifact,
+    metering,
+    planning,
+    report,
+    resume,
+)
 from lens_validation.artifact_lock import artifact_lock
 from model_effort import session
 from model_effort.cli_args import (
@@ -71,6 +91,8 @@ from model_effort.deps import Deps
 from model_effort.errors import UsageError
 from model_effort.execution import NO_PRIOR_RUN
 from model_effort.interrupts import RunGuard
+from model_effort.paths import relative_to_repo
+from model_effort.stop_rules import SpendCeiling
 from model_effort.trial_count import TrialCount
 
 TRIALS_FLAG_REASON = "--trials"
@@ -108,6 +130,32 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="ARTIFACT",
         help="finish an interrupted run in place: its trials, cases and arms come "
         "from the artifact, so --trials and --cases are refused",
+    )
+    parser.add_argument(
+        "--estimate-only",
+        action="store_true",
+        help="price the run, write the estimate file and stop: nothing is dispatched",
+    )
+    parser.add_argument(
+        "--approvals-dir",
+        type=Path,
+        default=approval.APPROVALS_DIR,
+        help="directory of committed approval records "
+        f"(default: {relative_to_repo(approval.APPROVALS_DIR)})",
+    )
+    parser.add_argument(
+        "--estimates-dir",
+        type=Path,
+        default=estimate.ESTIMATES_DIR,
+        help="directory the estimate file is written to "
+        f"(default: {relative_to_repo(estimate.ESTIMATES_DIR)})",
+    )
+    parser.add_argument(
+        "--metering",
+        type=Path,
+        default=metering.DEFAULT_METERING_PATH,
+        help="cost-metering.jsonl the estimate takes per-dispatch costs from "
+        f"(default: {relative_to_repo(metering.DEFAULT_METERING_PATH)})",
     )
     add_run_args(parser, planning.RUNS_DIR)
     return parser
@@ -147,10 +195,16 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
                     f"unconvertible case skipped: {case.stem}: {case.reason}",
                     file=console.stderr,
                 )
+            if previous is not None:
+                resume.refuse_unresumable_run(previous, lens_plan)
+            sweep = _estimate_of(args, deps, lens_plan)
+            if args.estimate_only:
+                return _write_estimate(sweep, args, console)
+            ceiling = _ceiling_of(
+                sweep, approval.require_approval(sweep, args.approvals_dir)
+            )
             if previous is None:
                 held.enter_context(artifact_lock(lens_plan.plan.artifact_path))
-            else:
-                resume.refuse_unresumable_run(previous, lens_plan)
             return session.run_session(
                 lens_plan.plan,
                 trial_settings_from(args, lens_plan.trials),
@@ -170,7 +224,36 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
                     ),
                 ),
                 checkpoint=True,
+                ceiling=ceiling,
             )
+
+
+def _estimate_of(
+    args: argparse.Namespace, deps: Deps, lens_plan: planning.LensPlan
+) -> estimate.SweepEstimate:
+    meters = metering.read_metering(args.metering)
+    return estimate.SweepEstimate(
+        (estimate.estimate_lens(lens_plan, deps.pricing_table, meters),)
+    )
+
+
+def _write_estimate(
+    sweep: estimate.SweepEstimate, args: argparse.Namespace, console: session.Console
+) -> int:
+    path = estimate.write_estimate(sweep, args.estimates_dir)
+    for line in report.render_estimate(sweep, path, args.approvals_dir):
+        print(line, file=console.stderr)
+    return session.EXIT_OK
+
+
+def _ceiling_of(
+    sweep: estimate.SweepEstimate, record: approval.ApprovalRecord
+) -> SpendCeiling:
+    """The approved amount's ceiling, with each arm's estimated cost per trial."""
+    return SpendCeiling(
+        record.ceiling_usd,
+        {arm.label: arm.per_dispatch_usd for lens in sweep.lenses for arm in lens.arms},
+    )
 
 
 def _refuse_options_the_artifact_fixes(

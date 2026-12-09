@@ -1,0 +1,337 @@
+"""The committed approval a live lens run needs, checked against a real git repository."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
+import pytest
+from lens_approval import approve
+from lens_metering import write_agent_costs
+from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
+from lens_validation import approval
+from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
+from lens_world import CLEAN_CASE, FINDING_CASES, LENS, LensWorld
+from model_effort.errors import UsageError
+
+LENS_A = LENS
+LENS_B = "test-review"
+# One lens, one arm, 9 dispatches at $0.50: the estimate is $4.50.
+ESTIMATE_USD = 4.5
+APPROVED_USD = 5.0
+ISSUE_COMMENT = "https://github.com/example/repo/issues/1#issuecomment-1"
+
+
+def sweep_of(lens: str = LENS_A, per_dispatch_usd: float = 0.5) -> SweepEstimate:
+    arm = ArmEstimate("B-generalist", 9, per_dispatch_usd, "metered")
+    return SweepEstimate((LensEstimate(lens, 3, (arm,)),))
+
+
+def git(directory: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
+
+
+@pytest.fixture
+def approvals_dir(tmp_path: Path) -> Path:
+    """An approvals directory inside a git repository of its own."""
+    git(tmp_path, "init", "-q")
+    directory = tmp_path / "approvals"
+    directory.mkdir()
+    return directory
+
+
+def write_record(
+    directory: Path,
+    estimate: SweepEstimate,
+    *,
+    approved_usd: float = APPROVED_USD,
+    recorded_hash: str | None = None,
+    file_hash: str | None = None,
+    committed: bool = True,
+) -> Path:
+    """Write the record for `estimate`; `file_hash` names the file, `recorded_hash` goes inside it."""
+    path = directory / f"{file_hash or estimate.hash}.json"
+    path.write_text(
+        json.dumps(
+            {
+                "approver": "a-human",
+                "approved_usd": approved_usd,
+                "issue_comment_url": ISSUE_COMMENT,
+                "hash": recorded_hash or estimate.hash,
+                "lenses": [lens.lens for lens in estimate.lenses],
+            }
+        ),
+        encoding="utf-8",
+    )
+    if committed:
+        git(directory, "add", path.name)
+    return path
+
+
+def refusal_of(estimate: SweepEstimate, directory: Path) -> str:
+    with pytest.raises(UsageError) as refused:
+        approval.require_approval(estimate, directory)
+    return str(refused.value)
+
+
+class TestRequireApproval:
+    def test_a_committed_record_for_this_estimate_approves_it(self, approvals_dir):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate)
+
+        record = approval.require_approval(estimate, approvals_dir)
+
+        assert (record.approver, record.approved_usd, record.hash) == (
+            "a-human",
+            APPROVED_USD,
+            estimate.hash,
+        )
+        assert record.issue_comment_url == ISSUE_COMMENT
+
+    def test_an_estimate_equal_to_the_approved_amount_is_approved(self, approvals_dir):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate, approved_usd=ESTIMATE_USD)
+
+        assert (
+            approval.require_approval(estimate, approvals_dir).approved_usd
+            == ESTIMATE_USD
+        )
+
+    def test_the_ceiling_is_the_approved_amount_plus_the_margin(self, approvals_dir):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate)
+
+        record = approval.require_approval(estimate, approvals_dir)
+
+        assert record.ceiling_usd == pytest.approx(
+            APPROVED_USD * (1 + approval.SPEND_CEILING_MARGIN)
+        )
+
+    def test_no_record_is_refused_with_how_to_get_one(self, approvals_dir):
+        message = refusal_of(sweep_of(), approvals_dir)
+
+        assert message.startswith(f"{approval.NO_APPROVAL}:")
+        assert "To fix:" in message
+        assert f"{sweep_of().hash}.json" in message
+
+    def test_a_missing_approvals_directory_is_refused_as_no_approval(self, tmp_path):
+        message = refusal_of(sweep_of(), tmp_path / "absent")
+
+        assert message.startswith(f"{approval.NO_APPROVAL}:")
+
+    def test_a_record_for_the_same_lenses_at_an_older_estimate_is_estimate_changed(
+        self, approvals_dir
+    ):
+        write_record(approvals_dir, sweep_of(per_dispatch_usd=0.4))
+
+        message = refusal_of(sweep_of(), approvals_dir)
+
+        assert message.startswith(f"{approval.ESTIMATE_CHANGED}:")
+        assert "To fix:" in message
+
+    def test_a_record_for_other_lenses_does_not_make_this_estimate_changed(
+        self, approvals_dir
+    ):
+        write_record(approvals_dir, sweep_of(lens=LENS_B))
+
+        assert refusal_of(sweep_of(), approvals_dir).startswith(
+            f"{approval.NO_APPROVAL}:"
+        )
+
+    def test_a_record_whose_hash_differs_from_the_estimate_is_estimate_changed(
+        self, approvals_dir
+    ):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate, recorded_hash="0" * 64)
+
+        assert refusal_of(estimate, approvals_dir).startswith(
+            f"{approval.ESTIMATE_CHANGED}:"
+        )
+
+    def test_a_record_git_does_not_track_is_not_committed(self, approvals_dir):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate, committed=False)
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.NOT_COMMITTED}:")
+        assert "git add" in message
+
+    def test_a_record_outside_any_git_repository_is_not_committed(self, tmp_path):
+        estimate = sweep_of()
+        write_record(tmp_path, estimate, committed=False)
+
+        assert refusal_of(estimate, tmp_path).startswith(f"{approval.NOT_COMMITTED}:")
+
+    def test_an_estimate_above_the_approved_amount_is_over_approved_usd(
+        self, approvals_dir
+    ):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate, approved_usd=ESTIMATE_USD - 0.01)
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.OVER_APPROVED}:")
+        assert "To fix:" in message
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "{not json",
+            "[]",
+            json.dumps({"approver": "a-human"}),
+            json.dumps(
+                {
+                    "approver": "a-human",
+                    "approved_usd": "five",
+                    "issue_comment_url": ISSUE_COMMENT,
+                    "hash": "h",
+                    "lenses": [LENS_A],
+                }
+            ),
+        ],
+        ids=["not-json", "not-an-object", "missing-fields", "approved-not-a-number"],
+    )
+    def test_a_record_that_cannot_be_read_is_refused_naming_its_fields(
+        self, approvals_dir, content
+    ):
+        estimate = sweep_of()
+        path = approvals_dir / f"{estimate.hash}.json"
+        path.write_text(content, encoding="utf-8")
+        git(approvals_dir, "add", path.name)
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert "approved_usd" in message
+        assert "To fix:" in message
+
+
+# The CLI end to end, over a stub model, in a world that is a git repository of its own.
+
+ESTIMATE_ONLY = "--estimate-only"
+LENS_ARGS = ("--lens", LENS)
+# Each baseline and the lens arm dispatch every one of the lens's own cases for 3 trials.
+RUN_DISPATCHES = 3 * len((*FINDING_CASES, CLEAN_CASE)) * 3
+PER_DISPATCH_USD = 1.0
+RUN_ESTIMATE_USD = RUN_DISPATCHES * PER_DISPATCH_USD
+# What each stubbed trial really reports, three times what it was estimated at.
+TRIAL_ACTUAL_USD = 3.0
+# Nine trials spend $27 and a tenth is estimated at $1: $28 is under the $29.70
+# ceiling. After ten, $30 plus an eleventh's $1 is over it.
+TRIALS_UNDER_CEILING = 10
+
+
+def metered_world(world: LensWorld) -> LensWorld:
+    """`world` whose metering records `PER_DISPATCH_USD` for every agent a run uses."""
+    write_agent_costs(
+        world.metering_path,
+        {"correctness-review": PER_DISPATCH_USD, LENS: PER_DISPATCH_USD},
+    )
+    return world
+
+
+def costly(arm: str, stem: str, number: int):
+    return stdout_of(CLEAN_VERDICT, cost=TRIAL_ACTUAL_USD)
+
+
+class TestEstimateOnly:
+    def test_it_writes_the_estimate_and_dispatches_nothing(self, lens_world, capsys):
+        metered_world(lens_world)
+        deps, calls = stubbed(lens_world)
+
+        code = run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        written = [
+            path.read_text(encoding="utf-8")
+            for path in lens_world.estimates_dir.iterdir()
+        ]
+        document = json.loads(written[0])
+        assert (code, calls) == (0, [])
+        assert len(written) == 1
+        assert document["grand_total_usd"] == RUN_ESTIMATE_USD
+        assert [lens["lens"] for lens in document["lenses"]] == [LENS]
+        assert f"estimate hash: {document['hash']}" in capsys.readouterr().err
+        assert lens_world.artifacts == []
+
+    def test_it_prints_the_arms_sources_and_where_the_approval_goes(
+        self, lens_world, capsys
+    ):
+        deps, _calls = stubbed(lens_world)
+
+        run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        err = capsys.readouterr().err
+        assert f"{LENS} B-generalist: 9 dispatches" in err
+        assert "(modelled)" in err
+        assert "to approve:" in err
+
+
+class TestLiveRunApproval:
+    @pytest.mark.parametrize(
+        ("prepare", "reason"),
+        [
+            ("nothing", approval.NO_APPROVAL),
+            ("approve_then_change_metering", approval.ESTIMATE_CHANGED),
+            ("approve_less_than_estimate", approval.OVER_APPROVED),
+            ("record_left_untracked", approval.NOT_COMMITTED),
+        ],
+    )
+    def test_a_run_without_a_valid_approval_exits_2_to_stderr_and_dispatches_nothing(
+        self, lens_world, capsys, prepare, reason
+    ):
+        metered_world(lens_world)
+        deps, calls = stubbed(lens_world)
+        if prepare == "approve_then_change_metering":
+            approve(lens_world, deps, *LENS_ARGS)
+            write_agent_costs(
+                lens_world.metering_path,
+                {"correctness-review": PER_DISPATCH_USD * 2, LENS: PER_DISPATCH_USD},
+            )
+        elif prepare == "approve_less_than_estimate":
+            approve(lens_world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD - 1)
+        elif prepare == "record_left_untracked":
+            estimate_id = approve(lens_world, deps, *LENS_ARGS)
+            git(lens_world.approvals_dir, "rm", "--cached", "-q", f"{estimate_id}.json")
+        capsys.readouterr()
+
+        code = run_lens(lens_world, deps, *LENS_ARGS, approved=False)
+
+        captured = capsys.readouterr()
+        assert (code, calls) == (2, [])
+        assert reason in captured.err
+        assert "To fix:" in captured.err
+        assert reason not in captured.out
+        assert lens_world.artifacts == []
+
+    def test_a_run_with_a_committed_matching_approval_dispatches(self, lens_world):
+        metered_world(lens_world)
+        deps, calls = stubbed(lens_world)
+
+        code = run_lens(lens_world, deps, *LENS_ARGS)
+
+        assert code == 0
+        assert len(calls) == RUN_DISPATCHES
+
+    def test_a_run_stops_before_the_trial_that_could_pass_the_approved_amount_plus_the_margin(
+        self, lens_world
+    ):
+        metered_world(lens_world)
+        deps, calls = stubbed(lens_world, costly)
+
+        code = run_lens(lens_world, deps, *LENS_ARGS)
+
+        written = lens_world.written()
+        recorded = sum(
+            len(fixture["trials"])
+            for arm in written["arms"]
+            for fixture in arm["fixtures"]
+        )
+        assert code == 1
+        assert len(calls) == TRIALS_UNDER_CEILING
+        assert (written["status"], written["abort_reason"]) == (
+            "incomplete",
+            "spend-ceiling",
+        )
+        assert recorded == TRIALS_UNDER_CEILING

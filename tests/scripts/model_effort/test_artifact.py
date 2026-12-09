@@ -42,6 +42,7 @@ class TestArtifactStatus:
     def test_abort_reasons_use_the_contract_strings(self):
         assert [reason.value for reason in AbortReason] == [
             "max-cost",
+            "spend-ceiling",
             "infra-failure",
             "interrupt",
             "harness-error",

@@ -45,6 +45,9 @@ from model_effort.outcome import TrialKind
 from model_effort.paths import AGENTS_DIR
 
 OWN_CASES = (*FINDING_CASES, CLEAN_CASE)
+GENEROUS_APPROVAL_USD = 100.0
+# Above the negligible estimate, below what the interrupted session already spent.
+TINY_APPROVAL_USD = 0.001
 TOTAL_TRIALS = len(ARMS) * len(OWN_CASES) * TRIALS
 # Runs go case by case in sorted order, the clean case first: the first case in
 # full, two rounds of every arm on the second, then the first arm's third trial.
@@ -149,11 +152,35 @@ def test_the_spend_limit_bounds_the_whole_run_not_just_the_resumed_part(
         str(artifact_path),
         "--max-cost",
         str(limit),
+        # Approved far above --max-cost, so the approval's ceiling never decides this run.
+        approved_usd=GENEROUS_APPROVAL_USD,
     )
 
     assert code == 1
     assert len(calls) == allowed_more_trials + 1
     assert lens_world.written()["abort_reason"] == "max-cost"
+
+
+def test_a_resume_whose_earlier_spend_already_reaches_the_ceiling_names_the_ceiling(
+    lens_world, harmless_termination_signals, capsys
+):
+    artifact_path = interrupted_run(lens_world)
+    capsys.readouterr()
+    resumed, calls = stubbed(lens_world)
+
+    code = run_lens(
+        lens_world,
+        with_negligible_estimates(resumed),
+        "--lens",
+        LENS,
+        "--resume",
+        str(artifact_path),
+        approved_usd=TINY_APPROVAL_USD,
+    )
+
+    assert (code, calls) == (1, [])
+    assert "spend-ceiling" in capsys.readouterr().err
+    assert read_artifact(lens_world.written()).incomplete
 
 
 def test_the_estimate_a_resume_is_refused_on_prices_only_the_trials_still_to_run(

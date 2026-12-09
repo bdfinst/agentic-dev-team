@@ -16,11 +16,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from model_effort import estimate as size_model
+from model_effort.paths import REPO_ROOT
 
 from .labels import BASELINE_AGENT, BASELINE_LABELS
 from .metering import Metering
 from .planning import LensPlan
 
+ESTIMATES_DIR = REPO_ROOT / "evals" / "lens-validation" / "estimates"
 METERED = "metered"
 MODELLED = "modelled"
 # Dollars are rounded here so the same inputs hash the same on every platform.

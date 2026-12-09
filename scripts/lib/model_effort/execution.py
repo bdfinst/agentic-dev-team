@@ -31,7 +31,7 @@ from .run_types import (
     TrialProgress,
     TrialSettings,
 )
-from .stop_rules import SpendLimit
+from .stop_rules import SpendCeiling, SpendLimit
 
 # Runs one trial of a config against a fixture; `runner.run_trial` in production.
 TrialRunner = Callable[[Path, invocation.TrialConfig, float], TrialProcessRecord]
@@ -145,6 +145,7 @@ def run_trials(
     clock: Callable[[], float] = time.monotonic,
     prior: PriorRun = NO_PRIOR_RUN,
     checkpoint: Callable[[RunResult], None] | None = None,
+    ceiling: SpendCeiling | None = None,
 ) -> RunResult:
     """Run trials in order until the plan is done, a stop rule fires or the run is cut short.
 
@@ -155,6 +156,9 @@ def run_trials(
     `checkpoint` is called after each recorded trial with what the run holds so
     far (an interrupted run's shape), so the caller can keep every paid trial
     on disk should the process be killed.
+
+    With `ceiling`, a trial is not dispatched when the cost charged so far plus
+    its estimate would pass the ceiling: the run ends there as incomplete.
 
     `run_estimate` prices a trial or a rubric judgement that reports no cost, so the
     spend limit still sees it; a judge's reported cost is charged, failed judgements included. `run_judge_process` runs the
@@ -179,6 +183,11 @@ def run_trials(
     try:
         for index, slot in enumerate(slots):
             interrupts.raise_if_pending()
+            if ceiling is not None and ceiling.blocks(
+                ledger.cumulative_charged_usd, slot.arm.label
+            ):
+                abort_reason = AbortReason.SPEND_CEILING
+                break
             started_trials += 1
             result = executor.run(slot)
             ledger.record(slot, result)

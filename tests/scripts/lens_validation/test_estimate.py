@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
+from lens_metering import meter_row, write_metering
 from lens_validation import estimate, metering, planning
 from lens_world import (
     CLEAN_CASE,
@@ -23,27 +24,6 @@ from model_effort import estimate as size_model
 from model_effort.trial_count import TrialCount
 
 CORRECTNESS_TYPE = "dev-team:correctness-review"
-
-
-def meter_row(
-    transcript: str, costs: dict[str, float], walls: dict[str, float] | None = None
-) -> dict:
-    row = {
-        "transcript": transcript,
-        "by_agent_type": {agent: {"cost_usd": usd} for agent, usd in costs.items()},
-    }
-    if walls is not None:
-        row["timing_by_agent_type"] = {
-            agent: {"wall_s": seconds, "tool_s": 0.0}
-            for agent, seconds in walls.items()
-        }
-    return row
-
-
-def write_metering(path: Path, rows: list[dict | str]) -> Path:
-    lines = [row if isinstance(row, str) else json.dumps(row) for row in rows]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return path
 
 
 class TestMeteringReader:
