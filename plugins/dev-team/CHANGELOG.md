@@ -1,5 +1,34 @@
 # Changelog
 
+## [16.0.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.2.0...dev-team-v16.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mutation:** mutmut 2.x is no longer supported, and the kill loop's --test-command option is removed.
+
+### Features
+
+* **code-review:** add --deep refute pass with a finding-verifier agent ([#2601](https://github.com/bdfinst/agentic-dev-team/issues/2601)) ([2f70786](https://github.com/bdfinst/agentic-dev-team/commit/2f7078626474febdfeb11f5b5ae930a984aecd25))
+* **code-review:** add a --deep gap sweep verified by the refute pass ([#2605](https://github.com/bdfinst/agentic-dev-team/issues/2605)) ([ba5eab5](https://github.com/bdfinst/agentic-dev-team/commit/ba5eab5b7629eda103e9e5bc512cec8e081f74ce))
+* **code-review:** add change_focus.py listing removed hunks and changed-symbol call sites ([#2594](https://github.com/bdfinst/agentic-dev-team/issues/2594)) ([09c4293](https://github.com/bdfinst/agentic-dev-team/commit/09c4293a6ad7b2b0988d95eb8327573c92c4dfef))
+* **code-review:** bring the branch up to date before review ([#2586](https://github.com/bdfinst/agentic-dev-team/issues/2586)) ([fa7ff3e](https://github.com/bdfinst/agentic-dev-team/commit/fa7ff3efa5317c77907731fd576efe3587def6ea))
+* **code-review:** pass the focus list to correctness-review behind DEV_TEAM_REVIEW_FOCUS ([#2598](https://github.com/bdfinst/agentic-dev-team/issues/2598)) ([8ad3f04](https://github.com/bdfinst/agentic-dev-team/commit/8ad3f0473e5e35256ce74dc5b99f9156e868805f))
+* **contract-testing:** add Microcks contract-testing skill ([#2604](https://github.com/bdfinst/agentic-dev-team/issues/2604)) ([a6d090e](https://github.com/bdfinst/agentic-dev-team/commit/a6d090ed2571d0db43f6b140675d5e53b49efea3))
+* **evals:** re-run model and effort tiers for the spec and plan reviewers ([#2575](https://github.com/bdfinst/agentic-dev-team/issues/2575)) ([c6f4d27](https://github.com/bdfinst/agentic-dev-team/commit/c6f4d27e2b1c2f1176aa893f077408192889ff46))
+* **mutation:** require mutmut 3 ([#2587](https://github.com/bdfinst/agentic-dev-team/issues/2587)) ([0686053](https://github.com/bdfinst/agentic-dev-team/commit/0686053cd675219ac7cbe6bf684d876211c0d9b3))
+
+
+### Bug Fixes
+
+* **hooks:** strip process wrappers so they cannot hide a command from deny rules ([#2572](https://github.com/bdfinst/agentic-dev-team/issues/2572)) ([69974a8](https://github.com/bdfinst/agentic-dev-team/commit/69974a8c97598edc3db84d4d1b91db1466b8e244))
+* **test-review:** mask Python # comments in test_review_mechanics ([#2603](https://github.com/bdfinst/agentic-dev-team/issues/2603)) ([49e394f](https://github.com/bdfinst/agentic-dev-team/commit/49e394fc2481a7163034fd4cd556b78b52a70381))
+
+
+### Documentation
+
+* **code-review:** document every option with its default and when to use it ([#2606](https://github.com/bdfinst/agentic-dev-team/issues/2606)) ([4e16290](https://github.com/bdfinst/agentic-dev-team/commit/4e16290737c3748f5342775c15d05d8f6dbbe782))
+
 ## [15.2.0](https://github.com/bdfinst/agentic-dev-team/compare/dev-team-v15.1.0...dev-team-v15.2.0) (2026-12-06)
 
 
