@@ -264,7 +264,7 @@ class _GitDiffRunner:
                     flags,
                     cwd=self._cwd,
                     text=True,
-                    errors="replace",
+                    errors="replace" if flags == _PATCH_FLAGS else None,
                     target=target,
                     timeout=self._timeout,
                     pathspec=(*self._pathspec, *pathspec),
@@ -272,7 +272,7 @@ class _GitDiffRunner:
                 )
             except subprocess.TimeoutExpired as failure:
                 raise subprocess.TimeoutExpired(argv, failure.timeout) from failure
-            except OSError as failure:
+            except (OSError, UnicodeDecodeError) as failure:
                 raise GitDiffError(str(failure), argv) from failure
             if completed.returncode != 0:
                 raise GitDiffError(
@@ -320,7 +320,9 @@ def git_diff_runner(
     `pathspec` is passed to git after `--`, and a call's own `pathspec=` is
     added to it.
 
-    Raises `GitDiffError` (an `OSError`) on a non-zero exit or a launch
-    failure, and `subprocess.TimeoutExpired` past `timeout`; both carry the
+    Raises `GitDiffError` (an `OSError`) on a non-zero exit, a launch
+    failure, or a file list that is not UTF-8 text (only the patch read decodes
+    lossily, so a path is never listed under a name git cannot match), and
+    `subprocess.TimeoutExpired` past `timeout`; all carry the
     `git diff <flags> <target>` command."""
     return _GitDiffRunner(cwd, targets, timeout, pathspec)

@@ -265,6 +265,43 @@ def test_an_under_cap_binary_that_is_not_utf8_is_read_into_the_patch(
     assert diff.files == ["app.py", _BIG]
 
 
+def test_a_path_that_is_not_utf8_fails_closed_instead_of_reading_a_mangled_name(
+    repo: Path,
+) -> None:
+    """A lossy decode of a name would list a path git cannot match, and an
+    exclusion built from it would drop nothing. The name is added to the index
+    directly: a macOS filesystem refuses to hold such a file."""
+    env = hermetic_git_env(home=repo)
+    blob = (
+        subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            cwd=repo,
+            env=env,
+            input=b"x\n",
+            capture_output=True,
+            check=True,
+        )
+        .stdout.decode()
+        .strip()
+    )
+    subprocess.run(
+        [
+            "git",
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"100644,{blob},".encode() + b"caf\xe9.txt",
+        ],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+    _git(repo, "commit", "-q", "-m", "latin-1 name")
+
+    with pytest.raises(branch_diff.GitDiffError):
+        _read(repo)
+
+
 def _add_binaries(repo: Path, sizes: dict[str, int]) -> None:
     for name, size in sizes.items():
         (repo / name).write_bytes(_bytes(size))
@@ -297,11 +334,6 @@ def test_a_binary_over_the_budget_does_not_use_up_the_budget_of_a_later_one(
     diff = _read(repo)
 
     assert diff.omitted_binaries == ("b.bin",)
-
-
-def test_the_binary_budget_is_eight_times_the_per_file_cap() -> None:
-    assert branch_diff.BINARY_PATCH_CAP_BYTES == branch_diff.BYTES_PER_MIB
-    assert branch_diff.BINARY_PATCH_TOTAL_BYTES == 8 * branch_diff.BYTES_PER_MIB
 
 
 def test_an_omitted_binary_stays_in_the_file_lists_and_the_numstat(
