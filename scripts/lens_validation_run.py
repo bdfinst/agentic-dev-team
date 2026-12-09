@@ -95,10 +95,9 @@ from model_effort.cli_args import (
 )
 from model_effort.deps import Deps
 from model_effort.errors import UsageError
-from model_effort.execution import NO_PRIOR_RUN
 from model_effort.interrupts import RunGuard
 from model_effort.paths import relative_to_repo
-from model_effort.stop_rules import SpendCeiling
+from model_effort.run_options import NO_PRIOR_RUN, RunOptions
 from model_effort.trial_count import TrialCount
 
 TRIALS_FLAG_REASON = "--trials"
@@ -220,7 +219,6 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             if args.estimate_only:
                 return _write_estimate(sweep, args, console)
             record = approval.require_approval(sweep, args.approvals_dir)
-            per_trial_usd = _per_trial_usd_of(sweep)
             if previous is None:
                 held.enter_context(artifact_lock(lens_plan.plan.artifact_path))
             return session.run_session(
@@ -232,18 +230,20 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
                 pricing_table=deps.pricing_table,
                 run_trial=deps.run_trial,
                 guard=guard,
-                prior=previous.prior() if previous else NO_PRIOR_RUN,
-                render_progress=report.render_progress,
-                shape_artifact=partial(
-                    lens_artifact.shape_artifact,
-                    lens_plan=lens_plan,
-                    previous_artifact=(
-                        previous.data if previous and previous.recorded else None
+                options=RunOptions(
+                    prior=previous.prior() if previous else NO_PRIOR_RUN,
+                    render_progress=report.render_progress,
+                    shape_artifact=partial(
+                        lens_artifact.shape_artifact,
+                        lens_plan=lens_plan,
+                        previous_artifact=(
+                            previous.data if previous and previous.recorded else None
+                        ),
                     ),
+                    checkpoint=True,
+                    ceiling_usd=record.ceiling_usd,
+                    per_trial_usd_by_arm=sweep.per_trial_usd_by_arm,
                 ),
-                checkpoint=True,
-                ceiling=SpendCeiling(record.ceiling_usd, per_trial_usd),
-                per_trial_usd_by_arm=per_trial_usd,
             )
 
 
@@ -263,11 +263,6 @@ def _write_estimate(
     for line in report.render_estimate(sweep, path, args.approvals_dir):
         print(line, file=console.stderr)
     return session.EXIT_OK
-
-
-def _per_trial_usd_of(sweep: estimate.SweepEstimate) -> dict[str, float]:
-    """Each arm's estimated cost per trial: the figure the approval, --max-cost and the ceiling share."""
-    return {arm.label: arm.per_trial_usd for lens in sweep.lenses for arm in lens.arms}
 
 
 def _refuse_options_the_artifact_fixes(

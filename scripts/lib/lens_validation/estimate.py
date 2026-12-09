@@ -71,6 +71,16 @@ class SweepEstimate:
         return _usd(sum(lens.total_usd for lens in self.lenses))
 
     @property
+    def per_trial_usd_by_arm(self) -> dict[str, float]:
+        """Each arm's estimated cost per trial: the figure the approval, --max-cost and the spend ceiling share.
+
+        A run prices one lens, so each arm label appears once.
+        """
+        return {
+            arm.label: arm.per_trial_usd for lens in self.lenses for arm in lens.arms
+        }
+
+    @property
     def content(self) -> dict:
         """What the hash covers: everything the estimate says, each arm's per-trial cost included, and nothing of when it was made."""
         return {

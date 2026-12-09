@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 
 from model_effort.artifact import prompt_sha256, read_artifact
 from model_effort.errors import UsageError
-from model_effort.execution import PriorRun
 from model_effort.outcome import Outcome
+from model_effort.run_options import PriorRun
 from model_effort.run_types import TrialKey
 
 from .artifact_lock import artifact_lock

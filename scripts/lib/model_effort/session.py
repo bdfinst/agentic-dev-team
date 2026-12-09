@@ -7,7 +7,7 @@ touching the process's real streams.
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
@@ -26,21 +26,18 @@ from . import (
     verdict,
 )
 from .errors import UsageError
-from .execution import NO_PRIOR_RUN, PriorRun, TrialRunner, run_trials
+from .execution import TrialRunner, run_trials
 from .formatting import format_usd
 from .plan import RunPlan
 from .rubric_judge import ProcessRunner
+from .run_options import PLAIN_RUN, RunOptions, ShapeArtifact
 from .run_status import AbortReason
 from .run_types import RunResult, TrialProgress, TrialSettings
-from .stop_rules import SpendCeiling, SpendLimit
+from .stop_rules import SpendLimit
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
-
-# Takes the built artifact dict and returns the one to write.
-ShapeArtifact = Callable[[dict], dict]
-RenderProgress = Callable[[TrialProgress], str]
 
 
 @dataclass(frozen=True)
@@ -64,24 +61,14 @@ def run_session(
     run_trial: TrialRunner,
     guard: interrupts.RunGuard,
     run_judge_process: ProcessRunner | None = None,
-    prior: PriorRun = NO_PRIOR_RUN,
-    render_progress: RenderProgress = report.render_progress,
-    shape_artifact: ShapeArtifact | None = None,
-    checkpoint: bool = False,
-    ceiling: SpendCeiling | None = None,
-    per_trial_usd_by_arm: Mapping[str, float] | None = None,
+    options: RunOptions = PLAIN_RUN,
 ) -> int:
     """Run the plan from estimate to artifact and return the exit code.
 
-    `prior` is what an earlier session of the same run did: its trials are not
-    run again and its spend counts toward `spend_limit`. `render_progress` words
-    each progress line, and `shape_artifact` rewrites the built artifact before
-    it is saved. With `checkpoint`, the artifact is rewritten (as an interrupted
-    run's) after every recorded trial, so a killed process keeps each paid trial;
-    a checkpoint that cannot be written is skipped, and the final save reports.
-    With `ceiling`, a trial that could pass it is not dispatched (see `run_trials`).
-    With `per_trial_usd_by_arm`, the run is priced at those per-trial costs, not the
-    size model's, in the echo, the spend limit and the progress line.
+    `options` carries what the run adds to a plain one (see `RunOptions`): an
+    earlier session to finish, progress wording, artifact shaping, checkpoints, a
+    spend ceiling and per-trial prices. A checkpoint that cannot be written is
+    skipped, and the final save reports.
 
     The interrupt signals are held through `guard` from just before the first
     trial until the artifact is saved and the summary printed; `guard.started` is
@@ -94,13 +81,7 @@ def run_session(
         UsageError: a model is unpriced, or the estimate is above `spend_limit`.
     """
     run_estimate = estimate_and_echo(
-        plan,
-        settings,
-        spend_limit,
-        pricing_table,
-        console,
-        prior,
-        per_trial_usd_by_arm,
+        plan, settings, spend_limit, pricing_table, console, options
     )
     refusal = approval.refusal_unless_approved(
         assume_yes=assume_yes,
@@ -111,6 +92,8 @@ def run_session(
     if refusal is not None:
         print(f"error: {refusal}", file=console.stderr)
         return EXIT_FAILED
+
+    render_progress = options.render_progress or report.render_progress
 
     def print_progress(progress: TrialProgress) -> None:
         print(render_progress(progress), file=console.stderr)
@@ -124,19 +107,21 @@ def run_session(
             run_trial=run_trial,
             run_judge_process=run_judge_process,
             spend_limit=spend_limit,
-            ceiling=ceiling,
             on_trial=print_progress,
-            prior=prior,
+            options=options,
             checkpoint=(
                 partial(
-                    write_checkpoint, plan, run_estimate, shape_artifact=shape_artifact
+                    write_checkpoint,
+                    plan,
+                    run_estimate,
+                    shape_artifact=options.shape_artifact,
                 )
-                if checkpoint
+                if options.checkpoint
                 else None
             ),
         )
         exit_code = finish_run(
-            plan, run, run_estimate, console, shape_artifact=shape_artifact
+            plan, run, run_estimate, console, shape_artifact=options.shape_artifact
         )
     if guard.arrived and exit_code == EXIT_OK:
         print(
@@ -153,17 +138,16 @@ def estimate_and_echo(
     spend_limit: SpendLimit | None,
     pricing_table: dict,
     console: Console,
-    prior: PriorRun = NO_PRIOR_RUN,
-    per_trial_usd_by_arm: Mapping[str, float] | None = None,
+    options: RunOptions = PLAIN_RUN,
 ) -> estimate.RunEstimate:
     """Price the run, print the configuration and estimate, then enforce the spend limit.
 
-    With `per_trial_usd_by_arm`, each arm costs that much per planned trial instead
-    of the size model's estimate.
+    With `options.per_trial_usd_by_arm`, each arm costs that much per planned trial
+    instead of the size model's estimate.
 
     The echo comes before the limit check so a refused run still shows the figures.
-    A run that finishes an earlier session (`prior`) prices only the trials still
-    to run, and the limit applies to that estimate plus what the session spent.
+    A run that finishes an earlier session (`options.prior`) prices only the trials
+    still to run, and the limit applies to that estimate plus what the session spent.
 
     Raises:
         UsageError: a model is unpriced, or the estimate is above `spend_limit`.
@@ -180,17 +164,18 @@ def estimate_and_echo(
             if plan.arm_stems is not None
             else None
         ),
-        completed=prior.completed,
+        completed=options.prior.completed,
     )
-    if per_trial_usd_by_arm is not None:
-        run_estimate = run_estimate.priced_per_trial(per_trial_usd_by_arm)
+    if options.per_trial_usd_by_arm is not None:
+        run_estimate = run_estimate.priced_per_trial(options.per_trial_usd_by_arm)
     for line in config_echo.render_config(plan, settings, run_estimate):
         print(line, file=console.stderr)
-    total_usd = run_estimate.estimated_total_usd + prior.charged_usd
+    already_charged_usd = options.prior.charged_usd
+    total_usd = run_estimate.estimated_total_usd + already_charged_usd
     if spend_limit is not None and spend_limit.refuses(total_usd):
         already_spent = (
-            f", with {format_usd(prior.charged_usd)} already spent,"
-            if prior.charged_usd
+            f", with {format_usd(already_charged_usd)} already spent,"
+            if already_charged_usd
             else ""
         )
         raise UsageError(

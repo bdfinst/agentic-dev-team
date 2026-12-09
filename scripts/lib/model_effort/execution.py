@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import interrupts, invocation, paths, rubric_judge, stop_rules, transcript
@@ -22,6 +22,7 @@ from .grading import grade_trial, matched_severity
 from .outcome import MAX_MESSAGE_CHARS, Outcome, TrialResult, resolve_outcome
 from .plan import RunPlan
 from .process_record import TrialProcessRecord
+from .run_options import PLAIN_RUN, PriorRun, RunOptions
 from .run_status import AbortReason
 from .run_types import (
     ArmRun,
@@ -31,7 +32,7 @@ from .run_types import (
     TrialProgress,
     TrialSettings,
 )
-from .stop_rules import SpendCeiling, SpendLimit
+from .stop_rules import SpendLimit
 
 # Runs one trial of a config against a fixture; `runner.run_trial` in production.
 TrialRunner = Callable[[Path, invocation.TrialConfig, float], TrialProcessRecord]
@@ -39,26 +40,8 @@ TrialRunner = Callable[[Path, invocation.TrialConfig, float], TrialProcessRecord
 # dispatches, the sandbox's test results or the answer's prose, so an answer with
 # no JSON is still graded (a dispatch-set entry that expects a verdict fails it).
 JSON_GRADED_KINDS = frozenset({GraderKind.EXPECTED_FINDINGS})
-
-
-@dataclass(frozen=True)
-class PriorRun:
-    """What an earlier session of the same run already did, for a run that finishes it.
-
-    `completed` trials are not run again. `charged_usd` is what the earlier
-    session was charged, counted toward the spend limit so `--max-cost` bounds
-    the whole run. `outcomes_by_arm` seeds each arm's outcome history, so the
-    stop rule for an arm that never got a first answer judges the arm by its
-    whole run, not by the first trial this session happens to rerun.
-    """
-
-    completed: frozenset[TrialKey] = frozenset()
-    charged_usd: float = 0.0
-    outcomes_by_arm: Mapping[str, Sequence[Outcome]] = field(default_factory=dict)
-
-
-# A run with no earlier session.
-NO_PRIOR_RUN = PriorRun()
+# The status a checkpoint is written under while the run is still going.
+_IN_PROGRESS = AbortReason.INTERRUPT
 
 
 @dataclass(frozen=True)
@@ -77,9 +60,14 @@ class _Ledger:
     """Completed trials so far, in the shapes the stop rules and the artifact need."""
 
     def __init__(
-        self, plan: RunPlan, run_estimate: RunEstimate, prior: PriorRun
+        self,
+        plan: RunPlan,
+        trials_per_fixture: int,
+        run_estimate: RunEstimate,
+        prior: PriorRun,
     ) -> None:
         self._plan = plan
+        self._trials_per_fixture = trials_per_fixture
         self._run_estimate = run_estimate
         self._prior_charged_usd = prior.charged_usd
         self._results_by_arm_and_fixture: dict[tuple[str, str], list[TrialResult]] = {}
@@ -107,11 +95,26 @@ class _Ledger:
     def cumulative_charged_usd(self) -> float:
         return total_cost_usd([self._prior_charged_usd, *self._charged_usd])
 
-    def arm_runs(self, trials_per_fixture: int) -> list[ArmRun]:
+    def progress(self, slot: _TrialSlot, result: TrialResult) -> TrialProgress:
+        """The slot's completed trial and where it sits in the run, its cost counted in the totals."""
+        return TrialProgress(
+            arm_label=slot.arm.label,
+            fixture_number=slot.fixture_number,
+            fixture_count=len(self._plan.fixtures),
+            fixture_stem=slot.fixture.stem,
+            trial_number=slot.trial_number,
+            trials_per_fixture=self._trials_per_fixture,
+            result=result,
+            cumulative_charged_usd=self.cumulative_charged_usd,
+            estimated_total_usd=self._run_estimate.estimated_total_usd
+            + self._prior_charged_usd,
+        )
+
+    def arm_runs(self) -> list[ArmRun]:
         return [
             ArmRun(
                 arm=arm,
-                trials_per_fixture=trials_per_fixture,
+                trials_per_fixture=self._trials_per_fixture,
                 fixture_trials=[
                     FixtureTrials(
                         stem=fixture.stem,
@@ -143,22 +146,21 @@ def run_trials(
     on_trial: Callable[[TrialProgress], None] | None = None,
     run_judge_process: rubric_judge.ProcessRunner | None = None,
     clock: Callable[[], float] = time.monotonic,
-    prior: PriorRun = NO_PRIOR_RUN,
+    options: RunOptions = PLAIN_RUN,
     checkpoint: Callable[[RunResult], None] | None = None,
-    ceiling: SpendCeiling | None = None,
 ) -> RunResult:
     """Run trials in order until the plan is done, a stop rule fires or the run is cut short.
 
-    A trial in `prior.completed` is skipped: an earlier session already finished
-    it. What that session was charged counts toward the spend limit and the
-    progress totals.
+    A trial in `options.prior.completed` is skipped: an earlier session already
+    finished it. What that session was charged counts toward the spend limit and
+    the progress totals.
 
     `checkpoint` is called after each recorded trial with what the run holds so
     far (an interrupted run's shape), so the caller can keep every paid trial
     on disk should the process be killed.
 
-    With `ceiling`, a trial is not dispatched when the cost charged so far plus
-    its estimate would pass the ceiling: the run ends there as incomplete.
+    With `options.ceiling`, a trial is not dispatched when the cost charged so far
+    plus its estimate would pass the ceiling: the run ends there as incomplete.
 
     `run_estimate` prices a trial or a rubric judgement that reports no cost, so the
     spend limit still sees it; a judge's reported cost is charged, failed judgements included. `run_judge_process` runs the
@@ -174,7 +176,9 @@ def run_trials(
     graded or recorded is found before the next trial starts and ends the run.
     """
     executor = _TrialExecutor(plan, settings, run_trial, run_judge_process, clock)
-    ledger = _Ledger(plan, run_estimate, prior)
+    prior = options.prior
+    ceiling = options.ceiling
+    ledger = _Ledger(plan, settings.trials.count, run_estimate, prior)
     slots = [slot for slot in executor.slots() if slot.key not in prior.completed]
     started_trials = 0
     abort_reason: AbortReason | None = None
@@ -191,21 +195,9 @@ def run_trials(
             started_trials += 1
             result = executor.run(slot)
             ledger.record(slot, result)
-            progress = dataclasses.replace(
-                executor.progress(slot, result),
-                cumulative_charged_usd=ledger.cumulative_charged_usd,
-                estimated_total_usd=run_estimate.estimated_total_usd
-                + prior.charged_usd,
-            )
+            progress = ledger.progress(slot, result)
             if checkpoint is not None:
-                checkpoint(
-                    RunResult(
-                        arm_runs=ledger.arm_runs(settings.trials.count),
-                        abort_reason=AbortReason.INTERRUPT,
-                        started_trials=started_trials,
-                        stopping_trial=None,
-                    )
-                )
+                checkpoint(_in_progress_result(ledger, started_trials))
             if on_trial is not None:
                 on_trial(progress)
             stop_reason = stop_rules.check_stop(
@@ -224,11 +216,25 @@ def run_trials(
         abort_reason = AbortReason.HARNESS_ERROR
         harness_error = f"{type(error).__name__}: {error}"[:MAX_MESSAGE_CHARS]
     return RunResult(
-        arm_runs=ledger.arm_runs(settings.trials.count),
+        arm_runs=ledger.arm_runs(),
         abort_reason=abort_reason,
         started_trials=started_trials,
         stopping_trial=stopping_trial,
         harness_error=harness_error,
+    )
+
+
+def _in_progress_result(ledger: _Ledger, started_trials: int) -> RunResult:
+    """What a checkpoint holds: the trials so far, shaped as an interrupted run's.
+
+    The run is unfinished, and an interrupted run is the unfinished shape a
+    process killed now would leave, so the checkpoint reads as one.
+    """
+    return RunResult(
+        arm_runs=ledger.arm_runs(),
+        abort_reason=_IN_PROGRESS,
+        started_trials=started_trials,
+        stopping_trial=None,
     )
 
 
@@ -304,17 +310,6 @@ class _TrialExecutor:
                     *self.plan.answer_key_paths,
                 )
             )
-        )
-
-    def progress(self, slot: _TrialSlot, result: TrialResult) -> TrialProgress:
-        return TrialProgress(
-            arm_label=slot.arm.label,
-            fixture_number=slot.fixture_number,
-            fixture_count=len(self.plan.fixtures),
-            fixture_stem=slot.fixture.stem,
-            trial_number=slot.trial_number,
-            trials_per_fixture=self.settings.trials.count,
-            result=result,
         )
 
 
