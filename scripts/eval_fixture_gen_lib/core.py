@@ -236,7 +236,7 @@ def regenerate_derived_files(tree: dict[str, str]) -> None:
     names = [name for name in DERIVED_FILES if name in tree]
     if not names:
         return
-    plan = _read(tree, "plan.md")
+    plan = read_file(tree, "plan.md")
     with tempfile.TemporaryDirectory() as scratch:
         plan_path = Path(scratch) / "plan.md"
         plan_path.write_text(plan, encoding="utf-8", newline="\n")
@@ -383,7 +383,7 @@ class RemoveBlock:
     prefix: str = ""
 
     def apply(self, tree: dict[str, str]) -> None:
-        text = _read(tree, self.path)
+        text = read_file(tree, self.path)
         lines = text.splitlines()
         body = [self._body(line) for line in lines]
         outside = [
@@ -494,7 +494,7 @@ class DropLines:
     contains: str
 
     def apply(self, tree: dict[str, str]) -> None:
-        text = _read(tree, self.path)
+        text = read_file(tree, self.path)
         lines = text.splitlines(keepends=True)
         kept = [line for line in lines if self.contains not in line]
         if len(kept) == len(lines):
@@ -511,7 +511,7 @@ class Replace:
     new: str
 
     def apply(self, tree: dict[str, str]) -> None:
-        text = _read(tree, self.path)
+        text = read_file(tree, self.path)
         if text.count(self.old) != 1:
             raise MutationError(
                 f"{self.path}: expected one occurrence of {self.old!r}, found {text.count(self.old)}"
@@ -534,7 +534,7 @@ class RenameIdentifier:
         tree.update(renamed)
 
 
-def _read(tree: dict[str, str], path: str) -> str:
+def read_file(tree: dict[str, str], path: str) -> str:
     if path not in tree:
         raise MutationError(f"{path}: not in the fixture")
     return tree[path]

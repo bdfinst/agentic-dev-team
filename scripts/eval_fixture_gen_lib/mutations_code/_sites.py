@@ -3,18 +3,28 @@
 A site is a character span in the seed text. Sites come from the parse tree, not
 from a text search, so an operator inside a comment, a docstring or a string
 literal is never one. Every function here is pure: the same text gives the same
-sites, in source order.
+sites, in source order. This module only finds sites; `_edit` changes them.
 """
 
 from __future__ import annotations
 
 import ast
-import difflib
-import io
+import re
 import tokenize
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
-from ..core import MutationError
+# A line ends at `\n`, `\r\n` or a lone `\r`, which is how `ast` counts lines.
+_LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+
+# The comparison operator tokens a site finder can look for, by AST class, so a
+# token and its node type cannot disagree.
+COMPARISON_TOKENS: dict[type, str] = {
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+}
 
 
 @dataclass(frozen=True)
@@ -26,67 +36,95 @@ class Site:
     end: int
 
 
-def comparison_operator_sites(text: str, operator: str, node: type) -> list[Site]:
-    """Every `operator` token that is the `node` comparison of a `Compare` expression.
+class SourceIndex:
+    """Maps a parse-tree node to its character span in `text`, built once.
 
-    `a < b < c` has two comparisons, so it yields two `<` sites when `node` is
-    `ast.Lt`. A text that does not parse has no sites.
+    `ast` counts columns in UTF-8 bytes, so a line with a non-ASCII character
+    before a node gives a column that is not a character offset into `text`.
     """
+
+    def __init__(self, text: str) -> None:
+        self.lines = _LINE.findall(text)
+        self._starts = [0]
+        for line in self.lines:
+            self._starts.append(self._starts[-1] + len(line))
+
+    def span(self, node: ast.expr) -> tuple[int, int]:
+        """The `(start, end)` character offsets of `node`, parentheses excluded."""
+        return (
+            self._from_bytes(node.lineno, node.col_offset),
+            self._from_bytes(node.end_lineno, node.end_col_offset),
+        )
+
+    def offset(self, line: int, column: int) -> int:
+        """The character offset of a 1-based `line` and 0-based character `column`."""
+        return self._starts[line - 1] + column
+
+    def line_of(self, offset: int) -> int:
+        """The 1-based line that holds the character at `offset`."""
+        return bisect_right(self._starts, offset)
+
+    def _from_bytes(self, line: int, byte_column: int) -> int:
+        prefix = self.lines[line - 1].encode("utf-8")[:byte_column]
+        return self.offset(line, len(prefix.decode("utf-8")))
+
+
+def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:
+    """Every operator token that is an `ast_type` comparison of a `Compare` expression.
+
+    `a < b < c` has two comparisons, so it yields two `<` sites for `ast.Lt`.
+    A comparison inside an f-string is never a site: Python 3.12 and later
+    tokenize an f-string into parts and earlier versions keep it as one string,
+    so excluding it on every version keeps site numbers the same on all of them.
+    A text that does not parse has no sites.
+    """
+    token = COMPARISON_TOKENS[ast_type]
     try:
         tree = ast.parse(text)
-    except SyntaxError:
+        index = SourceIndex(text)
+        offsets = _operator_offsets(index, token)
+    except (SyntaxError, ValueError, RecursionError):
         return []
-    lines = io.StringIO(text).readlines()
-    line_starts = _line_starts(lines)
-    tokens = [
-        token
-        for token in tokenize.generate_tokens(io.StringIO(text).readline)
-        if token.type == tokenize.OP and token.string == operator
-    ]
+    in_fstring = {
+        id(inner)
+        for joined in ast.walk(tree)
+        if isinstance(joined, ast.JoinedStr)
+        for inner in ast.walk(joined)
+    }
     sites = []
-    for compare in (n for n in ast.walk(tree) if isinstance(n, ast.Compare)):
-        operands = [compare.left, *compare.comparators]
-        for position, comparison in enumerate(compare.ops):
-            if not isinstance(comparison, node):
-                continue
-            gap_start = _offset(lines, line_starts, operands[position], end=True)
-            gap_end = _offset(lines, line_starts, operands[position + 1], end=False)
-            for token in tokens:
-                start = line_starts[token.start[0] - 1] + token.start[1]
-                if gap_start <= start < gap_end:
-                    sites.append(Site(token.start[0], start, start + len(operator)))
+    for compare in ast.walk(tree):
+        if isinstance(compare, ast.Compare) and id(compare) not in in_fstring:
+            sites.extend(_compare_sites(index, offsets, compare, ast_type, token))
     return sorted(sites, key=lambda site: site.start)
 
 
-def replace_site(text: str, site: Site, replacement: str) -> str:
-    return text[: site.start] + replacement + text[site.end :]
-
-
-def require_one_hunk(path: str, seed_text: str, mutant_text: str) -> None:
-    """Raise unless the mutant differs from the seed in exactly one contiguous hunk."""
-    matcher = difflib.SequenceMatcher(
-        None, seed_text.splitlines(keepends=True), mutant_text.splitlines(keepends=True)
+def _operator_offsets(index: SourceIndex, token: str) -> list[int]:
+    """The sorted character offsets of every `token` operator in the text."""
+    remaining = iter(index.lines)
+    return sorted(
+        index.offset(*found.start)
+        for found in tokenize.generate_tokens(lambda: next(remaining, ""))
+        if found.type == tokenize.OP and found.string == token
     )
-    hunks = sum(1 for tag, *_ in matcher.get_opcodes() if tag != "equal")
-    if hunks != 1:
-        raise MutationError(
-            f"{path}: the mutant differs from the seed in {hunks} hunks, not one"
-        )
 
 
-def _line_starts(lines: list[str]) -> list[int]:
-    starts, position = [], 0
-    for line in lines:
-        starts.append(position)
-        position += len(line)
-    return starts
-
-
-def _offset(
-    lines: list[str], line_starts: list[int], node: ast.expr, *, end: bool
-) -> int:
-    """The character offset of a node's start or end; `ast` counts UTF-8 bytes."""
-    line = (node.end_lineno if end else node.lineno) - 1
-    column = node.end_col_offset if end else node.col_offset
-    prefix = lines[line].encode("utf-8")[:column]
-    return line_starts[line] + len(prefix.decode("utf-8"))
+def _compare_sites(
+    index: SourceIndex,
+    offsets: list[int],
+    compare: ast.Compare,
+    ast_type: type,
+    token: str,
+) -> list[Site]:
+    """The `token` tokens that sit between the operands of `compare`'s `ast_type` ops."""
+    operands = [compare.left, *compare.comparators]
+    sites = []
+    for position, operator in enumerate(compare.ops):
+        if not isinstance(operator, ast_type):
+            continue
+        gap_start = index.span(operands[position])[1]
+        gap_end = index.span(operands[position + 1])[0]
+        for start in offsets[
+            bisect_left(offsets, gap_start) : bisect_left(offsets, gap_end)
+        ]:
+            sites.append(Site(index.line_of(start), start, start + len(token)))
+    return sites
