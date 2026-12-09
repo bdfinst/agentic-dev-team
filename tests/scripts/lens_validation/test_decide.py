@@ -1,0 +1,238 @@
+"""The decision rule: keep, cut, run-occasionally or ambiguous, evaluated in a fixed order."""
+
+from __future__ import annotations
+
+import json
+
+import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
+import lens_artifacts
+import pytest
+from lens_validation import decide, lens_artifact, stats
+
+LENS = "concurrency-review"
+GENERALIST, CORRECTNESS = "B-generalist", "B-correctness"
+CORRECTNESS_REVIEW = "correctness-review"
+
+
+def decision_of(raw: dict, field_share: float | None = None) -> decide.Decision:
+    metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
+    return decide.decide(metrics, field_share)
+
+
+def run_of(lens: str = LENS, **kwargs) -> dict:
+    return lens_artifacts.corpus_run(lens, **kwargs)
+
+
+class TestCut:
+    def test_a_lens_with_no_unique_catch_in_80_cases_is_cut(self):
+        raw = run_of(caught={})
+
+        metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
+
+        assert metrics.interval[1] < stats.CUT_THRESHOLD
+        assert decide.decide(metrics, None).decision == "cut"
+
+    def test_a_lens_that_catches_only_what_both_baselines_catch_is_cut(self):
+        shared = range(50)
+        raw = run_of(caught={LENS: shared, GENERALIST: shared, CORRECTNESS: shared})
+
+        metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
+
+        assert metrics.unique_catches == 0
+        assert decide.decide(metrics, None).decision == "cut"
+
+    def test_zero_unique_catches_in_60_cases_is_not_enough_to_cut(self):
+        raw = run_of(caught={}, findings=60)
+
+        assert decision_of(raw).decision == "ambiguous"
+
+
+class TestAboveTheThreshold:
+    def test_a_lens_above_the_threshold_with_fewer_false_positives_is_kept(self):
+        raw = run_of(
+            caught={LENS: range(20)},
+            flagged={CORRECTNESS: {0}, GENERALIST: {0}},
+        )
+
+        assert decision_of(raw).decision == "keep"
+
+    def test_a_lens_with_as_many_false_positives_as_the_stronger_baseline_runs_occasionally(
+        self,
+    ):
+        raw = run_of(caught={LENS: range(20)})
+
+        decision = decision_of(raw)
+
+        assert (decision.decision, decision.reason) == (
+            "run-occasionally",
+            "false positives",
+        )
+
+    def test_a_lens_with_more_false_positives_than_the_stronger_baseline_runs_occasionally(
+        self,
+    ):
+        raw = run_of(caught={LENS: range(20)}, flagged={LENS: {0, 1, 2}})
+
+        assert decision_of(raw).reason == "false positives"
+
+    def test_a_lens_with_no_clean_case_cannot_show_fewer_false_positives(self):
+        raw = run_of(caught={LENS: range(20)}, clean=0)
+
+        assert decision_of(raw).decision == "run-occasionally"
+
+    def test_correctness_review_matching_b_correctness_is_not_cut(self):
+        raw = run_of(
+            CORRECTNESS_REVIEW,
+            caught={CORRECTNESS: range(30), GENERALIST: range(10)},
+        )
+
+        assert decision_of(raw).decision != "cut"
+
+
+def errors_on(*indexes: int) -> dict[str, str]:
+    return {lens_artifacts.finding_case(index): "error" for index in indexes}
+
+
+class TestRarity:
+    def test_an_error_only_lens_rare_in_the_field_runs_occasionally(self):
+        raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
+
+        decision = decision_of(raw, field_share=0.05)
+
+        assert (decision.decision, decision.reason) == ("run-occasionally", "rare")
+
+    def test_a_lens_in_a_tenth_of_the_field_is_not_rare(self):
+        raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
+
+        assert decision_of(raw, field_share=0.10).decision == "ambiguous"
+
+    def test_a_lens_with_a_warning_catch_is_not_rare_whatever_the_field_says(self):
+        raw = run_of(
+            caught={LENS: range(4)},
+            severities={**errors_on(0, 1, 2), "f003": "warning"},
+        )
+
+        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+
+    def test_a_catch_with_no_recorded_severity_is_not_known_to_be_an_error(self):
+        raw = run_of(caught={LENS: range(4)})
+
+        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+
+    def test_a_lens_with_no_field_evidence_is_never_rare(self):
+        raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
+
+        decision = decision_of(raw, field_share=None)
+
+        assert decision.decision == "ambiguous"
+        assert decision.next_corpus_size == 160
+
+    def test_rarity_needs_at_least_one_unique_catch(self):
+        raw = run_of(caught={}, findings=60)
+
+        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+
+
+class TestCapAndAmbiguity:
+    def test_a_straddling_lens_below_the_cap_is_ambiguous_and_names_the_next_size(self):
+        raw = run_of(caught={LENS: range(4)})
+
+        decision = decision_of(raw)
+
+        assert decision.decision == "ambiguous"
+        assert decision.next_corpus_size == 160
+        assert "160" in decision.reason
+
+    def test_the_next_size_never_passes_the_cap(self):
+        raw = run_of(caught={LENS: range(8)}, findings=160)
+
+        assert decision_of(raw).next_corpus_size == stats.CORPUS_CAP
+
+    def test_a_straddling_lens_at_the_cap_runs_occasionally(self):
+        raw = run_of(caught={LENS: range(10)}, findings=200)
+
+        decision = decision_of(raw)
+
+        assert (decision.decision, decision.reason) == (
+            "run-occasionally",
+            "cap reached",
+        )
+        assert decision.next_corpus_size is None
+
+    def test_a_lens_with_no_gradeable_finding_case_is_ambiguous_with_no_next_size(self):
+        raw = run_of(caught={}, findings=0)
+
+        decision = decision_of(raw)
+
+        assert decision.decision == "ambiguous"
+        assert decision.next_corpus_size is None
+
+
+class TestRuleOrder:
+    def test_false_positives_decide_before_rarity(self):
+        raw = run_of(caught={LENS: range(20)}, severities=errors_on(*range(20)))
+
+        assert decision_of(raw, field_share=0.0).reason == "false positives"
+
+    def test_rarity_decides_before_the_cap(self):
+        raw = run_of(
+            caught={LENS: range(10)}, findings=200, severities=errors_on(*range(10))
+        )
+
+        assert decision_of(raw, field_share=0.0).reason == "rare"
+
+    def test_keep_decides_before_false_positives(self):
+        raw = run_of(
+            caught={LENS: range(20)}, flagged={CORRECTNESS: {0}, GENERALIST: {0}}
+        )
+
+        assert decision_of(raw).decision == "keep"
+
+
+def evidence_lines(*categories: list[str]) -> list[str]:
+    return [
+        json.dumps({"review_id": f"r{index}", "categories": cats})
+        for index, cats in enumerate(categories)
+    ]
+
+
+class TestFieldEvidence:
+    def test_one_review_in_ten_listing_the_category_gives_ten_percent_and_is_not_rare(
+        self,
+    ):
+        lines = evidence_lines([LENS], *([["other"]] * 9))
+
+        share = decide.parse_field_evidence(lines).share(LENS)
+
+        assert share == pytest.approx(0.10)
+        raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
+        assert decision_of(raw, field_share=share).decision == "ambiguous"
+
+    def test_a_category_no_review_lists_has_a_share_of_zero_not_no_data(self):
+        evidence = decide.parse_field_evidence(evidence_lines(["other"], ["other"]))
+
+        assert evidence.share(LENS) == 0.0
+
+    def test_a_review_listing_a_category_twice_counts_once(self):
+        evidence = decide.parse_field_evidence(evidence_lines([LENS, LENS], ["other"]))
+
+        assert evidence.share(LENS) == pytest.approx(0.5)
+
+    def test_no_reviews_give_no_data(self):
+        assert decide.parse_field_evidence([]).share(LENS) is None
+        assert decide.parse_field_evidence(["", "  "]).share(LENS) is None
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "{not json",
+            "[1]",
+            '{"review_id": "r"}',
+            '{"categories": "concurrency-review"}',
+        ],
+    )
+    def test_a_line_that_is_not_a_review_with_categories_is_refused_with_its_number(
+        self, line
+    ):
+        with pytest.raises(ValueError, match="line 2"):
+            decide.parse_field_evidence([*evidence_lines(["a"]), line])
