@@ -183,6 +183,11 @@ try:
     from boundary_events import (  # type: ignore[import-not-found]
         emit_boundary_event as _emit_boundary_event,
     )
+    from branch_diff import (  # type: ignore[import-not-found]
+        BranchDiff,
+        git_diff_runner,
+        read_branch_diff,
+    )
     from gh_pr_create_detect import (  # type: ignore[import-not-found]
         is_gh_pr_create_command,
     )
@@ -201,10 +206,7 @@ try:
         default_base_ref,
     )
     from review_roster_coverage import (  # type: ignore[import-not-found]
-        BranchDiff,
-        git_diff_runner,
         missing_lenses,
-        read_branch_diff,
         roster_for,
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -270,14 +272,14 @@ except ImportError:  # pragma: no cover - degraded-import fallback
     BranchDiff = None  # type: ignore[assignment,misc]
 
     def read_branch_diff(run_diff):  # type: ignore[misc]
-        raise OSError("review_roster_coverage unavailable (degraded import)")
+        raise OSError("branch_diff unavailable (degraded import)")
 
     def roster_for(diff, root):  # type: ignore[misc]
         return None
 
     def git_diff_runner(cwd, targets):  # type: ignore[misc]
         def run_diff(flags):
-            raise OSError("review_roster_coverage unavailable (degraded import)")
+            raise OSError("branch_diff unavailable (degraded import)")
 
         return run_diff
 

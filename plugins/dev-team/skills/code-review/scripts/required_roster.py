@@ -29,7 +29,7 @@ caller diffs, never from the working tree or the branch's own commits. So
 the branch under review cannot narrow its own required roster, and every
 roster computation for one checkout reads the same config. A missing or malformed config disables nothing.
 
-The CLI reads the diff through `review_roster_coverage.read_branch_diff`,
+The CLI reads the diff through `branch_diff.read_branch_diff`,
 the reader the gate itself uses, so both see the same file list and patch.
 
 `required_roster()` returns `None`, never a short roster, when the resolver
@@ -50,11 +50,11 @@ for _path in (_HERE, _PLUGIN_ROOT / "scripts", _PLUGIN_ROOT / "hooks" / "lib"):
     if str(_path) not in sys.path:
         sys.path.append(str(_path))
 
+import branch_diff  # type: ignore[import-not-found]
 import change_impact
 import change_shape
 import change_size
 import review_gate_hash  # type: ignore[import-not-found]
-import review_roster_coverage  # type: ignore[import-not-found]
 import select_lenses  # type: ignore[import-not-found]
 
 # The resolver warning that means the roster is incomplete, not annotated.
@@ -176,9 +176,7 @@ def main(argv=None) -> int:
     targets = [f"{args.since}...HEAD"] if args.since else [None, "--cached"]
     cwd = str(Path.cwd())
     try:
-        diff = review_roster_coverage.read_branch_diff(
-            review_roster_coverage.git_diff_runner(cwd, targets)
-        )
+        diff = branch_diff.read_branch_diff(branch_diff.git_diff_runner(cwd, targets))
     except (OSError, subprocess.SubprocessError) as error:
         print(f"ERROR: git diff failed: {error}", file=sys.stderr)
         return 1

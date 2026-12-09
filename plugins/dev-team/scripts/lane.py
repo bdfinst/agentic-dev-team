@@ -39,10 +39,10 @@ import lane_core
 # isort: split
 
 import artifact_paths
+import branch_diff
 import git_origin_host
 import git_safe_diff
 import review_gate_hash
-import review_roster_coverage
 
 #: Between the primary checkout's name and the lane name in a default path.
 LANE_DIR_INFIX = "-lane-"
@@ -679,7 +679,7 @@ def _branch_diff(lane_path: Path, trunk_ref: str):
                 text=True,
                 target=target,
                 timeout=lane_core.GIT_TIMEOUT_SECONDS,
-                config_overrides=review_roster_coverage.DIFF_CONFIG_OVERRIDES,
+                config_overrides=branch_diff.DIFF_CONFIG_OVERRIDES,
             )
         except subprocess.TimeoutExpired as failure:
             raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
@@ -689,7 +689,7 @@ def _branch_diff(lane_path: Path, trunk_ref: str):
             raise _git_failed(command, lane_core.git_message(completed))
         return completed.stdout
 
-    return review_roster_coverage.read_branch_diff(run_diff)
+    return branch_diff.read_branch_diff(run_diff)
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:

@@ -31,6 +31,7 @@ _HOOKS_LIB = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
 if str(_HOOKS_LIB) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB))
 
+import branch_diff  # type: ignore[import-not-found]
 import review_roster_coverage  # type: ignore[import-not-found]
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
@@ -181,7 +182,7 @@ def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(monkeypatch) -> No
         "required_roster",
         lambda *a, **k: {"lenses": [], "skipped": {}},
     )
-    diff = review_roster_coverage.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+    diff = branch_diff.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
 
     assert review_roster_coverage.roster_for(diff, None) is None
 
@@ -189,8 +190,8 @@ def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(monkeypatch) -> No
 def test_a_non_ascii_path_reaches_the_roster_unquoted(tmp_path: Path) -> None:
     repo = _branch_adding(tmp_path, "src/café.ts", "v1\n")
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert diff.files == ["src/café.ts"]
@@ -221,8 +222,8 @@ def test_a_code_file_renamed_to_markdown_still_counts_as_code(tmp_path: Path) ->
         check=True,
     )
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert sorted(diff.files) == ["docs/auth.md", "src/auth.py"]
@@ -233,8 +234,8 @@ def test_a_binary_diff_attribute_does_not_hide_the_patch(tmp_path: Path) -> None
     (repo / ".git" / "info").mkdir(parents=True, exist_ok=True)
     (repo / ".git" / "info" / "attributes").write_text("* -diff\n")
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert "+import os" in diff.patch
@@ -258,8 +259,8 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
         ["git", "config", "diff.context", "0"], cwd=repo, env=env, check=True
     )
 
-    diff = review_roster_coverage.read_branch_diff(
-        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
     )
 
     assert "\n a = 1\n" in diff.patch
