@@ -67,3 +67,9 @@ def test_branch_diff_defines_every_name_of_the_reader() -> None:
 
 def test_branch_diff_does_not_import_review_roster_coverage() -> None:
     assert "review_roster_coverage" not in _imported_modules(_BRANCH_DIFF)
+
+
+def test_lane_defines_no_diff_runner_of_its_own() -> None:
+    lane = _PLUGIN_ROOT / "scripts" / "lane.py"
+
+    assert "run_diff" not in _defined_names(lane)

@@ -10,7 +10,7 @@ kills only the direct git process on a timeout, not its process group.
 
 Import whitelist (pinned by an AST test): the standard library, `lane_core`,
 `git_origin_host` and, from the plugin's `hooks/lib`, `artifact_paths`,
-`git_safe_diff` and `review_gate_hash`. The PR hook `hooks/pre_pr_review.py`
+`branch_diff` and `review_gate_hash`. The PR hook `hooks/pre_pr_review.py`
 is loaded by path inside `_review_gate_refusal`, never imported. Stdlib only
 otherwise. See ADR 0014 and ADR 0031.
 """
@@ -41,7 +41,6 @@ import lane_core
 import artifact_paths
 import branch_diff
 import git_origin_host
-import git_safe_diff
 import review_gate_hash
 
 #: Between the primary checkout's name and the lane name in a default path.
@@ -668,28 +667,24 @@ def _branch_diff(lane_path: Path, trunk_ref: str):
     Raises `RefusalError` (`git command failed`) when git cannot say: a
     timeout, a launch failure or a non-zero exit.
     """
-    target = f"{trunk_ref}...HEAD"
-
-    def run_diff(flags: list[str]) -> str:
-        command = shlex.join(["git", "diff", *flags, target])
-        try:
-            completed = git_safe_diff.run_safe_git_diff(
-                flags,
-                cwd=lane_path,
-                text=True,
-                target=target,
-                timeout=lane_core.GIT_TIMEOUT_SECONDS,
-                config_overrides=branch_diff.DIFF_CONFIG_OVERRIDES,
-            )
-        except subprocess.TimeoutExpired as failure:
-            raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
-        except OSError as failure:
-            raise _git_failed(command, str(failure)) from failure
-        if completed.returncode != 0:
-            raise _git_failed(command, lane_core.git_message(completed))
-        return completed.stdout
-
-    return branch_diff.read_branch_diff(run_diff)
+    run_diff = branch_diff.git_diff_runner(
+        lane_path,
+        [f"{trunk_ref}...HEAD"],
+        timeout=lane_core.GIT_TIMEOUT_SECONDS,
+    )
+    try:
+        return branch_diff.read_branch_diff(run_diff)
+    except subprocess.TimeoutExpired as failure:
+        raise _git_failed(
+            shlex.join(failure.cmd), lane_core.GIT_TIMED_OUT_DETAIL
+        ) from failure
+    except branch_diff.GitDiffError as failure:
+        detail = (
+            lane_core.git_message(failure.completed)
+            if failure.completed is not None
+            else str(failure)
+        )
+        raise _git_failed(shlex.join(failure.argv), detail) from failure
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:

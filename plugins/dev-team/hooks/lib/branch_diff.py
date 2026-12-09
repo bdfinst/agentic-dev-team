@@ -12,6 +12,7 @@ A leaf module: it imports nothing from the roster logic. Stdlib-only.
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -62,25 +63,56 @@ def read_branch_diff(run_diff: Callable[[list[str]], str]) -> BranchDiff:
     )
 
 
-def git_diff_runner(cwd, targets) -> Callable[[list[str]], str]:
+class GitDiffError(OSError):
+    """A `git diff` that did not produce a diff. `argv` is the command shown
+    to the user (`git diff <flags> <target>`); `completed` is git's finished
+    process on a non-zero exit, or `None` when git did not launch. Formatting
+    git's message is the caller's job."""
+
+    def __init__(self, message: str, argv: list[str], completed=None) -> None:
+        super().__init__(message)
+        self.argv = argv
+        self.completed = completed
+
+
+def git_diff_runner(
+    cwd,
+    targets,
+    *,
+    timeout: float = DIFF_TIMEOUT_SECONDS,
+    pathspec=(),
+) -> Callable[[list[str]], str]:
     """A `run_diff` for `read_branch_diff`: runs `git diff <target> <flags>`
     for each of `targets` (`"<base>...HEAD"`, `"--cached"`, or `None` for
-    the working tree) and joins the output. Raises `OSError` on a non-zero
-    exit and `subprocess.TimeoutExpired` past `DIFF_TIMEOUT_SECONDS`."""
+    the working tree) and joins the output. `timeout` bounds each git call;
+    `pathspec` is passed to git after `--`.
+
+    Raises `GitDiffError` (an `OSError`) on a non-zero exit or a launch
+    failure, and `subprocess.TimeoutExpired` past `timeout`; both carry the
+    `git diff <flags> <target>` command."""
 
     def run_diff(flags: list[str]) -> str:
         out = []
         for target in targets:
-            completed = git_safe_diff.run_safe_git_diff(
-                flags,
-                cwd=cwd,
-                text=True,
-                target=target,
-                timeout=DIFF_TIMEOUT_SECONDS,
-                config_overrides=DIFF_CONFIG_OVERRIDES,
-            )
+            argv = ["git", "diff", *flags, *([target] if target else [])]
+            try:
+                completed = git_safe_diff.run_safe_git_diff(
+                    flags,
+                    cwd=cwd,
+                    text=True,
+                    target=target,
+                    timeout=timeout,
+                    pathspec=pathspec,
+                    config_overrides=DIFF_CONFIG_OVERRIDES,
+                )
+            except subprocess.TimeoutExpired as failure:
+                raise subprocess.TimeoutExpired(argv, failure.timeout) from failure
+            except OSError as failure:
+                raise GitDiffError(str(failure), argv) from failure
             if completed.returncode != 0:
-                raise OSError(f"git diff {' '.join(flags)} failed")
+                raise GitDiffError(
+                    f"git diff {' '.join(flags)} failed", argv, completed
+                )
             out.append(completed.stdout)
         return "".join(out)
 

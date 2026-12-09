@@ -80,3 +80,82 @@ def test_git_diff_runner_raises_oserror_on_a_non_zero_exit(repo: Path) -> None:
 
     with pytest.raises(OSError, match="git diff --numstat"):
         run_diff(["--numstat"])
+
+
+def _fake_git_diff(monkeypatch, behavior):
+    """Replace the git child process `branch_diff` reaches through
+    `git_safe_diff` (a timeout or launch failure cannot be caused for real at
+    a chosen call); returns the kwargs each call received."""
+    calls: list[dict] = []
+
+    def fake(flags, **kwargs):
+        calls.append({"flags": list(flags), **kwargs})
+        if isinstance(behavior, BaseException):
+            raise behavior
+        return behavior
+
+    monkeypatch.setattr(branch_diff.git_safe_diff, "run_safe_git_diff", fake)
+    return calls
+
+
+def test_a_non_zero_exit_raises_git_diff_error_with_the_argv_and_the_process(
+    monkeypatch,
+) -> None:
+    completed = subprocess.CompletedProcess(
+        ["git"], 128, stdout="", stderr="fatal: x\n"
+    )
+    _fake_git_diff(monkeypatch, completed)
+
+    with pytest.raises(branch_diff.GitDiffError) as raised:
+        branch_diff.git_diff_runner("/repo", ["main...HEAD"])(["--numstat"])
+
+    assert raised.value.argv == ["git", "diff", "--numstat", "main...HEAD"]
+    assert raised.value.completed is completed
+    assert isinstance(raised.value, OSError)
+
+
+def test_a_launch_failure_raises_git_diff_error_with_the_argv_and_its_own_message(
+    monkeypatch,
+) -> None:
+    _fake_git_diff(monkeypatch, OSError("git vanished"))
+
+    with pytest.raises(branch_diff.GitDiffError) as raised:
+        branch_diff.git_diff_runner("/repo", ["main...HEAD"])(["--numstat"])
+
+    assert raised.value.argv == ["git", "diff", "--numstat", "main...HEAD"]
+    assert raised.value.completed is None
+    assert str(raised.value) == "git vanished"
+
+
+def test_a_timeout_reports_the_diff_argv_as_its_command(monkeypatch) -> None:
+    _fake_git_diff(monkeypatch, subprocess.TimeoutExpired(["git", "-c", "x"], 5))
+
+    with pytest.raises(subprocess.TimeoutExpired) as raised:
+        branch_diff.git_diff_runner("/repo", ["main...HEAD"])(["--numstat"])
+
+    assert raised.value.cmd == ["git", "diff", "--numstat", "main...HEAD"]
+
+
+def test_the_runner_passes_the_default_timeout_and_no_pathspec(monkeypatch) -> None:
+    calls = _fake_git_diff(
+        monkeypatch, subprocess.CompletedProcess(["git"], 0, stdout="out", stderr="")
+    )
+
+    branch_diff.git_diff_runner("/repo", ["main...HEAD"])(["--numstat"])
+
+    assert calls[0]["timeout"] == branch_diff.DIFF_TIMEOUT_SECONDS
+    assert calls[0]["pathspec"] == ()
+    assert calls[0]["config_overrides"] == branch_diff.DIFF_CONFIG_OVERRIDES
+
+
+def test_the_runner_passes_a_caller_timeout_and_pathspec_through(monkeypatch) -> None:
+    calls = _fake_git_diff(
+        monkeypatch, subprocess.CompletedProcess(["git"], 0, stdout="out", stderr="")
+    )
+
+    branch_diff.git_diff_runner(
+        "/repo", ["main...HEAD"], timeout=120, pathspec=[":(top,exclude)x.md"]
+    )(["--numstat"])
+
+    assert calls[0]["timeout"] == 120
+    assert list(calls[0]["pathspec"]) == [":(top,exclude)x.md"]

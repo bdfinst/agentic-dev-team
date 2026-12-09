@@ -557,13 +557,13 @@ def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
 ):
     monkeypatch.setenv("GIT_DIR", str(other_repository(tmp_path) / ".git"))
     seen: list[tuple[list[str], dict, str | None]] = []
-    real = lane.git_safe_diff.run_safe_git_diff
+    real = lane.branch_diff.git_safe_diff.run_safe_git_diff
 
     def spy(flags, **kwargs):
         seen.append((list(flags), kwargs, os.environ.get("GIT_DIR")))
         return real(flags, **kwargs)
 
-    monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", spy)
+    monkeypatch.setattr(lane.branch_diff.git_safe_diff, "run_safe_git_diff", spy)
 
     refusals_for(composed_with_origin)
 
@@ -1103,7 +1103,9 @@ def test_refusals_for_a_git_failure_in_the_review_gate_changed_files_stops_the_c
     # double-waiver: B1 - `git_safe_diff.run_safe_git_diff` is the seam to the
     # git child process; a timeout, a launch failure or an exit status of it
     # cannot be caused for real at a chosen call.
-    monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", failing_diff)
+    monkeypatch.setattr(
+        lane.branch_diff.git_safe_diff, "run_safe_git_diff", failing_diff
+    )
     calls_before = len(argv_spy.records)
 
     (block,) = printed_blocks(refusals_for(composed), capsys)

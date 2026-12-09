@@ -201,7 +201,6 @@ def test_lane_imports_only_stdlib_lane_core_the_origin_classifier_and_the_gate_l
         "lane_core",
         "git_origin_host",
         "artifact_paths",
-        "git_safe_diff",
         "review_gate_hash",
         "branch_diff",
     }
