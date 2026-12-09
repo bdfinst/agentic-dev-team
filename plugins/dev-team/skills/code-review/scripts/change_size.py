@@ -23,8 +23,9 @@ lines, ~1 added) qualify while issue #1334's fix (537 added lines) does not —
 weighting total added+deleted would keep #1331's fix on the slow path,
 defeating this gate's own motivating example.
 
-**Gate-machinery carve-out.** Any file with a `hooks/` or `skills/code-review/`
-path segment, at any depth (so repo-relative `plugins/dev-team/hooks/...` too)
+**Gate-machinery carve-out.** Any file under `hooks/` or `skills/code-review/`,
+plus the lens resolver and the lane's gate caller, at the root or under a
+marketplace `plugins/<name>/` directory
 — the enforcement mechanism and this gate's own review orchestration —
 always disqualifies, at any size. A change to the gate's own logic is exactly
 the case where a cheap, self-certifying review would be a problem, so it is
@@ -49,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Iterable
 from pathlib import Path
@@ -94,7 +96,13 @@ FAST_PATH_AGENTS = [
 # when small enough, since issue #1331's own motivating example touches
 # `knowledge/agent-registry.md` and an `agents/` file and is exactly the case
 # this gate must unblock.
-_GATE_MACHINERY_PREFIXES = ("hooks/", "skills/code-review/")
+_GATE_MACHINERY_DIRS = ("hooks/", "skills/code-review/")
+# Files outside those directories that decide which lenses the PR gate
+# requires: the lens resolver and the lane's second gate caller.
+_GATE_MACHINERY_FILES = ("scripts/select_lenses.py", "scripts/lane.py")
+# Where those paths sit: at the repository root (this plugin's own layout
+# relative to itself) or under a marketplace `plugins/<name>/` directory.
+_PLUGIN_DIR = re.compile(r"^plugins/[^/]+/")
 
 
 class NumstatResult(NamedTuple):
@@ -145,8 +153,11 @@ def parse_numstat(lines: Iterable[str]) -> NumstatResult:
 
 def is_gate_machinery(path: str) -> bool:
     """True when `path` is under the review/gate enforcement machinery."""
-    normalized = "/" + str(path).strip().replace("\\", "/").lstrip("/")
-    return any(f"/{prefix}" in normalized for prefix in _GATE_MACHINERY_PREFIXES)
+    normalized = str(path).strip().replace("\\", "/").lstrip("/")
+    normalized = _PLUGIN_DIR.sub("", normalized, count=1)
+    return normalized.startswith(_GATE_MACHINERY_DIRS) or normalized in (
+        _GATE_MACHINERY_FILES
+    )
 
 
 def qualifies_for_fast_path(result: NumstatResult) -> bool:

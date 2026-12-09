@@ -37,9 +37,17 @@ DIFF_CONFIG_OVERRIDES = ("core.quotePath=false",)
 DIFF_TIMEOUT_SECONDS = 60
 #: Shared by every read: no rename pairs (see module docstring).
 _NO_RENAMES = "--no-renames"
-#: The patch is rendered as the gate hash renders it: no external diff
-#: driver or textconv filter can rewrite the hunks the diff-signal gate reads.
-_PATCH_FLAGS = ["--no-color", "--no-ext-diff", "--no-textconv", _NO_RENAMES]
+#: The patch is rendered the same way on every checkout: no external diff
+#: driver, textconv filter, `-diff` attribute or `diff.context` setting can
+#: hide the hunks the diff-signal gate reads.
+_PATCH_FLAGS = [
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--text",
+    "--unified=3",
+    _NO_RENAMES,
+]
 
 _CODE_REVIEW_SCRIPTS = (
     Path(__file__).resolve().parents[2] / "skills" / "code-review" / "scripts"
@@ -48,17 +56,22 @@ _CODE_REVIEW_SCRIPTS = (
 
 class BranchDiff(NamedTuple):
     """One branch diff, as the roster needs it: paths, added paths, the
-    `--numstat` lines, and the `--no-color` patch."""
+    `--numstat` lines, the patch, and the base ref the diff starts from
+    (`None` when unknown)."""
 
     files: list[str]
     added: list[str]
     numstat: str
     patch: str
+    base: str | None = None
 
 
-def read_branch_diff(run_diff: Callable[[list[str]], str]) -> BranchDiff:
+def read_branch_diff(
+    run_diff: Callable[[list[str]], str], base: str | None = None
+) -> BranchDiff:
     """Read the branch diff through `run_diff(flags) -> stdout`, which runs
-    `git diff <flags> <range>` and raises on any git failure."""
+    `git diff <flags> <range>` and raises on any git failure. `base` is the
+    ref the range starts from."""
     changes = _evaluate_name_status(
         run_diff(["--name-status", _NO_RENAMES]).splitlines()
     )
@@ -67,6 +80,7 @@ def read_branch_diff(run_diff: Callable[[list[str]], str]) -> BranchDiff:
         added=list(dict.fromkeys(changes["added"])),
         numstat=run_diff(["--numstat", _NO_RENAMES]),
         patch=run_diff(_PATCH_FLAGS),
+        base=base,
     )
 
 
@@ -112,7 +126,12 @@ def roster_for(diff: BranchDiff, root: str | None) -> list[str] | None:
     computed completely."""
     try:
         result = _import_required_roster().required_roster(
-            diff.files, diff.added, diff.numstat, diff.patch, root=root
+            diff.files,
+            diff.added,
+            diff.numstat,
+            diff.patch,
+            root=root,
+            config_ref=diff.base,
         )
     except Exception:  # noqa: BLE001 - fail closed: no roster is not an empty roster
         return None

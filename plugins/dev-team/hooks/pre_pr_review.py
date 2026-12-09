@@ -269,7 +269,7 @@ except ImportError:  # pragma: no cover - degraded-import fallback
 
     BranchDiff = None  # type: ignore[assignment,misc]
 
-    def read_branch_diff(run_diff):  # type: ignore[misc]
+    def read_branch_diff(run_diff, base=None):  # type: ignore[misc]
         raise OSError("review_roster_coverage unavailable (degraded import)")
 
     def roster_for(diff, root):  # type: ignore[misc]
@@ -422,7 +422,9 @@ def _branch_diff(base_ref: str, cwd: str | None):
     contract `pre_commit_review.py`'s own `_staged_names()` established."""
 
     try:
-        return read_branch_diff(git_diff_runner(cwd or None, [f"{base_ref}...HEAD"]))
+        return read_branch_diff(
+            git_diff_runner(cwd or None, [f"{base_ref}...HEAD"]), base=base_ref
+        )
     except Exception:  # noqa: BLE001 - "couldn't determine", not "nothing changed"
         return None
 

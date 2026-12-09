@@ -79,12 +79,16 @@ class TestIsGateMachinery:
         for path in [
             "plugins/dev-team/hooks/pre_pr_review.py",
             "plugins/dev-team/skills/code-review/scripts/required_roster.py",
+            "plugins/dev-team/scripts/select_lenses.py",
+            "scripts/lane.py",
         ]:
             assert change_size.is_gate_machinery(path) is True, path
 
     def test_unrelated_paths_are_not_gate_machinery(self):
         for path in [
             "src/webhooks/handler.py",
+            "src/hooks/useAuth.ts",
+            "src/scripts/lane.py",
             "knowledge/agent-registry.md",
             "agents/plan-reviewer.md",
             "skills/plan/SKILL.md",

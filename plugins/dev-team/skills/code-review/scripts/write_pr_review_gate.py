@@ -29,9 +29,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib.util
-import os
 import sys
-import tempfile
 from pathlib import Path
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / "hooks"
@@ -55,33 +53,20 @@ def _load_pr_hook():
     return module
 
 
-def _gate_path(cwd: str) -> Path:
-    """The gate file the PR hook reads, resolved without the hook, so a
-    refusal can remove it even when the hook cannot load."""
+def _hooks_lib(name: str):
+    """Import a `hooks/lib` module without leaving it on `sys.path`."""
     saved_path = list(sys.path)
     try:
         sys.path.insert(0, str(_HOOKS_DIR / "lib"))
-        from artifact_paths import resolve_file  # type: ignore[import-not-found]
+        return __import__(name)
     finally:
         sys.path[:] = saved_path
-    return resolve_file("memory", _GATE_FILE_NAME, cwd)
 
 
-def _write_atomically(gate_file: Path, text: str) -> None:
-    """Replace `gate_file` in one step: a reader sees the old file or the
-    new one, never a partial write."""
-    gate_file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=gate_file.parent, prefix=gate_file.name + ".")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, gate_file)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
+def _gate_path(cwd: str) -> Path:
+    """The gate file the PR hook reads, resolved without the hook, so a
+    refusal can remove it even when the hook cannot load."""
+    return _hooks_lib("artifact_paths").resolve_file("memory", _GATE_FILE_NAME, cwd)
 
 
 def _refuse(reason: str, gate_file: Path | None) -> int:
@@ -122,13 +107,19 @@ def main(argv=None) -> int:
         prepared = None
     if prepared is None:
         return _refuse("could not compute the branch diff", gate_file)
-    current_hash, diff, _hook_gate_file = prepared
+    current_hash, diff, hook_gate_file = prepared
+    if Path(hook_gate_file).resolve() != gate_file.resolve():
+        return _refuse(
+            f"the PR hook reads {hook_gate_file}, not {gate_file}", gate_file
+        )
 
     verdict = hook._evidence_verdict(current_hash, cwd, diff)
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 
-    _write_atomically(gate_file, current_hash + "\n")
+    _hooks_lib("atomic_state").atomic_write(
+        gate_file, current_hash + "\n", fail_open=False
+    )
     print(f"wrote {gate_file}")
     return 0
 

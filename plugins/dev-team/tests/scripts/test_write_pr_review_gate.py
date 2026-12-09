@@ -81,7 +81,7 @@ def _roster(repo: Path) -> list[str]:
     return lenses
 
 
-def _stale_gate(repo: Path) -> None:
+def _leave_gate_from_earlier_review(repo: Path) -> None:
     """A gate file an earlier review left, holding the current hash."""
     gate = repo / _GATE
     gate.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +168,7 @@ def test_a_full_panel_review_writes_the_gate_and_the_pr_hook_accepts_it(
 def test_a_partial_panel_is_refused_naming_the_missing_lens(repo: Path) -> None:
     roster = _roster(repo)
     _dispatched(repo, roster[:-1])
-    _stale_gate(repo)
+    _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
 
@@ -182,7 +182,7 @@ def test_a_dispatch_failure_on_record_is_refused(repo: Path) -> None:
     roster = _roster(repo)
     _dispatched(repo, roster)
     _ledger(repo, [("code-review", "dispatch-failure", roster[0])])
-    _stale_gate(repo)
+    _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
 
@@ -203,7 +203,7 @@ def test_a_failing_or_escalated_review_is_refused(
     repo: Path, args: list[str], reason: str
 ) -> None:
     _dispatched(repo, _roster(repo))
-    _stale_gate(repo)
+    _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, *args)
 
@@ -214,7 +214,7 @@ def test_a_failing_or_escalated_review_is_refused(
 
 def test_a_branch_diff_that_cannot_be_computed_is_refused(repo: Path) -> None:
     _dispatched(repo, _roster(repo))
-    _stale_gate(repo)
+    _leave_gate_from_earlier_review(repo)
     _git(repo, "branch", "-q", "-D", "main")
 
     result = _run_gate_writer(repo, "--overall", "pass")
@@ -241,10 +241,12 @@ def test_a_doc_only_diff_with_its_exemption_event_writes_the_gate(
 
 def test_a_doc_only_event_does_not_cover_a_code_diff(repo: Path) -> None:
     _ledger(repo, [_DOC_ONLY_EVENT])
+    _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
+    assert "dispatch-evidence-missing" in result.stderr
     assert not (repo / _GATE).exists()
 
 
