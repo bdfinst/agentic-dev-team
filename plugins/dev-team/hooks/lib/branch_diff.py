@@ -27,7 +27,7 @@ from typing import NamedTuple, Protocol, runtime_checkable
 
 import artifact_paths
 import git_safe_diff
-from name_status import evaluate as _evaluate_name_status
+from name_status import evaluate_z as _evaluate_name_status_z
 
 #: Git settings every roster read pins: paths arrive unquoted, so a
 #: non-ASCII path still matches its lens globs.
@@ -56,7 +56,11 @@ _PATCH_FLAGS = [
     _NO_RENAMES,
 ]
 #: Blob ids of both sides of every changed file, unabbreviated.
-_RAW_FLAGS = ["--raw", "--no-abbrev", _NO_RENAMES]
+_RAW_FLAGS = ["--raw", "-z", "--no-abbrev", _NO_RENAMES]
+#: Every list read is NUL-separated: `core.quotePath=false` still C-quotes a
+#: path with a `"`, a backslash or a tab, and a quoted name matches no file.
+_NAME_STATUS_FLAGS = ["--name-status", "-z", _NO_RENAMES]
+_NUMSTAT_FLAGS = ["--numstat", "-z", _NO_RENAMES]
 _ABSENT_MODE = "000000"
 _WORKTREE_BLOB_ID_CHARACTER = "0"
 
@@ -115,11 +119,9 @@ def read_branch_diff(run_diff: DiffRunner | Callable[..., str]) -> BranchDiff:
     a plain callable must accept that keyword."""
     if not isinstance(run_diff, DiffRunner):
         run_diff = _UnmeasuredRunner(run_diff)
-    changes = _evaluate_name_status(
-        run_diff(["--name-status", _NO_RENAMES]).splitlines()
-    )
-    numstat = run_diff(["--numstat", _NO_RENAMES])
-    omitted = _oversized_binaries(run_diff, _binary_paths(numstat))
+    changes = _evaluate_name_status_z(run_diff(_NAME_STATUS_FLAGS))
+    stats = _numstat_records(run_diff(_NUMSTAT_FLAGS))
+    omitted = _oversized_binaries(run_diff, _binary_paths(stats))
     exclusions = [f":(top,exclude,literal){path}" for path in omitted]
     patch = (
         run_diff(_PATCH_FLAGS, pathspec=exclusions)
@@ -129,21 +131,33 @@ def read_branch_diff(run_diff: DiffRunner | Callable[..., str]) -> BranchDiff:
     return BranchDiff(
         files=list(dict.fromkeys(f["path"] for f in changes["files"])),
         added=list(dict.fromkeys(changes["added"])),
-        numstat=numstat,
+        numstat="".join(
+            f"{added}\t{deleted}\t{path}\n" for added, deleted, path in stats
+        ),
         patch=patch,
         omitted_binaries=tuple(omitted),
     )
 
 
-def _binary_paths(numstat: str) -> list[str]:
-    """The binary files in `--numstat` output, which marks them `-\\t-`."""
-    binaries = []
-    for line in numstat.splitlines():
-        added, _, rest = line.partition("\t")
+def _numstat_records(output: str) -> list[tuple[str, str, str]]:
+    """`(added, deleted, path)` for each record of `--numstat -z` output
+    (`<added>\\t<deleted>\\t<path>\\0`)."""
+    records = []
+    for record in output.split("\0"):
+        added, _, rest = record.partition("\t")
         deleted, _, path = rest.partition("\t")
-        if added == "-" and deleted == "-" and path:
-            binaries.append(path)
-    return list(dict.fromkeys(binaries))
+        if path:
+            records.append((added, deleted, path))
+    return records
+
+
+def _binary_paths(stats: list[tuple[str, str, str]]) -> list[str]:
+    """The binary files among numstat `stats`, which mark them `-`, `-`."""
+    return list(
+        dict.fromkeys(
+            path for added, deleted, path in stats if added == "-" and deleted == "-"
+        )
+    )
 
 
 def _oversized_binaries(run_diff: DiffRunner, binaries: list[str]) -> list[str]:
@@ -202,13 +216,13 @@ def _binary_sizes(run_diff: DiffRunner, binaries: set[str]) -> dict[str, int] | 
 def _raw_side_blobs(
     raw: str, binaries: set[str]
 ) -> tuple[dict[str, list[str]], list[str]]:
-    """From `git diff --raw` output: the paths of `binaries` per committed blob
-    id, and the paths whose side is the working tree. A side with mode
-    `000000` does not exist and is skipped."""
+    """From `git diff --raw -z` output (`:<meta>\\0<path>\\0`): the paths of
+    `binaries` per committed blob id, and the paths whose side is the working
+    tree. A side with mode `000000` does not exist and is skipped."""
     blob_ids: dict[str, list[str]] = {}
     worktree_files: list[str] = []
-    for line in raw.splitlines():
-        meta, _, path = line.partition("\t")
+    tokens = raw.split("\0")
+    for meta, path in zip(tokens[0::2], tokens[1::2], strict=False):
         fields = meta.lstrip(":").split()
         if path not in binaries or len(fields) < 5:
             continue
@@ -236,8 +250,8 @@ def _worktree_size(root: str, path: str) -> int:
 class GitDiffError(OSError):
     """A `git diff` that did not produce a diff. `argv` is the command shown
     to the user (`git diff <flags> <target>`); `completed` is git's finished
-    process on a non-zero exit, or `None` when git did not launch. Formatting
-    git's message is the caller's job."""
+    process on a non-zero exit, or `None` when git did not launch or its output
+    did not decode. Formatting git's message is the caller's job."""
 
     def __init__(self, message: str, argv: list[str], completed=None) -> None:
         super().__init__(message)
@@ -264,6 +278,7 @@ class _GitDiffRunner:
                     flags,
                     cwd=self._cwd,
                     text=True,
+                    encoding="utf-8",
                     errors="replace" if flags == _PATCH_FLAGS else None,
                     target=target,
                     timeout=self._timeout,
@@ -272,7 +287,13 @@ class _GitDiffRunner:
                 )
             except subprocess.TimeoutExpired as failure:
                 raise subprocess.TimeoutExpired(argv, failure.timeout) from failure
-            except (OSError, UnicodeDecodeError) as failure:
+            except UnicodeDecodeError as failure:
+                raise GitDiffError(
+                    f"git diff {' '.join(flags)} listed a file name that is "
+                    f"not UTF-8 text: {failure}",
+                    argv,
+                ) from failure
+            except OSError as failure:
                 raise GitDiffError(str(failure), argv) from failure
             if completed.returncode != 0:
                 raise GitDiffError(

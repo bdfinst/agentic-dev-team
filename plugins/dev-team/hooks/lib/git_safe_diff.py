@@ -82,6 +82,7 @@ def run_safe_git_diff(
     pathspec: Sequence[str] = (),
     config_overrides: Sequence[str] = (),
     errors: str | None = None,
+    encoding: str | None = None,
 ) -> subprocess.CompletedProcess:
     """Run `git diff [target]` with the shared safety flags, plus
     caller-specific `extra_flags` inserted between the target and the
@@ -120,6 +121,10 @@ def run_safe_git_diff(
     byte-identical. For a caller that parses the rendered diff and needs more
     pinned, e.g. `core.quotePath=false`.
 
+    `encoding`: the codec a `text=True` read decodes with. `None` (the
+    default) leaves the locale's codec, as for every pre-existing caller. For a
+    caller whose output must read the same on every machine (`"utf-8"`).
+
     `errors`: how a `text=True` read treats output bytes that are not valid
     text (`"replace"`). `None` (the default) leaves the strict decoding of
     every pre-existing caller, so such output raises `UnicodeDecodeError`. For
@@ -152,6 +157,7 @@ def run_safe_git_diff(
         capture_output=True,
         check=False,
         text=text,
+        encoding=encoding,
         errors=errors,
         timeout=timeout,
     )

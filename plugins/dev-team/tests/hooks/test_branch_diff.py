@@ -298,8 +298,13 @@ def test_a_path_that_is_not_utf8_fails_closed_instead_of_reading_a_mangled_name(
     )
     _git(repo, "commit", "-q", "-m", "latin-1 name")
 
-    with pytest.raises(branch_diff.GitDiffError):
+    with pytest.raises(
+        branch_diff.GitDiffError, match="listed a file name that is not UTF-8 text"
+    ) as raised:
         _read(repo)
+
+    assert raised.value.completed is None
+    assert "codec can't decode" in str(raised.value)
 
 
 def _add_binaries(repo: Path, sizes: dict[str, int]) -> None:
@@ -307,6 +312,76 @@ def _add_binaries(repo: Path, sizes: dict[str, int]) -> None:
         (repo / name).write_bytes(_bytes(size))
     _git(repo, "add", *sizes)
     _git(repo, "commit", "-q", "-m", "binaries")
+
+
+# `core.quotePath=false` still leaves `"`, `\\` and a tab C-quoted in line
+# output, so each read is NUL-separated and a path is never quoted.
+_AWKWARD_NAMES = ['a"b.bin', "a\\b.bin", "tab\tname.bin"]
+
+
+@pytest.mark.parametrize("name", _AWKWARD_NAMES, ids=["quote", "backslash", "tab"])
+def test_an_over_cap_binary_with_an_awkward_name_is_omitted_by_its_real_name(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    (repo / name).write_bytes(_bytes(_MIB + 1))
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", "awkward name")
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == (name,)
+    assert name in diff.files
+    assert name in diff.added
+    assert f"diff --git a/{name}" not in diff.patch
+    assert _BIG in diff.patch
+
+
+@pytest.mark.parametrize("name", _AWKWARD_NAMES, ids=["quote", "backslash", "tab"])
+def test_an_under_cap_binary_with_an_awkward_name_is_measured_and_read(
+    tmp_path: Path, name: str
+) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    (repo / name).write_bytes(_bytes(2048))
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", "awkward name")
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == ()
+    assert name in diff.files
+
+
+def test_the_diff_reads_file_names_as_utf_8_whatever_the_locale(
+    repo: Path, tmp_path: Path
+) -> None:
+    (repo / "café.py").write_text("x = 1\n")
+    _git(repo, "add", "café.py")
+    _git(repo, "commit", "-q", "-m", "non-ascii name")
+    script = (
+        "import sys; sys.path.insert(0, sys.argv[1]); import branch_diff; "
+        "d = branch_diff.read_branch_diff("
+        "branch_diff.git_diff_runner(sys.argv[2], ['main...HEAD'])); "
+        "print('|'.join(d.files))"
+    )
+    env = {
+        **hermetic_git_env(home=tmp_path),
+        "LC_ALL": "C",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONIOENCODING": "utf-8",
+    }
+
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(_LIB_DIR), str(repo)],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    assert done.stdout.strip() == "app.py|café.py|docs/note.md", done.stderr
 
 
 def test_binaries_are_read_until_their_total_would_pass_the_budget(
@@ -421,9 +496,9 @@ def test_a_runner_that_cannot_measure_blobs_omits_every_binary() -> None:
 
     def run_diff(flags: list[str], pathspec=()) -> str:
         if "--name-status" in flags:
-            return "A\tx.bin\n"
+            return "A\0x.bin\0"
         if "--numstat" in flags:
-            return "-\t-\tx.bin\n"
+            return "-\t-\tx.bin\0"
         return ""
 
     diff = branch_diff.read_branch_diff(run_diff)
