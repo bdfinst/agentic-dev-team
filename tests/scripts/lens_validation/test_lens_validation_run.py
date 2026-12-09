@@ -297,6 +297,33 @@ def test_a_parseable_output_with_no_findings_is_a_miss(lens_world):
     assert by_case[CLEAN_CASE] == {TrialKind.MATCH}
 
 
+def test_a_matched_trial_records_the_severity_of_the_finding_that_matched(lens_world):
+    deps, _calls = stubbed(lens_world)
+
+    run_lens(lens_world, deps, "--lens", LENS)
+
+    severities = {
+        (trial.case_id, trial.kind): trial.matched_severity
+        for trial in read_artifact(lens_world.written()).trials
+    }
+    assert severities[(FINDING_CASES[0], TrialKind.MATCH)] == "error"
+    assert severities[(CLEAN_CASE, TrialKind.MATCH)] is None
+
+
+def test_a_missed_trial_records_no_severity(lens_world):
+    deps, _calls = stubbed(lens_world, lambda arm, stem, n: stdout_of(CLEAN_VERDICT))
+
+    run_lens(lens_world, deps, "--lens", LENS)
+
+    missed = [
+        trial
+        for trial in read_artifact(lens_world.written()).trials
+        if trial.kind is TrialKind.MISS
+    ]
+    assert missed
+    assert {trial.matched_severity for trial in missed} == {None}
+
+
 def test_an_unknown_lens_is_refused_with_the_nearest_name_first_and_no_trial_runs(
     lens_world, capsys
 ):

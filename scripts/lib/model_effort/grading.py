@@ -104,6 +104,17 @@ def grade_trial(
     return all(passed for _, passed, _ in results), messages
 
 
+def matched_severity(
+    agent: str, stem: str, actual: dict, expected_dir: Path
+) -> str | None:
+    """The severity of the finding in `actual` that matched `agent`'s expected finding on `stem`.
+
+    `None` when the entry has no `finding_ids` grading or the match names no severity.
+    """
+    with _staged_entry(expected_dir, stem) as grading_dir:
+        return external.matched_severity(grading_dir, stem, agent, actual)
+
+
 def _entry_fault(agent: str, stem: str, expected_dir: Path) -> str | None:
     """What the grader raised on a well-formed answer, or None when it raised on none."""
     for probe in PROBE_ANSWERS:

@@ -25,7 +25,7 @@ from model_effort.outcome import Outcome
 from model_effort.run_types import TrialKey
 
 from .artifact_lock import artifact_lock
-from .lens_artifact import META_KEY, SAME_AS_KEY, UNREADABLE_ERRORS
+from .lens_artifact import SAME_AS_KEY, UNREADABLE_ERRORS, read_meta
 
 if TYPE_CHECKING:
     from .planning import LensPlan
@@ -92,6 +92,11 @@ def load_previous(path: Path, lens: str) -> Previous:
         if not text:
             return Previous(path, path.stem, None, {}, frozenset(), {}, 0.0)
         previous = _parse(path, json.loads(text))
+    except UsageError as error:
+        raise UsageError(
+            f"cannot resume {path}: it is not a readable lens-validation artifact "
+            f"({error})"
+        ) from error
     except UNREADABLE_ERRORS as error:
         raise UsageError(
             f"cannot resume {path}: it is not a readable lens-validation artifact "
@@ -106,20 +111,15 @@ def load_previous(path: Path, lens: str) -> Previous:
 
 
 def _parse(path: Path, data: dict) -> Previous:
-    meta = data[META_KEY]
+    meta = read_meta(data)
     own_arms = [arm for arm in data["arms"] if SAME_AS_KEY not in arm]
     run = read_artifact({**data, "arms": own_arms})
-    trials_per_case = meta["trials_per_case"]
-    if not isinstance(trials_per_case, int) or trials_per_case < 1:
-        raise ValueError(f"trials_per_case is {trials_per_case!r}")
     recorded = RecordedRun(
-        lens=str(meta["lens"]),
-        trials_per_case=trials_per_case,
-        stems=_strings(meta["cases"]),
-        own_stems=_strings(meta["lens_cases"]),
-        grading_lenses={
-            str(stem): str(lens) for stem, lens in meta["grading_lenses"].items()
-        },
+        lens=meta.lens,
+        trials_per_case=meta.trials_per_case,
+        stems=meta.cases,
+        own_stems=meta.lens_cases,
+        grading_lenses=dict(meta.grading_lenses),
         arms={
             arm.label: (arm.model, arm.effort, arm.prompt_source) for arm in run.arms
         },
@@ -137,12 +137,6 @@ def _parse(path: Path, data: dict) -> Previous:
         outcomes_by_arm={arm.label: arm.finished_outcomes for arm in run.arms},
         spent_usd=sum(arm.charged_usd for arm in run.arms),
     )
-
-
-def _strings(value: object) -> tuple[str, ...]:
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise ValueError(f"expected a list of strings, got {value!r}")
-    return tuple(value)
 
 
 def refuse_unresumable_run(previous: Previous, lens_plan: LensPlan) -> None:

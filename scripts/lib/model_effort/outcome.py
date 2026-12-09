@@ -86,7 +86,7 @@ class TrialResult:
     metrics: TrialMetrics | None = None
     # Seconds the trial's process took, staging to grading input; 0.0 when no clock was read.
     wall_clock_s: float = 0.0
-    # Severity of the expected finding the agent matched; nothing sets it yet, so it is `None` until the grading steps that record it land.
+    # Severity of the agent's finding that satisfied the expected one; `None` unless a `finding_ids` entry was matched and the finding named one.
     matched_severity: str | None = None
 
 

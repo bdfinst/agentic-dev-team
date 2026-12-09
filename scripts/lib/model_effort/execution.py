@@ -18,7 +18,7 @@ from .cost import total_cost_usd
 from .estimate import RunEstimate
 from .fixtures import ResolvedFixture
 from .grader_config import GraderKind
-from .grading import grade_trial
+from .grading import grade_trial, matched_severity
 from .outcome import MAX_MESSAGE_CHARS, Outcome, TrialResult, resolve_outcome
 from .plan import RunPlan
 from .process_record import TrialProcessRecord
@@ -277,6 +277,7 @@ class _TrialExecutor:
             fail_on_permission_denials=self.plan.grading.sandbox,
         )
         result = dataclasses.replace(result, wall_clock_s=wall_clock_s)
+        result = dataclasses.replace(result, matched_severity=grader.matched_severity)
         if not grader.judged:
             return result
         return dataclasses.replace(
@@ -330,6 +331,8 @@ class _KindGrader:
         self._parsed = parsed
         self.judge_cost_usd: float | None = None
         self.judged = False
+        # The severity of the finding that satisfied the expected one, once a graded answer passes.
+        self.matched_severity: str | None = None
 
     def __call__(self, agent_json: dict) -> tuple[bool, list[str]]:
         plan = self._executor.plan
@@ -348,12 +351,15 @@ class _KindGrader:
             actual = rubric_judge.judgement_actual(plan.grading.judge, judgement)
         else:
             actual = agent_json
-        return grade_trial(
-            plan.agent,
-            self._fixture.stem,
-            actual,
-            plan.snapshot.paths.expected_dir,
+        expected_dir = plan.snapshot.paths.expected_dir
+        passed, messages = grade_trial(
+            plan.agent, self._fixture.stem, actual, expected_dir
         )
+        if passed and kind is GraderKind.EXPECTED_FINDINGS:
+            self.matched_severity = matched_severity(
+                plan.agent, self._fixture.stem, actual, expected_dir
+            )
+        return passed, messages
 
     def _judged(self) -> rubric_judge.Judgement:
         """Run the judge on this trial's answer, recording what it reported it cost."""

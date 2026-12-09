@@ -226,8 +226,8 @@ class TrialRecord:
 
     `trial_index` is 1-based within the arm's trials on the case. The reason is
     set exactly for a harness error. `matched_severity` is the severity of the
-    expected finding the trial matched; nothing sets it yet, so it is always
-    `None` until the grading steps that record it land. `cost_reported` is false
+    agent's finding that satisfied the expected one, set by a matched
+    `finding_ids` trial whose finding names one. `cost_reported` is false
     when the trial's stream reported no cost, so `cost_usd` of 0.0 is then not a
     measurement. `superseded` marks a harness error a later run of the same trial
     replaced: it stays in the artifact for the record and counts for nothing.

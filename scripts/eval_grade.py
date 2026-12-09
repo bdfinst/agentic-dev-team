@@ -79,6 +79,7 @@ from eval_graders import (
     registered_graders,
 )
 from eval_graders.finding_ids import ENTRY_KEYS, finding_field_names
+from eval_graders.finding_ids import matched_severity as finding_matched_severity
 
 HARNESS_ERROR_KEY = "harness_error"
 # The classes a dispatcher may record. `no_output` (nothing recorded for the
@@ -521,6 +522,20 @@ def grade_run(
         results.append((pair.key, passed, fails))
 
     return GradeRun(results, baseline_pass, harness_errors)
+
+
+def matched_severity(
+    expected_dir: Path, stem: str, agent: str, actual: dict
+) -> str | None:
+    """The severity of the finding that satisfied `agent`'s `finding_ids` entry on `stem`.
+
+    `None` when the entry is graded by another grader, or no matching finding
+    names a severity.
+    """
+    for pair in iter_pairs(expected_dir, {agent}, None):
+        if pair.stem == stem and entry_grader(pair.block, pair.espec) == "finding_ids":
+            return finding_matched_severity(pair.espec, actual)
+    return None
 
 
 def run_grading(

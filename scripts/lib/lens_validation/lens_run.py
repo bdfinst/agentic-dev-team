@@ -10,7 +10,7 @@ from pathlib import Path
 from model_effort.artifact import TrialRecord, read_artifact
 from model_effort.errors import UsageError
 
-from .lens_artifact import LENS_CASES_KEY, LENS_KEY, META_KEY, UNREADABLE_ERRORS
+from .lens_artifact import UNREADABLE_ERRORS, read_meta
 
 
 class IncompleteRunError(ValueError):
@@ -38,18 +38,20 @@ def read_lens_run(raw: Mapping) -> LensRun:
     """Read a lens run from a built artifact.
 
     Raises:
+        UsageError: the artifact is not a lens-validation artifact: its
+            `lens_validation` block is missing or has a field of the wrong type.
         IncompleteRunError: the run is marked incomplete.
         ArtifactSchemaError: the artifact has another schema version.
-        KeyError: the artifact lacks a key a reader needs, among them `lens_validation`.
+        KeyError: the artifact lacks a key a reader needs.
     """
+    meta = read_meta(raw)
     run = read_artifact(raw)
     if run.incomplete:
         raise IncompleteRunError(f"run {run.run_id} is incomplete")
-    meta = raw[META_KEY]
-    own_cases = frozenset(meta[LENS_CASES_KEY])
+    own_cases = frozenset(meta.lens_cases)
     return LensRun(
         run_id=run.run_id,
-        lens=meta[LENS_KEY],
+        lens=meta.lens,
         own_cases=own_cases,
         clean_cases=run.clean_cases & own_cases,
         trials=run.trials,
@@ -97,17 +99,30 @@ def load_lens_run(path: Path) -> LensRun:
     """Read the lens run in the artifact file at `path`.
 
     Raises:
-        UsageError: the file cannot be read, is not valid JSON or a lens-validation
-            artifact of this schema, or its run is incomplete. The message names `path`.
+        UsageError: the file cannot be read, is an empty placeholder, is not valid
+            JSON or a lens-validation artifact of this schema, or its run is
+            incomplete. The message names `path`.
     """
     try:
-        return read_lens_run(json.loads(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(f"cannot read {path}: {error}") from error
+    if not text:
+        raise UsageError(
+            f"cannot use {path}: it is an empty placeholder, the file reserved for a "
+            "run that has not written a trial yet. Finish that run with --resume, "
+            "or leave it out"
+        )
+    try:
+        return read_lens_run(json.loads(text))
     except json.JSONDecodeError as error:
         raise UsageError(f"cannot read {path}: invalid JSON ({error})") from error
     except IncompleteRunError as error:
         raise UsageError(
             f"cannot use {path}: {error}. Finish it with --resume, or leave it out"
         ) from error
+    except UsageError as error:
+        raise UsageError(f"cannot read {path}: {error}") from error
     except UNREADABLE_ERRORS as error:
         raise UsageError(
             f"cannot read {path}: not a lens-validation artifact "

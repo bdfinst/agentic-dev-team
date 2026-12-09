@@ -161,6 +161,25 @@ class TestHarnessErrors:
         assert metrics.harness_errors[LENS] == 1
         assert metrics.harness_errors[GENERALIST] == 0
 
+    def test_a_harness_error_of_correctness_review_is_counted_once_not_under_both_labels(
+        self,
+    ):
+        raw = lens_artifacts.corpus_run(
+            CORRECTNESS_REVIEW,
+            {},
+            findings=1,
+            clean=0,
+            trials={
+                (CORRECTNESS, "f000"): (
+                    lens_artifacts.PASS,
+                    lens_artifacts.PASS,
+                    lens_artifacts.ERROR,
+                )
+            },
+        )
+
+        assert metrics_of(raw).harness_errors == {CORRECTNESS: 1, GENERALIST: 0}
+
     def test_a_harness_error_a_later_run_replaced_is_not_counted(self):
         raw = lens_artifacts.corpus_run(
             LENS,

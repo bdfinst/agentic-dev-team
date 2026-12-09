@@ -75,10 +75,31 @@ class TestAboveTheThreshold:
 
         assert decision_of(raw).reason == "false positives"
 
-    def test_a_lens_with_no_clean_case_cannot_show_fewer_false_positives(self):
+    def test_a_lens_with_no_gradeable_clean_case_is_ambiguous_not_run_occasionally(
+        self,
+    ):
         raw = run_of(caught={LENS: range(20)}, clean=0)
 
-        assert decision_of(raw).kind == "run-occasionally"
+        decision = decision_of(raw)
+
+        assert (decision.kind, decision.reason) == (
+            "ambiguous",
+            "no gradeable clean case",
+        )
+        assert decision.next_corpus_size is None
+
+    def test_a_lens_whose_clean_cases_are_all_ungradeable_has_no_gradeable_clean_case(
+        self,
+    ):
+        raw = run_of(
+            caught={LENS: range(20)},
+            clean=1,
+            trials={
+                (LENS, "c000"): (lens_artifacts.PASS,) + (lens_artifacts.ERROR,) * 2
+            },
+        )
+
+        assert decision_of(raw).reason == "no gradeable clean case"
 
     def test_correctness_review_matching_b_correctness_is_not_cut(self):
         raw = run_of(
@@ -158,6 +179,32 @@ class TestCapAndAmbiguity:
             "cap reached",
         )
         assert decision.next_corpus_size is None
+
+    def test_an_ungradeable_finding_case_still_counts_towards_the_cap(self):
+        raw = run_of(
+            caught={LENS: range(10)},
+            findings=200,
+            trials={
+                (LENS, "f199"): (lens_artifacts.PASS,) + (lens_artifacts.ERROR,) * 2
+            },
+        )
+
+        decision = decision_of(raw)
+
+        assert (decision.kind, decision.reason) == ("run-occasionally", "cap reached")
+
+    def test_the_next_size_doubles_every_finding_case_the_lens_has_gradeable_or_not(
+        self,
+    ):
+        raw = run_of(
+            caught={LENS: range(5)},
+            findings=100,
+            trials={
+                (LENS, "f099"): (lens_artifacts.PASS,) + (lens_artifacts.ERROR,) * 2
+            },
+        )
+
+        assert decision_of(raw).next_corpus_size == 200
 
     def test_a_lens_with_no_gradeable_finding_case_is_ambiguous_with_no_next_size(self):
         raw = run_of(caught={}, findings=0)

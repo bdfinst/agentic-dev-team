@@ -43,8 +43,9 @@ class UngradeableCase:
 class LensMetrics:
     """What the runs of one lens say about it, over the cases every compared arm could grade.
 
-    `finding_case_count` and `clean_case_count` count those cases.
-    `unique_rate_interval` is the 95% Wilson interval of the unique-catch rate.
+    `finding_case_count` and `clean_case_count` count those cases;
+    `own_finding_case_count` counts every finding case the lens has, gradeable
+    or not, which is the size of its corpus. `unique_rate_interval` is the 95% Wilson interval of the unique-catch rate.
     The stronger baseline is the one the lens is compared against; its
     false-positive rate is `baseline_false_positive_rate`. `harness_errors`
     counts each arm's harness-error trials on the lens's cases, replaced ones
@@ -55,6 +56,7 @@ class LensMetrics:
     run_ids: tuple[str, ...]
     finding_case_count: int
     clean_case_count: int
+    own_finding_case_count: int
     unique_catches: int
     unique_rate_interval: tuple[float, float]
     unique_severities: Mapping[str, int]
@@ -120,6 +122,7 @@ def lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
         run_ids=tuple(run.run_id for run in runs),
         finding_case_count=len(findings),
         clean_case_count=len(cleans),
+        own_finding_case_count=sum(1 for case in cases if not case.clean),
         unique_catches=len(unique),
         unique_rate_interval=wilson_interval(len(unique), len(findings))
         if findings
@@ -132,7 +135,7 @@ def lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
             trial.cost_usd for trial in lens_trials if trial.cost_reported
         ),
         mean_wall_clock_s=_mean(trial.wall_clock_s for trial in lens_trials),
-        harness_errors=_harness_errors(cases),
+        harness_errors=_harness_errors(cases, _view_labels(lens)),
         ungradeable_cases=tuple(ungradeable_cases),
     )
 
@@ -240,10 +243,20 @@ def _mean(values: Iterable[float]) -> float | None:
     return sum(collected) / len(collected) if collected else None
 
 
-def _harness_errors(cases: Iterable[_Case]) -> dict[str, int]:
+def _view_labels(lens: str) -> frozenset[str]:
+    """The arm labels that only repeat another arm's trials.
+
+    correctness-review's own label is a view of B-correctness's trials.
+    """
+    return frozenset({lens}) if is_correctness_baseline(lens) else frozenset()
+
+
+def _harness_errors(cases: Iterable[_Case], views: frozenset[str]) -> dict[str, int]:
     errors: dict[str, int] = {}
     for case in cases:
         for arm in case.trials:
+            if arm in views:
+                continue
             errors[arm] = errors.get(arm, 0) + sum(
                 1 for trial in case.live(arm) if trial.kind is TrialKind.HARNESS_ERROR
             )

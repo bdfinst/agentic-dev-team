@@ -42,6 +42,7 @@ REASON_EXTEND = (
     "{next_size} finding cases"
 )
 REASON_NO_FINDING_CASE = "no gradeable finding case yet"
+REASON_NO_CLEAN_CASE = "no gradeable clean case"
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,8 @@ def decide(metrics: LensMetrics, field_share: float | None) -> Decision:
     2. `keep` when the lower bound is at or above it and the lens has fewer
        false positives than the stronger baseline.
     3. `run-occasionally` for false positives when the lower bound is at or above it.
+       With no gradeable clean case there are no false-positive rates to
+       compare, so that lens is `ambiguous` instead, ahead of this rule.
     4. `run-occasionally` as rare when the lens has a unique catch, every one at
        error severity, and `field_share` is below the rare limit. A `field_share`
        of `None` is no data and skips this rule.
@@ -71,6 +74,8 @@ def decide(metrics: LensMetrics, field_share: float | None) -> Decision:
     if upper < CUT_THRESHOLD:
         return Decision(CUT, REASON_CUT.format(threshold=threshold))
     if lower >= CUT_THRESHOLD:
+        if metrics.clean_case_count == 0:
+            return Decision(AMBIGUOUS, REASON_NO_CLEAN_CASE)
         if _fewer_false_positives(metrics):
             return Decision(
                 KEEP,
@@ -81,7 +86,7 @@ def decide(metrics: LensMetrics, field_share: float | None) -> Decision:
         return Decision(RUN_OCCASIONALLY, REASON_FALSE_POSITIVES)
     if _rare_errors(metrics, field_share):
         return Decision(RUN_OCCASIONALLY, REASON_RARE)
-    if metrics.finding_case_count >= CORPUS_CAP:
+    if metrics.own_finding_case_count >= CORPUS_CAP:
         return Decision(RUN_OCCASIONALLY, REASON_CAP_REACHED)
     return _ambiguous(metrics, threshold)
 
@@ -106,7 +111,7 @@ def _rare_errors(metrics: LensMetrics, field_share: float | None) -> bool:
 def _ambiguous(metrics: LensMetrics, threshold: str) -> Decision:
     if metrics.finding_case_count == 0:
         return Decision(AMBIGUOUS, REASON_NO_FINDING_CASE)
-    next_size = min(CORPUS_GROWTH_FACTOR * metrics.finding_case_count, CORPUS_CAP)
+    next_size = min(CORPUS_GROWTH_FACTOR * metrics.own_finding_case_count, CORPUS_CAP)
     return Decision(
         AMBIGUOUS,
         REASON_EXTEND.format(threshold=threshold, next_size=next_size),
