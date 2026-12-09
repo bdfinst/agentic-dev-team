@@ -98,3 +98,22 @@ def test_a_lock_held_by_a_running_process_is_refused_until_that_process_dies(
 
     with artifact_lock(artifact):
         assert lock_path(artifact).read_text(encoding="utf-8") == str(os.getpid())
+
+
+def test_a_failure_after_locking_releases_the_lock_for_the_next_acquire(
+    tmp_path, monkeypatch
+):
+    from lens_validation import artifact_lock as lock_module
+
+    artifact = tmp_path / "run.json"
+
+    def failing_record(_descriptor):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(lock_module, "_record_holder", failing_record)
+    with pytest.raises(OSError, match="disk full"), artifact_lock(artifact):
+        pass
+    monkeypatch.undo()
+
+    with artifact_lock(artifact):
+        assert artifact.with_name(artifact.name + LOCK_SUFFIX).exists()

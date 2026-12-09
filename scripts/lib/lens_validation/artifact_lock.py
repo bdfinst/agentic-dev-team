@@ -59,9 +59,15 @@ def _acquire(lock: Path) -> int:
             holder = _recorded_holder(descriptor)
             os.close(descriptor)
             raise _held(lock, holder)
-        if _is_current_file(lock, descriptor):
-            _record_holder(descriptor)
-            return descriptor
+        try:
+            if _is_current_file(lock, descriptor):
+                _record_holder(descriptor)
+                return descriptor
+        except BaseException:
+            # Closing the descriptor drops the lock, so a failed acquire never
+            # leaves this process holding it.
+            os.close(descriptor)
+            raise
         os.close(descriptor)
     raise UsageError(f"cannot take the lock {lock}: it kept being replaced")
 
