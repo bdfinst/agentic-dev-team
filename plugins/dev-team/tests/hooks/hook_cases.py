@@ -405,6 +405,34 @@ def _ledger_write(_sandbox: Sandbox) -> Invocation:
     return _write_call(_LEDGER)
 
 
+# ---------------------------------------------------------------------------
+# pr_gate_write_guard
+# ---------------------------------------------------------------------------
+
+_GATE_FILE = ".claude/memory/.pr-review-passed"
+
+
+def _gate_file_write(_sandbox: Sandbox) -> Invocation:
+    return _write_call(_GATE_FILE)
+
+
+def _gate_file_redirect(_sandbox: Sandbox) -> Invocation:
+    return _bash_call(f"echo abc > {_GATE_FILE}")
+
+
+def _gate_file_removal(_sandbox: Sandbox) -> Invocation:
+    return _bash_call(f"rm -f {_GATE_FILE}")
+
+
+# Literal on purpose: the hook's own constant is not the oracle.
+_GATE_BLOCK_MESSAGE = (
+    "BLOCKED: .pr-review-passed is written only by the gate writer. Run: "
+    'python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/'
+    'write_pr_review_gate.py" --overall <pass|warn|fail>. '
+    "To clear a stale gate, rm the file.\n"
+)
+
+
 def _ledger_redirect(_sandbox: Sandbox) -> Invocation:
     return _bash_call(f"echo x >> {_LEDGER}")
 
@@ -1251,6 +1279,24 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
     "post_compact_state_reinject.py": NEVER_BLOCKS,
     "post_format.py": NEVER_BLOCKS,
     "post_lint.py": NEVER_BLOCKS,
+    "pr_gate_write_guard.py": (
+        BlockCase(
+            rule="gate-file-write-blocked",
+            matched_rule="gate-file-write-blocked",
+            variant="write",
+            arrange=_gate_file_write,
+            on_stdout=False,
+            message=_GATE_BLOCK_MESSAGE,
+        ),
+        BlockCase(
+            rule="gate-file-write-blocked",
+            matched_rule="gate-file-write-blocked",
+            variant="bash",
+            arrange=_gate_file_redirect,
+            on_stdout=False,
+            message=_GATE_BLOCK_MESSAGE,
+        ),
+    ),
     "pre_commit_knowledge_index.py": (
         BlockCase(
             rule="stale-knowledge-index",
@@ -1600,6 +1646,7 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "feature_record_guard.py": _complete_spec,
     "internal_double_gate.py": _pr_without_a_double,
     "mutation_testing_smoke_gate.py": _smoke_report("Killed"),
+    "pr_gate_write_guard.py": _gate_file_removal,
     "pre_commit_knowledge_index.py": _fresh_knowledge_index,
     "pre_pr_review.py": _pr_with_full_panel,
     "pre_tool_guard.py": _source_write,

@@ -327,6 +327,7 @@ _CRASH_ROWS: dict[str, CrashRow] = {
     "post_compact_state_reinject": CrashRow(**_FAILS_OPEN),
     "post_format": CrashRow(**_FAILS_OPEN, patch=_JSON_TEXT_CRASH),
     "post_lint": CrashRow(**_CAUGHT, env={"DEVTEAM_POST_LINT": "1"}),
+    "pr_gate_write_guard": CrashRow(),
     "pre_commit_knowledge_index": CrashRow(**_FAILS_OPEN),
     "pre_pr_review": CrashRow(**_FAILS_OPEN),
     "pre_tool_guard": CrashRow(patch=_JSON_TEXT_CRASH),
