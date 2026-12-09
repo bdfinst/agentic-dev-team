@@ -395,7 +395,7 @@ def _load_state(state_path, run_id, round_number: int, force_reset: bool, now=No
         return _empty_state(), "run-id-mismatch"
 
     age = _age_seconds(stored.get("started_at"), now)
-    if age is not None and age > STATE_TTL_SECONDS:
+    if age is not None and age >= STATE_TTL_SECONDS:
         return _empty_state(), "stale-state"
 
     stored.setdefault("rounds", [])

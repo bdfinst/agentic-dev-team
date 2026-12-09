@@ -621,11 +621,12 @@ class TestLastRoundOutcome:
         ("age", "found"),
         [
             (timedelta(hours=23, minutes=59), True),
+            (timedelta(hours=24), False),
             (timedelta(hours=24, minutes=1), False),
         ],
-        ids=["23h59m-honored", "24h01m-ignored"],
+        ids=["23h59m-honored", "24h-exactly-ignored", "24h01m-ignored"],
     )
-    def test_a_ledger_older_than_24_hours_is_no_evidence(self, tmp_path, age, found):
+    def test_a_ledger_24_hours_old_or_older_is_no_evidence(self, tmp_path, age, found):
         state = tmp_path / "s.json"
         _write_ledger(state, started_at=_stamp(_CLOCK - age))
 
