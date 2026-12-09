@@ -5,7 +5,8 @@ The arms are B-generalist (a generic review prompt), B-correctness
 (correctness-review) and the lens, all on the shared output contract and the same
 read-only tools, so they differ only in prompt, model and effort. B-generalist and
 B-correctness run on correctness-review's model and effort. Every case runs 3
-trials per arm, each in a fresh copy of the case under an opaque name.
+trials per arm by default (--trials, at least 2), each in a fresh copy of the
+case under an opaque name.
 
 The baselines run every case: the lens's own cases (every evals/expected entry
 with a block for the lens, finding and clean) and any case added with --cases.
