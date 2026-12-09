@@ -16,7 +16,9 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +27,7 @@ DEFAULT_DOC = REPO_ROOT / "plugins" / "dev-team" / "docs" / "code-review-process
 FLAG_RE = re.compile(r"--[a-z][a-z0-9-]*")
 ENV_VAR_RE = re.compile(r"\b(?:DEV_TEAM|PR_GATE)_[A-Z_]+")
 OPTIONS_HEADER = ["option", "default", "use it when"]
+HEADER_ROWS = 2  # the header row and the separator row under it
 PLACEHOLDERS = {"-", "n/a", "tbd", "todo"}
 MAX_USE_IT_WHEN_SENTENCES = 2
 INLINE_CODE_RE = re.compile(r"`([^`]+)`")
@@ -36,9 +39,23 @@ PROSE_ALLOWLIST = {
         "it is not a review option"
     ),
 }
-# A sentence ends at . ! or ? then whitespace then an uppercase letter, so
-# "e.g. in CI" and "v1.2" do not split.
-SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
+# A sentence ends at . ! or ? then whitespace then an uppercase letter, a
+# backtick or an opening parenthesis, so "e.g. in CI" and "v1.2" do not split.
+SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(])")
+
+
+def _fenced_lines(text: str) -> Iterator[tuple[str, bool]]:
+    """Each line with whether it is inside a fenced code block.
+
+    The opening and closing fence lines count as inside.
+    """
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            yield line, True
+            in_fence = not in_fence
+        else:
+            yield line, in_fence
 
 
 def _section(text: str, title: str) -> list[str]:
@@ -47,12 +64,9 @@ def _section(text: str, title: str) -> list[str]:
     Headings inside fenced code blocks are ignored. Returns [] when absent.
     """
     lines: list[str] = []
-    in_fence = False
     in_section = False
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        elif not in_fence and line.startswith("## "):
+    for line, in_fence in _fenced_lines(text):
+        if not in_fence and line.startswith("## "):
             in_section = line[3:].strip() == title
             continue
         if in_section:
@@ -92,12 +106,17 @@ def _split_cells(row: str) -> list[str]:
     return cells
 
 
-def skill_options(skill_text: str) -> set[str]:
+def _first_cell(cells: list[str]) -> str:
+    """The first cell, or "" for a row with no cells (a bare ``|``)."""
+    return cells[0] if cells else ""
+
+
+def skill_flags(skill_text: str) -> set[str]:
     """Flags named in the first column of SKILL.md's Parse Arguments table."""
     options: set[str] = set()
     for line in _section(skill_text, "Parse Arguments"):
-        if line.lstrip().startswith("|"):
-            options.update(FLAG_RE.findall(_split_cells(line)[0]))
+        if _is_table_row(line):
+            options.update(FLAG_RE.findall(_first_cell(_split_cells(line))))
     return options
 
 
@@ -116,29 +135,47 @@ class OptionRow:
 
     @property
     def malformed(self) -> bool:
-        return len(self.cells) != 3 or not self.names
+        return len(self.cells) != len(OPTIONS_HEADER) or not self.names
+
+
+def _is_table_row(line: str) -> bool:
+    return line.lstrip().startswith("|")
+
+
+def _header_index(lines: list[str]) -> int | None:
+    """Index of the Options table header row, or None when there is none."""
+    for index, line in enumerate(lines):
+        if (
+            _is_table_row(line)
+            and [cell.lower() for cell in _split_cells(line)] == OPTIONS_HEADER
+        ):
+            return index
+    return None
+
+
+def _parse_rows(lines: list[str]) -> list[OptionRow]:
+    """One OptionRow per table row, up to the first line that is not a row."""
+    rows: list[OptionRow] = []
+    for row in takewhile(_is_table_row, lines):
+        cells = _split_cells(row)
+        first = _first_cell(cells)
+        rows.append(
+            OptionRow(
+                label=first.replace("`", ""),
+                names=FLAG_RE.findall(first) + ENV_VAR_RE.findall(first),
+                cells=cells,
+            )
+        )
+    return rows
 
 
 def doc_options(doc_text: str) -> list[OptionRow] | None:
     """Rows of the doc's ``## Options`` table, or None when it has none."""
     lines = _section(doc_text, "Options")
-    for index, line in enumerate(lines):
-        header = [cell.lower() for cell in _split_cells(line)]
-        if line.lstrip().startswith("|") and header == OPTIONS_HEADER:
-            rows: list[OptionRow] = []
-            for row in lines[index + 2 :]:
-                if not row.lstrip().startswith("|"):
-                    break
-                cells = _split_cells(row)
-                rows.append(
-                    OptionRow(
-                        label=cells[0].replace("`", ""),
-                        names=FLAG_RE.findall(cells[0]) + ENV_VAR_RE.findall(cells[0]),
-                        cells=cells,
-                    )
-                )
-            return rows
-    return None
+    header = _header_index(lines)
+    if header is None:
+        return None
+    return _parse_rows(lines[header + HEADER_ROWS :])
 
 
 def _coverage_problems(documented: set[str], skill_names: set[str]) -> list[str]:
@@ -148,12 +185,12 @@ def _coverage_problems(documented: set[str], skill_names: set[str]) -> list[str]
     ]
 
 
-def _cell_problems(label: str, kind: str, cell: str) -> list[str]:
+def _cell_problems(option_name: str, kind: str, cell: str) -> list[str]:
     """Blank or placeholder problem for one Default / Use-it-when cell."""
     if not cell:
-        return [f"empty {kind}: {label}"]
+        return [f"empty {kind}: {option_name}"]
     if cell.lower() in PLACEHOLDERS:
-        return [f"placeholder {kind}: {label}"]
+        return [f"placeholder {kind}: {option_name}"]
     return []
 
 
@@ -176,11 +213,8 @@ def _row_problems(rows: list[OptionRow]) -> list[str]:
 def _invocation_flags(doc_text: str) -> list[str]:
     """Flags in code spans or fenced lines that start with ``/code-review``."""
     commands: list[str] = []
-    in_fence = False
-    for line in doc_text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-        elif in_fence:
+    for line, in_fence in _fenced_lines(doc_text):
+        if in_fence:
             commands.append(line.strip())
         else:
             commands += INLINE_CODE_RE.findall(line)
@@ -207,15 +241,18 @@ def _prose_problems(
     ]
 
 
-def check(skill_text: str, skill_md_texts: list[str], doc_text: str) -> list[str]:
+def check(skill_text: str, skill_markdown_texts: list[str], doc_text: str) -> list[str]:
     """One-line problems between the skill's options and the doc's Options table.
+
+    ``skill_markdown_texts`` is every markdown file of the skill, SKILL.md
+    included; the env vars come from it alone.
 
     Every problem is reported, not only the first. A skill side that yields no
     flags or no env vars is itself a problem, so an unparsed SKILL.md cannot
     pass by matching an empty doc.
     """
-    flags = skill_options(skill_text)
-    env_vars = skill_env_vars([skill_text, *skill_md_texts])
+    flags = skill_flags(skill_text)
+    env_vars = skill_env_vars(skill_markdown_texts)
     skill_names = flags | env_vars
     problems = []
     if not flags:
@@ -248,13 +285,13 @@ def main(argv: list[str] | None = None) -> int:
     if absent:
         return 2
 
-    skill_markdown = [
+    skill_markdown_texts = [
         path.read_text(encoding="utf-8")
         for path in sorted(args.skill_dir.rglob("*.md"))
     ]
     problems = check(
         skill_path.read_text(encoding="utf-8"),
-        skill_markdown,
+        skill_markdown_texts,
         args.doc.read_text(encoding="utf-8"),
     )
     for problem in problems:

@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 import sys
 
-from skill_doc_helpers import section
+from skill_doc_helpers import process_doc_options_section, section
 
 from _repo_root import REPO_ROOT
 
@@ -87,9 +87,9 @@ def test_focus_list_paragraph_points_at_the_step_4_opt_in() -> None:
 
 
 # contract-pin: command: the process doc names DEV_TEAM_REVIEW_FOCUS in its Options and step 4 sections
-def test_process_doc_names_the_focus_variable_in_invocation_and_step_4() -> None:
+def test_process_doc_names_the_focus_variable_in_options_and_step_4() -> None:
     text = PROCESS_DOC.read_text(encoding="utf-8")
-    options = section(text, r"^## Options", boundary_pattern=r"^## ")
+    options = process_doc_options_section()
     step_4 = section(text, r"^### 4\. ", boundary_pattern=r"^### ")
     assert options, "process doc has no Options section"
     assert step_4, "process doc has no step 4 section"

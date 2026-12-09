@@ -585,6 +585,12 @@ def section(
     return "\n".join(out)
 
 
+def process_doc_options_section() -> str:
+    """The `## Options` section of the /code-review process doc."""
+    text = (PLUGIN_ROOT / "docs" / "code-review-process.md").read_text(encoding="utf-8")
+    return section(text, r"^## Options", boundary_pattern=r"^## ")
+
+
 def h2_section(text: str, name: str) -> str:
     """The `## <name>` section of `text`, up to the next `## ` outside a
     fenced block. `name` is a regex matched against the whole heading text."""
