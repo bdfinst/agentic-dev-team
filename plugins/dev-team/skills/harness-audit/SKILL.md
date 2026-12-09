@@ -356,14 +356,17 @@ session that spans the migration (or a fork still running the older cached
 plugin version) is not silently undercounted:
 
 ```bash
-log=".claude/metrics/boundary-events.jsonl"
-[ -f "$log" ] && jq -rs '
+jq -rs '
   map(select((.hook == "pre_commit_review" or .hook == "pre_pr_review") and (.matched_rule | startswith("dispatch-evidence-"))))
   | group_by(.session_id)
   | map({session: (.[0].session_id // "unknown"), blocks: length, rules: (map(.matched_rule) | unique)})
   | sort_by(-.blocks)' \
-  "$log"
+  .claude/metrics/boundary-events.jsonl
 ```
+
+Run it as this one command, with no pipe, `&&` or variable holding the path:
+the ledger's write guard allows a command that names the ledger only when it
+is a single read.
 
 Report all three together. State the sample size next to each number —
 small-N honesty, consistent with Step 5. These metrics exist to tell whether

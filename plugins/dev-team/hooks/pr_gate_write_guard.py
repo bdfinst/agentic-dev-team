@@ -13,9 +13,10 @@ Two files under `.claude/memory/` are written only by their own scripts:
   evidence.
 
 The hook blocks a Write/Edit/MultiEdit/NotebookEdit whose path is one of the
-files, and a Bash command that may write to one (see `hooks/lib/protected_write.py`:
-it denies by default, and allows reads, the sanctioned writer script, and for
-the gate file `rm`).
+files, and a Bash command that names one unless the whole command is a single
+plain read, the sanctioned writer script's call, or for the gate file an `rm`
+(see `hooks/lib/protected_write.py` for the exact forms). A `cp` or `mv` of a
+protected file, or a pipeline that reads one, blocks.
 
 This is a lexical guard, not a sandbox: a name built at run time still gets
 past it, and a session can still call `finding_signature.py --round 1` to
@@ -137,14 +138,7 @@ def _violated_rule(tool: str, tool_input: object, cwd: str) -> _Rule | None:
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        return next(
-            (
-                r
-                for r in _RULES
-                if r.protected.bash_writes(command, cwd, _locations_of(r))
-            ),
-            None,
-        )
+        return next((r for r in _RULES if r.protected.bash_writes(command)), None)
     file_path = write_target_path(tool_input)
     if not file_path:
         return None

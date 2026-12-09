@@ -320,8 +320,9 @@ def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsy
         "rm " + _LEDGER_REL_PATH,
         "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'a').write('{}')\"",
         "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
-        # a pipeline that reads the ledger is held to the read-only allowlist
-        "cat " + _LEDGER_REL_PATH + " | tee /tmp/copy.jsonl",
+        # a read is allowed only on its own: a pipeline, or a copy out, blocks
+        "cat " + _LEDGER_REL_PATH + " | wc -l",
+        "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl",
     ],
 )
 def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
@@ -334,7 +335,6 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
         "tail -20 " + _LEDGER_REL_PATH,
         "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
-        "cat " + _LEDGER_REL_PATH + " | wc -l",
         # write-shaped, but targets an unrelated file
         "echo '{}' >> .claude/metrics/session-digest.jsonl",
         "",
@@ -342,12 +342,6 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
 )
 def test_bash_command_writes_to_ledger_false_for_read_or_unrelated_commands(command):
     assert guard.bash_command_writes_to_ledger(command) is False
-
-
-def test_bash_command_writes_to_ledger_false_for_copying_the_ledger_out(tmp_path):
-    command = "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl"
-
-    assert guard.bash_command_writes_to_ledger(command, str(tmp_path)) is False
 
 
 def test_bash_command_writes_to_ledger_is_false_for_a_long_command_without_the_name():

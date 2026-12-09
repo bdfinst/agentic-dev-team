@@ -7,43 +7,33 @@ file's name and asks it two questions:
 
 - `targets_path(file_path, cwd, locations)`: does a Write/Edit-style
   `file_path` name the protected file?
-- `bash_writes(command, cwd, locations)`: may a Bash command text write to it?
+- `bash_writes(command)`: may a Bash command text write to it?
 
-The Bash check fails closed. A lexical guard cannot model bash completely (a
-redefined program, an expansion, a changed `PATH`), so once a command names
-the file it is allowed only when it is plainly simple.
+The Bash check is an allowlist of exact forms, not a model of the shell. A
+lexical guard cannot follow bash (a redefined program, an expansion, a changed
+`PATH`, zsh syntax), so a command that does not name the file is allowed
+unread, and one that does is allowed only when all of it is one of these
+forms. The command is first normalized: a backslash before a newline joins the
+lines, whole-line `#` comments are dropped, and outer blanks are stripped.
 
-First, the whole command (every statement, not only the ones that name the
-file) is refused when it uses syntax this guard cannot follow: ANSI-C
-quoting (`$'...'`), `${...}` expansion, a function definition, a here-document,
-a statement that runs `eval`, `source`, `alias`, `hash`, `export`, `set`,
-`trap`, `xargs` or the like, or an assignment to a variable that changes how a
-program is found or run (`PATH`, `GIT_*`, `PYTHONPATH`, `CLAUDE_PLUGIN_ROOT`,
-...). A plain assignment such as `RUN_ID=$(...)` stays allowed.
+- **A read.** One simple command: `cat`, `head`, `tail`, `wc`, `ls`, `stat`,
+  `grep`, `rg`, `file`, `sha256sum`, `shasum`, `md5` or `jq`, with options and
+  arguments made only of plain characters or quoted text. No unquoted shell
+  metacharacter appears, no `$` or backtick inside double quotes, and `rg`
+  gets no option that runs a program (`--pre`).
+- **A delete.** `rm` or `rm -f` and literal paths, when the `ProtectedPath`
+  allows deleting the file.
+- **A sanctioned writer call.** `python3 <script> <args>`, where the script is
+  a `"$CLAUDE_PLUGIN_ROOT/..."` or absolute path that resolves to one of the
+  file's sanctioned scripts, and the arguments are literal words or
+  double-quoted variables. An optional first line `RUN_ID=$(...)` may compute
+  the run id with `hooks/lib/review_run_id.py`.
 
-Then the command splits into statements at every unquoted `;`, `&`, `|` and
-newline, and each token is read with its quotes removed. Every statement that
-names the file, and every other stage of a pipeline that has such a statement,
-must be one of:
-
-- a read-only program (`cat`, `grep`, `ls`, ...) with no output redirect
-  aimed at the file and no `rg` option that runs a program (`--pre`);
-- `rm`, when the `ProtectedPath` allows deleting the file;
-- a `cp` or `mv` whose operands that name the file are all sources that
-  resolve to the protected location itself (`mv` counts as a delete);
-- `python <script>`, where the script resolves to one of the file's
-  sanctioned writer scripts and no `-c`, `-m` or `-` runs other code.
-
-Every other statement that names the file blocks, whatever its shape: a
-write by an interpreter or shell, `git`, `find`, `ln`, `install`, `rsync`, a
-variable assignment, unbalanced quotes, or a path built by `$(...)` all fall to
-the default. A name that never appears literally (a glob, a name assembled at
-run time) is not matched. This is a lexical guard, not a sandbox: it raises the
-cost of a direct write.
-
-The tokenizer is hand-written rather than `shlex`: `shlex` drops the quotes,
-so a quoted `';'` argument would look like a statement separator and split a
-write away from the program that makes it.
+Everything else that names the file blocks: a pipeline, `&&`, `cd`, a
+redirect, a here-document, an environment prefix, a function, `cp` and `mv`.
+A name that never appears literally (a glob, a name assembled at run time) is
+not matched. This is a lexical guard, not a sandbox: it raises the cost of a
+direct write.
 
 File-tool paths are compared by realpath, so a symlink to the file and a
 case-variant path on a case-insensitive filesystem match too.
@@ -55,10 +45,10 @@ from __future__ import annotations
 
 import os
 import re
+import string
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import NamedTuple
 
 import artifact_paths
 
@@ -67,90 +57,41 @@ import artifact_paths
 MAX_COMMAND_CHARS = 64 * 1024
 
 _PATH_FIELDS = ("file_path", "path", "notebook_path")
-_STATEMENT_SEPARATORS = ";&|\n"
-_BLANKS = " \t\r"
-_ESCAPABLE_IN_DOUBLE_QUOTES = '$`"\\'
-_SUBSTITUTIONS = ("$(", "`", "<(", ">(")
-#: Programs that only read what they are given. `less` and `more` are not
-#: here: either can run a shell command.
-_READ_ONLY_PROGRAMS = frozenset(
+_BLANKS = " \t"
+#: Programs a read may run. `less` and `more` are not here (either can run a
+#: shell command), and neither is `diff`, `test` or `find`.
+_READ_PROGRAMS = frozenset(
     {
         "cat",
         "head",
         "tail",
-        "grep",
+        "wc",
         "ls",
         "stat",
-        "test",
-        "[",
-        "wc",
+        "grep",
+        "rg",
         "file",
-        "diff",
-        "cmp",
         "sha256sum",
         "shasum",
         "md5",
-        "md5sum",
+        "jq",
     }
 )
-#: `rg` options that name a program to run. An abbreviation of one is denied
-#: too, in case a version of `rg` accepts it.
-_RG_DENIED_OPTIONS = ("--pre", "--pre-glob", "--hostname-bin")
+#: The only characters an unquoted word may hold. A `=` is also allowed in a
+#: `--option=value` word.
+_PLAIN_CHARACTERS = frozenset(string.ascii_letters + string.digits + "_./,:@%+-")
 _PYTHON = re.compile(r"python(\d+(\.\d+)*)?")
-#: `python` options that take no value and run no code.
-_PYTHON_SAFE_OPTIONS = re.compile(r"-[BEIOSbdqsuv]+")
 _PLUGIN_ROOT_VARIABLE = re.compile(
     r"\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT(?![A-Za-z0-9_])"
 )
-_PLUGIN_ROOT_ASSIGNMENT = re.compile(r"(?<![\w$])CLAUDE_PLUGIN_ROOT(?:=|$)")
-_UNRESOLVABLE = frozenset("$`*?[{")
-_DIRECTORY_CHANGERS = frozenset({"cd", "pushd", "popd"})
-#: Syntax whose effect this guard cannot follow, so a command that names the
-#: file and uses it blocks.
-_QUOTING_WITH_ESCAPES = ("$'", '$"')
-_BRACED_EXPANSION = "${"
-#: `${CLAUDE_PLUGIN_ROOT}` alone is the form the documented calls use; the
-#: path it builds is resolved from the hook's own environment.
-_PLAIN_PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"
-#: `name()` and `name ()`: the start of a function definition, whatever its body.
-_EMPTY_PARENTHESES = re.compile(r"\(\s*\)")
-#: Words that lead a statement without being its program.
-_STATEMENT_PREFIXES = frozenset(
-    {"if", "then", "elif", "else", "do", "while", "until", "time"}
+_VARIABLE = re.compile(r"\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})")
+_RUN_ID_ASSIGNMENT = re.compile(r"RUN_ID=\$\((.*)\)", re.DOTALL)
+_RUN_ID_SCRIPT = (
+    r'"\$(?:CLAUDE_PLUGIN_ROOT|\{CLAUDE_PLUGIN_ROOT\})/hooks/lib/review_run_id\.py"'
 )
-#: Programs that run another program: every word after one may be that program.
-_WRAPPER_PROGRAMS = frozenset(
-    {"command", "builtin", "exec", "nohup", "nice", "timeout", "env", "sudo"}
-)
-#: Programs that change what a later word means or runs.
-_STATE_CHANGING_PROGRAMS = frozenset(
-    {
-        "function",
-        "hash",
-        "alias",
-        "unalias",
-        "enable",
-        "export",
-        "declare",
-        "typeset",
-        "local",
-        "readonly",
-        "eval",
-        "source",
-        ".",
-        "set",
-        "shopt",
-        "trap",
-        "xargs",
-        "parallel",
-    }
-)
-_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")
-#: Variables that change where a program comes from or how it runs.
-_DENIED_ASSIGNMENT = re.compile(
-    r"(?:PATH|BASH_ENV|ENV|CDPATH|IFS|PAGER|LESSOPEN|PYTHONPATH|PYTHONSTARTUP"
-    r"|PYTHONHOME|LD_PRELOAD|LD_LIBRARY_PATH|CLAUDE_PLUGIN_ROOT|DYLD_\w*"
-    r"|GIT_\w*)(?:\[[^\]]*\])?\+?="
+_RUN_ID_OF_BRANCH_DIFF = re.compile(rf"python3 {_RUN_ID_SCRIPT} --branch-diff")
+_RUN_ID_OF_FILES = re.compile(
+    rf"printf '%s\\n' (.+) \| python3 {_RUN_ID_SCRIPT}", re.DOTALL
 )
 _CASE_INSENSITIVE_PLATFORMS = ("darwin", "win32")
 
@@ -194,158 +135,145 @@ def _canonical_path(path: str) -> str:
     )
 
 
-class _Statement(NamedTuple):
-    tokens: list[str]
-    #: (token index, offset in that token) of the first unquoted `>`, or None.
-    redirect_at: tuple[int, int] | None
-    #: True when the statement's output is piped into the next statement.
-    pipes_on: bool
+def _statements(command: str) -> list[str] | None:
+    """`command` as its statements: the text of each non-empty line, outer
+    blanks stripped, whole-line comments dropped, and a backslash before a
+    newline joining the lines. A newline inside quotes stays in its statement.
 
-
-def _statements(command: str) -> list[_Statement]:
-    """`command` split into statements of unquoted tokens.
-
-    Raises ValueError for an unterminated quote. A `#` that starts a word
-    begins a comment, and a backslash before a newline continues the line.
-    One pass: every step is linear in the command's length."""
-    statements: list[_Statement] = []
-    tokens: list[str] = []
-    word: list[str] = []
-    in_word = False
-    redirect_at: tuple[int, int] | None = None
+    None for text this guard cannot read: a backslash anywhere else, or an
+    unterminated quote. One pass, linear in the command's length."""
+    statements: list[str] = []
+    line: list[str] = []
+    at_line_start = True
+    command = command.replace("\r\n", "\n")
     size = len(command)
     i = 0
 
-    def end_word() -> None:
-        nonlocal in_word
-        if in_word:
-            tokens.append("".join(word))
-        word.clear()
-        in_word = False
-
-    def end_statement(pipes_on: bool = False) -> None:
-        nonlocal redirect_at
-        end_word()
-        if tokens:
-            statements.append(_Statement(list(tokens), redirect_at, pipes_on))
-        tokens.clear()
-        redirect_at = None
+    def end_line() -> None:
+        text = "".join(line).strip(_BLANKS)
+        if text:
+            statements.append(text)
+        line.clear()
 
     while i < size:
         char = command[i]
-        i += 1
-        if char == "|":
-            if command.startswith("|", i):
-                i += 1  # `||` ends a statement without piping it
-                end_statement()
-            else:
-                if command.startswith("&", i):
-                    i += 1  # `|&`
-                end_statement(pipes_on=True)
-        elif char in _STATEMENT_SEPARATORS:
-            end_statement()
+        if char == "\n":
+            end_line()
+            at_line_start = True
+            i += 1
         elif char in _BLANKS:
-            end_word()
-        elif char == "#" and not in_word:
+            line.append(char)
+            i += 1
+        elif char == "#" and at_line_start:
             newline = command.find("\n", i)
             i = size if newline < 0 else newline
         elif char == "\\":
-            if command.startswith("\n", i):
-                i += 1
-            elif command.startswith("\r\n", i):
-                i += 2
-            elif i < size:
-                word.append(command[i])
-                in_word = True
-                i += 1
-        elif char == "'":
-            end = command.find("'", i)
-            if end < 0:
-                raise ValueError("unterminated single quote")
-            word.append(command[i:end])
-            in_word = True
+            if not command.startswith("\n", i + 1):
+                return None
+            at_line_start = False
+            i += 2
+        elif char in "'\"":
+            end = command.find(char, i + 1)
+            if end < 0 or (char == '"' and "\\" in command[i:end]):
+                return None
+            line.append(command[i : end + 1])
+            at_line_start = False
             i = end + 1
-        elif char == '"':
-            in_word = True
-            i = _read_double_quoted(command, i, word)
         else:
-            if char == ">" and redirect_at is None:
-                redirect_at = (len(tokens), len(word))
-            word.append(char)
-            in_word = True
-    end_statement()
+            line.append(char)
+            at_line_start = False
+            i += 1
+    end_line()
     return statements
 
 
-def _read_double_quoted(command: str, start: int, word: list[str]) -> int:
-    """Append the double-quoted text that begins at `start` to `word` and
-    return the index after the closing quote."""
-    i = start
-    size = len(command)
+def _words(statement: str, *, expand_plugin_root: bool = False) -> list[str] | None:
+    """`statement` split into words with their quotes removed, or None when
+    any part of it is more than plain text: an unquoted character outside
+    `_PLAIN_CHARACTERS`, or a `$` or backtick inside double quotes.
+
+    With `expand_plugin_root`, a double-quoted `$VAR` is allowed and
+    `$CLAUDE_PLUGIN_ROOT` is replaced by the hook's own value (None when
+    unset), so the word reads as the shell will see it."""
+    words: list[str] = []
+    word: list[str] = []
+    in_word = False
+    i = 0
+    size = len(statement)
     while i < size:
-        char = command[i]
-        if char == '"':
-            return i + 1
-        if char == "\\" and i + 1 < size:
-            following = command[i + 1]
-            if following == "\n":
-                i += 2
-                continue
-            if following in _ESCAPABLE_IN_DOUBLE_QUOTES:
-                word.append(following)
-                i += 2
-                continue
-        word.append(char)
-        i += 1
-    raise ValueError("unterminated double quote")
+        char = statement[i]
+        if char in _BLANKS:
+            if in_word:
+                words.append("".join(word))
+            word.clear()
+            in_word = False
+            i += 1
+            continue
+        in_word = True
+        if char in "'\"":
+            end = statement.find(char, i + 1)
+            if end < 0:
+                return None
+            body = statement[i + 1 : end]
+            if char == '"':
+                body_words = _double_quoted(body, expand_plugin_root)
+                if body_words is None:
+                    return None
+                body = body_words
+            word.append(body)
+            i = end + 1
+        elif char in _PLAIN_CHARACTERS or (
+            char == "=" and "".join(word).startswith("--")
+        ):
+            word.append(char)
+            i += 1
+        else:
+            return None
+    if in_word:
+        words.append("".join(word))
+    return words
 
 
-def _is_option(token: str) -> bool:
-    return token.startswith("-") and token != "-"
+def _double_quoted(body: str, expand_plugin_root: bool) -> str | None:
+    """The text of a double-quoted `body`, or None when it holds a backtick or a
+    `$` this guard will not follow."""
+    if "`" in body:
+        return None
+    if expand_plugin_root:
+        root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
+        if _PLUGIN_ROOT_VARIABLE.search(body):
+            if not root:
+                return None
+            body = _PLUGIN_ROOT_VARIABLE.sub(lambda _match: root, body)
+        body = _VARIABLE.sub("", body)
+    return None if "$" in body else body
 
 
-def _is_long_option(token: str, option: str) -> bool:
-    """True when `token` is `option` or an abbreviation of it that `getopt`
-    accepts (`--target-dir` for `--target-directory`)."""
-    name = token.split("=", 1)[0]
-    return len(name) >= 3 and option.startswith(name)
+def _runs_a_program(option: str) -> bool:
+    """True for an `rg` option that names a program to run: `--pre`,
+    `--pre-glob`, `--hostname-bin`, with or without `=value`."""
+    return option == "--pre" or option.startswith(
+        ("--pre=", "--pre-glob", "--hostname-bin")
+    )
 
 
-def _splits_options(args: list[str]) -> tuple[list[str], list[str]]:
-    """`args` as (options, operands); everything after `--` is an operand."""
-    options: list[str] = []
-    operands: list[str] = []
-    for index, arg in enumerate(args):
-        if arg == "--":
-            operands.extend(args[index + 1 :])
-            break
-        (options if _is_option(arg) else operands).append(arg)
-    return options, operands
+def _is_plain_read(words: list[str]) -> bool:
+    if not words or words[0] not in _READ_PROGRAMS:
+        return False
+    return not (words[0] == "rg" and any(_runs_a_program(word) for word in words))
 
 
-def _copies_to_somewhere_else_or_links(option: str) -> bool:
-    """True for a `cp`/`mv` option that makes the last operand not the
-    destination (`-t`, `--target-directory`) or that links rather than copies
-    (`-l`, `-s`, `--link`, `--symbolic-link`), so the operands no longer read
-    as sources."""
-    if option.startswith("--"):
-        return any(
-            _is_long_option(option, long)
-            for long in ("--target-directory", "--link", "--symbolic-link")
-        )
-    return any(letter in option[1:] for letter in "tls")
-
-
-class _Call(NamedTuple):
-    """What a statement needs to know about the command it sits in."""
-
-    cwd: str
-    locations: Locations | None
-    #: False once the command changes directory, so a relative path no longer
-    #: resolves against `cwd`.
-    cwd_is_reliable: bool
-    #: True when the command assigns `CLAUDE_PLUGIN_ROOT` itself.
-    resets_plugin_root: bool
+def _is_run_id_assignment(statement: str) -> bool:
+    """True for `RUN_ID=$(...)` where the body is one of the two ways
+    `/dev-team:code-review` computes a review run id."""
+    assignment = _RUN_ID_ASSIGNMENT.fullmatch(statement)
+    if assignment is None:
+        return False
+    body = assignment.group(1)
+    if _RUN_ID_OF_BRANCH_DIFF.fullmatch(body):
+        return True
+    of_files = _RUN_ID_OF_FILES.fullmatch(body)
+    return of_files is not None and _words(of_files.group(1)) is not None
 
 
 class ProtectedPath:
@@ -353,10 +281,10 @@ class ProtectedPath:
 
     `name_regex` matches the file's name, with any boundary the caller needs
     (for example a lookahead that keeps `<name>.bak` out); it is matched
-    case-insensitively. `allow_delete` lets `rm`, and a `mv` that moves the
-    file away, through: only writes that change what the file holds count.
-    `sanctioned_scripts` are the absolute paths of the scripts that write the
-    file by design; a `python` invocation of one is allowed.
+    case-insensitively. `allow_delete` lets `rm` through: only writes that
+    change what the file holds count. `sanctioned_scripts` are the absolute
+    paths of the scripts that write the file by design; a `python3` call of one
+    is allowed.
     """
 
     def __init__(
@@ -368,7 +296,9 @@ class ProtectedPath:
     ) -> None:
         self._name = re.compile(name_regex, re.IGNORECASE)
         self._allow_delete = allow_delete
-        self._sanctioned_scripts = tuple(str(path) for path in sanctioned_scripts)
+        self._sanctioned_scripts = frozenset(
+            _canonical_path(str(path)) for path in sanctioned_scripts
+        )
 
     def targets_path(self, file_path: str, cwd: str, locations: Locations) -> bool:
         """True when `file_path` (`~` expanded, joined against `cwd` if not
@@ -399,207 +329,49 @@ class ProtectedPath:
             _canonical_path(str(location)) == wanted for location in locations(cwd)
         )
 
-    def bash_writes(
-        self, command: str, cwd: str = "", locations: Locations | None = None
-    ) -> bool:
-        """True when `command` may write the file: it names the file and a
-        statement naming it is not one of the allowed forms (see the module
-        docstring).
-
-        `cwd` and `locations` (as for `targets_path`) let a `cp` or `mv`
-        operand be resolved; without `locations` such an operand blocks.
+    def bash_writes(self, command: str) -> bool:
+        """True when `command` may write the file: it names the file and is not
+        one of the allowed forms (see the module docstring).
 
         A command that never names the file returns before any parsing. One
-        that does and is over `MAX_COMMAND_CHARS` blocks, and so does one with
-        a here-document. Tokenizing is a single pass, so every step is linear
-        in the command's length.
-        """
+        that does and is over `MAX_COMMAND_CHARS` blocks."""
         if not command or not self._name.search(command):
             return False
-        if (
-            len(command) > MAX_COMMAND_CHARS
-            or "<<" in command
-            or _uses_unmodelled_syntax(command)
-        ):
+        if len(command) > MAX_COMMAND_CHARS:
             return True
-        try:
-            statements = _statements(command)
-        except ValueError:
+        statements = _statements(command)
+        return statements is None or not self._allowed(statements)
+
+    def _allowed(self, statements: list[str]) -> bool:
+        if not statements:
             return True
-        if any(_changes_what_a_program_is(statement) for statement in statements):
-            return True
-        call = _Call(
-            cwd,
-            locations,
-            cwd_is_reliable=not any(
-                _programs(statement.tokens) & _DIRECTORY_CHANGERS
-                for statement in statements
-            ),
-            resets_plugin_root=any(
-                _PLUGIN_ROOT_ASSIGNMENT.search(token)
-                for statement in statements
-                for token in statement.tokens
-            ),
-        )
-        return any(
-            any(self._names_the_file(statement) for statement in pipeline)
-            and not all(
-                self._statement_allowed(statement, call) for statement in pipeline
+        if len(statements) == 2:
+            return _is_run_id_assignment(statements[0]) and self._is_writer_call(
+                statements[1]
             )
-            for pipeline in _pipelines(statements)
-        )
-
-    def _names_the_file(self, statement: _Statement) -> bool:
-        return any(self._name.search(token) for token in statement.tokens)
-
-    def _statement_allowed(self, statement: _Statement, call: _Call) -> bool:
-        tokens = statement.tokens
-        if any(marker in token for token in tokens for marker in _SUBSTITUTIONS):
+        if len(statements) != 1:
             return False
-        if self._redirects_into_file(statement):
-            return False
-        program, args = tokens[0], tokens[1:]
-        if program in _READ_ONLY_PROGRAMS:
+        words = _words(statements[0])
+        if words is not None and (_is_plain_read(words) or self._is_delete(words)):
             return True
-        if program == "rg":
-            return not any(_is_denied_rg_option(arg) for arg in args)
-        if program == "rm":
-            return self._allow_delete
-        if program in ("cp", "mv"):
-            return (
-                program == "cp" or self._allow_delete
-            ) and self._copies_the_file_out(args, call)
-        if _PYTHON.fullmatch(program):
-            return self._runs_sanctioned_script(args, call)
-        return False
+        return self._is_writer_call(statements[0])
 
-    def _redirects_into_file(self, statement: _Statement) -> bool:
-        """True when the file's name follows an unquoted output redirect
-        (`>`, `>>`, `>|`, `>&`, `&>`): any `>` ahead of the name counts."""
-        if statement.redirect_at is None:
+    def _is_delete(self, words: list[str]) -> bool:
+        """True for `rm [-f] <path>...` when deleting is allowed."""
+        if not self._allow_delete or words[:1] != ["rm"]:
             return False
-        index, offset = statement.redirect_at
-        tokens = statement.tokens
-        return self._name.search(tokens[index], offset) is not None or any(
-            self._name.search(token) for token in tokens[index + 1 :]
+        paths = words[2:] if words[1:2] == ["-f"] else words[1:]
+        return bool(paths) and not any(path.startswith("-") for path in paths)
+
+    def _is_writer_call(self, statement: str) -> bool:
+        """True for `python3 <script> <args>` where the script, as the shell
+        will resolve it, is one of the sanctioned writers."""
+        words = _words(statement, expand_plugin_root=True)
+        if words is None or len(words) < 2 or not _PYTHON.fullmatch(words[0]):
+            return False
+        script = words[1]
+        return (
+            os.path.isabs(script)
+            and "$" not in script
+            and _canonical_path(script) in self._sanctioned_scripts
         )
-
-    def _copies_the_file_out(self, args: list[str], call: _Call) -> bool:
-        """True when every `cp`/`mv` operand that names the file is a source
-        that resolves to the protected location itself, so the file is read or
-        moved away and never written. An operand that cannot be resolved
-        reliably, or that names the file anywhere else, is not allowed."""
-        if not call.cwd_is_reliable or call.locations is None:
-            return False
-        options, operands = _splits_options(args)
-        if any(_copies_to_somewhere_else_or_links(option) for option in options):
-            return False
-        named = [
-            index
-            for index, operand in enumerate(operands)
-            if self._name.search(operand)
-        ]
-        if not named or len(operands) < 2 or len(operands) - 1 in named:
-            return False
-        protected = {
-            _canonical_path(str(location)) for location in call.locations(call.cwd)
-        }
-        return all(_resolve(operands[index], call) in protected for index in named)
-
-    def _runs_sanctioned_script(self, args: list[str], call: _Call) -> bool:
-        """True for `python [-BEIOSbdqsuv] <script> ...` where the script is
-        one of the sanctioned writers, resolved the way the shell will."""
-        script = ""
-        for arg in args:
-            if _is_option(arg):
-                if not _PYTHON_SAFE_OPTIONS.fullmatch(arg):
-                    return False
-                continue
-            script = arg
-            break
-        if not script or call.resets_plugin_root:
-            return False
-        resolved = _resolve(script, call)
-        return resolved is not None and resolved in {
-            _canonical_path(path) for path in self._sanctioned_scripts
-        }
-
-
-def _uses_unmodelled_syntax(command: str) -> bool:
-    """True when `command` uses syntax a lexical read cannot follow: ANSI-C
-    quoting, a `${...}` expansion (other than a bare `${CLAUDE_PLUGIN_ROOT}`),
-    or the start of a function definition."""
-    return (
-        any(marker in command for marker in _QUOTING_WITH_ESCAPES)
-        or _BRACED_EXPANSION in command.replace(_PLAIN_PLUGIN_ROOT, "")
-        or _EMPTY_PARENTHESES.search(command) is not None
-    )
-
-
-def _programs(tokens: list[str]) -> frozenset[str]:
-    """The words of a statement that may be the program it runs: the first word
-    after any prefix keyword (`if`, `!`, `{`, ...) and leading assignments, or,
-    behind a wrapper such as `command` or `env`, every word after it."""
-    words = [token.lstrip("({!") for token in tokens]
-    for index, word in enumerate(words):
-        if not word or word in _STATEMENT_PREFIXES or _ASSIGNMENT.match(word):
-            continue
-        if word in _WRAPPER_PROGRAMS:
-            return frozenset(words[index + 1 :])
-        return frozenset({word})
-    return frozenset()
-
-
-def _changes_what_a_program_is(statement: _Statement) -> bool:
-    """True when the statement defines or rebinds a program, changes shell
-    state, or assigns a variable that changes how programs are found or run."""
-    return any(
-        _DENIED_ASSIGNMENT.match(token.lstrip("({!")) for token in statement.tokens
-    ) or bool(_programs(statement.tokens) & _STATE_CHANGING_PROGRAMS)
-
-
-def _pipelines(statements: list[_Statement]) -> list[list[_Statement]]:
-    """`statements` grouped into pipelines: runs of statements joined by `|`."""
-    pipelines: list[list[_Statement]] = []
-    current: list[_Statement] = []
-    for statement in statements:
-        current.append(statement)
-        if not statement.pipes_on:
-            pipelines.append(current)
-            current = []
-    if current:
-        pipelines.append(current)
-    return pipelines
-
-
-def _is_denied_rg_option(arg: str) -> bool:
-    """True for an `rg` option that runs a program (`--pre`, `--pre-glob`,
-    `--hostname-bin`), an abbreviation of one, or an option that extends one."""
-    if not arg.startswith("--"):
-        return False
-    return arg.startswith(("--pre", "--hostname-bin")) or any(
-        _is_long_option(arg, option) for option in _RG_DENIED_OPTIONS
-    )
-
-
-def _resolve(operand: str, call: _Call) -> str | None:
-    """`operand` as the shell will resolve it, as a canonical path, or None
-    when it cannot be known: an unset or unexpandable variable, a glob, a
-    command substitution, or a relative path after a `cd`.
-
-    `$CLAUDE_PLUGIN_ROOT` expands from this process's environment, the same
-    value the hook runs with."""
-    if _PLUGIN_ROOT_VARIABLE.search(operand):
-        root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
-        if not root:
-            return None
-        operand = _PLUGIN_ROOT_VARIABLE.sub(lambda _match: root, operand)
-    if _UNRESOLVABLE.intersection(operand):
-        return None
-    path = os.path.expanduser(operand)
-    if not os.path.isabs(path):
-        if not call.cwd_is_reliable:
-            return None
-        anchor = os.path.realpath(call.cwd) if call.cwd else os.getcwd()
-        path = os.path.join(anchor, path)
-    return _canonical_path(path)

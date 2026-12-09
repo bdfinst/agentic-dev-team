@@ -12,7 +12,9 @@ command that may write to it. The ledger is append-only from the session's
 side, so `rm` counts as a write.
 
 The path match and the Bash write check live in `hooks/lib/protected_write.py`,
-shared with `pr_gate_write_guard.py`; see it for what "may write" means.
+shared with `pr_gate_write_guard.py`; see it for what "may write" means. A Bash
+command that names the ledger is allowed only as one plain read, so a pipeline
+or a copy of it blocks. No script is sanctioned to write it from Bash.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin — for a file tool, `tool_input.file_path`,
@@ -79,11 +81,10 @@ def targets_ledger(file_path: str, cwd: str) -> bool:
     return _LEDGER.targets_path(file_path, cwd, _ledger_locations)
 
 
-def bash_command_writes_to_ledger(command: str, cwd: str = "") -> bool:
-    """True when `command`, run in `cwd`, may write the ledger; see
-    `ProtectedPath.bash_writes`. A read-only command that names it (`cat`,
-    `tail`, `grep`) is allowed."""
-    return _LEDGER.bash_writes(command, cwd, _ledger_locations)
+def bash_command_writes_to_ledger(command: str) -> bool:
+    """True when `command` may write the ledger; see `ProtectedPath.bash_writes`.
+    A single plain read that names it (`cat`, `tail`, `grep`) is allowed."""
+    return _LEDGER.bash_writes(command)
 
 
 def _block_and_record(
@@ -111,7 +112,7 @@ def _block_and_record(
 def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if not isinstance(command, str) or not bash_command_writes_to_ledger(command, cwd):
+    if not isinstance(command, str) or not bash_command_writes_to_ledger(command):
         return 0
 
     events = "|".join(_cli_event_names())
