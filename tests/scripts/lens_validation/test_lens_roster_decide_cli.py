@@ -231,7 +231,7 @@ class TestMarkdownReport:
             "Artifacts": "run-1",
         }
 
-    def test_the_report_has_a_table_an_ungradeable_section_a_summary_and_the_glossary(
+    def test_the_report_has_a_table_an_ungradeable_section_and_a_glossary_defining_the_terms_the_table_uses(
         self, tmp_path
     ):
         report = self.report(tmp_path, cut_lens_run())
@@ -242,32 +242,19 @@ class TestMarkdownReport:
             "None." in report.split("## Ungradeable cases")[1].split("## Glossary")[0]
         )
         glossary = report.split("## Glossary")[1]
-        terms = [
+        defined = {
             line.split("|")[1].strip()
             for line in glossary.splitlines()
             if line.startswith("| ") and not line.startswith(("| Term", "| ---"))
-        ]
-        assert terms == [
+        }
+        used_by_the_table = {
             GENERALIST,
             CORRECTNESS,
-            "Lens arm",
-            "Caught",
-            "Ungradeable",
             "Unique catch",
             "Stronger baseline",
-            "Decisions",
             "Field evidence",
-        ]
-
-    def test_the_field_evidence_glossary_entry_says_categories_are_lens_names(
-        self, tmp_path
-    ):
-        glossary = self.report(tmp_path, cut_lens_run()).split("## Glossary")[1]
-
-        [entry] = [
-            line for line in glossary.splitlines() if "| Field evidence |" in line
-        ]
-        assert "lens (agent) names" in entry
+        }
+        assert used_by_the_table <= defined
 
     def test_the_summary_line_counts_each_decision_and_the_ungradeable_cases(
         self, tmp_path

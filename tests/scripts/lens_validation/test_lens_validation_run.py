@@ -42,7 +42,6 @@ from lens_world import (
     write_case,
 )
 from model_effort import process_record
-from model_effort.agent_file import load_agent_file
 from model_effort.artifact import read_artifact
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
@@ -61,25 +60,21 @@ READ_ONLY_MODE = 0o500
 WRITABLE_MODE = 0o700
 
 
-def frontmatter_of(agent: str) -> dict:
-    return load_agent_file(agent, AGENTS_DIR).frontmatter
+def test_both_baselines_use_correctness_reviews_model_and_effort_and_the_lens_its_own(
+    tmp_path,
+):
+    agents = agents_copy(tmp_path)
+    set_model_and_effort(agents, labels.BASELINE_AGENT, "haiku", "low")
+    set_model_and_effort(agents, LENS, "opus", "high")
 
+    generalist, correctness, lens = arms.build_arms(
+        LENS, paths_with_agents(agents)
+    ).arms
 
-def test_both_baselines_use_correctness_reviews_model_and_effort():
-    generalist, correctness, lens = arms.build_arms(LENS).arms
-
-    correctness_frontmatter = frontmatter_of(labels.BASELINE_AGENT)
-    for baseline in (generalist, correctness):
-        assert (baseline.model, baseline.effort) == (
-            correctness_frontmatter["model"],
-            correctness_frontmatter["effort"],
-        )
-    lens_frontmatter = frontmatter_of(LENS)
-    assert (lens.model, lens.effort) == (
-        lens_frontmatter["model"],
-        lens_frontmatter["effort"],
-    )
-    assert (lens.model, lens.effort) != (generalist.model, generalist.effort)
+    assert [(arm.model, arm.effort) for arm in (generalist, correctness)] == [
+        ("haiku", "low")
+    ] * 2
+    assert (lens.model, lens.effort) == ("opus", "high")
 
 
 def test_arms_are_labelled_generalist_correctness_then_the_lens():
@@ -114,6 +109,17 @@ def agents_copy(tmp_path: Path) -> Path:
 
 def paths_with_agents(agents: Path) -> EvalPaths:
     return dataclasses.replace(EvalPaths.default(), agents_dir=agents)
+
+
+def set_model_and_effort(agents: Path, agent: str, model: str, effort: str) -> None:
+    """Rewrite `agent`'s `model:` and `effort:` frontmatter lines in the agents copy."""
+    path = agents / f"{agent}.md"
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"^model:.*$", f"model: {model}", text, count=1, flags=re.MULTILINE)
+    text = re.sub(
+        r"^effort:.*$", f"effort: {effort}", text, count=1, flags=re.MULTILINE
+    )
+    path.write_text(text, encoding="utf-8")
 
 
 def break_frontmatter(agents: Path, agent: str) -> None:
