@@ -17,7 +17,8 @@ Exit codes:
   0  every lens is decided and no case is ungradeable
   1  a lens is ambiguous or a case is ungradeable
   2  bad input: an artifact is missing, not valid JSON, not a lens-validation
-     artifact or incomplete, or a field-evidence file cannot be read
+     artifact or incomplete, the runs of one lens ran different numbers of
+     trials per case, or a field-evidence file cannot be read
 Messages go to stderr.
 """
 
@@ -36,6 +37,7 @@ if str(_PACKAGE_PARENT) not in sys.path:
 from lens_validation import decision_report
 from lens_validation.field_evidence import load_field_evidence
 from lens_validation.lens_run import artifact_paths, load_lens_run
+from lens_validation.metrics import MixedTrialsError
 from lens_validation.verdicts import is_final, verdicts
 from model_effort.errors import UsageError
 
@@ -85,7 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except UsageError as error:
         print(error, file=sys.stderr)
         return EXIT_BAD_INPUT
-    report = verdicts(runs, evidence)
+    try:
+        report = verdicts(runs, evidence)
+    except MixedTrialsError as error:
+        print(error, file=sys.stderr)
+        return EXIT_BAD_INPUT
     print(FORMATS[args.format](report))
     return EXIT_DECIDED if is_final(report) else EXIT_UNDECIDED
 

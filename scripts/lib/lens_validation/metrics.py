@@ -24,6 +24,10 @@ NO_EVIDENCE_INTERVAL = (0.0, 1.0)
 _FLIPPED = {TrialKind.MATCH: TrialKind.MISS, TrialKind.MISS: TrialKind.MATCH}
 
 
+class MixedTrialsError(ValueError):
+    """Runs of one lens ran different numbers of trials per case, so their cases cannot be pooled."""
+
+
 @dataclass(frozen=True)
 class TrialCounts:
     matches: int
@@ -109,8 +113,10 @@ def lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
 
     Raises:
         ValueError: `runs` is empty or covers more than one lens.
+        MixedTrialsError: the runs ran different numbers of trials per case.
     """
     lens = _the_lens(runs)
+    _require_one_trial_count(lens, runs)
     cases = _pooled_cases(runs)
     baselines = _baselines(lens)
     findings, cleans, ungradeable_cases = _partition(cases, (lens, *baselines))
@@ -181,6 +187,16 @@ def _the_lens(runs: Sequence[LensRun]) -> str:
     if len(lenses) != 1:
         raise ValueError(f"need the runs of exactly one lens, got {sorted(lenses)}")
     return lenses.pop()
+
+
+def _require_one_trial_count(lens: str, runs: Sequence[LensRun]) -> None:
+    """A case is caught on 2 matching trials, so cases from runs of unequal trial counts are not comparable."""
+    counts = sorted({run.trials_per_case for run in runs})
+    if len(counts) > 1:
+        raise MixedTrialsError(
+            f"the runs of {lens} ran {', '.join(map(str, counts))} trials per case; "
+            "pool only runs with the same trials per case, or leave the others out"
+        )
 
 
 def _baselines(lens: str) -> tuple[str, ...]:

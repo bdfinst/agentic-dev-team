@@ -154,6 +154,7 @@ def run_artifact(
     wall_clock_s: float = TRIAL_WALL_CLOCK_S,
     own_cases: Collection[str] | None = None,
     superseded: Collection[tuple[str, str, int]] = (),
+    trials_per_case: int = 3,
 ) -> dict:
     """An artifact whose arm `label` ran `outcomes[label][case]` (one outcome per trial).
 
@@ -211,7 +212,7 @@ def run_artifact(
         "arms": arms,
         META_KEY: {
             LENS_KEY: lens,
-            TRIALS_PER_CASE_KEY: 3,
+            TRIALS_PER_CASE_KEY: trials_per_case,
             CASES_KEY: sorted(
                 {case for by_case in outcomes.values() for case in by_case}
             ),

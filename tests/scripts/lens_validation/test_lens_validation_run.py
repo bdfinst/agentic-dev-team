@@ -30,7 +30,7 @@ from lens_run import (
     stubbed,
     trials_by_case,
 )
-from lens_validation import arms, labels
+from lens_validation import arms, labels, stats
 from lens_world import (
     CLEAN_CASE,
     FINDING_CASES,
@@ -50,7 +50,7 @@ from model_effort.paths import AGENTS_DIR, EvalPaths
 
 OWN_CASES = (*FINDING_CASES, CLEAN_CASE)
 PASS_OUTCOME = "pass"
-SINGLE_TRIAL = 1
+FEWEST_TRIALS = stats.MIN_GRADEABLE_TRIALS
 # The generalist's second trial and the correctness baseline's third, on the first finding case.
 NO_OUTPUT_TRIAL = 2
 TIMED_OUT_TRIAL = 3
@@ -239,7 +239,7 @@ def test_each_trial_sees_only_its_own_case_under_an_opaque_name(lens_world):
         "--lens",
         LENS,
         "--trials",
-        str(SINGLE_TRIAL),
+        str(FEWEST_TRIALS),
         claude_bin=str(stub.path),
     )
 
@@ -251,9 +251,30 @@ def test_each_trial_sees_only_its_own_case_under_an_opaque_name(lens_world):
         assert stem not in name
         assert content == f"# body of {stem}\n"
         seen.append(stem)
-    assert sorted(seen) == sorted(cases * len(ARMS) * SINGLE_TRIAL), (
+    assert sorted(seen) == sorted(cases * len(ARMS) * FEWEST_TRIALS), (
         "each arm ran each case once"
     )
+
+
+def test_trials_below_what_a_case_needs_to_be_gradeable_are_refused_before_anything_runs(
+    lens_world, capsys
+):
+    deps, calls = stubbed(lens_world)
+
+    with pytest.raises(SystemExit) as refused:
+        run_lens(
+            lens_world,
+            deps,
+            "--lens",
+            LENS,
+            "--trials",
+            str(stats.MIN_GRADEABLE_TRIALS - 1),
+            approved=False,
+        )
+
+    assert refused.value.code == 2
+    assert "--trials" in capsys.readouterr().err
+    assert calls == []
 
 
 def test_no_output_and_a_timeout_are_harness_errors_not_misses(lens_world):

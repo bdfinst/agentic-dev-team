@@ -82,6 +82,7 @@ from lens_validation import (
     planning,
     report,
     resume,
+    stats,
 )
 from lens_validation.artifact_lock import artifact_lock
 from model_effort import session
@@ -105,6 +106,17 @@ TRIALS_DEFAULT_REASON = "lens-validation default"
 TRIALS_RESUMED_REASON = "the resumed artifact"
 
 
+def _trials_per_case(text: str) -> int:
+    """A trials-per-case count a case can be graded on: below the minimum no case is gradeable."""
+    count = positive_int(text)
+    if count < stats.MIN_GRADEABLE_TRIALS:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} trials leave every case ungradeable: pass "
+            f"{stats.MIN_GRADEABLE_TRIALS} or more"
+        )
+    return count
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lens_validation_run.py",
@@ -126,8 +138,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--trials",
-        type=positive_int,
-        help=f"trials per arm per case (default: {planning.DEFAULT_TRIALS})",
+        type=_trials_per_case,
+        help=f"trials per arm per case, at least {stats.MIN_GRADEABLE_TRIALS} "
+        f"(default: {planning.DEFAULT_TRIALS})",
     )
     parser.add_argument(
         "--resume",

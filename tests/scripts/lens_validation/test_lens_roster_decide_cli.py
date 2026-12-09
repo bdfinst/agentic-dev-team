@@ -93,6 +93,22 @@ class TestExitCodes:
         assert result.returncode == 1
         assert decisions(result)[LENS][0] == "cut"
 
+    def test_runs_of_one_lens_with_different_trials_per_case_exit_2_naming_the_lens(
+        self, tmp_path
+    ):
+        directory = runs_dir(
+            tmp_path,
+            cut_lens_run(run_id="three", trials_per_case=3),
+            cut_lens_run(run_id="five", trials_per_case=5),
+        )
+
+        result = cli("--runs", directory)
+
+        assert result.returncode == 2
+        assert LENS in result.stderr
+        assert "trials per case" in result.stderr
+        assert result.stdout == ""
+
     def test_an_artifact_that_is_not_valid_json_exits_2_naming_its_path(self, tmp_path):
         directory = runs_dir(tmp_path)
         broken = directory / "broken.json"

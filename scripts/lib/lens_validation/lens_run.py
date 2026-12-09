@@ -32,6 +32,7 @@ class LensRun:
     own_cases: frozenset[str]
     clean_cases: frozenset[str]
     trials: tuple[TrialRecord, ...]
+    trials_per_case: int
 
 
 def read_lens_run(raw: Mapping) -> LensRun:
@@ -55,6 +56,7 @@ def read_lens_run(raw: Mapping) -> LensRun:
         own_cases=own_cases,
         clean_cases=run.clean_cases & own_cases,
         trials=run.trials,
+        trials_per_case=meta.trials_per_case,
     )
 
 
