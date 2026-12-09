@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from ab_results import (
     READ_ONLY_PROFILE,
@@ -13,6 +15,7 @@ from ab_results import (
 )
 from model_effort import artifact, tools
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
+from model_effort.grader_config import DEFAULT_GRADING
 from model_effort.outcome import Outcome
 from model_effort.run_status import AbortReason
 
@@ -102,3 +105,113 @@ class TestArtifactSessionConfig:
         )
 
         assert built["session_config"] == {"model": "base"}
+
+
+def _timed_out(**kwargs):
+    return dataclasses.replace(
+        trial_result(Outcome.TIMEOUT, **kwargs), error="trial exceeded the time limit"
+    )
+
+
+def _built(label, results):
+    return artifact.build_artifact(
+        run_metadata(),
+        [arm_run_of(label, results)],
+        flat_run_estimate(len(results)),
+        READ_ONLY_PROFILE,
+        None,
+    )
+
+
+class TestReadArms:
+    def test_an_arm_reads_back_its_charged_spend_and_its_finished_outcomes_in_run_order(
+        self,
+    ):
+        built = _built(
+            CANDIDATE_LABEL,
+            [
+                trial_result(Outcome.GRADED_FAIL, cost=0.5),
+                _timed_out(cost=0.0, cost_reported=False),
+                trial_result(Outcome.PASS, cost=0.25),
+            ],
+        )
+        totals = built["arms"][0]["totals"]
+
+        [arm] = artifact.read_artifact(built).arms
+
+        assert arm.charged_usd == pytest.approx(
+            totals["actual_cost_usd"] + totals["unreported_trials_estimate_usd"]
+        )
+        assert arm.charged_usd > 0.75, "the unreported trial is charged its estimate"
+        assert arm.finished_outcomes == (Outcome.GRADED_FAIL, Outcome.PASS)
+
+    @pytest.mark.parametrize("key", ["created", "git_sha"])
+    def test_a_run_lacking_a_key_a_resumed_run_joins_is_refused(self, key):
+        built = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS)])
+        del built[key]
+
+        with pytest.raises(KeyError, match=key):
+            artifact.read_artifact(built)
+
+    @pytest.mark.parametrize("key", ["model_id_note", "estimated_cost_usd"])
+    def test_an_arm_lacking_a_key_a_resumed_run_joins_is_refused(self, key):
+        built = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS)])
+        del built["arms"][0][key]
+
+        with pytest.raises(KeyError, match=key):
+            artifact.read_artifact(built)
+
+
+class TestMergeResumed:
+    def _merge(self, earlier, later, planned_pairs=None):
+        return artifact.merge_resumed(
+            earlier,
+            later,
+            DEFAULT_GRADING,
+            planned_pairs or {(CANDIDATE_LABEL, "f")},
+        )
+
+    def test_the_two_sessions_agreeing_on_a_model_id_keep_it(self):
+        earlier = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, model_id="m-1")])
+        later = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, model_id="m-1")])
+
+        [arm] = self._merge(earlier, later)["arms"]
+
+        assert (arm["model_id"], arm["model_id_note"]) == ("m-1", None)
+
+    def test_the_two_sessions_reporting_different_model_ids_say_so(self):
+        earlier = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, model_id="m-1")])
+        later = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, model_id="m-2")])
+
+        [arm] = self._merge(earlier, later)["arms"]
+
+        assert arm["model_id"] is None
+        assert arm["model_id_note"] == "trials reported several model IDs: m-1, m-2"
+
+    def test_a_harness_error_the_later_session_reran_stays_superseded_and_costs_still_add_up(
+        self,
+    ):
+        earlier = _built(CANDIDATE_LABEL, [_timed_out(cost=0.5)])
+        later = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, cost=0.25)])
+
+        merged = self._merge(earlier, later)
+
+        [arm] = merged["arms"]
+        trials = arm["fixtures"][0]["trials"]
+        assert [(t["outcome"], t.get("superseded", False)) for t in trials] == [
+            ("timeout", True),
+            ("pass", False),
+        ]
+        assert arm["totals"]["actual_cost_usd"] == pytest.approx(0.75)
+        [read] = artifact.read_artifact(merged).arms
+        assert read.finished_outcomes == (Outcome.PASS,)
+
+    def test_tier_change_eligibility_is_worked_out_again_over_the_planned_pairs(self):
+        earlier = _built(CANDIDATE_LABEL, [_timed_out()])
+        later = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS)])
+        assert later["tier_change_eligible"]
+
+        unplanned_pair = {(CANDIDATE_LABEL, "f"), (CANDIDATE_LABEL, "not-run")}
+
+        assert self._merge(earlier, later)["tier_change_eligible"]
+        assert not self._merge(earlier, later, unplanned_pair)["tier_change_eligible"]

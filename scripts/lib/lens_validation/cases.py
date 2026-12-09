@@ -17,11 +17,12 @@ from pathlib import Path
 
 from model_effort.errors import UsageError
 from model_effort.fixtures import expected_entries, fixture_index
+from model_effort.grader_config import AGENTS_KEY
 
 from .case_grading import (
     FINDING_IDS,
     CaseGrading,
-    UngradeableCaseError,
+    UnconvertibleCaseError,
     grading_spec,
 )
 
@@ -37,8 +38,8 @@ class LensCase:
 
 
 @dataclass(frozen=True)
-class SkippedCase:
-    """A case of the lens left out of the run, and why its block cannot grade it."""
+class UnconvertibleCase:
+    """A case of the lens left out of the run, and why its block cannot be turned into grading constraints."""
 
     stem: str
     reason: str
@@ -46,18 +47,19 @@ class SkippedCase:
 
 @dataclass(frozen=True)
 class LensCases:
-    """Every case a baseline arm runs, the lens's own first; `lens_stems` are the lens arm's.
+    """Every case a baseline arm runs, the lens's own first; `own_stems` are the lens arm's.
 
-    `skipped` are the lens's own cases that cannot be graded and so are not run.
+    `unconvertible` are the lens's own cases whose block cannot be turned into
+    grading constraints and so are not run.
     """
 
-    cases: tuple[LensCase, ...]
-    lens_stems: frozenset[str]
-    skipped: tuple[SkippedCase, ...] = ()
+    entries: tuple[LensCase, ...]
+    own_stems: frozenset[str]
+    unconvertible: tuple[UnconvertibleCase, ...] = ()
 
     @property
     def stems(self) -> tuple[str, ...]:
-        return tuple(case.stem for case in self.cases)
+        return tuple(case.stem for case in self.entries)
 
 
 def select_cases(
@@ -73,39 +75,40 @@ def select_cases(
     extra case is graded by the first lens in `roster`, in sorted order, that
     has a block in its entry.
 
-    A case of the lens's own whose block cannot be graded is skipped and listed in
-    `skipped`; an extra case that cannot be graded is an error.
+    A case of the lens's own whose block cannot be converted is skipped and
+    listed in `unconvertible`; an extra case that cannot be converted is an error.
 
     Raises:
-        UsageError: the lens has no gradeable case, an extra case is not runnable,
-            cannot be graded or has no block for a lens in `roster`, or an
-            expected entry is not valid JSON.
+        UsageError: the lens has no convertible case, an extra case is not
+            runnable, cannot be converted or has no block for a lens in `roster`,
+            or an expected entry is not valid JSON.
     """
     index = fixture_index(fixtures_dir)
     own_entries = expected_entries(lens, expected_dir)
-    own_stems = sorted(stem for stem in own_entries if stem in index)
-    cases, skipped = [], []
-    for stem in own_stems:
+    candidate_stems = sorted(stem for stem in own_entries if stem in index)
+    entries, unconvertible = [], []
+    for stem in candidate_stems:
         try:
-            cases.append(_case(stem, lens, own_entries[stem]))
-        except UngradeableCaseError as error:
-            skipped.append(SkippedCase(stem, error.reason))
-    if not cases:
+            entries.append(_case(stem, lens, own_entries[stem]))
+        except UnconvertibleCaseError as error:
+            unconvertible.append(UnconvertibleCase(stem, error.reason))
+    if not entries:
         raise UsageError(
             f"no case for lens {lens!r}: no evals/expected entry with an "
-            f"agents.{lens} block and a fixture of the same name can be graded"
-            + "".join(f"; {case.stem}: {case.reason}" for case in skipped)
+            f"{AGENTS_KEY}.{lens} block and a fixture of the same name can be "
+            "turned into grading constraints"
+            + "".join(f"; {case.stem}: {case.reason}" for case in unconvertible)
         )
-    runnable_stems = {case.stem for case in cases}
-    unrunnable = {case.stem: case.reason for case in skipped}
+    own_stems = {case.stem for case in entries}
+    unrunnable = {case.stem: case.reason for case in unconvertible}
     for stem in dict.fromkeys(extra_stems):
-        if stem in runnable_stems:
+        if stem in own_stems:
             continue
         if stem in unrunnable:
-            raise UngradeableCaseError(stem, unrunnable[stem])
+            raise UnconvertibleCaseError(stem, unrunnable[stem])
         entry = _read_entry(expected_dir, stem, index)
-        cases.append(_case(stem, _grading_lens(stem, entry, roster), entry))
-    return LensCases(tuple(cases), frozenset(runnable_stems), tuple(skipped))
+        entries.append(_case(stem, _grading_lens(stem, entry, roster), entry))
+    return LensCases(tuple(entries), frozenset(own_stems), tuple(unconvertible))
 
 
 def graded_entry(lens: str, case: LensCase) -> dict:
@@ -116,22 +119,22 @@ def graded_entry(lens: str, case: LensCase) -> dict:
     block = {
         **case.grading.spec,
         "grader": FINDING_IDS,
-        **({"clean": True} if case.grading.clean else {}),
+        **({"clean": True} if case.grading.expects_no_finding else {}),
         **({"task": case.task} if case.task is not None else {}),
     }
-    return {"fixture": case.stem, "agents": {lens: block}}
+    return {"fixture": case.stem, AGENTS_KEY: {lens: block}}
 
 
 def write_graded_entries(lens: str, cases: LensCases, directory: Path) -> None:
     """Write `<stem>.json` for each case into `directory`."""
-    for case in cases.cases:
+    for case in cases.entries:
         (directory / f"{case.stem}.json").write_text(
             json.dumps(graded_entry(lens, case)), encoding="utf-8"
         )
 
 
 def _case(stem: str, grading_lens: str, entry: dict) -> LensCase:
-    task = entry["agents"][grading_lens].get("task")
+    task = entry[AGENTS_KEY][grading_lens].get("task")
     return LensCase(
         stem=stem,
         grading_lens=grading_lens,
@@ -155,7 +158,7 @@ def _read_entry(expected_dir: Path, stem: str, index: dict) -> dict:
 
 
 def _grading_lens(stem: str, entry: dict, roster: Collection[str]) -> str:
-    in_scope = sorted(name for name in entry.get("agents", {}) if name in roster)
+    in_scope = sorted(name for name in entry.get(AGENTS_KEY, {}) if name in roster)
     if not in_scope:
         raise UsageError(
             f"case {stem!r} has no block for a lens the selector can return, so no "

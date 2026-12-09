@@ -270,12 +270,14 @@ def _remaining_trials(
     completed: Collection[TrialKey],
 ) -> dict[str, int]:
     """Each arm's planned trials that are not in `completed`."""
+    stems_of = {
+        label: {fixture.stem for fixture in fixtures}
+        for label, fixtures in fixtures_of.items()
+    }
     done = Counter(
         label
         for label, stem, number in completed
-        if label in fixtures_of
-        and stem in {fixture.stem for fixture in fixtures_of[label]}
-        and 1 <= number <= trials_per_fixture
+        if stem in stems_of.get(label, ()) and 1 <= number <= trials_per_fixture
     )
     return {
         label: len(cases) * trials_per_fixture - done[label]

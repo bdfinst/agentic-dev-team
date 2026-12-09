@@ -133,7 +133,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
         with planning.plan_lens_run(
             args.lens,
             trials=_trial_count(args, recorded),
-            extra_cases=recorded.cases if recorded else args.cases,
+            extra_cases=recorded.stems if recorded else args.cases,
             runs_dir=args.runs_dir,
             now=deps.clock(),
             rng=deps.rng,
@@ -141,19 +141,19 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             eval_paths=deps.eval_paths,
             pricing_table=deps.pricing_table,
             resume=(previous.run_id, previous.path) if previous else None,
-        ) as run:
-            for case in run.cases.skipped:
+        ) as lens_plan:
+            for case in lens_plan.cases.unconvertible:
                 print(
-                    f"ungradeable case skipped: {case.stem}: {case.reason}",
+                    f"unconvertible case skipped: {case.stem}: {case.reason}",
                     file=console.stderr,
                 )
             if previous is None:
-                held.enter_context(artifact_lock(run.plan.artifact_path))
+                held.enter_context(artifact_lock(lens_plan.plan.artifact_path))
             else:
-                resume.refuse_changed_run(previous, run)
+                resume.refuse_unresumable_run(previous, lens_plan)
             return session.run_session(
-                run.plan,
-                trial_settings_from(args, run.trials),
+                lens_plan.plan,
+                trial_settings_from(args, lens_plan.trials),
                 spend_limit,
                 console,
                 assume_yes=args.yes,
@@ -164,8 +164,10 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
                 render_progress=report.render_progress,
                 shape_artifact=partial(
                     lens_artifact.shape_artifact,
-                    run=run,
-                    previous=previous.data if previous and previous.recorded else None,
+                    lens_plan=lens_plan,
+                    previous_artifact=(
+                        previous.data if previous and previous.recorded else None
+                    ),
                 ),
                 checkpoint=True,
             )

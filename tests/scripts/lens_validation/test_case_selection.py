@@ -20,8 +20,8 @@ from lens_world import (
 from model_effort.errors import UsageError
 
 ROSTER = (LENS, OTHER_LENS)
-UNGRADEABLE_BLOCK = {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
-UNGRADEABLE_CASE = "no-keywords"
+UNCONVERTIBLE_BLOCK = {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
+UNCONVERTIBLE_CASE = "no-keywords"
 TASK = "Review {fixture} for lost updates."
 
 
@@ -45,8 +45,10 @@ def test_the_lenss_own_cases_run_in_sorted_order_finding_and_clean_alike(corpus)
     selected = select(corpus)
 
     assert selected.stems == tuple(sorted((*FINDING_CASES, CLEAN_CASE)))
-    assert selected.lens_stems == set(selected.stems)
-    assert {case.stem: case.grading.clean for case in selected.cases} == {
+    assert selected.own_stems == set(selected.stems)
+    assert {
+        case.stem: case.grading.expects_no_finding for case in selected.entries
+    } == {
         CLEAN_CASE: True,
         **dict.fromkeys(FINDING_CASES, False),
     }
@@ -56,8 +58,8 @@ def test_an_extra_case_follows_the_lenss_own_and_is_graded_by_its_own_lens(corpu
     selected = select(corpus, OUTSIDE_CASE)
 
     assert selected.stems[-1] == OUTSIDE_CASE
-    assert OUTSIDE_CASE not in selected.lens_stems
-    assert selected.cases[-1].grading_lens == OTHER_LENS
+    assert OUTSIDE_CASE not in selected.own_stems
+    assert selected.entries[-1].grading_lens == OTHER_LENS
 
 
 def test_a_stem_named_twice_runs_once(corpus):
@@ -127,10 +129,10 @@ def test_a_cases_task_is_passed_through_to_its_graded_entry(corpus):
 
     selected = select(corpus)
 
-    [case] = [case for case in selected.cases if case.stem == "with-task"]
+    [case] = [case for case in selected.entries if case.stem == "with-task"]
     assert case.task == TASK
     assert cases.graded_entry(LENS, case)["agents"][LENS]["task"] == TASK
-    [plain] = [case for case in selected.cases if case.stem == FINDING_CASES[0]]
+    [plain] = [case for case in selected.entries if case.stem == FINDING_CASES[0]]
     assert "task" not in cases.graded_entry(LENS, plain)["agents"][LENS]
 
 
@@ -138,7 +140,7 @@ def test_a_cases_task_is_passed_through_to_its_graded_entry(corpus):
 def test_a_blank_or_non_text_task_is_dropped(corpus, task):
     write_case(corpus, "bad-task", LENS, {**finding_block("race"), "task": task})
 
-    [case] = [case for case in select(corpus).cases if case.stem == "bad-task"]
+    [case] = [case for case in select(corpus).entries if case.stem == "bad-task"]
 
     assert case.task is None
 
@@ -147,7 +149,9 @@ def test_a_graded_entry_names_the_lens_under_test_whichever_lens_the_block_came_
     corpus,
 ):
     [outside] = [
-        case for case in select(corpus, OUTSIDE_CASE).cases if case.stem == OUTSIDE_CASE
+        case
+        for case in select(corpus, OUTSIDE_CASE).entries
+        if case.stem == OUTSIDE_CASE
     ]
 
     entry = cases.graded_entry(LENS, outside)
@@ -158,35 +162,35 @@ def test_a_graded_entry_names_the_lens_under_test_whichever_lens_the_block_came_
 
 
 def test_a_lens_case_that_cannot_be_graded_is_skipped_and_listed(corpus):
-    write_case(corpus, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+    write_case(corpus, UNCONVERTIBLE_CASE, LENS, UNCONVERTIBLE_BLOCK)
 
     selected = select(corpus)
 
-    assert UNGRADEABLE_CASE not in selected.stems
-    assert UNGRADEABLE_CASE not in selected.lens_stems
-    [skipped] = selected.skipped
-    assert skipped.stem == UNGRADEABLE_CASE
+    assert UNCONVERTIBLE_CASE not in selected.stems
+    assert UNCONVERTIBLE_CASE not in selected.own_stems
+    [skipped] = selected.unconvertible
+    assert skipped.stem == UNCONVERTIBLE_CASE
     assert "mustMention" in skipped.reason
-    assert UNGRADEABLE_CASE not in skipped.reason
+    assert UNCONVERTIBLE_CASE not in skipped.reason
 
 
-def test_an_ungradeable_case_named_in_the_extra_cases_is_an_error(corpus):
-    write_case(corpus, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+def test_an_unconvertible_case_named_in_the_extra_cases_is_an_error(corpus):
+    write_case(corpus, UNCONVERTIBLE_CASE, LENS, UNCONVERTIBLE_BLOCK)
 
-    with pytest.raises(UsageError, match=f"'{UNGRADEABLE_CASE}'.*mustMention"):
-        select(corpus, UNGRADEABLE_CASE)
-
-
-def test_an_ungradeable_extra_case_from_another_lens_is_an_error(corpus):
-    write_case(corpus, "other-ungradeable", OTHER_LENS, UNGRADEABLE_BLOCK)
-
-    with pytest.raises(UsageError, match=r"other-ungradeable.*mustMention"):
-        select(corpus, "other-ungradeable")
+    with pytest.raises(UsageError, match=f"'{UNCONVERTIBLE_CASE}'.*mustMention"):
+        select(corpus, UNCONVERTIBLE_CASE)
 
 
-def test_a_lens_whose_every_case_is_ungradeable_has_no_case_and_says_why(corpus):
+def test_an_unconvertible_extra_case_from_another_lens_is_an_error(corpus):
+    write_case(corpus, "other-unconvertible", OTHER_LENS, UNCONVERTIBLE_BLOCK)
+
+    with pytest.raises(UsageError, match=r"other-unconvertible.*mustMention"):
+        select(corpus, "other-unconvertible")
+
+
+def test_a_lens_whose_every_case_is_unconvertible_has_no_case_and_says_why(corpus):
     for stem in (*FINDING_CASES, CLEAN_CASE):
-        write_case(corpus, stem, LENS, UNGRADEABLE_BLOCK)
+        write_case(corpus, stem, LENS, UNCONVERTIBLE_BLOCK)
 
     with pytest.raises(UsageError, match=r"no case for lens.*mustMention"):
         select(corpus)

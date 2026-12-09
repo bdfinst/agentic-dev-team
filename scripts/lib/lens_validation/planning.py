@@ -19,7 +19,6 @@ from pathlib import Path
 
 from model_effort.arm import Arm
 from model_effort.estimate import require_rates
-from model_effort.execution import TrialKey
 from model_effort.fixtures import resolve_fixtures
 from model_effort.grader_config import DEFAULT_GRADING
 from model_effort.paths import REPO_ROOT, EvalPaths
@@ -32,7 +31,7 @@ from model_effort.plan import (
     run_metadata,
 )
 from model_effort.run_id import make_run_id
-from model_effort.run_types import RunMetadata
+from model_effort.run_types import RunMetadata, TrialKey
 from model_effort.snapshot import InputSnapshot
 from model_effort.tools import ToolProfile
 from model_effort.trial_count import TrialCount
@@ -53,7 +52,7 @@ class LensPlan:
     plan: RunPlan
     cases: LensCases
     trials: TrialCount
-    same_arm: bool
+    lens_is_correctness_baseline: bool
 
     def planned_keys(self) -> frozenset[TrialKey]:
         """Every trial the plan runs, finished or not."""
@@ -73,7 +72,7 @@ class _Preflight:
     lens_arm: Arm
     profile: ToolProfile
     cases: LensCases
-    same_arm: bool
+    lens_is_correctness_baseline: bool
 
 
 @contextmanager
@@ -129,16 +128,20 @@ def plan_lens_run(
             build,
             artifact_path=artifact_path,
         ) as planned:
-            yield LensPlan(lens, planned, pre.cases, trials, pre.same_arm)
+            yield LensPlan(
+                lens, planned, pre.cases, trials, pre.lens_is_correctness_baseline
+            )
 
 
 def _preflight(
     lens: str, extra_cases: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
 ) -> _Preflight:
     built = lens_arms.build_arms(lens, eval_paths)
-    generalist, correctness, lens_arm = built.arms
-    same_arm = lens == lens_arms.BASELINE_AGENT
-    planned_arms = (generalist, correctness) if same_arm else built.arms
+    planned_arms = (
+        (built.generalist, built.correctness)
+        if built.lens_is_correctness_baseline
+        else built.arms
+    )
     load_external_scripts()
     for arm in planned_arms:
         refuse_invalid_values(
@@ -155,7 +158,13 @@ def _preflight(
         eval_paths.fixtures_dir,
         extra_cases,
     )
-    return _Preflight(planned_arms, lens_arm, built.profile, cases, same_arm)
+    return _Preflight(
+        planned_arms,
+        built.lens_arm,
+        built.profile,
+        cases,
+        built.lens_is_correctness_baseline,
+    )
 
 
 def _build_plan(
@@ -184,6 +193,6 @@ def _arm_stems(
     """Every case for a baseline arm, the lens's own for the lens arm."""
     every = frozenset(cases.stems)
     return {
-        arm.label: every if arm.label in lens_arms.BASELINE_LABELS else cases.lens_stems
+        arm.label: every if arm.label in lens_arms.BASELINE_LABELS else cases.own_stems
         for arm in planned_arms
     }

@@ -17,26 +17,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from model_effort.artifact import SUPERSEDED_KEY, read_artifact
+from model_effort.artifact import read_artifact
 from model_effort.errors import UsageError
-from model_effort.execution import PriorRun, TrialKey
-from model_effort.outcome import Outcome, TrialKind, trial_kind
+from model_effort.execution import PriorRun
+from model_effort.outcome import Outcome
+from model_effort.run_types import TrialKey
 
 from .artifact_lock import artifact_lock
 from .lens_artifact import META_KEY, SAME_AS_KEY
 from .planning import LensPlan
 
-_FINISHED = frozenset({TrialKind.MATCH, TrialKind.MISS})
 _UNREADABLE_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
-# What finishing the artifact reads back from the run level and from each arm.
-_RUN_KEYS = ("created", "git_sha")
-_ARM_KEYS = (
-    "model_id",
-    "model_id_note",
-    "session_config",
-    "estimated_cost_usd",
-    "estimated_judge_cost_usd",
-)
 
 
 @dataclass(frozen=True)
@@ -45,8 +36,8 @@ class RecordedRun:
 
     lens: str
     trials_per_case: int
-    cases: tuple[str, ...]
-    lens_cases: tuple[str, ...]
+    stems: tuple[str, ...]
+    own_stems: tuple[str, ...]
     grading_lenses: dict[str, str]
     # Arm label to (model, effort, prompt source).
     arms: dict[str, tuple[str, str, str]]
@@ -120,22 +111,16 @@ def _parse(path: Path, data: dict) -> Previous:
     trials_per_case = meta["trials_per_case"]
     if not isinstance(trials_per_case, int) or trials_per_case < 1:
         raise ValueError(f"trials_per_case is {trials_per_case!r}")
-    _require_keys(data, _RUN_KEYS)
-    for arm in own_arms:
-        _require_keys(arm, _ARM_KEYS)
-        for fixture in arm["fixtures"]:
-            _require_keys(fixture, ("stem",))
     recorded = RecordedRun(
         lens=str(meta["lens"]),
         trials_per_case=trials_per_case,
-        cases=_strings(meta["cases"]),
-        lens_cases=_strings(meta["lens_cases"]),
+        stems=_strings(meta["cases"]),
+        own_stems=_strings(meta["lens_cases"]),
         grading_lenses={
             str(stem): str(lens) for stem, lens in meta["grading_lenses"].items()
         },
         arms={
-            arm["label"]: (arm["model"], arm["effort"], arm["prompt_source"])
-            for arm in own_arms
+            arm.label: (arm.model, arm.effort, arm.prompt_source) for arm in run.arms
         },
     )
     return Previous(
@@ -146,29 +131,11 @@ def _parse(path: Path, data: dict) -> Previous:
         completed=frozenset(
             (trial.arm, trial.case_id, trial.trial_index)
             for trial in run.trials
-            if trial.kind in _FINISHED and not trial.superseded
+            if trial.finished
         ),
-        outcomes_by_arm={
-            arm["label"]: tuple(
-                Outcome(trial["outcome"])
-                for fixture in arm["fixtures"]
-                for trial in fixture["trials"]
-                if trial_kind(Outcome(trial["outcome"])) in _FINISHED
-                and not trial.get(SUPERSEDED_KEY, False)
-            )
-            for arm in own_arms
-        },
-        spent_usd=sum(
-            arm["totals"]["actual_cost_usd"]
-            + arm["totals"]["unreported_trials_estimate_usd"]
-            for arm in own_arms
-        ),
+        outcomes_by_arm={arm.label: arm.finished_outcomes for arm in run.arms},
+        spent_usd=sum(arm.charged_usd for arm in run.arms),
     )
-
-
-def _require_keys(mapping: dict, keys: tuple[str, ...]) -> None:
-    for key in keys:
-        mapping[key]  # a missing key raises KeyError, which the caller reports
 
 
 def _strings(value: object) -> tuple[str, ...]:
@@ -177,7 +144,7 @@ def _strings(value: object) -> tuple[str, ...]:
     return tuple(value)
 
 
-def refuse_changed_run(previous: Previous, run: LensPlan) -> None:
+def refuse_unresumable_run(previous: Previous, lens_plan: LensPlan) -> None:
     """Refuse a plan that is not the run `previous` describes, or that has nothing left to run.
 
     A placeholder describes nothing, so any plan fits it.
@@ -189,32 +156,32 @@ def refuse_changed_run(previous: Previous, run: LensPlan) -> None:
     """
     recorded = previous.recorded
     if recorded is not None:
-        changes = _changes(recorded, run)
+        changes = _changes(recorded, lens_plan)
         if changes:
             raise UsageError(
                 f"cannot resume {previous.path}: {'; '.join(changes)}. Restore them, "
                 "or start a new run"
             )
-    if not run.planned_keys() - previous.completed:
+    if not lens_plan.planned_keys() - previous.completed:
         raise UsageError(
             f"nothing to resume: every trial in {previous.path} matched or missed"
         )
 
 
-def _changes(recorded: RecordedRun, run: LensPlan) -> list[str]:
+def _changes(recorded: RecordedRun, lens_plan: LensPlan) -> list[str]:
     changes = []
-    if run.cases.stems != recorded.cases:
+    if lens_plan.cases.stems != recorded.stems:
         changes.append(
-            f"the cases changed (artifact: {', '.join(recorded.cases)}; "
-            f"now: {', '.join(run.cases.stems)})"
+            f"the cases changed (artifact: {', '.join(recorded.stems)}; "
+            f"now: {', '.join(lens_plan.cases.stems)})"
         )
-    own_stems = tuple(sorted(run.cases.lens_stems))
-    if own_stems != recorded.lens_cases:
+    own_stems = tuple(sorted(lens_plan.cases.own_stems))
+    if own_stems != recorded.own_stems:
         changes.append(
-            f"the lens's own cases changed (artifact: {', '.join(recorded.lens_cases)}; "
+            f"the lens's own cases changed (artifact: {', '.join(recorded.own_stems)}; "
             f"now: {', '.join(own_stems)})"
         )
-    grading_lenses = {case.stem: case.grading_lens for case in run.cases.cases}
+    grading_lenses = {case.stem: case.grading_lens for case in lens_plan.cases.entries}
     regraded = sorted(
         stem
         for stem in grading_lenses.keys() & recorded.grading_lenses.keys()
@@ -224,7 +191,7 @@ def _changes(recorded: RecordedRun, run: LensPlan) -> list[str]:
         changes.append(f"the lens that grades a case changed ({', '.join(regraded)})")
     planned = {
         arm.label: (arm.model, arm.effort, arm.require_prompt().source)
-        for arm in run.plan.arms
+        for arm in lens_plan.plan.arms
     }
     if planned != recorded.arms:
         changes.append(

@@ -10,9 +10,7 @@ arm finds the trials that count for it.
 
 from __future__ import annotations
 
-from model_effort.artifact import SUPERSEDED_KEY
-from model_effort.eligibility import graded_counts_justify_tier_change
-from model_effort.outcome import GRADED_OUTCOMES, Outcome, TrialKind, trial_kind
+from model_effort.artifact import merge_resumed
 
 from .arms import CORRECTNESS_LABEL
 from .planning import LensPlan
@@ -21,51 +19,41 @@ META_KEY = "lens_validation"
 SAME_AS_KEY = "same_as"
 
 
-def shape_artifact(data: dict, run: LensPlan, previous: dict | None = None) -> dict:
-    """The artifact to write for `run`, from the dict the harness built.
+def shape_artifact(
+    data: dict, lens_plan: LensPlan, previous_artifact: dict | None = None
+) -> dict:
+    """The artifact to write for `lens_plan`, from the dict the harness built.
 
-    `previous` is the artifact a resumed run finishes, without its same-arm view.
+    `previous_artifact` is the artifact a resumed run finishes, without its
+    same-arm view; it is joined with `data` first.
     """
-    if previous is not None:
-        data = merge_resumed(previous, data)
-        data = {**data, "tier_change_eligible": _merged_tier_change_eligible(data, run)}
+    if previous_artifact is not None:
+        plan = lens_plan.plan
+        data = merge_resumed(
+            previous_artifact, data, plan.grading, plan.planned_pairs()
+        )
     shaped = {
         **data,
         META_KEY: {
-            "lens": run.lens,
-            "trials_per_case": run.trials.count,
-            "cases": list(run.cases.stems),
-            "lens_cases": sorted(run.cases.lens_stems),
+            "lens": lens_plan.lens,
+            "trials_per_case": lens_plan.trials.count,
+            "cases": list(lens_plan.cases.stems),
+            "lens_cases": sorted(lens_plan.cases.own_stems),
             "grading_lenses": {
-                case.stem: case.grading_lens for case in run.cases.cases
+                case.stem: case.grading_lens for case in lens_plan.cases.entries
             },
-            "ungradeable_cases": [
-                {"stem": case.stem, "reason": case.reason} for case in run.cases.skipped
+            "unconvertible_cases": [
+                {"stem": case.stem, "reason": case.reason}
+                for case in lens_plan.cases.unconvertible
             ],
         },
     }
-    if run.same_arm:
-        shaped["arms"] = [*data["arms"], _lens_view(data["arms"], run)]
+    if lens_plan.lens_is_correctness_baseline:
+        shaped["arms"] = [*data["arms"], _lens_view(data["arms"], lens_plan)]
     return shaped
 
 
-def _merged_tier_change_eligible(data: dict, run: LensPlan) -> bool:
-    """Whether the graded trials of both sessions meet the floor, on the pairs the plan runs."""
-    graded = {
-        (arm["label"], fixture["stem"]): sum(
-            1
-            for trial in fixture["trials"]
-            if Outcome(trial["outcome"]) in GRADED_OUTCOMES
-        )
-        for arm in data["arms"]
-        for fixture in arm["fixtures"]
-    }
-    return graded_counts_justify_tier_change(
-        graded, run.plan.planned_pairs(), run.plan.grading
-    )
-
-
-def _lens_view(arms: list[dict], run: LensPlan) -> dict:
+def _lens_view(arms: list[dict], lens_plan: LensPlan) -> dict:
     """B-correctness's trials on the lens's own cases, under the lens's label.
 
     Its totals cover every case B-correctness ran, so the view carries none.
@@ -73,7 +61,7 @@ def _lens_view(arms: list[dict], run: LensPlan) -> dict:
     baseline = next(arm for arm in arms if arm["label"] == CORRECTNESS_LABEL)
     return {
         **baseline,
-        "label": run.lens,
+        "label": lens_plan.lens,
         SAME_AS_KEY: CORRECTNESS_LABEL,
         "estimated_cost_usd": None,
         "estimated_judge_cost_usd": None,
@@ -81,91 +69,11 @@ def _lens_view(arms: list[dict], run: LensPlan) -> dict:
         "fixtures": [
             {
                 **fixture,
-                "trials": [{**trial, "arm": run.lens} for trial in fixture["trials"]],
+                "trials": [
+                    {**trial, "arm": lens_plan.lens} for trial in fixture["trials"]
+                ],
             }
             for fixture in baseline["fixtures"]
-            if fixture["stem"] in run.cases.lens_stems
+            if fixture["stem"] in lens_plan.cases.own_stems
         ],
     }
-
-
-def merge_resumed(previous: dict, data: dict) -> dict:
-    """One artifact holding the trials of an earlier run and of the run that finished it.
-
-    A harness-error trial the later run ran again stays, marked `superseded`,
-    beside its replacement. Totals add up everything either run did, superseded
-    trials included, since they were paid for, and so do the estimates. The
-    original creation time and commit stay.
-    """
-    later = {arm["label"]: arm for arm in data["arms"]}
-    arms = [_merge_arm(arm, later.pop(arm["label"], None)) for arm in previous["arms"]]
-    return {
-        **data,
-        "created": previous["created"],
-        "git_sha": previous["git_sha"],
-        "arms": [*arms, *later.values()],
-    }
-
-
-def _merge_arm(earlier: dict, later: dict | None) -> dict:
-    if later is None:
-        return earlier
-    later_fixtures = {fixture["stem"]: fixture for fixture in later["fixtures"]}
-    fixtures = [
-        _merge_fixture(fixture, later_fixtures.pop(fixture["stem"], None))
-        for fixture in earlier["fixtures"]
-    ]
-    model_id, note = _merged_model_id(earlier, later)
-    return {
-        **later,
-        "model_id": model_id,
-        "model_id_note": note,
-        "session_config": later["session_config"] or earlier["session_config"],
-        "estimated_cost_usd": earlier["estimated_cost_usd"]
-        + later["estimated_cost_usd"],
-        "estimated_judge_cost_usd": earlier["estimated_judge_cost_usd"]
-        + later["estimated_judge_cost_usd"],
-        "fixtures": [*fixtures, *later_fixtures.values()],
-        "totals": _summed(earlier["totals"], later["totals"]),
-    }
-
-
-def _merge_fixture(earlier: dict, later: dict | None) -> dict:
-    if later is None:
-        return earlier
-    rerun = {trial["trial_index"] for trial in later["trials"]}
-    kept = [
-        {**trial, SUPERSEDED_KEY: True}
-        if trial["trial_index"] in rerun and _is_harness_error(trial)
-        else trial
-        for trial in earlier["trials"]
-    ]
-    return {
-        **later,
-        "trials": sorted(
-            [*kept, *later["trials"]],
-            key=lambda trial: (
-                trial["trial_index"],
-                not trial.get(SUPERSEDED_KEY, False),
-            ),
-        ),
-    }
-
-
-def _is_harness_error(trial: dict) -> bool:
-    return trial_kind(Outcome(trial["outcome"])) is TrialKind.HARNESS_ERROR
-
-
-def _merged_model_id(earlier: dict, later: dict) -> tuple[str | None, str | None]:
-    reported = sorted(
-        {arm["model_id"] for arm in (earlier, later) if arm["model_id"] is not None}
-    )
-    if len(reported) == 1:
-        return reported[0], None
-    if reported:
-        return None, f"trials reported several model IDs: {', '.join(reported)}"
-    return None, later["model_id_note"] or earlier["model_id_note"]
-
-
-def _summed(earlier: dict, later: dict) -> dict:
-    return {key: earlier[key] + later[key] for key in later}

@@ -67,14 +67,19 @@ class LensArms:
 
     generalist: Arm
     correctness: Arm
-    lens: Arm
+    lens_arm: Arm
     profile: ToolProfile
     roster: tuple[str, ...]
 
     @property
     def arms(self) -> tuple[Arm, Arm, Arm]:
         """B-generalist, B-correctness and the lens, in that order."""
-        return self.generalist, self.correctness, self.lens
+        return self.generalist, self.correctness, self.lens_arm
+
+    @property
+    def lens_is_correctness_baseline(self) -> bool:
+        """Whether the lens is `correctness-review`, so its arm is B-correctness, run once."""
+        return self.lens_arm.label == BASELINE_AGENT
 
 
 def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
@@ -106,7 +111,7 @@ def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
         correctness=correctness.arm(
             CORRECTNESS_LABEL, correctness.model, correctness.effort
         ),
-        lens=lens_spec.arm(lens, lens_spec.model, lens_spec.effort),
+        lens_arm=lens_spec.arm(lens, lens_spec.model, lens_spec.effort),
         profile=profile,
         roster=roster,
     )

@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from model_effort.errors import UsageError
-from model_effort.grader_config import entry_grader
+from model_effort.grader_config import AGENTS_KEY, entry_grader
 
 FINDING_IDS = "finding_ids"
 VERDICT = "verdict"
@@ -30,7 +30,7 @@ DERIVED_ID = "derived-from-verdict"
 CLEAN_STATUS = "pass"
 
 
-class UngradeableCaseError(UsageError):
+class UnconvertibleCaseError(UsageError):
     """A case's expected block cannot be turned into grading constraints.
 
     `reason` says why without naming the case; the message names both.
@@ -45,12 +45,12 @@ class UngradeableCaseError(UsageError):
 class CaseGrading:
     """The `finding_ids` spec for one case and whether the case expects no finding.
 
-    `clean` is true for a case that expects no finding: any finding an arm
-    reports on it is a false positive.
+    Any finding an arm reports on a case that `expects_no_finding` is a false
+    positive.
     """
 
     spec: dict
-    clean: bool
+    expects_no_finding: bool
 
 
 def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
@@ -61,26 +61,30 @@ def grading_spec(lens: str, expected_entry: dict) -> CaseGrading:
     converted.
 
     Raises:
-        UngradeableCaseError: the entry has no block for `lens`, the block uses
+        UnconvertibleCaseError: the entry has no block for `lens`, the block uses
             another grader, or a verdict block has no `mustMention` keyword to
             derive a finding from.
     """
     case = expected_entry.get("fixture")
-    block = expected_entry.get("agents", {}).get(lens)
+    block = expected_entry.get(AGENTS_KEY, {}).get(lens)
     if block is None:
-        raise UngradeableCaseError(case, f"it has no expected block for lens {lens!r}")
+        raise UnconvertibleCaseError(
+            case, f"it has no expected block for lens {lens!r}"
+        )
     grader = entry_grader(block)
     if grader == FINDING_IDS:
-        return CaseGrading(block, clean=not block.get("expectedFindingIds"))
+        return CaseGrading(
+            block, expects_no_finding=not block.get("expectedFindingIds")
+        )
     if grader != VERDICT:
-        raise UngradeableCaseError(
+        raise UnconvertibleCaseError(
             case,
             f"lens {lens!r} is graded by {grader!r}; "
             f"a lens validation case needs `{FINDING_IDS}` or `{VERDICT}`",
         )
     if block.get("expectedStatus") == CLEAN_STATUS:
-        return CaseGrading(_clean_spec(), clean=True)
-    return CaseGrading(_finding_spec(case, lens, block), clean=False)
+        return CaseGrading(_clean_spec(), expects_no_finding=True)
+    return CaseGrading(_finding_spec(case, lens, block), expects_no_finding=False)
 
 
 def _base_spec() -> dict:
@@ -94,7 +98,7 @@ def _clean_spec() -> dict:
 def _finding_spec(case: str | None, lens: str, block: dict) -> dict:
     keywords = block.get("mustMention", [])
     if not keywords:
-        raise UngradeableCaseError(
+        raise UnconvertibleCaseError(
             case,
             f"the verdict block for lens {lens!r} has no `mustMention` keyword, so no "
             "finding can be derived from it",

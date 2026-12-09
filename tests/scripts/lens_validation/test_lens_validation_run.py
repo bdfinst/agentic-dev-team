@@ -397,14 +397,14 @@ def test_a_run_the_operator_declines_exits_1_and_runs_nothing(lens_world):
     assert lens_world.artifacts == []
 
 
-UNGRADEABLE_CASE = "no-keywords"
-UNGRADEABLE_BLOCK = {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
+UNCONVERTIBLE_CASE = "no-keywords"
+UNCONVERTIBLE_BLOCK = {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
 
 
 def test_a_lens_case_that_cannot_be_graded_is_skipped_named_and_recorded(
     lens_world, capsys
 ):
-    write_case(lens_world.root, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+    write_case(lens_world.root, UNCONVERTIBLE_CASE, LENS, UNCONVERTIBLE_BLOCK)
     deps, calls = stubbed(lens_world)
 
     code = run_lens(lens_world, deps, "--lens", LENS)
@@ -414,24 +414,24 @@ def test_a_lens_case_that_cannot_be_graded_is_skipped_named_and_recorded(
     [line] = [
         line
         for line in capsys.readouterr().err.splitlines()
-        if line.startswith("ungradeable case skipped: ")
+        if line.startswith("unconvertible case skipped: ")
     ]
-    assert line.startswith(f"ungradeable case skipped: {UNGRADEABLE_CASE}: ")
-    [recorded] = lens_world.written()["lens_validation"]["ungradeable_cases"]
-    assert recorded["stem"] == UNGRADEABLE_CASE
+    assert line.startswith(f"unconvertible case skipped: {UNCONVERTIBLE_CASE}: ")
+    [recorded] = lens_world.written()["lens_validation"]["unconvertible_cases"]
+    assert recorded["stem"] == UNCONVERTIBLE_CASE
     assert recorded["reason"] in line
 
 
-def test_an_ungradeable_case_named_with_cases_refuses_the_run(lens_world, capsys):
-    write_case(lens_world.root, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+def test_an_unconvertible_case_named_with_cases_refuses_the_run(lens_world, capsys):
+    write_case(lens_world.root, UNCONVERTIBLE_CASE, LENS, UNCONVERTIBLE_BLOCK)
     deps, calls = stubbed(lens_world)
 
-    code = run_lens(lens_world, deps, "--lens", LENS, "--cases", UNGRADEABLE_CASE)
+    code = run_lens(lens_world, deps, "--lens", LENS, "--cases", UNCONVERTIBLE_CASE)
 
     assert code == 2
     assert calls == []
     assert lens_world.artifacts == []
-    assert UNGRADEABLE_CASE in capsys.readouterr().err
+    assert UNCONVERTIBLE_CASE in capsys.readouterr().err
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can write to a read-only directory")

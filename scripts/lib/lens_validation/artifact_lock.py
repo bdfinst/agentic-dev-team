@@ -18,6 +18,9 @@ from model_effort.errors import UsageError
 LOCK_SUFFIX = ".lock"
 LOCK_MODE = 0o644
 ACQUIRE_ATTEMPTS = 2
+WINDOWS_OS_NAME = "nt"
+# Signal 0 sends nothing: `os.kill` only checks that the process exists.
+EXISTENCE_CHECK_SIGNAL = 0
 
 
 @contextmanager
@@ -53,9 +56,11 @@ def _acquire(lock: Path) -> None:
 
 
 def _release(lock: Path) -> None:
-    # A lock left behind names this process; a later run replaces it once this one is gone.
-    with suppress(OSError):
-        lock.unlink(missing_ok=True)
+    # Another run may have replaced a stale lock this one still thought it held;
+    # remove only a lock that names this process.
+    with suppress(OSError, ValueError):
+        if int(lock.read_text(encoding="utf-8").strip()) == os.getpid():
+            lock.unlink(missing_ok=True)
 
 
 def _held(lock: Path) -> UsageError:
@@ -73,10 +78,10 @@ def _held_by_running_process(lock: Path) -> bool:
         return False
     except (OSError, ValueError):
         return True
-    if os.name == "nt":
+    if os.name == WINDOWS_OS_NAME:
         return True
     try:
-        os.kill(holder, 0)
+        os.kill(holder, EXISTENCE_CHECK_SIGNAL)
     except ProcessLookupError:
         return False
     except OSError:

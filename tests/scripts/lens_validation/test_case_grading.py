@@ -65,7 +65,7 @@ def test_generalist_finding_in_its_own_words_matches_the_lens_case():
     grading = case_grading.grading_spec(LENS, LENS_CASE_ENTRY)
 
     assert grading.spec is LENS_CASE_ENTRY["agents"][LENS]
-    assert not grading.clean
+    assert not grading.expects_no_finding
     assert grade(grading, [ERROR_FINDING]) == []
 
 
@@ -80,7 +80,7 @@ def test_right_keywords_with_an_excluded_severity_is_a_miss():
 def test_verdict_block_becomes_finding_constraints_without_the_lens_rule_id():
     grading = case_grading.grading_spec(LENS, VERDICT_ENTRY)
 
-    assert not grading.clean
+    assert not grading.expects_no_finding
     [expected] = grading.spec["expectedFindingIds"]
     assert expected["allOf"] == ["lock"]
     assert expected["severityAnyOf"] == ["error"]
@@ -122,7 +122,7 @@ def test_pass_verdict_is_a_clean_case_where_any_finding_is_a_false_positive():
         LENS, {"agents": {LENS: {"expectedStatus": "pass"}}}
     )
 
-    assert grading.clean
+    assert grading.expects_no_finding
     assert grade(grading, []) == []
     assert grade(grading, [ERROR_FINDING]) != []
 
@@ -144,14 +144,14 @@ def test_a_finding_ids_block_with_no_expected_findings_is_a_clean_case():
 
     grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
 
-    assert grading.clean
+    assert grading.expects_no_finding
     assert grade(grading, [ERROR_FINDING]) == []
 
 
 def test_a_finding_ids_block_with_expected_findings_is_not_clean():
     grading = case_grading.grading_spec(LENS, LENS_CASE_ENTRY)
 
-    assert not grading.clean
+    assert not grading.expects_no_finding
 
 
 def test_a_suggestion_on_a_clean_case_is_a_false_positive():
@@ -197,12 +197,14 @@ def test_a_keyword_only_in_the_summary_does_not_match():
 def test_a_block_graded_by_another_grader_is_refused():
     entry = {"fixture": "rubric-case", "agents": {LENS: {"grader": "rubric"}}}
 
-    with pytest.raises(case_grading.UngradeableCaseError, match=r"rubric-case.*rubric"):
+    with pytest.raises(
+        case_grading.UnconvertibleCaseError, match=r"rubric-case.*rubric"
+    ):
         case_grading.grading_spec(LENS, entry)
 
 
-def test_an_ungradeable_case_error_carries_its_reason_without_the_case_name():
-    with pytest.raises(case_grading.UngradeableCaseError) as raised:
+def test_an_unconvertible_case_error_carries_its_reason_without_the_case_name():
+    with pytest.raises(case_grading.UnconvertibleCaseError) as raised:
         case_grading.grading_spec(
             LENS,
             {"fixture": "no-keywords", "agents": {LENS: {"expectedStatus": "fail"}}},
