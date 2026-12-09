@@ -594,6 +594,28 @@ def validation_roster(
     )
 
 
+def resolve_lenses(
+    changed_files, added_files=None, root=None, agents_dir=None, registry=None
+):
+    """Resolve the lens roster for a changeset: ``(lenses, warnings)``.
+
+    The one entry point shared by this CLI and the PR-time review gate, so
+    both compute the same roster for the same diff. ``root`` is the checkout
+    the test-file classifier reads; defaults to the current directory.
+    """
+    roster, roster_warnings = build_review_roster(
+        agents_dir or _HERE.parent / "agents",
+        registry or _HERE.parent / "knowledge" / "agent-registry.md",
+    )
+    lenses, warnings = applicable_lenses(
+        changed_files,
+        roster,
+        added_files=added_files,
+        test_files=test_file_subset(changed_files, root=root),
+    )
+    return lenses, roster_warnings + warnings
+
+
 def _read_lines_from(path_or_dash: str, flag: str):
     """Read newline-separated, non-blank lines from a file or stdin (``-``).
 
@@ -667,8 +689,6 @@ def main(argv=None) -> int:
             "the second read gets nothing, silently. Use a file path or "
             "process substitution for at least one."
         )
-    roster, roster_warnings = build_review_roster(args.agents_dir, args.registry)
-
     resolver_warnings: list[str] = []
 
     files = list(args.files)
@@ -691,11 +711,10 @@ def main(argv=None) -> int:
     # change-type only the caller's diff knows), test-ness is derivable from
     # the checkout this process can already see, so requiring a flag for it
     # would add a way for a caller to get it wrong for no information gain.
-    lenses, warnings = applicable_lenses(
-        files, roster, added_files=added_files, test_files=test_file_subset(files)
+    lenses, warnings = resolve_lenses(
+        files, added_files, agents_dir=args.agents_dir, registry=args.registry
     )
-    all_warnings = roster_warnings + resolver_warnings + warnings
-    print(json.dumps({"lenses": lenses, "warnings": all_warnings}))
+    print(json.dumps({"lenses": lenses, "warnings": resolver_warnings + warnings}))
     return 0
 
 

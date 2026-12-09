@@ -12,8 +12,9 @@ write was backed by genuine, recent, distinct review-agent dispatches.
 (`hooks/pre_commit_review.py`'s own `.review-passed` gate was this module's
 original consumer at #1461; that hook is now a documented no-op — see its
 own module docstring — following #1886's PR-time gate migration. This
-module's own `evaluate()`/`has_doc_only_exemption()`/
-`has_single_agent_exemption()` transferred to the new gate as-is; the
+module's own `evaluate()`/`has_doc_only_exemption()` transferred to the new
+gate as-is; `has_single_agent_exemption()` did too, but the PR gate no
+longer consults it, since a single-agent review is a partial lens panel; the
 cosmetic-delta carry-forward machinery specific to the old commit-time gate
 — `evaluate_cosmetic_carry_forward()`, `distinct_normalized_dispatches()`,
 `distinct_review_agent_dispatches()`, `CosmeticCarryForwardEvidence` — was
@@ -530,8 +531,10 @@ def has_single_agent_exemption(
     existed to keep that documented workflow from regressing to an
     always-blocked gate; #2147 lowered the floor to 1, so a single dispatch
     now clears it unaided and this exemption is no longer load-bearing for
-    that case — kept as an explicit, auditable alternate path rather than
-    removed. Fails CLOSED like every other read in this module.
+    that case. The PR gate (`hooks/pre_pr_review.py`) no longer calls it: a
+    single-agent review is a partial lens panel and does not open the gate.
+    Kept for audit readers of the event. Fails CLOSED like every other read
+    in this module.
     """
     return _has_exemption(
         cwd, before_ts, window_seconds, subject_hash, _SINGLE_AGENT_RULE

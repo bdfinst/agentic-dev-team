@@ -447,18 +447,23 @@ def _write_ledger_row(
     decision: str,
     subject_hash: str,
     age: timedelta = timedelta(),
+    agents: tuple[str, ...] = ("security-review",),
 ) -> None:
+    """Write the ledger: one `decision` row per agent (replaces the file)."""
     hook, tool = _LEDGER_WRITERS[decision]
-    row = {
-        "ts": _timestamp(age),
-        "hook": hook,
-        "tool": tool,
-        "decision": decision,
-        "matched_rule": "security-review",
-        "plugin_version": "0.0.0",
-        "subject_hash": subject_hash,
-    }
-    sandbox.write(_LEDGER, json.dumps(row) + "\n")
+    rows = [
+        {
+            "ts": _timestamp(age),
+            "hook": hook,
+            "tool": tool,
+            "decision": decision,
+            "matched_rule": agent,
+            "plugin_version": "0.0.0",
+            "subject_hash": subject_hash,
+        }
+        for agent in agents
+    ]
+    sandbox.write(_LEDGER, "".join(json.dumps(row) + "\n" for row in rows))
 
 
 def _pr_without_gate_file(sandbox: Sandbox) -> Invocation:
@@ -495,6 +500,19 @@ def _pr_with_ledger(
         return _bash_call(_PR_CREATE)
 
     return arrange
+
+
+def _pr_with_full_panel(sandbox: Sandbox) -> Invocation:
+    """A reviewed branch whose ledger records every review lens."""
+    # Imported here, not at module load: scaffold tests copy this module
+    # into a tree without the plugin's tests/lib.
+    if str(PLUGIN_ROOT / "tests" / "lib") not in sys.path:
+        sys.path.insert(0, str(PLUGIN_ROOT / "tests" / "lib"))
+    from review_panel import full_review_panel  # type: ignore[import-not-found]
+
+    diff_hash = _create_reviewed_branch(sandbox)
+    _write_ledger_row(sandbox, "record", diff_hash, agents=full_review_panel())
+    return _bash_call(_PR_CREATE)
 
 
 # ---------------------------------------------------------------------------
@@ -673,6 +691,29 @@ def _repeated_command(_sandbox: Sandbox) -> Invocation:
 
 def _verify_command_with_threshold_zero(_sandbox: Sandbox) -> Invocation:
     return _bash_call("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "0"})
+
+
+_PROTO_PUSH_BLOCK = (
+    "[BLOCK] proto_push_guard: proto/login is a local-only prototype branch and "
+    "must not be pushed. Run /web-prototype graduate to publish a handoff branch "
+    "for review instead.\n"
+)
+
+
+def _push_naming_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("branch", "proto/login")
+    return _bash_call("git push fork proto/login")
+
+
+def _bare_push_from_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "-b", "proto/login")
+    return _bash_call("git push")
+
+
+def _bare_push_outside_a_repository(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("git push")
 
 
 def _plain_command(_sandbox: Sandbox) -> Invocation:
@@ -1331,6 +1372,31 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             ),
         ),
     ),
+    "proto_push_guard.py": (
+        BlockCase(
+            rule="named-ref",
+            arrange=_push_naming_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="bare-push",
+            arrange=_bare_push_from_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="unreadable-branch",
+            arrange=_bare_push_outside_a_repository,
+            on_stdout=False,
+            message=(
+                "[BLOCK] proto_push_guard: the branch could not be checked (the "
+                "current branch could not be read), so this push is blocked in "
+                "case it sends a local-only prototype branch. Name the branch to "
+                "push, or run it where the current branch can be read.\n"
+            ),
+        ),
+    ),
     "refactor_test_bash_guard.py": (
         BlockCase(
             rule="redirect",
@@ -1535,8 +1601,9 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "internal_double_gate.py": _pr_without_a_double,
     "mutation_testing_smoke_gate.py": _smoke_report("Killed"),
     "pre_commit_knowledge_index.py": _fresh_knowledge_index,
-    "pre_pr_review.py": _pr_with_ledger("record"),
+    "pre_pr_review.py": _pr_with_full_panel,
     "pre_tool_guard.py": _source_write,
+    "proto_push_guard.py": _plain_command,
     "refactor_test_bash_guard.py": _source_redirect_during_refactor,
     "refactor_test_freeze_guard.py": _source_write_during_refactor,
     "scan_bash_command_for_banned_scripts.py": _redirect_to_python_module,

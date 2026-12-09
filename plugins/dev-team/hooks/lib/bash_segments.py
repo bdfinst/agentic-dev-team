@@ -44,6 +44,8 @@ _SUBSTITUTION_PLACEHOLDER = "$(...)"
 _HEREDOC_DELIM_RE = re.compile(r"-?\s*(?:'([^']*)'|\"([^\"]*)\"|([^\s;&|<>()]+))")
 # Brace expansion: a list `{a,b}` or a range, numeric or letter, stepped or not.
 _DYNAMIC_WORD_RE = re.compile(r"\$|\{[^{}]*,[^{}]*\}|\{[^{}\s]*\.\.[^{}\s]*\}")
+# A word whose value an expansion builds, as callers outside this module judge it.
+DYNAMIC_WORD_RE = _DYNAMIC_WORD_RE
 # bash evaluates arithmetic recursively: a variable or parameter named in
 # `$((x))`, `$[x]`, an indexed subscript `${a[x]}`, or a substring offset
 # `${s:x}` is evaluated in turn, and a value such as `a[$(cmd)]` runs `cmd`.
@@ -305,6 +307,11 @@ _CHRT_PRIORITY_RE = re.compile(r"[ \t\n\v\f\r]*[+-]?[0-9]+")
 
 class Unparseable(ValueError):
     """The command cannot be segmented safely."""
+
+
+# `Segment.opaque_reason` values that callers match on.
+OPAQUE_COMMAND_WORD = "the command word is an expansion or glob"
+OPAQUE_BUILT_SCRIPT = "the script is built from an expansion or glob"
 
 
 @dataclass
@@ -1177,9 +1184,9 @@ def _unwrap(
         argv, redirects, untrusted_reason=untrusted, evaluated_reason=evaluated_reason
     )
     if _DYNAMIC_WORD_RE.search(argv[0]) or _LIVE_GLOB_RE.search(argv[0]):
-        segment.opaque_reason = "the command word is an expansion or glob"
+        segment.opaque_reason = OPAQUE_COMMAND_WORD
     elif _builds_script_dynamically(argv):
-        segment.opaque_reason = "the script is built from an expansion or glob"
+        segment.opaque_reason = OPAQUE_BUILT_SCRIPT
     elif any(_DYNAMIC_WORD_RE.search(word) for word in argv[1:]):
         segment.untrusted_reason = (
             segment.untrusted_reason or "an argument uses an expansion"

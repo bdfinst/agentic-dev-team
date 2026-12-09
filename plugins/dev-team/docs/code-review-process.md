@@ -69,7 +69,7 @@ flowchart TD
     C -->|clean tree| D2[Full repo]
     D1 --> DC{1d. All files docs-only?}
     D2 --> DC
-    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>write .pr-review-passed if auto-scoped or --since + stop]
+    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>call write_pr_review_gate.py + stop]
     DC -->|no| E[1b. REVIEW-CONTEXT.md]
     E --> F[1c. Probe MCP tools]
     F --> G[2. Pre-flight gates]
@@ -89,7 +89,7 @@ flowchart TD
     P -->|no| Q[Escalate remaining to human]
     Q --> R
     R --> S[8. Save correction prompts]
-    S --> T[9. Write .pr-review-passed if applicable]
+    S --> T[9. Call write_pr_review_gate.py if applicable]
 ```
 
 ### 1a. Bring the branch up to date
@@ -121,7 +121,7 @@ Sliced mode reviews the repository in module-aligned slices and is report-only. 
 
 ### 1d. Documentation-only short-circuit
 
-After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When the review is auto-scoped to uncommitted changes or scoped with `--since <base>`, it writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked. It also records a `doc-only` boundary event, so the gate has an audit entry for the skipped agent dispatch. It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
+After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When the review is auto-scoped to uncommitted changes or scoped with `--since <base>`, it records a `doc-only` boundary event, so the gate has an audit entry for the skipped agent dispatch. It then calls `write_pr_review_gate.py --overall pass`, which writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked. It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
 
 Documentation = `.md`/`.mdx`/`.rst`/`.txt`/`.adoc`, `docs/**`, and root docs (`README*`, `CHANGELOG*`, `LICENSE*`, …). The exception is **functional Claude-config markdown** (`.claude/**`, `agents/`, `skills/`, `prompts/`, `knowledge/`, `templates/agents/`, `CLAUDE.md`, `AGENTS.md`). `/code-review` always reviews that markdown. `--force --reason`, `--agent`, and `--background` bypass the short-circuit.
 
@@ -296,21 +296,13 @@ Under `--json`, this step is skipped. Otherwise, for every unfixed actionable is
 
 ### 9. Pre-PR gate file
 
-The orchestrator writes `.pr-review-passed` to `.claude/memory/` (#1886) when all of these hold:
+The orchestrator never writes `.claude/memory/.pr-review-passed` itself. It calls `skills/code-review/scripts/write_pr_review_gate.py --overall <pass|warn|fail> [--escalated]`, which writes the gate only when the evidence passes:
 
-- The review was auto-scoped to uncommitted changes or scoped with `--since <base>`. `--json` does not skip this step.
-- The final status is `pass` or `warn`.
-- Step 6a's fix loop (if it ran) did not exit with actionable issues still outstanding.
-- No agent dispatch failed and stayed failed after its one retry. A lens that never ran is a coverage gap, so it blocks the gate.
+- The review supplies its own outcome: `overall` (`fail` refuses) and whether step 6a escalated (any escalation refuses). `--json` does not skip this step.
+- The script computes the branch-diff hash (`git diff <base>...HEAD`), the same way the PR hook does. An edit or commit after review changes this hash and invalidates the gate.
+- The script reads the dispatch ledger through the PR hook's own evidence check: no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster. A lens that never ran is a coverage gap, so it blocks the gate.
 
-The file holds a SHA-256 hash of the branch's diff against its base (`git diff <base>...HEAD`), not just the staged patch. An edit or commit after review changes this hash and invalidates the gate:
-
-```bash
-HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
-mkdir -p .claude/memory && echo "$HASH" > .claude/memory/.pr-review-passed
-```
-
-Always use this shared helper, not a hand-rolled `git diff | shasum` pipeline. The helper pins several git config overrides (relative-path scoping, external diff drivers, submodule visibility) that a raw pipeline would not.
+On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A `--agent <name>` review is a partial panel and never opens the gate.
 
 **#1886: the gate moved from `git commit` to `gh pr create`.** `hooks/pre_pr_review.py` reads `.claude/memory/.pr-review-passed` at PR-creation time. The hash binds to the branch's diff vs. its base (`branch_diff_gate_hash()`), not the staged-patch hash (`review_gate_hash()`) that the retired `.review-passed` used. `hooks/pre_commit_review.py` (the former reader of `.review-passed`) is now a documented no-op. This step no longer writes `.review-passed`, and nothing reads it.
 

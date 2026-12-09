@@ -3167,7 +3167,7 @@
       "anchor": "8-save-correction-prompts-for-remaining-issues"
     },
     "9. Write pre-commit gate file": {
-      "summary": "**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It applies whenever the scope condition below holds, `--json` or not; step 7 only skips step **8** for `--json`.",
+      "summary": "**This step is NOT skipped by `--json` (issue #1904 Bug 2b) — see step 7's own note.** It runs when the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (`/pr`'s path to `gh pr create`).",
       "anchor": "9-write-pre-commit-gate-file"
     },
     "Lint candidate finder": {
