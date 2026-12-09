@@ -68,6 +68,21 @@ def test_list_mode_exits_one_with_one_line_on_empty_input() -> None:
     assert "no file paths on stdin" in result.stderr
 
 
+@pytest.mark.parametrize(
+    "stdin", ["\n\n", "   \n\t\n", " \n"], ids=["newlines", "whitespace", "space"]
+)
+def test_list_mode_with_only_blank_lines_exits_one(stdin: str) -> None:
+    result = _cli(stdin=stdin)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert "no file paths on stdin" in result.stderr
+
+
+def test_list_mode_ignores_blank_lines_between_paths() -> None:
+    assert _cli(stdin="b.py\n\na.py\n").stdout == _cli(stdin="a.py\nb.py\n").stdout
+
+
 @pytest.fixture
 def branch_repo(tmp_path: Path) -> Path:
     """`main` with one commit, then `feature` adding `b.py` and `a.py`."""
@@ -110,4 +125,21 @@ def test_branch_diff_mode_exits_one_when_the_branch_diff_cannot_be_read(
     result = _cli("--branch-diff", cwd=tmp_path)
 
     assert result.returncode == 1
+    assert "could not compute the branch diff" in result.stderr
+
+
+def test_branch_diff_mode_exits_one_on_a_branch_with_no_changes(
+    branch_repo: Path,
+) -> None:
+    subprocess.run(
+        ["git", "branch", "-q", "-f", "main", "feature"],
+        cwd=branch_repo,
+        env=hermetic_git_env(home=branch_repo),
+        check=True,
+    )
+
+    result = _cli("--branch-diff", cwd=branch_repo)
+
+    assert result.returncode == 1
+    assert result.stdout == ""
     assert "could not compute the branch diff" in result.stderr

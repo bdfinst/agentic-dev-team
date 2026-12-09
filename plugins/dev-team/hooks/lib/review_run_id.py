@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-"""review_run_id — the one review run-id hash (#2619).
+"""review_run_id — the one review run-id hash.
 
 A run id names one review's changeset: the first 16 hex characters of sha256
-over the sorted file paths, each followed by a newline. That is what
-`printf '%s\\n' <files> | sort | sha256sum | cut -c1-16` prints, with no
-deduplication. `/code-review` step 6a passes it to `finding_signature.py`, and
-`write_pr_review_gate.py` recomputes it to find that review's round ledger, so
-both must hash the same list.
+over the file paths sorted by code point, each followed by a newline, with no
+deduplication. That is what `printf '%s\\n' <files> | LC_ALL=C sort | sha256sum |
+cut -c1-16` prints for UTF-8 paths; a shell `sort` under another locale orders
+non-ASCII paths differently. `/code-review` step 6a passes the id to
+`finding_signature.py`, and `write_pr_review_gate.py` recomputes it to find that
+review's round ledger, so both must hash the same list.
 
 Modes:
 
 - `--branch-diff`: hash the branch diff's files, read the way the gate writer
   reads them (`pr_review_evidence.prepare_gate`). Exits 1 when the branch diff
-  cannot be determined.
+  cannot be determined or is empty.
 - default (list mode): hash the paths on stdin, one per line. Exits 1 when
   stdin holds no path.
 
@@ -47,10 +48,11 @@ def _branch_diff_files(cwd: str) -> list[str] | None:
 
 
 def _stdin_files() -> list[str]:
-    """The paths on stdin; none when stdin is empty or can never end."""
+    """The paths on stdin, one per non-blank line; none when stdin is empty or
+    can never end."""
     if not stream_can_reach_eof(sys.stdin):
         return []
-    return [line for line in sys.stdin.read().splitlines() if line]
+    return [line for line in sys.stdin.read().splitlines() if line.strip()]
 
 
 def main(argv=None) -> int:
