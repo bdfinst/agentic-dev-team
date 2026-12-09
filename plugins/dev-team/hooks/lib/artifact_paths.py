@@ -21,6 +21,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: The PR review gate file, under the `memory` category: the PR hook reads it,
+#: `write_pr_review_gate.py` writes it, and the lane's `integrate` removes it.
+PR_REVIEW_GATE_FILE_NAME = ".pr-review-passed"
+
 
 def git_toplevel(
     start: Path | str | None = None, timeout: float | None = None

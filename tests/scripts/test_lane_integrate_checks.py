@@ -92,6 +92,7 @@ from _repo_root import REPO_ROOT
 import lane
 import lane_core
 import review_agent_registry
+import unimportable_module
 
 # The `what` strings are written out here, not read from lane_core: the tests
 # are an oracle independent of the code they check.
@@ -439,6 +440,39 @@ def test_refusals_for_a_gate_evaluator_that_raises_is_a_refusal(
 
     assert block["refused"] == WHAT_REVIEW_GATE
     assert "RuntimeError: evaluator broke" in block["why"]
+
+
+@covers("review gate stale or missing")
+def test_refusals_for_the_real_hook_without_its_evidence_module_is_degraded(
+    composed_with_origin, monkeypatch, capsys
+):
+    """`sys.modules[name] = None` makes the hook's import of its evidence
+    module raise, so the real hook loads with its fail-closed stand-ins."""
+    monkeypatch.setitem(sys.modules, "pr_review_evidence", None)
+
+    block = only_block(composed_with_origin, capsys)
+
+    assert block["refused"] == WHAT_REVIEW_GATE
+    assert block["why"].startswith("the review-gate check loaded in degraded mode")
+
+
+@covers("review gate stale or missing")
+def test_refusals_for_a_hook_whose_evidence_module_raises_on_import_is_degraded(
+    composed_with_origin, monkeypatch, capsys
+):
+    """Not only `ImportError`: an evidence module that fails with any other
+    exception also loads the real hook with its fail-closed stand-ins."""
+    monkeypatch.delitem(sys.modules, "pr_review_evidence", raising=False)
+    monkeypatch.setattr(
+        sys,
+        "meta_path",
+        [unimportable_module.RaisingFinder("pr_review_evidence"), *sys.meta_path],
+    )
+
+    block = only_block(composed_with_origin, capsys)
+
+    assert block["refused"] == WHAT_REVIEW_GATE
+    assert block["why"].startswith("the review-gate check loaded in degraded mode")
 
 
 @covers("review gate stale or missing")

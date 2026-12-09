@@ -55,8 +55,8 @@ return a contract-valid result after one retry. Emitted via
 (with the same plugin-prefix normalization as `record`) — an unregistered
 name is silently not recorded. Unlike `record`, `dispatch-failure` is
 consumed only as NEGATIVE evidence: the gate veto in
-`hooks/lib/review_gate_corroboration.py` / `hooks/pre_pr_review.py` (#1886;
-`_dispatch_failure_verdict`, #1763) treats it as a reason to reject a
+`hooks/lib/review_gate_corroboration.py` / `hooks/lib/pr_review_evidence.py`
+(#1886; `_dispatch_failure_verdict`, #1763) treats it as a reason to reject a
 `.pr-review-passed` write, never as corroboration for one. A forged/hand-run
 `dispatch-failure` event can only
 ever cause a false rejection, never a false pass — the opposite forgery

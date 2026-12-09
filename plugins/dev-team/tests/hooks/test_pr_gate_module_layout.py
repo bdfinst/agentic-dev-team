@@ -73,3 +73,66 @@ def test_lane_defines_no_diff_runner_of_its_own() -> None:
     lane = _PLUGIN_ROOT / "scripts" / "lane.py"
 
     assert "run_diff" not in _defined_names(lane)
+
+
+_WRITER = (
+    _PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "write_pr_review_gate.py"
+)
+
+
+def _writer_tree() -> ast.Module:
+    return ast.parse(_WRITER.read_text(encoding="utf-8"))
+
+
+def test_the_gate_writer_imports_no_importlib() -> None:
+    assert not {
+        module
+        for module in _imported_modules(_WRITER)
+        if module == "importlib" or module.startswith("importlib.")
+    }
+
+
+def test_the_gate_writer_loads_no_module_by_file_path() -> None:
+    callees = {
+        getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+        for node in ast.walk(_writer_tree())
+        if isinstance(node, ast.Call)
+    }
+
+    assert "spec_from_file_location" not in callees
+
+
+def test_the_gate_writer_names_no_pr_hook_file() -> None:
+    names = {
+        node.value
+        for node in ast.walk(_writer_tree())
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+
+    assert not {
+        value
+        for value in names
+        if value == "pre_pr_review" or value.endswith("pre_pr_review.py")
+    }
+
+
+_EVIDENCE = _PLUGIN_ROOT / "hooks" / "lib" / "pr_review_evidence.py"
+_EVIDENCE_NAMES = {"GateVerdict", "evidence_verdict", "prepare_gate"}
+
+
+def test_the_evidence_check_is_defined_only_in_pr_review_evidence() -> None:
+    definers = {
+        path.relative_to(_PLUGIN_ROOT).as_posix()
+        for path in _shipped_sources()
+        if _defined_names(path) & _EVIDENCE_NAMES
+    }
+
+    assert definers == {_EVIDENCE.relative_to(_PLUGIN_ROOT).as_posix()}
+    assert _EVIDENCE_NAMES <= _defined_names(_EVIDENCE)
+
+
+def test_the_evidence_check_loads_neither_of_its_callers() -> None:
+    assert not _imported_modules(_EVIDENCE) & {
+        "pre_pr_review",
+        "write_pr_review_gate",
+    }

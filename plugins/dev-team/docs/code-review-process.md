@@ -300,9 +300,9 @@ The orchestrator never writes `.claude/memory/.pr-review-passed` itself. It call
 
 - The review supplies its own outcome: `overall` (`fail` refuses) and whether step 6a escalated (any escalation refuses). `--json` does not skip this step.
 - The script computes the branch-diff hash (`git diff <base>...HEAD`), the same way the PR hook does. An edit or commit after review changes this hash and invalidates the gate.
-- The script reads the dispatch ledger through the PR hook's own evidence check: no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster. A lens that never ran is a coverage gap, so it blocks the gate.
+- The script reads the dispatch ledger through the evidence check it shares with the PR hook (`hooks/lib/pr_review_evidence.py`): no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster. A lens that never ran is a coverage gap, so it blocks the gate.
 
-On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A `--agent <name>` review is a partial panel and never opens the gate.
+On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A refusal covers an evidence module that fails to import. In that state the PR hook also blocks every `gh pr create`. A `--agent <name>` review is a partial panel and never opens the gate.
 
 **#1886: the gate moved from `git commit` to `gh pr create`.** `hooks/pre_pr_review.py` reads `.claude/memory/.pr-review-passed` at PR-creation time. The hash binds to the branch's diff vs. its base (`branch_diff_gate_hash()`), not the staged-patch hash (`review_gate_hash()`) that the retired `.review-passed` used. `hooks/pre_commit_review.py` (the former reader of `.review-passed`) is now a documented no-op. This step no longer writes `.review-passed`, and nothing reads it.
 

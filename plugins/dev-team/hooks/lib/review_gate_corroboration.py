@@ -1,7 +1,8 @@
 """hooks/lib/review_gate_corroboration.py — fail-CLOSED dispatch-ledger
 corroboration reader for the review-corroboration gate (#1461).
 
-Read by `hooks/pre_pr_review.py`'s `.pr-review-passed` gate (#1886) — the
+Read by `hooks/lib/pr_review_evidence.py`, the evidence check behind
+`hooks/pre_pr_review.py`'s `.pr-review-passed` gate (#1886) — the
 gate's hash-match check alone proves the branch-diff content hasn't changed
 since that file was written; it does NOT prove an independent review
 actually produced that write (see `hooks/lib/review_gate_hash.py`'s own

@@ -116,8 +116,8 @@ def emit_boundary_event(
             review agent failed to return a contract-valid result even after
             one retry. Unlike "record" it is consumed ONLY as NEGATIVE
             evidence, by the gate veto in
-            `hooks/lib/review_gate_corroboration.py`/`hooks/pre_pr_review.py`
-            (`_dispatch_failure_verdict`, #1763 — carried forward to the
+            `hooks/lib/review_gate_corroboration.py`/
+            `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, #1763 — carried forward to the
             PR-time gate by #1886; the cosmetic-delta carry-forward veto
             this originally paired with, `_cosmetic_carry_forward_verdict`,
             was specific to the retired commit-time gate and was deleted in
@@ -199,7 +199,7 @@ def emit_boundary_event(
 # static tuple can't express. This is still safe: the decision value it
 # writes ("dispatch-failure") is consumed ONLY as negative evidence, by the
 # gate veto in `hooks/lib/review_gate_corroboration.py`/
-# `hooks/pre_pr_review.py` (`_dispatch_failure_verdict`, carried forward to
+# `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, carried forward to
 # the PR-time gate by #1886) — never as corroborating evidence for a
 # `.pr-review-passed` write — so a forged/hand-run invocation can only ever
 # narrow corroboration (cause a false block on a gate that would otherwise
@@ -298,7 +298,7 @@ def _main() -> int:
     [--subject-hash-normalized <hash>]` (#1763): used by `SKILL.md` Step 4
     when a dispatched review agent still fails to return a contract-valid
     result after its single retry, recording that fact as negative evidence
-    for `hooks/lib/review_gate_corroboration.py`/`hooks/pre_pr_review.py`'s
+    for `hooks/lib/review_gate_corroboration.py`/`hooks/lib/pr_review_evidence.py`'s
     gate veto (`_dispatch_failure_verdict`, #1763 — carried forward to the
     PR-time gate by #1886). `--subject-hash-normalized` is accepted here for
     call-shape symmetry with `agent_dispatch_ledger.py`'s own `"record"`

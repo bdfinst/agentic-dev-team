@@ -50,10 +50,14 @@ from _repo_root import REPO_ROOT
 
 import lane
 import lane_core
+from pr_review_evidence import WINDOW_SECONDS
 from review_gate_hash import branch_diff_gate_hash
 from review_panel import full_review_panel
 
 PR_HOOK_PATH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
+PR_EVIDENCE_PATH = (
+    REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "pr_review_evidence.py"
+)
 
 GATE_RELATIVE_PATH = Path(".claude") / "memory" / ".pr-review-passed"
 LEDGER_RELATIVE_PATH = Path(".claude") / "metrics" / "boundary-events.jsonl"
@@ -89,7 +93,7 @@ def ledger_row(
 ) -> dict[str, str]:
     """One boundary-events row stamped `age_seconds` before now.
 
-    Stamped from the real clock. The hook's window is `WINDOW_SECONDS` (1800 s)
+    Stamped from the real clock. The evidence check's window is `WINDOW_SECONDS` (1800 s)
     and every age used here is at least `FAILURE_AGE_SECONDS` away from both
     edges, so the seconds a test run takes cannot flip a verdict.
     """
@@ -205,7 +209,7 @@ def seed_full_panel(composed, gate_hash):
 
 def seed_old_dispatches(composed, gate_hash):
     seed_hash_only(composed, gate_hash)
-    age = load_pr_hook().WINDOW_SECONDS + STALE_MARGIN_SECONDS
+    age = WINDOW_SECONDS + STALE_MARGIN_SECONDS
     append_ledger(
         composed.path,
         [dispatch_row(agent, gate_hash, age) for agent in GATE_DISPATCH_AGENTS],

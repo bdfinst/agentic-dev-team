@@ -9,13 +9,14 @@ condition:
   aggregated result. `fail`, or any fix-loop escalation, refuses.
 - **Branch-diff hash**: computed here, the same way the PR hook does.
 - **Dispatch failures, recency, lens-roster coverage, doc-only exemption**:
-  read from the dispatch ledger by the PR hook's own `_evidence_verdict`,
-  loaded by path. The roster is recomputed from the diff, never taken from
-  the orchestrator.
+  read from the dispatch ledger by `hooks/lib/pr_review_evidence.py`, the
+  evidence check the PR hook applies too. The roster is recomputed from the
+  diff, never taken from the orchestrator.
 
 Exit 0: the gate file holds the branch-diff hash. Exit 1: refused, with the
 reason on stderr; any gate file from an earlier review is removed, so a
-refused review never leaves a gate the PR hook could accept.
+refused review never leaves a gate the PR hook could accept. A refusal also
+covers an evidence module that cannot be imported.
 
 What this does not prove: `--overall` and `--escalated` are the caller's
 report of the review's result, and nothing stops a direct write to the gate
@@ -28,29 +29,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import importlib.util
 import sys
 from pathlib import Path
 
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / "hooks"
-_HOOK_PATH = _HOOKS_DIR / "pre_pr_review.py"
-_GATE_FILE_NAME = ".pr-review-passed"
-
-
-def _load_pr_hook():
-    """The PR hook module, executed from its file; `sys.path` restored."""
-    spec = importlib.util.spec_from_file_location(
-        "pre_pr_review_for_writer", _HOOK_PATH
-    )
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {_HOOK_PATH}")
-    module = importlib.util.module_from_spec(spec)
-    saved_path = list(sys.path)
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.path[:] = saved_path
-    return module
 
 
 def _import_hooks_lib_module(name: str):
@@ -64,10 +46,11 @@ def _import_hooks_lib_module(name: str):
 
 
 def _gate_path(cwd: str) -> Path:
-    """The gate file the PR hook reads, resolved without the hook, so a
-    refusal can remove it even when the hook cannot load."""
-    return _import_hooks_lib_module("artifact_paths").resolve_file(
-        "memory", _GATE_FILE_NAME, cwd
+    """The gate file the PR hook reads, resolved without the evidence module,
+    so a refusal can remove it even when that module cannot load."""
+    artifact_paths = _import_hooks_lib_module("artifact_paths")
+    return artifact_paths.resolve_file(
+        "memory", artifact_paths.PR_REVIEW_GATE_FILE_NAME, cwd
     )
 
 
@@ -103,21 +86,18 @@ def main(argv=None) -> int:
         )
 
     try:
-        hook = _load_pr_hook()
-        prepared = hook._prepare_gate(cwd)
+        evidence = _import_hooks_lib_module("pr_review_evidence")
+    except Exception as error:  # noqa: BLE001 - fail closed: refuse, never write
+        return _refuse(f"could not load the evidence check: {error}", gate_file)
+    try:
+        prepared = evidence.prepare_gate(cwd)
     except Exception:  # noqa: BLE001 - fail closed: refuse, never write
         prepared = None
     if prepared is None:
         return _refuse("could not compute the branch diff", gate_file)
-    current_hash, diff, hook_gate_file = prepared
-    if Path(hook_gate_file).resolve() != gate_file.resolve():
-        with contextlib.suppress(OSError):
-            Path(hook_gate_file).unlink()
-        return _refuse(
-            f"the PR hook reads {hook_gate_file}, not {gate_file}", gate_file
-        )
+    current_hash, diff, _ = prepared
 
-    verdict = hook._evidence_verdict(current_hash, cwd, diff)
+    verdict = evidence.evidence_verdict(current_hash, cwd, diff)
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 

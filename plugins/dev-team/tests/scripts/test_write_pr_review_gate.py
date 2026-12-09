@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -28,6 +29,7 @@ for _lib in (_PLUGIN / "tests" / "lib", _PLUGIN / "hooks" / "lib"):
     if str(_lib) not in sys.path:
         sys.path.insert(0, str(_lib))
 
+import unimportable_module  # type: ignore[import-not-found]
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 from review_gate_hash import (  # type: ignore[import-not-found]
     branch_diff_gate_hash,
@@ -175,6 +177,7 @@ def test_a_partial_panel_is_refused_naming_the_missing_lens(repo: Path) -> None:
     assert result.returncode == 1
     assert "lens-roster-incomplete" in result.stderr
     assert roster[-1] in result.stderr
+    assert "PR_GATE_BYPASS_REASON" not in result.stderr
     assert not (repo / _GATE).exists()
 
 
@@ -259,3 +262,61 @@ def test_a_refusal_removes_a_gate_file_left_by_an_earlier_review(repo: Path) -> 
 
     assert result.returncode == 1
     assert not (repo / _GATE).exists()
+
+
+@pytest.mark.parametrize("failure", unimportable_module.FAILURES)
+def test_an_unimportable_evidence_module_refuses_and_leaves_no_gate_file(
+    repo: Path, failure: str
+) -> None:
+    """The evidence module fails to import with `ImportError` or with any
+    other exception: either way the writer refuses."""
+    _dispatched(repo, _roster(repo))
+    _leave_gate_from_earlier_review(repo)
+    runner = (
+        unimportable_module.prelude("pr_review_evidence", failure)
+        + "import runpy\n"
+        + f"sys.argv = [{str(_SCRIPT)!r}, '--overall', 'pass']\n"
+        + f"runpy.run_path({str(_SCRIPT)!r}, run_name='__main__')\n"
+    )
+
+    result = subprocess.run(
+        ["python3", "-c", runner],
+        cwd=str(repo),
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "could not load the evidence check" in result.stderr
+    assert "PR_GATE_BYPASS_REASON" not in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+_BOUNDARY_EVENTS = Path(".claude") / "metrics" / "boundary-events.jsonl"
+_WRITER_RULE = re.compile(r"not written — (\S+)")
+
+
+def test_the_writer_and_the_hook_refuse_one_branch_with_the_same_rule(
+    repo: Path,
+) -> None:
+    _dispatched(repo, _roster(repo)[:-1])
+    _leave_gate_from_earlier_review(repo)
+
+    hook_result = _pr_create(repo)
+    writer_result = _run_gate_writer(repo, "--overall", "pass")
+
+    events = [
+        json.loads(line) for line in (repo / _BOUNDARY_EVENTS).read_text().splitlines()
+    ]
+    hook_rules = [
+        event["matched_rule"]
+        for event in events
+        if event["hook"] == "pre_pr_review" and event["decision"] == "block"
+    ]
+    writer_rule = _WRITER_RULE.search(writer_result.stderr)
+    assert hook_result.returncode == 2
+    assert writer_result.returncode == 1
+    assert writer_rule is not None, writer_result.stderr
+    assert hook_rules == [writer_rule.group(1)] == ["lens-roster-incomplete"]

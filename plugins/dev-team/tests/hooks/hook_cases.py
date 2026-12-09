@@ -16,8 +16,8 @@ and developer receive.
 Block paths with no case, because a subprocess run cannot reach them
 deterministically:
 
-- `pre_pr_review`: `gate-setup-failure-empty-digest` and
-  `dispatch-evidence-insufficient` are unreachable from `main()`.
+- `pre_pr_review`: `gate-setup-failure-empty-digest` is unreachable from
+  `main()`.
 - `mutation_testing_smoke_gate`: an existing but unreadable report prints the
   report-missing message; forcing it needs file modes that root ignores.
 - `scan_worktree_for_banned_scripts`: the note appended to a block after a

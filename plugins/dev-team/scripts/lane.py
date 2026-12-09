@@ -632,9 +632,6 @@ GATE_RULE_WORDING = {
         "a review agent failed to dispatch for this content and has not been dispatched again"
     ),
     "dispatch-ledger-read-failure": "the review dispatch ledger could not be read",
-    "dispatch-evidence-insufficient": (
-        "too few distinct review agents were dispatched for this content"
-    ),
     "dispatch-evidence-stale": (
         "the review-agent dispatches for this content are outside the recency window"
     ),

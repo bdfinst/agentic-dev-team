@@ -16,7 +16,7 @@ that preserves both properties the full re-panel was defending.
 ## The two properties, and how each is preserved
 
 1. **The gate's corroboration floor, satisfied by construction.**
-   `hooks/pre_pr_review.py`'s `_MIN_DISTINCT_DISPATCHES` is 1 (#2147; lowered
+   `hooks/lib/pr_review_evidence.py`'s `_MIN_DISTINCT_DISPATCHES` is 1 (#2147; lowered
    from 2 — a single `/code-review` dispatch already runs a full panel
    internally, so a second top-level dispatch was never additional
    corroboration). The composition rule below tops up from the resolver's
@@ -54,7 +54,7 @@ import json
 import sys
 from pathlib import Path
 
-#: Mirrors `hooks/pre_pr_review.py`'s `_MIN_DISTINCT_DISPATCHES`. Kept as
+#: Mirrors `hooks/lib/pr_review_evidence.py`'s `_MIN_DISTINCT_DISPATCHES`. Kept as
 #: a named constant here (rather than imported) because this script must not
 #: depend on the hook package to compute a dispatch plan; the drift test in
 #: `plugins/dev-team/tests/scripts/test_closing_pass.py` asserts the two stay
