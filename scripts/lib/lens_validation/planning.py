@@ -38,6 +38,7 @@ from model_effort.trial_count import TrialCount
 
 from . import arms as lens_arms
 from .cases import LensCases, select_cases, write_graded_entries
+from .labels import BASELINE_LABELS
 
 RUNS_DIR = REPO_ROOT / "evals" / "lens-validation" / "runs"
 DEFAULT_TRIALS = 3
@@ -193,6 +194,6 @@ def _arm_stems(
     """Every case for a baseline arm, the lens's own for the lens arm."""
     every = frozenset(cases.stems)
     return {
-        arm.label: every if arm.label in lens_arms.BASELINE_LABELS else cases.own_stems
+        arm.label: every if arm.label in BASELINE_LABELS else cases.own_stems
         for arm in planned_arms
     }

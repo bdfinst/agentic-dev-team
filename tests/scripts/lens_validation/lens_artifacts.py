@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
-from lens_validation.arms import (
+from lens_validation.labels import (
     CORRECTNESS_LABEL,
     GENERALIST_LABEL,
     is_correctness_baseline,

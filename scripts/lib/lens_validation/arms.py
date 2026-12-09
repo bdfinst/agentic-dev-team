@@ -23,11 +23,14 @@ from model_effort.paths import KNOWLEDGE_DIR, REPO_ROOT, EvalPaths
 from model_effort.plan import load_agent
 from model_effort.tools import ToolProfile
 
-GENERALIST_LABEL = "B-generalist"
-CORRECTNESS_LABEL = "B-correctness"
-BASELINE_LABELS = frozenset({GENERALIST_LABEL, CORRECTNESS_LABEL})
-# The agent whose model, effort and prompt the correctness baseline takes.
-BASELINE_AGENT = "correctness-review"
+from .labels import (
+    BASELINE_AGENT,
+    BASELINE_LABELS,
+    CORRECTNESS_LABEL,
+    GENERALIST_LABEL,
+    is_correctness_baseline,
+)
+
 GENERALIST_PROMPT_PATH = (
     REPO_ROOT / "evals" / "lens-validation" / "baseline-generalist.md"
 )
@@ -47,11 +50,6 @@ class UnknownLensError(UsageError):
             f"unknown lens {lens!r}. Valid lenses, nearest match first: "
             f"{', '.join(self.valid_names)}"
         )
-
-
-def is_correctness_baseline(lens: str) -> bool:
-    """Whether `lens` is `correctness-review`, so it is B-correctness and not compared against it."""
-    return lens == BASELINE_AGENT
 
 
 def lens_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
@@ -106,7 +104,7 @@ def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
     lens_spec, profile = load_agent(lens, paths.agents_dir, DEFAULT_GRADING)
     correctness = (
         lens_spec
-        if lens == BASELINE_AGENT
+        if is_correctness_baseline(lens)
         else load_agent(BASELINE_AGENT, paths.agents_dir, DEFAULT_GRADING)[0]
     )
     return LensArms(

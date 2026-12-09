@@ -16,6 +16,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from model_effort.artifact import read_artifact
 from model_effort.errors import UsageError
@@ -24,10 +25,10 @@ from model_effort.outcome import Outcome
 from model_effort.run_types import TrialKey
 
 from .artifact_lock import artifact_lock
-from .lens_artifact import META_KEY, SAME_AS_KEY
-from .planning import LensPlan
+from .lens_artifact import META_KEY, SAME_AS_KEY, UNREADABLE_ERRORS
 
-_UNREADABLE_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
+if TYPE_CHECKING:
+    from .planning import LensPlan
 
 
 @dataclass(frozen=True)
@@ -91,7 +92,7 @@ def load_previous(path: Path, lens: str) -> Previous:
         if not text:
             return Previous(path, path.stem, None, {}, frozenset(), {}, 0.0)
         previous = _parse(path, json.loads(text))
-    except _UNREADABLE_ERRORS as error:
+    except UNREADABLE_ERRORS as error:
         raise UsageError(
             f"cannot resume {path}: it is not a readable lens-validation artifact "
             f"({type(error).__name__}: {error})"

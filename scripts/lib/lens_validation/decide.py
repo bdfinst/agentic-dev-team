@@ -8,87 +8,49 @@ rare there can run occasionally instead of in every review.
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from .stats import CORPUS_CAP, CUT_THRESHOLD, LensMetrics
+from .metrics import LensMetrics
 
 KEEP = "keep"
 CUT = "cut"
 RUN_OCCASIONALLY = "run-occasionally"
 AMBIGUOUS = "ambiguous"
+DECISIONS = (KEEP, CUT, RUN_OCCASIONALLY, AMBIGUOUS)
 
-REASON_FALSE_POSITIVES = "false positives"
-REASON_RARE = "rare"
-REASON_CAP_REACHED = "cap reached"
-
+# A lens whose unique-catch rate is provably below this earns no place in a default review.
+CUT_THRESHOLD = 0.05
+# The most finding cases a lens is validated on; a lens still unclear here runs occasionally.
+CORPUS_CAP = 200
+# How much larger the next corpus is than the one that left the decision open.
+CORPUS_GROWTH_FACTOR = 2
 # A category in fewer than this share of recorded reviews is rare.
 RARE_SHARE_LIMIT = 0.10
 ERROR_SEVERITY = "error"
+
+# Reason templates; `{threshold}` is CUT_THRESHOLD as a percentage.
+REASON_CUT = "unique-catch upper bound below {threshold}"
+REASON_KEEP = (
+    "unique-catch lower bound at or above {threshold}, with fewer "
+    "false positives than {baseline}"
+)
+REASON_FALSE_POSITIVES = "false positives"
+REASON_RARE = "rare"
+REASON_CAP_REACHED = "cap reached"
+REASON_EXTEND = (
+    "unique-catch interval straddles {threshold}; extend the corpus to "
+    "{next_size} finding cases"
+)
+REASON_NO_FINDING_CASE = "no gradeable finding case yet"
 
 
 @dataclass(frozen=True)
 class Decision:
     """`next_corpus_size` is set only for `ambiguous`: the finding-case count to extend the corpus to."""
 
-    decision: str
+    kind: str
     reason: str
     next_corpus_size: int | None = None
-
-
-@dataclass(frozen=True)
-class FieldEvidence:
-    """How many recorded reviews there were, and how many listed each category."""
-
-    reviews: int
-    category_counts: Mapping[str, int]
-
-    def share(self, category: str) -> float | None:
-        """The share of reviews listing `category`; `None` with no reviews, never 0."""
-        if self.reviews == 0:
-            return None
-        return self.category_counts.get(category, 0) / self.reviews
-
-    def __add__(self, other: FieldEvidence) -> FieldEvidence:
-        """The evidence of both sets of reviews taken together."""
-        counts = dict(self.category_counts)
-        for category, count in other.category_counts.items():
-            counts[category] = counts.get(category, 0) + count
-        return FieldEvidence(self.reviews + other.reviews, counts)
-
-
-def parse_field_evidence(lines: Iterable[str]) -> FieldEvidence:
-    """Read JSON lines of `{"review_id": ..., "categories": [...]}`; blank lines are skipped.
-
-    Raises:
-        ValueError: a line is not a JSON object with a list of category names;
-            the message gives the line number.
-    """
-    reviews = 0
-    counts: dict[str, int] = {}
-    for number, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        for category in _categories(number, line):
-            counts[category] = counts.get(category, 0) + 1
-        reviews += 1
-    return FieldEvidence(reviews, counts)
-
-
-def _categories(number: int, line: str) -> set[str]:
-    try:
-        review = json.loads(line)
-    except json.JSONDecodeError as error:
-        raise ValueError(f"line {number} is not valid JSON: {error}") from error
-    categories = review.get("categories") if isinstance(review, dict) else None
-    if not isinstance(categories, list) or not all(
-        isinstance(category, str) for category in categories
-    ):
-        raise ValueError(
-            f'line {number} is not an object with a "categories" list of names'
-        )
-    return set(categories)
 
 
 def decide(metrics: LensMetrics, field_share: float | None) -> Decision:
@@ -104,21 +66,22 @@ def decide(metrics: LensMetrics, field_share: float | None) -> Decision:
     5. `run-occasionally` with the cap reached when the corpus is at the cap.
     6. `ambiguous`, naming the next corpus size.
     """
-    lower, upper = metrics.interval
+    lower, upper = metrics.unique_rate_interval
     threshold = f"{CUT_THRESHOLD:.0%}"
     if upper < CUT_THRESHOLD:
-        return Decision(CUT, f"unique-catch upper bound below {threshold}")
+        return Decision(CUT, REASON_CUT.format(threshold=threshold))
     if lower >= CUT_THRESHOLD:
         if _fewer_false_positives(metrics):
             return Decision(
                 KEEP,
-                f"unique-catch lower bound at or above {threshold}, with fewer "
-                f"false positives than {metrics.stronger_baseline}",
+                REASON_KEEP.format(
+                    threshold=threshold, baseline=metrics.stronger_baseline
+                ),
             )
         return Decision(RUN_OCCASIONALLY, REASON_FALSE_POSITIVES)
     if _rare_errors(metrics, field_share):
         return Decision(RUN_OCCASIONALLY, REASON_RARE)
-    if metrics.finding_cases >= CORPUS_CAP:
+    if metrics.finding_case_count >= CORPUS_CAP:
         return Decision(RUN_OCCASIONALLY, REASON_CAP_REACHED)
     return _ambiguous(metrics, threshold)
 
@@ -141,12 +104,11 @@ def _rare_errors(metrics: LensMetrics, field_share: float | None) -> bool:
 
 
 def _ambiguous(metrics: LensMetrics, threshold: str) -> Decision:
-    if metrics.finding_cases == 0:
-        return Decision(AMBIGUOUS, "no gradeable finding case yet")
-    next_size = min(2 * metrics.finding_cases, CORPUS_CAP)
+    if metrics.finding_case_count == 0:
+        return Decision(AMBIGUOUS, REASON_NO_FINDING_CASE)
+    next_size = min(CORPUS_GROWTH_FACTOR * metrics.finding_case_count, CORPUS_CAP)
     return Decision(
         AMBIGUOUS,
-        f"unique-catch interval straddles {threshold}; extend the corpus to "
-        f"{next_size} finding cases",
+        REASON_EXTEND.format(threshold=threshold, next_size=next_size),
         next_size,
     )

@@ -7,7 +7,7 @@ import json
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import lens_artifacts
 import pytest
-from lens_validation import decide, lens_artifact, stats
+from lens_validation import decide, field_evidence, lens_run, metrics
 
 LENS = "concurrency-review"
 GENERALIST, CORRECTNESS = "B-generalist", "B-correctness"
@@ -15,8 +15,8 @@ CORRECTNESS_REVIEW = "correctness-review"
 
 
 def decision_of(raw: dict, field_share: float | None = None) -> decide.Decision:
-    metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
-    return decide.decide(metrics, field_share)
+    lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
+    return decide.decide(lens, field_share)
 
 
 def run_of(lens: str = LENS, **kwargs) -> dict:
@@ -27,24 +27,24 @@ class TestCut:
     def test_a_lens_with_no_unique_catch_in_80_cases_is_cut(self):
         raw = run_of(caught={})
 
-        metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
+        lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
 
-        assert metrics.interval[1] < stats.CUT_THRESHOLD
-        assert decide.decide(metrics, None).decision == "cut"
+        assert lens.unique_rate_interval[1] < decide.CUT_THRESHOLD
+        assert decide.decide(lens, None).kind == "cut"
 
     def test_a_lens_that_catches_only_what_both_baselines_catch_is_cut(self):
         shared = range(50)
         raw = run_of(caught={LENS: shared, GENERALIST: shared, CORRECTNESS: shared})
 
-        metrics = stats.lens_metrics([lens_artifact.read_lens_run(raw)])
+        lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
 
-        assert metrics.unique_catches == 0
-        assert decide.decide(metrics, None).decision == "cut"
+        assert lens.unique_catches == 0
+        assert decide.decide(lens, None).kind == "cut"
 
     def test_zero_unique_catches_in_60_cases_is_not_enough_to_cut(self):
         raw = run_of(caught={}, findings=60)
 
-        assert decision_of(raw).decision == "ambiguous"
+        assert decision_of(raw).kind == "ambiguous"
 
 
 class TestAboveTheThreshold:
@@ -54,7 +54,7 @@ class TestAboveTheThreshold:
             flagged={CORRECTNESS: {0}, GENERALIST: {0}},
         )
 
-        assert decision_of(raw).decision == "keep"
+        assert decision_of(raw).kind == "keep"
 
     def test_a_lens_with_as_many_false_positives_as_the_stronger_baseline_runs_occasionally(
         self,
@@ -63,7 +63,7 @@ class TestAboveTheThreshold:
 
         decision = decision_of(raw)
 
-        assert (decision.decision, decision.reason) == (
+        assert (decision.kind, decision.reason) == (
             "run-occasionally",
             "false positives",
         )
@@ -78,7 +78,7 @@ class TestAboveTheThreshold:
     def test_a_lens_with_no_clean_case_cannot_show_fewer_false_positives(self):
         raw = run_of(caught={LENS: range(20)}, clean=0)
 
-        assert decision_of(raw).decision == "run-occasionally"
+        assert decision_of(raw).kind == "run-occasionally"
 
     def test_correctness_review_matching_b_correctness_is_not_cut(self):
         raw = run_of(
@@ -86,7 +86,7 @@ class TestAboveTheThreshold:
             caught={CORRECTNESS: range(30), GENERALIST: range(10)},
         )
 
-        assert decision_of(raw).decision != "cut"
+        assert decision_of(raw).kind != "cut"
 
 
 def errors_on(*indexes: int) -> dict[str, str]:
@@ -99,12 +99,12 @@ class TestRarity:
 
         decision = decision_of(raw, field_share=0.05)
 
-        assert (decision.decision, decision.reason) == ("run-occasionally", "rare")
+        assert (decision.kind, decision.reason) == ("run-occasionally", "rare")
 
     def test_a_lens_in_a_tenth_of_the_field_is_not_rare(self):
         raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
 
-        assert decision_of(raw, field_share=0.10).decision == "ambiguous"
+        assert decision_of(raw, field_share=0.10).kind == "ambiguous"
 
     def test_a_lens_with_a_warning_catch_is_not_rare_whatever_the_field_says(self):
         raw = run_of(
@@ -112,25 +112,25 @@ class TestRarity:
             severities={**errors_on(0, 1, 2), "f003": "warning"},
         )
 
-        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+        assert decision_of(raw, field_share=0.0).kind == "ambiguous"
 
     def test_a_catch_with_no_recorded_severity_is_not_known_to_be_an_error(self):
         raw = run_of(caught={LENS: range(4)})
 
-        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+        assert decision_of(raw, field_share=0.0).kind == "ambiguous"
 
     def test_a_lens_with_no_field_evidence_is_never_rare(self):
         raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
 
         decision = decision_of(raw, field_share=None)
 
-        assert decision.decision == "ambiguous"
+        assert decision.kind == "ambiguous"
         assert decision.next_corpus_size == 160
 
     def test_rarity_needs_at_least_one_unique_catch(self):
         raw = run_of(caught={}, findings=60)
 
-        assert decision_of(raw, field_share=0.0).decision == "ambiguous"
+        assert decision_of(raw, field_share=0.0).kind == "ambiguous"
 
 
 class TestCapAndAmbiguity:
@@ -139,21 +139,21 @@ class TestCapAndAmbiguity:
 
         decision = decision_of(raw)
 
-        assert decision.decision == "ambiguous"
+        assert decision.kind == "ambiguous"
         assert decision.next_corpus_size == 160
         assert "160" in decision.reason
 
     def test_the_next_size_never_passes_the_cap(self):
         raw = run_of(caught={LENS: range(8)}, findings=160)
 
-        assert decision_of(raw).next_corpus_size == stats.CORPUS_CAP
+        assert decision_of(raw).next_corpus_size == decide.CORPUS_CAP
 
     def test_a_straddling_lens_at_the_cap_runs_occasionally(self):
         raw = run_of(caught={LENS: range(10)}, findings=200)
 
         decision = decision_of(raw)
 
-        assert (decision.decision, decision.reason) == (
+        assert (decision.kind, decision.reason) == (
             "run-occasionally",
             "cap reached",
         )
@@ -164,7 +164,7 @@ class TestCapAndAmbiguity:
 
         decision = decision_of(raw)
 
-        assert decision.decision == "ambiguous"
+        assert decision.kind == "ambiguous"
         assert decision.next_corpus_size is None
 
 
@@ -186,7 +186,7 @@ class TestRuleOrder:
             caught={LENS: range(20)}, flagged={CORRECTNESS: {0}, GENERALIST: {0}}
         )
 
-        assert decision_of(raw).decision == "keep"
+        assert decision_of(raw).kind == "keep"
 
 
 def evidence_lines(*categories: list[str]) -> list[str]:
@@ -202,25 +202,29 @@ class TestFieldEvidence:
     ):
         lines = evidence_lines([LENS], *([["other"]] * 9))
 
-        share = decide.parse_field_evidence(lines).share(LENS)
+        share = field_evidence.parse_field_evidence(lines).share(LENS)
 
         assert share == pytest.approx(0.10)
         raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
-        assert decision_of(raw, field_share=share).decision == "ambiguous"
+        assert decision_of(raw, field_share=share).kind == "ambiguous"
 
     def test_a_category_no_review_lists_has_a_share_of_zero_not_no_data(self):
-        evidence = decide.parse_field_evidence(evidence_lines(["other"], ["other"]))
+        evidence = field_evidence.parse_field_evidence(
+            evidence_lines(["other"], ["other"])
+        )
 
         assert evidence.share(LENS) == 0.0
 
     def test_a_review_listing_a_category_twice_counts_once(self):
-        evidence = decide.parse_field_evidence(evidence_lines([LENS, LENS], ["other"]))
+        evidence = field_evidence.parse_field_evidence(
+            evidence_lines([LENS, LENS], ["other"])
+        )
 
         assert evidence.share(LENS) == pytest.approx(0.5)
 
     def test_no_reviews_give_no_data(self):
-        assert decide.parse_field_evidence([]).share(LENS) is None
-        assert decide.parse_field_evidence(["", "  "]).share(LENS) is None
+        assert field_evidence.parse_field_evidence([]).share(LENS) is None
+        assert field_evidence.parse_field_evidence(["", "  "]).share(LENS) is None
 
     @pytest.mark.parametrize(
         "line",
@@ -235,4 +239,4 @@ class TestFieldEvidence:
         self, line
     ):
         with pytest.raises(ValueError, match="line 2"):
-            decide.parse_field_evidence([*evidence_lines(["a"]), line])
+            field_evidence.parse_field_evidence([*evidence_lines(["a"]), line])

@@ -30,7 +30,7 @@ from lens_run import (
     stubbed,
     trials_by_case,
 )
-from lens_validation import arms
+from lens_validation import arms, labels
 from lens_world import (
     CLEAN_CASE,
     FINDING_CASES,
@@ -67,7 +67,7 @@ def frontmatter_of(agent: str) -> dict:
 def test_both_baselines_use_correctness_reviews_model_and_effort():
     generalist, correctness, lens = arms.build_arms(LENS).arms
 
-    correctness_frontmatter = frontmatter_of(arms.BASELINE_AGENT)
+    correctness_frontmatter = frontmatter_of(labels.BASELINE_AGENT)
     for baseline in (generalist, correctness):
         assert (baseline.model, baseline.effort) == (
             correctness_frontmatter["model"],
@@ -100,7 +100,7 @@ def test_generalist_prompt_carries_the_shared_output_contract():
     )
     assert (
         correctness.require_prompt().source
-        == f"plugins/dev-team/agents/{arms.BASELINE_AGENT}.md"
+        == f"plugins/dev-team/agents/{labels.BASELINE_AGENT}.md"
     )
     assert lens.require_prompt().source == f"plugins/dev-team/agents/{LENS}.md"
 
@@ -127,8 +127,8 @@ def remove_agent(agents: Path, agent: str) -> None:
     ("damage", "broken_agent"),
     [
         (break_frontmatter, LENS),
-        (break_frontmatter, arms.BASELINE_AGENT),
-        (remove_agent, arms.BASELINE_AGENT),
+        (break_frontmatter, labels.BASELINE_AGENT),
+        (remove_agent, labels.BASELINE_AGENT),
     ],
     ids=["lens-frontmatter", "baseline-frontmatter", "baseline-file-missing"],
 )
@@ -151,18 +151,18 @@ def test_an_unreadable_baseline_prompt_is_a_usage_error(monkeypatch, tmp_path):
 
 def test_a_lens_named_like_a_baseline_arm_is_refused(monkeypatch):
     monkeypatch.setattr(
-        arms, "lens_roster", lambda _dir=None: ((arms.GENERALIST_LABEL, "default"),)
+        arms, "lens_roster", lambda _dir=None: ((labels.GENERALIST_LABEL, "default"),)
     )
 
-    with pytest.raises(UsageError, match=arms.GENERALIST_LABEL):
-        arms.build_arms(arms.GENERALIST_LABEL)
+    with pytest.raises(UsageError, match=labels.GENERALIST_LABEL):
+        arms.build_arms(labels.GENERALIST_LABEL)
 
 
 def test_the_cli_exits_2_without_a_traceback_when_an_agent_file_is_unusable(
     lens_world, tmp_path, capsys
 ):
     agents = agents_copy(tmp_path)
-    break_frontmatter(agents, arms.BASELINE_AGENT)
+    break_frontmatter(agents, labels.BASELINE_AGENT)
     deps, calls = stubbed(lens_world)
     deps = dataclasses.replace(
         deps, eval_paths=dataclasses.replace(deps.eval_paths, agents_dir=agents)

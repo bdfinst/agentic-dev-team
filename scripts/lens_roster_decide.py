@@ -5,8 +5,10 @@
 per line (relative to the manifest). Each artifact is one lens-validation run; the
 runs of one lens are read together, and a case that several runs cover is read
 from the last. --field-evidence names JSON-lines files, one review per line as
-`{"review_id": ..., "categories": [...]}`, pooled into the share of reviews that
-list each lens's name; without it a lens's field-evidence share is "no data".
+`{"review_id": ..., "categories": [...]}`, where `categories` are lens (agent)
+names: the lenses that reported a finding in that review. The files are pooled
+into the share of reviews that list each lens's name; without it a lens's
+field-evidence share is "no data".
 
 The report goes to stdout, as markdown or, with --format json, JSON: each lens's
 decision and metrics, the cases too few trials could grade, and a summary.
@@ -32,8 +34,9 @@ if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
 from lens_validation import decision_report
-from lens_validation.decide import FieldEvidence, parse_field_evidence
-from lens_validation.lens_artifact import artifact_paths, load_lens_run
+from lens_validation.field_evidence import load_field_evidence
+from lens_validation.lens_run import artifact_paths, load_lens_run
+from lens_validation.verdicts import is_final, verdicts
 from model_effort.errors import UsageError
 
 EXIT_DECIDED = 0
@@ -65,7 +68,10 @@ def _build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="JSONL",
-        help="a JSON-lines file of recorded reviews and their categories; repeat to pool several",
+        help=(
+            "a JSON-lines file of recorded reviews, each with the lens (agent) names "
+            "that reported a finding in it as `categories`; repeat to pool several"
+        ),
     )
     parser.add_argument("--format", choices=sorted(FORMATS), default="md")
     return parser
@@ -75,26 +81,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         runs = [load_lens_run(path) for path in artifact_paths(args.runs)]
-        evidence = _field_evidence(args.field_evidence)
+        evidence = load_field_evidence(args.field_evidence)
     except UsageError as error:
         print(error, file=sys.stderr)
         return EXIT_BAD_INPUT
-    report = decision_report.verdicts(runs, evidence)
+    report = verdicts(runs, evidence)
     print(FORMATS[args.format](report))
-    return EXIT_DECIDED if decision_report.all_decided(report) else EXIT_UNDECIDED
-
-
-def _field_evidence(paths: Sequence[Path]) -> FieldEvidence | None:
-    evidence = None
-    for path in paths:
-        try:
-            read = parse_field_evidence(path.read_text(encoding="utf-8").splitlines())
-        except (OSError, UnicodeDecodeError) as error:
-            raise UsageError(f"cannot read field evidence {path}: {error}") from error
-        except ValueError as error:
-            raise UsageError(f"field evidence {path}: {error}") from error
-        evidence = read if evidence is None else evidence + read
-    return evidence
+    return EXIT_DECIDED if is_final(report) else EXIT_UNDECIDED
 
 
 if __name__ == "__main__":
