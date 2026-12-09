@@ -9,10 +9,9 @@ commonly bakes in the absolute
 filesystem path of the machine that wrote it (Repowise/CodeGraph MCP
 registration) and breaks for every other clone if committed — issue #1376.
 
-These are structural sensors over shipped SKILL.md prose — pure text greps,
-matching the pattern in test_setup_install_guards.py — not state-mutating
-filesystem tests, since the actual `.gitignore` append is a shell block an
-agent runs, not a standalone script this suite can invoke directly.
+The gate-file test runs the skill's `.gitignore` block in a throwaway repository
+and asks git. The others are structural sensors over shipped SKILL.md prose,
+matching the pattern in test_setup_install_guards.py.
 """
 
 from __future__ import annotations

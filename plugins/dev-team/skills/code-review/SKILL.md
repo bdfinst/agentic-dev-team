@@ -965,10 +965,10 @@ It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch
 | Condition | Action |
 | --- | --- |
 | Zero actionable issues | Exit → step 7 |
-| Round ledger returns `converged` (#1625) | Exit → step 7. A clean convergence, not an escalation: no new-signature finding cleared the severity floor, so step 9's gate write proceeds normally |
+| Round ledger returns `converged` (#1625) and no actionable issue persists | Exit → step 7. A clean convergence, not an escalation: no new-signature finding cleared the severity floor, so step 9's gate write proceeds normally |
 | Round ledger returns `round-cap` (#1625) | Exit → escalate with the round ledger attached. Treated exactly like the iteration-limit row below for step 9's gate-write condition |
 | Iteration limit (5) | Exit → escalate (#1461: step 9 treats this as `fail` for its gate-write condition, even if remaining issues are only `warning`-severity) |
-| Same issues persist | Exit → escalate — not converging (same #1461 step 9 treatment as the iteration-limit row: this is also an escalation with actionable issues outstanding, not a quiet exit) |
+| Same issues persist, whatever the round ledger returns (it looks only at new signatures, so it returns `converged` here) | Exit → escalate — not converging (same #1461 step 9 treatment as the iteration-limit row: this is also an escalation with actionable issues outstanding, not a quiet exit) |
 | Tests fail after fix and revert | Mark issue human-required; continue |
 
 The round cap (4) binds before `MAX_ITERATIONS` (5) in practice: the cap
@@ -978,7 +978,7 @@ control, the iteration limit the original backstop.
 
 **Record the escalation state for step 7, not only step 9 (issue #1880).**
 Whichever exit condition above was hit — `round-cap`, iteration limit, or
-"same issues persist" — is an **escalation**; `converged` (including the
+"same issues persist" — is an **escalation**; a clean convergence (the
 zero-actionable-issues and round-ledger-`converged` rows) is not. Carry that
 boolean (escalated vs. converged) forward out of this loop: step 9 already
 consults it for the `.pr-review-passed` gate-write condition, and step 7 now

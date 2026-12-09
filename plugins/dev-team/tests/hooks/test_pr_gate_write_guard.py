@@ -308,8 +308,8 @@ def test_a_documented_block_is_allowed_with_the_plugin_root_written_out(
 ) -> None:
     """Claude Code puts the plugin's absolute path in place of the variable when
     it loads a skill, so this is the text a session runs."""
-    rendered = re.sub(
-        r"\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT", str(_PLUGIN), block
+    rendered = block.replace("${CLAUDE_PLUGIN_ROOT}", str(_PLUGIN)).replace(
+        "$CLAUDE_PLUGIN_ROOT", str(_PLUGIN)
     )
 
     done = _run(_bash(rendered, tmp_path), tmp_path)
