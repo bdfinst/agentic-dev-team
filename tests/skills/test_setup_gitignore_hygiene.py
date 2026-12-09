@@ -21,6 +21,7 @@ import subprocess
 import sys
 from functools import partial
 
+import pytest
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, section_outside_code
 
 sys.path.insert(0, str(PLUGIN_ROOT / "tests" / "lib"))
@@ -29,7 +30,15 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 SETUP = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
 
-def test_the_runtime_artifacts_block_makes_git_ignore_the_gate_file(tmp_path):
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".claude/memory/.pr-review-passed",
+        ".claude/memory/review-round-state.json",
+        ".pr-review-passed",  # where older plugin versions wrote the gate file
+    ],
+)
+def test_the_runtime_artifacts_block_makes_git_ignore_the_review_state(tmp_path, path):
     block = next(
         body
         for body in re.findall(r"```bash\n(.*?)```", SETUP, re.DOTALL)
@@ -41,7 +50,7 @@ def test_the_runtime_artifacts_block_makes_git_ignore_the_gate_file(tmp_path):
 
     run(["bash", "-c", block], check=True)
 
-    assert run(["git", "check-ignore", "-q", ".pr-review-passed"]).returncode == 0
+    assert run(["git", "check-ignore", "-q", path]).returncode == 0
 
 
 def test_dev_team_reports_line_is_anchored_not_a_blanket_ignore():

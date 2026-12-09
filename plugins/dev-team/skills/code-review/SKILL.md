@@ -152,7 +152,19 @@ Under sliced mode `--deep` prints `--deep is ignored in sliced mode.` and the ru
 If **every** target file is documentation, short-circuit:
 
 1. Emit: `Documentation-only changeset ({N} files) — skipping code review. Re-run with --force --reason "<text>" to review anyway.`
-2. If the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (step 9's scope), record the doc-only exemption as a boundary event bound to the branch-diff hash, then call step 9's gate writer. The writer accepts the exemption only when its own check also finds the diff doc-only:
+2. If the review was auto-scoped to uncommitted changes or scoped via `--since <base>` (step 9's scope), record the doc-only exemption as a boundary event bound to the branch-diff hash, then call step 9's gate writer. The writer accepts the exemption only when its own check also finds the diff doc-only.
+
+   First reset the round ledger. This path stops before round 1, and the writer refuses while an earlier review's round cap is still on record. Run this block as one command, on its own:
+
+   ```bash
+   RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" --branch-diff)
+   python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/finding_signature.py" \
+     --round 1 --findings /dev/null \
+     --run-id "$RUN_ID" \
+     --state .claude/memory/review-round-state.json
+   ```
+
+   Then record the exemption and call the writer:
 
    ```bash
    HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
@@ -880,7 +892,7 @@ triggers, in precedence order, all handled by the script:
 | Trigger | When |
 | --- | --- |
 | `--reset` | Explicit, caller-forced |
-| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed |
+| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, and the documentation-only short-circuit calls it with no findings, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed |
 | `run-id-mismatch` | The stored ledger was built for another changeset: different target files, or with `--branch-diff` a branch diff that touches different files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
 | `stale-state` | The run started 24 h or more ago — abandoned residue |
 

@@ -180,7 +180,7 @@ def git_stdout(
             input="",
             cwd=str(cwd) if cwd is not None else None,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=timeout,
         )

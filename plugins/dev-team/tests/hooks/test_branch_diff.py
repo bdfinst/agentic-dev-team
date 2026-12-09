@@ -331,3 +331,35 @@ def test_git_stdout_is_none_when_git_cannot_be_launched(
     monkeypatch.setenv("PATH", str(tmp_path))
 
     assert git_safe_diff.git_stdout(tmp_path, ["status"], timeout=30) is None
+
+
+def test_git_stdout_reads_utf8_whatever_the_locale_is(repo: Path) -> None:
+    (repo / "utf8.txt").write_bytes("café\n".encode())
+    _git(repo, "add", "utf8.txt")
+    _git(repo, "commit", "-q", "-m", "utf8")
+
+    # A child process, because Python picks its locale encoding at startup.
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import git_safe_diff\n"
+                "args = ['show', 'HEAD:utf8.txt']\n"
+                "print(ascii(git_safe_diff.git_stdout('.', args, timeout=30)))"
+            ),
+        ],
+        cwd=repo,
+        env={
+            **hermetic_git_env(home=repo),
+            "PYTHONPATH": str(_LIB_DIR),
+            "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0",
+            "LC_ALL": "C",
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert done.stdout == "'caf\\xe9\\n'\n"

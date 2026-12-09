@@ -493,9 +493,11 @@ def test_the_escalation_flag_refuses_over_an_unusable_round_ledger(
     assert not (repo / _GATE).exists()
 
 
-def test_a_round_ledger_just_under_24_hours_old_still_refuses(repo: Path) -> None:
+def test_a_round_ledger_under_24_hours_old_still_refuses(repo: Path) -> None:
+    """An hour inside the limit, because the writer reads the real clock. The
+    `last_round_outcome` tests cover the exact limit with a fixed clock."""
     _dispatched(repo, _roster(repo))
-    _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=23, minutes=59))
+    _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=23))
     _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
@@ -683,3 +685,32 @@ def test_a_fix_loop_that_converges_in_the_real_ledger_writes_the_gate(
     assert outcome["reason"] == "converged"
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / _GATE).read_text().strip() == subject_hash
+
+
+_REVIEW_SKILL = _PLUGIN / "skills" / "code-review" / "SKILL.md"
+
+
+def _doc_only_commands() -> list[str]:
+    """The bash blocks `/code-review` runs for a documentation-only diff."""
+    text = _REVIEW_SKILL.read_text(encoding="utf-8")
+    section = text.split("**1d. Documentation-only short-circuit.**")[1]
+    section = section.split("\n### ")[0]
+    return re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
+
+
+def test_a_doc_only_review_clears_an_earlier_round_cap_and_writes_the_gate(
+    tmp_path: Path,
+) -> None:
+    repo = _feature_repo(tmp_path, "docs/guide.md")
+    _write_round_ledger(repo, reason="round-cap")
+
+    for command in _doc_only_commands():
+        subprocess.run(
+            ["bash", "-c", command],
+            cwd=str(repo),
+            env={**_env(), "CLAUDE_PLUGIN_ROOT": str(_PLUGIN)},
+            check=False,
+        )
+
+    written = (repo / _GATE).read_text().strip() if (repo / _GATE).exists() else None
+    assert written == branch_diff_gate_hash("main", cwd=repo)

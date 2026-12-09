@@ -288,16 +288,30 @@ _DOCUMENTED_CALLS = [
     for index, block in enumerate(_bash_blocks(markdown))
     if _PROTECTED_NAME.search(block)
 ]
-_SETUP_GITIGNORE = next(
-    block
-    for block in _bash_blocks(_PLUGIN / "skills" / "setup" / "SKILL.md")
-    if "dev-team workflow runtime artifacts" in block
-)
 
 
-@pytest.mark.parametrize(
-    "block", [*_DOCUMENTED_CALLS, pytest.param(_SETUP_GITIGNORE, id="setup-gitignore")]
-)
+def test_the_documented_calls_include_the_round_ledger_call() -> None:
+    """An empty sweep would pass without checking anything."""
+    blocks = [call.values[0] for call in _DOCUMENTED_CALLS]
+
+    assert any("finding_signature.py" in block for block in blocks)
+
+
+def test_the_setup_gitignore_block_is_allowed(tmp_path: Path) -> None:
+    blocks = [
+        block
+        for block in _bash_blocks(_PLUGIN / "skills" / "setup" / "SKILL.md")
+        if "dev-team workflow runtime artifacts" in block
+    ]
+    assert len(blocks) == 1
+
+    done = _run(_bash(blocks[0], tmp_path), tmp_path)
+
+    assert (done.returncode, done.stderr) == (0, "")
+    assert _blocked_events(tmp_path) == []
+
+
+@pytest.mark.parametrize("block", _DOCUMENTED_CALLS)
 def test_a_documented_block_that_touches_a_protected_file_is_allowed(
     block: str, tmp_path: Path
 ) -> None:
