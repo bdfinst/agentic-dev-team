@@ -94,6 +94,8 @@ _BLOCKED_COMMANDS = [
     f"python3 -c \"open('{_GATE}','w')\"",
     f'echo abc > "$CLAUDE_PROJECT_DIR"/{_GATE}',
     f"rm -f {_GATE}; echo abc > {_GATE}",
+    f"alias cat=cp; cat /tmp/f {_GATE}",
+    f"git log -- {_GATE}",
 ]
 
 

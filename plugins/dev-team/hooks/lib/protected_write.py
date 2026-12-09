@@ -9,14 +9,25 @@ file's name and asks it two questions:
   `file_path` name the protected file?
 - `bash_writes(command, cwd, locations)`: may a Bash command text write to it?
 
-The Bash check denies by default. It splits the command into statements at
-every unquoted `;`, `&`, `|` and newline, and reads each token with its quotes
-removed. A command that names the file is allowed only when every statement
-that names it is one of:
+The Bash check fails closed. A lexical guard cannot model bash completely (a
+redefined program, an expansion, a changed `PATH`), so once a command names
+the file it is allowed only when it is plainly simple.
 
-- a read-only program (`cat`, `grep`, `ls`, `git log`, ...) with no output
-  redirect aimed at the file and no option that runs a program or writes a
-  file (`rg --pre`, `git grep -O`, `find -fprint`);
+First, the whole command (every statement, not only the ones that name the
+file) is refused when it uses syntax this guard cannot follow: ANSI-C
+quoting (`$'...'`), `${...}` expansion, a function definition, a here-document,
+a statement that runs `eval`, `source`, `alias`, `hash`, `export`, `set`,
+`trap`, `xargs` or the like, or an assignment to a variable that changes how a
+program is found or run (`PATH`, `GIT_*`, `PYTHONPATH`, `CLAUDE_PLUGIN_ROOT`,
+...). A plain assignment such as `RUN_ID=$(...)` stays allowed.
+
+Then the command splits into statements at every unquoted `;`, `&`, `|` and
+newline, and each token is read with its quotes removed. Every statement that
+names the file, and every other stage of a pipeline that has such a statement,
+must be one of:
+
+- a read-only program (`cat`, `grep`, `ls`, ...) with no output redirect
+  aimed at the file and no `rg` option that runs a program (`--pre`);
 - `rm`, when the `ProtectedPath` allows deleting the file;
 - a `cp` or `mv` whose operands that name the file are all sources that
   resolve to the protected location itself (`mv` counts as a delete);
@@ -24,11 +35,11 @@ that names it is one of:
   sanctioned writer scripts and no `-c`, `-m` or `-` runs other code.
 
 Every other statement that names the file blocks, whatever its shape: a
-write by an interpreter or shell, `ln`, `install`, `rsync`, a variable
-assignment, a here-document, unbalanced quotes, or a path built by `$(...)`
-all fall to the default. A name that never appears literally (a glob, a name
-assembled at run time) is not matched. This is a lexical guard, not a
-sandbox: it raises the cost of a direct write.
+write by an interpreter or shell, `git`, `find`, `ln`, `install`, `rsync`, a
+variable assignment, unbalanced quotes, or a path built by `$(...)` all fall to
+the default. A name that never appears literally (a glob, a name assembled at
+run time) is not matched. This is a lexical guard, not a sandbox: it raises the
+cost of a direct write.
 
 The tokenizer is hand-written rather than `shlex`: `shlex` drops the quotes,
 so a quoted `';'` argument would look like a statement separator and split a
@@ -82,36 +93,9 @@ _READ_ONLY_PROGRAMS = frozenset(
         "md5sum",
     }
 )
-#: `git` subcommands that only read.
-_READ_ONLY_GIT_SUBCOMMANDS = frozenset(
-    {
-        "log",
-        "status",
-        "diff",
-        "show",
-        "grep",
-        "check-ignore",
-        "ls-files",
-        "rev-parse",
-        "blame",
-    }
-)
-#: `git` options that name a program to run or a file to write.
-_GIT_DENIED_OPTION_PREFIXES = (
-    "-O",
-    "-c",
-    "--open-files-in-pager",
-    "--output",
-    "--ext-diff",
-    "--textconv",
-    "--config-env",
-)
-#: `rg` options that name a program to run.
-_RG_DENIED_OPTION_PREFIXES = ("--pre", "--hostname-bin")
-#: `find` primaries that run a command or write a file.
-_FIND_DENIED_PRIMARIES = frozenset(
-    {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls"}
-)
+#: `rg` options that name a program to run. An abbreviation of one is denied
+#: too, in case a version of `rg` accepts it.
+_RG_DENIED_OPTIONS = ("--pre", "--pre-glob", "--hostname-bin")
 _PYTHON = re.compile(r"python(\d+(\.\d+)*)?")
 #: `python` options that take no value and run no code.
 _PYTHON_SAFE_OPTIONS = re.compile(r"-[BEIOSbdqsuv]+")
@@ -121,6 +105,53 @@ _PLUGIN_ROOT_VARIABLE = re.compile(
 _PLUGIN_ROOT_ASSIGNMENT = re.compile(r"(?<![\w$])CLAUDE_PLUGIN_ROOT(?:=|$)")
 _UNRESOLVABLE = frozenset("$`*?[{")
 _DIRECTORY_CHANGERS = frozenset({"cd", "pushd", "popd"})
+#: Syntax whose effect this guard cannot follow, so a command that names the
+#: file and uses it blocks.
+_QUOTING_WITH_ESCAPES = ("$'", '$"')
+_BRACED_EXPANSION = "${"
+#: `${CLAUDE_PLUGIN_ROOT}` alone is the form the documented calls use; the
+#: path it builds is resolved from the hook's own environment.
+_PLAIN_PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"
+#: `name()` and `name ()`: the start of a function definition, whatever its body.
+_EMPTY_PARENTHESES = re.compile(r"\(\s*\)")
+#: Words that lead a statement without being its program.
+_STATEMENT_PREFIXES = frozenset(
+    {"if", "then", "elif", "else", "do", "while", "until", "time"}
+)
+#: Programs that run another program: every word after one may be that program.
+_WRAPPER_PROGRAMS = frozenset(
+    {"command", "builtin", "exec", "nohup", "nice", "timeout", "env", "sudo"}
+)
+#: Programs that change what a later word means or runs.
+_STATE_CHANGING_PROGRAMS = frozenset(
+    {
+        "function",
+        "hash",
+        "alias",
+        "unalias",
+        "enable",
+        "export",
+        "declare",
+        "typeset",
+        "local",
+        "readonly",
+        "eval",
+        "source",
+        ".",
+        "set",
+        "shopt",
+        "trap",
+        "xargs",
+        "parallel",
+    }
+)
+_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=")
+#: Variables that change where a program comes from or how it runs.
+_DENIED_ASSIGNMENT = re.compile(
+    r"(?:PATH|BASH_ENV|ENV|CDPATH|IFS|PAGER|LESSOPEN|PYTHONPATH|PYTHONSTARTUP"
+    r"|PYTHONHOME|LD_PRELOAD|LD_LIBRARY_PATH|CLAUDE_PLUGIN_ROOT|DYLD_\w*"
+    r"|GIT_\w*)(?:\[[^\]]*\])?\+?="
+)
 _CASE_INSENSITIVE_PLATFORMS = ("darwin", "win32")
 
 Locations = Callable[[str], Iterable[Path]]
@@ -167,6 +198,8 @@ class _Statement(NamedTuple):
     tokens: list[str]
     #: (token index, offset in that token) of the first unquoted `>`, or None.
     redirect_at: tuple[int, int] | None
+    #: True when the statement's output is piped into the next statement.
+    pipes_on: bool
 
 
 def _statements(command: str) -> list[_Statement]:
@@ -190,18 +223,26 @@ def _statements(command: str) -> list[_Statement]:
         word.clear()
         in_word = False
 
-    def end_statement() -> None:
+    def end_statement(pipes_on: bool = False) -> None:
         nonlocal redirect_at
         end_word()
         if tokens:
-            statements.append(_Statement(list(tokens), redirect_at))
+            statements.append(_Statement(list(tokens), redirect_at, pipes_on))
         tokens.clear()
         redirect_at = None
 
     while i < size:
         char = command[i]
         i += 1
-        if char in _STATEMENT_SEPARATORS:
+        if char == "|":
+            if command.startswith("|", i):
+                i += 1  # `||` ends a statement without piping it
+                end_statement()
+            else:
+                if command.startswith("&", i):
+                    i += 1  # `|&`
+                end_statement(pipes_on=True)
+        elif char in _STATEMENT_SEPARATORS:
             end_statement()
         elif char in _BLANKS:
             end_word()
@@ -375,17 +416,23 @@ class ProtectedPath:
         """
         if not command or not self._name.search(command):
             return False
-        if len(command) > MAX_COMMAND_CHARS or "<<" in command:
+        if (
+            len(command) > MAX_COMMAND_CHARS
+            or "<<" in command
+            or _uses_unmodelled_syntax(command)
+        ):
             return True
         try:
             statements = _statements(command)
         except ValueError:
             return True
+        if any(_changes_what_a_program_is(statement) for statement in statements):
+            return True
         call = _Call(
             cwd,
             locations,
             cwd_is_reliable=not any(
-                statement.tokens[0].lstrip("({") in _DIRECTORY_CHANGERS
+                _programs(statement.tokens) & _DIRECTORY_CHANGERS
                 for statement in statements
             ),
             resets_plugin_root=any(
@@ -395,10 +442,15 @@ class ProtectedPath:
             ),
         )
         return any(
-            not self._statement_allowed(statement, call)
-            for statement in statements
-            if any(self._name.search(token) for token in statement.tokens)
+            any(self._names_the_file(statement) for statement in pipeline)
+            and not all(
+                self._statement_allowed(statement, call) for statement in pipeline
+            )
+            for pipeline in _pipelines(statements)
         )
+
+    def _names_the_file(self, statement: _Statement) -> bool:
+        return any(self._name.search(token) for token in statement.tokens)
 
     def _statement_allowed(self, statement: _Statement, call: _Call) -> bool:
         tokens = statement.tokens
@@ -410,14 +462,7 @@ class ProtectedPath:
         if program in _READ_ONLY_PROGRAMS:
             return True
         if program == "rg":
-            return not any(arg.startswith(_RG_DENIED_OPTION_PREFIXES) for arg in args)
-        if program == "find":
-            return not any(
-                arg in _FIND_DENIED_PRIMARIES or arg.startswith("-fprint")
-                for arg in args
-            )
-        if program == "git":
-            return self._git_reads_only(args)
+            return not any(_is_denied_rg_option(arg) for arg in args)
         if program == "rm":
             return self._allow_delete
         if program in ("cp", "mv"):
@@ -437,13 +482,6 @@ class ProtectedPath:
         tokens = statement.tokens
         return self._name.search(tokens[index], offset) is not None or any(
             self._name.search(token) for token in tokens[index + 1 :]
-        )
-
-    @staticmethod
-    def _git_reads_only(args: list[str]) -> bool:
-        subcommand = next((arg for arg in args if not _is_option(arg)), "")
-        return subcommand in _READ_ONLY_GIT_SUBCOMMANDS and not any(
-            arg.startswith(_GIT_DENIED_OPTION_PREFIXES) for arg in args
         )
 
     def _copies_the_file_out(self, args: list[str], call: _Call) -> bool:
@@ -485,6 +523,63 @@ class ProtectedPath:
         return resolved is not None and resolved in {
             _canonical_path(path) for path in self._sanctioned_scripts
         }
+
+
+def _uses_unmodelled_syntax(command: str) -> bool:
+    """True when `command` uses syntax a lexical read cannot follow: ANSI-C
+    quoting, a `${...}` expansion (other than a bare `${CLAUDE_PLUGIN_ROOT}`),
+    or the start of a function definition."""
+    return (
+        any(marker in command for marker in _QUOTING_WITH_ESCAPES)
+        or _BRACED_EXPANSION in command.replace(_PLAIN_PLUGIN_ROOT, "")
+        or _EMPTY_PARENTHESES.search(command) is not None
+    )
+
+
+def _programs(tokens: list[str]) -> frozenset[str]:
+    """The words of a statement that may be the program it runs: the first word
+    after any prefix keyword (`if`, `!`, `{`, ...) and leading assignments, or,
+    behind a wrapper such as `command` or `env`, every word after it."""
+    words = [token.lstrip("({!") for token in tokens]
+    for index, word in enumerate(words):
+        if not word or word in _STATEMENT_PREFIXES or _ASSIGNMENT.match(word):
+            continue
+        if word in _WRAPPER_PROGRAMS:
+            return frozenset(words[index + 1 :])
+        return frozenset({word})
+    return frozenset()
+
+
+def _changes_what_a_program_is(statement: _Statement) -> bool:
+    """True when the statement defines or rebinds a program, changes shell
+    state, or assigns a variable that changes how programs are found or run."""
+    return any(
+        _DENIED_ASSIGNMENT.match(token.lstrip("({!")) for token in statement.tokens
+    ) or bool(_programs(statement.tokens) & _STATE_CHANGING_PROGRAMS)
+
+
+def _pipelines(statements: list[_Statement]) -> list[list[_Statement]]:
+    """`statements` grouped into pipelines: runs of statements joined by `|`."""
+    pipelines: list[list[_Statement]] = []
+    current: list[_Statement] = []
+    for statement in statements:
+        current.append(statement)
+        if not statement.pipes_on:
+            pipelines.append(current)
+            current = []
+    if current:
+        pipelines.append(current)
+    return pipelines
+
+
+def _is_denied_rg_option(arg: str) -> bool:
+    """True for an `rg` option that runs a program (`--pre`, `--pre-glob`,
+    `--hostname-bin`), an abbreviation of one, or an option that extends one."""
+    if not arg.startswith("--"):
+        return False
+    return arg.startswith(("--pre", "--hostname-bin")) or any(
+        _is_long_option(arg, option) for option in _RG_DENIED_OPTIONS
+    )
 
 
 def _resolve(operand: str, call: _Call) -> str | None:

@@ -320,6 +320,8 @@ def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsy
         "rm " + _LEDGER_REL_PATH,
         "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'a').write('{}')\"",
         "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
+        # a pipeline that reads the ledger is held to the read-only allowlist
+        "cat " + _LEDGER_REL_PATH + " | tee /tmp/copy.jsonl",
     ],
 )
 def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
@@ -332,8 +334,7 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
         "tail -20 " + _LEDGER_REL_PATH,
         "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
-        # reads the ledger, writes elsewhere — tee's own target is not the ledger
-        "cat " + _LEDGER_REL_PATH + " | tee /tmp/copy.jsonl",
+        "cat " + _LEDGER_REL_PATH + " | wc -l",
         # write-shaped, but targets an unrelated file
         "echo '{}' >> .claude/metrics/session-digest.jsonl",
         "",

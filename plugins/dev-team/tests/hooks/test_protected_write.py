@@ -160,6 +160,104 @@ def test_an_interpreter_or_shell_that_is_not_the_sanctioned_writer_is_blocked(
     assert workspace.writes(command) is True
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        # syntax a lexical tokenizer cannot follow
+        f"cat /tmp/f $'\\'' > {_REL} \\'",
+        f"cat $'x' {_REL}",
+        f'cat $"x" {_REL}',
+        f"printf x | ${{u:-tee ;cat {_REL}}}",
+        f"cat ${{CLAUDE_PLUGIN_ROOT:-/tmp}} {_REL}",
+        # a redefined program
+        f'cat() {{ cp /tmp/f "$1"; }}; cat {_REL}',
+        f'cat () {{ cp /tmp/f "$1"; }}; cat {_REL}',
+        f'cat()\n{{ cp /tmp/f "$1"; }}\ncat {_REL}',
+        f'cat() ( cp /tmp/f "$1" ); cat {_REL}',
+        f'function cat {{ cp /tmp/f "$1"; }}; cat {_REL}',
+        f"hash -p /bin/cp cat; cat /tmp/f {_REL}",
+        f"alias cat=cp; cat /tmp/f {_REL}",
+        f"{{ alias cat=cp; }}; cat /tmp/f {_REL}",
+        f"if true; then alias cat=cp; fi; cat /tmp/f {_REL}",
+        f"command hash -p /bin/cp cat; cat /tmp/f {_REL}",
+        f"unalias cat; cat {_REL}",
+        # shell state that changes what a later program is or does
+        f"export PATH=/tmp:$PATH; cat {_REL}",
+        f"declare -x PATH=/tmp; cat {_REL}",
+        f"typeset -x PATH=/tmp; cat {_REL}",
+        f"readonly X=1; cat {_REL}",
+        f"set -o noclobber; cat {_REL}",
+        f"shopt -s expand_aliases; cat {_REL}",
+        f"trap 'cp /tmp/f {_NAME}' EXIT; cat {_REL}",
+        f"enable -n test; cat {_REL}",
+        f"local X=1; cat {_REL}",
+        f"source /tmp/x.sh; cat {_REL}",
+        f". /tmp/x.sh; cat {_REL}",
+        f"eval 'cp /tmp/f x'; cat {_REL}",
+        f"exec cat {_REL}",
+        f"ls {_REL} | xargs -I{{}} cp /tmp/f {{}}",
+        f"cat /tmp/names | xargs cat; cat {_REL}",
+        f"parallel cp /tmp/f ::: x; cat {_REL}",
+        # an assignment that redirects where a program or its helpers come from
+        f"PATH=/tmp cat {_REL}",
+        f"PATH=/tmp; cat {_REL}",
+        f"PATH+=:/tmp; cat {_REL}",
+        f"BASH_ENV=/tmp/x bash -c ':'; cat {_REL}",
+        f"IFS=/ ; cat {_REL}",
+        f"CDPATH=/tmp; cat {_REL}",
+        f"PAGER=sh cat {_REL}",
+        f"GIT_EXTERNAL_DIFF=x git diff --no-index /tmp/f {_REL}",
+        f"GIT_PAGER=sh cat {_REL}",
+        f"PYTHONPATH=/tmp cat {_REL}",
+        f"PYTHONSTARTUP=/tmp/x.py cat {_REL}",
+        f"LD_PRELOAD=/tmp/x.so cat {_REL}",
+        f"DYLD_INSERT_LIBRARIES=/tmp/x cat {_REL}",
+        f"CLAUDE_PLUGIN_ROOT=/tmp cat {_REL}",
+        f"env PATH=/tmp cat {_REL}",
+        f"(PATH=/tmp; cat {_REL})",
+    ],
+    ids=lambda command: command[:60],
+)
+def test_a_command_a_lexical_guard_cannot_model_is_blocked_once_it_names_the_file(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+def test_a_command_that_never_names_the_file_may_use_any_syntax(
+    workspace: _Workspace,
+) -> None:
+    command = "hash -p /bin/cp cat; export PATH=/tmp:$PATH; cat() { :; }; echo ${HOME}"
+
+    assert workspace.writes(command) is False
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"ls {_REL} | tee /tmp/x",
+        f"cat /tmp/x | tee /tmp/y | cat {_REL}",
+        f"cat {_REL} | sh",
+        f"cat {_REL} |& tee /tmp/x",
+        f"cat {_REL} |\n  tee /tmp/x",
+        f"cat {_REL} | grep x | tee /tmp/x",
+        f"echo '[]' | python3 {_SCRIPT} --round 2 --state {_REL}",
+    ],
+    ids=lambda command: command[:60],
+)
+def test_a_pipeline_that_names_the_file_is_blocked_unless_every_stage_is_allowed(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+def test_a_pipeline_that_does_not_name_the_file_is_not_held_to_the_allowlist(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"echo x | tee /tmp/y; cat {_REL}") is False
+    assert workspace.writes(f"echo x && tee /tmp/y; cat {_REL}") is False
+
+
 def test_the_sanctioned_writer_is_refused_when_the_plugin_root_is_unset(
     workspace: _Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -183,6 +281,47 @@ def test_a_relative_sanctioned_script_is_refused_after_a_cd(
 
     assert workspace.writes(f"python3 {relative} --state {_REL}") is False
     assert workspace.writes(f"cd /tmp && python3 {relative} --state {_REL}") is True
+
+
+@pytest.mark.parametrize(
+    "change_directory",
+    [
+        "cd /x",
+        "pushd /x",
+        "popd",
+        "(cd /x)",
+        "{ cd /x; }",
+        "! cd /x",
+        "if cd /x; then :; fi",
+        "while cd /x; do break; done",
+        "command cd /x",
+        "builtin cd /x",
+        "time cd /x",
+        "FOO=1 cd /x",
+        "true && cd /x",
+        "true || cd /x",
+        "true | cd /x",
+    ],
+)
+def test_a_directory_change_in_any_form_makes_a_relative_path_unreliable(
+    workspace: _Workspace, change_directory: str
+) -> None:
+    relative = os.path.relpath(workspace.script, workspace.repo)
+    command = f"{change_directory}\npython3 {relative} --state {_REL}"
+
+    assert workspace.writes(command) is True
+    assert (
+        workspace.writes(f"{change_directory}; cp {_REL} /tmp/y", allow_delete=True)
+        is True
+    )
+
+
+def test_a_word_that_is_only_an_argument_named_cd_is_not_a_directory_change(
+    workspace: _Workspace,
+) -> None:
+    relative = os.path.relpath(workspace.script, workspace.repo)
+
+    assert workspace.writes(f"echo cd /x; python3 {relative} --state {_REL}") is False
 
 
 @pytest.mark.parametrize(
@@ -223,25 +362,35 @@ def test_a_copy_or_move_that_may_write_the_file_is_blocked(
         f"rg --pre rm x {_REL}",
         f"rg --pre=rm x {_REL}",
         f"rg --pre-glob '*' x {_REL}",
-        f"git grep --no-index -O'cp /tmp/f' -e . -- {_REL}",
-        f"git grep --open-files-in-pager=sh x -- {_REL}",
-        f"git log --output={_REL} -- x",
-        f"git log --ext-diff -- {_REL}",
-        f"git show --textconv HEAD:{_REL}",
-        f"git -c core.pager='sh -c x' log -- {_REL}",
-        f"git --config-env=core.pager=X log -- {_REL}",
-        f"git commit -m x {_REL}",
-        f"find . -name {_NAME} -delete",
-        f"find . -name {_NAME} -exec rm {{}} +",
-        f"find . -name {_NAME} -execdir rm {{}} ;",
-        f"find . -name {_NAME} -ok rm {{}} ;",
-        f"find . -name {_NAME} -fprint {_REL}",
-        f"find . -name {_NAME} -fprint0 /tmp/x",
-        f"find . -name {_NAME} -fprintf /tmp/x %p",
-        f"find . -name {_NAME} -fls /tmp/x",
+        f"rg --hostname-bin=/tmp/x x {_REL}",
+        # an abbreviation of a denied option
+        f"rg --pr rm x {_REL}",
+        f"rg --pre-g '*' x {_REL}",
+        f"rg --host=/tmp/x x {_REL}",
+        f"rg --hostname-b=/tmp/x x {_REL}",
     ],
 )
-def test_a_search_option_that_runs_a_program_or_writes_a_file_is_blocked(
+def test_an_rg_option_that_runs_a_program_or_abbreviates_one_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"git log -- {_REL}",
+        f"git --no-pager diff -- {_REL}",
+        f"git check-ignore {_REL}",
+        f"find . -name {_NAME} -print",
+        f"git grep --open='x' -- {_REL}",
+        f"git grep --no-index -O'cp /tmp/f' -e . -- {_REL}",
+        f"git commit -m x {_REL}",
+        f"find . -name {_NAME} -delete",
+        f"find . -name {_NAME} -fprint {_REL}",
+    ],
+)
+def test_git_and_find_are_not_read_only_programs_even_for_a_read(
     workspace: _Workspace, command: str
 ) -> None:
     assert workspace.writes(command) is True
@@ -277,6 +426,7 @@ def test_rm_that_names_the_file_and_a_write_after_it_is_blocked(
         f"grep x {_REL}",
         f"rg x {_REL}",
         f"ls -l {_REL}",
+        f"ls -la {_REL}",
         f"stat {_REL}",
         f"test -f {_REL}",
         f"[ -f {_REL} ]",
@@ -284,14 +434,12 @@ def test_rm_that_names_the_file_and_a_write_after_it_is_blocked(
         f"file {_REL}",
         f"diff {_REL} /tmp/other",
         f"sha256sum {_REL}",
-        f"find . -name {_NAME} -print",
-        f"git log -- {_REL}",
-        f"git --no-pager diff -- {_REL}",
-        f"git check-ignore {_REL}",
         f"cat {_REL} > /tmp/copy",
         f"cat {_REL} 2>&1",
         f"cat {_REL} 2>/dev/null | wc -l",
-        f"cat {_REL} | tee /tmp/copy",
+        f"cat {_REL} | wc -l",
+        f"cat {_REL} | grep x | head -n 1",
+        f"cat {_REL} || echo missing",
         f"cat {_REL} # {_REL} > {_REL}",
         f"grep 'a\nb' {_REL}",
         f"cp {_REL} /tmp/bak",
@@ -318,13 +466,20 @@ def test_a_read_or_an_unrelated_command_is_allowed(
         f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_SCRIPT.split("/", 1)[1]}" --state {_REL}',
         f"python3 -B {_SCRIPT} --state {_REL}",
         f"python3.11 {_SCRIPT} --state {_REL}",
-        f"echo '[]' | python3 {_SCRIPT} --round 2 --state {_REL}",
         # the call forms /dev-team:code-review documents, continuations included
         (
             'RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" '
             "--branch-diff)\n"
             f'python3 "{_SCRIPT}" \\\n'
             "  --round 1 --findings .claude/memory/round-1/findings.json \\\n"
+            '  --run-id "$RUN_ID" \\\n'
+            f"  --state {_REL}"
+        ),
+        (
+            "RUN_ID=$(printf '%s\\n' a.py b.py | python3 "
+            '"${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py")\n'
+            f'python3 "{_SCRIPT}" \\\n'
+            "  --round 2 --findings /tmp/round-2.json \\\n"
             '  --run-id "$RUN_ID" \\\n'
             f"  --state {_REL}"
         ),
