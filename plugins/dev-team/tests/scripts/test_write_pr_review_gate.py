@@ -698,12 +698,7 @@ def _doc_only_commands() -> list[str]:
     return re.findall(r"```bash\n(.*?)```", section, re.DOTALL)
 
 
-def test_a_doc_only_review_clears_an_earlier_round_cap_and_writes_the_gate(
-    tmp_path: Path,
-) -> None:
-    repo = _feature_repo(tmp_path, "docs/guide.md")
-    _write_round_ledger(repo, reason="round-cap")
-
+def _run_doc_only_path(repo: Path) -> None:
     for command in _doc_only_commands():
         subprocess.run(
             ["bash", "-c", command],
@@ -712,5 +707,44 @@ def test_a_doc_only_review_clears_an_earlier_round_cap_and_writes_the_gate(
             check=False,
         )
 
+
+def test_an_earlier_round_cap_does_not_refuse_a_doc_only_review(
+    tmp_path: Path,
+) -> None:
+    repo = _feature_repo(tmp_path, "docs/guide.md")
+    _write_round_ledger(repo, reason="round-cap")
+
+    _run_doc_only_path(repo)
+
     written = (repo / _GATE).read_text().strip() if (repo / _GATE).exists() else None
     assert written == branch_diff_gate_hash("main", cwd=repo)
+
+
+def test_the_doc_only_path_does_not_clear_a_code_branchs_round_cap(
+    repo: Path,
+) -> None:
+    """The path runs when the review's target files are documentation, even if
+    the branch also holds code a full panel reviewed up to the round cap."""
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="round-cap")
+
+    _run_doc_only_path(repo)
+    later = _run_gate_writer(repo, "--overall", "pass")
+
+    assert "round cap reached" in later.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_forced_review_of_a_doc_only_branch_still_refuses_at_the_round_cap(
+    tmp_path: Path,
+) -> None:
+    """No exemption event: a panel reviewed the docs, so its round cap counts."""
+    repo = _feature_repo(tmp_path, "docs/guide.md")
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="round-cap")
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert "round cap reached" in result.stderr
+    assert not (repo / _GATE).exists()

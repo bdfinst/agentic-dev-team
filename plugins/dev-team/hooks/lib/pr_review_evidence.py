@@ -109,6 +109,12 @@ class GateVerdict:
         self.matched_rule = matched_rule
 
 
+#: The verdict `evidence_verdict` returns when the doc-only exemption passes the
+#: branch diff. Compare with `is`: a pass that review dispatches earned is another
+#: object.
+DOC_ONLY_EXEMPT = GateVerdict(True)
+
+
 def _branch_diff(base_ref: str, cwd: str | None) -> BranchDiff | None:
     """Return the `BranchDiff` for `git diff <base>...HEAD`, or `None` when
     git could not be asked at all — "couldn't determine", not "nothing
@@ -138,7 +144,7 @@ def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
 
 def _doc_only_exemption_verdict(evidence, files: list[str]) -> GateVerdict | None:
     if evidence.doc_only_exempt and is_doc_only_changeset(files):
-        return GateVerdict(True)
+        return DOC_ONLY_EXEMPT
     return None
 
 

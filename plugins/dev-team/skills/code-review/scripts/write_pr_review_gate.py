@@ -16,7 +16,10 @@ condition:
   entered the fix loop (report-only), not an escalation. `--escalated` can
   only make the check stricter. A ledger that is absent, malformed, empty, 24 h
   old or older, has no usable start time, or is for another changeset is no
-  evidence, and `--escalated` decides.
+  evidence, and `--escalated` decides. The ledger is not read when the doc-only
+  exemption passes the whole branch diff: that path stops before round 1, so it
+  has no round of its own. The exemption then holds for that content, even if a
+  forced review of it reached the round cap; `--escalated` still refuses.
 - **Branch-diff hash**: computed here, the same way the PR hook does.
 - **Dispatch failures, recency, lens-roster coverage, doc-only exemption**:
   read from the dispatch ledger by `hooks/lib/pr_review_evidence.py`, the
@@ -159,13 +162,14 @@ def main(argv=None) -> int:
     if state is None:
         return _refuse("could not compute the branch diff", gate_file)
 
-    round_ledger = _round_ledger_verdict(cwd, state.diff.files)
-    if round_ledger.notice:
-        print(round_ledger.notice, file=sys.stderr)
-    if round_ledger.refusal is not None:
-        return _refuse(round_ledger.refusal, gate_file)
-
     verdict = evidence.evidence_verdict(state.current_hash, cwd, state.diff)
+    if verdict is not evidence.DOC_ONLY_EXEMPT:
+        round_ledger = _round_ledger_verdict(cwd, state.diff.files)
+        if round_ledger.notice:
+            print(round_ledger.notice, file=sys.stderr)
+        if round_ledger.refusal is not None:
+            return _refuse(round_ledger.refusal, gate_file)
+
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 
