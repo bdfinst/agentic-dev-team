@@ -1,0 +1,31 @@
+apiVersion: mocks.microcks.io/v1alpha1
+kind: APIExamples
+metadata:
+  name: Spike Orders API
+  version: 1.0.0
+operations:
+  'GET /orders/{id}':
+    existing-secondary:
+      request:
+        parameters:
+          id: o-2
+      response:
+        mediaType: application/json
+        body:
+          id: o-2
+          sku: gadget
+          quantity: 5
+  'POST /orders':
+    valid-secondary:
+      request:
+        mediaType: application/json
+        body:
+          sku: gadget
+          quantity: 5
+      response:
+        status: 201
+        mediaType: application/json
+        body:
+          id: o-2
+          sku: gadget
+          quantity: 5

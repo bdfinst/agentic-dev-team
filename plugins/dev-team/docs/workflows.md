@@ -122,7 +122,7 @@ The plugin has two multi-phase pipelines with inter-phase gates.
 | --- | --- | --- | --- |
 | `/mutation-testing` | `skills/mutation-testing/SKILL.md` | Run a real mutation testing tool and triage survivors | `[--scope <files-or-globs>] [--emit-json <path>] [--workflow-managed-approval]` |
 | `/coverage-baseline` | `skills/coverage-baseline/SKILL.md` | Capture line+branch coverage percentages as the pre-improvement baseline | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>]` |
-| `/coverage-delta` | `skills/coverage-delta/SKILL.md` | Re-run coverage and post delta vs. baseline after each Story closes | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>]` |
+| `/coverage-delta` | `skills/coverage-delta/SKILL.md` | Re-run coverage and post delta vs. baseline after each Story closes | `<repo-path> [--parent <issue-url>] [--repo-slug <slug>] [--workflow <name>] [--story <id-or-path>] [--story-files <glob-or-comma-list>] [--story-kind <name>]` |
 | `/farley-score` | `skills/farley-score/SKILL.md` | Evaluate test quality using Dave Farley's 8 properties with a weighted Farley Score | `[path]` |
 | `/gherkin-derive` | `skills/gherkin-derive/SKILL.md` | Standalone Gherkin derivation from code — discovers the public surface, recommends BDD binding mode | `<repo-path> [--mode none\|xunit-with-annotations\|bdd-runner] [--repo-slug <slug>]` |
 | `/gherkin-public` | `skills/gherkin-public/SKILL.md` | Author Gherkin scenarios for the entire public interface at the observable boundary | `<repo-path> [--repo-slug <slug>] [--parent <issue-url>] [--create-stories]` |

@@ -154,7 +154,7 @@ For the header block and closing Provenance section, follow `knowledge/report-te
 | Source (repo / Postman / manual / …) | Location | Behaviors it covers | Why it's an anti-pattern here |
 ### CD-fitness gaps
 | Gap | Type | Evidence (file) | Impact |
-`Type` includes `Provider-side contract` for provider verification, consumer-contract replay, and deploy-gate gaps.
+`Type` includes `Contract` (consumer-side contract-test gaps) and `Provider-side contract` (provider verification, consumer-contract replay, deploy-gate gaps).
 ### Provider-side contract (services this app provides)
 | Provider | Consumers | Verified in pipeline? | Consumer contracts replayed? | Deploy gate (e.g. `can-i-deploy`) |
 ### Testable seams & achievable baseline (under-tested components)
@@ -170,6 +170,7 @@ When a Downstream-service `Build (Fake)` row resolves to a virtual-service libra
 1. … → 2. … (lowest-risk first, each independently shippable)
 ### Next steps
 - Refactor/seams → /plan or /build; per-file smells → /test-design
+- A `### CD-fitness gaps` row of type `Contract` or `Provider-side contract` names the component → the user runs `/contract-testing "<target>" --component "<component>"`; this skill never runs it
 ## Provenance
 - Repository: `<repo path>`
 - Branch / SHA: `<branch>` / `<sha>`

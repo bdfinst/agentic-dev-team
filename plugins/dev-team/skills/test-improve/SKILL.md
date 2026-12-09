@@ -23,7 +23,8 @@ You have been invoked with the `/test-improve` command.
 1. **Delegate every phase.** Call the owning skill or agent (`/test-health`,
    `/gherkin-derive`, `/issues-from-assessment`, `/build`, `/coverage-baseline`,
    `/coverage-delta`, `/mutation-testing`, `mutation-kill` agent,
-   `/quality-targets-converge`, `/test-design`, `/code-review`, `/apply-fixes`).
+   `/quality-targets-converge`, `/test-design`, `/code-review`, `/apply-fixes`,
+   `/contract-testing`).
    Never re-implement their logic here.
 2. **Honor the human gates.** Do not advance past a gate without explicit
    approval.
