@@ -72,6 +72,7 @@ from lane_fixtures_integrate import (
     seed_dispatch_failure,
     seed_dispatches_for_other_content,
     seed_doc_only_exemption,
+    seed_every_lens_disabled,
     seed_full_panel,
     seed_gate,
     seed_gate_is_a_directory,
@@ -268,6 +269,9 @@ BLOCKING_GATE_STATES = {
     ),
     "right hash, one dispatch": GateState(
         seed_one_dispatch, "lane.txt", "lens-roster-incomplete"
+    ),
+    "right hash, every lens disabled": GateState(
+        seed_every_lens_disabled, "lane.txt", "lens-roster-unresolvable"
     ),
     "gate file is a directory": GateState(
         seed_gate_is_a_directory, "lane.txt", "pre-pr-review"

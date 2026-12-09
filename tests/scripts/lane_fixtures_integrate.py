@@ -51,6 +51,7 @@ from _repo_root import REPO_ROOT
 import lane
 import lane_core
 from pr_review_evidence import WINDOW_SECONDS
+from review_agent_registry import default_agents_dir, registered_review_agent_names
 from review_gate_hash import branch_diff_gate_hash
 from review_panel import full_review_panel
 
@@ -204,6 +205,32 @@ def seed_one_dispatch(composed, gate_hash):
 
 
 def seed_full_panel(composed, gate_hash):
+    seed_gate(composed.path, composed.trunk_ref)
+
+
+def seed_every_lens_disabled(composed, gate_hash):
+    """Trunk disables every review agent; the lane has the matching gate and a full panel.
+
+    `review-config.json` is read at the merge base of the lane and trunk, so it
+    is committed on trunk, moved into origin and the lane rebased onto it. The
+    lane's diff is unchanged, so its gate hash is too, and the roster the diff
+    needs comes back empty: no roster can be computed.
+    """
+    agents = registered_review_agent_names(default_agents_dir())
+    config = {"agents": {name: {"enabled": False} for name in sorted(agents)}}
+    commit_file(
+        composed.repo.path,
+        "review-config.json",
+        json.dumps(config),
+        "disable every review agent",
+    )
+    # Moved into the bare origin by fetching, as `advance_origin` does: the argv
+    # oracle forbids a `push` anywhere.
+    git(
+        composed.repo.origin, "fetch", "-q", str(composed.repo.path), f"{TRUNK}:{TRUNK}"
+    )
+    git(composed.repo.path, "fetch", "-q", "origin")
+    git(composed.path, "rebase", "-q", composed.trunk_ref)
     seed_gate(composed.path, composed.trunk_ref)
 
 
