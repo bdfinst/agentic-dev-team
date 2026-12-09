@@ -675,6 +675,29 @@ def _verify_command_with_threshold_zero(_sandbox: Sandbox) -> Invocation:
     return _bash_call("pytest -q", env={"DEV_TEAM_VERIFY_THRESHOLD": "0"})
 
 
+_PROTO_PUSH_BLOCK = (
+    "[BLOCK] proto_push_guard: proto/login is a local-only prototype branch and "
+    "must not be pushed. Run /web-prototype graduate to publish a handoff branch "
+    "for review instead.\n"
+)
+
+
+def _push_naming_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("branch", "proto/login")
+    return _bash_call("git push fork proto/login")
+
+
+def _bare_push_from_a_prototype_branch(sandbox: Sandbox) -> Invocation:
+    sandbox.init_repo()
+    sandbox.git("checkout", "-q", "-b", "proto/login")
+    return _bash_call("git push")
+
+
+def _bare_push_outside_a_repository(_sandbox: Sandbox) -> Invocation:
+    return _bash_call("git push")
+
+
 def _plain_command(_sandbox: Sandbox) -> Invocation:
     return _bash_call("ls")
 
@@ -1331,6 +1354,31 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             ),
         ),
     ),
+    "proto_push_guard.py": (
+        BlockCase(
+            rule="named-ref",
+            arrange=_push_naming_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="bare-push",
+            arrange=_bare_push_from_a_prototype_branch,
+            on_stdout=False,
+            message=_PROTO_PUSH_BLOCK,
+        ),
+        BlockCase(
+            rule="unreadable-branch",
+            arrange=_bare_push_outside_a_repository,
+            on_stdout=False,
+            message=(
+                "[BLOCK] proto_push_guard: the branch could not be checked (the "
+                "current branch could not be read), so this push is blocked in "
+                "case it sends a local-only prototype branch. Name the branch to "
+                "push, or run it where the current branch can be read.\n"
+            ),
+        ),
+    ),
     "refactor_test_bash_guard.py": (
         BlockCase(
             rule="redirect",
@@ -1537,6 +1585,7 @@ ALLOW_STATES: dict[str, Callable[[Sandbox], Invocation]] = {
     "pre_commit_knowledge_index.py": _fresh_knowledge_index,
     "pre_pr_review.py": _pr_with_ledger("record"),
     "pre_tool_guard.py": _source_write,
+    "proto_push_guard.py": _plain_command,
     "refactor_test_bash_guard.py": _source_redirect_during_refactor,
     "refactor_test_freeze_guard.py": _source_write_during_refactor,
     "scan_bash_command_for_banned_scripts.py": _redirect_to_python_module,
