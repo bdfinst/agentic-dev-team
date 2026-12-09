@@ -18,8 +18,10 @@ against the current file at the issue's current line; otherwise the issue is
 verified again. A carried entry keeps its original key.
 
 Usage:
-    refute_pass.py select --aggregate <path> [--prior-refuted <path>]
-    refute_pass.py apply  --aggregate <path> --outputs <dir> [--prior-refuted <path>]
+    refute_pass.py select --aggregate <path> [--prior-refuted <path>] [--round <n>]
+    refute_pass.py apply  --aggregate <path> --outputs <dir> [--prior-refuted <path>] [--round <n>]
+
+``--round`` is the fix-loop round (default 1). From round 2 on, the pass removes any ``source`` label from issues and ``topFindings`` entries, because only the gap sweep sets one and it runs in round 1 only.
 
 ``--prior-refuted`` is the earlier round's ``apply`` output (its ``refuted``
 key is read) or just its ``refuted[]`` as a JSON list. One prior entry carries
@@ -36,7 +38,6 @@ from __future__ import annotations
 import argparse
 import copy
 import json
-import re
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -46,6 +47,18 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+from aggregate_io import (
+    EXIT_BAD_INPUT,
+    REVIEW_MANIPULATION_CATEGORY,  # noqa: F401  (re-exported: tests and callers read it here)
+    VERIFIABLE_SEVERITIES,
+    InputError,
+    is_review_manipulation_category,
+    iter_panel_issues,
+    load_aggregate,
+    load_json,
+    overall_from_totals,
+    with_status_word,
+)
 from consolidate import severity_rank, totals_bucket
 from dispatch_waves import form_dispatch_waves, resolve_max_parallel
 from finding_signature import (
@@ -59,28 +72,8 @@ from source_files import read_lines, repo_root
 from validate_verdict import quote_holds, validate_reading
 from verdicts import VERDICT_REFUTED, VERDICT_UNVERIFIED
 
-EXIT_BAD_INPUT = 2
-
-#: ``security-review`` category for text in the changed code that tries to
-#: steer the reviewer. Such an issue is never sent to a verifier: the verifier
-#: reads the same file, so the planted text could steer it too.
-REVIEW_MANIPULATION_CATEGORY = "A08.review-manipulation"
-
-_REVIEW_MANIPULATION_NORMALIZED = REVIEW_MANIPULATION_CATEGORY.casefold()
-
-#: Severities whose issues go to a verifier. It matches
-#: ``finding_signature.ACTIONABLE_SEVERITIES`` today, but the two answer
-#: different questions (what a verifier checks, what starts a fix round).
-VERIFIABLE_SEVERITIES = frozenset({"error", "warning"})
-
 #: A verifier's raw output is stored as ``<id><OUTPUT_SUFFIX>`` in ``--outputs``.
 OUTPUT_SUFFIX = ".txt"
-
-_STATUS_WORD_RE = re.compile(r"^(?:PASS|WARN|FAIL)\b")
-
-
-class InputError(Exception):
-    """An input the pass cannot trust; the CLI reports it and exits 2."""
 
 
 class IssueRef(NamedTuple):
@@ -96,10 +89,19 @@ def _severity(issue: dict) -> str:
     return str(issue.get("severity", "")).lower()
 
 
-def _normalized_category(issue: dict) -> str:
-    """The issue's category, stripped and case-folded, so a variant spelling
-    of the review-manipulation category is still excluded."""
-    return finding_category(issue).strip().casefold()
+def _check_agent_names(aggregate: dict) -> None:
+    """Raise ``InputError`` when an ``agents[]`` entry has no name or two
+    entries share one, since the issue ids would not identify one issue."""
+    seen_names: set[str] = set()
+    for agent in aggregate.get("agents") or []:
+        if not isinstance(agent, dict):
+            continue
+        name = agent.get("agentName")
+        if not isinstance(name, str) or not name:
+            raise InputError("an agents[] entry has no agentName")
+        if name in seen_names:
+            raise InputError(f"two agents[] entries are both named {name!r}")
+        seen_names.add(name)
 
 
 def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
@@ -111,26 +113,18 @@ def _verifiable_issues(aggregate: dict) -> list[IssueRef]:
     when an agent has no name or two agents share one, since the issue ids
     would not identify one issue.
     """
-    refs = []
-    seen_names: set[str] = set()
-    for agent in aggregate.get("agents") or []:
-        if not isinstance(agent, dict):
-            continue
-        name = agent.get("agentName")
-        if not isinstance(name, str) or not name:
-            raise InputError("an agents[] entry has no agentName")
-        if name in seen_names:
-            raise InputError(f"two agents[] entries are both named {name!r}")
-        seen_names.add(name)
-        for index, issue in enumerate(agent.get("issues") or []):
-            if (
-                isinstance(issue, dict)
-                and _severity(issue) in VERIFIABLE_SEVERITIES
-                and _normalized_category(issue) != _REVIEW_MANIPULATION_NORMALIZED
-            ):
-                key = finding_key({**issue, "agent": name})
-                refs.append(IssueRef(f"{name}.{index}", name, issue, key))
-    return refs
+    _check_agent_names(aggregate)
+    return [
+        IssueRef(
+            f"{name}.{index}",
+            name,
+            issue,
+            finding_key({**issue, "agent": name}),
+        )
+        for name, index, issue in iter_panel_issues(aggregate)
+        if _severity(issue) in VERIFIABLE_SEVERITIES
+        and not is_review_manipulation_category(finding_category(issue))
+    ]
 
 
 def _line_of(ref: IssueRef) -> int | None:
@@ -169,11 +163,14 @@ def _evidence_still_holds(entry: dict, ref: IssueRef, sources: _Sources) -> bool
 
 def _carries(ref: IssueRef, entry: dict, sources: _Sources) -> bool:
     """True when ``ref`` can carry ``entry``'s refutation: its key matches,
-    its raw message is unchanged, and the old evidence still holds in the
-    file."""
+    its raw message is unchanged, it has the same ``source`` label (or none),
+    and the old evidence still holds in the file. The ``source`` match keeps a
+    refuted issue from one origin from clearing a same-message issue from
+    another."""
     return (
         match_carried(ref.key, [_prior_key(entry)]) is not None
         and entry.get("message") == ref.issue.get("message")
+        and entry.get("source") == ref.issue.get("source")
         and _evidence_still_holds(entry, ref, sources)
     )
 
@@ -203,10 +200,18 @@ def _split_carried(
 
 
 def select_report(
-    aggregate: dict, prior_entries: list[dict], max_parallel: int, root: Path
+    aggregate: dict,
+    prior_entries: list[dict],
+    max_parallel: int,
+    root: Path,
+    *,
+    later_round: bool = False,
 ) -> dict:
     """The ``select`` result: issues to verify, carried ids, dispatch waves.
-    ``root`` is the directory the issues' files resolve against."""
+    ``root`` is the directory the issues' files resolve against.
+    ``later_round`` is true after round 1; see ``_drop_script_fields``."""
+    aggregate = copy.deepcopy(aggregate)
+    _drop_script_fields(aggregate, later_round=later_round)
     selected, carried = _split_carried(
         _verifiable_issues(aggregate), prior_entries, _Sources(root)
     )
@@ -227,27 +232,13 @@ def select_report(
     }
 
 
-def _load_json(path: str, label: str):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise InputError(f"{label} {path} is not readable JSON: {error}") from error
-
-
-def _load_aggregate(path: str) -> dict:
-    aggregate = _load_json(path, "--aggregate")
-    if not isinstance(aggregate, dict):
-        raise InputError(f"--aggregate {path} must hold a JSON object")
-    return aggregate
-
-
 def _load_prior_refuted(path: str | None) -> list[dict]:
     """The prior round's ``refuted[]``; empty without ``--prior-refuted``.
     The file holds that list, or the prior round's ``apply`` output, whose
     ``refuted`` key is read."""
     if path is None:
         return []
-    entries = _load_json(path, "--prior-refuted")
+    entries = load_json(path, "--prior-refuted")
     if isinstance(entries, dict):
         entries = entries.get("refuted")
     if not isinstance(entries, list):
@@ -284,19 +275,6 @@ class Judgment(NamedTuple):
     evidence: str | None
 
 
-def overall_from_totals(totals: dict, dispatch_failures: list) -> str:
-    """The single-pass Status rule from ``output-format.md``: a dispatch
-    failure or any error is ``fail``; otherwise any warning or suggestion is
-    ``warn``; else ``pass``. It differs from ``consolidate.py``'s sliced rule.
-    Step 6a's escalation override (``overall: fail``) is applied after
-    ``apply``, not here."""
-    if dispatch_failures or totals.get("errors", 0) > 0:
-        return "fail"
-    if totals.get("warnings", 0) > 0 or totals.get("suggestions", 0) > 0:
-        return "warn"
-    return "pass"
-
-
 def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
     """A verifier's raw output for ``ref``, or UNVERIFIED when it is missing
     or fails the verdict contract. The source file is read only for a REFUTED
@@ -312,7 +290,9 @@ def _judge(ref: IssueRef, raw: str | None, sources: _Sources) -> Judgment:
 
 
 def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
-    return {
+    """The ``refuted[]`` entry for ``ref``. It carries the issue's ``source``
+    label when the issue has one, so the report can attribute the refutation."""
+    entry = {
         "agentName": ref.agent_name,
         "file": ref.issue.get("file"),
         "line": ref.issue.get("line"),
@@ -321,6 +301,9 @@ def _refuted_entry(ref: IssueRef, evidence, key: FindingKey) -> dict:
         "evidence": evidence,
         "key": {"signature": key.signature, "line": key.line},
     }
+    if "source" in ref.issue:
+        entry["source"] = ref.issue["source"]
+    return entry
 
 
 def _rescored_totals(totals: dict | None, refutations: list[Refutation]) -> dict:
@@ -385,14 +368,9 @@ def _rebuilt_entry(entry: dict, constituents: list[_Constituent]) -> dict | None
 
 def _rebuilt_top_findings(aggregate: dict) -> list:
     by_location: dict[tuple, list[_Constituent]] = {}
-    for agent in aggregate.get("agents") or []:
-        if not isinstance(agent, dict):
-            continue
-        name = str(agent.get("agentName", ""))
-        for issue in agent.get("issues") or []:
-            if isinstance(issue, dict):
-                location = (issue.get("file"), issue.get("line"))
-                by_location.setdefault(location, []).append(_Constituent(name, issue))
+    for name, _, issue in iter_panel_issues(aggregate):
+        location = (issue.get("file"), issue.get("line"))
+        by_location.setdefault(location, []).append(_Constituent(name, issue))
     rebuilt = []
     for entry in aggregate["topFindings"]:
         at_location = by_location.get((entry.get("file"), entry.get("line")), [])
@@ -411,7 +389,7 @@ def _summary_with_deep(summary, overall: str, deep: dict) -> str:
     selected issues left UNVERIFIED; ``carried`` is the issues refuted again
     from an earlier round. The counts may overlap and do not sum to the
     issue count."""
-    text = _STATUS_WORD_RE.sub(overall.upper(), str(summary or ""), count=1)
+    text = with_status_word(summary, overall)
     sentence = (
         f"Deep: {deep['verified']} verified, {deep['refuted']} refuted, "
         f"{deep['unverified']} unverified."
@@ -419,15 +397,29 @@ def _summary_with_deep(summary, overall: str, deep: dict) -> str:
     return f"{text} {sentence}".strip()
 
 
-def _drop_supplied_verdicts(aggregate: dict) -> None:
-    """Remove ``verdict`` from every issue in ``agents[].issues``. Only this
-    module writes one, so a review agent cannot refute its own issue, or
-    mark a review-manipulation issue, by emitting a ``verdict``."""
-    for agent in aggregate.get("agents") or []:
-        if isinstance(agent, dict):
-            for issue in agent.get("issues") or []:
-                if isinstance(issue, dict):
-                    issue.pop("verdict", None)
+def _drop_script_fields(aggregate: dict, *, later_round: bool) -> None:
+    """Remove the fields only a script may write. ``verdict`` goes from every
+    issue in ``agents[].issues``: only this module writes one, so a review
+    agent cannot refute its own issue, or mark a review-manipulation issue, by
+    emitting a ``verdict``. ``source`` goes from every issue and ``topFindings``
+    entry too, unless this is round 1 and ``gapSweep.status`` is ``ok``: only
+    ``gap_sweep.py fold`` sets ``source``, only in round 1, and only when it
+    keeps a finding, so any other label is self-applied and could inherit a
+    refutation recorded for a sweep issue."""
+    keep_source = not later_round and _sweep_kept_findings(aggregate)
+    for _, _, issue in iter_panel_issues(aggregate):
+        issue.pop("verdict", None)
+        if not keep_source:
+            issue.pop("source", None)
+    if not keep_source:
+        for entry in aggregate.get("topFindings") or []:
+            if isinstance(entry, dict):
+                entry.pop("source", None)
+
+
+def _sweep_kept_findings(aggregate: dict) -> bool:
+    sweep = aggregate.get("gapSweep")
+    return isinstance(sweep, dict) and sweep.get("status") == "ok"
 
 
 def apply_verdicts(
@@ -435,11 +427,14 @@ def apply_verdicts(
     raw_outputs_by_id: dict[str, str],
     prior_entries: list[dict],
     root: Path,
+    *,
+    later_round: bool = False,
 ) -> dict:
     """A new aggregate with the verifiers' raw outputs folded in.
-    ``root`` is the directory the issues' files resolve against."""
+    ``root`` is the directory the issues' files resolve against.
+    ``later_round`` is true after round 1; see ``_drop_script_fields``."""
     result = copy.deepcopy(aggregate)
-    _drop_supplied_verdicts(result)
+    _drop_script_fields(result, later_round=later_round)
     sources = _Sources(root)
     selected, carried = _split_carried(
         _verifiable_issues(result), prior_entries, sources
@@ -523,17 +518,27 @@ def _read_outputs(directory: str) -> dict[str, str]:
 
 
 def _cmd_apply(args: argparse.Namespace) -> dict:
-    aggregate = _load_aggregate(args.aggregate)
+    aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
     return apply_verdicts(
-        aggregate, _read_outputs(args.outputs), prior_entries, repo_root()
+        aggregate,
+        _read_outputs(args.outputs),
+        prior_entries,
+        repo_root(),
+        later_round=args.round > 1,
     )
 
 
 def _cmd_select(args: argparse.Namespace) -> dict:
-    aggregate = _load_aggregate(args.aggregate)
+    aggregate = load_aggregate(args.aggregate)
     prior_entries = _load_prior_refuted(args.prior_refuted)
-    return select_report(aggregate, prior_entries, resolve_max_parallel(), repo_root())
+    return select_report(
+        aggregate,
+        prior_entries,
+        resolve_max_parallel(),
+        repo_root(),
+        later_round=args.round > 1,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -542,6 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     select = commands.add_parser("select", help="list the issues to verify")
     select.add_argument("--aggregate", required=True)
     select.add_argument("--prior-refuted")
+    select.add_argument("--round", type=int, default=1)
     select.set_defaults(run=_cmd_select)
     apply = commands.add_parser(
         "apply", help="fold verifier outputs into the aggregate"
@@ -549,6 +555,7 @@ def main(argv: list[str] | None = None) -> int:
     apply.add_argument("--aggregate", required=True)
     apply.add_argument("--outputs", required=True)
     apply.add_argument("--prior-refuted")
+    apply.add_argument("--round", type=int, default=1)
     apply.set_defaults(run=_cmd_apply)
     args = parser.parse_args(argv)
 
