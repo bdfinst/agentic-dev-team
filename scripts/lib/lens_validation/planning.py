@@ -81,7 +81,7 @@ def plan_lens_run(
     lens: str,
     *,
     trials: TrialCount,
-    extra_cases: Sequence[str],
+    extra_case_ids: Sequence[str],
     runs_dir: Path,
     now: datetime,
     rng: random.Random,
@@ -102,13 +102,13 @@ def plan_lens_run(
         UsageError: an agent file, a case or a price is unusable, or the artifact
             path is unavailable.
     """
-    pre = _preflight(lens, extra_cases, eval_paths, pricing_table)
+    pre = _preflight(lens, extra_case_ids, eval_paths, pricing_table)
     with tempfile.TemporaryDirectory(prefix=GRADED_DIR_PREFIX) as graded_dir:
         graded = Path(graded_dir)
         write_graded_entries(lens, pre.cases, graded)
         graded_paths = dataclasses.replace(eval_paths, expected_dir=graded)
         fixtures = resolve_fixtures(
-            lens, list(pre.cases.stems), graded, eval_paths.fixtures_dir
+            lens, list(pre.cases.case_ids), graded, eval_paths.fixtures_dir
         )
         check_fixture_entries(lens, fixtures, graded_paths)
         run_id, artifact_path = resume or (
@@ -135,7 +135,7 @@ def plan_lens_run(
 
 
 def _preflight(
-    lens: str, extra_cases: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
+    lens: str, extra_case_ids: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
 ) -> _Preflight:
     built = lens_arms.build_arms(lens, eval_paths)
     planned_arms = (
@@ -157,7 +157,7 @@ def _preflight(
         built.roster,
         eval_paths.expected_dir,
         eval_paths.fixtures_dir,
-        extra_cases,
+        extra_case_ids,
     )
     return _Preflight(
         planned_arms,
@@ -184,16 +184,16 @@ def _build_plan(
         metadata=metadata,
         artifact_path=artifact_path,
         grading=DEFAULT_GRADING,
-        arm_stems=_arm_stems(pre.planned_arms, pre.cases),
+        arm_stems=_arm_case_ids(pre.planned_arms, pre.cases),
     )
 
 
-def _arm_stems(
+def _arm_case_ids(
     planned_arms: Sequence[Arm], cases: LensCases
 ) -> dict[str, frozenset[str]]:
     """Every case for a baseline arm, the lens's own for the lens arm."""
-    every = frozenset(cases.stems)
+    every = frozenset(cases.case_ids)
     return {
-        arm.label: every if arm.label in BASELINE_LABELS else cases.own_stems
+        arm.label: every if arm.label in BASELINE_LABELS else cases.own_case_ids
         for arm in planned_arms
     }

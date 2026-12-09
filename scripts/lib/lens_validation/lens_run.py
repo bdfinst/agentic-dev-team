@@ -21,7 +21,7 @@ class IncompleteRunError(ValueError):
 class LensRun:
     """What a finished lens run says about one lens.
 
-    `own_cases` are the lens's own cases, finding and clean; `clean_cases` are the
+    `own_case_ids` are the lens's own cases, finding and clean; `clean_case_ids` are the
     ones among them that expect no finding. `trials` are every trial of every
     arm, replaced harness errors included. A lens that is B-correctness has its
     own trials under its own label as well.
@@ -29,8 +29,8 @@ class LensRun:
 
     run_id: str
     lens: str
-    own_cases: frozenset[str]
-    clean_cases: frozenset[str]
+    own_case_ids: frozenset[str]
+    clean_case_ids: frozenset[str]
     trials: tuple[TrialRecord, ...]
     trials_per_case: int
 
@@ -49,12 +49,12 @@ def read_lens_run(raw: Mapping) -> LensRun:
     run = read_artifact(raw)
     if run.incomplete:
         raise IncompleteRunError(f"run {run.run_id} is incomplete")
-    own_cases = frozenset(meta.lens_cases)
+    own_case_ids = frozenset(meta.own_case_ids)
     return LensRun(
         run_id=run.run_id,
         lens=meta.lens,
-        own_cases=own_cases,
-        clean_cases=run.clean_cases & own_cases,
+        own_case_ids=own_case_ids,
+        clean_case_ids=run.clean_cases & own_case_ids,
         trials=run.trials,
         trials_per_case=meta.trials_per_case,
     )

@@ -154,21 +154,21 @@ def run_artifact(
     status: str = "complete",
     cost: float = TRIAL_COST_USD,
     wall_clock_s: float = TRIAL_WALL_CLOCK_S,
-    own_cases: Collection[str] | None = None,
+    own_case_ids: Collection[str] | None = None,
     superseded: Collection[tuple[str, str, int]] = (),
     trials_per_case: int = 3,
 ) -> dict:
     """An artifact whose arm `label` ran `outcomes[label][case]` (one outcome per trial).
 
-    The cases the lens arm ran are the lens's own, unless `own_cases` says
+    The cases the lens arm ran are the lens's own, unless `own_case_ids` says
     otherwise. For correctness-review the lens arm is B-correctness's trials on
     those cases, aliased the way the harness writes it. `superseded` are the
     `(arm, case, trial number)` triples a later run replaced.
     """
     severities = severities or {}
     own = sorted(
-        own_cases
-        if own_cases is not None
+        own_case_ids
+        if own_case_ids is not None
         else outcomes.get(lens, outcomes[CORRECTNESS_LABEL])
     )
     arms = [

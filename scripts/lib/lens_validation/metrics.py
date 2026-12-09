@@ -224,14 +224,14 @@ def _pooled_cases(runs: Sequence[LensRun]) -> list[_Case]:
     for run in runs:
         by_case: dict[str, dict[str, list[TrialRecord]]] = {}
         for trial in run.trials:
-            if trial.case_id in run.own_cases:
+            if trial.case_id in run.own_case_ids:
                 by_case.setdefault(trial.case_id, {}).setdefault(trial.arm, []).append(
                     trial
                 )
         for case_id, by_arm in by_case.items():
             cases[case_id] = _Case(
                 case_id,
-                case_id in run.clean_cases,
+                case_id in run.clean_case_ids,
                 {arm: tuple(trials) for arm, trials in by_arm.items()},
             )
     return [cases[case_id] for case_id in sorted(cases)]

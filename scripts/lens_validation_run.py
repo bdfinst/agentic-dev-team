@@ -200,7 +200,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
         with planning.plan_lens_run(
             args.lens,
             trials=_trial_count(args, recorded),
-            extra_cases=recorded.stems if recorded else args.cases,
+            extra_case_ids=recorded.case_ids if recorded else args.cases,
             runs_dir=args.runs_dir,
             now=deps.clock(),
             rng=deps.rng,
@@ -211,7 +211,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
         ) as lens_plan:
             for case in lens_plan.cases.unconvertible:
                 print(
-                    f"unconvertible case skipped: {case.stem}: {case.reason}",
+                    f"unconvertible case skipped: {case.case_id}: {case.reason}",
                     file=console.stderr,
                 )
             if previous is not None:

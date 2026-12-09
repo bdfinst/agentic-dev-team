@@ -218,12 +218,12 @@ OTHER_LENS_USD = 2.0
 
 
 @contextmanager
-def planned(world: LensWorld, lens: str = LENS, extra_cases: tuple[str, ...] = ()):
+def planned(world: LensWorld, lens: str = LENS, extra_case_ids: tuple[str, ...] = ()):
     deps = world.deps
     with planning.plan_lens_run(
         lens,
         trials=TrialCount(TRIALS, "test"),
-        extra_cases=extra_cases,
+        extra_case_ids=extra_case_ids,
         runs_dir=world.runs_dir,
         now=deps.clock(),
         rng=deps.rng,
@@ -238,9 +238,9 @@ def estimate_of(
     world: LensWorld,
     meters: metering.Metering,
     lens: str = LENS,
-    extra_cases: tuple[str, ...] = (),
+    extra_case_ids: tuple[str, ...] = (),
 ) -> estimate.LensEstimate:
-    with planned(world, lens, extra_cases) as lens_plan:
+    with planned(world, lens, extra_case_ids) as lens_plan:
         return estimate.estimate_lens(lens_plan, world.deps.pricing_table, meters)
 
 
@@ -258,7 +258,7 @@ class TestSweepEstimate:
         self, lens_world
     ):
         lens_estimate = estimate_of(
-            lens_world, metering.Metering({}), extra_cases=(OUTSIDE_CASE,)
+            lens_world, metering.Metering({}), extra_case_ids=(OUTSIDE_CASE,)
         )
 
         dispatches = {arm.label: arm.dispatches for arm in lens_estimate.arms}

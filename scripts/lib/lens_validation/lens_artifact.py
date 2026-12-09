@@ -39,14 +39,14 @@ UNREADABLE_ERRORS = (OSError, ValueError, KeyError)
 class LensMeta:
     """What the `lens_validation` block of an artifact records of the run, type-checked.
 
-    `cases` are every case the run covered and `lens_cases` the lens's own among
-    them. `grading_lenses` names, for each case, the lens whose block grades it.
+    `case_ids` are every case the run covered and `own_case_ids` the lens's own
+    among them. `grading_lenses` names, for each case, the lens whose block grades it.
     """
 
     lens: str
     trials_per_case: int
-    cases: tuple[str, ...]
-    lens_cases: tuple[str, ...]
+    case_ids: tuple[str, ...]
+    own_case_ids: tuple[str, ...]
     grading_lenses: Mapping[str, str]
 
 
@@ -75,8 +75,8 @@ def read_meta(raw: object) -> LensMeta:
     return LensMeta(
         lens=_string(meta, LENS_KEY),
         trials_per_case=_positive_int(meta, TRIALS_PER_CASE_KEY),
-        cases=_strings(meta, CASES_KEY),
-        lens_cases=_strings(meta, LENS_CASES_KEY),
+        case_ids=_strings(meta, CASES_KEY),
+        own_case_ids=_strings(meta, LENS_CASES_KEY),
         grading_lenses=_string_map(meta, GRADING_LENSES_KEY),
     )
 
@@ -137,13 +137,13 @@ def shape_artifact(
         META_KEY: {
             LENS_KEY: lens_plan.lens,
             TRIALS_PER_CASE_KEY: lens_plan.trials.count,
-            CASES_KEY: list(lens_plan.cases.stems),
-            LENS_CASES_KEY: sorted(lens_plan.cases.own_stems),
+            CASES_KEY: list(lens_plan.cases.case_ids),
+            LENS_CASES_KEY: sorted(lens_plan.cases.own_case_ids),
             GRADING_LENSES_KEY: {
-                case.stem: case.grading_lens for case in lens_plan.cases.entries
+                case.case_id: case.grading_lens for case in lens_plan.cases.entries
             },
             UNCONVERTIBLE_KEY: [
-                {"stem": case.stem, "reason": case.reason}
+                {"stem": case.case_id, "reason": case.reason}
                 for case in lens_plan.cases.unconvertible
             ],
         },
@@ -174,6 +174,6 @@ def _lens_view(arms: list[dict], lens_plan: LensPlan) -> dict:
                 ],
             }
             for fixture in baseline["fixtures"]
-            if fixture["stem"] in lens_plan.cases.own_stems
+            if fixture["stem"] in lens_plan.cases.own_case_ids
         ],
     }

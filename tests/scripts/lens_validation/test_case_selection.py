@@ -44,10 +44,10 @@ def select(root: Path, *extra: str, lens: str = LENS) -> cases.LensCases:
 def test_the_lenss_own_cases_run_in_sorted_order_finding_and_clean_alike(corpus):
     selected = select(corpus)
 
-    assert selected.stems == tuple(sorted((*FINDING_CASES, CLEAN_CASE)))
-    assert selected.own_stems == set(selected.stems)
+    assert selected.case_ids == tuple(sorted((*FINDING_CASES, CLEAN_CASE)))
+    assert selected.own_case_ids == set(selected.case_ids)
     assert {
-        case.stem: case.grading.expects_no_finding for case in selected.entries
+        case.case_id: case.grading.expects_no_finding for case in selected.entries
     } == {
         CLEAN_CASE: True,
         **dict.fromkeys(FINDING_CASES, False),
@@ -57,22 +57,22 @@ def test_the_lenss_own_cases_run_in_sorted_order_finding_and_clean_alike(corpus)
 def test_an_extra_case_follows_the_lenss_own_and_is_graded_by_its_own_lens(corpus):
     selected = select(corpus, OUTSIDE_CASE)
 
-    assert selected.stems[-1] == OUTSIDE_CASE
-    assert OUTSIDE_CASE not in selected.own_stems
+    assert selected.case_ids[-1] == OUTSIDE_CASE
+    assert OUTSIDE_CASE not in selected.own_case_ids
     assert selected.entries[-1].grading_lens == OTHER_LENS
 
 
 def test_a_stem_named_twice_runs_once(corpus):
     selected = select(corpus, OUTSIDE_CASE, OUTSIDE_CASE)
 
-    assert selected.stems.count(OUTSIDE_CASE) == 1
+    assert selected.case_ids.count(OUTSIDE_CASE) == 1
 
 
 def test_an_extra_case_that_is_already_one_of_the_lenss_own_is_not_added_again(corpus):
     selected = select(corpus, FINDING_CASES[0])
 
-    assert selected.stems.count(FINDING_CASES[0]) == 1
-    assert selected.stems == select(corpus).stems
+    assert selected.case_ids.count(FINDING_CASES[0]) == 1
+    assert selected.case_ids == select(corpus).case_ids
 
 
 def test_an_extra_case_with_no_expected_entry_is_refused(corpus):
@@ -129,10 +129,10 @@ def test_a_cases_task_is_passed_through_to_its_graded_entry(corpus):
 
     selected = select(corpus)
 
-    [case] = [case for case in selected.entries if case.stem == "with-task"]
+    [case] = [case for case in selected.entries if case.case_id == "with-task"]
     assert case.task == TASK
     assert cases.graded_entry(LENS, case)["agents"][LENS]["task"] == TASK
-    [plain] = [case for case in selected.entries if case.stem == FINDING_CASES[0]]
+    [plain] = [case for case in selected.entries if case.case_id == FINDING_CASES[0]]
     assert "task" not in cases.graded_entry(LENS, plain)["agents"][LENS]
 
 
@@ -140,7 +140,7 @@ def test_a_cases_task_is_passed_through_to_its_graded_entry(corpus):
 def test_a_blank_or_non_text_task_is_dropped(corpus, task):
     write_case(corpus, "bad-task", LENS, {**finding_block("race"), "task": task})
 
-    [case] = [case for case in select(corpus).entries if case.stem == "bad-task"]
+    [case] = [case for case in select(corpus).entries if case.case_id == "bad-task"]
 
     assert case.task is None
 
@@ -151,7 +151,7 @@ def test_a_graded_entry_names_the_lens_under_test_whichever_lens_the_block_came_
     [outside] = [
         case
         for case in select(corpus, OUTSIDE_CASE).entries
-        if case.stem == OUTSIDE_CASE
+        if case.case_id == OUTSIDE_CASE
     ]
 
     entry = cases.graded_entry(LENS, outside)
@@ -166,10 +166,10 @@ def test_a_lens_case_that_cannot_be_graded_is_skipped_and_listed(corpus):
 
     selected = select(corpus)
 
-    assert UNCONVERTIBLE_CASE not in selected.stems
-    assert UNCONVERTIBLE_CASE not in selected.own_stems
+    assert UNCONVERTIBLE_CASE not in selected.case_ids
+    assert UNCONVERTIBLE_CASE not in selected.own_case_ids
     [skipped] = selected.unconvertible
-    assert skipped.stem == UNCONVERTIBLE_CASE
+    assert skipped.case_id == UNCONVERTIBLE_CASE
     assert "mustMention" in skipped.reason
     assert UNCONVERTIBLE_CASE not in skipped.reason
 

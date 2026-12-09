@@ -20,8 +20,8 @@ class TestLoadLensRun:
 
         assert run.lens == LENS
         assert run.run_id == "run-1"
-        assert run.own_cases == {"f000", "f001", "c000"}
-        assert run.clean_cases == {"c000"}
+        assert run.own_case_ids == {"f000", "f001", "c000"}
+        assert run.clean_case_ids == {"c000"}
 
     def test_an_incomplete_run_is_refused_naming_its_run_id(self):
         raw = lens_artifacts.corpus_run(

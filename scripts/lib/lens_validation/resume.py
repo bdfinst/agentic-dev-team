@@ -37,8 +37,8 @@ class RecordedRun:
 
     lens: str
     trials_per_case: int
-    stems: tuple[str, ...]
-    own_stems: tuple[str, ...]
+    case_ids: tuple[str, ...]
+    own_case_ids: tuple[str, ...]
     grading_lenses: dict[str, str]
     # Arm label to (model, effort, prompt source).
     arms: dict[str, tuple[str, str, str]]
@@ -119,8 +119,8 @@ def _parse(path: Path, data: dict) -> Previous:
     recorded = RecordedRun(
         lens=meta.lens,
         trials_per_case=meta.trials_per_case,
-        stems=meta.cases,
-        own_stems=meta.lens_cases,
+        case_ids=meta.case_ids,
+        own_case_ids=meta.own_case_ids,
         grading_lenses=dict(meta.grading_lenses),
         arms={
             arm.label: (arm.model, arm.effort, arm.prompt_source) for arm in run.arms
@@ -168,22 +168,24 @@ def refuse_unresumable_run(previous: Previous, lens_plan: LensPlan) -> None:
 
 def _changes(recorded: RecordedRun, lens_plan: LensPlan) -> list[str]:
     changes = []
-    if lens_plan.cases.stems != recorded.stems:
+    if lens_plan.cases.case_ids != recorded.case_ids:
         changes.append(
-            f"the cases changed (artifact: {', '.join(recorded.stems)}; "
-            f"now: {', '.join(lens_plan.cases.stems)})"
+            f"the cases changed (artifact: {', '.join(recorded.case_ids)}; "
+            f"now: {', '.join(lens_plan.cases.case_ids)})"
         )
-    own_stems = tuple(sorted(lens_plan.cases.own_stems))
-    if own_stems != recorded.own_stems:
+    own_case_ids = tuple(sorted(lens_plan.cases.own_case_ids))
+    if own_case_ids != recorded.own_case_ids:
         changes.append(
-            f"the lens's own cases changed (artifact: {', '.join(recorded.own_stems)}; "
-            f"now: {', '.join(own_stems)})"
+            f"the lens's own cases changed (artifact: {', '.join(recorded.own_case_ids)}; "
+            f"now: {', '.join(own_case_ids)})"
         )
-    grading_lenses = {case.stem: case.grading_lens for case in lens_plan.cases.entries}
+    grading_lenses = {
+        case.case_id: case.grading_lens for case in lens_plan.cases.entries
+    }
     regraded = sorted(
-        stem
-        for stem in grading_lenses.keys() & recorded.grading_lenses.keys()
-        if grading_lenses[stem] != recorded.grading_lenses[stem]
+        case_id
+        for case_id in grading_lenses.keys() & recorded.grading_lenses.keys()
+        if grading_lenses[case_id] != recorded.grading_lenses[case_id]
     )
     if regraded:
         changes.append(f"the lens that grades a case changed ({', '.join(regraded)})")
