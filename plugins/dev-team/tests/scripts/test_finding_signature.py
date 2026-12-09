@@ -23,8 +23,10 @@ _SCRIPTS_DIR = (
     _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
 )
 sys.path.insert(0, str(_SCRIPTS_DIR))
+sys.path.insert(0, str(_REPO_ROOT / "plugins" / "dev-team" / "tests" / "lib"))
 
 import finding_signature as fs
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 
 def _f(**kw):
@@ -634,6 +636,50 @@ class TestLastRoundOutcome:
 
         assert outcome.found is found
 
+    @pytest.mark.parametrize(
+        "rounds",
+        ["not-a-list", {"round": 1}, ["not-a-dict"], [3]],
+        ids=["string", "object", "last-is-a-string", "last-is-a-number"],
+    )
+    def test_a_rounds_value_that_is_not_a_list_of_rounds_is_no_evidence(
+        self, tmp_path, rounds
+    ):
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=rounds)
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
+    @pytest.mark.parametrize(
+        "started_at",
+        [
+            None,
+            "",
+            "yesterday",
+            "2026-12-09 11:00:00",
+            _stamp(_CLOCK + timedelta(hours=1)),
+        ],
+        ids=["missing", "empty", "unparseable", "wrong-format", "in-the-future"],
+    )
+    def test_a_ledger_with_no_usable_start_time_is_no_evidence(
+        self, tmp_path, started_at
+    ):
+        """An unknown age can never expire, so it must not refuse a review
+        forever."""
+        state = tmp_path / "s.json"
+        _write_ledger(state)
+        ledger = json.loads(state.read_text(encoding="utf-8"))
+        if started_at is None:
+            del ledger["started_at"]
+        else:
+            ledger["started_at"] = started_at
+        state.write_text(json.dumps(ledger), encoding="utf-8")
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome == fs.RoundOutcome(False, None, None, False)
+
     def test_reading_never_writes_the_ledger(self, tmp_path):
         state = tmp_path / "s.json"
         _write_ledger(state, run_id="other")
@@ -653,9 +699,44 @@ def test_round_one_with_no_findings_over_a_round_capped_ledger_converges(tmp_pat
     result = _run_cli(["--round", "1", "--run-id", "abc", "--state", str(state)], "[]")
 
     assert result.returncode == 0, result.stderr
-    assert fs.last_round_outcome(state, "abc") == fs.RoundOutcome(
-        True, "converged", 1, False
+    rounds = json.loads(state.read_text(encoding="utf-8"))["rounds"]
+    assert [(r["round"], r["reason"]) for r in rounds] == [(1, "converged")]
+
+
+def test_a_relative_state_path_is_taken_from_the_project_root(tmp_path):
+    """Run from a subdirectory, the ledger lands where the gate writer reads it."""
+    subprocess.run(
+        ["git", "init", "-q", str(tmp_path)],
+        check=True,
+        env=hermetic_git_env(tmp_path),
     )
+    subdir = tmp_path / "pkg" / "inner"
+    subdir.mkdir(parents=True)
+    state = ".claude/memory/review-round-state.json"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(_SCRIPTS_DIR / "finding_signature.py"),
+            "--round",
+            "1",
+            "--run-id",
+            "abc",
+            "--state",
+            state,
+        ],
+        input="[]",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        cwd=subdir,
+        env=hermetic_git_env(tmp_path),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / state).is_file()
+    assert not (subdir / ".claude").exists()
 
 
 def test_normalize_path_uses_forward_slashes_and_drops_a_leading_dot_slash():

@@ -461,21 +461,96 @@ def test_an_unusable_round_ledger_is_no_evidence_so_the_gate_is_written(
 def test_a_round_ledger_just_under_24_hours_old_still_refuses(repo: Path) -> None:
     _dispatched(repo, _roster(repo))
     _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=23, minutes=59))
+    _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
 
     assert result.returncode == 1
     assert "round cap reached" in result.stderr
+    assert not (repo / _GATE).exists()
 
 
-@pytest.mark.parametrize(
-    "ledger_run_id", [None, _OTHER_RUN_ID], ids=["this-changeset", "another"]
-)
-def test_the_escalation_flag_refuses_whatever_the_ledger_says(
-    repo: Path, ledger_run_id: str | None
+def test_a_fix_loop_unfinished_at_round_two_refuses(repo: Path) -> None:
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(
+        repo,
+        reason=None,
+        rounds=[{"round": 1, "reason": None}, {"round": 2, "reason": None}],
+    )
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 1
+    assert "fix loop unfinished at round 2" in result.stderr
+    assert _UNBLOCK in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_report_only_review_that_stopped_at_round_one_writes_the_gate(
+    repo: Path,
+) -> None:
+    """A round-1 ledger with no reason is a review that never entered the fix
+    loop, not an escalation."""
+    subject_hash = _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason=None, rounds=[{"round": 1, "reason": None}])
+
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+
+
+@pytest.mark.parametrize("failure", unimportable_module.FAILURES)
+def test_a_round_ledger_that_cannot_be_read_refuses_and_leaves_no_gate_file(
+    repo: Path, failure: str
+) -> None:
+    """When the ledger reader fails to import, whether the review escalated is
+    unknown, so the writer refuses."""
+    _dispatched(repo, _roster(repo))
+    _leave_gate_from_earlier_review(repo)
+    runner = (
+        unimportable_module.prelude("finding_signature", failure)
+        + "import runpy\n"
+        + f"sys.argv = [{str(_SCRIPT)!r}, '--overall', 'pass']\n"
+        + f"runpy.run_path({str(_SCRIPT)!r}, run_name='__main__')\n"
+    )
+
+    result = subprocess.run(
+        ["python3", "-c", runner],
+        cwd=str(repo),
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "could not read the round ledger" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_the_escalation_flag_refuses_a_converged_review_with_a_full_panel(
+    repo: Path,
+) -> None:
+    """`--escalated` can only make the check stricter: a ledger that converged
+    does not open the gate for it."""
+    _dispatched(repo, _roster(repo))
+    _write_round_ledger(repo, reason="converged")
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass", "--escalated")
+
+    assert result.returncode == 1
+    assert "escalated" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_the_escalation_flag_refuses_over_a_ledger_for_another_changeset(
+    repo: Path,
 ) -> None:
     _dispatched(repo, _roster(repo))
-    _write_round_ledger(repo, reason="round-cap", run_id=ledger_run_id)
+    _write_round_ledger(repo, reason="round-cap", run_id=_OTHER_RUN_ID)
     _leave_gate_from_earlier_review(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass", "--escalated")

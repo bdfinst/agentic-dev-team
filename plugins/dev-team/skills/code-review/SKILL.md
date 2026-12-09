@@ -875,7 +875,7 @@ triggers, in precedence order, all handled by the script:
 | `--reset` | Explicit, caller-forced |
 | Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed |
 | `run-id-mismatch` | The stored ledger was built for different target files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
-| `stale-state` | The run started more than 24h ago — abandoned residue |
+| `stale-state` | The run started 24 h or more ago — abandoned residue |
 
 This ledger covers rounds *within* one `/code-review` invocation only — a
 caller that re-invokes `/code-review` across separate command runs is the
@@ -1067,7 +1067,7 @@ Who decides each condition:
 | Condition | Decided by |
 | --- | --- |
 | `overall` (`pass`/`warn`/`fail`; a non-empty `dispatchFailures` list forces `fail`, per step 7) | This review's aggregated result, passed as `--overall` |
-| Step 6a exited by escalation (iteration limit, round cap, not converging), at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. `--escalated` can only make the check stricter; it never opens the gate |
+| Step 6a exited by escalation (iteration limit, round cap, not converging), at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. A last round with no `reason` refuses only from round 2 on ("fix loop unfinished"); a round-1 ledger with no `reason` is a review that never entered the fix loop (report-only, `--json`), which is not an escalation. `--escalated` can only make the check stricter; it never opens the gate |
 | Branch-diff hash | The writer (`review_gate_hash` branch-diff mode, same as the PR hook) |
 | No outstanding `dispatch-failure` event for this content — the gate file must not be written while any dispatch failure is outstanding | The writer, from the dispatch ledger |
 | Every required lens dispatched recently for this content | The writer, from the dispatch ledger against the roster it recomputes from the diff — never this run's own roster |

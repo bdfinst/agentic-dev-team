@@ -52,6 +52,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -328,20 +329,30 @@ def classify_round(
 STATE_TTL_SECONDS = 24 * 60 * 60
 
 
-def _now_iso() -> str:
-    from datetime import datetime, timezone
+#: How the ledger stores its timestamps.
+_ISO_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+#: Why `_load_state` discarded a stored ledger (`ledger_reset` in the CLI's
+#: output).
+RESET_EXPLICIT = "explicit-reset"
+RESET_NEW_RUN = "new-run-round-1"
+RESET_UNREADABLE = "unreadable-state"
+RESET_RUN_ID_MISMATCH = "run-id-mismatch"
+RESET_STALE = "stale-state"
+
+#: Any round after the first resumes a stored ledger.
+_RESUMING_ROUND = 2
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime(_ISO_FORMAT)
 
 
 def _age_seconds(iso: str, now=None) -> float | None:
-    """Seconds from `iso` to `now` (default: the current time)."""
-    from datetime import datetime, timezone
-
+    """Seconds from `iso` to `now` (default: the current time); `None` when
+    `iso` is not a ledger timestamp."""
     try:
-        stamp = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(
-            tzinfo=timezone.utc
-        )
+        stamp = datetime.strptime(iso, _ISO_FORMAT).replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
         return None
     return ((now or datetime.now(timezone.utc)) - stamp).total_seconds()
@@ -380,23 +391,23 @@ def _load_state(state_path, run_id, round_number: int, force_reset: bool, now=No
         return _empty_state(), None
 
     if force_reset:
-        return _empty_state(), "explicit-reset"
+        return _empty_state(), RESET_EXPLICIT
     if round_number <= 1:
-        return _empty_state(), "new-run-round-1"
+        return _empty_state(), RESET_NEW_RUN
 
     try:
         stored = json.loads(state_path.read_text("utf-8"))
     except (OSError, ValueError):
-        return _empty_state(), "unreadable-state"
+        return _empty_state(), RESET_UNREADABLE
     if not isinstance(stored, dict):
-        return _empty_state(), "unreadable-state"
+        return _empty_state(), RESET_UNREADABLE
 
     if run_id is not None and stored.get("run_id") != run_id:
-        return _empty_state(), "run-id-mismatch"
+        return _empty_state(), RESET_RUN_ID_MISMATCH
 
     age = _age_seconds(stored.get("started_at"), now)
     if age is not None and age >= STATE_TTL_SECONDS:
-        return _empty_state(), "stale-state"
+        return _empty_state(), RESET_STALE
 
     stored.setdefault("rounds", [])
     stored.setdefault("all_keys", [])
@@ -424,11 +435,21 @@ def last_round_outcome(state_path, run_id, *, now=None) -> RoundOutcome:
     """Read the last round of the ledger at `state_path` for `run_id`, without
     writing. A ledger counts only when `_load_state` would resume it: the same
     run id and under `STATE_TTL_SECONDS` old at `now` (default: the current
-    time). A malformed ledger, or one with no rounds, counts as no evidence."""
-    state, reset_reason = _load_state(state_path, run_id, 2, False, now=now)
-    no_evidence = RoundOutcome(False, None, None, reset_reason == "run-id-mismatch")
+    time). A malformed ledger, one with no rounds, and one whose `started_at`
+    is missing, unparseable or in the future all count as no evidence: with no
+    usable start time its age is unknown, and an unknown age must not refuse a
+    review forever."""
+    state, reset_reason = _load_state(
+        state_path, run_id, _RESUMING_ROUND, force_reset=False, now=now
+    )
+    no_evidence = RoundOutcome(False, None, None, reset_reason == RESET_RUN_ID_MISMATCH)
+    if reset_reason is not None:
+        return no_evidence
+    age = _age_seconds(state.get("started_at"), now)
+    if age is None or age < 0:
+        return no_evidence
     rounds = state.get("rounds")
-    if reset_reason is not None or not isinstance(rounds, list) or not rounds:
+    if not isinstance(rounds, list) or not rounds:
         return no_evidence
     last = rounds[-1]
     if not isinstance(last, dict):
@@ -440,6 +461,20 @@ def last_round_outcome(state_path, run_id, *, now=None) -> RoundOutcome:
         round_number if is_line_number(round_number) else None,
         False,
     )
+
+
+def _project_path(raw: str) -> Path:
+    """`raw` as a path; a relative one is taken from the project root, the
+    directory `write_pr_review_gate.py` reads the ledger from, so running from
+    a subdirectory writes the same file."""
+    path = Path(raw)
+    if path.is_absolute():
+        return path
+    if str(_HOOKS_LIB_DIR) not in sys.path:
+        sys.path.append(str(_HOOKS_LIB_DIR))
+    import artifact_paths  # type: ignore[import-not-found]
+
+    return artifact_paths.project_root(start=Path.cwd()) / path
 
 
 def _read_stdin(flag: str) -> str:
@@ -502,7 +537,7 @@ def main(argv=None) -> int:
     if isinstance(data, dict):
         data = data.get("findings", [])
 
-    state_path = Path(args.state) if args.state else None
+    state_path = _project_path(args.state) if args.state else None
     state, reset_reason = _load_state(
         state_path, args.run_id, args.round_number, args.reset
     )
