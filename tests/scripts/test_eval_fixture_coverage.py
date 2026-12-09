@@ -290,7 +290,7 @@ def test_every_lens_meeting_every_minimum_exits_0(
 def test_an_empty_registry_roster_exits_2_instead_of_gating_a_shrunken_roster(
     corpus: Corpus, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    real = efc.external.select_lenses()
+    real = efc.arms.external.select_lenses()
     missing_registry = tmp_path / "no-registry.json"
     unreadable_registry = SimpleNamespace(
         MANIFEST_GOVERNED=real.MANIFEST_GOVERNED,
@@ -298,7 +298,7 @@ def test_an_empty_registry_roster_exits_2_instead_of_gating_a_shrunken_roster(
             agents_dir, missing_registry
         ),
     )
-    monkeypatch.setattr(efc.external, "select_lenses", lambda: unreadable_registry)
+    monkeypatch.setattr(efc.arms.external, "select_lenses", lambda: unreadable_registry)
     code = efc.main([*corpus.args(), "--lens-validation"])
     captured = capsys.readouterr()
     assert code == 2

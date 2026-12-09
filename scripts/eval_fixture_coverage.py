@@ -54,8 +54,8 @@ _PACKAGE_PARENT = REPO_ROOT / "scripts" / "lib"
 if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
+from lens_validation import arms
 from lens_validation.case_grading import UnconvertibleCaseError, grading_spec
-from model_effort import external
 from model_effort.fixtures import is_expected_clean
 
 REVIEW_AGENT_SUFFIX = "-review.md"
@@ -92,24 +92,13 @@ class Thresholds:
     max_seed_share: Fraction = Fraction(1, 2)
 
 
-class LensRosterError(Exception):
-    """The selector's registry roster is empty, so its roster cannot be trusted."""
-
-
 def lens_roster(agents_dir: Path) -> list[str]:
     """Every lens the selector can return: its `validation_roster()`.
 
-    The selector fails open to an empty registry roster, leaving only the
-    manifest-governed lenses; gating that would pass a corpus for lenses it
-    never checked.
+    Raises:
+        EmptyRosterError: the selector's registry roster is empty.
     """
-    selector = external.select_lenses()
-    names = [name for name, _tag in selector.validation_roster(agents_dir)]
-    if not set(names) - set(selector.MANIFEST_GOVERNED):
-        raise LensRosterError(
-            "the lens roster is empty: the selector's registry is unreadable"
-        )
-    return names
+    return [name for name, _tag in arms.lens_roster(agents_dir)]
 
 
 def lens_expects_no_finding(entry: dict, agent: str) -> bool | None:
@@ -429,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     except MalformedBenchmarkError as error:
         print(f"error: malformed benchmark file {error}", file=sys.stderr)
         return 2
-    except LensRosterError as error:
+    except arms.EmptyRosterError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     print(render(rows, profile))

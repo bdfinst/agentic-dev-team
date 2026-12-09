@@ -52,12 +52,31 @@ class UnknownLensError(UsageError):
         )
 
 
+class EmptyRosterError(UsageError):
+    """The selector's registry roster is empty, so its roster cannot be trusted."""
+
+
 def lens_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
-    """Every lens the selector can return, as `(name, tag)`."""
+    """Every lens the selector can return, as `(name, tag)`.
+
+    The selector fails open to an empty registry roster, leaving only the
+    manifest-governed lenses; validating or gating against that would check a
+    shrunken roster, so it is refused.
+
+    Raises:
+        EmptyRosterError: the selector's registry roster is empty.
+    """
     selector = external.select_lenses()
-    if agents_dir is None:
-        return selector.validation_roster()
-    return selector.validation_roster(agents_dir)
+    roster = (
+        selector.validation_roster()
+        if agents_dir is None
+        else selector.validation_roster(agents_dir)
+    )
+    if not {name for name, _tag in roster} - set(selector.MANIFEST_GOVERNED):
+        raise EmptyRosterError(
+            "the lens roster is empty: the selector's registry is unreadable"
+        )
+    return roster
 
 
 @dataclass(frozen=True)
@@ -90,6 +109,7 @@ def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
 
     Raises:
         UnknownLensError: `lens` is not in the validation roster.
+        EmptyRosterError: the selector's registry roster is empty.
         UsageError: `lens` carries a baseline arm's label, an agent file is
             missing, unreadable or has no usable `model:` or `effort:`, or a
             baseline prompt file cannot be read.

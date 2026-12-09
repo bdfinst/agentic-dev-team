@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
@@ -173,6 +174,22 @@ def test_the_cli_exits_2_without_a_traceback_when_an_agent_file_is_unusable(
     assert code == 2
     assert calls == []
     assert "Traceback" not in capsys.readouterr().err
+
+
+def test_an_unreadable_selector_registry_refuses_the_run_instead_of_validating_a_shrunken_roster(
+    monkeypatch, tmp_path
+):
+    real = arms.external.select_lenses()
+    unreadable = SimpleNamespace(
+        MANIFEST_GOVERNED=real.MANIFEST_GOVERNED,
+        validation_roster=lambda agents_dir: real.validation_roster(
+            agents_dir, tmp_path / "no-registry.json"
+        ),
+    )
+    monkeypatch.setattr(arms.external, "select_lenses", lambda: unreadable)
+
+    with pytest.raises(arms.EmptyRosterError, match="roster is empty"):
+        arms.build_arms(LENS)
 
 
 def test_unknown_lens_is_rejected_with_the_nearest_match_first():
