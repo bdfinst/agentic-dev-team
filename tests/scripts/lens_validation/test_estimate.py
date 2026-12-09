@@ -1,4 +1,4 @@
-"""The lens-validation spend estimate: the metering reader, the per-dispatch cost and the sweep totals."""
+"""The lens-validation spend estimate: the metering reader, the per-trial cost and the sweep totals."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
-from lens_metering import meter_row, write_dispatch_costs, write_metering
+from lens_metering import meter_row, write_metering, write_trial_costs
 from lens_validation import estimate, metering, planning
 from lens_world import (
     CLEAN_CASE,
@@ -42,9 +42,9 @@ class TestMeteringReader:
 
         meter = metering.read_metering(path).for_agent("correctness-review")
 
-        assert (meter.per_dispatch_usd, meter.dispatches, meter.sessions) == (2.0, 3, 1)
+        assert (meter.per_trial_usd, meter.trials, meter.sessions) == (2.0, 3, 1)
 
-    def test_a_whole_session_cost_with_no_dispatch_count_is_not_a_per_dispatch_cost(
+    def test_a_whole_session_cost_with_no_dispatch_count_is_not_a_per_trial_cost(
         self, tmp_path
     ):
         path = write_metering(
@@ -82,7 +82,7 @@ class TestMeteringReader:
         meter = metering.read_metering(path).for_agent("correctness-review")
 
         # (1.0 + 5.0) over (1 + 3) dispatches; averaging the sessions would say 1.33.
-        assert (meter.per_dispatch_usd, meter.dispatches, meter.sessions) == (1.5, 4, 2)
+        assert (meter.per_trial_usd, meter.trials, meter.sessions) == (1.5, 4, 2)
 
     def test_a_session_counts_by_its_final_row_not_every_snapshot(self, tmp_path):
         counted = {CORRECTNESS_TYPE: 2}
@@ -98,7 +98,7 @@ class TestMeteringReader:
         meter = metering.read_metering(path).for_agent("correctness-review")
 
         # (2.0 + 4.0) over (2 + 2) dispatches.
-        assert (meter.per_dispatch_usd, meter.sessions) == (1.5, 2)
+        assert (meter.per_trial_usd, meter.sessions) == (1.5, 2)
 
     def test_a_row_without_a_transcript_is_skipped(self, tmp_path):
         anonymous = meter_row(
@@ -117,11 +117,9 @@ class TestMeteringReader:
 
         meter = metering.read_metering(path).for_agent("correctness-review")
 
-        assert (meter.per_dispatch_usd, meter.sessions) == (1.0, 1)
+        assert (meter.per_trial_usd, meter.sessions) == (1.0, 1)
 
-    def test_wall_clock_is_per_dispatch_over_the_sessions_that_measured_it(
-        self, tmp_path
-    ):
+    def test_wall_clock_is_per_trial_over_the_sessions_that_measured_it(self, tmp_path):
         two = {CORRECTNESS_TYPE: 2}
         path = write_metering(
             tmp_path / "m.jsonl",
@@ -135,7 +133,7 @@ class TestMeteringReader:
         meter = metering.read_metering(path).for_agent("correctness-review")
 
         # (30 + 50) s over the 4 dispatches of the two timed sessions.
-        assert meter.per_dispatch_wall_s == 20.0
+        assert meter.per_trial_wall_s == 20.0
 
     def test_wall_clock_is_none_when_no_session_measured_it(self, tmp_path):
         path = write_metering(
@@ -149,7 +147,7 @@ class TestMeteringReader:
 
         meter = metering.read_metering(path).for_agent("correctness-review")
 
-        assert meter.per_dispatch_wall_s is None
+        assert meter.per_trial_wall_s is None
 
     @pytest.mark.parametrize(
         "timing",
@@ -170,7 +168,7 @@ class TestMeteringReader:
 
         meter = metering.read_metering(path).for_agent("correctness-review")
 
-        assert (meter.per_dispatch_usd, meter.per_dispatch_wall_s) == (1.0, None)
+        assert (meter.per_trial_usd, meter.per_trial_wall_s) == (1.0, None)
 
     def test_an_agent_no_session_ran_has_no_meter(self, tmp_path):
         path = write_metering(tmp_path / "m.jsonl", [meter_row("s1", {"main": 1.0})])
@@ -202,14 +200,14 @@ class TestMeteringReader:
 
         read = metering.read_metering(path)
 
-        assert read.for_agent("correctness-review").per_dispatch_usd == 2.0
+        assert read.for_agent("correctness-review").per_trial_usd == 2.0
         assert read.for_agent("bad") is None
         assert read.for_agent("flag") is None
 
 
 TRIALS = 3
 OWN_CASES = len((*FINDING_CASES, CLEAN_CASE))
-# Per-dispatch costs a metering fixture records; chosen so no two products coincide.
+# Per-trial costs a metering fixture records; chosen so no two products coincide.
 CORRECTNESS_USD = 0.5
 LENS_USD = 0.25
 # test-review in the world owns one case, and its metered cost differs from the others.
@@ -248,22 +246,20 @@ def arms_of(lens_estimate: estimate.LensEstimate) -> dict[str, estimate.ArmEstim
     return {arm.label: arm for arm in lens_estimate.arms}
 
 
-def metered(path: Path, per_dispatch_usd: dict[str, float]) -> metering.Metering:
-    """Metering in which each agent's dispatches cost what `per_dispatch_usd` says."""
-    return metering.read_metering(write_dispatch_costs(path, per_dispatch_usd))
+def metered(path: Path, per_trial_usd: dict[str, float]) -> metering.Metering:
+    """Metering in which each agent's dispatches cost what `per_trial_usd` says."""
+    return metering.read_metering(write_trial_costs(path, per_trial_usd))
 
 
 class TestSweepEstimate:
-    def test_baselines_dispatch_every_case_and_the_lens_arm_only_its_own(
-        self, lens_world
-    ):
+    def test_baselines_run_every_case_and_the_lens_arm_only_its_own(self, lens_world):
         lens_estimate = estimate_of(
             lens_world, metering.Metering({}), extra_case_ids=(OUTSIDE_CASE,)
         )
 
-        dispatches = {arm.label: arm.dispatches for arm in lens_estimate.arms}
+        trials = {arm.label: arm.trials for arm in lens_estimate.arms}
 
-        assert dispatches == {
+        assert trials == {
             "B-generalist": (OWN_CASES + 1) * TRIALS,
             "B-correctness": (OWN_CASES + 1) * TRIALS,
             LENS: OWN_CASES * TRIALS,
@@ -283,14 +279,14 @@ class TestSweepEstimate:
             "B-correctness",
         ]
 
-    def test_an_agent_whose_metering_counts_its_dispatches_costs_its_per_dispatch_mean(
+    def test_an_agent_whose_metering_counts_its_dispatches_costs_its_per_trial_mean(
         self, lens_world, tmp_path
     ):
         meters = metered(tmp_path / "m.jsonl", {LENS: LENS_USD})
 
         lens_arm = arms_of(estimate_of(lens_world, meters))[LENS]
 
-        assert (lens_arm.source, lens_arm.per_dispatch_usd) == (
+        assert (lens_arm.source, lens_arm.per_trial_usd) == (
             estimate.METERED,
             LENS_USD,
         )
@@ -303,7 +299,7 @@ class TestSweepEstimate:
         arms = arms_of(estimate_of(lens_world, meters))
 
         for label in ("B-generalist", "B-correctness"):
-            assert (arms[label].source, arms[label].per_dispatch_usd) == (
+            assert (arms[label].source, arms[label].per_trial_usd) == (
                 estimate.METERED,
                 CORRECTNESS_USD,
             )
@@ -324,11 +320,11 @@ class TestSweepEstimate:
                 )
             )[LENS]
 
-        assert (lens_arm.source, lens_arm.per_dispatch_usd) == (
+        assert (lens_arm.source, lens_arm.per_trial_usd) == (
             estimate.MODELLED,
             round(size.per_trial_usd(LENS), estimate.USD_DECIMALS),
         )
-        assert lens_arm.per_dispatch_usd > 0
+        assert lens_arm.per_trial_usd > 0
 
     def test_a_whole_session_cost_without_a_dispatch_count_is_not_used(
         self, lens_world, tmp_path
@@ -340,7 +336,7 @@ class TestSweepEstimate:
         lens_arm = arms_of(estimate_of(lens_world, metering.read_metering(path)))[LENS]
 
         assert lens_arm.source == estimate.MODELLED
-        assert lens_arm.per_dispatch_usd < 500.0
+        assert lens_arm.per_trial_usd < 500.0
 
     def test_a_metered_cost_of_zero_falls_back_to_the_size_model(
         self, lens_world, tmp_path
@@ -367,9 +363,9 @@ class TestSweepEstimate:
 
         sweep = estimate.SweepEstimate((concurrency, weak_tests))
 
-        # concurrency lens: 3 own cases x 3 trials = 9 dispatches per arm.
+        # concurrency lens: 3 own cases x 3 trials = 9 trials per arm.
         #   two baselines 2 x 9 x $0.50 = $9.00, lens arm 9 x $0.25 = $2.25 -> $11.25
-        # test-review lens: 1 own case x 3 trials = 3 dispatches per arm.
+        # test-review lens: 1 own case x 3 trials = 3 trials per arm.
         #   two baselines 2 x 3 x $0.50 = $3.00, lens arm 3 x $2.00 = $6.00 -> $9.00
         assert concurrency.total_usd == 11.25
         assert weak_tests.total_usd == 9.0
@@ -406,7 +402,7 @@ class TestSweepEstimate:
             sweep.lenses[0].total_usd
         ]
 
-    def test_the_estimate_file_freezes_each_arms_per_dispatch_cost_under_the_hash(
+    def test_the_estimate_file_freezes_each_arms_per_trial_cost_under_the_hash(
         self, lens_world, tmp_path
     ):
         meters = metered(tmp_path / "m.jsonl", {LENS: LENS_USD})
@@ -419,7 +415,7 @@ class TestSweepEstimate:
         )
 
         frozen = {
-            arm["label"]: (arm["per_dispatch_usd"], arm["cost_source"])
+            arm["label"]: (arm["per_trial_usd"], arm["cost_source"])
             for arm in document["lenses"][0]["arms"]
         }
         assert frozen[LENS] == (LENS_USD, estimate.METERED)

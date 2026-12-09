@@ -20,7 +20,7 @@ from lens_approval import (
 from lens_approval import (
     write_record as write_record_file,
 )
-from lens_metering import metered_world, write_dispatch_costs
+from lens_metering import metered_world, write_trial_costs
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
 from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
@@ -30,13 +30,13 @@ from model_effort.formatting import format_usd
 
 LENS_A = LENS
 LENS_B = "test-review"
-# One lens, one arm, 9 dispatches at $0.50: the estimate is $4.50.
+# One lens, one arm, 9 trials at $0.50: the estimate is $4.50.
 ESTIMATE_USD = 4.5
 APPROVED_USD = 5.0
 
 
-def sweep_of(lens: str = LENS_A, per_dispatch_usd: float = 0.5) -> SweepEstimate:
-    arm = ArmEstimate("B-generalist", 9, per_dispatch_usd, "metered")
+def sweep_of(lens: str = LENS_A, per_trial_usd: float = 0.5) -> SweepEstimate:
+    arm = ArmEstimate("B-generalist", 9, per_trial_usd, "metered")
     return SweepEstimate((LensEstimate(lens, 3, (arm,)),))
 
 
@@ -131,7 +131,7 @@ class TestRequireApproval:
     def test_a_record_for_the_same_lenses_at_an_older_estimate_is_estimate_changed(
         self, approvals_dir
     ):
-        write_record(approvals_dir, sweep_of(per_dispatch_usd=0.4))
+        write_record(approvals_dir, sweep_of(per_trial_usd=0.4))
 
         message = refusal_of(sweep_of(), approvals_dir)
 
@@ -321,16 +321,16 @@ class TestRequireApproval:
 ESTIMATE_ONLY = "--estimate-only"
 LENS_ARGS = ("--lens", LENS)
 # Each baseline and the lens arm dispatch every one of the lens's own cases for 3 trials.
-ARM_DISPATCHES = len((*FINDING_CASES, CLEAN_CASE)) * 3
-RUN_DISPATCHES = 3 * ARM_DISPATCHES
-PER_DISPATCH_USD = 1.0
-RUN_ESTIMATE_USD = RUN_DISPATCHES * PER_DISPATCH_USD
+ARM_TRIALS = len((*FINDING_CASES, CLEAN_CASE)) * 3
+RUN_TRIALS = 3 * ARM_TRIALS
+PER_TRIAL_USD = 1.0
+RUN_ESTIMATE_USD = RUN_TRIALS * PER_TRIAL_USD
 # What each stubbed trial really reports, three times what it was estimated at.
 TRIAL_ACTUAL_USD = 3.0
 # A world whose lens arm is metered at half what the baselines are.
 BASELINE_USD = 1.0
 LENS_ARM_USD = 0.5
-# 2 baselines x 9 dispatches x $1.00, plus 9 lens dispatches x $0.50.
+# 2 baselines x 9 trials x $1.00, plus 9 lens trials x $0.50.
 DIFFERENTLY_PRICED_ESTIMATE_USD = 22.5
 # Runs go G, C, L, G, C, L, ... and a trial is held back when the spend so far plus
 # its own estimate passes the ceiling, $22.50 x 1.10 = $24.75. Every trial reports
@@ -346,7 +346,7 @@ def costly(arm: str, stem: str, number: int):
 
 class TestEstimateOnly:
     def test_it_writes_one_estimate_file_with_the_totals(self, lens_world):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, _calls = stubbed(lens_world)
 
         run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
@@ -358,7 +358,7 @@ class TestEstimateOnly:
         assert [lens["lens"] for lens in document["lenses"]] == [LENS]
 
     def test_it_dispatches_nothing(self, lens_world):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
@@ -369,7 +369,7 @@ class TestEstimateOnly:
     def test_it_prints_each_arm_and_where_the_approval_record_goes(
         self, lens_world, capsys
     ):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, _calls = stubbed(lens_world)
 
         run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
@@ -377,7 +377,7 @@ class TestEstimateOnly:
         err = capsys.readouterr().err
         [written] = lens_world.estimates_dir.iterdir()
         approval_path = lens_world.approvals_dir / written.name
-        assert f"{LENS} B-generalist: {ARM_DISPATCHES} dispatches" in err
+        assert f"{LENS} B-generalist: {ARM_TRIALS} trials" in err
         assert "(metered)" in err
         assert f"commit the approval record {approval_path}" in err
 
@@ -389,7 +389,7 @@ class TestEstimateOnly:
         run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
 
         err = capsys.readouterr().err
-        assert f"{LENS} B-generalist: {ARM_DISPATCHES} dispatches" in err
+        assert f"{LENS} B-generalist: {ARM_TRIALS} trials" in err
         assert "(modelled)" in err
 
 
@@ -400,9 +400,9 @@ def no_record(world: LensWorld, deps) -> None:
 def record_for_an_earlier_estimate(world: LensWorld, deps) -> None:
     """An approval of this run at a price the metering has since moved off."""
     approve(world, deps, *LENS_ARGS)
-    write_dispatch_costs(
+    write_trial_costs(
         world.metering_path,
-        {"correctness-review": PER_DISPATCH_USD * 2, LENS: PER_DISPATCH_USD},
+        {"correctness-review": PER_TRIAL_USD * 2, LENS: PER_TRIAL_USD},
     )
 
 
@@ -448,25 +448,25 @@ class TestLiveRunApproval:
     def test_a_run_without_a_valid_approval_exits_2_to_stderr_and_dispatches_nothing(
         self, lens_world, capsys, setup, phrase
     ):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, calls = stubbed(lens_world)
         setup(lens_world, deps)
 
         assert_refused(lens_world, deps, calls, capsys, phrase)
 
     def test_a_run_with_a_committed_matching_approval_dispatches(self, lens_world):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(lens_world, deps, *LENS_ARGS)
 
         assert code == 0
-        assert len(calls) == RUN_DISPATCHES
+        assert len(calls) == RUN_TRIALS
 
     def test_a_run_stops_before_the_trial_that_could_pass_the_approved_amount_plus_the_margin(
         self, lens_world, capsys
     ):
-        write_dispatch_costs(
+        write_trial_costs(
             lens_world.metering_path,
             {"correctness-review": BASELINE_USD, LENS: LENS_ARM_USD},
         )
@@ -503,7 +503,7 @@ class TestOneFigure:
     def test_max_cost_refuses_on_the_estimate_the_approval_names(
         self, lens_world, capsys
     ):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(
@@ -521,7 +521,7 @@ class TestOneFigure:
     def test_the_config_echo_and_progress_show_the_estimate_the_approval_names(
         self, lens_world, capsys
     ):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        metered_world(lens_world, PER_TRIAL_USD)
         deps, _calls = stubbed(lens_world)
 
         run_lens(lens_world, deps, *LENS_ARGS)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from lens_world import LENS, LensWorld
 
-# Dispatches a session counts for each agent `write_dispatch_costs` writes.
+# Dispatches a session counts for each agent `write_trial_costs` writes.
 DISPATCHES_PER_SESSION = 4
 
 
@@ -46,10 +46,10 @@ def write_metering(path: Path, rows: list[dict | str]) -> Path:
     return path
 
 
-def write_dispatch_costs(path: Path, per_dispatch_usd: dict[str, float]) -> Path:
+def write_trial_costs(path: Path, per_trial_usd: dict[str, float]) -> Path:
     """One session in which each agent (plugin names, as in `correctness-review`) ran
     `DISPATCHES_PER_SESSION` dispatches at the per-dispatch cost given."""
-    qualified = {f"dev-team:{agent}": usd for agent, usd in per_dispatch_usd.items()}
+    qualified = {f"dev-team:{agent}": usd for agent, usd in per_trial_usd.items()}
     row = meter_row(
         "one-session",
         {agent: usd * DISPATCHES_PER_SESSION for agent, usd in qualified.items()},
@@ -58,10 +58,10 @@ def write_dispatch_costs(path: Path, per_dispatch_usd: dict[str, float]) -> Path
     return write_metering(path, [row])
 
 
-def metered_world(world: LensWorld, per_dispatch_usd: float = 1.0) -> LensWorld:
-    """`world` whose metering counts the dispatches of every agent a run uses, at `per_dispatch_usd` each."""
-    write_dispatch_costs(
+def metered_world(world: LensWorld, per_trial_usd: float = 1.0) -> LensWorld:
+    """`world` whose metering counts the dispatches of every agent a run uses, at `per_trial_usd` each."""
+    write_trial_costs(
         world.metering_path,
-        {"correctness-review": per_dispatch_usd, LENS: per_dispatch_usd},
+        {"correctness-review": per_trial_usd, LENS: per_trial_usd},
     )
     return world

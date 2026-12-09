@@ -31,14 +31,14 @@ def render_estimate(
     for lens in sweep.lenses:
         for arm in lens.arms:
             lines.append(
-                f"{lens.lens} {arm.label}: {arm.dispatches} dispatches x "
-                f"{format_usd(arm.per_dispatch_usd)} ({arm.source}) = "
+                f"{lens.lens} {arm.label}: {arm.trials} trials x "
+                f"{format_usd(arm.per_trial_usd)} ({arm.source}) = "
                 f"{format_usd(arm.total_usd)}"
             )
         lines.append(f"{lens.lens} total: {format_usd(lens.total_usd)}")
     if any(arm.source == MODELLED for lens in sweep.lenses for arm in lens.arms):
         lines.append(
-            "modelled: the size model's estimate; metering has no per-dispatch "
+            "modelled: the size model's estimate; metering has no dispatch "
             "count for the agent"
         )
     lines.append(f"estimated total: {format_usd(sweep.grand_total_usd)}")

@@ -21,10 +21,10 @@ output with no finding is a miss; a timeout, a CLI error or an output that does
 not parse is a harness error and says nothing about the lens.
 
 A live run needs a human's approval of its estimate. `--estimate-only` prices the
-run (every arm's dispatches at its per-dispatch cost: the size model's estimate, or
+run (every arm's trials at its per-trial cost: the size model's estimate, or
 a metered cost for an agent whose --metering entries count their dispatches),
 writes the estimate file, prints the path of the approval record that approves it
-and dispatches nothing. The estimate hash covers each arm's per-dispatch cost. A
+and dispatches nothing. The estimate hash covers each arm's per-trial cost. A
 live run recomputes the estimate and refuses, exit 2, unless
 `<approvals dir>/<estimate hash>.json` is committed at HEAD with no change since,
 is not a symlink, names that hash and approves at least the estimate. The
@@ -173,7 +173,7 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=metering.DEFAULT_METERING_PATH,
         help="cost-metering.jsonl; an agent whose entries count their dispatches is "
-        "priced per dispatch from it, any other from the size model "
+        "priced per trial from it, any other from the size model "
         f"(default: {relative_to_repo(metering.DEFAULT_METERING_PATH)})",
     )
     add_run_args(parser, planning.RUNS_DIR)
@@ -267,9 +267,7 @@ def _write_estimate(
 
 def _per_trial_usd_of(sweep: estimate.SweepEstimate) -> dict[str, float]:
     """Each arm's estimated cost per trial: the figure the approval, --max-cost and the ceiling share."""
-    return {
-        arm.label: arm.per_dispatch_usd for lens in sweep.lenses for arm in lens.arms
-    }
+    return {arm.label: arm.per_trial_usd for lens in sweep.lenses for arm in lens.arms}
 
 
 def _refuse_options_the_artifact_fixes(

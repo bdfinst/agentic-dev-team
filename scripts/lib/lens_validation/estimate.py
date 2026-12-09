@@ -1,14 +1,14 @@
-"""Price a lens-validation sweep before it runs: every dispatch a live run would make.
+"""Price a lens-validation sweep before it runs: every trial a live run would make.
 
-A lens run dispatches, per arm, the arm's cases times the trials per case. The
+A lens run runs, per arm, the arm's cases times the trials per case. The
 baselines run every case and the lens arm only its own, so the estimate counts
-what `LensPlan` plans. An arm's cost per dispatch is the size model's estimate
+what `LensPlan` plans. An arm's cost per trial is the size model's estimate
 ("modelled"). Only an agent whose `cost-metering.jsonl` entries count their
-dispatches has a metered per-dispatch cost ("metered"); no entry does today, so
+dispatches has a metered per-trial cost ("metered"); no entry does today, so
 every arm is modelled.
 
-The estimate carries a hash of its content, which includes each arm's dispatches,
-per-dispatch cost and cost source. A change to a per-dispatch cost, from the
+The estimate carries a hash of its content, which includes each arm's trials,
+per-trial cost and cost source. A change to a per-trial cost, from the
 metering file or the price list, changes the hash, so an approval names exactly
 what it approved. The estimate file freezes those per-arm costs.
 """
@@ -37,16 +37,16 @@ ESTIMATE_SCHEMA_VERSION = 1
 
 @dataclass(frozen=True)
 class ArmEstimate:
-    """One arm's dispatches and what each costs; `source` says where the cost came from."""
+    """One arm's trials and what each costs; `source` says where the cost came from."""
 
     label: str
-    dispatches: int
-    per_dispatch_usd: float
+    trials: int
+    per_trial_usd: float
     source: str
 
     @property
     def total_usd(self) -> float:
-        return _usd(self.dispatches * self.per_dispatch_usd)
+        return _usd(self.trials * self.per_trial_usd)
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,7 @@ class SweepEstimate:
 
     @property
     def content(self) -> dict:
-        """What the hash covers: everything the estimate says, each arm's per-dispatch cost included, and nothing of when it was made."""
+        """What the hash covers: everything the estimate says, each arm's per-trial cost included, and nothing of when it was made."""
         return {
             "schema_version": ESTIMATE_SCHEMA_VERSION,
             "lenses": [
@@ -82,8 +82,8 @@ class SweepEstimate:
                     "arms": [
                         {
                             "label": arm.label,
-                            "dispatches": arm.dispatches,
-                            "per_dispatch_usd": arm.per_dispatch_usd,
+                            "trials": arm.trials,
+                            "per_trial_usd": arm.per_trial_usd,
                             "cost_source": arm.source,
                             "total_usd": arm.total_usd,
                         }
@@ -109,36 +109,32 @@ class SweepEstimate:
 def estimate_lens(
     lens_plan: LensPlan, pricing_table: dict, meters: Metering
 ) -> LensEstimate:
-    """The dispatches of one lens run and their cost, from the arms and cases it plans.
+    """The trials of one lens run and their cost, from the arms and cases it plans.
 
     Raises:
         UsageError: an arm's model has no rate in `pricing_table`.
     """
     plan = lens_plan.plan
-    trials = lens_plan.trials.count
+    trials_per_case = lens_plan.trials.count
     modelled = size_model.estimate_run(
         plan.arms,
         plan.fixtures,
-        trials,
+        trials_per_case,
         pricing_table,
         arm_fixtures={arm.label: plan.fixtures_for(arm) for arm in plan.arms},
     )
     arms = []
     for arm in plan.arms:
-        dispatches = len(plan.fixtures_for(arm)) * trials
+        trials = len(plan.fixtures_for(arm)) * trials_per_case
         meter = meters.for_agent(_agent_of(arm.label))
-        if meter is not None and meter.per_dispatch_usd > 0:
+        if meter is not None and meter.per_trial_usd > 0:
             arms.append(
-                ArmEstimate(
-                    arm.label, dispatches, _usd(meter.per_dispatch_usd), METERED
-                )
+                ArmEstimate(arm.label, trials, _usd(meter.per_trial_usd), METERED)
             )
         else:
-            per_dispatch = modelled.per_trial_usd(arm.label) if dispatches else 0.0
-            arms.append(
-                ArmEstimate(arm.label, dispatches, _usd(per_dispatch), MODELLED)
-            )
-    return LensEstimate(lens_plan.lens, trials, tuple(arms))
+            per_trial = modelled.per_trial_usd(arm.label) if trials else 0.0
+            arms.append(ArmEstimate(arm.label, trials, _usd(per_trial), MODELLED))
+    return LensEstimate(lens_plan.lens, trials_per_case, tuple(arms))
 
 
 def write_estimate(estimate: SweepEstimate, directory: Path) -> Path:
