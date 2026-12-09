@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
-from lens_validation import arms
-from model_effort import external
+from eval_graders.finding_ids import grade_finding_ids
+from lens_validation import arms, case_grading
 from model_effort.agent_file import load_agent_file
 from model_effort.errors import UsageError
 from model_effort.paths import AGENTS_DIR
@@ -42,23 +39,30 @@ LENS_CASE_ENTRY = {
 }
 
 
+VERDICT_ENTRY = {
+    "fixture": "lost-update-counter-verdict",
+    "applicableAgents": [LENS],
+    "agents": {
+        LENS: {
+            "expectedStatus": "fail",
+            "issueCount": {"min": 1, "max": 1},
+            "severities": {"error": {"min": 1, "max": 1}},
+            "expectedFindings": [
+                {"category": "concurrency.lost-update", "severity": "error"}
+            ],
+            "mustMention": ["lock"],
+        }
+    },
+}
+
+
 def frontmatter_of(agent: str) -> dict:
     return load_agent_file(agent, AGENTS_DIR).frontmatter
 
 
-def grade(tmp_path: Path, issues: list[dict]) -> tuple[bool, list[str]]:
-    """Grade `issues` the way any arm's trial is graded: under the lens's own entry."""
-    expected_dir = tmp_path / "expected"
-    expected_dir.mkdir()
-    (expected_dir / f"{CASE_STEM}.json").write_text(
-        json.dumps(LENS_CASE_ENTRY), encoding="utf-8"
-    )
-    spec = arms.grading_spec(LENS, LENS_CASE_ENTRY)
-    assert spec is LENS_CASE_ENTRY["agents"][LENS]
-    [(_pair, passed, fails)] = external.grade_against_expected(
-        expected_dir, CASE_STEM, LENS, {"status": "fail", "issues": issues}
-    )
-    return passed, fails
+def grade(grading: case_grading.CaseGrading, issues: list[dict]) -> list[str]:
+    """Grade `issues` the way every arm's trial is graded: by the case's shared spec."""
+    return grade_finding_ids(grading.spec, {"status": "fail", "issues": issues})
 
 
 def test_both_baselines_use_correctness_reviews_model_and_effort():
@@ -102,24 +106,87 @@ def test_generalist_prompt_carries_the_shared_output_contract():
     assert lens.require_prompt().source == f"plugins/dev-team/agents/{LENS}.md"
 
 
-def test_generalist_finding_in_its_own_words_matches_the_lens_case(tmp_path):
-    passed, fails = grade(tmp_path, [ERROR_FINDING])
+def test_generalist_finding_in_its_own_words_matches_the_lens_case():
+    grading = case_grading.grading_spec(LENS, LENS_CASE_ENTRY)
 
-    assert passed, fails
+    assert grading.spec is LENS_CASE_ENTRY["agents"][LENS]
+    assert not grading.clean
+    assert grade(grading, [ERROR_FINDING]) == []
 
 
-def test_right_keywords_with_an_excluded_severity_is_a_miss(tmp_path):
-    passed, fails = grade(tmp_path, [{**ERROR_FINDING, "severity": "suggestion"}])
+def test_right_keywords_with_an_excluded_severity_is_a_miss():
+    grading = case_grading.grading_spec(LENS, LENS_CASE_ENTRY)
 
-    assert not passed
+    fails = grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}])
+
     assert any("lost-update" in fail for fail in fails)
 
 
-def test_case_without_a_finding_ids_block_for_the_lens_is_refused():
-    verdict_entry = {"agents": {LENS: {"expectedStatus": "fail"}}}
+def test_verdict_block_becomes_finding_constraints_without_the_lens_rule_id():
+    grading = case_grading.grading_spec(LENS, VERDICT_ENTRY)
 
-    with pytest.raises(UsageError, match="finding_ids"):
-        arms.grading_spec(LENS, verdict_entry)
+    assert not grading.clean
+    [expected] = grading.spec["expectedFindingIds"]
+    assert expected["allOf"] == ["lock"]
+    assert expected["severityAnyOf"] == ["error"]
+    assert "concurrency.lost-update" not in str(grading.spec)
+
+
+def test_generalist_finding_in_its_own_words_matches_a_converted_verdict_case():
+    grading = case_grading.grading_spec(LENS, VERDICT_ENTRY)
+
+    assert grade(grading, [ERROR_FINDING]) == []
+    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) != []
+    assert grade(grading, [{**ERROR_FINDING, "message": "Names are unclear."}]) != []
+
+
+def test_severities_with_a_required_count_stand_in_when_no_findings_are_listed():
+    block = {
+        "expectedStatus": "warn",
+        "severities": {"error": {"min": 0, "max": 1}, "warning": {"min": 1}},
+        "mustMention": ["lock"],
+    }
+
+    grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
+
+    assert grading.spec["expectedFindingIds"][0]["severityAnyOf"] == ["warning"]
+
+
+def test_keywords_alone_leave_the_severity_unconstrained():
+    block = {"expectedStatus": "fail", "mustMention": ["lock"]}
+
+    grading = case_grading.grading_spec(LENS, {"agents": {LENS: block}})
+
+    [expected] = grading.spec["expectedFindingIds"]
+    assert "severityAnyOf" not in expected
+    assert grade(grading, [{**ERROR_FINDING, "severity": "suggestion"}]) == []
+
+
+def test_pass_verdict_is_a_clean_case_where_any_finding_is_a_false_positive():
+    grading = case_grading.grading_spec(
+        LENS, {"agents": {LENS: {"expectedStatus": "pass"}}}
+    )
+
+    assert grading.clean
+    assert grade(grading, []) == []
+    assert grade(grading, [ERROR_FINDING]) != []
+
+
+def test_verdict_block_with_no_keywords_cannot_be_derived():
+    entry = {
+        "fixture": "no-keywords",
+        "agents": {
+            LENS: {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
+        },
+    }
+
+    with pytest.raises(UsageError, match="no-keywords"):
+        case_grading.grading_spec(LENS, entry)
+
+
+def test_case_without_a_block_for_the_lens_is_refused():
+    with pytest.raises(UsageError, match="other-case"):
+        case_grading.grading_spec(LENS, {"fixture": "other-case", "agents": {}})
 
 
 def test_unknown_lens_is_rejected_with_the_nearest_match_first():

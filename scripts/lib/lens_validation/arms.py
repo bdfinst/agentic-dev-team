@@ -3,8 +3,8 @@
 B-generalist and B-correctness are the baselines. Both run on correctness-review's
 model and effort, so a lens is compared against a baseline of equal strength. The
 lens arm runs on the lens's own model and effort. Every arm is graded by the lens
-case's `finding_ids` constraints, so a baseline finding in its own words matches
-when it meets them.
+case's `finding_ids` constraints (see `case_grading`), so a baseline finding in its
+own words matches when it meets them.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from model_effort.agent_file import load_agent_file
 from model_effort.agent_spec import AgentSpec, build_agent_spec
 from model_effort.arm import Arm
 from model_effort.errors import UsageError
-from model_effort.grader_config import entry_grader
 from model_effort.paths import KNOWLEDGE_DIR, REPO_ROOT, EvalPaths
 
 GENERALIST_LABEL = "B-generalist"
@@ -30,7 +29,6 @@ GENERALIST_PROMPT_PATH = (
 )
 # The output shape every review agent emits; the generalist prompt ends with it.
 OUTPUT_CONTRACT_PATH = KNOWLEDGE_DIR / "review-agent-output-contract.md"
-GRADER = "finding_ids"
 
 
 class UnknownLensError(UsageError):
@@ -73,29 +71,6 @@ def build_arms(lens: str, paths: EvalPaths | None = None) -> tuple[Arm, Arm, Arm
         correctness.arm(CORRECTNESS_LABEL, correctness.model, correctness.effort),
         lens_spec.arm(lens, lens_spec.model, lens_spec.effort),
     )
-
-
-def grading_spec(lens: str, expected_entry: dict) -> dict:
-    """The `finding_ids` block every arm is graded by, for one case of `lens`.
-
-    A baseline arm is not an agent with an entry of its own, so it takes the
-    lens's block.
-
-    Raises:
-        UsageError: the entry has no block for `lens`, or the block is not graded
-            by `finding_ids`.
-    """
-    block = expected_entry.get("agents", {}).get(lens)
-    if block is None:
-        raise UsageError(
-            f"case {expected_entry.get('fixture')!r} has no expected block for lens {lens!r}"
-        )
-    if entry_grader(block) != GRADER:
-        raise UsageError(
-            f"case {expected_entry.get('fixture')!r}: lens {lens!r} is graded by "
-            f"{entry_grader(block)!r}; a lens validation case needs `{GRADER}`"
-        )
-    return block
 
 
 def _require_known(lens: str, names: list[str]) -> None:
