@@ -446,3 +446,11 @@ def test_heading_inside_a_fenced_block_does_not_end_the_options_section():
     )
 
     assert [r.names for r in checker.doc_options(doc_text)] == [["--deep"]]
+
+
+def test_real_files_have_no_problems(capsys):
+    """The gate: the shipped doc lists every option the shipped skill has."""
+    exit_code = checker.main([])
+
+    problems = capsys.readouterr().out.splitlines()
+    assert (exit_code, problems) == (0, []), "\n".join(problems)

@@ -252,8 +252,8 @@ def test_output_format_documents_the_skipped_gap_sweep(
 # ---------------------------------------------------------------- process doc
 
 
-# contract-pin: command: the Invocation section names the gap sweep
-def test_process_doc_invocation_names_the_gap_sweep() -> None:
+# contract-pin: command: the Options section names the gap sweep
+def test_process_doc_options_names_the_gap_sweep() -> None:
     text = PROCESS_DOC.read_text(encoding="utf-8")
-    invocation = section(text, r"^## Invocation", boundary_pattern=r"^## ")
-    assert "gap sweep" in invocation.lower()
+    options = section(text, r"^## Options", boundary_pattern=r"^## ")
+    assert "gap sweep" in options.lower()

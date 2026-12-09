@@ -86,12 +86,12 @@ def test_focus_list_paragraph_points_at_the_step_4_opt_in() -> None:
     assert "Step 4" in paragraph
 
 
-# contract-pin: command: the process doc names DEV_TEAM_REVIEW_FOCUS in its Invocation and step 4 sections
+# contract-pin: command: the process doc names DEV_TEAM_REVIEW_FOCUS in its Options and step 4 sections
 def test_process_doc_names_the_focus_variable_in_invocation_and_step_4() -> None:
     text = PROCESS_DOC.read_text(encoding="utf-8")
-    invocation = section(text, r"^## Invocation", boundary_pattern=r"^## ")
+    options = section(text, r"^## Options", boundary_pattern=r"^## ")
     step_4 = section(text, r"^### 4\. ", boundary_pattern=r"^### ")
-    assert invocation, "process doc has no Invocation section"
+    assert options, "process doc has no Options section"
     assert step_4, "process doc has no step 4 section"
-    assert focus_payload.ENV_VAR in invocation
+    assert focus_payload.ENV_VAR in options
     assert focus_payload.ENV_VAR in step_4

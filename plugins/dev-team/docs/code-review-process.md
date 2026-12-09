@@ -4,7 +4,7 @@ How `/code-review` (and its alias `/review`) works end-to-end, from invocation t
 
 > **Authoritative source**: the skill spec at [`skills/code-review/SKILL.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md). This document is a reader-friendly walkthrough. It links to the spec, rubric, template, and output format for details.
 
-**On this page**: [What it does](#what-it-does) · [Invocation](#invocation) · [Pipeline](#pipeline) · [Artifacts](#artifacts) · [Customization points](#customization-points) · [Relationship to other workflows](#relationship-to-other-workflows) · [Concurrent use](#concurrent-use) · [References](#references)
+**On this page**: [What it does](#what-it-does) · [Invocation](#invocation) · [Options](#options) · [Pipeline](#pipeline) · [Artifacts](#artifacts) · [Customization points](#customization-points) · [Relationship to other workflows](#relationship-to-other-workflows) · [Concurrent use](#concurrent-use) · [References](#references)
 
 ## What it does
 
@@ -26,15 +26,35 @@ It follows the [Minimum CD agent configuration](https://migration.minimumcd.org/
 /code-review --force --reason "release freeze"  # skip gates, logged
 ```
 
-See the [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md#parse-arguments) for the full argument list.
+See [Options](#options) for each flag's default and when to use it. The [skill spec](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/SKILL.md#parse-arguments) has the full argument list.
 
-- `--deep`: a gap sweep and a [refute pass](#5d-refute-pass---deep) after aggregation. In round 1, one extra `correctness-review` dispatch reports up to 8 defects the panel missed. Then each `error` and `warning` issue, sweep findings included, goes to its own `finding-verifier`, which tries to prove from the code that it cannot happen. Refuted issues leave the status, the fix loop, and the gate.
-  - Use it when you suspect false alarms and want them filtered before the fix loop, or when you want a second look for missed defects.
-  - Cost: one `correctness-review` dispatch (plus one retry on a bad reply), at most 8 verifier dispatches for its findings, and one verifier dispatch per panel `error` or `warning` issue.
-  - Do not combine it with `--background`: the run stops with an error, because `--deep` needs a foreground session.
-  - `/pr` does not pass it. A sliced review ignores it.
+## Options
 
-To give `correctness-review` the focus list of removed hunks and changed-symbol call sites, set `DEV_TEAM_REVIEW_FOCUS=on` in the environment Claude Code starts in (`DEV_TEAM_REVIEW_FOCUS=on claude`, or under `env` in `.claude/settings.json`). A prefix on the `/code-review` slash command does not set it. It is off by default. See [step 4](#4-dispatch-agents-in-parallel).
+Each row gives the behavior when the option is absent. Flags go on the command line. Variables go in the environment Claude Code starts in.
+
+| Option | Default | Use it when |
+| --- | --- | --- |
+| `--agent <name>` | All enabled agents | You want one named agent, not the whole panel. It delegates to `/review-agent`. |
+| `--since <ref>` | Off (auto-scope) | You want every file changed since a ref, such as `main`. A ref other than the default branch skips the [branch update](#1a-bring-the-branch-up-to-date). |
+| `--path <dir>` | Off (auto-scope) | You want one directory, not the changed files. It wins over `--since` and `--all`. |
+| `--all` | Off (auto-scope) | You want the full repository although uncommitted changes exist. A repository over 500 files engages sliced mode. |
+| `--slice <N>` | Off. Sliced mode engages only on a full-repository scope over 500 files, at 50 files per slice. | You want sliced review of a smaller repository, or a cap other than 50 files per slice. Each slice is module-aligned. |
+| `--resume` | Off | A sliced run stopped part way and you want to skip the slices whose section artifact is on disk. It applies to sliced runs only. |
+| `--no-slice` | Off | You want the single-pass review of a full repository over 500 files. Without it, that size engages sliced mode. |
+| `--json` | Off (prose report) | A CI job or script reads the result. It never prompts and changes no code. |
+| `--expand <finding-id>\|all` | Off (Tier-1 report only) | You know a finding id from this same run and want its full message and fix. A separate later run repeats the full dispatch, and its ids can differ. |
+| `--pdf` | Off | You want a PDF copy of the durable report. It does nothing when no report file is written (`--json` or `--internal`). |
+| `--internal` | Off (the report is written to `.dev-team-reports/code-review.md`) | Another workflow, such as `/build` or `/test-improve`, calls the review and needs no report file. Do not use it by hand. |
+| `--init-risks` | Off | You want a starter `ACCEPTED-RISKS.md`. It exits non-zero and changes nothing when the file exists. |
+| `--force` | Off (gates run) | A gate blocks a review that you must run, such as in a release freeze. It also forces a full review of a documentation-only change, and it needs `--reason`. |
+| `--reason "<text>"` | None | You pass `--force`, which requires it. The text goes to `.claude/metrics/override-audit.jsonl`. |
+| `--static-analysis` / `--no-static-analysis` | Auto (on when tools are detected) | You want to force the [static analysis pre-pass](#2b-static-analysis-pre-pass) on, or off although tools exist. Pre-pass findings reach each agent as issues already reported. |
+| `--background` | Off | You want a drift review of the default branch: `doc-review`, `arch-review`, `naming-review`, and `structure-review` only. It skips pre-flight gates and cannot combine with `--deep`. |
+| `--deep` | Off | You suspect false alarms or missed defects and accept the extra dispatches (see [step 5d](#5d-refute-pass---deep)). It adds a gap sweep (one `correctness-review` dispatch) and one verifier dispatch per `error` or `warning` issue; a sliced review ignores it, and `--background` rejects it. |
+| `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` | `10` | You want a different ceiling on how many agents run in one wave. A value that is empty, too long, or not a positive integer falls back to 10. |
+| `DEV_TEAM_REVIEW_CONTEXT_PACK` | Off (unset) | You want one shared context pack for the panel, not a file read by each agent. Set it to `on`; it is off by default because the measured saving is small. |
+| `DEV_TEAM_REVIEW_FOCUS` | Off (unset) | You want `correctness-review` to get a focus list of removed hunks and changed-symbol call sites (see [step 4](#4-dispatch-agents-in-parallel)). Set it to `on` in the environment Claude Code starts in, because a prefix on the slash command does not set it. |
+| `PR_GATE_BYPASS_REASON` | Unset (the pre-PR gate applies) | You must open a PR without a passing review, such as for a hotfix. Any non-empty value lets `gh pr create` run and logs the reason, as [Reasoned bypass](#reasoned-bypass-pr_gate_bypass_reason) describes. |
 
 ## Pipeline
 

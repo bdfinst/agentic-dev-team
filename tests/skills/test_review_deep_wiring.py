@@ -351,16 +351,14 @@ def test_adr_is_linked_from_output_format(output_format_text: str) -> None:
 # ---------------------------------------------------------------- process doc
 
 
-def _invocation_section() -> str:
+def _options_section() -> str:
     text = PROCESS_DOC.read_text(encoding="utf-8")
-    return section(text, r"^## Invocation", boundary_pattern=r"^## ")
+    return section(text, r"^## Options", boundary_pattern=r"^## ")
 
 
-# contract-pin: command: the --deep entry of the Invocation section, which must name --background
+# contract-pin: command: the --deep row of the Options section, which must name --background
 def test_process_doc_deep_entry_names_background() -> None:
-    entry = re.search(
-        r"^- `--deep`.*?(?=\n\n|\Z)", _invocation_section(), re.MULTILINE | re.DOTALL
-    )
+    entry = re.search(r"^\| `--deep` \|.*$", _options_section(), re.MULTILINE)
     assert entry is not None
     assert "--background" in entry.group(0)
 
