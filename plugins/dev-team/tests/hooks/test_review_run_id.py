@@ -143,3 +143,78 @@ def test_branch_diff_mode_exits_one_on_a_branch_with_no_changes(
     assert result.returncode == 1
     assert result.stdout == ""
     assert "could not compute the branch diff" in result.stderr
+
+
+_BASH_BLOCK = re.compile(r"```bash\n(.*?)```", re.DOTALL)
+_RUN_ID_LINE = re.compile(r"^RUN_ID=.*$", re.MULTILINE)
+
+
+def _documented_run_id_lines(markdown: Path) -> list[tuple[str, str]]:
+    """Each `RUN_ID=` line in a bash block of `markdown`, paired with the
+    paragraph that introduces the block."""
+    text = markdown.read_text(encoding="utf-8")
+    return [
+        (text[: block.start()].rstrip().rsplit("\n\n", 1)[-1], line)
+        for block in _BASH_BLOCK.finditer(text)
+        for line in _RUN_ID_LINE.findall(block.group(1))
+    ]
+
+
+def test_only_review_run_id_py_defines_the_run_id_hash() -> None:
+    definers = [
+        path.relative_to(_PLUGIN).as_posix()
+        for path in sorted(_PLUGIN.rglob("*.py"))
+        if "tests" not in path.relative_to(_PLUGIN).parts
+        and re.search(
+            r"^\s*def \w*run_id\w*\(files\b", path.read_text("utf-8"), re.MULTILINE
+        )
+    ]
+
+    assert definers == ["hooks/lib/review_run_id.py"]
+
+
+def test_every_documented_run_id_comes_from_review_run_id_py() -> None:
+    lines = [
+        line
+        for markdown in sorted(_PLUGIN.rglob("*.md"))
+        for _, line in _documented_run_id_lines(markdown)
+    ]
+
+    assert len(lines) == 2
+    assert [line for line in lines if "/hooks/lib/review_run_id.py" not in line] == []
+
+
+@pytest.mark.parametrize(
+    ("condition", "hashed_files"),
+    [("When step 9 will run", ["a.py", "b.py"]), ("Otherwise", ["base.txt"])],
+    ids=[
+        "step-9-will-run-hashes-the-branch-diff",
+        "otherwise-hashes-the-listed-target-files",
+    ],
+)
+def test_step_6a_picks_the_run_id_mode_by_whether_step_9_will_run(
+    condition: str, hashed_files: list[str], branch_repo: Path
+) -> None:
+    skill = _PLUGIN / "skills" / "code-review" / "SKILL.md"
+    [line] = [
+        line for intro, line in _documented_run_id_lines(skill) if condition in intro
+    ]
+
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            line.replace("<target files>", "base.txt") + '\nprintf %s "$RUN_ID"',
+        ],
+        cwd=branch_repo,
+        env={
+            **hermetic_git_env(home=branch_repo),
+            "CLAUDE_PLUGIN_ROOT": str(_PLUGIN),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == review_run_id.review_run_id(hashed_files)
