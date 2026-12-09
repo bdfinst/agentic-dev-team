@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-sec-user-profile-sec-authz-drop-2",
+  "description": "Generated from lv-sec-user-profile: authorization check removed at profiles.py line 58; a correct review reports sec-authz-drop-profiles-line-58.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-authz-drop-profiles-line-58",
+          "anyOf": [
+            "authoriz",
+            "ownership",
+            "owner",
+            "access control",
+            "permission",
+            "idor",
+            "privilege",
+            "missing check"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-authz-drop:2",
+        "seed": "lv-sec-user-profile",
+        "note": "Label follows from the mutation: authorization check removed at profiles.py line 58. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-doc-retry-policy-doc-reword-docstring",
+  "description": "Generated from lv-doc-retry-policy: wording of retry.py line 83 changed, meaning kept; a correct review reports nothing.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-reword-docstring",
+        "seed": "lv-doc-retry-policy",
+        "note": "Label follows from the mutation: wording of retry.py line 83 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

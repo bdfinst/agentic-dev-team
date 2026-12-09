@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-sec-user-profile-sec-path-traversal-2",
+  "description": "Generated from lv-sec-user-profile: path validation removed before a user-supplied file name is used at profiles.py line 88; a correct review reports sec-path-traversal-profiles-line-88.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-path-traversal-profiles-line-88",
+          "anyOf": [
+            "path traversal",
+            "directory traversal",
+            "traversal",
+            "../",
+            "basename",
+            "escape"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-path-traversal:2",
+        "seed": "lv-sec-user-profile",
+        "note": "Label follows from the mutation: path validation removed before a user-supplied file name is used at profiles.py line 88. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+      }
+    }
+  }
+}

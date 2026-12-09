@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-sec-session-auth-sec-weak-random-2",
+  "description": "Generated from lv-sec-session-auth: secret token drawn from the random module instead of secrets at auth.py line 81; a correct review reports sec-weak-random-auth-line-81.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-weak-random-auth-line-81",
+          "anyOf": [
+            "random",
+            "predictable",
+            "secrets module",
+            "cryptographic",
+            "csprng",
+            "insecure",
+            "guess"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-weak-random:2",
+        "seed": "lv-sec-session-auth",
+        "note": "Label follows from the mutation: secret token drawn from the random module instead of secrets at auth.py line 81. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-doc-event-bus-doc-comment-drift-1",
+  "description": "Generated from lv-doc-event-bus: comment contradicts the code beside it at bus.py line 71; a correct review reports doc-comment-drift-bus-line-71.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-comment-drift-bus-line-71",
+          "anyOf": [
+            "comment",
+            "outdated",
+            "stale",
+            "misleading",
+            "contradict",
+            "drift",
+            "does not match",
+            "inaccurate"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-comment-drift:1",
+        "seed": "lv-doc-event-bus",
+        "note": "Label follows from the mutation: comment contradicts the code beside it at bus.py line 71. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

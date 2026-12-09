@@ -1,0 +1,50 @@
+{
+  "fixture": "lv-doc-csv-ledger-doc-readme-wrong-arg-1",
+  "description": "Generated from lv-doc-csv-ledger: README example passes an argument the signature does not accept at README.md line 25; a correct review reports doc-readme-wrong-arg-README-line-25.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-readme-wrong-arg-README-line-25",
+          "anyOf": [
+            "readme",
+            "example",
+            "argument",
+            "keyword",
+            "parameter",
+            "signature",
+            "does not accept",
+            "unexpected",
+            "mismatch"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-readme-wrong-arg:1",
+        "seed": "lv-doc-csv-ledger",
+        "note": "Label follows from the mutation: README example passes an argument the signature does not accept at README.md line 25. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § README accuracy."
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-doc-retry-policy-doc-wrong-summary-1",
+  "description": "Generated from lv-doc-retry-policy: docstring summary describes a different function at retry.py line 83; a correct review reports doc-wrong-summary-retry-line-83.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-summary-retry-line-83",
+          "anyOf": [
+            "describes",
+            "different",
+            "summary",
+            "docstring",
+            "wrong function",
+            "detached",
+            "mismatch",
+            "another function"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-summary:1",
+        "seed": "lv-doc-retry-policy",
+        "note": "Label follows from the mutation: docstring summary describes a different function at retry.py line 83. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Inline comment drift."
+      }
+    }
+  }
+}

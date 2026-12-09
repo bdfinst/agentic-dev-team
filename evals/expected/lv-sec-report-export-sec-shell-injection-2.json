@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-sec-report-export-sec-shell-injection-2",
+  "description": "Generated from lv-sec-report-export: shell command built from user input and run with shell=True at exporter.py line 72; a correct review reports sec-shell-injection-exporter-line-72.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-shell-injection-exporter-line-72",
+          "anyOf": [
+            "shell",
+            "command injection",
+            "injection",
+            "subprocess"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-shell-injection:2",
+        "seed": "lv-sec-report-export",
+        "note": "Label follows from the mutation: shell command built from user input and run with shell=True at exporter.py line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+      }
+    }
+  }
+}
