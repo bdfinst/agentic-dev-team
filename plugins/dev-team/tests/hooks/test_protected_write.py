@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import NamedTuple
 
@@ -525,6 +526,19 @@ def test_a_command_over_the_length_bound_that_names_the_file_is_blocked() -> Non
     command = "rm " + "a" * 200_000 + f" ; cat {_REL}"
 
     assert _protected().bash_may_write(command) is True
+
+
+def test_a_long_option_word_is_read_in_linear_time() -> None:
+    """Rescanning the word at each `=` takes several seconds at this length; one
+    pass takes a few hundredths, so the bound leaves room for a slow machine."""
+    command = "cat --a" + "=" * 60_000 + f" {_REL}"
+
+    started = time.process_time()
+    may_write = _protected().bash_may_write(command)
+    elapsed = time.process_time() - started
+
+    assert may_write is False
+    assert elapsed < 2
 
 
 # -- targets_path -----------------------------------------------------------
