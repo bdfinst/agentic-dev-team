@@ -2,7 +2,7 @@
 
 The rule runs in a fixed order and the first match decides. Each decision carries
 the reason text the decision log reuses verbatim. Field evidence says how often a
-lens's category shows up in real reviews; a lens that catches only errors and is
+lens shows up in real reviews; a lens that catches only errors and is
 rare there can run occasionally instead of in every review.
 """
 
@@ -24,7 +24,7 @@ CUT_THRESHOLD = 0.05
 CORPUS_CAP = 200
 # How much larger the next corpus is than the one that left the decision open.
 CORPUS_GROWTH_FACTOR = 2
-# A category in fewer than this share of recorded reviews is rare.
+# A lens named in fewer than this share of recorded reviews is rare.
 RARE_SHARE_LIMIT = 0.10
 ERROR_SEVERITY = "error"
 

@@ -316,15 +316,15 @@ class TestRuleOrder:
         assert decision_of(raw, field_share=0.0).reason == "rare"
 
 
-def evidence_lines(*categories: list[str]) -> list[str]:
+def evidence_lines(*lenses: list[str], key: str = "lenses") -> list[str]:
     return [
-        json.dumps({"review_id": f"r{index}", "categories": cats})
-        for index, cats in enumerate(categories)
+        json.dumps({"review_id": f"r{index}", key: names})
+        for index, names in enumerate(lenses)
     ]
 
 
 class TestFieldEvidence:
-    def test_one_review_in_ten_listing_the_category_gives_ten_percent_and_is_not_rare(
+    def test_one_review_in_ten_listing_the_lens_gives_ten_percent_and_is_not_rare(
         self,
     ):
         lines = evidence_lines([LENS], *([["other"]] * 9))
@@ -335,16 +335,23 @@ class TestFieldEvidence:
         raw = run_of(caught={LENS: range(4)}, severities=errors_on(0, 1, 2, 3))
         assert decision_of(raw, field_share=share).kind == "ambiguous"
 
-    def test_a_category_no_review_lists_has_a_share_of_zero_not_no_data(self):
+    def test_a_lens_no_review_lists_has_a_share_of_zero_not_no_data(self):
         evidence = field_evidence.parse_field_evidence(
             evidence_lines(["other"], ["other"])
         )
 
         assert evidence.share(LENS) == 0.0
 
-    def test_a_review_listing_a_category_twice_counts_once(self):
+    def test_a_review_listing_a_lens_twice_counts_once(self):
         evidence = field_evidence.parse_field_evidence(
             evidence_lines([LENS, LENS], ["other"])
+        )
+
+        assert evidence.share(LENS) == pytest.approx(0.5)
+
+    def test_a_line_naming_the_lenses_categories_is_read_the_same_way(self):
+        evidence = field_evidence.parse_field_evidence(
+            evidence_lines([LENS], ["other"], key="categories")
         )
 
         assert evidence.share(LENS) == pytest.approx(0.5)
@@ -359,10 +366,10 @@ class TestFieldEvidence:
             "{not json",
             "[1]",
             '{"review_id": "r"}',
-            '{"categories": "concurrency-review"}',
+            '{"lenses": "concurrency-review"}',
         ],
     )
-    def test_a_line_that_is_not_a_review_with_categories_is_refused_with_its_number(
+    def test_a_line_that_is_not_a_review_with_lenses_is_refused_with_its_number(
         self, line
     ):
         with pytest.raises(ValueError, match="line 2"):

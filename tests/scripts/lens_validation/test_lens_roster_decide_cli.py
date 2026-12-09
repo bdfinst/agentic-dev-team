@@ -177,7 +177,7 @@ class TestExitCodes:
         self, tmp_path
     ):
         evidence = tmp_path / "field.jsonl"
-        evidence.write_text('{"review_id": "r1", "categories": []}\nnot json\n')
+        evidence.write_text('{"review_id": "r1", "lenses": []}\nnot json\n')
 
         result = cli(
             "--runs", runs_dir(tmp_path, cut_lens_run()), "--field-evidence", evidence
@@ -305,7 +305,7 @@ class TestMarkdownReport:
         evidence = tmp_path / "field.jsonl"
         evidence.write_text(
             "\n".join(
-                json.dumps({"review_id": f"r{i}", "categories": ["other"]})
+                json.dumps({"review_id": f"r{i}", "lenses": ["other"]})
                 for i in range(10)
             )
         )
@@ -330,8 +330,8 @@ class TestMarkdownReport:
             severities={lens_artifacts.finding_case(i): "error" for i in range(4)}
         )
         first, second = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
-        first.write_text(json.dumps({"review_id": "r1", "categories": [LENS]}) + "\n")
-        second.write_text(json.dumps({"review_id": "r2", "categories": []}) + "\n")
+        first.write_text(json.dumps({"review_id": "r1", "lenses": [LENS]}) + "\n")
+        second.write_text(json.dumps({"review_id": "r2", "lenses": []}) + "\n")
 
         row = table_row(
             self.report(
@@ -437,7 +437,7 @@ class TestAgainstARealRun:
         evidence = tmp_path / "field.jsonl"
         evidence.write_text(
             "\n".join(
-                json.dumps({"review_id": f"r{i}", "categories": ["other"]})
+                json.dumps({"review_id": f"r{i}", "lenses": ["other"]})
                 for i in range(10)
             )
         )

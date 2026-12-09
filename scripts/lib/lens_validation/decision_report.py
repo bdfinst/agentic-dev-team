@@ -56,7 +56,7 @@ GLOSSARY = (
     (
         "Field evidence",
         (
-            "Recorded real reviews, one per line; a review's categories are the "
+            "Recorded real reviews, one per line; a review's lenses are the "
             "lens (agent) names that reported a finding in it. A lens's share is "
             "the fraction of reviews that list its name"
         ),

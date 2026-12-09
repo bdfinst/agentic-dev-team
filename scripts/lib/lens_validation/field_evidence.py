@@ -1,10 +1,11 @@
-"""Field evidence: how often each lens's category shows up in recorded real reviews.
+"""Field evidence: how often each lens shows up in recorded real reviews.
 
 A lens that catches only errors and is rare there can run occasionally instead of
 in every review. The evidence is JSON lines, one review per line as
-`{"review_id": ..., "categories": [...]}`. The `categories` are lens names, the
-`agent` names of the lenses that reported a finding in that review, so a lens's
-share is the fraction of reviews that list its own name.
+`{"review_id": ..., "lenses": [...]}`. The `lenses` are the `agent` names of the
+lenses that reported a finding in that review, so a lens's share is the fraction
+of reviews that list its own name. A line that names them `categories` is read the
+same way.
 """
 
 from __future__ import annotations
@@ -22,32 +23,32 @@ from model_effort.errors import UsageError
 class FieldEvidence:
     """How many recorded reviews there were, and how many listed each lens name.
 
-    A review's `categories` are the names of the lenses (agents) that reported a
+    A review's `lenses` are the names of the lenses (agents) that reported a
     finding in it; a lens's share is the fraction of reviews listing its name.
     """
 
     review_count: int
-    category_counts: Counter[str]
+    lens_counts: Counter[str]
 
-    def share(self, category: str) -> float | None:
-        """The share of reviews listing `category`; `None` with no reviews, never 0."""
+    def share(self, lens: str) -> float | None:
+        """The share of reviews listing `lens`; `None` with no reviews, never 0."""
         if self.review_count == 0:
             return None
-        return self.category_counts[category] / self.review_count
+        return self.lens_counts[lens] / self.review_count
 
     def __add__(self, other: FieldEvidence) -> FieldEvidence:
         """The evidence of both sets of reviews taken together."""
         return FieldEvidence(
             self.review_count + other.review_count,
-            self.category_counts + other.category_counts,
+            self.lens_counts + other.lens_counts,
         )
 
 
 def parse_field_evidence(lines: Iterable[str]) -> FieldEvidence:
-    """Read JSON lines of `{"review_id": ..., "categories": [...]}`; blank lines are skipped.
+    """Read JSON lines of `{"review_id": ..., "lenses": [...]}`; blank lines are skipped.
 
     Raises:
-        ValueError: a line is not a JSON object with a list of category names;
+        ValueError: a line is not a JSON object with a list of lens names;
             the message gives the line number.
     """
     review_count = 0
@@ -55,7 +56,7 @@ def parse_field_evidence(lines: Iterable[str]) -> FieldEvidence:
     for number, line in enumerate(lines, start=1):
         if not line.strip():
             continue
-        counts.update(_categories(number, line))
+        counts.update(_lens_names(number, line))
         review_count += 1
     return FieldEvidence(review_count, counts)
 
@@ -79,16 +80,16 @@ def load_field_evidence(paths: Sequence[Path]) -> FieldEvidence | None:
     return evidence
 
 
-def _categories(number: int, line: str) -> set[str]:
+def _lens_names(number: int, line: str) -> set[str]:
     try:
         review = json.loads(line)
     except json.JSONDecodeError as error:
         raise ValueError(f"line {number} is not valid JSON: {error}") from error
-    categories = review.get("categories") if isinstance(review, dict) else None
-    if not isinstance(categories, list) or not all(
-        isinstance(category, str) for category in categories
-    ):
+    names = None
+    if isinstance(review, dict):
+        names = review["lenses"] if "lenses" in review else review.get("categories")
+    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
         raise ValueError(
-            f'line {number} is not an object with a "categories" list of names'
+            f'line {number} is not an object with a "lenses" list of names'
         )
-    return set(categories)
+    return set(names)

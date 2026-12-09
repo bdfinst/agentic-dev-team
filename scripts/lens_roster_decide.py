@@ -5,7 +5,7 @@
 per line (relative to the manifest). Each artifact is one lens-validation run; the
 runs of one lens are read together, and a case that several runs cover is read
 from the last. --field-evidence names JSON-lines files, one review per line as
-`{"review_id": ..., "categories": [...]}`, where `categories` are lens (agent)
+`{"review_id": ..., "lenses": [...]}`, where `lenses` are lens (agent)
 names: the lenses that reported a finding in that review. The files are pooled
 into the share of reviews that list each lens's name; without it a lens's
 field-evidence share is "no data".
@@ -72,7 +72,7 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="JSONL",
         help=(
             "a JSON-lines file of recorded reviews, each with the lens (agent) names "
-            "that reported a finding in it as `categories`; repeat to pool several"
+            "that reported a finding in it as `lenses`; repeat to pool several"
         ),
     )
     parser.add_argument("--format", choices=sorted(FORMATS), default="md")
