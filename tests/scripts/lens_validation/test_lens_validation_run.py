@@ -36,7 +36,7 @@ from model_effort.artifact import read_artifact
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.outcome import TrialKind
-from model_effort.paths import AGENTS_DIR
+from model_effort.paths import AGENTS_DIR, EvalPaths
 
 CASE_STEM = "lost-update-counter"
 ERROR_FINDING = {
@@ -93,7 +93,7 @@ def grade(grading: case_grading.CaseGrading, issues: list[dict]) -> list[str]:
 
 
 def test_both_baselines_use_correctness_reviews_model_and_effort():
-    generalist, correctness, lens = arms.build_arms(LENS)
+    generalist, correctness, lens = arms.build_arms(LENS).arms
 
     correctness_frontmatter = frontmatter_of(arms.BASELINE_AGENT)
     for baseline in (generalist, correctness):
@@ -110,7 +110,7 @@ def test_both_baselines_use_correctness_reviews_model_and_effort():
 
 
 def test_arms_are_labelled_generalist_correctness_then_the_lens():
-    assert [arm.label for arm in arms.build_arms(LENS)] == [
+    assert [arm.label for arm in arms.build_arms(LENS).arms] == [
         "B-generalist",
         "B-correctness",
         LENS,
@@ -118,7 +118,7 @@ def test_arms_are_labelled_generalist_correctness_then_the_lens():
 
 
 def test_generalist_prompt_carries_the_shared_output_contract():
-    generalist, correctness, lens = arms.build_arms(LENS)
+    generalist, correctness, lens = arms.build_arms(LENS).arms
 
     contract = arms.OUTPUT_CONTRACT_PATH.read_text(encoding="utf-8")
     assert contract in generalist.require_prompt().text
@@ -214,6 +214,76 @@ def test_verdict_block_with_no_keywords_cannot_be_derived():
 def test_case_without_a_block_for_the_lens_is_refused():
     with pytest.raises(UsageError, match="other-case"):
         case_grading.grading_spec(LENS, {"fixture": "other-case", "agents": {}})
+
+
+def agents_copy(tmp_path: Path) -> Path:
+    agents = tmp_path / "agents-copy"
+    shutil.copytree(AGENTS_DIR, agents)
+    return agents
+
+
+def paths_with_agents(agents: Path) -> EvalPaths:
+    return dataclasses.replace(EvalPaths.default(), agents_dir=agents)
+
+
+def break_frontmatter(agents: Path, agent: str) -> None:
+    (agents / f"{agent}.md").write_text("no frontmatter here\n", encoding="utf-8")
+
+
+def remove_agent(agents: Path, agent: str) -> None:
+    (agents / f"{agent}.md").unlink()
+
+
+@pytest.mark.parametrize(
+    ("damage", "broken_agent"),
+    [
+        (break_frontmatter, LENS),
+        (break_frontmatter, arms.BASELINE_AGENT),
+        (remove_agent, arms.BASELINE_AGENT),
+    ],
+    ids=["lens-frontmatter", "baseline-frontmatter", "baseline-file-missing"],
+)
+def test_an_unusable_agent_file_is_a_usage_error_naming_the_agent(
+    tmp_path, damage, broken_agent
+):
+    agents = agents_copy(tmp_path)
+    damage(agents, broken_agent)
+
+    with pytest.raises(UsageError, match=broken_agent):
+        arms.build_arms(LENS, paths_with_agents(agents))
+
+
+def test_an_unreadable_baseline_prompt_is_a_usage_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(arms, "GENERALIST_PROMPT_PATH", tmp_path / "missing.md")
+
+    with pytest.raises(UsageError, match="baseline prompt"):
+        arms.build_arms(LENS)
+
+
+def test_a_lens_named_like_a_baseline_arm_is_refused(monkeypatch):
+    monkeypatch.setattr(
+        arms, "lens_roster", lambda _dir=None: ((arms.GENERALIST_LABEL, "default"),)
+    )
+
+    with pytest.raises(UsageError, match=arms.GENERALIST_LABEL):
+        arms.build_arms(arms.GENERALIST_LABEL)
+
+
+def test_the_cli_exits_2_without_a_traceback_when_an_agent_file_is_unusable(
+    lens_world, tmp_path, capsys
+):
+    agents = agents_copy(tmp_path)
+    break_frontmatter(agents, arms.BASELINE_AGENT)
+    deps, calls = stubbed(lens_world)
+    deps = dataclasses.replace(
+        deps, eval_paths=dataclasses.replace(deps.eval_paths, agents_dir=agents)
+    )
+
+    code = run_lens(lens_world, deps, "--lens", LENS)
+
+    assert code == 2
+    assert calls == []
+    assert "Traceback" not in capsys.readouterr().err
 
 
 def test_unknown_lens_is_rejected_with_the_nearest_match_first():

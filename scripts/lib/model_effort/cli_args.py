@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import argparse
 import math
+import sys
 from pathlib import Path
 
 from . import invocation, paths, runner
+from .deps import Deps
+from .run_types import TrialSettings
+from .session import Console
+from .stop_rules import SpendLimit
+from .trial_count import TrialCount
 
 
 def positive_int(text: str) -> int:
@@ -69,4 +75,23 @@ def add_run_args(parser: argparse.ArgumentParser, runs_dir: Path) -> None:
         default=runs_dir,
         help="directory the artifact is written to "
         f"(default: {paths.relative_to_repo(runs_dir)})",
+    )
+
+
+def console_from(deps: Deps) -> Console:
+    """The operator's terminal: `deps`' stdin, and the process's stdout and stderr as they are now."""
+    return Console(deps.stdin, deps.stdin_is_tty, sys.stdout, sys.stderr)
+
+
+def spend_limit_from(max_cost_usd: float | None) -> SpendLimit | None:
+    """The `--max-cost` limit, or `None` when the flag was not given."""
+    return SpendLimit(max_cost_usd) if max_cost_usd is not None else None
+
+
+def trial_settings_from(args: argparse.Namespace, trials: TrialCount) -> TrialSettings:
+    """The trial settings `add_run_args` options give, for `trials` trials."""
+    return TrialSettings(
+        trials=trials,
+        trial_timeout_seconds=args.trial_timeout_seconds,
+        claude_bin=args.claude_bin,
     )

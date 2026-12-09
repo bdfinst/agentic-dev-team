@@ -11,17 +11,21 @@ from __future__ import annotations
 
 import difflib
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from model_effort import external
-from model_effort.agent_file import load_agent_file
-from model_effort.agent_spec import AgentSpec, build_agent_spec
+from model_effort.agent_spec import AgentSpec
 from model_effort.arm import Arm
 from model_effort.errors import UsageError
+from model_effort.grader_config import DEFAULT_GRADING
 from model_effort.paths import KNOWLEDGE_DIR, REPO_ROOT, EvalPaths
+from model_effort.plan import load_agent
+from model_effort.tools import ToolProfile
 
 GENERALIST_LABEL = "B-generalist"
 CORRECTNESS_LABEL = "B-correctness"
+BASELINE_LABELS = frozenset({GENERALIST_LABEL, CORRECTNESS_LABEL})
 # The agent whose model, effort and prompt the correctness baseline takes.
 BASELINE_AGENT = "correctness-review"
 GENERALIST_PROMPT_PATH = (
@@ -53,40 +57,76 @@ def lens_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
     return selector.validation_roster(agents_dir)
 
 
-def build_arms(lens: str, paths: EvalPaths | None = None) -> tuple[Arm, Arm, Arm]:
-    """The B-generalist, B-correctness and lens arms for `lens`, in that order.
+@dataclass(frozen=True)
+class LensArms:
+    """The arms of one lens run, with what loading the lens file and the roster gave.
+
+    `profile` is the lens's tool profile and `roster` the name of every lens the
+    selector can return, read once.
+    """
+
+    generalist: Arm
+    correctness: Arm
+    lens: Arm
+    profile: ToolProfile
+    roster: tuple[str, ...]
+
+    @property
+    def arms(self) -> tuple[Arm, Arm, Arm]:
+        """B-generalist, B-correctness and the lens, in that order."""
+        return self.generalist, self.correctness, self.lens
+
+
+def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
+    """The B-generalist, B-correctness and lens arms for `lens`.
 
     Raises:
         UnknownLensError: `lens` is not in the validation roster.
-        AgentFrontmatterError: an agent file has no usable `model:` or `effort:`.
+        UsageError: `lens` carries a baseline arm's label, an agent file is
+            missing, unreadable or has no usable `model:` or `effort:`, or a
+            baseline prompt file cannot be read.
     """
     paths = paths or EvalPaths.default()
-    _require_known(lens, [name for name, _tag in lens_roster(paths.agents_dir)])
-    correctness = _agent_spec(BASELINE_AGENT, paths)
-    lens_spec = _agent_spec(lens, paths)
-    return (
-        _generalist_spec(correctness).arm(
+    roster = tuple(name for name, _tag in lens_roster(paths.agents_dir))
+    _require_known(lens, roster)
+    if lens in BASELINE_LABELS:
+        raise UsageError(
+            f"lens {lens!r} has the label of a baseline arm: rename the lens agent"
+        )
+    lens_spec, profile = load_agent(lens, paths.agents_dir, DEFAULT_GRADING)
+    correctness = (
+        lens_spec
+        if lens == BASELINE_AGENT
+        else load_agent(BASELINE_AGENT, paths.agents_dir, DEFAULT_GRADING)[0]
+    )
+    return LensArms(
+        generalist=_generalist_spec(correctness).arm(
             GENERALIST_LABEL, correctness.model, correctness.effort
         ),
-        correctness.arm(CORRECTNESS_LABEL, correctness.model, correctness.effort),
-        lens_spec.arm(lens, lens_spec.model, lens_spec.effort),
+        correctness=correctness.arm(
+            CORRECTNESS_LABEL, correctness.model, correctness.effort
+        ),
+        lens=lens_spec.arm(lens, lens_spec.model, lens_spec.effort),
+        profile=profile,
+        roster=roster,
     )
 
 
-def _require_known(lens: str, names: list[str]) -> None:
+def _require_known(lens: str, names: Sequence[str]) -> None:
     if lens not in names:
         nearest_first = difflib.get_close_matches(lens, names, n=len(names), cutoff=0)
         raise UnknownLensError(lens, nearest_first)
 
 
-def _agent_spec(agent: str, paths: EvalPaths) -> AgentSpec:
-    return build_agent_spec(agent, load_agent_file(agent, paths.agents_dir))
-
-
 def _generalist_spec(correctness: AgentSpec) -> AgentSpec:
     """The generalist prompt with the output contract appended, on correctness-review's model and effort."""
-    instruction = GENERALIST_PROMPT_PATH.read_text(encoding="utf-8").rstrip()
-    contract = OUTPUT_CONTRACT_PATH.read_text(encoding="utf-8")
+    try:
+        instruction = GENERALIST_PROMPT_PATH.read_text(encoding="utf-8").rstrip()
+        contract = OUTPUT_CONTRACT_PATH.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(
+            f"cannot read the baseline prompt or the output contract: {error}"
+        ) from error
     return AgentSpec(
         model=correctness.model,
         effort=correctness.effort,

@@ -14,6 +14,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from model_effort.arm import Arm
@@ -21,18 +22,19 @@ from model_effort.estimate import require_rates
 from model_effort.execution import TrialKey
 from model_effort.fixtures import resolve_fixtures
 from model_effort.grader_config import DEFAULT_GRADING
-from model_effort.paths import REPO_ROOT, EvalPaths, relative_to_repo
+from model_effort.paths import REPO_ROOT, EvalPaths
 from model_effort.plan import (
     RunPlan,
     check_fixture_entries,
     frozen_plan,
-    load_agent,
     load_external_scripts,
     refuse_invalid_values,
+    run_metadata,
 )
 from model_effort.run_id import make_run_id
 from model_effort.run_types import RunMetadata
 from model_effort.snapshot import InputSnapshot
+from model_effort.tools import ToolProfile
 from model_effort.trial_count import TrialCount
 
 from . import arms as lens_arms
@@ -63,6 +65,17 @@ class LensPlan:
         )
 
 
+@dataclass(frozen=True)
+class _Preflight:
+    """What is checked before anything is copied: the arms the plan runs, the lens's tool profile and its cases."""
+
+    planned_arms: tuple[Arm, ...]
+    lens_arm: Arm
+    profile: ToolProfile
+    cases: LensCases
+    same_arm: bool
+
+
 @contextmanager
 def plan_lens_run(
     lens: str,
@@ -89,11 +102,43 @@ def plan_lens_run(
         UsageError: an agent file, a case or a price is unusable, or the artifact
             path is unavailable.
     """
-    generalist, correctness, lens_arm = lens_arms.build_arms(lens, eval_paths)
+    pre = _preflight(lens, extra_cases, eval_paths, pricing_table)
+    with tempfile.TemporaryDirectory(prefix=GRADED_DIR_PREFIX) as graded_dir:
+        graded = Path(graded_dir)
+        write_graded_entries(lens, pre.cases, graded)
+        graded_paths = dataclasses.replace(eval_paths, expected_dir=graded)
+        fixtures = resolve_fixtures(
+            lens, list(pre.cases.stems), graded, eval_paths.fixtures_dir
+        )
+        check_fixture_entries(lens, fixtures, graded_paths)
+        run_id, artifact_path = resume or (
+            make_run_id(now, lens, pre.lens_arm.model, pre.lens_arm.effort, rng),
+            None,
+        )
+        build = partial(
+            _build_plan,
+            lens=lens,
+            pre=pre,
+            metadata=run_metadata(lens, run_id, now, git_sha, eval_paths),
+        )
+        with frozen_plan(
+            graded_paths,
+            fixtures,
+            runs_dir,
+            run_id,
+            build,
+            artifact_path=artifact_path,
+        ) as planned:
+            yield LensPlan(lens, planned, pre.cases, trials, pre.same_arm)
+
+
+def _preflight(
+    lens: str, extra_cases: Sequence[str], eval_paths: EvalPaths, pricing_table: dict
+) -> _Preflight:
+    built = lens_arms.build_arms(lens, eval_paths)
+    generalist, correctness, lens_arm = built.arms
     same_arm = lens == lens_arms.BASELINE_AGENT
-    planned_arms = (
-        (generalist, correctness) if same_arm else (generalist, correctness, lens_arm)
-    )
+    planned_arms = (generalist, correctness) if same_arm else built.arms
     load_external_scripts()
     for arm in planned_arms:
         refuse_invalid_values(
@@ -103,60 +148,42 @@ def plan_lens_run(
             effort_label=f"arm {arm.label!r} effort",
         )
     require_rates(planned_arms, None, pricing_table)
-    profile = load_agent(lens, eval_paths.agents_dir, DEFAULT_GRADING)[1]
-    roster = [name for name, _tag in lens_arms.lens_roster(eval_paths.agents_dir)]
     cases = select_cases(
-        lens, roster, eval_paths.expected_dir, eval_paths.fixtures_dir, extra_cases
+        lens,
+        built.roster,
+        eval_paths.expected_dir,
+        eval_paths.fixtures_dir,
+        extra_cases,
     )
-    with tempfile.TemporaryDirectory(prefix=GRADED_DIR_PREFIX) as graded_dir:
-        graded = Path(graded_dir)
-        write_graded_entries(lens, cases, graded)
-        graded_paths = dataclasses.replace(eval_paths, expected_dir=graded)
-        fixtures = resolve_fixtures(
-            lens, list(cases.stems), graded, eval_paths.fixtures_dir
-        )
-        check_fixture_entries(lens, fixtures, graded_paths)
-        run_id, artifact_path = resume or (
-            make_run_id(now, lens, lens_arm.model, lens_arm.effort, rng),
-            None,
-        )
+    return _Preflight(planned_arms, lens_arm, built.profile, cases, same_arm)
 
-        def build(snapshot: InputSnapshot, path: Path) -> RunPlan:
-            return RunPlan(
-                agent=lens,
-                arms=planned_arms,
-                profile=profile,
-                snapshot=snapshot,
-                metadata=RunMetadata(
-                    run_id=run_id,
-                    created=now,
-                    git_sha=git_sha,
-                    agent=lens,
-                    knowledge_dir=relative_to_repo(eval_paths.knowledge_dir),
-                ),
-                artifact_path=path,
-                grading=DEFAULT_GRADING,
-                arm_stems=_arm_stems(planned_arms, cases),
-            )
 
-        with frozen_plan(
-            graded_paths,
-            fixtures,
-            runs_dir,
-            run_id,
-            build,
-            artifact_path=artifact_path,
-        ) as planned:
-            yield LensPlan(lens, planned, cases, trials, same_arm)
+def _build_plan(
+    snapshot: InputSnapshot,
+    artifact_path: Path,
+    *,
+    lens: str,
+    pre: _Preflight,
+    metadata: RunMetadata,
+) -> RunPlan:
+    return RunPlan(
+        agent=lens,
+        arms=pre.planned_arms,
+        profile=pre.profile,
+        snapshot=snapshot,
+        metadata=metadata,
+        artifact_path=artifact_path,
+        grading=DEFAULT_GRADING,
+        arm_stems=_arm_stems(pre.planned_arms, pre.cases),
+    )
 
 
 def _arm_stems(
     planned_arms: Sequence[Arm], cases: LensCases
 ) -> dict[str, frozenset[str]]:
     """Every case for a baseline arm, the lens's own for the lens arm."""
-    baselines = {lens_arms.GENERALIST_LABEL, lens_arms.CORRECTNESS_LABEL}
     every = frozenset(cases.stems)
     return {
-        arm.label: every if arm.label in baselines else cases.lens_stems
+        arm.label: every if arm.label in lens_arms.BASELINE_LABELS else cases.lens_stems
         for arm in planned_arms
     }

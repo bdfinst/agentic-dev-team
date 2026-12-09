@@ -43,21 +43,24 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
-# The only sys.path bootstrap: it makes the harness packages and the sibling driver importable.
-_SCRIPTS_DIR = Path(__file__).resolve().parent
-for _path in (_SCRIPTS_DIR / "lib", _SCRIPTS_DIR):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+# The only sys.path bootstrap: it makes the harness packages importable.
+_PACKAGE_PARENT = Path(__file__).resolve().parent / "lib"
+if str(_PACKAGE_PARENT) not in sys.path:
+    sys.path.insert(0, str(_PACKAGE_PARENT))
 
 from lens_validation import lens_artifact, planning, report, resume
 from model_effort import session
-from model_effort.cli_args import add_run_args, positive_int
+from model_effort.cli_args import (
+    add_run_args,
+    console_from,
+    positive_int,
+    spend_limit_from,
+    trial_settings_from,
+)
+from model_effort.deps import Deps
 from model_effort.errors import UsageError
 from model_effort.interrupts import RunGuard
-from model_effort.run_types import TrialSettings
-from model_effort.stop_rules import SpendLimit
 from model_effort.trial_count import TrialCount
-from model_effort_ab import Deps
 
 TRIALS_FLAG_REASON = "--trials"
 TRIALS_DEFAULT_REASON = "lens-validation default"
@@ -106,10 +109,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
 
 
 def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
-    console = session.Console(deps.stdin, deps.stdin_is_tty, sys.stdout, sys.stderr)
-    spend_limit = (
-        SpendLimit(args.max_cost_usd) if args.max_cost_usd is not None else None
-    )
+    console = console_from(deps)
+    spend_limit = spend_limit_from(args.max_cost_usd)
     previous = _load_previous(args)
     with planning.plan_lens_run(
         args.lens,
@@ -127,11 +128,7 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             resume.refuse_changed_run(previous, run)
         return session.run_session(
             run.plan,
-            TrialSettings(
-                trials=run.trials,
-                trial_timeout_seconds=args.trial_timeout_seconds,
-                claude_bin=args.claude_bin,
-            ),
+            trial_settings_from(args, run.trials),
             spend_limit,
             console,
             assume_yes=args.yes,

@@ -182,13 +182,7 @@ def plan_run(
             arms=arms,
             profile=profile,
             snapshot=snapshot,
-            metadata=RunMetadata(
-                run_id=run_id,
-                created=now,
-                git_sha=git_sha,
-                agent=agent,
-                knowledge_dir=relative_to_repo(eval_paths.knowledge_dir),
-            ),
+            metadata=run_metadata(agent, run_id, now, git_sha, eval_paths),
             artifact_path=artifact_path,
             grading=grading,
             stub_agents=stub_agents,
@@ -199,6 +193,19 @@ def plan_run(
 
     with frozen_plan(eval_paths, fixtures, runs_dir, run_id, build) as planned:
         yield planned
+
+
+def run_metadata(
+    agent: str, run_id: str, now: datetime, git_sha: str | None, eval_paths: EvalPaths
+) -> RunMetadata:
+    """The run-level fields every plan records: its identity, time, commit and knowledge directory."""
+    return RunMetadata(
+        run_id=run_id,
+        created=now,
+        git_sha=git_sha,
+        agent=agent,
+        knowledge_dir=relative_to_repo(eval_paths.knowledge_dir),
+    )
 
 
 @contextmanager

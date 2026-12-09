@@ -36,35 +36,26 @@ Messages go to stderr.
 from __future__ import annotations
 
 import argparse
-import random
-import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import TextIO
 
 # The only sys.path bootstrap: it makes the `model_effort` package importable.
 _PACKAGE_PARENT = Path(__file__).resolve().parent / "lib"
 if str(_PACKAGE_PARENT) not in sys.path:
     sys.path.insert(0, str(_PACKAGE_PARENT))
 
-from model_effort import (
-    answer_key,
-    batch,
-    check_jail,
-    external,
-    interrupts,
-    paths,
-    rubric_judge,
-    runner,
-    session,
+from model_effort import batch, interrupts, paths, session
+from model_effort.cli_args import (
+    add_run_args,
+    console_from,
+    positive_int,
+    spend_limit_from,
+    trial_settings_from,
 )
-from model_effort.cli_args import add_run_args, positive_int
+from model_effort.deps import Deps
 from model_effort.errors import UsageError
-from model_effort.execution import TrialRunner
 from model_effort.judge_tier import MODEL_TIERS
 from model_effort.plan import RunPlan, plan_run
 from model_effort.run_types import TrialSettings
@@ -77,47 +68,6 @@ from model_effort.trial_count import (
     RUBRIC_TRIALS,
     resolve_trials,
 )
-
-
-def _read_git_head_sha() -> str | None:
-    try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=paths.REPO_ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return completed.stdout.strip() or None
-
-
-def _stdin_is_tty() -> bool:
-    return sys.stdin.isatty()
-
-
-@dataclass(frozen=True)
-class Deps:
-    """Everything nondeterministic or environment-specific, so tests can inject it."""
-
-    clock: Callable[[], datetime] = lambda: datetime.now(UTC)
-    rng: random.Random = field(default_factory=random.Random)
-    read_git_sha: Callable[[], str | None] = _read_git_head_sha
-    eval_paths: paths.EvalPaths = field(default_factory=paths.EvalPaths.default)
-    pricing_table: dict = field(
-        default_factory=lambda: external.pricing().load_pricing(paths.PRICING_PATH)
-    )
-    stdin: TextIO = field(default_factory=lambda: sys.stdin)
-    stdin_is_tty: Callable[[], bool] = _stdin_is_tty
-    run_trial: TrialRunner = runner.run_trial
-    run_judge_process: rubric_judge.ProcessRunner = runner.run_cli_process
-    find_check_jail: Callable[[], check_jail.CheckJail | None] = (
-        check_jail.find_working_jail
-    )
-    find_answer_key_paths: Callable[[], tuple[Path, ...]] = (
-        answer_key.repo_answer_key_paths
-    )
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -201,10 +151,8 @@ def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
 
 
 def _settings_for(args: argparse.Namespace, plan: RunPlan) -> TrialSettings:
-    return TrialSettings(
-        trials=resolve_trials(args.trials, plan.agent, plan.grading.kind),
-        trial_timeout_seconds=args.trial_timeout_seconds,
-        claude_bin=args.claude_bin,
+    return trial_settings_from(
+        args, resolve_trials(args.trials, plan.agent, plan.grading.kind)
     )
 
 
@@ -224,10 +172,8 @@ def _check_target(args: argparse.Namespace) -> None:
 
 def _run(args: argparse.Namespace, deps: Deps, guard: interrupts.RunGuard) -> int:
     _check_target(args)
-    console = session.Console(deps.stdin, deps.stdin_is_tty, sys.stdout, sys.stderr)
-    spend_limit = (
-        SpendLimit(args.max_cost_usd) if args.max_cost_usd is not None else None
-    )
+    console = console_from(deps)
+    spend_limit = spend_limit_from(args.max_cost_usd)
     if args.batch is not None:
         return _run_batch(args, deps, guard, console, spend_limit)
     with _plan_from(args, deps) as plan:
