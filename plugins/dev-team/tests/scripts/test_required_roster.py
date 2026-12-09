@@ -264,3 +264,103 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
     )
 
     assert "\n a = 1\n" in diff.patch
+
+
+# -- A binary left out of the patch turns the diff-signal gate off ----------
+
+_TWO_MIB = 2 * 1024 * 1024
+# Large enough to miss the change-size fast path, so only the diff-signal gate
+# can narrow the roster.
+_COMMENT_ONLY_APP = "".join(f"# comment {i}\n" for i in range(600)) + "x = 1\n"
+
+
+def _comment_only_branch(tmp_path: Path, binary_size: int | None) -> Path:
+    """`feature` adds comment lines to `app.py` and, when `binary_size` is
+    given, a `big.bin` of that many NUL bytes."""
+    repo = _branch_adding(tmp_path, "app.py", "x = 1\n")
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "branch", "-q", "-f", "main"], cwd=repo, env=env, check=True)
+    (repo / "app.py").write_text(_COMMENT_ONLY_APP)
+    paths = ["app.py"]
+    if binary_size is not None:
+        (repo / "big.bin").write_bytes(b"\x00" * binary_size)
+        paths.append("big.bin")
+    subprocess.run(["git", "add", *paths], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "c"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+    return repo
+
+
+def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["python3", str(_SCRIPT), "--since", "main"],
+        cwd=str(repo),
+        env=hermetic_git_env(home=repo),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_without_a_binary_the_diff_signal_gate_skips_lenses(tmp_path: Path) -> None:
+    repo = _comment_only_branch(tmp_path, None)
+
+    done = _cli(repo)
+
+    assert done.returncode == 0, done.stderr
+    skipped = json.loads(done.stdout)["skipped"]
+    assert set(skipped.values()) == {_required_roster_module.GATE_DIFF_SIGNAL}
+    assert done.stderr == ""
+
+
+def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
+    tmp_path: Path,
+) -> None:
+    repo = _comment_only_branch(tmp_path, _TWO_MIB)
+
+    done = _cli(repo)
+
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["skipped"] == {}
+    assert done.stderr == (
+        "diff-signal gate not applied: 1 binary file(s) over 1 MiB omitted: big.bin\n"
+    )
+
+
+def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_binary(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "capped").mkdir()
+    (tmp_path / "plain").mkdir()
+    capped = _comment_only_branch(tmp_path / "capped", _TWO_MIB)
+    plain = _comment_only_branch(tmp_path / "plain", None)
+
+    def roster(repo: Path) -> list[str]:
+        diff = branch_diff.read_branch_diff(
+            branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
+        )
+        return review_roster_coverage.roster_for(diff, str(repo))
+
+    assert {"arch-review", "concurrency-review"} <= set(roster(capped))
+    assert not {"arch-review", "concurrency-review"} & set(roster(plain))
+
+
+def test_the_cli_fails_when_a_non_empty_diff_leaves_no_lens(
+    monkeypatch, capsys
+) -> None:
+    diff = branch_diff.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+    monkeypatch.setattr(
+        _required_roster_module,
+        "required_roster",
+        lambda *a, **k: {"lenses": [], "skipped": {}},
+    )
+    monkeypatch.setattr(
+        _required_roster_module.branch_diff, "read_branch_diff", lambda runner: diff
+    )
+
+    assert _required_roster_module.main(["--since", "main"]) == 1
+    assert "the lens roster could not be computed" in capsys.readouterr().err

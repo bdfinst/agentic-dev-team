@@ -159,3 +159,180 @@ def test_the_runner_passes_a_caller_timeout_and_pathspec_through(monkeypatch) ->
 
     assert calls[0]["timeout"] == 120
     assert list(calls[0]["pathspec"]) == [":(top,exclude)x.md"]
+
+
+# -- The binary cap ---------------------------------------------------------
+
+_MIB = 1_048_576
+_BIG = "big.bin"
+
+
+def _bytes(size: int) -> bytes:
+    """A binary payload of exactly `size` bytes (a NUL byte marks it binary)."""
+    return b"\x00" * size
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+        cwd=repo,
+        env=hermetic_git_env(home=repo),
+        check=True,
+    )
+
+
+def _binary_branch(repo: Path, before: int | None, after: int | None) -> Path:
+    """`main` holds `app.py` and, when `before` is a size, `big.bin`; `feature`
+    changes `app.py` and takes `big.bin` to `after` bytes (`None`: deleted)."""
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "app.py").write_text("x = 1\n")
+    _git(repo, "add", "app.py")
+    if before is not None:
+        (repo / _BIG).write_bytes(_bytes(before))
+        _git(repo, "add", _BIG)
+    _git(repo, "commit", "-q", "-m", "base")
+    _git(repo, "checkout", "-q", "-b", "feature")
+    (repo / "app.py").write_text("x = 2\n")
+    if after is None:
+        _git(repo, "rm", "-q", _BIG)
+    else:
+        (repo / _BIG).write_bytes(_bytes(after))
+        _git(repo, "add", _BIG)
+    _git(repo, "add", "app.py")
+    _git(repo, "commit", "-q", "-m", "change")
+    return repo
+
+
+def _read(repo: Path) -> branch_diff.BranchDiff:
+    return branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "omitted"),
+    [
+        pytest.param(None, _MIB, False, id="added-at-the-cap"),
+        pytest.param(None, _MIB + 1, True, id="added-over-the-cap"),
+        pytest.param(2 * _MIB, None, True, id="deleted-from-2-mib"),
+        pytest.param(_MIB + 1, 1024, True, id="shrinks-from-over-the-cap"),
+        pytest.param(_MIB, None, False, id="deleted-from-the-cap"),
+        pytest.param(2 * _MIB, 2 * _MIB + 1, True, id="grows-from-2-mib"),
+    ],
+)
+def test_the_binary_cap_applies_to_either_side_at_1048576_bytes(
+    tmp_path: Path, before: int | None, after: int | None, omitted: bool
+) -> None:
+    diff = _read(_binary_branch(tmp_path, before, after))
+
+    assert (_BIG in diff.patch) is not omitted
+    assert diff.omitted_binaries == ((_BIG,) if omitted else ())
+    assert "diff --git a/app.py b/app.py" in diff.patch
+
+
+def test_an_omitted_binary_stays_in_the_file_lists_and_the_numstat(
+    tmp_path: Path,
+) -> None:
+    repo = _binary_branch(tmp_path, None, _MIB + 1)
+
+    diff = _read(repo)
+
+    assert diff.files == ["app.py", _BIG]
+    assert diff.added == [_BIG]
+    assert f"-\t-\t{_BIG}" in diff.numstat.splitlines()
+
+
+def test_a_binary_with_a_literal_glob_character_in_its_name_is_omitted_by_name(
+    tmp_path: Path,
+) -> None:
+    repo = _binary_branch(tmp_path, None, _MIB)
+    (repo / "[a-z].bin").write_bytes(_bytes(_MIB + 1))
+    _git(repo, "--literal-pathspecs", "add", "[a-z].bin")
+    _git(repo, "commit", "-q", "-m", "glob name")
+    # `big.bin` is within the cap; the glob-named file is not.
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert diff.omitted_binaries == ("[a-z].bin",)
+    assert _BIG in diff.patch
+
+
+def test_a_failed_size_probe_omits_every_binary(tmp_path: Path, monkeypatch) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    monkeypatch.setattr(branch_diff._GitDiffRunner, "blob_sizes", lambda *a: None)
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == (_BIG,)
+    assert _BIG not in diff.patch
+    assert _BIG in diff.files
+
+
+def test_a_runner_that_cannot_measure_blobs_omits_every_binary() -> None:
+    calls: list[list[str]] = []
+
+    def run_diff(flags: list[str], pathspec=()) -> str:
+        calls.append(list(flags))
+        if "--name-status" in flags:
+            return "A\tx.bin\n"
+        if "--numstat" in flags:
+            return "-\t-\tx.bin\n"
+        return ""
+
+    diff = branch_diff.read_branch_diff(run_diff)
+
+    assert diff.omitted_binaries == ("x.bin",)
+
+
+def test_a_working_tree_post_image_is_measured_on_disk(tmp_path: Path) -> None:
+    repo = _binary_branch(tmp_path, 1024, 1024)
+    (repo / _BIG).write_bytes(_bytes(_MIB + 1))
+    working_tree = branch_diff.git_diff_runner(str(repo), [None])
+
+    diff = branch_diff.read_branch_diff(working_tree)
+
+    assert diff.omitted_binaries == (_BIG,)
+
+
+def test_a_working_tree_post_image_at_the_cap_is_read(tmp_path: Path) -> None:
+    repo = _binary_branch(tmp_path, 1024, 1024)
+    (repo / _BIG).write_bytes(_bytes(_MIB))
+    working_tree = branch_diff.git_diff_runner(str(repo), [None])
+
+    diff = branch_diff.read_branch_diff(working_tree)
+
+    assert diff.omitted_binaries == ()
+    assert _BIG in diff.patch
+
+
+def test_the_size_probe_batches_every_blob_into_one_git_call(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    (repo / "second.bin").write_bytes(_bytes(2048))
+    _git(repo, "add", "second.bin")
+    _git(repo, "commit", "-q", "-m", "second")
+    probes: list[list[str]] = []
+    real = branch_diff._GitDiffRunner.blob_sizes
+
+    def spy(self, blob_ids):
+        probes.append(list(blob_ids))
+        return real(self, blob_ids)
+
+    monkeypatch.setattr(branch_diff._GitDiffRunner, "blob_sizes", spy)
+
+    diff = _read(repo)
+
+    assert len(probes) == 1 and len(probes[0]) == 2
+    assert diff.omitted_binaries == ()
+
+
+def test_a_diff_with_no_binary_never_probes_blob_sizes(repo: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        branch_diff._GitDiffRunner,
+        "blob_sizes",
+        lambda *a: pytest.fail("probed blob sizes without a binary"),
+    )
+
+    assert _read(repo).omitted_binaries == ()

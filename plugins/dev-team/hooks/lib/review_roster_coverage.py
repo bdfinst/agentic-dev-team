@@ -42,18 +42,10 @@ def roster_for(diff: BranchDiff, root: str | None) -> list[str] | None:
     """The lens roster `diff` requires, or `None` when it cannot be
     computed completely."""
     try:
-        result = _import_required_roster().required_roster(
-            diff.files,
-            diff.added,
-            diff.numstat,
-            diff.patch,
-            root=root,
-        )
+        result = _import_required_roster().roster_from_diff(diff, root)
     except Exception:  # noqa: BLE001 - fail closed: no roster is not an empty roster
         return None
-    if result is None or (diff.files and not result["lenses"]):
-        return None
-    return list(result["lenses"])
+    return None if result is None else list(result["lenses"])
 
 
 def missing_lenses(roster: list[str], dispatched_agents) -> list[str]:
