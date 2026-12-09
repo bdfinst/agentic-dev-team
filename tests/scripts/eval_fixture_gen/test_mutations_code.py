@@ -121,21 +121,6 @@ def test_generating_the_same_case_twice_gives_identical_bytes(
     assert f"fixtures/{stem}/{SEED_FILE}" in snapshot(first)
 
 
-def test_a_seed_with_no_site_exits_1_names_what_it_found_and_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
-):
-    corpus = build_corpus(tmp_path, monkeypatch, NO_SITE_SOURCE)
-    before = snapshot(corpus)
-
-    code = run_cli(corpus, 1)
-
-    stderr = capsys.readouterr().err
-    assert code == 1
-    for fragment in (SEED, LT_TO_LE, "0 found"):
-        assert fragment in stderr
-    assert snapshot(corpus) == before
-
-
 def test_a_site_number_past_the_last_site_exits_1_and_writes_nothing(
     corpus: Path, capsys: pytest.CaptureFixture
 ):

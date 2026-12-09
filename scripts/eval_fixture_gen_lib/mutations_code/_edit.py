@@ -8,6 +8,7 @@ the rule. A family declares its swap as data through `operator_swap_targets`.
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 from dataclasses import dataclass
 
 from ..core import MutationError, Target, read_file
@@ -68,7 +69,8 @@ def operator_swap_targets(
 ) -> tuple[Target, ...]:
     """One target per `ast_type` comparison in the seed's Python file `path`.
 
-    Each target's finding id is `<finding>-<file stem>-line-<line>`, so two sites
+    Each target's finding id is `<finding>-<file stem>-line-<line>`; when a line
+    holds several sites each id gains `-<n>`, its place on that line, so two sites
     never share an id. A seed with no site gets one blocked target, so the
     generator refuses the mutation and says how many sites it found.
     """
@@ -82,13 +84,22 @@ def operator_swap_targets(
             ),
         )
     stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    sites_on_line = Counter(site.line for site in sites)
+    place_on_line: Counter[int] = Counter()
+    ids = []
+    for site in sites:
+        place_on_line[site.line] += 1
+        suffix = f"-{place_on_line[site.line]}" if sites_on_line[site.line] > 1 else ""
+        ids.append(f"{finding}-{stem}-line-{site.line}{suffix}")
     return tuple(
         Target(
             summary=f"`{token}` at {path} line {site.line} becomes `{new}`",
             edits=(OperatorSwap(path, index, ast_type, new),),
-            finding_id=f"{finding}-{stem}-line-{site.line}",
+            finding_id=finding_id,
             keywords=keywords,
             match=dict(match or {}),
         )
-        for index, site in enumerate(sites, start=1)
+        for index, (site, finding_id) in enumerate(
+            zip(sites, ids, strict=True), start=1
+        )
     )

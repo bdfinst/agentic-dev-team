@@ -20,7 +20,11 @@ from _code_mutation_corpus import (
 )
 from eval_fixture_gen_lib.core import SEEDS, MutationError, SeedProfile, Target
 from eval_fixture_gen_lib.mutations_code import _sites
-from eval_fixture_gen_lib.mutations_code._edit import replace_site, require_one_hunk
+from eval_fixture_gen_lib.mutations_code._edit import (
+    operator_swap_targets,
+    replace_site,
+    require_one_hunk,
+)
 from eval_fixture_gen_lib.mutations_code._sites import comparison_operator_sites
 from eval_fixture_gen_lib.mutations_code.comparison import LT_TO_LE
 
@@ -30,6 +34,20 @@ def spans(text: str, ast_type: type) -> list[tuple[int, str]]:
     return [
         (site.start, text[site.start : site.end])
         for site in comparison_operator_sites(text, ast_type)
+    ]
+
+
+def test_two_sites_on_one_line_get_distinct_finding_ids_and_a_lone_site_keeps_its_plain_id():
+    source = "ok = a < b < c\nalso = d < e\n"
+
+    targets = operator_swap_targets(
+        "slots.py", source, ast.Lt, "<=", finding="boundary", keywords=("<=",)
+    )
+
+    assert [target.finding_id for target in targets] == [
+        "boundary-slots-line-1-1",
+        "boundary-slots-line-1-2",
+        "boundary-slots-line-2",
     ]
 
 
