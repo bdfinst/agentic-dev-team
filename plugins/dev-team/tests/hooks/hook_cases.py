@@ -410,6 +410,7 @@ def _ledger_write(_sandbox: Sandbox) -> Invocation:
 # ---------------------------------------------------------------------------
 
 _GATE_FILE = ".claude/memory/.pr-review-passed"
+_ROUND_LEDGER = ".claude/memory/review-round-state.json"
 
 
 def _gate_file_write(_sandbox: Sandbox) -> Invocation:
@@ -418,6 +419,10 @@ def _gate_file_write(_sandbox: Sandbox) -> Invocation:
 
 def _gate_file_redirect(_sandbox: Sandbox) -> Invocation:
     return _bash_call(f"echo abc > {_GATE_FILE}")
+
+
+def _round_ledger_write(_sandbox: Sandbox) -> Invocation:
+    return _write_call(_ROUND_LEDGER)
 
 
 def _gate_file_removal(_sandbox: Sandbox) -> Invocation:
@@ -430,6 +435,11 @@ _GATE_BLOCK_MESSAGE = (
     'python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/'
     'write_pr_review_gate.py" --overall <pass|warn|fail>. '
     "To clear a stale gate, rm the file.\n"
+)
+_ROUND_LEDGER_BLOCK_MESSAGE = (
+    "BLOCKED: review-round-state.json is written only by finding_signature.py "
+    "(/dev-team:code-review step 6a). To reset the round ledger, rerun "
+    "/dev-team:code-review.\n"
 )
 
 
@@ -1295,6 +1305,14 @@ REGISTRY: dict[str, tuple[BlockCase, ...]] = {
             arrange=_gate_file_redirect,
             on_stdout=False,
             message=_GATE_BLOCK_MESSAGE,
+        ),
+        BlockCase(
+            rule="round-ledger-write-blocked",
+            matched_rule="round-ledger-write-blocked",
+            variant="write",
+            arrange=_round_ledger_write,
+            on_stdout=False,
+            message=_ROUND_LEDGER_BLOCK_MESSAGE,
         ),
     ),
     "pre_commit_knowledge_index.py": (

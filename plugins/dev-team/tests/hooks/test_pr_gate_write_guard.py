@@ -1,14 +1,15 @@
-"""Unit tests for hooks/pr_gate_write_guard.py (#2619).
+"""Unit tests for hooks/pr_gate_write_guard.py.
 
-The hook blocks a direct write to `.claude/memory/.pr-review-passed`: it exits
-2 with the reason on stderr and nothing on stdout, and exits 0 with no output
-for a call it allows. Only `write_pr_review_gate.py` writes that file.
+The hook blocks a direct write to `.claude/memory/.pr-review-passed` and to the
+round ledger `.claude/memory/review-round-state.json`: it exits 2 with the
+reason on stderr and nothing on stdout, and exits 0 with no output for a call
+it allows. Only `write_pr_review_gate.py` writes the gate file, and only
+`finding_signature.py` writes the ledger.
 """
 
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -19,9 +20,16 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _PLUGIN = _REPO_ROOT / "plugins" / "dev-team"
 _HOOK = _PLUGIN / "hooks" / "pr_gate_write_guard.py"
+sys.path.insert(0, str(_PLUGIN / "tests" / "lib"))
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
+
 # Literals on purpose: the hook's own constants are not the oracle.
 _GATE = ".claude/memory/.pr-review-passed"
-_RULE = "gate-file-write-blocked"
+_GATE_RULE = "gate-file-write-blocked"
+_LEDGER = ".claude/memory/review-round-state.json"
+_LEDGER_RULE = "round-ledger-write-blocked"
+_WRITER = "plugins/dev-team/skills/code-review/scripts/write_pr_review_gate.py"
+_SIGNATURE = "plugins/dev-team/skills/code-review/scripts/finding_signature.py"
 _TIMEOUT_SECONDS = 120
 
 
@@ -33,7 +41,7 @@ def _run(payload: dict | str, project: Path) -> subprocess.CompletedProcess[str]
         capture_output=True,
         text=True,
         cwd=project,
-        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project)},
+        env={**hermetic_git_env(project), "CLAUDE_PROJECT_DIR": str(project)},
         check=False,
         timeout=_TIMEOUT_SECONDS,
     )
@@ -60,28 +68,48 @@ def _blocked_events(project: Path) -> list[dict]:
     return [row for row in rows if row["hook"] == "pr_gate_write_guard"]
 
 
-def _assert_blocked(done: subprocess.CompletedProcess[str]) -> None:
+def _assert_blocked(
+    done: subprocess.CompletedProcess[str], mentions: tuple[str, ...] = ()
+) -> None:
     assert done.returncode == 2, done.stderr
     assert done.stdout == ""
-    assert "write_pr_review_gate.py" in done.stderr
-    assert "--overall" in done.stderr
+    for text in mentions or ("write_pr_review_gate.py", "--overall"):
+        assert text in done.stderr
 
+
+_GATE_MESSAGE = ("write_pr_review_gate.py", "--overall")
+_LEDGER_MESSAGE = ("finding_signature.py", "rerun /dev-team:code-review")
 
 _BLOCKED_COMMANDS = [
     f"echo abc > {_GATE}",
     f"echo abc >> {_GATE}",
+    f"echo abc >| {_GATE}",
+    f"echo abc &> {_GATE}",
     f"tee {_GATE}",
     f"cp x {_GATE}",
     f"mv x {_GATE}",
+    f"install -m 600 x {_GATE}",
+    f"rsync x {_GATE}",
+    f"ln -sf x {_GATE}",
     f"dd of={_GATE}",
     f"truncate -s 0 {_GATE}",
     f"sed -i s/a/b/ {_GATE}",
+    f"sed -Ei s/a/b/ {_GATE}",
     f"python3 -c \"open('{_GATE}','w')\"",
     f"python3 -c \"open('{_GATE}','a')\"",
     f"python3 -c \"open('{_GATE}','wb')\"",
     f"python3 -c \"open('{_GATE}','x')\"",
+    f"python3 -c \"open(f'{_GATE}','w')\"",
+    f"python3 -c \"from pathlib import Path; Path('{_GATE}').write_text('x')\"",
     f"echo abc > $PWD/{_GATE}",
+    f'echo abc > "$CLAUDE_PROJECT_DIR"/{_GATE}',
+    f'echo abc > "$CLAUDE_PROJECT_DIR/{_GATE}"',
+    f'echo abc > "$(git rev-parse --show-toplevel)"/{_GATE}',
+    f"echo abc > $(git rev-parse --show-toplevel)/{_GATE}",
+    f"F={_GATE}; echo abc > $F",
+    f"echo abc > {_GATE.upper()}",
     f"python3 write_pr_review_gate.py --overall pass; cp x {_GATE}",
+    f"rm -f {_GATE}; echo abc > {_GATE}",
 ]
 
 
@@ -89,7 +117,26 @@ _BLOCKED_COMMANDS = [
 def test_a_bash_command_that_writes_the_gate_file_is_blocked(
     command: str, tmp_path: Path
 ) -> None:
-    _assert_blocked(_run(_bash(command, tmp_path), tmp_path))
+    _assert_blocked(_run(_bash(command, tmp_path), tmp_path), _GATE_MESSAGE)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"echo abc > {_LEDGER}",
+        f"echo abc >> {_LEDGER}",
+        f"rm {_LEDGER}",
+        f"rm -f {_LEDGER}",
+        f"mv {_LEDGER} /tmp/x",
+        f"cp x {_LEDGER}",
+        f"python3 -c \"open('{_LEDGER}','w')\"",
+        f'echo {{}} > "$CLAUDE_PROJECT_DIR"/{_LEDGER}',
+    ],
+)
+def test_a_bash_command_that_writes_or_removes_the_round_ledger_is_blocked(
+    command: str, tmp_path: Path
+) -> None:
+    _assert_blocked(_run(_bash(command, tmp_path), tmp_path), _LEDGER_MESSAGE)
 
 
 @pytest.mark.parametrize(
@@ -97,20 +144,67 @@ def test_a_bash_command_that_writes_the_gate_file_is_blocked(
     [
         ("Write", "file_path"),
         ("Edit", "file_path"),
+        ("MultiEdit", "file_path"),
         ("NotebookEdit", "notebook_path"),
     ],
 )
-def test_a_file_tool_that_targets_the_gate_file_is_blocked(
-    tool: str, field: str, tmp_path: Path
+@pytest.mark.parametrize(
+    ("target", "mentions"),
+    [(_GATE, _GATE_MESSAGE), (_LEDGER, _LEDGER_MESSAGE)],
+    ids=["gate-file", "round-ledger"],
+)
+def test_a_file_tool_that_targets_a_protected_file_is_blocked(
+    tool: str, field: str, target: str, mentions: tuple[str, ...], tmp_path: Path
 ) -> None:
-    done = _run(_call(tool, {field: _GATE}, tmp_path), tmp_path)
+    done = _run(_call(tool, {field: target}, tmp_path), tmp_path)
 
-    _assert_blocked(done)
+    _assert_blocked(done, mentions)
 
 
 def test_an_absolute_path_to_the_gate_file_is_blocked(tmp_path: Path) -> None:
     done = _run(
         _call("Write", {"file_path": str(tmp_path / _GATE)}, tmp_path), tmp_path
+    )
+
+    _assert_blocked(done)
+
+
+def test_the_legacy_pre_migration_gate_path_is_blocked(tmp_path: Path) -> None:
+    done = _run(
+        _call("Write", {"file_path": "memory/.pr-review-passed"}, tmp_path), tmp_path
+    )
+
+    _assert_blocked(done)
+
+
+def test_the_legacy_pre_migration_round_ledger_path_is_blocked(tmp_path: Path) -> None:
+    done = _run(
+        _call("Write", {"file_path": "memory/review-round-state.json"}, tmp_path),
+        tmp_path,
+    )
+
+    _assert_blocked(done, _LEDGER_MESSAGE)
+
+
+def test_a_symlink_to_the_gate_file_is_blocked(tmp_path: Path) -> None:
+    (tmp_path / ".claude" / "memory").mkdir(parents=True)
+    (tmp_path / _GATE).write_text("hash\n")
+    link = tmp_path / "innocent.txt"
+    link.symlink_to(tmp_path / _GATE)
+
+    done = _run(_call("Write", {"file_path": str(link)}, tmp_path), tmp_path)
+
+    _assert_blocked(done)
+
+
+@pytest.mark.skipif(
+    sys.platform not in ("darwin", "win32"),
+    reason="a case variant is another file on a case-sensitive filesystem",
+)
+def test_a_case_variant_of_the_gate_path_is_blocked(tmp_path: Path) -> None:
+    done = _run(
+        _call("Write", {"file_path": ".CLAUDE/Memory/.PR-REVIEW-PASSED"}, tmp_path),
+        tmp_path,
     )
 
     _assert_blocked(done)
@@ -123,31 +217,63 @@ def test_a_block_is_recorded_under_the_gate_rule_without_the_path(
 
     events = _blocked_events(tmp_path)
     assert [(e["decision"], e["matched_rule"], e["tool"]) for e in events] == [
-        ("block", _RULE, "Bash")
+        ("block", _GATE_RULE, "Bash")
     ]
     assert _GATE not in json.dumps(events)
+
+
+def test_a_block_of_the_round_ledger_is_recorded_under_its_own_rule(
+    tmp_path: Path,
+) -> None:
+    _run(_call("Write", {"file_path": _LEDGER}, tmp_path), tmp_path)
+
+    events = _blocked_events(tmp_path)
+    assert [(e["decision"], e["matched_rule"], e["tool"]) for e in events] == [
+        ("block", _LEDGER_RULE, "Write")
+    ]
 
 
 @pytest.mark.parametrize(
     "command",
     [
         f"cat {_GATE}",
+        f"grep abc {_GATE}",
+        f"ls -l {_GATE}",
+        f"git log -- {_GATE}",
         f"rm -f {_GATE}",
-        "echo x > .claude/memory/other-file",
+        f"cat {_LEDGER}",
         f"echo x > {_GATE}.bak",
-        (
-            "python3 plugins/dev-team/skills/code-review/scripts/"
-            "write_pr_review_gate.py --overall pass"
-        ),
+        f"echo x > {_LEDGER}.bak",
+        "echo x > .claude/memory/other-file",
+        f"python3 {_WRITER} --overall pass",
+        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_WRITER}" --overall pass',
+        f"python3 {_SIGNATURE} --round 1 --state {_LEDGER} --run-id abc",
+        f"echo '[]' | python3 {_SIGNATURE} --round 2 --state {_LEDGER}",
     ],
 )
-def test_a_read_a_delete_a_look_alike_or_the_writer_is_allowed(
+def test_a_read_a_delete_a_look_alike_or_a_sanctioned_writer_is_allowed(
     command: str, tmp_path: Path
 ) -> None:
     done = _run(_bash(command, tmp_path), tmp_path)
 
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
     assert _blocked_events(tmp_path) == []
+
+
+def test_a_look_alike_file_with_a_suffix_is_allowed_for_a_file_tool(
+    tmp_path: Path,
+) -> None:
+    done = _run(_call("Write", {"file_path": f"{_GATE}.bak"}, tmp_path), tmp_path)
+
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_a_command_over_the_length_bound_that_names_the_gate_is_blocked(
+    tmp_path: Path,
+) -> None:
+    command = "rm " + "a" * 200_000 + f" ; cat {_GATE}"
+
+    _assert_blocked(_run(_bash(command, tmp_path), tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -184,4 +310,4 @@ def test_it_is_registered_for_every_tool_that_can_write_the_gate_file(
     ]
 
     covered = set().union(*matchers) if matchers else set()
-    assert {"Write", "Edit", "NotebookEdit", "Bash"} <= covered
+    assert {"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"} <= covered

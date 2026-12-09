@@ -322,7 +322,6 @@ def test_bash_write_blocked_for_absolute_path_form(tmp_path: Path) -> None:
         "tail -20 " + _LEDGER_REL_PATH,
         "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
-        "python3 -c \"print(open('" + _LEDGER_REL_PATH + "').read())\"",
     ],
 )
 def test_bash_reads_of_ledger_are_allowed(tmp_path: Path, command: str) -> None:
@@ -337,6 +336,23 @@ def test_bash_reads_of_ledger_are_allowed(tmp_path: Path, command: str) -> None:
     assert result.returncode == 0
     assert result.stdout == b""
     assert not (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").exists()
+
+
+def test_bash_read_through_an_interpreter_is_blocked(tmp_path: Path) -> None:
+    """Deny by default: only a read-only program may name the ledger."""
+    result = _run(
+        {
+            "tool_name": "Bash",
+            "tool_input": {
+                "command": "python3 -c \"print(open('"
+                + _LEDGER_REL_PATH
+                + "').read())\""
+            },
+            "cwd": str(tmp_path),
+        }
+    )
+
+    assert result.returncode == 2
 
 
 def test_bash_write_to_unrelated_file_is_allowed(tmp_path: Path) -> None:
