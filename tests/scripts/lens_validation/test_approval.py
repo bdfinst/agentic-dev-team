@@ -9,7 +9,7 @@ from pathlib import Path
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
 from lens_approval import approve
-from lens_metering import write_agent_costs
+from lens_metering import write_dispatch_costs
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
 from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
@@ -225,7 +225,7 @@ TRIALS_UNDER_CEILING = 10
 
 def metered_world(world: LensWorld) -> LensWorld:
     """`world` whose metering records `PER_DISPATCH_USD` for every agent a run uses."""
-    write_agent_costs(
+    write_dispatch_costs(
         world.metering_path,
         {"correctness-review": PER_DISPATCH_USD, LENS: PER_DISPATCH_USD},
     )
@@ -265,6 +265,7 @@ class TestEstimateOnly:
         err = capsys.readouterr().err
         assert f"{LENS} B-generalist: 9 dispatches" in err
         assert "(modelled)" in err
+        assert "metering has no per-dispatch count" in err
         assert "to approve:" in err
 
 
@@ -285,7 +286,7 @@ class TestLiveRunApproval:
         deps, calls = stubbed(lens_world)
         if prepare == "approve_then_change_metering":
             approve(lens_world, deps, *LENS_ARGS)
-            write_agent_costs(
+            write_dispatch_costs(
                 lens_world.metering_path,
                 {"correctness-review": PER_DISPATCH_USD * 2, LENS: PER_DISPATCH_USD},
             )

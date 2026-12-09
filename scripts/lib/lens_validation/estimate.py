@@ -2,10 +2,15 @@
 
 A lens run dispatches, per arm, the arm's cases times the trials per case. The
 baselines run every case and the lens arm only its own, so the estimate counts
-what `LensPlan` plans. An arm's cost per dispatch is the metered mean of its agent
-when `cost-metering.jsonl` has one, and the size model's estimate otherwise. The
-estimate carries a hash of its content, so an approval can name exactly what it
-approved.
+what `LensPlan` plans. An arm's cost per dispatch is the size model's estimate
+("modelled"). Only an agent whose `cost-metering.jsonl` entries count their
+dispatches has a metered per-dispatch cost ("metered"); no entry does today, so
+every arm is modelled.
+
+The estimate carries a hash of its content, which includes each arm's dispatches,
+per-dispatch cost and cost source. A change to a per-dispatch cost, from the
+metering file or the price list, changes the hash, so an approval names exactly
+what it approved. The estimate file freezes those per-arm costs.
 """
 
 from __future__ import annotations
@@ -67,7 +72,7 @@ class SweepEstimate:
 
     @property
     def content(self) -> dict:
-        """What the hash covers: everything the estimate says, and nothing of when it was made."""
+        """What the hash covers: everything the estimate says, each arm's per-dispatch cost included, and nothing of when it was made."""
         return {
             "schema_version": ESTIMATE_SCHEMA_VERSION,
             "lenses": [
@@ -122,9 +127,11 @@ def estimate_lens(
     for arm in plan.arms:
         dispatches = len(plan.fixtures_for(arm)) * trials
         meter = meters.for_agent(_agent_of(arm.label))
-        if meter is not None and meter.cost_usd > 0:
+        if meter is not None and meter.per_dispatch_usd > 0:
             arms.append(
-                ArmEstimate(arm.label, dispatches, _usd(meter.cost_usd), METERED)
+                ArmEstimate(
+                    arm.label, dispatches, _usd(meter.per_dispatch_usd), METERED
+                )
             )
         else:
             per_dispatch = modelled.per_trial_usd(arm.label) if dispatches else 0.0

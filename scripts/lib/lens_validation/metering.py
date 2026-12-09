@@ -1,10 +1,12 @@
-"""Read what each agent type cost per metered session from `cost-metering.jsonl`.
+"""Read what each agent type cost per dispatch from `cost-metering.jsonl`.
 
 The meter appends a cumulative snapshot of a session after each of its turns, so
 a session's final row, the last one written for its transcript, is its total. A
-row has no dispatch count: the mean is per metered session in which the agent ran,
-which overstates one dispatch when a session dispatched the agent more than once.
-An estimate built from it errs high, never low.
+row's `by_agent_type` entry is the agent's whole-session cost: without a count of
+the dispatches behind it, it is not the cost of one dispatch, and the reader gives
+no meter for it. An entry that carries a positive integer `dispatches` count gives
+a per-dispatch cost, the pooled `cost_usd / dispatches` over the sessions that have
+one. No row records a count today, so every agent is unmetered until the meter does.
 """
 
 from __future__ import annotations
@@ -19,44 +21,48 @@ from model_effort.paths import REPO_ROOT
 DEFAULT_METERING_PATH = REPO_ROOT / ".claude" / "metrics" / "cost-metering.jsonl"
 # The metering key of a plugin agent: its name behind the plugin's.
 PLUGIN_AGENT_PREFIX = "dev-team:"
+# The `by_agent_type` field that counts the dispatches behind an agent's session cost.
+DISPATCHES_KEY = "dispatches"
 
 
 @dataclass(frozen=True)
 class AgentMeter:
-    """An agent type's mean cost and wall-clock over the sessions that ran it.
+    """An agent type's cost and wall-clock per dispatch, pooled over the sessions that counted them.
 
-    `wall_s` is `None` when no session measured it: rows written before the meter
-    recorded timing carry none.
+    `per_dispatch_wall_s` is `None` when no counted session measured it: rows
+    written before the meter recorded timing carry none.
     """
 
-    cost_usd: float
-    wall_s: float | None
+    per_dispatch_usd: float
+    per_dispatch_wall_s: float | None
+    dispatches: int
     sessions: int
 
 
 @dataclass(frozen=True)
 class Metering:
-    """Mean cost and wall-clock per agent type, as the meter keys them (`dev-team:<agent>`)."""
+    """Cost and wall-clock per dispatch by agent type, as the meter keys them (`dev-team:<agent>`)."""
 
     by_agent_type: Mapping[str, AgentMeter]
 
     def for_agent(self, agent: str) -> AgentMeter | None:
-        """The meter of plugin agent `agent`, or `None` when no session ran it."""
+        """The meter of plugin agent `agent`, or `None` when no session counted its dispatches."""
         return self.by_agent_type.get(f"{PLUGIN_AGENT_PREFIX}{agent}")
 
 
 def read_metering(path: Path) -> Metering:
-    """The mean per agent type over the final row of each session in `path`.
+    """The per-dispatch cost per agent type, pooled over the final row of each session in `path`.
 
-    A missing or unreadable file, a line that is not a JSON object and a row
-    without `by_agent_type` give no meters: the estimate falls back to its size
-    model for every agent they leave out.
+    A missing or unreadable file, a line that is not a JSON object, a row with no
+    `transcript` or no `by_agent_type`, and an agent entry with no usable cost or
+    no positive integer `dispatches` give no meter: the estimate falls back to its
+    size model for every agent they leave out.
     """
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return Metering({})
-    return _mean_by_agent_type(_final_row_per_session(text))
+    return _pool_by_agent_type(_final_row_per_session(text))
 
 
 def _final_row_per_session(text: str) -> list[dict]:
@@ -66,32 +72,60 @@ def _final_row_per_session(text: str) -> list[dict]:
             row = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if isinstance(row, dict) and isinstance(row.get("by_agent_type"), dict):
-            final[str(row.get("transcript"))] = row
+        if (
+            isinstance(row, dict)
+            and isinstance(row.get("transcript"), str)
+            and isinstance(row.get("by_agent_type"), dict)
+        ):
+            final[row["transcript"]] = row
     return list(final.values())
 
 
-def _mean_by_agent_type(rows: list[dict]) -> Metering:
-    costs: dict[str, list[float]] = {}
-    walls: dict[str, list[float]] = {}
+@dataclass
+class _Pool:
+    """What the counted sessions of one agent type add up to."""
+
+    usd: float = 0.0
+    dispatches: int = 0
+    sessions: int = 0
+    wall_s: float = 0.0
+    timed_dispatches: int = 0
+
+
+def _pool_by_agent_type(rows: list[dict]) -> Metering:
+    pools: dict[str, _Pool] = {}
     for row in rows:
+        timing = row.get("timing_by_agent_type")
         for agent_type, entry in row["by_agent_type"].items():
             cost = _number(entry, "cost_usd")
-            if cost is not None:
-                costs.setdefault(agent_type, []).append(cost)
-        timing = row.get("timing_by_agent_type")
-        for agent_type, entry in (timing if isinstance(timing, dict) else {}).items():
-            wall = _number(entry, "wall_s")
+            count = _dispatch_count(entry)
+            if cost is None or count is None:
+                continue
+            pool = pools.setdefault(agent_type, _Pool())
+            pool.usd += cost
+            pool.dispatches += count
+            pool.sessions += 1
+            wall = (
+                _number(timing.get(agent_type), "wall_s")
+                if isinstance(timing, dict)
+                else None
+            )
             if wall is not None:
-                walls.setdefault(agent_type, []).append(wall)
+                pool.wall_s += wall
+                pool.timed_dispatches += count
     return Metering(
         {
             agent_type: AgentMeter(
-                cost_usd=_mean(sample),
-                wall_s=_mean(walls[agent_type]) if agent_type in walls else None,
-                sessions=len(sample),
+                per_dispatch_usd=pool.usd / pool.dispatches,
+                per_dispatch_wall_s=(
+                    pool.wall_s / pool.timed_dispatches
+                    if pool.timed_dispatches
+                    else None
+                ),
+                dispatches=pool.dispatches,
+                sessions=pool.sessions,
             )
-            for agent_type, sample in costs.items()
+            for agent_type, pool in pools.items()
         }
     )
 
@@ -102,5 +136,7 @@ def _number(entry: object, key: str) -> float | None:
     return float(value) if ok else None
 
 
-def _mean(sample: list[float]) -> float:
-    return sum(sample) / len(sample)
+def _dispatch_count(entry: object) -> int | None:
+    count = entry.get(DISPATCHES_KEY) if isinstance(entry, dict) else None
+    ok = isinstance(count, int) and not isinstance(count, bool) and count > 0
+    return count if ok else None

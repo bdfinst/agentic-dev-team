@@ -21,11 +21,13 @@ output with no finding is a miss; a timeout, a CLI error or an output that does
 not parse is a harness error and says nothing about the lens.
 
 A live run needs a human's approval of its estimate. `--estimate-only` prices the
-run (every arm's dispatches at its metered or modelled cost, from --metering),
+run (every arm's dispatches at its per-dispatch cost: the size model's estimate, or
+a metered cost for an agent whose --metering entries count their dispatches),
 writes the estimate file, prints the path of the approval record that approves it
-and dispatches nothing. A live run recomputes the estimate and refuses, exit 2,
-unless `<approvals dir>/<estimate hash>.json` is tracked by git, names that
-hash and approves at least the estimate. Once spend plus the next trial's
+and dispatches nothing. The estimate hash covers each arm's per-dispatch cost. A
+live run recomputes the estimate and refuses, exit 2, unless
+`<approvals dir>/<estimate hash>.json` is committed at HEAD with no change since,
+names that hash and approves at least the estimate. Once spend plus the next trial's
 estimated cost would pass the approved amount plus 10%, that trial is not
 dispatched: the artifact is kept as `incomplete` and the run exits 1. --max-cost
 is a further cap and applies as before.
@@ -154,7 +156,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--metering",
         type=Path,
         default=metering.DEFAULT_METERING_PATH,
-        help="cost-metering.jsonl the estimate takes per-dispatch costs from "
+        help="cost-metering.jsonl; an agent whose entries count their dispatches is "
+        "priced per dispatch from it, any other from the size model "
         f"(default: {relative_to_repo(metering.DEFAULT_METERING_PATH)})",
     )
     add_run_args(parser, planning.RUNS_DIR)
