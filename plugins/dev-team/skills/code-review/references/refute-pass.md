@@ -4,7 +4,7 @@
 
 The pass sends each `error` and `warning` issue to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the `.pr-review-passed` gate. It stays in `agents[].issues` and is listed in `refuted[]` with the quoted line that refutes it. A CONFIRMED or PLAUSIBLE issue stays and carries its verdict. A verifier with no valid output after one retry leaves its issue in place as `UNVERIFIED`. Decision record: [ADR 0048](../../../../../docs/adr/0048-refuted-findings-leave-the-review-score.md).
 
-The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself. `source_files.py` is the shared helper that resolves the repo root and reads each issue's file for `validate_verdict.py` and `refute_pass.py`. `verdicts.py` holds the verdict and reason words that `finding_signature.py`, `validate_verdict.py`, and `refute_pass.py` share. You never run either one.
+The scripts make every deterministic decision: which issues go to a verifier, whether an output is valid, and how the verdicts change the score. Do not make those decisions yourself. `source_files.py` is the shared helper that resolves the repo root and reads each issue's file for `validate_verdict.py` and `refute_pass.py`. `verdicts.py` holds the verdict and reason words that `finding_signature.py`, `validate_verdict.py`, and `refute_pass.py` share. `aggregate_io.py` holds the aggregate loading, issue walking, and status rules that `refute_pass.py` and `gap_sweep.py` share. You never run any of the three.
 
 Cost grows linearly with the number of `error` and `warning` issues, one dispatch each plus any retry. No cap applies. Issue #2581 decides whether one is needed.
 
@@ -12,11 +12,11 @@ Step 5d runs on the aggregate after step 5a. An issue that `ACCEPTED-RISKS.md` s
 
 ## Round and files
 
-Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. At the start of every round, before step 1 runs, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again. Do this even for a round whose pass is then skipped. `outputs/` then starts empty, no reply from an earlier invocation reaches `apply`, and a skipped round never leaves an earlier invocation's `applied.json` for the fallback rule below to pick up. Keep the round's files there:
+Each pass is round `<n>`: `1` for the initial panel, then one more for each step 6a fix-loop re-aggregation. A new run of `/code-review` starts at round 1. `<run-id>` is the step 6a `RUN_ID` (the digest of the sorted target files); compute it with that step's command before round 1. At the start of every round, before step 1 runs, delete `.claude/memory/refute-pass/<run-id>/round-<n>/` and create it again. In round 1 the gap sweep (`gap-sweep.md`) does this before it runs, so do not delete round 1 again: it holds the sweep's files. Do this even for a round whose pass is then skipped. `outputs/` then starts empty, no reply from an earlier invocation reaches `apply`, and a skipped round never leaves an earlier invocation's `applied.json` for the fallback rule below to pick up. Keep the round's files there:
 
 | File | Content |
 | --- | --- |
-| `aggregate.json` | The step 5 aggregate this round (after steps 5a to 5c) |
+| `aggregate.json` | The step 5 aggregate this round (after steps 5a to 5c). In round 1 it is the aggregate the gap sweep folded |
 | `outputs/<id>.txt` | The last raw reply of the verifier for issue `<id>` |
 | `applied.json` | The result of `refute_pass.py apply` |
 
@@ -30,7 +30,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Procedure
 
-1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--prior-refuted <previous round's applied.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
+1. **Select.** Run `refute_pass.py select --aggregate <aggregate.json> [--round <n>] [--prior-refuted <previous round's applied.json>]`. It prints `{"selected": [...], "carried": [...], "waves": [[ids]]}`:
    - `selected` is every `error` or `warning` issue that needs a verdict, except an issue with the category `A08.review-manipulation`. That category marks text in the changed code that tries to steer the reviewer, and a verifier that reads the same file could be steered too. Such an issue is never selected, never gets a `verdict`, and stays scored. An output for its id is an output for an unselected id, and `apply` exits 2. Each entry has `id`, `agentName`, `file`, `line`, `severity`, and `message`.
    - `carried` is the ids that match a refutation from an earlier round. They are not verified again.
    - `waves` splits the selected ids into dispatch waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` (default 10). Do not split them again.
@@ -43,7 +43,7 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 4. **Validate and retry.** For each reply, run `validate_verdict.py --file <file> --line <line> < outputs/<id>.txt`. It prints `{"valid", "verdict", "evidence", "failureScenario", "reason", "error"}`. An invalid or missing output is retried once: dispatch that verifier again and save the new reply over the old one. If the second reply is also invalid, or no reply came, leave the last reply (or no file) as it is. `apply` marks that issue `UNVERIFIED`. An issue with no `file` or no `line` has nothing to check against, so skip this command for it; `apply` still validates it.
 
-5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--prior-refuted <previous round's applied.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
+5. **Apply.** Run `refute_pass.py apply --aggregate <aggregate.json> --outputs <outputs dir> [--round <n>] [--prior-refuted <previous round's applied.json>]` and save its output as `applied.json`. `apply` reads each file and checks each verdict again, so a verdict reaches the score only through this command.
    - REFUTED (valid): the issue gets `verdict: "REFUTED"` and an entry in `refuted[]`.
    - CONFIRMED or PLAUSIBLE (valid): the issue gets that `verdict`.
    - Missing or invalid output: the issue gets `verdict: "UNVERIFIED"` and stays in `totals`.
@@ -55,10 +55,11 @@ Run the scripts as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/code-review/scripts/<n
 
 ## Fix-loop rounds
 
-Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--prior-refuted` to the previous round's `applied.json`. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
+Each step 6a round that re-aggregates runs this procedure again with round `<n>` raised by one. Set `--round <n>` and `--prior-refuted` to the previous round's `applied.json`. Only the scripts write `source`, and only `gap_sweep.py fold` does, in round 1, when it keeps a finding. `select` and `apply` remove `source` from every issue and `topFindings` entry, except in round 1 when the aggregate's `gapSweep.status` is `ok`. A lens cannot label its own issue `gap-sweep` to inherit a refuted sweep entry. New `error` and `warning` issues are verified. An earlier refutation carries to a current issue only when all of these hold:
 
 - The issue's `FindingKey` matches the entry's `key`: the same signature, at a line within `LINE_TOLERANCE` (3) lines.
 - The issue's raw `message` equals the entry's `message`.
+- The issue has the same `source` label as the entry, or neither has one. A refuted gap-sweep issue never clears a panel issue that repeats its message.
 - The entry's `evidence` still passes the quote check against the current file at the issue's current line.
 - The issue is the nearest by line to the entry (the first in agent order on a tie). One entry carries at most one issue.
 

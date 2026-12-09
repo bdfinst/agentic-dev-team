@@ -156,7 +156,8 @@ rules — `dispatchFailures` and fix-loop escalation — after the totals-based
 severity mix.
 
 **`--deep` fields.** The refute pass (`references/refute-pass.md`) adds three
-fields. Each appears in the `--json` object, and each is present only under
+fields. The gap sweep (`references/gap-sweep.md`) adds `gapSweep` and `source`,
+described after them. Each appears in the `--json` object, and each is present only under
 `--deep`: a run without `--deep` writes none of them.
 
 - `verdict` (only under `--deep`): `CONFIRMED`, `PLAUSIBLE`, `REFUTED`, or
@@ -182,6 +183,24 @@ fields. Each appears in the `--json` object, and each is present only under
   field above is the verifier's judgment of one issue. It is not a row of the
   review-verdicts ledger (`.claude/metrics/review-verdicts.jsonl`) whose `verdict`
   `ledgerSkipped` carries.
+
+The gap sweep adds two more fields, each present only under `--deep`:
+
+- `gapSweep` (only under `--deep`): `{status, findings, dropped}`, plus `reason`
+  when `status` is `failed`. `status` is `ok`, `empty`, or `failed`. `findings`
+  is the number of issues kept, at most 8. `dropped` counts every reply issue
+  not kept. When the sweep was skipped because an input could not be trusted,
+  step 7 writes `{status: "skipped", reason}` with no counts. `summary` carries
+  one sentence for the status: `Gap sweep: <k> new findings.`,
+  `Gap sweep: no new findings.`,
+  `Gap sweep failed: <reason>; the panel result stands.`, or
+  `Gap sweep skipped: <reason>; the panel result stands.` Step 7 appends it to
+  the final `summary` when a fix loop rebuilt `summary` without it.
+- `source` (only under `--deep`): `"gap-sweep"`. It marks an issue the gap
+  sweep found, on the issue in `agents[].issues` (under `correctness-review`),
+  on its `topFindings` entry, and on its `refuted[]` entry. It marks round-1
+  issues only: a fix-loop round rebuilds its issues from re-dispatched lenses,
+  which carry no `source`. `gapSweep` always comes from round 1.
 
 Under `--deep`, `totals` excludes REFUTED issues that `agents[]` still lists, so
 `overall` and the `.pr-review-passed` gate never count them
@@ -445,6 +464,17 @@ The **Dispatch Failures** section is present only when `dispatchFailures` is
 non-empty (issue #1752) — omit it entirely on a clean run, but never omit it
 when there is at least one entry, regardless of how the rest of the panel
 scored.
+
+A `## Gap sweep` section (only under `--deep`) comes before `## Refuted`. It
+lists the issues with `source: "gap-sweep"` and their verdicts. When `gapSweep`
+has status `empty`, it reads `No new findings.` When the status is `failed` or
+`skipped`, it holds the failure or skip sentence from `summary`.
+
+```text
+## Gap sweep
+
+- correctness-review src/cart.py:42 [warning] [PLAUSIBLE] Lock released before the write completes
+```
 
 Under `--deep`, each `error` and `warning` line carries its verdict tag
 (`[CONFIRMED]`, `[PLAUSIBLE]`, or `[UNVERIFIED]`), and one line after the
