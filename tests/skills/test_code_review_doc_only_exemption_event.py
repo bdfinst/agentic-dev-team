@@ -51,19 +51,6 @@ def test_doc_only_cli_event_maps_to_bypass_doc_only_review_exempt():
     )
 
 
-# contract-pin: command: skill runs hooks/lib/boundary_events.py --event single-agent
-def test_single_agent_short_circuit_emits_its_exemption_boundary_event():
-    # Same abstraction as the doc-only case: the exact matched_rule string
-    # lives in boundary_events.py's _CLI_EVENTS mapping (verified below), not
-    # spelled out in the skill prose.
-    assert "--agent <name>" in CODE_REVIEW and "single-agent" in CODE_REVIEW, (
-        "the --agent <name> single-agent review path must record an "
-        "explicit exemption event, since it can never clear the "
-        "dispatch-ledger gate's >= 2 distinct-dispatch floor on its own"
-    )
-    assert "--event single-agent" in CODE_REVIEW
-
-
 def test_single_agent_cli_event_maps_to_bypass_single_agent_review_exempt():
     hook, tool, decision, matched_rule = boundary_events._CLI_EVENTS["single-agent"]
     assert (hook, tool, decision, matched_rule) == (

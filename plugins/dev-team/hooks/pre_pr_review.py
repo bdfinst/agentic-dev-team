@@ -628,7 +628,19 @@ def _evaluate_gate(
     verdict = _hash_verdict(gate_file, current_hash)
     if verdict is not None:
         return verdict
+    return _evidence_verdict(current_hash, cwd, files, added)
 
+
+def _evidence_verdict(
+    current_hash: str,
+    cwd: str,
+    files: list[str],
+    added: list[str] | None = None,
+) -> GateVerdict:
+    """The ledger half of `_evaluate_gate`, without the gate file: whether
+    the dispatch ledger proves a complete, recent review of `current_hash`.
+    `write_pr_review_gate.py` calls this before it writes the gate file, so
+    the writer and this hook apply one rule."""
     try:
         before_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 

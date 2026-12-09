@@ -254,20 +254,13 @@ For every unfixed actionable issue, plus suggestions worth addressing, the orche
 
 ### 9. Pre-PR gate file
 
-The orchestrator writes `.pr-review-passed` to `.claude/memory/` (#1886) when all of these hold:
+The orchestrator never writes `.claude/memory/.pr-review-passed` itself. It calls `skills/code-review/scripts/write_pr_review_gate.py --overall <pass|warn|fail> [--escalated]`, which writes the gate only when the evidence passes:
 
-- The review was auto-scoped to uncommitted changes.
-- The final status is `pass` or `warn`.
-- Step 6a's fix loop (if it ran) did not exit with actionable issues still outstanding.
+- The review supplies its own outcome: `overall` (`fail` refuses) and whether step 6a escalated (any escalation refuses).
+- The script computes the branch-diff hash (`git diff <base>...HEAD`), the same way the PR hook does. An edit or commit after review changes this hash and invalidates the gate.
+- The script reads the dispatch ledger through the PR hook's own evidence check: no outstanding dispatch failure, and a recent dispatch, for this content, of every lens in the roster it recomputes from the diff. The orchestrator's own choice of lenses is never the roster.
 
-The file holds a SHA-256 hash of the branch's diff against its base (`git diff <base>...HEAD`), not just the staged patch. An edit or commit after review changes this hash and invalidates the gate:
-
-```bash
-HASH=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_gate_hash.py" --branch-diff)
-mkdir -p .claude/memory && echo "$HASH" > .claude/memory/.pr-review-passed
-```
-
-Always use this shared helper, not a hand-rolled `git diff | shasum` pipeline. The helper pins several git config overrides (relative-path scoping, external diff drivers, submodule visibility) that a raw pipeline would not.
+On a refusal it exits 1, names the reason, and removes any gate file an earlier review left. A `--agent <name>` review is a partial panel and never opens the gate.
 
 **#1886: the gate moved from `git commit` to `gh pr create`.** `hooks/pre_pr_review.py` reads `.claude/memory/.pr-review-passed` at PR-creation time. The hash binds to the branch's diff vs. its base (`branch_diff_gate_hash()`), not the staged-patch hash (`review_gate_hash()`) that the retired `.review-passed` used. `hooks/pre_commit_review.py` (the former reader of `.review-passed`) is now a documented no-op. This step no longer writes `.review-passed`, and nothing reads it.
 
