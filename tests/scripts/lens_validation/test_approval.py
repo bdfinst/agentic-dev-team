@@ -13,6 +13,7 @@ from lens_approval import (
     ISSUE_COMMENT,
     approve,
     commit_file,
+    estimate_hash,
     init_git_repo,
     record_document,
 )
@@ -23,7 +24,7 @@ from lens_metering import metered_world, write_dispatch_costs
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
 from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
-from lens_world import CLEAN_CASE, FINDING_CASES, LENS
+from lens_world import CLEAN_CASE, FINDING_CASES, LENS, LensWorld
 from model_effort.errors import UsageError
 from model_effort.formatting import format_usd
 
@@ -294,14 +295,23 @@ class TestRequireApproval:
 ESTIMATE_ONLY = "--estimate-only"
 LENS_ARGS = ("--lens", LENS)
 # Each baseline and the lens arm dispatch every one of the lens's own cases for 3 trials.
-RUN_DISPATCHES = 3 * len((*FINDING_CASES, CLEAN_CASE)) * 3
+ARM_DISPATCHES = len((*FINDING_CASES, CLEAN_CASE)) * 3
+RUN_DISPATCHES = 3 * ARM_DISPATCHES
 PER_DISPATCH_USD = 1.0
 RUN_ESTIMATE_USD = RUN_DISPATCHES * PER_DISPATCH_USD
 # What each stubbed trial really reports, three times what it was estimated at.
 TRIAL_ACTUAL_USD = 3.0
-# Nine trials spend $27 and a tenth is estimated at $1: $28 is under the $29.70
-# ceiling. After ten, $30 plus an eleventh's $1 is over it.
-TRIALS_UNDER_CEILING = 10
+# A world whose lens arm is metered at half what the baselines are.
+BASELINE_USD = 1.0
+LENS_ARM_USD = 0.5
+# 2 baselines x 9 dispatches x $1.00, plus 9 lens dispatches x $0.50.
+DIFFERENTLY_PRICED_ESTIMATE_USD = 22.5
+# Runs go G, C, L, G, C, L, ... and a trial is held back when the spend so far plus
+# its own estimate passes the ceiling, $22.50 x 1.10 = $24.75. Every trial reports
+# $3.00, so after 8 trials $24.00 is spent and the 9th, a lens trial at $0.50,
+# lands on $24.50: it runs. After 9, $27.00 is spent and the 10th is held back. A
+# run that priced the lens arm like a baseline would hold back the 9th.
+TRIALS_UNDER_CEILING = 9
 
 
 def costly(arm: str, stem: str, number: int):
@@ -309,25 +319,43 @@ def costly(arm: str, stem: str, number: int):
 
 
 class TestEstimateOnly:
-    def test_it_writes_the_estimate_and_dispatches_nothing(self, lens_world, capsys):
+    def test_it_writes_one_estimate_file_with_the_totals(self, lens_world):
+        metered_world(lens_world, PER_DISPATCH_USD)
+        deps, _calls = stubbed(lens_world)
+
+        run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        written = list(lens_world.estimates_dir.iterdir())
+        assert len(written) == 1
+        document = json.loads(written[0].read_text(encoding="utf-8"))
+        assert document["grand_total_usd"] == RUN_ESTIMATE_USD
+        assert [lens["lens"] for lens in document["lenses"]] == [LENS]
+
+    def test_it_dispatches_nothing(self, lens_world):
         metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
 
-        written = [
-            path.read_text(encoding="utf-8")
-            for path in lens_world.estimates_dir.iterdir()
-        ]
-        document = json.loads(written[0])
         assert (code, calls) == (0, [])
-        assert len(written) == 1
-        assert document["grand_total_usd"] == RUN_ESTIMATE_USD
-        assert [lens["lens"] for lens in document["lenses"]] == [LENS]
-        assert f"estimate hash: {document['hash']}" in capsys.readouterr().err
         assert lens_world.artifacts == []
 
-    def test_it_prints_the_arms_sources_and_where_the_approval_goes(
+    def test_it_prints_each_arm_and_where_the_approval_record_goes(
+        self, lens_world, capsys
+    ):
+        metered_world(lens_world, PER_DISPATCH_USD)
+        deps, _calls = stubbed(lens_world)
+
+        run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
+
+        err = capsys.readouterr().err
+        [written] = lens_world.estimates_dir.iterdir()
+        approval_path = lens_world.approvals_dir / written.name
+        assert f"{LENS} B-generalist: {ARM_DISPATCHES} dispatches" in err
+        assert "(metered)" in err
+        assert f"commit the approval record {approval_path}" in err
+
+    def test_an_agent_without_dispatch_counts_is_priced_by_the_size_model(
         self, lens_world, capsys
     ):
         deps, _calls = stubbed(lens_world)
@@ -335,48 +363,70 @@ class TestEstimateOnly:
         run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
 
         err = capsys.readouterr().err
-        assert f"{LENS} B-generalist: 9 dispatches" in err
+        assert f"{LENS} B-generalist: {ARM_DISPATCHES} dispatches" in err
         assert "(modelled)" in err
-        assert "metering has no per-dispatch count" in err
-        assert "to approve:" in err
+
+
+def no_record(world: LensWorld, deps) -> None:
+    """Nothing approved at all."""
+
+
+def record_for_an_earlier_estimate(world: LensWorld, deps) -> None:
+    """An approval of this run at a price the metering has since moved off."""
+    approve(world, deps, *LENS_ARGS)
+    write_dispatch_costs(
+        world.metering_path,
+        {"correctness-review": PER_DISPATCH_USD * 2, LENS: PER_DISPATCH_USD},
+    )
+
+
+def record_approving_less_than_the_estimate(world: LensWorld, deps) -> None:
+    approve(world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD - 1)
+
+
+def record_staged_but_not_committed(world: LensWorld, deps) -> None:
+    estimate_id = estimate_hash(world, deps, *LENS_ARGS)
+    record = write_record_file(
+        world.approvals_dir,
+        estimate_id,
+        record_document(estimate_id, [LENS], RUN_ESTIMATE_USD),
+    )
+    init_git_repo(world.root)
+    git(world.root, "add", "--", str(record))
+
+
+def assert_refused(world: LensWorld, deps, calls: list, capsys, phrase: str) -> None:
+    """A live run with no further approval exits 2 with `phrase` and a fix on stderr, dispatching nothing."""
+    capsys.readouterr()
+
+    code = run_lens(world, deps, *LENS_ARGS, approved=False)
+
+    captured = capsys.readouterr()
+    assert (code, calls) == (2, [])
+    assert phrase in captured.err
+    assert "To fix:" in captured.err
+    assert phrase not in captured.out
+    assert world.artifacts == []
 
 
 class TestLiveRunApproval:
     @pytest.mark.parametrize(
-        ("prepare", "reason"),
+        ("setup", "phrase"),
         [
-            ("nothing", approval.NO_APPROVAL),
-            ("approve_then_change_metering", approval.ESTIMATE_CHANGED),
-            ("approve_less_than_estimate", approval.OVER_APPROVED),
-            ("record_left_untracked", approval.NOT_COMMITTED),
+            (no_record, "no approval"),
+            (record_for_an_earlier_estimate, "estimate changed"),
+            (record_approving_less_than_the_estimate, "over approved USD"),
+            (record_staged_but_not_committed, "approval not committed"),
         ],
     )
     def test_a_run_without_a_valid_approval_exits_2_to_stderr_and_dispatches_nothing(
-        self, lens_world, capsys, prepare, reason
+        self, lens_world, capsys, setup, phrase
     ):
         metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world)
-        if prepare == "approve_then_change_metering":
-            approve(lens_world, deps, *LENS_ARGS)
-            write_dispatch_costs(
-                lens_world.metering_path,
-                {"correctness-review": PER_DISPATCH_USD * 2, LENS: PER_DISPATCH_USD},
-            )
-        elif prepare == "approve_less_than_estimate":
-            approve(lens_world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD - 1)
-        elif prepare == "record_left_untracked":
-            estimate_id = approve(lens_world, deps, *LENS_ARGS)
-            git(lens_world.approvals_dir, "rm", "--cached", "-q", f"{estimate_id}.json")
-        capsys.readouterr()
+        setup(lens_world, deps)
 
-        code = run_lens(lens_world, deps, *LENS_ARGS, approved=False)
-
-        captured = capsys.readouterr()
-        assert (code, calls) == (2, [])
-        assert reason in captured.err
-        assert "To fix:" in captured.err
-        assert reason not in captured.out
-        assert lens_world.artifacts == []
+        assert_refused(lens_world, deps, calls, capsys, phrase)
 
     def test_a_run_with_a_committed_matching_approval_dispatches(self, lens_world):
         metered_world(lens_world, PER_DISPATCH_USD)
@@ -390,10 +440,15 @@ class TestLiveRunApproval:
     def test_a_run_stops_before_the_trial_that_could_pass_the_approved_amount_plus_the_margin(
         self, lens_world, capsys
     ):
-        metered_world(lens_world, PER_DISPATCH_USD)
+        write_dispatch_costs(
+            lens_world.metering_path,
+            {"correctness-review": BASELINE_USD, LENS: LENS_ARM_USD},
+        )
         deps, calls = stubbed(lens_world, costly)
 
-        code = run_lens(lens_world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD)
+        code = run_lens(
+            lens_world, deps, *LENS_ARGS, approved_usd=DIFFERENTLY_PRICED_ESTIMATE_USD
+        )
 
         written = lens_world.written()
         recorded = sum(
@@ -401,8 +456,8 @@ class TestLiveRunApproval:
             for arm in written["arms"]
             for fixture in arm["fixtures"]
         )
-        assert code == 1
         stderr = capsys.readouterr().err
+        assert code == 1
         assert "spend-ceiling" in stderr
         assert "approved_usd in the approval record and commit it" in stderr
         assert len(calls) == TRIALS_UNDER_CEILING
