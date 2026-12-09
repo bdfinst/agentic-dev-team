@@ -880,7 +880,7 @@ triggers, in precedence order, all handled by the script:
 | Trigger | When |
 | --- | --- |
 | `--reset` | Explicit, caller-forced |
-| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed. The documentation-only short-circuit (step 1d) stops before round 1, and the gate writer does not read the ledger for it |
+| Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed. The documentation-only short-circuit (step 1d) stops before round 1. The gate writer skips the ledger there only when it accepts the doc-only exemption for the whole branch diff; otherwise it reads the ledger as usual |
 | `run-id-mismatch` | The stored ledger was built for another changeset: different target files, or with `--branch-diff` a branch diff that touches different files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
 | `stale-state` | The run started 24 h or more ago — abandoned residue |
 
