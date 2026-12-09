@@ -38,7 +38,7 @@ Each row gives the behavior when the option is absent. Flags go on the command l
 | `--since <ref>` | Off (auto-scope) | You want every file changed since a ref, such as `main`. A ref other than the default branch skips the [branch update](#1a-bring-the-branch-up-to-date). |
 | `--path <dir>` | Off (auto-scope) | You want one directory, not the changed files. It wins over `--since` and `--all`. |
 | `--all` | Off (auto-scope) | You want the full repository although uncommitted changes exist. A repository over 500 files engages sliced mode. |
-| `--slice <N>` | Off. Sliced mode engages only on a full-repository scope over 500 files, at 50 files per slice. | You want sliced review of a smaller repository, or a cap other than 50 files per slice. Each slice is module-aligned. |
+| `--slice <N>` | Off. `--slice <N>` engages sliced mode at any repository size. Without it, a full-repository scope over 500 files engages sliced mode, at 50 files per slice. | You want sliced review of a smaller repository, or a cap other than 50 files per slice. Each slice is module-aligned. |
 | `--resume` | Off | A sliced run stopped part way and you want to skip the slices whose section artifact is on disk. It applies to sliced runs only. |
 | `--no-slice` | Off | You want the single-pass review of a full repository over 500 files. Without it, that size engages sliced mode. |
 | `--json` | Off (prose report) | A CI job or script reads the result. It never prompts and changes no code. |
@@ -69,7 +69,7 @@ flowchart TD
     C -->|clean tree| D2[Full repo]
     D1 --> DC{1d. All files docs-only?}
     D2 --> DC
-    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>write .pr-review-passed if auto-scoped + stop]
+    DC -->|yes — no --force/--agent/--background| SC[Short-circuit: notice +<br/>write .pr-review-passed if auto-scoped or --since + stop]
     DC -->|no| E[1b. REVIEW-CONTEXT.md]
     E --> F[1c. Probe MCP tools]
     F --> G[2. Pre-flight gates]
@@ -115,11 +115,13 @@ Auto-scope (the default) runs `git diff --name-only` plus `git diff --cached --n
 | ----------------------------- | ---------- |
 | ≤ 200 | Proceed |
 | 201–500 | Warn, proceed |
-| > 500 | Warn and request confirmation |
+| > 500 | Engage sliced mode, unless `--no-slice` is set |
+
+Sliced mode reviews the repository in module-aligned slices and is report-only. [`sliced-mode.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/code-review/sliced-mode.md) describes it. Scopes other than a full repository never engage it, whatever their file count.
 
 ### 1d. Documentation-only short-circuit
 
-After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When auto-scoped to uncommitted changes, it writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked (#1886). It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
+After the target set is known, if **every** file is documentation, `/code-review` short-circuits. It emits `Documentation-only changeset — skipping code review`. When the review is auto-scoped to uncommitted changes or scoped with `--since <base>`, it writes the `.pr-review-passed` gate file so the eventual `gh pr create` is not blocked. It also records a `doc-only` boundary event, so the gate has an audit entry for the skipped agent dispatch. It then stops before any gate or agent runs. In `--json` mode it emits `{"status": "skipped", "reason": "documentation-only"}`.
 
 Documentation = `.md`/`.mdx`/`.rst`/`.txt`/`.adoc`, `docs/**`, and root docs (`README*`, `CHANGELOG*`, `LICENSE*`, …). The exception is **functional Claude-config markdown** (`.claude/**`, `agents/`, `skills/`, `prompts/`, `knowledge/`, `templates/agents/`, `CLAUDE.md`, `AGENTS.md`). `/code-review` always reviews that markdown. `--force --reason`, `--agent`, and `--background` bypass the short-circuit.
 
@@ -129,7 +131,7 @@ If `REVIEW-CONTEXT.md` exists at the repo root, the orchestrator reads its conte
 
 ### 1c. Optional MCP tools
 
-The orchestrator probes for enhanced analysis tools (RoslynMCP, code knowledge graph, documentation MCP, Semgrep) and records availability. Agents fall back to Glob/Grep/Read when a tool is unavailable. All agents work without these tools. Tool availability appears in the final report.
+The orchestrator probes for enhanced analysis tools (RoslynMCP, CodeGraph, Repowise, documentation MCP, Semgrep) and records availability. Agents fall back to Glob/Grep/Read when a tool is unavailable. All agents work without these tools. Tool availability appears in the final report.
 
 ### 2. Pre-flight gates (fail fast, fail cheap)
 
@@ -139,7 +141,7 @@ Deterministic checks run before any AI agent is invoked. Cheaper checks block ex
 | --- | ------ | ------ | ---------- |
 | 1 | Lint | `npx eslint` (or project's lint) | errors |
 | 2 | Type check | `npx tsc --noEmit` (if `tsconfig.json` exists) | errors |
-| 3 | Secret scan | grep for common secret patterns | any match |
+| 3 | Secret scan | `gitleaks` when installed; otherwise a grep for a hardcoded-key pattern | any match |
 | 4 | Semgrep SAST | `semgrep scan --config auto` | ERROR-severity findings |
 | 5 | Pipeline-red check | `gh run list` on current branch | failing CI (warn only) |
 
@@ -147,18 +149,29 @@ The pipeline skips missing tools silently. Gate failures stop the pipeline, and 
 
 ### 2b. Static analysis pre-pass
 
-If static analysis tools are available (Semgrep, ESLint, TypeScript, Ruff, mypy), they run against the target files and collect structured findings. The pipeline **deduplicates results across tools** and injects them into each agent's prompt as pre-confirmed context:
+If static analysis tools are available (Semgrep, ESLint, TypeScript, Ruff, mypy), they run against the target files and collect structured findings. Three repository scripts also run:
+
+- `repo_invariants.py` checks the repository's own "every X has one matching Y" rules.
+- `internal_double_detector.py` finds test doubles of the project's own classes that have no waiver.
+- `test_review_mechanics.py` runs once per test file, and only when `test-review` is in the panel. Its result goes to `test-review` alone.
+
+The pipeline **deduplicates results across tools** and injects the findings from the first two scripts into each agent's prompt as pre-confirmed context:
 
 > "These issues were detected by static analysis tools. Do not re-report them. Focus on semantic and architectural concerns."
 
-Unlike pre-flight gates, the pre-pass never stops the pipeline. Its purpose is to give agents a head start. If Semgrep already ran in gate 4, the pre-pass reuses those findings rather than re-collecting them. See [`skills/static-analysis-integration/SKILL.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/static-analysis-integration/SKILL.md) for detection, execution, and deduplication rules.
+Unlike pre-flight gates, the pre-pass never stops the pipeline. Its purpose is to give agents a head start. If Semgrep or `gitleaks` already ran in the pre-flight gates, the pre-pass reuses those findings rather than running them again. See [`skills/static-analysis-integration/SKILL.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/static-analysis-integration/SKILL.md) for detection, execution, and deduplication rules.
 
 ### 3. Select enabled agents
 
-All review agents in `agents/*.md` that declare an `effort:` band are enabled by default. Two language-agnostic agents always run regardless of tech stack:
+The roster is the Review Agents list in `knowledge/agent-registry.md`. All listed agents are enabled by default. Five deterministic steps then narrow it:
 
-- `doc-review` — README, API docs, inline comments, ADRs
-- `arch-review` — layer boundaries, dependency direction, pattern consistency
+1. **Scope resolver.** `select_lenses.py` reads the `Scope:` line in each agent file and keeps the agents that match the changed files. Its warnings, such as an agent with no `Scope:` line, appear in the report.
+2. **Change-shape gate.** `change_shape.py` drops lenses that cannot apply, such as `performance-review` and `correctness-review` on documentation and configuration changes.
+3. **Change-size gate.** For a small diff, `change_size.py` keeps only `security-review`, `correctness-review`, `spec-compliance-review`, and `doc-review` among the agents that have `Scope: always`.
+4. **Diff-signal gate.** `change_impact.py` drops `arch-review` when the diff has no architectural signal. It drops `concurrency-review` when the diff has no concurrency primitive.
+5. **SQL detector.** `sql_review_roster.py` adds `sql-review` only when the change includes SQL.
+
+`--force` and `--agent` bypass the three gates. A project that lists a React, Vue, or Angular dependency also gets that framework's reactivity agent. No gate drops `doc-review`, which checks README files, API docs, inline comments, and ADRs.
 
 `claude-setup-review`, `token-efficiency-review`, and `ai-provenance-review` are deliberately absent (#1733).
 
@@ -171,7 +184,7 @@ A project-local `review-config.json` can disable specific agents. `--background`
 
 ### 4. Dispatch agents in parallel
 
-The orchestrator spawns each enabled agent as a sub-agent via the Agent tool, all in a single message for maximum parallelism. Each sub-agent:
+The orchestrator spawns each enabled agent as a sub-agent via the Agent tool. `dispatch_waves.py` splits the roster into waves of at most `DEV_TEAM_MAX_PARALLEL_REVIEW_AGENTS` agents. Each wave goes out in one message, and the next wave starts when the last one returns. Before it builds a prompt, the orchestrator checks the verdict ledger. It skips any file that this agent already passed with the same content, and the report names each skipped pair. Each sub-agent:
 
 - Runs in isolation (context is **not** shared with the parent).
 - Receives only the files matching its declared scope (for example, `js-fp-review` gets JS/TS only).
@@ -243,34 +256,41 @@ iteration = 1
 while actionable_issues > 0 and iteration ≤ 5:
     1. Apply fixes (file-by-file, top-to-bottom by line number)
     2. Run tests; if tests fail, revert the last fix and mark it human-required
-    3. Re-run only the agents that reported actionable issues, against only the modified files
-    4. Re-aggregate: merge new results with carry-forward passes
-    5. iteration += 1
+    3. Auto-scoped runs only: stage the fixes with git add
+    4. Close any fix that lint, type check, tests, and a targeted grep already prove
+    5. Re-run only the agents whose issues stay open, against the fix hunks only
+    6. Re-aggregate: merge new results with carry-forward passes
+    7. Classify the round against the round ledger
+    8. iteration += 1
 ```
+
+Step 3 keeps the staged diff, and so the dispatch evidence for the gate, in step with the fixes. Step 4 is the deterministic-first triage: it spends no agent dispatch on what a tool already proved. After the loop, a closing pass re-dispatches the agents whose findings were fixed, so each one checks the final content.
 
 **Exit conditions**:
 
 | Condition | Outcome |
 | ----------- | --------- |
 | Zero actionable issues | Converged → generate report |
+| From round 2, no new `error` or `warning` finding at high or medium confidence | Converged → generate report. Lower-severity findings go to `corrections/` and the report, and the loop does not chase them |
+| Round cap (4 dispatch rounds, counting the first panel) reached | Escalate remaining issues to human with the round ledger |
 | Iteration limit (5) reached | Escalate remaining issues to human |
 | Same issues persist after fix attempt | Not converging → exit and escalate |
 | Test failure after fix + revert | Mark issue human-required, continue |
 
-The final report includes a loop table showing iterations, issues fixed, and agents re-run.
+The round cap normally binds before the iteration limit. The final report includes a loop table showing iterations, issues fixed, and agents re-run.
 
 ### 7. Generate report
 
 Output format depends on the `--json` flag:
 
-- **JSON** — a single aggregated object with overall status, per-agent results, totals, fix summary, and token estimate. CI can consume it.
-- **Prose** — a markdown report following [`knowledge/review-template.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/knowledge/review-template.md). It contains a summary table, pre-flight status, institutional context, issues by file (sorted by severity), a loop iteration table, recommendations, and tool availability.
+- **JSON** — a single aggregated object with overall status, per-agent results, totals, fix summary, and token estimate. CI can consume it. The object is the only stdout output. The run writes no report file and skips step 8.
+- **Prose** — a markdown report following [`knowledge/review-template.md`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/knowledge/review-template.md). The run also writes it to `.dev-team-reports/code-review.md` unless `--internal` is set. It contains a summary table, pre-flight status, institutional context, issues by file (sorted by severity), a loop iteration table, recommendations, and tool availability.
 
 The report tags remaining issues (not auto-fixed) as `[confidence: none]`, `[auto-fix failed — human review required]`, or `[suggestion]`.
 
 ### 8. Correction prompts
 
-For every unfixed actionable issue, plus suggestions worth addressing, the orchestrator writes a correction prompt JSON to `corrections/`. Each prompt includes priority, confidence, category, instruction, context, affected files, and `autoFixResult`. You can address these manually or with [`/apply-fixes`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/apply-fixes/SKILL.md).
+Under `--json`, this step is skipped. Otherwise, for every unfixed actionable issue, plus suggestions worth addressing, the orchestrator writes a correction prompt JSON to `corrections/`. Each prompt includes priority, confidence, category, instruction, context, affected files, and `autoFixResult`. You can address these manually or with [`/apply-fixes`](https://github.com/bdfinst/agentic-dev-team/blob/main/plugins/dev-team/skills/apply-fixes/SKILL.md).
 
 [triage-workflow.md](triage-workflow.md) documents the full lifecycle of these files, from discovery to applied fix. It includes who owns a `corrections/*.json` after its branch merges.
 
@@ -278,9 +298,10 @@ For every unfixed actionable issue, plus suggestions worth addressing, the orche
 
 The orchestrator writes `.pr-review-passed` to `.claude/memory/` (#1886) when all of these hold:
 
-- The review was auto-scoped to uncommitted changes.
+- The review was auto-scoped to uncommitted changes or scoped with `--since <base>`. `--json` does not skip this step.
 - The final status is `pass` or `warn`.
 - Step 6a's fix loop (if it ran) did not exit with actionable issues still outstanding.
+- No agent dispatch failed and stayed failed after its one retry. A lens that never ran is a coverage gap, so it blocks the gate.
 
 The file holds a SHA-256 hash of the branch's diff against its base (`git diff <base>...HEAD`), not just the staged patch. An edit or commit after review changes this hash and invalidates the gate:
 
@@ -321,8 +342,9 @@ commit-time bypass (#709), relocated to the new trigger point (#1886).
 | Artifact | When | Purpose |
 | ---------- | ------ | --------- |
 | Stdout report (markdown or JSON) | Every run | Human or CI consumption |
+| `.dev-team-reports/code-review.md` | Prose runs, unless `--internal`. A sibling PDF with `--pdf`. | Durable copy of the report; each run replaces the last |
 | `corrections/*.json` | When unfixed actionable or suggestion issues remain | Feeds `/apply-fixes` |
-| `.pr-review-passed` | Auto-scoped clean/warn runs | Read by `hooks/pre_pr_review.py` at `gh pr create` time (#1886 — see § 9 above) |
+| `.pr-review-passed` | Auto-scoped or `--since` clean/warn runs | Read by `hooks/pre_pr_review.py` at `gh pr create` time (#1886 — see § 9 above) |
 | `.claude/metrics/override-audit.jsonl` | `--force --reason ...` | Audit trail for skipped gates |
 | `.claude/metrics/gate-bypass-audit.jsonl` | `gh pr create` with `PR_GATE_BYPASS_REASON` set (#1886) | Audit trail for reasoned pre-PR-gate bypasses |
 
