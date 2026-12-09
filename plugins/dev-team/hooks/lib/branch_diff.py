@@ -214,6 +214,7 @@ class _GitDiffRunner:
                     flags,
                     cwd=self._cwd,
                     text=True,
+                    errors="replace",
                     target=target,
                     timeout=self._timeout,
                     pathspec=(*self._pathspec, *pathspec),

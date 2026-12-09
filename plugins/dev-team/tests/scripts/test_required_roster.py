@@ -350,6 +350,25 @@ def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
     )
 
 
+def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> None:
+    repo = _comment_only_branch(tmp_path, None)
+    (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\xff" * 2048)
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "add", "logo.png"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "p"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+
+    done = _cli(repo)
+
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["lenses"]
+    assert done.stderr == ""
+
+
 def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
     repo = _comment_only_branch(tmp_path, _TWO_MIB)
     (repo / "second.bin").write_bytes(b"\x00" * _TWO_MIB)

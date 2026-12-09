@@ -81,6 +81,7 @@ def run_safe_git_diff(
     timeout: float | None = None,
     pathspec: Sequence[str] = (),
     config_overrides: Sequence[str] = (),
+    errors: str | None = None,
 ) -> subprocess.CompletedProcess:
     """Run `git diff [target]` with the shared safety flags, plus
     caller-specific `extra_flags` inserted between the target and the
@@ -119,6 +120,12 @@ def run_safe_git_diff(
     byte-identical. For a caller that parses the rendered diff and needs more
     pinned, e.g. `core.quotePath=false`.
 
+    `errors`: how a `text=True` read treats output bytes that are not valid
+    text (`"replace"`). `None` (the default) leaves the strict decoding of
+    every pre-existing caller, so such output raises `UnicodeDecodeError`. For
+    a caller that reads a `--text` patch, whose binary files render as raw
+    bytes.
+
     Raises on subprocess launch failure — callers keep their own
     try/except around this call, since `_staged_names()` and
     `review_gate_hash()` intentionally differ in how they handle that
@@ -145,6 +152,7 @@ def run_safe_git_diff(
         capture_output=True,
         check=False,
         text=text,
+        errors=errors,
         timeout=timeout,
     )
 

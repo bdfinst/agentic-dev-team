@@ -590,6 +590,20 @@ def test_the_review_gate_restores_the_environment_when_the_evaluation_raises(
     assert dict(os.environ) == before
 
 
+def test_the_review_gates_branch_diff_reads_a_binary_that_is_not_utf8(
+    composed_with_origin,
+):
+    lane_path = composed_with_origin.path
+    (lane_path / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\xff" * 2048)
+    git(lane_path, "add", "logo.png")
+    git(lane_path, "commit", "-q", "-m", "binary")
+
+    diff = lane._branch_diff(lane_path, composed_with_origin.trunk_ref)
+
+    assert "logo.png" in diff.files
+    assert "logo.png" in diff.patch
+
+
 def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
     composed_with_origin, tmp_path, monkeypatch
 ):

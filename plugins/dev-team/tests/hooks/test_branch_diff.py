@@ -246,6 +246,24 @@ def test_the_binary_cap_applies_to_either_side_at_1048576_bytes(
     assert "diff --git a/app.py b/app.py" in diff.patch
 
 
+_PNG = b"\x89PNG\r\n\x1a\n" + b"\xff" * 2048
+
+
+def test_an_under_cap_binary_that_is_not_utf8_is_read_into_the_patch(
+    tmp_path: Path,
+) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    (repo / _BIG).write_bytes(_PNG)
+    _git(repo, "add", _BIG)
+    _git(repo, "commit", "-q", "-m", "png")
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == ()
+    assert _BIG in diff.patch
+    assert diff.files == ["app.py", _BIG]
+
+
 def test_an_omitted_binary_stays_in_the_file_lists_and_the_numstat(
     tmp_path: Path,
 ) -> None:
