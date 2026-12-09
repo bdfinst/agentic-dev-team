@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -29,7 +28,7 @@ from lens_run import (
     timing_out,
     with_negligible_estimates,
 )
-from lens_validation.artifact_lock import LOCK_SUFFIX
+from lens_validation.artifact_lock import LOCK_SUFFIX, artifact_lock
 from lens_world import (
     CLEAN_CASE,
     FINDING_CASES,
@@ -437,15 +436,15 @@ def test_a_lock_held_by_a_running_run_refuses_the_resume(
     [artifact_path] = lens_world.artifacts
     before = artifact_path.read_text(encoding="utf-8")
     lock = artifact_path.with_name(artifact_path.name + LOCK_SUFFIX)
-    lock.write_text(str(os.getpid()), encoding="utf-8")
 
-    code, calls = resume(lens_world, artifact_path)
+    with artifact_lock(artifact_path):
+        code, calls = resume(lens_world, artifact_path)
 
-    assert code == 2
-    assert calls == []
-    assert artifact_path.read_text(encoding="utf-8") == before
-    assert "another run holds" in capsys.readouterr().err
-    assert lock.exists(), "a lock this run did not take stays"
+        assert code == 2
+        assert calls == []
+        assert artifact_path.read_text(encoding="utf-8") == before
+        assert "another run" in capsys.readouterr().err
+        assert lock.exists(), "a lock this run did not take stays"
 
 
 def test_a_lock_left_by_a_killed_run_does_not_block_the_resume(
