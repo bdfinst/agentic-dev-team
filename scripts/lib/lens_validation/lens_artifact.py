@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from model_effort.artifact import merge_resumed
+from model_effort.artifact_merge import merge_resumed
 from model_effort.errors import UsageError
 
 from .labels import CORRECTNESS_LABEL

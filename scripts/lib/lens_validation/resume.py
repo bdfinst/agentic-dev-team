@@ -18,7 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from model_effort.artifact import prompt_sha256, read_artifact
+from model_effort.artifact import prompt_sha256
+from model_effort.artifact_read import read_artifact
 from model_effort.errors import UsageError
 from model_effort.outcome import Outcome
 from model_effort.run_options import PriorRun

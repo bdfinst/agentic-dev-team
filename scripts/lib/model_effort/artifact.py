@@ -1,37 +1,34 @@
-"""Build the run artifact and read it back; both directions are pure.
+"""Build the run artifact: `build_artifact` turns run data into a JSON-ready dict.
 
-`build_artifact` turns run data into a JSON-ready dict, `read_artifact` turns a
-built dict into typed trial records, and `merge_resumed` joins the dict of an
-earlier run with the one that finished it. No clock, git, random or file access
-happens here; the CLI supplies those and the artifact store does the write. The
-schema is the one the A/B harness contract defines.
+`artifact_read` turns a built dict back into typed trial records and
+`artifact_merge` joins the dict of an earlier run with the one that finished it.
+No clock, git, random or file access happens here; the CLI supplies those and the
+artifact store does the write. The schema is the one the A/B harness contract
+defines.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import hashlib
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 from .arm import BASELINE_LABEL
 from .arm_totals import ArmTotals, compute_arm_totals
-from .eligibility import graded_counts_justify_tier_change, tier_change_eligible
+from .artifact_schema import SCHEMA_VERSION
+from .eligibility import tier_change_eligible
 from .estimate import RunEstimate
 from .grader_config import DEFAULT_GRADING, AgentGrading
-from .outcome import Outcome, TrialKind, TrialResult, trial_kind
+from .outcome import TrialResult
 from .paths import relative_to_repo
 from .run_status import AbortReason, RunStatus
 from .run_types import ArmRun, FixtureTrials, RunMetadata
 from .tools import ToolProfile
 
-SCHEMA_VERSION = 1
-
 FIDELITY = "read-only-profile"
 SANDBOX_FIDELITY = "sandboxed-write-profile"
 
 STRESS_MODE = "stress"
-# Set on a trial record, and only there, when a later run of the trial replaced it.
-SUPERSEDED_KEY = "superseded"
 
 CREATED_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -190,12 +187,12 @@ def _first_session_config(arm_run: ArmRun) -> dict | None:
 def _resolve_model_id(arm_run: ArmRun) -> tuple[str | None, str | None]:
     """One model ID if every trial that reported one agrees; otherwise None and a note."""
     results = arm_run.results
-    return _pick_model_id(
+    return pick_model_id(
         (r.model_id for r in results), (r.model_id_note for r in results)
     )
 
 
-def _pick_model_id(
+def pick_model_id(
     model_ids: Iterable[str | None], notes: Iterable[str | None]
 ) -> tuple[str | None, str | None]:
     """The one model ID among `model_ids`, or None and the reason there is not one.
@@ -208,272 +205,3 @@ def _pick_model_id(
     if len(reported) > 1:
         return None, f"trials reported several model IDs: {', '.join(reported)}"
     return None, next((note for note in notes if note), "no trial reported a model ID")
-
-
-# The trial kinds in which the grader reached a verdict on the answer.
-GRADED_KINDS = frozenset({TrialKind.MATCH, TrialKind.MISS})
-# What `merge_resumed` reads from the run and from each arm; `read_artifact` requires them.
-_MERGED_RUN_KEYS = ("created", "git_sha")
-_MERGED_ARM_KEYS = (
-    "model_id",
-    "model_id_note",
-    "session_config",
-    "estimated_cost_usd",
-    "estimated_judge_cost_usd",
-)
-
-
-class ArtifactSchemaError(ValueError):
-    """An artifact was written under a schema version this reader does not read."""
-
-
-@dataclasses.dataclass(frozen=True)
-class TrialRecord:
-    """One trial: where it ran, how it came out, and what it cost.
-
-    `trial_index` is 1-based within the arm's trials on the case. The reason is
-    set exactly for a harness error. `matched_severity` is the severity of the
-    agent's finding that satisfied the expected one, set by a matched
-    `finding_ids` trial whose finding names one. `cost_reported` is false
-    when the trial's stream reported no cost, so `cost_usd` of 0.0 is then not a
-    measurement. `superseded` marks a harness error a later run of the same trial
-    replaced: it stays in the artifact for the record and counts for nothing.
-    """
-
-    arm: str
-    case_id: str
-    trial_index: int
-    kind: TrialKind
-    harness_error_reason: str | None
-    matched_severity: str | None
-    cost_usd: float
-    cost_reported: bool
-    wall_clock_s: float
-    superseded: bool = False
-
-    @property
-    def finished(self) -> bool:
-        """Matched or missed and not replaced: a trial a resumed run does not run again."""
-        return self.kind in GRADED_KINDS and not self.superseded
-
-    def __post_init__(self) -> None:
-        is_error = self.kind is TrialKind.HARNESS_ERROR
-        if is_error != (self.harness_error_reason is not None):
-            raise ValueError(
-                f"trial {self.arm}/{self.case_id}/{self.trial_index}: a reason is "
-                f"set exactly for a harness error, got kind {self.kind.value!r} "
-                f"and reason {self.harness_error_reason!r}"
-            )
-
-
-@dataclasses.dataclass(frozen=True)
-class ArmRecord:
-    """One arm as configured, with what its trials were charged and how its finished trials came out.
-
-    `charged_usd` is the cost of the trials that reported one plus the estimate
-    for those that did not; an arm with no totals (a view of another arm's
-    trials) is charged nothing. `prompt_sha256` is the SHA-256 of the system
-    prompt text, `None` for an arm without a prompt or an artifact written before
-    it was recorded. `finished_outcomes` are the outcomes of the trials
-    that matched or missed and were not replaced, in run order.
-    """
-
-    label: str
-    model: str
-    effort: str
-    prompt_source: str | None
-    prompt_sha256: str | None
-    charged_usd: float
-    finished_outcomes: tuple[Outcome, ...]
-
-
-@dataclasses.dataclass(frozen=True)
-class RunArtifact:
-    """The trials and arms of one run, and whether it ended before every planned trial ran.
-
-    `clean_cases` are the cases that expect no finding.
-    """
-
-    run_id: str
-    incomplete: bool
-    trials: tuple[TrialRecord, ...]
-    arms: tuple[ArmRecord, ...] = ()
-    clean_cases: frozenset[str] = frozenset()
-
-
-def read_artifact(raw: Mapping) -> RunArtifact:
-    """Read a built artifact's trials and arms into typed records.
-
-    Raises:
-        ArtifactSchemaError: the artifact's schema version is not `SCHEMA_VERSION`.
-        KeyError: the artifact lacks a key a reader needs, among them the ones
-            `merge_resumed` joins.
-    """
-    version = raw.get("schema_version")
-    if version != SCHEMA_VERSION:
-        raise ArtifactSchemaError(
-            f"artifact has schema version {version!r}; this reader reads {SCHEMA_VERSION}"
-        )
-    _require_keys(raw, _MERGED_RUN_KEYS)
-    return RunArtifact(
-        run_id=raw["run_id"],
-        incomplete=raw["status"] == RunStatus.INCOMPLETE.value,
-        trials=tuple(
-            _trial_record(trial)
-            for arm in raw["arms"]
-            for fixture in arm["fixtures"]
-            for trial in fixture["trials"]
-        ),
-        arms=tuple(_arm_record(arm) for arm in raw["arms"]),
-        clean_cases=frozenset(
-            fixture["stem"]
-            for arm in raw["arms"]
-            for fixture in arm["fixtures"]
-            if fixture["expected_clean"]
-        ),
-    )
-
-
-def _require_keys(mapping: Mapping, keys: Sequence[str]) -> None:
-    for key in keys:
-        mapping[key]  # a missing key raises KeyError
-
-
-def _arm_record(arm: Mapping) -> ArmRecord:
-    _require_keys(arm, _MERGED_ARM_KEYS)
-    totals = arm["totals"]
-    for fixture in arm["fixtures"]:
-        _require_keys(fixture, ("stem", "expected_clean"))
-    return ArmRecord(
-        label=arm["label"],
-        model=arm["model"],
-        effort=arm["effort"],
-        prompt_source=arm["prompt_source"],
-        prompt_sha256=arm.get("prompt_sha256"),
-        charged_usd=0.0
-        if totals is None
-        else totals["actual_cost_usd"] + totals["unreported_trials_estimate_usd"],
-        finished_outcomes=tuple(
-            Outcome(trial["outcome"])
-            for fixture in arm["fixtures"]
-            for trial in fixture["trials"]
-            if _trial_record(trial).finished
-        ),
-    )
-
-
-def _trial_record(trial: Mapping) -> TrialRecord:
-    kind = trial_kind(Outcome(trial["outcome"]))
-    return TrialRecord(
-        arm=trial["arm"],
-        case_id=trial["case_id"],
-        trial_index=trial["trial_index"],
-        kind=kind,
-        harness_error_reason=trial["error"]
-        if kind is TrialKind.HARNESS_ERROR
-        else None,
-        matched_severity=trial["matched_severity"],
-        cost_usd=trial["cost_usd"],
-        cost_reported=trial["cost_reported"],
-        wall_clock_s=trial["wall_clock_s"],
-        superseded=trial.get(SUPERSEDED_KEY, False),
-    )
-
-
-def merge_resumed(
-    previous: dict,
-    data: dict,
-    grading: AgentGrading,
-    planned_pairs: Collection[tuple[str, str]],
-) -> dict:
-    """One artifact holding the trials of an earlier run and of the run that finished it.
-
-    A harness-error trial the later run ran again stays, marked `superseded`,
-    beside its replacement. Totals add up everything either run did, superseded
-    trials included, since they were paid for, and so do the estimates. The
-    original creation time and commit stay. `tier_change_eligible` is worked out
-    again from the graded trials of both runs over `planned_pairs`.
-    """
-    later = {arm["label"]: arm for arm in data["arms"]}
-    arms = [_merge_arm(arm, later.pop(arm["label"], None)) for arm in previous["arms"]]
-    arms = [*arms, *later.values()]
-    return {
-        **data,
-        "created": previous["created"],
-        "git_sha": previous["git_sha"],
-        "tier_change_eligible": _merged_tier_change_eligible(
-            arms, grading, planned_pairs
-        ),
-        "arms": arms,
-    }
-
-
-def _merged_tier_change_eligible(
-    arms: Sequence[dict],
-    grading: AgentGrading,
-    planned_pairs: Collection[tuple[str, str]],
-) -> bool:
-    graded = {
-        (arm["label"], fixture["stem"]): sum(
-            1 for trial in fixture["trials"] if _kind(trial) in GRADED_KINDS
-        )
-        for arm in arms
-        for fixture in arm["fixtures"]
-    }
-    return graded_counts_justify_tier_change(graded, planned_pairs, grading)
-
-
-def _kind(trial: Mapping) -> TrialKind:
-    return trial_kind(Outcome(trial["outcome"]))
-
-
-def _merge_arm(earlier: dict, later: dict | None) -> dict:
-    if later is None:
-        return earlier
-    later_fixtures = {fixture["stem"]: fixture for fixture in later["fixtures"]}
-    fixtures = [
-        _merge_fixture(fixture, later_fixtures.pop(fixture["stem"], None))
-        for fixture in earlier["fixtures"]
-    ]
-    model_id, note = _pick_model_id(
-        [earlier["model_id"], later["model_id"]],
-        [later["model_id_note"], earlier["model_id_note"]],
-    )
-    return {
-        **later,
-        "model_id": model_id,
-        "model_id_note": note,
-        "session_config": later["session_config"] or earlier["session_config"],
-        "estimated_cost_usd": earlier["estimated_cost_usd"]
-        + later["estimated_cost_usd"],
-        "estimated_judge_cost_usd": earlier["estimated_judge_cost_usd"]
-        + later["estimated_judge_cost_usd"],
-        "fixtures": [*fixtures, *later_fixtures.values()],
-        "totals": _summed(earlier["totals"], later["totals"]),
-    }
-
-
-def _merge_fixture(earlier: dict, later: dict | None) -> dict:
-    if later is None:
-        return earlier
-    rerun = {trial["trial_index"] for trial in later["trials"]}
-    kept = [
-        {**trial, SUPERSEDED_KEY: True}
-        if trial["trial_index"] in rerun and _kind(trial) is TrialKind.HARNESS_ERROR
-        else trial
-        for trial in earlier["trials"]
-    ]
-    return {
-        **later,
-        "trials": sorted(
-            [*kept, *later["trials"]],
-            key=lambda trial: (
-                trial["trial_index"],
-                not trial.get(SUPERSEDED_KEY, False),
-            ),
-        ),
-    }
-
-
-def _summed(earlier: dict, later: dict) -> dict:
-    return {key: earlier[key] + later[key] for key in later}

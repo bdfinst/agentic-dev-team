@@ -14,7 +14,7 @@ from ab_results import (
     run_metadata,
     trial_result,
 )
-from model_effort import artifact, tools
+from model_effort import artifact, artifact_merge, artifact_read, tools
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
 from model_effort.grader_config import DEFAULT_GRADING
 from model_effort.outcome import Outcome
@@ -138,7 +138,7 @@ class TestReadArms:
             ],
         )
 
-        [arm] = artifact.read_artifact(built).arms
+        [arm] = artifact_read.read_artifact(built).arms
 
         # The two reported costs, plus the arm's flat per-trial estimate for the timeout that reported none.
         assert arm.charged_usd == pytest.approx(0.5 + 0.25 + ARM_ESTIMATE)
@@ -150,14 +150,14 @@ class TestReadArms:
         )
         finding = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS)])
 
-        assert artifact.read_artifact(clean).clean_cases == frozenset({"f"})
-        assert artifact.read_artifact(finding).clean_cases == frozenset()
+        assert artifact_read.read_artifact(clean).clean_cases == frozenset({"f"})
+        assert artifact_read.read_artifact(finding).clean_cases == frozenset()
 
     def test_an_arm_with_no_totals_is_charged_nothing(self):
         built = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, cost=0.5)])
         built["arms"][0]["totals"] = None
 
-        [arm] = artifact.read_artifact(built).arms
+        [arm] = artifact_read.read_artifact(built).arms
 
         assert arm.charged_usd == 0.0
 
@@ -167,7 +167,7 @@ class TestReadArms:
         del built[key]
 
         with pytest.raises(KeyError, match=key):
-            artifact.read_artifact(built)
+            artifact_read.read_artifact(built)
 
     @pytest.mark.parametrize("key", ["model_id_note", "estimated_cost_usd"])
     def test_an_arm_lacking_a_key_a_resumed_run_joins_is_refused(self, key):
@@ -175,12 +175,12 @@ class TestReadArms:
         del built["arms"][0][key]
 
         with pytest.raises(KeyError, match=key):
-            artifact.read_artifact(built)
+            artifact_read.read_artifact(built)
 
 
 class TestMergeResumed:
     def _merge(self, earlier, later, planned_pairs=None):
-        return artifact.merge_resumed(
+        return artifact_merge.merge_resumed(
             earlier,
             later,
             DEFAULT_GRADING,
@@ -219,7 +219,7 @@ class TestMergeResumed:
             ("pass", False),
         ]
         assert arm["totals"]["actual_cost_usd"] == pytest.approx(0.75)
-        [read] = artifact.read_artifact(merged).arms
+        [read] = artifact_read.read_artifact(merged).arms
         assert read.finished_outcomes == (Outcome.PASS,)
 
     def test_tier_change_eligibility_is_worked_out_again_over_the_planned_pairs(self):

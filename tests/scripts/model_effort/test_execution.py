@@ -44,7 +44,7 @@ from ab_world import (
     passing_stub,
     read_artifact,
 )
-from model_effort import artifact, external, grading, plan
+from model_effort import artifact_schema, external, grading, plan
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
 from model_effort.fixtures import staged_name
 
@@ -137,7 +137,7 @@ class TestTwoArmRun:
         assert code == 0
         assert [path.name for path in world.artifacts] == [f"{RUN_ID}.json"]
         assert {key: value for key, value in written.items() if key != "arms"} == {
-            "schema_version": artifact.SCHEMA_VERSION,
+            "schema_version": artifact_schema.SCHEMA_VERSION,
             "run_id": RUN_ID,
             "status": "complete",
             "abort_reason": None,

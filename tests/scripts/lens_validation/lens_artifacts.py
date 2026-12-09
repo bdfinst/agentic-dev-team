@@ -28,7 +28,7 @@ from lens_validation.lens_artifact import (
     TRIALS_PER_CASE_KEY,
     UNCONVERTIBLE_KEY,
 )
-from model_effort.artifact import SCHEMA_VERSION, SUPERSEDED_KEY
+from model_effort.artifact_schema import SCHEMA_VERSION, SUPERSEDED_KEY
 from model_effort.grader_config import DEFAULT_GRADING
 from model_effort.outcome import Outcome
 

@@ -42,7 +42,7 @@ from lens_world import (
     write_case,
 )
 from model_effort import process_record
-from model_effort.artifact import read_artifact
+from model_effort.artifact_read import read_artifact
 from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.outcome import TrialKind

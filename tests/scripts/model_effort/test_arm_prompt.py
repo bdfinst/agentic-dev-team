@@ -18,7 +18,15 @@ from ab_results import (
     trial_result,
 )
 from ab_stub_claude import StubClaude, flag_value, verdict_call
-from model_effort import artifact, estimate, execution, invocation, runner
+from model_effort import (
+    artifact,
+    artifact_read,
+    artifact_schema,
+    estimate,
+    execution,
+    invocation,
+    runner,
+)
 from model_effort.agent_spec import AgentSpec
 from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm, SystemPrompt
 from model_effort.fixtures import FixtureKind
@@ -183,20 +191,22 @@ def _record_runs():
     return [arm_run_of("lens", [match, miss, timeout])]
 
 
-def _written_and_read(runs, abort_reason=None) -> tuple[dict, artifact.RunArtifact]:
+def _written_and_read(
+    runs, abort_reason=None
+) -> tuple[dict, artifact_read.RunArtifact]:
     run_estimate = _estimate(3, [run.arm.label for run in runs])
     built = artifact.build_artifact(
         run_metadata(), runs, run_estimate, READ_ONLY_PROFILE, abort_reason
     )
     written = json.loads(json.dumps(built))
-    return written, artifact.read_artifact(written)
+    return written, artifact_read.read_artifact(written)
 
 
 def test_read_artifact_returns_every_trial_record_field_the_writer_emitted():
     _, read = _written_and_read(_record_runs())
 
     assert read.trials == (
-        artifact.TrialRecord(
+        artifact_read.TrialRecord(
             arm="lens",
             case_id="f",
             trial_index=1,
@@ -207,7 +217,7 @@ def test_read_artifact_returns_every_trial_record_field_the_writer_emitted():
             cost_reported=True,
             wall_clock_s=12.5,
         ),
-        artifact.TrialRecord(
+        artifact_read.TrialRecord(
             arm="lens",
             case_id="f",
             trial_index=2,
@@ -218,7 +228,7 @@ def test_read_artifact_returns_every_trial_record_field_the_writer_emitted():
             cost_reported=True,
             wall_clock_s=7.0,
         ),
-        artifact.TrialRecord(
+        artifact_read.TrialRecord(
             arm="lens",
             case_id="f",
             trial_index=3,
@@ -300,12 +310,12 @@ def test_the_written_trials_store_their_own_arm_case_and_index():
     ]
 
 
-@pytest.mark.parametrize("version", [artifact.SCHEMA_VERSION + 1, None])
+@pytest.mark.parametrize("version", [artifact_schema.SCHEMA_VERSION + 1, None])
 def test_read_artifact_refuses_an_artifact_of_another_schema_version(version):
     written, _ = _written_and_read(_record_runs())
 
-    with pytest.raises(artifact.ArtifactSchemaError, match="schema version"):
-        artifact.read_artifact({**written, "schema_version": version})
+    with pytest.raises(artifact_read.ArtifactSchemaError, match="schema version"):
+        artifact_read.read_artifact({**written, "schema_version": version})
 
 
 CLOCK_STEP_SECONDS = 2.5
@@ -361,8 +371,8 @@ def test_a_trial_with_no_gradeable_output_is_a_harness_error_never_a_miss(
     assert trial_kind(outcome) is expected
 
 
-def _record(kind: TrialKind, reason: str | None) -> artifact.TrialRecord:
-    return artifact.TrialRecord(
+def _record(kind: TrialKind, reason: str | None) -> artifact_read.TrialRecord:
+    return artifact_read.TrialRecord(
         arm="lens",
         case_id="f",
         trial_index=1,

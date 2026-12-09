@@ -39,7 +39,7 @@ from lens_world import (
     finding_block,
     write_case,
 )
-from model_effort.artifact import read_artifact
+from model_effort.artifact_read import read_artifact
 from model_effort.fixtures import expected_entries
 from model_effort.outcome import TrialKind
 from model_effort.paths import AGENTS_DIR

@@ -10,7 +10,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from model_effort.artifact import TrialRecord
+from model_effort.artifact_read import TrialRecord
 from model_effort.outcome import TrialKind
 
 from .labels import CORRECTNESS_LABEL, GENERALIST_LABEL, is_correctness_baseline

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from model_effort.artifact import TrialRecord, read_artifact
+from model_effort.artifact_read import TrialRecord, read_artifact
 from model_effort.errors import UsageError
 
 from .lens_artifact import UNREADABLE_ERRORS, read_meta
