@@ -385,7 +385,8 @@ class ProtectedPath:
             cwd,
             locations,
             cwd_is_reliable=not any(
-                statement.tokens[0] in _DIRECTORY_CHANGERS for statement in statements
+                statement.tokens[0].lstrip("({") in _DIRECTORY_CHANGERS
+                for statement in statements
             ),
             resets_plugin_root=any(
                 _PLUGIN_ROOT_ASSIGNMENT.search(token)
@@ -472,7 +473,7 @@ class ProtectedPath:
         one of the sanctioned writers, resolved the way the shell will."""
         script = ""
         for arg in args:
-            if arg != "-" and _is_option(arg):
+            if _is_option(arg):
                 if not _PYTHON_SAFE_OPTIONS.fullmatch(arg):
                     return False
                 continue

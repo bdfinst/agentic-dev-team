@@ -192,6 +192,7 @@ def test_a_relative_sanctioned_script_is_refused_after_a_cd(
         f"cp /tmp/x/{_NAME} .claude/memory/",
         f"cd .claude/memory && cp /tmp/x/{_NAME} .",
         f"cd .claude/memory && cp {_NAME} /tmp/bak",
+        f"(cd /tmp && cp {_REL} /tmp/bak)",
         f"cp x {_REL}",
         f"mv x {_REL}",
         f"cp -t {_REL} x",
