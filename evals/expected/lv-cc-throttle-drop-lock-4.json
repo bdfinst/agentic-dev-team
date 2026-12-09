@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-cc-throttle-drop-lock-4",
+  "description": "Generated from lv-cc-throttle: `with self._lock` is removed from `bucket`, so its body runs unlocked (throttle.py line 59); a correct review reports drop-lock-throttle-line-59.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-lock-throttle-line-59",
+          "anyOf": [
+            "lock",
+            "race",
+            "atomic",
+            "synchroniz",
+            "thread",
+            "concurren",
+            "unprotected",
+            "shared",
+            "bucket",
+            "self._lock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-lock:4",
+        "seed": "lv-cc-throttle",
+        "note": "Label follows from the mutation: `with self._lock` is removed from `bucket`, so its body runs unlocked (throttle.py line 59). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Race conditions, and Shared state safety."
+      }
+    }
+  }
+}

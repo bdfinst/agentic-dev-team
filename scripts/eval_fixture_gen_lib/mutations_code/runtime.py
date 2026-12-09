@@ -1192,6 +1192,14 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str], ...]], ...] = (
     ("lv-cr-shipping", CORRECTNESS, "shipping.py", (("extra_kg", "further_kg"), ("parcels", "packages"))),
     ("lv-cr-grading", CORRECTNESS, "grading.py", (("curved", "adjusted"), ("passed", "passing"))),
     ("lv-cr-ledger", CORRECTNESS, "ledger.py", (("rows", "lines"), ("text", "message"))),
+    ("lv-cc-metrics", CONCURRENCY, "metrics.py", (("readers", "samplers"), ("handlers", "routes"))),
+    ("lv-cc-sessions", CONCURRENCY, "sessions.py", (("dead", "stale"), ("entry", "record"))),
+    ("lv-cc-jobqueue", CONCURRENCY, "jobqueue.py", (("skipped", "was_cancelled"), ("outcome", "produced"))),
+    ("lv-cc-transfers", CONCURRENCY, "transfers.py", (("low", "lower_id"), ("workers", "runners"))),
+    ("lv-cc-loader", CONCURRENCY, "loader.py", (("before", "earlier"), ("had", "existed"))),
+    ("lv-cc-booking", CONCURRENCY, "booking.py", (("stale", "orphaned"), ("owner", "holder"))),
+    ("lv-cc-webhooks", CONCURRENCY, "webhooks.py", (("pending", "waiting"), ("delivery_id", "event_id"))),
+    ("lv-cc-throttle", CONCURRENCY, "throttle.py", (("gained", "refilled"), ("who", "caller"))),
 )  # fmt: skip
 
 

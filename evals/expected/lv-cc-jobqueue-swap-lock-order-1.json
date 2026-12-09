@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-cc-jobqueue-swap-lock-order-1",
+  "description": "Generated from lv-cc-jobqueue: `audit` takes `self._log_lock` before `self._lock`, the reverse of its other callers (jobqueue.py line 93); a correct review reports swap-lock-order-jobqueue-line-93.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "swap-lock-order-jobqueue-line-93",
+          "anyOf": [
+            "deadlock",
+            "lock order",
+            "ordering",
+            "inconsistent",
+            "nested",
+            "acquire",
+            "order",
+            "audit",
+            "self._lock",
+            "self._log_lock"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-lock-order:1",
+        "seed": "lv-cc-jobqueue",
+        "note": "Label follows from the mutation: `audit` takes `self._log_lock` before `self._lock`, the reverse of its other callers (jobqueue.py line 93). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+      }
+    }
+  }
+}

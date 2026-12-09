@@ -1,0 +1,46 @@
+{
+  "fixture": "lv-cc-jobqueue-drop-idempotency-guard-1",
+  "description": "Generated from lv-cc-jobqueue: the duplicate check is removed from `submit` (jobqueue.py line 38); a correct review reports drop-idempotency-guard-jobqueue-line-38.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-idempotency-guard-jobqueue-line-38",
+          "anyOf": [
+            "idempot",
+            "duplicate",
+            "retry",
+            "twice",
+            "replay",
+            "dedup",
+            "more than once",
+            "again",
+            "submit"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-idempotency-guard:1",
+        "seed": "lv-cc-jobqueue",
+        "note": "Label follows from the mutation: the duplicate check is removed from `submit` (jobqueue.py line 38). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Idempotency, side effects in retry-able operations."
+      }
+    }
+  }
+}
