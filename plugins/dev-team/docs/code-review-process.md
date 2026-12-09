@@ -272,7 +272,7 @@ Step 3 keeps the staged diff, and so the dispatch evidence for the gate, in step
 | ----------- | --------- |
 | Zero actionable issues | Converged → generate report |
 | From round 2, no new `error` or `warning` finding at high or medium confidence | Converged → generate report. Lower-severity findings go to `corrections/` and the report, and the loop does not chase them |
-| Round cap (4 dispatch rounds, counting the first panel) reached | Escalate remaining issues to human with the round ledger |
+| Round cap (4 dispatch rounds, counting the first panel) reached with an actionable finding | Escalate remaining issues to human with the round ledger |
 | Iteration limit (5) reached | Escalate remaining issues to human |
 | Same issues persist after fix attempt | Not converging → exit and escalate |
 | Test failure after fix + revert | Mark issue human-required, continue |

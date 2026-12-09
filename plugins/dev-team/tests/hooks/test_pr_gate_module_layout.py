@@ -17,7 +17,7 @@ def _shipped_sources() -> list[Path]:
     return [
         path
         for path in _PLUGIN_ROOT.rglob("*.py")
-        if "tests" not in path.relative_to(_PLUGIN_ROOT).parts
+        if not {"tests", "node_modules"} & set(path.relative_to(_PLUGIN_ROOT).parts)
     ]
 
 

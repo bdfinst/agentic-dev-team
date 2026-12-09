@@ -312,12 +312,22 @@ class TestClassifyRound:
         assert second["terminate"] is False
         assert second["reason"] is None
 
-    def test_hard_round_cap_escalates_regardless_of_findings(self):
-        result = fs.classify_round(
-            [_f(line=500, rule="other")], [], round_number=fs.MAX_ROUNDS
-        )
-        assert result["terminate"] is True
-        assert result["reason"] == "round-cap"
+    @pytest.mark.parametrize("is_carried", [False, True], ids=["new", "carried"])
+    def test_the_last_round_escalates_with_an_actionable_finding(self, is_carried):
+        finding = _f(line=500, rule="other")
+        prior = [fs.finding_key(finding)] if is_carried else []
+
+        result = fs.classify_round([finding], prior, round_number=fs.MAX_ROUNDS)
+
+        assert (result["terminate"], result["reason"]) == (True, "round-cap")
+
+    @pytest.mark.parametrize(
+        "findings", [[], [_f(severity="suggestion")]], ids=["none", "suggestion"]
+    )
+    def test_the_last_round_converges_with_nothing_actionable(self, findings):
+        result = fs.classify_round(findings, [], round_number=fs.MAX_ROUNDS)
+
+        assert (result["terminate"], result["reason"]) == (True, "converged")
 
     def test_round_cap_would_have_surfaced_1619_churn_at_round_four(self):
         # #1619 ran 9 rounds. With the cap, a human sees the ledger at 4.

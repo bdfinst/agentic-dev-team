@@ -657,6 +657,21 @@ def test_a_fix_loop_that_reaches_the_round_cap_in_the_real_ledger_refuses_the_ga
     assert not (repo / _GATE).exists()
 
 
+def test_a_fix_loop_whose_last_allowed_round_finds_nothing_writes_the_gate(
+    repo: Path,
+) -> None:
+    subject_hash = _dispatched(repo, _roster(repo))
+
+    for number in range(1, 4):
+        _record_round(repo, number, [_new_finding(number)])
+    last = _record_round(repo, 4, [])
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert last["reason"] == "converged"
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash
+
+
 def test_a_fix_loop_that_converges_in_the_real_ledger_writes_the_gate(
     repo: Path,
 ) -> None:

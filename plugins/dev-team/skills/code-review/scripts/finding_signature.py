@@ -261,8 +261,10 @@ def classify_round(
 
     Termination rules, first match wins (issue #1625 design item 3):
 
-    1. **Hard round cap** — `round_number >= MAX_ROUNDS` escalates to a human
-       with the ledger as evidence, whatever was found.
+    1. **Hard round cap** — `round_number >= MAX_ROUNDS` with a finding, new or
+       carried, that clears the severity floor escalates to a human with the
+       ledger as evidence. A last round with none has nothing to escalate, so
+       it falls through to rule 2.
     2. **Loop-until-dry** — a round producing zero *new-signature* findings
        that clear the severity floor is converged. Carried signatures that
        survived a fix attempt are already handled by the existing "same
@@ -298,7 +300,11 @@ def classify_round(
 
     actionable_new = [f for f in new if is_actionable(f, honor_verdict=honor_verdict)]
 
-    if round_number >= MAX_ROUNDS:
+    outstanding = actionable_new or any(
+        is_actionable(f, honor_verdict=honor_verdict) for f in carried
+    )
+
+    if round_number >= MAX_ROUNDS and outstanding:
         terminate, reason = True, REASON_ROUND_CAP
     elif not actionable_new:
         terminate, reason = True, REASON_CONVERGED

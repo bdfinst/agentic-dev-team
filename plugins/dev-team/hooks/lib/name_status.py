@@ -53,11 +53,11 @@ def parse_name_status_z(output: str) -> list[dict]:
         index += 1
         if not status_field:
             continue
-        paths = 2 if status_field[0] in "RC" else 1
-        if index + paths > len(fields):
+        path_count = 2 if status_field[0] in "RC" else 1
+        if index + path_count > len(fields):
             break
-        path = fields[index + paths - 1]
-        index += paths
+        path = fields[index + path_count - 1]
+        index += path_count
         if path:
             files.append({"path": path, "status": status_field[0]})
     return files

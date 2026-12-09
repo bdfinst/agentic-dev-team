@@ -90,7 +90,7 @@ USER_REMEDY = False
 
 _GATE_FILE_NAME = artifact_paths.PR_REVIEW_GATE_FILE_NAME
 _ROUND_LEDGER_FILE_NAME = artifact_paths.ROUND_LEDGER_FILE_NAME
-_SCRIPTS_DIR = (
+_CODE_REVIEW_SCRIPTS = (
     Path(__file__).resolve().parents[1] / "skills" / "code-review" / "scripts"
 )
 
@@ -109,7 +109,7 @@ _RULES = (
         ProtectedPath(
             re.escape(_GATE_FILE_NAME) + r"(?![\w.-])",
             allow_delete=True,
-            sanctioned_scripts=(_SCRIPTS_DIR / "write_pr_review_gate.py",),
+            sanctioned_scripts=(_CODE_REVIEW_SCRIPTS / "write_pr_review_gate.py",),
         ),
         _GATE_FILE_NAME,
         GATE_RULE_ID,
@@ -118,7 +118,7 @@ _RULES = (
     _Rule(
         ProtectedPath(
             re.escape(_ROUND_LEDGER_FILE_NAME) + r"(?![\w.-])",
-            sanctioned_scripts=(_SCRIPTS_DIR / "finding_signature.py",),
+            sanctioned_scripts=(_CODE_REVIEW_SCRIPTS / "finding_signature.py",),
         ),
         _ROUND_LEDGER_FILE_NAME,
         ROUND_LEDGER_RULE_ID,

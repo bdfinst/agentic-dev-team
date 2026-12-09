@@ -164,7 +164,7 @@ def test_only_review_run_id_py_defines_the_run_id_hash() -> None:
     definers = [
         path.relative_to(_PLUGIN).as_posix()
         for path in sorted(_PLUGIN.rglob("*.py"))
-        if "tests" not in path.relative_to(_PLUGIN).parts
+        if not {"tests", "node_modules"} & set(path.relative_to(_PLUGIN).parts)
         and re.search(
             r"^\s*def \w*run_id\w*\(files\b", path.read_text("utf-8"), re.MULTILINE
         )
@@ -177,6 +177,7 @@ def test_every_documented_run_id_comes_from_review_run_id_py() -> None:
     lines = [
         line
         for markdown in sorted(_PLUGIN.rglob("*.md"))
+        if "node_modules" not in markdown.parts
         for _, line in _documented_run_id_lines(markdown)
     ]
 

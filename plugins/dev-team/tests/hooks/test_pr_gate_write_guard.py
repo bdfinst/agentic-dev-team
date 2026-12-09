@@ -280,6 +280,7 @@ def _bash_blocks(markdown: Path) -> list[str]:
 _DOCUMENTED_CALLS = [
     pytest.param(block, id=f"{markdown.relative_to(_PLUGIN)}#{index}")
     for markdown in sorted(_PLUGIN.rglob("*.md"))
+    if "node_modules" not in markdown.parts
     for index, block in enumerate(_bash_blocks(markdown))
     if _PROTECTED_NAME.search(block)
 ]
