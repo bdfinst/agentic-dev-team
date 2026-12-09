@@ -103,7 +103,8 @@ def _record_holder(descriptor: int) -> None:
 
 def _recorded_holder(descriptor: int) -> str:
     try:
-        return os.pread(descriptor, 32, 0).decode("ascii").strip() or "unknown"
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        return os.read(descriptor, 32).decode("ascii").strip() or "unknown"
     except (OSError, UnicodeDecodeError):
         return "unknown"
 

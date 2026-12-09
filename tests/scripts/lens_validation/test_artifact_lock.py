@@ -50,6 +50,20 @@ def test_a_second_acquire_while_the_lock_is_held_is_refused(tmp_path):
     assert not lock_path(artifact).exists()
 
 
+def test_a_refused_acquire_names_the_holder_where_pread_does_not_exist(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delattr(os, "pread", raising=False)
+    artifact = tmp_path / "run.json"
+
+    with (
+        artifact_lock(artifact),
+        pytest.raises(UsageError, match=f"process {os.getpid()}"),
+        artifact_lock(artifact),
+    ):
+        pytest.fail("the second holder must not enter")
+
+
 @pytest.mark.parametrize("left_behind", ["", "999999999", "not a pid"])
 def test_a_lock_file_nobody_holds_does_not_block_whatever_it_contains(
     tmp_path, left_behind
