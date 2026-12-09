@@ -346,7 +346,8 @@ def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["skipped"] == {}
     assert done.stderr == (
-        "diff-signal gate not applied: 1 binary file(s) over 1 MiB omitted: big.bin\n"
+        "diff-signal gate not applied: 1 binary file(s) omitted "
+        "(over 1 MiB each, or 8 MiB together): big.bin\n"
     )
 
 
@@ -385,8 +386,8 @@ def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
 
     assert done.returncode == 0, done.stderr
     assert done.stderr == (
-        "diff-signal gate not applied: 2 binary file(s) over 1 MiB omitted: "
-        "big.bin, second.bin\n"
+        "diff-signal gate not applied: 2 binary file(s) omitted "
+        "(over 1 MiB each, or 8 MiB together): big.bin, second.bin\n"
     )
 
 

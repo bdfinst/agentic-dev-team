@@ -8,8 +8,9 @@ source plus its added destination, so a code file renamed to `.md` is still a
 code change.
 
 The patch is read with `--text`, so a binary file would render as its raw
-bytes. A binary with a blob over `BINARY_PATCH_CAP_BYTES` on either side is
-left out of the patch and listed in `BranchDiff.omitted_binaries`; it stays in
+bytes. A binary with a blob over `BINARY_PATCH_CAP_BYTES` on either side, or
+one that would take the binaries read so far past `BINARY_PATCH_TOTAL_BYTES`,
+is left out of the patch and listed in `BranchDiff.omitted_binaries`; it stays in
 `files`, `added` and `numstat`, so the gate hash and the run id do not change.
 A caller that reads the patch for a signal must treat an omission as "the
 patch is incomplete".
@@ -32,9 +33,14 @@ from name_status import evaluate as _evaluate_name_status
 DIFF_CONFIG_OVERRIDES = ("core.quotePath=false",)
 #: Seconds one roster `git diff` may run before the read fails (closed).
 DIFF_TIMEOUT_SECONDS = 60
+BYTES_PER_MIB = 1_048_576
 #: A binary with a pre- or post-image blob larger than this many bytes is
 #: left out of the patch.
-BINARY_PATCH_CAP_BYTES = 1_048_576
+BINARY_PATCH_CAP_BYTES = BYTES_PER_MIB
+#: Binaries are read into the patch in path order until their sizes (each
+#: counted as its larger side) add up to this many bytes; one that would pass
+#: it is left out too.
+BINARY_PATCH_TOTAL_BYTES = 8 * BYTES_PER_MIB
 #: Shared by every read: no rename pairs (see module docstring).
 _NO_RENAMES = "--no-renames"
 #: The patch is rendered the same way on every checkout: no external diff
@@ -103,10 +109,11 @@ def _binary_paths(numstat: str) -> list[str]:
 
 
 def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
-    """The `binaries` with a side over `BINARY_PATCH_CAP_BYTES`. When the size
-    probe fails for any reason, or a binary has no `git diff --raw` line to
-    measure, it counts as over: a smaller patch means more lenses, never
-    fewer.
+    """The `binaries` to leave out of the patch: one with a side over
+    `BINARY_PATCH_CAP_BYTES`, or that would take the running total of those read
+    so far past `BINARY_PATCH_TOTAL_BYTES`. When the size probe fails for any
+    reason, or a binary has no `git diff --raw` line to measure, it counts as
+    over: a smaller patch means more lenses, never fewer.
 
     The probe reads both sides' blob ids from `git diff --raw`, then their
     sizes from one `git cat-file --batch-check`. A post-image that is the
@@ -120,11 +127,18 @@ def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
         return binaries
     if sizes is None:
         return binaries
-    return [
-        path
-        for path in binaries
-        if sizes.get(path, BINARY_PATCH_CAP_BYTES + 1) > BINARY_PATCH_CAP_BYTES
-    ]
+    omitted = []
+    read_bytes = 0
+    for path in binaries:
+        size = sizes.get(path, BINARY_PATCH_CAP_BYTES + 1)
+        if (
+            size > BINARY_PATCH_CAP_BYTES
+            or read_bytes + size > BINARY_PATCH_TOTAL_BYTES
+        ):
+            omitted.append(path)
+        else:
+            read_bytes += size
+    return omitted
 
 
 def _binary_sizes(run_diff, binaries: set[str]) -> dict[str, int] | None:

@@ -264,6 +264,45 @@ def test_an_under_cap_binary_that_is_not_utf8_is_read_into_the_patch(
     assert diff.files == ["app.py", _BIG]
 
 
+def _add_binaries(repo: Path, sizes: dict[str, int]) -> None:
+    for name, size in sizes.items():
+        (repo / name).write_bytes(_bytes(size))
+    _git(repo, "add", *sizes)
+    _git(repo, "commit", "-q", "-m", "binaries")
+
+
+def test_binaries_are_read_until_their_total_would_pass_the_budget(
+    repo: Path, monkeypatch
+) -> None:
+    """In path order, a binary that would push the running total past the
+    budget is left out, however small it is; one that lands exactly on the
+    budget is read."""
+    monkeypatch.setattr(branch_diff, "BINARY_PATCH_TOTAL_BYTES", 3000)
+    _add_binaries(repo, {"a.bin": 1000, "b.bin": 2000, "c.bin": 1, "d.bin": 1})
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == ("c.bin", "d.bin")
+    assert "diff --git a/a.bin b/a.bin" in diff.patch
+    assert "diff --git a/b.bin b/b.bin" in diff.patch
+
+
+def test_a_binary_over_the_budget_does_not_use_up_the_budget_of_a_later_one(
+    repo: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(branch_diff, "BINARY_PATCH_TOTAL_BYTES", 3000)
+    _add_binaries(repo, {"a.bin": 2000, "b.bin": 2000, "c.bin": 1000})
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == ("b.bin",)
+
+
+def test_the_binary_budget_is_eight_times_the_per_file_cap() -> None:
+    assert branch_diff.BINARY_PATCH_CAP_BYTES == branch_diff.BYTES_PER_MIB
+    assert branch_diff.BINARY_PATCH_TOTAL_BYTES == 8 * branch_diff.BYTES_PER_MIB
+
+
 def test_an_omitted_binary_stays_in_the_file_lists_and_the_numstat(
     tmp_path: Path,
 ) -> None:

@@ -181,9 +181,10 @@ def roster_from_diff(diff, root: str | None) -> dict | None:
 
 def _omitted_binaries_note(omitted: tuple[str, ...]) -> str:
     return (
-        f"diff-signal gate not applied: {len(omitted)} binary file(s) over "
-        f"{branch_diff.BINARY_PATCH_CAP_BYTES // (1024 * 1024)} MiB omitted: "
-        f"{', '.join(omitted)}"
+        f"diff-signal gate not applied: {len(omitted)} binary file(s) omitted "
+        f"(over {branch_diff.BINARY_PATCH_CAP_BYTES // branch_diff.BYTES_PER_MIB} "
+        f"MiB each, or {branch_diff.BINARY_PATCH_TOTAL_BYTES // branch_diff.BYTES_PER_MIB} "
+        f"MiB together): {', '.join(omitted)}"
     )
 
 
