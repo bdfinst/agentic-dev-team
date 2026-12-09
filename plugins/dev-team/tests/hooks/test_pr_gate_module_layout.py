@@ -117,7 +117,14 @@ def test_the_gate_writer_names_no_pr_hook_file() -> None:
 
 
 _EVIDENCE = _PLUGIN_ROOT / "hooks" / "lib" / "pr_review_evidence.py"
-_EVIDENCE_NAMES = {"GateVerdict", "evidence_verdict", "prepare_gate"}
+_EVIDENCE_NAMES = {
+    "GateInputs",
+    "GateVerdict",
+    "PreparedGate",
+    "evidence_verdict",
+    "prepare_gate",
+    "read_gate_inputs",
+}
 
 
 def test_the_evidence_check_is_defined_only_in_pr_review_evidence() -> None:

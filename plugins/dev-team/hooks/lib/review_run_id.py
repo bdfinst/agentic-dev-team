@@ -12,7 +12,7 @@ review's round ledger, so both must hash the same list.
 Modes:
 
 - `--branch-diff`: hash the branch diff's files, read the way the gate writer
-  reads them (`pr_review_evidence.prepare_gate`). Exits 1 when the branch diff
+  reads them (`pr_review_evidence.read_gate_inputs`). Exits 1 when the branch diff
   cannot be determined or is empty.
 - default (list mode): hash the paths on stdin, one per line. Exits 1 when
   stdin holds no path.
@@ -43,8 +43,8 @@ def review_run_id(files) -> str:
 def _branch_diff_files(cwd: str) -> list[str] | None:
     import pr_review_evidence
 
-    prepared = pr_review_evidence.prepare_gate(cwd)
-    return None if prepared is None else list(prepared[1].files)
+    state = pr_review_evidence.read_gate_inputs(cwd)
+    return None if state is None else list(state.diff.files)
 
 
 def _stdin_files() -> list[str]:
@@ -66,12 +66,12 @@ def main(argv=None) -> int:
 
     if args.branch_diff:
         files = _branch_diff_files(str(Path.cwd()))
-        failure = "could not compute the branch diff"
+        failure_message = "could not compute the branch diff"
     else:
         files = _stdin_files()
-        failure = "no file paths on stdin (pipe them in, or pass --branch-diff)"
+        failure_message = "no file paths on stdin (pipe them in, or pass --branch-diff)"
     if not files:
-        print(f"review_run_id: {failure}", file=sys.stderr)
+        print(f"review_run_id: {failure_message}", file=sys.stderr)
         return 1
 
     print(review_run_id(files))

@@ -113,7 +113,7 @@ def test_branch_diff_mode_prints_the_id_the_gate_writer_computes(
 ) -> None:
     result = _cli("--branch-diff", cwd=branch_repo)
 
-    _, diff, _ = pr_review_evidence.prepare_gate(str(branch_repo))
+    diff = pr_review_evidence.read_gate_inputs(str(branch_repo)).diff
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == review_run_id.review_run_id(diff.files)
     assert sorted(diff.files) == ["a.py", "b.py"]

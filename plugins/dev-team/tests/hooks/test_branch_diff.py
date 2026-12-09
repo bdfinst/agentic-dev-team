@@ -22,6 +22,7 @@ if str(_TESTS_LIB) not in sys.path:
     sys.path.insert(0, str(_TESTS_LIB))
 
 import branch_diff  # type: ignore[import-not-found]
+import git_safe_diff  # type: ignore[import-not-found]
 import pr_review_evidence  # type: ignore[import-not-found]
 import review_run_id  # type: ignore[import-not-found]
 from hermetic import hermetic_git_env  # type: ignore[import-not-found]
@@ -323,9 +324,7 @@ def test_a_binary_with_a_literal_glob_character_in_its_name_is_omitted_by_name(
     _git(repo, "--literal-pathspecs", "add", "[a-z].bin")
     _git(repo, "commit", "-q", "-m", "glob name")
     # `big.bin` is within the cap; the glob-named file is not.
-    diff = branch_diff.read_branch_diff(
-        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
-    )
+    diff = _read(repo)
 
     assert diff.omitted_binaries == ("[a-z].bin",)
     assert _BIG in diff.patch
@@ -340,6 +339,35 @@ def test_a_failed_size_probe_omits_every_binary(tmp_path: Path, monkeypatch) -> 
     assert diff.omitted_binaries == (_BIG,)
     assert _BIG not in diff.patch
     assert _BIG in diff.files
+
+
+@pytest.mark.parametrize(
+    "probe_output",
+    ["0123456789abcdef missing", "garbled", "0123456789abcdef blob twelve", ""],
+    ids=["missing-blob", "garbled-line", "non-numeric-size", "no-output"],
+)
+def test_a_size_probe_answer_that_cannot_be_read_omits_every_binary(
+    tmp_path: Path, monkeypatch, probe_output: str
+) -> None:
+    repo = _binary_branch(tmp_path, None, 1024)
+    _git_shim(tmp_path, monkeypatch, reply={"cat-file": probe_output})
+
+    diff = _read(repo)
+
+    assert diff.omitted_binaries == (_BIG,)
+    assert _BIG not in diff.patch
+
+
+def test_a_working_tree_binary_is_omitted_when_git_names_no_top_directory(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo = _binary_branch(tmp_path, 1024, 1024)
+    (repo / _BIG).write_bytes(_bytes(2048))
+    _git_shim(tmp_path, monkeypatch, empty=("--show-toplevel",))
+
+    diff = branch_diff.read_branch_diff(branch_diff.git_diff_runner(str(repo), [None]))
+
+    assert diff.omitted_binaries == (_BIG,)
 
 
 def test_a_binary_with_no_raw_line_counts_as_over_the_cap(
@@ -451,10 +479,65 @@ def test_an_omission_changes_neither_the_gate_hash_nor_the_run_id(
         ("uncapped", 10**9),
     ):
         monkeypatch.setattr(branch_diff, "BINARY_PATCH_CAP_BYTES", cap)
-        gate_hash, diff, _ = pr_review_evidence.prepare_gate(str(repo))
+        gate_hash, diff = pr_review_evidence.read_gate_inputs(str(repo))
         results[label] = (gate_hash, review_run_id.review_run_id(diff.files), diff)
 
     assert results["capped"][2].omitted_binaries == (_BIG,)
     assert results["uncapped"][2].omitted_binaries == ()
     assert results["capped"][:2] == results["uncapped"][:2]
     assert results["capped"][2].files == results["uncapped"][2].files
+
+
+def test_preparing_the_gate_resolves_the_gate_file_without_creating_anything(
+    repo: Path,
+) -> None:
+    prepared = pr_review_evidence.prepare_gate(str(repo))
+
+    assert prepared is not None
+    assert prepared.gate_file == repo / ".claude" / "memory" / ".pr-review-passed"
+    assert not (repo / ".claude").exists()
+    assert prepared.diff.files == ["app.py", "docs/note.md"]
+
+
+# -- git_safe_diff.git_stdout ------------------------------------------------
+
+
+def test_git_stdout_returns_the_output_of_a_successful_call(repo: Path) -> None:
+    assert (
+        git_safe_diff.git_stdout(
+            repo, ["rev-parse", "--abbrev-ref", "HEAD"], timeout=30
+        )
+        == "feature\n"
+    )
+
+
+def test_git_stdout_is_none_for_a_non_zero_exit(repo: Path) -> None:
+    assert (
+        git_safe_diff.git_stdout(repo, ["rev-parse", "no-such-ref"], timeout=30) is None
+    )
+
+
+def test_git_stdout_is_none_when_git_does_not_answer_in_time(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _git_shim(tmp_path, monkeypatch, hang=True)
+
+    assert git_safe_diff.git_stdout(tmp_path, ["status"], timeout=0.2) is None
+
+
+def test_git_stdout_is_none_for_output_that_is_not_utf8(repo: Path) -> None:
+    (repo / "latin1.txt").write_bytes(b"caf\xe9\n")
+    _git(repo, "add", "latin1.txt")
+    _git(repo, "commit", "-q", "-m", "latin1")
+
+    assert (
+        git_safe_diff.git_stdout(repo, ["show", "HEAD:latin1.txt"], timeout=30) is None
+    )
+
+
+def test_git_stdout_is_none_when_git_cannot_be_launched(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+    assert git_safe_diff.git_stdout(tmp_path, ["status"], timeout=30) is None

@@ -2,7 +2,7 @@
 corroboration reader for the review-corroboration gate (#1461).
 
 Read by `hooks/lib/pr_review_evidence.py`, the evidence check behind
-`hooks/pre_pr_review.py`'s `.pr-review-passed` gate (#1886) — the
+`hooks/pre_pr_review.py`'s `.pr-review-passed` gate — the
 gate's hash-match check alone proves the branch-diff content hasn't changed
 since that file was written; it does NOT prove an independent review
 actually produced that write (see `hooks/lib/review_gate_hash.py`'s own
@@ -178,6 +178,10 @@ class LedgerEvidence(NamedTuple):
             fix an implementation bug. Disclosed rather than silently
             assumed away, matching this codebase's own convention for a
             residual gap that raises the bar without claiming to close it.
+        doc_only_exempt: True when the doc-only short-circuit's
+            `"doc-only-review-exempt"` bypass event for THIS `subject_hash`
+            falls inside the recency window; read from the same ledger read
+            as the other fields. False on any read failure.
     """
 
     agents_in_window: frozenset
@@ -185,6 +189,7 @@ class LedgerEvidence(NamedTuple):
     same_subject_dispatch_ever: bool
     read_failure_reason: str | None
     dispatch_failure_agents: frozenset | None
+    doc_only_exempt: bool = False
 
 
 def mtime_to_iso(mtime: float) -> str:
@@ -394,17 +399,17 @@ def _load_ledger_pipeline(cwd, before_ts: str, window_seconds: int) -> tuple:
     `evaluate_cosmetic_carry_forward()` each independently re-implemented
     this exact sequence before this extraction.
 
-    Returns `(failure, since, registered, all_dispatches, all_failures)`.
-    `failure` is `None` on a successful ledger read; when it is non-`None`
-    (`"missing"`/`"unreadable"` — see `_read_ledger`'s own docstring), every
-    other element is `None` and the caller must build its own fail-closed
+    Returns `(failure, since, registered, all_dispatches, all_failures,
+    entries)`. `failure` is `None` on a successful ledger read; when it is
+    non-`None` (`"missing"`/`"unreadable"` — see `_read_ledger`'s own
+    docstring), every other element is `None` and the caller must build its own fail-closed
     result immediately, matching each function's own `LedgerEvidence`/
     `CosmeticCarryForwardEvidence` shape — this helper does not build either
     result type itself, since the two callers' failure shapes differ.
     """
     entries, failure = _read_ledger(cwd)
     if failure is not None:
-        return failure, None, None, None, None
+        return failure, None, None, None, None, None
     since = _since_bound(before_ts, window_seconds)
     registered = _registered_agents()
     all_dispatches = list(
@@ -419,7 +424,7 @@ def _load_ledger_pipeline(cwd, before_ts: str, window_seconds: int) -> tuple:
             gate_outcome=_DISPATCH_FAILURE_DECISION,
         )
     )
-    return None, since, registered, all_dispatches, all_failures
+    return None, since, registered, all_dispatches, all_failures, entries
 
 
 def evaluate(
@@ -448,8 +453,8 @@ def evaluate(
     whatever the ledger says — defense in depth against a stale or
     hand-edited ledger.
     """
-    failure, since, registered, all_dispatches, all_failures = _load_ledger_pipeline(
-        cwd, before_ts, window_seconds
+    failure, since, registered, all_dispatches, all_failures, entries = (
+        _load_ledger_pipeline(cwd, before_ts, window_seconds)
     )
     if failure is not None:
         return LedgerEvidence(frozenset(), False, False, failure, None)
@@ -483,7 +488,14 @@ def evaluate(
     )
 
     return LedgerEvidence(
-        agents, any_ever, same_subject_ever, None, dispatch_failure_agents
+        agents,
+        any_ever,
+        same_subject_ever,
+        None,
+        dispatch_failure_agents,
+        _has_exemption_in(
+            entries, before_ts, window_seconds, subject_hash, _DOC_ONLY_RULE
+        ),
     )
 
 
@@ -493,6 +505,12 @@ def _has_exemption(
     entries, failure = _read_ledger(cwd)
     if failure is not None:
         return False
+    return _has_exemption_in(entries, before_ts, window_seconds, subject_hash, rule)
+
+
+def _has_exemption_in(
+    entries, before_ts: str, window_seconds: int, subject_hash: str, rule: str
+) -> bool:
     since = _since_bound(before_ts, window_seconds)
     matched = metrics_query.filter_entries(
         entries,

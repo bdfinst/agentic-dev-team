@@ -1,4 +1,4 @@
-"""pr_review_evidence — the PR review gate's evidence check, shared (#2619).
+"""pr_review_evidence — the PR review gate's evidence check, shared.
 
 Decides whether the dispatch ledger proves a complete, recent review of one
 branch diff. Two callers apply this one rule: the PR hook
@@ -6,9 +6,10 @@ branch diff. Two callers apply this one rule: the PR hook
 `skills/code-review/scripts/write_pr_review_gate.py` before it writes the gate
 file. Neither loads the other.
 
-- `prepare_gate(cwd)`: the branch's base ref, current branch-diff hash, its
-  `BranchDiff`, and the gate-file path; `None` when any of them cannot be
-  determined.
+- `read_gate_inputs(cwd)`: the branch's current branch-diff hash and its
+  `BranchDiff`, read-only; `None` when either cannot be determined.
+- `prepare_gate(cwd)`: that state plus the gate-file path, as a
+  `PreparedGate`; `None` when any of them cannot be determined.
 - `evidence_verdict(current_hash, cwd, diff)`: the ledger half of the decision,
   as a `GateVerdict`.
 
@@ -22,18 +23,18 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 import artifact_paths
 import review_gate_hash
-from branch_diff import git_diff_runner, read_branch_diff
+from branch_diff import BranchDiff, git_diff_runner, read_branch_diff
 from pre_commit_doc_classifier import is_doc_only_changeset
-from review_gate_corroboration import evaluate as evaluate_ledger
-from review_gate_corroboration import has_doc_only_exemption
+from review_gate_corroboration import evaluate as evaluate_dispatch_ledger
 from review_roster_coverage import missing_lenses, roster_for
 
-# Recency window (#1886, mirrors #1461's WINDOW_SECONDS): how far back before
-# the evaluation a genuine review-agent dispatch still counts as corroborating
-# evidence. Anchored on NOW, not on a gate file's mtime.
+# Recency window: how far back before the evaluation a genuine review-agent
+# dispatch still counts as corroborating evidence. Anchored on NOW, not on a
+# gate file's mtime.
 WINDOW_SECONDS = 1800
 
 # Separates "no dispatch at all" (stale / different-content / missing
@@ -108,7 +109,7 @@ class GateVerdict:
         self.matched_rule = matched_rule
 
 
-def _branch_diff(base_ref: str, cwd: str | None):
+def _branch_diff(base_ref: str, cwd: str | None) -> BranchDiff | None:
     """Return the `BranchDiff` for `git diff <base>...HEAD`, or `None` when
     git could not be asked at all — "couldn't determine", not "nothing
     changed"."""
@@ -120,9 +121,8 @@ def _branch_diff(base_ref: str, cwd: str | None):
 
 
 def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
-    """Lens (#1763, reused as-is): the mechanical dispatch-failure veto.
-    Takes priority over every exemption AND the terminal distinct-dispatch
-    count."""
+    """The mechanical dispatch-failure veto. Takes priority over every
+    exemption AND the terminal distinct-dispatch count."""
     if evidence.dispatch_failure_agents is None:
         return GateVerdict(
             False, _REGISTRY_READ_FAILURE_MESSAGE, "registry-read-failure"
@@ -136,12 +136,8 @@ def _dispatch_failure_verdict(evidence) -> GateVerdict | None:
     return None
 
 
-def _doc_only_exemption_verdict(
-    cwd: str, before_ts: str, subject_hash: str, files: list[str]
-) -> GateVerdict | None:
-    if has_doc_only_exemption(
-        cwd, before_ts, WINDOW_SECONDS, subject_hash
-    ) and is_doc_only_changeset(files):
+def _doc_only_exemption_verdict(evidence, files: list[str]) -> GateVerdict | None:
+    if evidence.doc_only_exempt and is_doc_only_changeset(files):
         return GateVerdict(True)
     return None
 
@@ -163,8 +159,8 @@ def _roster_coverage_verdict(evidence, cwd: str, diff) -> GateVerdict | None:
     return None
 
 
-def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
-    if n >= _MIN_DISTINCT_DISPATCHES:
+def _dispatch_count_verdict(evidence, distinct_dispatch_count: int) -> GateVerdict:
+    if distinct_dispatch_count >= _MIN_DISTINCT_DISPATCHES:
         return GateVerdict(True)
     if evidence.same_subject_dispatch_ever:
         return GateVerdict(False, _STALE_MESSAGE, "dispatch-evidence-stale")
@@ -188,7 +184,9 @@ def evidence_verdict(
     try:
         before_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-        evidence = evaluate_ledger(cwd, before_ts, WINDOW_SECONDS, current_hash)
+        evidence = evaluate_dispatch_ledger(
+            cwd, before_ts, WINDOW_SECONDS, current_hash
+        )
         if evidence.read_failure_reason is not None:
             return GateVerdict(
                 False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure"
@@ -198,13 +196,11 @@ def evidence_verdict(
         if verdict is not None:
             return verdict
 
-        n = len(evidence.agents_in_window)
-
-        verdict = _doc_only_exemption_verdict(cwd, before_ts, current_hash, diff.files)
+        verdict = _doc_only_exemption_verdict(evidence, diff.files)
         if verdict is not None:
             return verdict
 
-        verdict = _dispatch_count_verdict(evidence, n)
+        verdict = _dispatch_count_verdict(evidence, len(evidence.agents_in_window))
         if not verdict.passed:
             return verdict
 
@@ -216,13 +212,26 @@ def evidence_verdict(
         return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
 
 
-def prepare_gate(cwd: str) -> tuple[str, object, Path] | None:
-    """Resolve the branch's base ref, the current branch-diff hash, its
-    `BranchDiff`, and the `.pr-review-passed` gate-file path, creating its
-    parent directory. Returns `(current_hash, diff, gate_file)`; `None` on
-    failure.
+class GateInputs(NamedTuple):
+    """The branch as the gate sees it: its diff hash and its `BranchDiff`."""
 
-    Two failure modes beyond a git error (issue #1904 Bug 1):
+    current_hash: str
+    diff: BranchDiff
+
+
+class PreparedGate(NamedTuple):
+    """A `GateInputs` and the `.pr-review-passed` file path."""
+
+    current_hash: str
+    diff: BranchDiff
+    gate_file: Path
+
+
+def read_gate_inputs(cwd: str) -> GateInputs | None:
+    """The branch's current branch-diff hash and `BranchDiff`, without touching
+    the file system; `None` on failure.
+
+    Two failure modes beyond a git error:
 
     - `default_base_ref()` returning `None` (the base ref could not be
       resolved at all — a routine state in a shallow/single-branch clone) is
@@ -247,10 +256,22 @@ def prepare_gate(cwd: str) -> tuple[str, object, Path] | None:
         diff = _branch_diff(base_ref, cwd)
         if diff is None:
             raise OSError("could not determine the branch diff's file list")
+        return GateInputs(current_hash, diff)
+    except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
+        return None
+
+
+def prepare_gate(cwd: str) -> PreparedGate | None:
+    """`read_gate_inputs(cwd)` plus the path of the `.pr-review-passed` gate
+    file; `None` on failure. The path is only resolved: whoever writes the file
+    creates its directory."""
+    state = read_gate_inputs(cwd)
+    if state is None:
+        return None
+    try:
         gate_file = artifact_paths.resolve_file(
             "memory", artifact_paths.PR_REVIEW_GATE_FILE_NAME, cwd
         )
-        gate_file.parent.mkdir(parents=True, exist_ok=True)
-        return current_hash, diff, gate_file
     except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
         return None
+    return PreparedGate(state.current_hash, state.diff, gate_file)

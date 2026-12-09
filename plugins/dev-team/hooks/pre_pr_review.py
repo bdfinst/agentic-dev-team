@@ -494,7 +494,7 @@ def main() -> int:
     # ever ran. `-1` (module docstring: "branch diff unavailable") is the
     # sentinel file count for the audit record when setup itself failed —
     # there is no real file list to report a count for.
-    file_count = len(prepared[1].files) if prepared is not None else -1
+    file_count = len(prepared.diff.files) if prepared is not None else -1
     bypass_exit_code = _handle_bypass(cwd, file_count, session_id)
     if bypass_exit_code is not None:
         return bypass_exit_code

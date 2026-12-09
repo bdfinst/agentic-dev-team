@@ -294,6 +294,28 @@ def test_no_doc_only_exemption_is_false(tmp_path: Path) -> None:
     assert rgc.has_doc_only_exemption(tmp_path, _ANCHOR, _WINDOW, _HASH) is False
 
 
+def test_the_same_read_that_finds_the_dispatches_finds_the_doc_only_exemption(
+    tmp_path: Path,
+) -> None:
+    _write_ledger(tmp_path, [_doc_only_exempt("2026-01-01T11:55:00Z")])
+
+    assert rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).doc_only_exempt is True
+
+
+def test_an_exemption_outside_the_window_or_for_another_hash_is_not_one(
+    tmp_path: Path,
+) -> None:
+    _write_ledger(
+        tmp_path,
+        [
+            _doc_only_exempt("2026-01-01T10:00:00Z"),
+            _doc_only_exempt("2026-01-01T11:55:00Z", subject_hash="another"),
+        ],
+    )
+
+    assert rgc.evaluate(tmp_path, _ANCHOR, _WINDOW, _HASH).doc_only_exempt is False
+
+
 def test_doc_only_exemption_missing_ledger_is_false(tmp_path: Path) -> None:
     assert rgc.has_doc_only_exemption(tmp_path, _ANCHOR, _WINDOW, _HASH) is False
 
