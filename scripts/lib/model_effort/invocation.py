@@ -128,7 +128,15 @@ def build_argv(config: TrialConfig, user_prompt: str) -> list[str]:
     excludes user-scope plugins, hooks and CLAUDE.md; it still loads `--settings`.
     Without it a `Read` of an absolute path outside those directories succeeds.
     A sandboxed trial adds the Bash sandbox (`sandbox_args`).
+
+    Raises:
+        ValueError: the arm's system prompt is unset.
     """
+    if config.arm.system_prompt is None:
+        raise ValueError(
+            f"arm {config.arm.label!r} has no system prompt: "
+            "give it one, or fill it from the agent file with `with_default_prompt`"
+        )
     system_prompt = config.arm.system_prompt.replace(
         PLUGIN_ROOT_PLACEHOLDER, str(config.snapshot_paths.plugin_root)
     )

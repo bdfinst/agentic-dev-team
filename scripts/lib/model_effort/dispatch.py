@@ -18,7 +18,6 @@ from pathlib import Path
 from . import invocation, runner, transcript
 from .agent_file import load_agent_file
 from .agent_spec import build_agent_spec
-from .arm import BASELINE_LABEL, Arm
 from .outcome import Outcome, resolve_outcome
 from .paths import EvalPaths, SnapshotPaths
 from .tools import resolve_tool_profile
@@ -70,13 +69,7 @@ def dispatch_pair(
     agent_file = load_agent_file(agent, paths.agents_dir)
     spec = build_agent_spec(agent, agent_file)
     config = invocation.TrialConfig(
-        arm=Arm(
-            label=BASELINE_LABEL,
-            model=spec.model,
-            effort=spec.effort,
-            system_prompt=spec.system_prompt,
-            prompt_source=str(spec.prompt_source),
-        ),
+        arm=spec.baseline_arm(),
         profile=resolve_tool_profile(agent, agent_file.frontmatter),
         snapshot_paths=SnapshotPaths(
             expected_dir=paths.expected_dir,

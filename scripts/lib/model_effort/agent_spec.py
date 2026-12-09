@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .agent_file import AgentFile, AgentFrontmatterError
+from .arm import BASELINE_LABEL, Arm
+from .paths import relative_to_repo
 
 
 @dataclass(frozen=True)
@@ -14,6 +16,16 @@ class AgentSpec:
     effort: str
     system_prompt: str
     prompt_source: Path
+
+    def with_prompt(self, arm: Arm) -> Arm:
+        """`arm`, given this agent's prompt and its repo-relative source where it has none."""
+        return arm.with_default_prompt(
+            self.system_prompt, relative_to_repo(self.prompt_source)
+        )
+
+    def baseline_arm(self) -> Arm:
+        """The baseline arm: the agent's own model, effort and prompt."""
+        return self.with_prompt(Arm(BASELINE_LABEL, self.model, self.effort))
 
 
 def build_agent_spec(agent: str, agent_file: AgentFile) -> AgentSpec:

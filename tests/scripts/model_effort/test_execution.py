@@ -109,8 +109,19 @@ def _trial(outcome_name: str, error: str | None = None) -> dict:
     }
 
 
-def _fixture_block(stem: str, kind: str, clean: bool, trials: list[dict]) -> dict:
-    return {"stem": stem, "kind": kind, "expected_clean": clean, "trials": trials}
+def _fixture_block(
+    arm: str, stem: str, kind: str, clean: bool, trials: list[dict]
+) -> dict:
+    """A fixture's block; each trial also records the arm, case and 1-based index it ran as."""
+    return {
+        "stem": stem,
+        "kind": kind,
+        "expected_clean": clean,
+        "trials": [
+            {"arm": arm, "case_id": stem, "trial_index": index, **trial}
+            for index, trial in enumerate(trials, start=1)
+        ],
+    }
 
 
 class TestTwoArmRun:
@@ -168,8 +179,16 @@ class TestTwoArmRun:
             "estimated_judge_cost_usd": 0.0,
             "session_config": expected_session_config(SONNET_MODEL_ID),
             "fixtures": [
-                _fixture_block("clean-form", "file", True, [_trial("pass")] * 3),
-                _fixture_block("layered-svc", "directory", False, [_trial("pass")] * 3),
+                _fixture_block(
+                    "baseline", "clean-form", "file", True, [_trial("pass")] * 3
+                ),
+                _fixture_block(
+                    "baseline",
+                    "layered-svc",
+                    "directory",
+                    False,
+                    [_trial("pass")] * 3,
+                ),
             ],
             "totals": {
                 "timeout": 0,
@@ -204,6 +223,7 @@ class TestTwoArmRun:
             "session_config": expected_session_config(HAIKU_MODEL_ID),
             "fixtures": [
                 _fixture_block(
+                    "candidate",
                     "clean-form",
                     "file",
                     True,
@@ -214,6 +234,7 @@ class TestTwoArmRun:
                     ],
                 ),
                 _fixture_block(
+                    "candidate",
                     "layered-svc",
                     "directory",
                     False,

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import artifact_store, external, interrupts, paths
+from . import artifact_store, external, interrupts
 from .agent_file import (
     AgentFrontmatterError,
     UnknownAgentError,
@@ -22,7 +22,7 @@ from .agent_file import (
 )
 from .agent_spec import AgentSpec, build_agent_spec
 from .answer_key import repo_answer_key_paths
-from .arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm
+from .arm import CANDIDATE_LABEL, Arm
 from .check_jail import CheckJail, find_working_jail
 from .errors import UsageError
 from .estimate import require_rates
@@ -36,7 +36,7 @@ from .grader_config import (
 )
 from .grading import check_expected_entries
 from .judge_tier import check_judge_tier
-from .paths import EvalPaths
+from .paths import EvalPaths, relative_to_repo
 from .run_id import make_run_id
 from .run_types import RunMetadata
 from .snapshot import InputSnapshot, take_snapshot
@@ -148,9 +148,7 @@ def plan_run(
     _refuse_fixtures_the_grader_cannot_use(agent, grading, fixtures)
     _check_expected_entries(agent, fixtures, eval_paths)
     arms = tuple(
-        arm.with_default_prompt(
-            agent_spec.system_prompt, _relative_to_repo(agent_spec.prompt_source)
-        )
+        agent_spec.with_prompt(arm)
         for arm in _arms_for(
             agent, agent_spec, candidate_model, candidate_effort, stress_axis
         )
@@ -191,7 +189,7 @@ def plan_run(
                     created=now,
                     git_sha=git_sha,
                     agent=agent,
-                    knowledge_dir=_relative_to_repo(eval_paths.knowledge_dir),
+                    knowledge_dir=relative_to_repo(eval_paths.knowledge_dir),
                 ),
                 artifact_path=artifact_path,
                 grading=grading,
@@ -221,7 +219,7 @@ def _arms_for(
                 "has no step down or up on the model or effort ladder"
             )
         return arms
-    baseline = Arm(BASELINE_LABEL, agent_spec.model, agent_spec.effort)
+    baseline = agent_spec.baseline_arm()
     candidate = Arm(
         CANDIDATE_LABEL,
         candidate_model or baseline.model,
@@ -407,10 +405,3 @@ def _load_agent(
     ) as error:
         hint = AGENT_ERROR_FIX_HINTS.get(type(error), "")
         raise UsageError(f"{error}{hint}") from error
-
-
-def _relative_to_repo(path: Path) -> str:
-    try:
-        return path.relative_to(paths.REPO_ROOT).as_posix()
-    except ValueError:
-        return str(path)

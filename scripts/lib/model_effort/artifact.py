@@ -17,7 +17,7 @@ from .eligibility import tier_change_eligible
 from .estimate import RunEstimate
 from .grader_config import DEFAULT_GRADING, AgentGrading
 from .outcome import Outcome, TrialResult
-from .paths import REPO_ROOT
+from .paths import relative_to_repo
 from .run_status import AbortReason, RunStatus
 from .run_types import ArmRun, FixtureTrials, RunMetadata
 from .tools import ToolProfile
@@ -88,16 +88,9 @@ def _judge_dict(grading: AgentGrading) -> dict | None:
     return {
         "model": judge.model,
         "effort": judge.effort,
-        "rubric": _repo_relative(judge.rubric_path),
+        "rubric": relative_to_repo(judge.rubric_path),
         "criteria": list(judge.criterion_ids),
     }
-
-
-def _repo_relative(path) -> str:
-    try:
-        return path.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        return str(path)
 
 
 def _baseline_session_config(arms: Sequence[dict]) -> dict | None:
@@ -124,22 +117,30 @@ def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) 
         "estimated_cost_usd": totals.estimated_cost_usd,
         "estimated_judge_cost_usd": totals.estimated_judge_cost_usd,
         "session_config": _first_session_config(arm_run),
-        "fixtures": [_fixture_dict(fixture) for fixture in arm_run.fixture_trials],
+        "fixtures": [
+            _fixture_dict(arm.label, fixture) for fixture in arm_run.fixture_trials
+        ],
         "totals": _totals_dict(totals),
     }
 
 
-def _fixture_dict(fixture: FixtureTrials) -> dict:
+def _fixture_dict(arm_label: str, fixture: FixtureTrials) -> dict:
     return {
         "stem": fixture.stem,
         "kind": fixture.kind.value,
         "expected_clean": fixture.expected_clean,
-        "trials": [_trial_dict(result) for result in fixture.results],
+        "trials": [
+            _trial_dict(arm_label, fixture.stem, index, result)
+            for index, result in enumerate(fixture.results, start=1)
+        ],
     }
 
 
-def _trial_dict(result: TrialResult) -> dict:
+def _trial_dict(arm: str, case_id: str, trial_index: int, result: TrialResult) -> dict:
     return {
+        "arm": arm,
+        "case_id": case_id,
+        "trial_index": trial_index,
         "outcome": result.outcome.value,
         "cost_usd": result.reported_cost_usd,
         "cost_reported": result.cost_reported,
@@ -202,7 +203,8 @@ class TrialRecord:
 
     `trial_index` is 1-based within the arm's trials on the case. The reason is
     set exactly for a harness error. `matched_severity` is the severity of the
-    expected finding the trial matched, if any.
+    expected finding the trial matched; nothing sets it yet, so it is always
+    `None` until the grading steps that record it land.
     """
 
     arm: str
@@ -243,20 +245,20 @@ def read_artifact(raw: Mapping) -> RunArtifact:
         run_id=raw["run_id"],
         incomplete=raw["status"] == RunStatus.INCOMPLETE.value,
         trials=tuple(
-            _trial_record(arm["label"], fixture["stem"], index, trial)
+            _trial_record(trial)
             for arm in raw["arms"]
             for fixture in arm["fixtures"]
-            for index, trial in enumerate(fixture["trials"], start=1)
+            for trial in fixture["trials"]
         ),
     )
 
 
-def _trial_record(arm: str, case_id: str, index: int, trial: Mapping) -> TrialRecord:
+def _trial_record(trial: Mapping) -> TrialRecord:
     kind = _GRADED_KINDS.get(Outcome(trial["outcome"]), TrialKind.HARNESS_ERROR)
     return TrialRecord(
-        arm=arm,
-        case_id=case_id,
-        trial_index=index,
+        arm=trial["arm"],
+        case_id=trial["case_id"],
+        trial_index=trial["trial_index"],
         kind=kind,
         harness_error_reason=trial["error"]
         if kind is TrialKind.HARNESS_ERROR
