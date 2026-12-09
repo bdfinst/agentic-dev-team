@@ -203,6 +203,32 @@ class TestRequireApproval:
             f"{approval.NOT_COMMITTED}:"
         )
 
+    def test_a_symlink_to_an_untracked_file_is_not_an_approval(
+        self, approvals_dir, tmp_path
+    ):
+        estimate = sweep_of()
+        target = write_record(tmp_path, estimate, committed=False)
+        link = approvals_dir / f"{estimate.hash}.json"
+        link.symlink_to(target)
+        commit_file(approvals_dir.parent, link)
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.SYMLINKED}:")
+        assert "To fix:" in message
+
+    def test_an_approvals_directory_outside_the_repository_is_refused_even_with_a_committed_record(
+        self, approvals_dir, tmp_path, monkeypatch
+    ):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate)
+        monkeypatch.setattr(approval, "REPO_ROOT", tmp_path / "some-other-repo")
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.OUTSIDE_REPO}:")
+        assert "To fix:" in message
+
     def test_a_record_outside_any_git_repository_is_not_committed(self, tmp_path):
         estimate = sweep_of()
         write_record(tmp_path, estimate, committed=False)

@@ -4,8 +4,14 @@ A record is `<approvals dir>/<estimate hash>.json` with the approver, the approv
 dollars, the issue comment the approval was given in, the estimate's hash and the
 lenses it covers. A live run recomputes the estimate and refuses unless a record
 that is committed at HEAD, and unchanged since, names that hash and approves at
-least its total. A record that is only staged, or edited after it was committed,
-is not an approval.
+least its total. A record that is only staged, edited after it was committed, or
+a symlink is not an approval, and the record is read from HEAD, never from the
+working tree. The approvals directory must lie inside this repository: a record
+in a repository of its own approves nothing.
+
+An approval approves an estimate, not one run: running the identical estimate
+again is covered by the same record. Any change to the lenses, cases, trials or
+prices changes the hash and needs a new approval.
 """
 
 from __future__ import annotations
@@ -30,6 +36,8 @@ NO_APPROVAL = "no approval"
 ESTIMATE_CHANGED = "estimate changed"
 OVER_APPROVED = "over approved USD"
 NOT_COMMITTED = "approval not committed"
+SYMLINKED = "approval is a symlink"
+OUTSIDE_REPO = "approvals directory outside the repository"
 GIT_UNAVAILABLE = "git unavailable"
 
 
@@ -51,10 +59,12 @@ def require_approval(estimate: SweepEstimate, approvals_dir: Path) -> ApprovalRe
     """The approval record for `estimate`, or a refusal that says why and how to fix it.
 
     Raises:
-        UsageError: no record names this estimate, the record is for a different
+        UsageError: the approvals directory is outside the repository, no record
+            names this estimate, the record is a symlink or is for a different
             estimate, HEAD does not hold it as it is now, git cannot be run, or
             it approves less than the estimate.
     """
+    _require_inside_repo(approvals_dir)
     path = approvals_dir / f"{estimate.hash}.json"
     shown = relative_to_repo(path)
     total = format_usd(estimate.grand_total_usd)
@@ -74,18 +84,25 @@ def require_approval(estimate: SweepEstimate, approvals_dir: Path) -> ApprovalRe
             "run --estimate-only, post the estimate on the issue, and commit an "
             f"approval record at {shown} once a human approves it ({_fields_hint()})",
         )
-    record = _read_record(path)
+    if path.is_symlink():
+        raise _refusal(
+            SYMLINKED,
+            f"{shown} is a symlink, so its content is not what HEAD holds",
+            "replace it with a regular file holding the record, and commit it",
+        )
+    committed_text = _committed_text(path, shown)
+    if committed_text is None:
+        raise _refusal(
+            NOT_COMMITTED,
+            f"HEAD does not hold {shown} as it is now",
+            f"run: git add {shown}, then git commit it",
+        )
+    record = _parse_record(committed_text, shown)
     if record.hash != estimate.hash:
         raise _refusal(
             ESTIMATE_CHANGED,
             f"{shown} records the hash {record.hash}, not {estimate.hash}",
             "fix the record's hash, or approve the current estimate in a new record",
-        )
-    if not _is_committed(path, shown):
-        raise _refusal(
-            NOT_COMMITTED,
-            f"HEAD does not hold {shown} as it is now",
-            f"run: git add {shown}, then git commit it",
         )
     if estimate.grand_total_usd > record.approved_usd:
         raise _refusal(
@@ -106,24 +123,40 @@ def _fields_hint() -> str:
     return f"a JSON object with {', '.join(RECORD_FIELDS)}"
 
 
-def _is_committed(path: Path, shown: str) -> bool:
-    """True when HEAD holds `path` and neither the index nor the working tree differs from it.
+def _require_inside_repo(approvals_dir: Path) -> None:
+    """Refuse a directory outside this repository: a record there is self-written, not reviewed."""
+    if not approvals_dir.resolve().is_relative_to(REPO_ROOT.resolve()):
+        raise _refusal(
+            OUTSIDE_REPO,
+            f"{approvals_dir} is not inside {REPO_ROOT}",
+            f"use a directory under {REPO_ROOT}, such as "
+            f"{relative_to_repo(APPROVALS_DIR)}",
+        )
+
+
+def _committed_text(path: Path, shown: str) -> str | None:
+    """The text of `path` at HEAD, or None unless neither the index nor the working tree differs from it.
 
     Raises:
         UsageError: git cannot be run.
     """
-    in_head = _git(path, shown, "cat-file", "-e", f"HEAD:./{path.name}")
-    if in_head != 0:
-        return False
-    return _git(path, shown, "diff", "--quiet", "HEAD", "--", path.name) == 0
+    held = _git(path, shown, "show", f"HEAD:./{path.name}")
+    if held.returncode != 0:
+        return None
+    if _git(path, shown, "diff", "--quiet", "HEAD", "--", path.name).returncode != 0:
+        return None
+    try:
+        return held.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
-def _git(path: Path, shown: str, *args: str) -> int:
-    """The exit code of `git <args>` run in the directory of `path`."""
+def _git(path: Path, shown: str, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """`git <args>` run in the directory of `path`."""
     try:
         return subprocess.run(
             ["git", *args], cwd=path.parent, capture_output=True, check=False
-        ).returncode
+        )
     except OSError as error:
         raise _refusal(
             GIT_UNAVAILABLE,
@@ -149,8 +182,19 @@ def _records_for(estimate: SweepEstimate, approvals_dir: Path) -> list[str]:
 def _read_record(path: Path) -> ApprovalRecord:
     shown = relative_to_repo(path)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(
+            f"approval record {shown} cannot be read: {error}. To fix: make it "
+            f"{_fields_hint()}"
+        ) from error
+    return _parse_record(text, shown)
+
+
+def _parse_record(text: str, shown: str) -> ApprovalRecord:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
         raise UsageError(
             f"approval record {shown} cannot be read: {error}. To fix: make it "
             f"{_fields_hint()}"

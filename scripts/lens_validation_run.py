@@ -27,7 +27,10 @@ writes the estimate file, prints the path of the approval record that approves i
 and dispatches nothing. The estimate hash covers each arm's per-dispatch cost. A
 live run recomputes the estimate and refuses, exit 2, unless
 `<approvals dir>/<estimate hash>.json` is committed at HEAD with no change since,
-names that hash and approves at least the estimate. Once spend plus the next trial's
+is not a symlink, names that hash and approves at least the estimate. The
+approvals directory must lie inside this repository. An approval approves an
+estimate, not one run: running the identical estimate again is covered by the
+same record. Once spend plus the next trial's
 estimated cost would pass the approved amount plus 10%, that trial is not
 dispatched: the artifact is kept as `incomplete` and the run exits 1. --max-cost
 is a further cap and applies as before.
@@ -40,7 +43,7 @@ kept (`superseded: true`), and the artifact is finished in place. A resumed run
 counts what the earlier session spent toward --max-cost, and its estimate prices
 only the trials still to run. An artifact killed before its first trial finished
 is an empty file; resuming it starts the run over under the same run ID. One run
-holds an artifact at a time, through a `<artifact>.lock` file beside it. Ctrl-C and
+holds an artifact at a time, through an OS lock on a `<artifact>.lock` file beside it that a killed run releases. Ctrl-C and
 SIGTERM end the run, keeping the completed trials in a valid artifact with status
 `incomplete`.
 

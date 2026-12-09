@@ -10,7 +10,14 @@ import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path fir
 import pytest
 from _audit_git_repo import GIT_ENV_PREFIX
 from ab_signals import TERMINATION_SIGNALS, note_signal
+from lens_validation import approval
 from lens_world import LensWorld, build_world
+
+
+@pytest.fixture(autouse=True)
+def approvals_inside_the_repo_are_under_tmp_path(tmp_path, monkeypatch):
+    """A test's approvals live in a repository of its own under `tmp_path`; treat that as "the repo"."""
+    monkeypatch.setattr(approval, "REPO_ROOT", tmp_path)
 
 
 @pytest.fixture
