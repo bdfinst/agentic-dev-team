@@ -56,22 +56,17 @@ _CODE_REVIEW_SCRIPTS = (
 
 class BranchDiff(NamedTuple):
     """One branch diff, as the roster needs it: paths, added paths, the
-    `--numstat` lines, the patch, and the base ref the diff starts from
-    (`None` when unknown)."""
+    `--numstat` lines, and the patch."""
 
     files: list[str]
     added: list[str]
     numstat: str
     patch: str
-    base: str | None = None
 
 
-def read_branch_diff(
-    run_diff: Callable[[list[str]], str], base: str | None = None
-) -> BranchDiff:
+def read_branch_diff(run_diff: Callable[[list[str]], str]) -> BranchDiff:
     """Read the branch diff through `run_diff(flags) -> stdout`, which runs
-    `git diff <flags> <range>` and raises on any git failure. `base` is the
-    ref the range starts from."""
+    `git diff <flags> <range>` and raises on any git failure."""
     changes = _evaluate_name_status(
         run_diff(["--name-status", _NO_RENAMES]).splitlines()
     )
@@ -80,7 +75,6 @@ def read_branch_diff(
         added=list(dict.fromkeys(changes["added"])),
         numstat=run_diff(["--numstat", _NO_RENAMES]),
         patch=run_diff(_PATCH_FLAGS),
-        base=base,
     )
 
 
@@ -131,7 +125,6 @@ def roster_for(diff: BranchDiff, root: str | None) -> list[str] | None:
             diff.numstat,
             diff.patch,
             root=root,
-            config_ref=diff.base,
         )
     except Exception:  # noqa: BLE001 - fail closed: no roster is not an empty roster
         return None

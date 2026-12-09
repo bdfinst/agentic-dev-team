@@ -689,7 +689,7 @@ def _branch_diff(lane_path: Path, trunk_ref: str):
             raise _git_failed(command, lane_core.git_message(completed))
         return completed.stdout
 
-    return review_roster_coverage.read_branch_diff(run_diff, base=trunk_ref)
+    return review_roster_coverage.read_branch_diff(run_diff)
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:

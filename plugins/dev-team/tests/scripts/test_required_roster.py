@@ -93,7 +93,9 @@ def test_a_small_diff_to_gate_machinery_keeps_the_full_panel(tmp_path: Path) -> 
     assert "structure-review" in result["lenses"]
 
 
-_DISABLE_SECURITY = json.dumps({"agents": {"security-review": {"enabled": False}}})
+_CONFIG_DISABLING_SECURITY_REVIEW = json.dumps(
+    {"agents": {"security-review": {"enabled": False}}}
+)
 
 
 def _commit_on(repo: Path, branch: str, path: str, content: str) -> None:
@@ -110,12 +112,22 @@ def _commit_on(repo: Path, branch: str, path: str, content: str) -> None:
     git("checkout", "-q", "feature")
 
 
-def test_a_lens_the_base_review_config_disables_is_not_required(
+def _rebase_feature_onto_main(repo: Path) -> None:
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "rebase", "-q", "main"],
+        cwd=repo,
+        env=hermetic_git_env(home=repo),
+        check=True,
+    )
+
+
+def test_a_lens_the_merge_base_review_config_disables_is_not_required(
     tmp_path: Path,
 ) -> None:
     repo = _branch_adding(tmp_path, "a.ts", "v1\n")
     assert "security-review" in _roster(repo)["lenses"]
-    _commit_on(repo, "main", "review-config.json", _DISABLE_SECURITY)
+    _commit_on(repo, "main", "review-config.json", _CONFIG_DISABLING_SECURITY_REVIEW)
+    _rebase_feature_onto_main(repo)
 
     result = _roster(repo)
 
@@ -127,7 +139,7 @@ def test_a_review_config_the_branch_adds_does_not_narrow_its_roster(
     tmp_path: Path,
 ) -> None:
     repo = _branch_adding(tmp_path, "a.ts", "v1\n")
-    _commit_on(repo, "feature", "review-config.json", _DISABLE_SECURITY)
+    _commit_on(repo, "feature", "review-config.json", _CONFIG_DISABLING_SECURITY_REVIEW)
 
     assert "security-review" in _roster(repo)["lenses"]
 
@@ -136,7 +148,7 @@ def test_an_uncommitted_review_config_does_not_narrow_the_roster(
     tmp_path: Path,
 ) -> None:
     repo = _branch_adding(tmp_path, "a.ts", "v1\n")
-    (repo / "review-config.json").write_text(_DISABLE_SECURITY)
+    (repo / "review-config.json").write_text(_CONFIG_DISABLING_SECURITY_REVIEW)
 
     assert "security-review" in _roster(repo)["lenses"]
 
@@ -145,6 +157,7 @@ def test_a_malformed_review_config_disables_nothing(tmp_path: Path) -> None:
     repo = _branch_adding(tmp_path, "a.ts", "v1\n")
     expected = _roster(repo)["lenses"]
     _commit_on(repo, "main", "review-config.json", "{not json")
+    _rebase_feature_onto_main(repo)
 
     assert _roster(repo)["lenses"] == expected
 
@@ -225,3 +238,28 @@ def test_a_binary_diff_attribute_does_not_hide_the_patch(tmp_path: Path) -> None
     )
 
     assert "+import os" in diff.patch
+
+
+def test_a_config_main_adds_after_the_branch_point_is_not_read_yet(
+    tmp_path: Path,
+) -> None:
+    repo = _branch_adding(tmp_path, "a.ts", "v1\n")
+    _commit_on(repo, "main", "review-config.json", _CONFIG_DISABLING_SECURITY_REVIEW)
+
+    assert "security-review" in _roster(repo)["lenses"]
+
+
+def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None:
+    repo = _branch_adding(tmp_path, "src/app.py", "a = 1\nb = 2\nc = 3\n")
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "branch", "-q", "-f", "main"], cwd=repo, env=env, check=True)
+    _commit_on(repo, "feature", "src/app.py", "a = 1\nb = 20\nc = 3\n")
+    subprocess.run(
+        ["git", "config", "diff.context", "0"], cwd=repo, env=env, check=True
+    )
+
+    diff = review_roster_coverage.read_branch_diff(
+        review_roster_coverage.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert "\n a = 1\n" in diff.patch

@@ -359,7 +359,7 @@ It runs `sql_anti_patterns.py --gate` and prints `{"dispatch", "status", "messag
 - `dispatch: false`, `status: "ok"` — no SQL in the changeset (docs, SQL-free source). Do not dispatch `sql-review`, and do not report it.
 - `status: "error"` — the detector failed. Do not skip the lens and do not report a pass. Report `sql-review` with status error, naming `message`, and carry `dispatchFailure` into step 5's `dispatchFailures` list (`attempts: 0`: the lens never ran). This is fail-equivalent, same as any other lens that never ran.
 
-If `review-config.json` exists at the repo root, honor its per-agent `"enabled": false` flags. `required_roster.py` (below) applies them and reports each disabled lens under the reason `review-config`. It reads the config from the diff's base ref, so a branch cannot disable a lens for its own review.
+`review-config.json`'s per-agent `"enabled": false` flags narrow the roster through `required_roster.py` (below), which reports each disabled lens under the reason `review-config`. It reads the config at the merge base of `HEAD` and the base branch, so a flag the branch itself adds or changes takes effect only after it merges.
 
 **Change-shape gate for low-yield lenses (#1254).** After the eligible roster is
 known, drop the two low-yield code lenses (`performance-review`,

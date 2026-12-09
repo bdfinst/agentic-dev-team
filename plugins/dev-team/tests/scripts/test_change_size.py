@@ -80,7 +80,9 @@ class TestIsGateMachinery:
             "plugins/dev-team/hooks/pre_pr_review.py",
             "plugins/dev-team/skills/code-review/scripts/required_roster.py",
             "plugins/dev-team/scripts/select_lenses.py",
+            "plugins/dev-team/scripts/lib/review_roster.py",
             "scripts/lane.py",
+            "scripts/lane_core.py",
         ]:
             assert change_size.is_gate_machinery(path) is True, path
 

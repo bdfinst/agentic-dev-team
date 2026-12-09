@@ -53,7 +53,7 @@ def _load_pr_hook():
     return module
 
 
-def _hooks_lib(name: str):
+def _import_hooks_lib_module(name: str):
     """Import a `hooks/lib` module without leaving it on `sys.path`."""
     saved_path = list(sys.path)
     try:
@@ -66,7 +66,9 @@ def _hooks_lib(name: str):
 def _gate_path(cwd: str) -> Path:
     """The gate file the PR hook reads, resolved without the hook, so a
     refusal can remove it even when the hook cannot load."""
-    return _hooks_lib("artifact_paths").resolve_file("memory", _GATE_FILE_NAME, cwd)
+    return _import_hooks_lib_module("artifact_paths").resolve_file(
+        "memory", _GATE_FILE_NAME, cwd
+    )
 
 
 def _refuse(reason: str, gate_file: Path | None) -> int:
@@ -109,6 +111,8 @@ def main(argv=None) -> int:
         return _refuse("could not compute the branch diff", gate_file)
     current_hash, diff, hook_gate_file = prepared
     if Path(hook_gate_file).resolve() != gate_file.resolve():
+        with contextlib.suppress(OSError):
+            Path(hook_gate_file).unlink()
         return _refuse(
             f"the PR hook reads {hook_gate_file}, not {gate_file}", gate_file
         )
@@ -117,7 +121,7 @@ def main(argv=None) -> int:
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 
-    _hooks_lib("atomic_state").atomic_write(
+    _import_hooks_lib_module("atomic_state").atomic_write(
         gate_file, current_hash + "\n", fail_open=False
     )
     print(f"wrote {gate_file}")
