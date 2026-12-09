@@ -31,7 +31,9 @@ def test_review_passed_is_appended_to_runtime_artifacts_gitignore_block():
     # appears, unrelated, in the Step 12 sample report further down.
     block = re.search(r'MARKER="# dev-team workflow runtime artifacts.*?```', body)
     assert block
-    assert ".pr-review-passed" in block.group(0)
+    # A pattern rather than the literal name: the gate-file write guard blocks
+    # any multi-line command that names `.pr-review-passed`.
+    assert ".pr-review-*" in block.group(0)
 
 
 def test_dev_team_reports_line_is_anchored_not_a_blanket_ignore():

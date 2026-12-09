@@ -167,6 +167,15 @@ def test_a_command_that_may_write_the_file_is_blocked(
         f"cd /x; cat {_REL}",
         # a comment line that ends in a backslash does not continue the line
         f"# note \\\ncp /tmp/g {_REL}",
+        # bash reads a backslash before CR LF as an escaped CR, not a line
+        # continuation, so the second line runs as its own command
+        f"cat {_REL} \\\r\ncp /tmp/g {_REL}",
+        f"cat {_REL}\r\n",
+        (
+            f"RUN_ID=$(python3 {_RUN_ID_SCRIPT} --branch-diff) \\\r\n"
+            f"cp /tmp/g {_REL}\n"
+            f'python3 "{_SCRIPT}" --state {_REL}'
+        ),
         # unbalanced quotes
         f'echo "x > {_REL}',
         f"echo 'x {_REL}",
@@ -262,7 +271,6 @@ def test_a_command_that_never_names_the_file_may_use_any_syntax(
         f"cat \\\n  {_REL}",
         f"# why\ncat {_REL}",
         f"cat {_REL}\n",
-        f"cat {_REL}\r\n",
     ],
     ids=lambda command: command[:60],
 )
@@ -389,6 +397,9 @@ def test_the_sanctioned_writer_is_allowed_by_absolute_path(
         f"python3 plugin-copy/guarded_writer.py --state {_REL}",
         f'python3 "{_SCRIPT}.evil" --state {_REL}',
         f'python3 "$UNKNOWN/guarded_writer.py" --state {_REL}',
+        # another variable joined to the plugin root changes the script run
+        f'python3 "$PWD{_SCRIPT}" --state {_REL}',
+        f'python3 "{_SCRIPT}$SUFFIX" --state {_REL}',
         f"python3 '{_SCRIPT}' --state {_REL}",
         f"python3 {_SCRIPT} --state {_REL}",
         # an interpreter flag, or code, ahead of the script

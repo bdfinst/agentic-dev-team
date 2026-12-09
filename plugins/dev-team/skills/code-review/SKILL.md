@@ -841,14 +841,19 @@ iteration cap but, on its own, no notion of finding *identity* across rounds
 — so nothing detects "this round found only residue from the last fix" or
 "we are churning". Classify every round's findings with the shared helper:
 
+`RUN_ID` identifies this changeset; the ledger is discarded if it belongs to a different one. Run exactly one of these two blocks, as one command. When step 9 will run (auto-scoped or `--since`), the gate writer finds this ledger by the branch diff's run id, so compute it the same way:
+
 ```bash
-# RUN_ID identifies this changeset; the ledger is discarded if it belongs to
-# a different one. When step 9 will run (auto-scoped or `--since`), the gate
-# writer finds this ledger by the branch diff's run id, so compute it the
-# same way:
 RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" --branch-diff)
-# Otherwise (`--path`, `--all`, full-repository fallback, sliced mode), hash
-# the target files:
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
+  --round <N> --findings <this-round's-findings.json> \
+  --run-id "$RUN_ID" \
+  --state .claude/memory/review-round-state.json
+```
+
+Otherwise (`--path`, `--all`, full-repository fallback, sliced mode), hash the target files:
+
+```bash
 RUN_ID=$(printf '%s\n' <target files> | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py")
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --round <N> --findings <this-round's-findings.json> \

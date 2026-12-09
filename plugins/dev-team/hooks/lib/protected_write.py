@@ -145,7 +145,6 @@ def _statements(command: str) -> list[str] | None:
     statements: list[str] = []
     line: list[str] = []
     at_line_start = True
-    command = command.replace("\r\n", "\n")
     size = len(command)
     i = 0
 
@@ -194,7 +193,8 @@ def _words(statement: str, *, expand_plugin_root: bool = False) -> list[str] | N
 
     With `expand_plugin_root`, a double-quoted `$VAR` is allowed and
     `$CLAUDE_PLUGIN_ROOT` is replaced by the hook's own value (None when
-    unset), so the word reads as the shell will see it."""
+    unset), so the word reads as the shell will see it. Any other `$VAR` stays
+    in the word as written, so a caller can refuse a word that holds one."""
     words: list[str] = []
     word: list[str] = []
     in_word = False
@@ -236,17 +236,18 @@ def _words(statement: str, *, expand_plugin_root: bool = False) -> list[str] | N
 
 def _double_quoted(body: str, expand_plugin_root: bool) -> str | None:
     """The text of a double-quoted `body`, or None when it holds a backtick or a
-    `$` this guard will not follow."""
+    `$` this guard will not follow. With `expand_plugin_root`, a plain `$VAR`
+    other than the plugin root is kept as written."""
     if "`" in body:
         return None
-    if expand_plugin_root:
-        root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
-        if _PLUGIN_ROOT_VARIABLE.search(body):
-            if not root:
-                return None
-            body = _PLUGIN_ROOT_VARIABLE.sub(lambda _match: root, body)
-        body = _VARIABLE.sub("", body)
-    return None if "$" in body else body
+    if not expand_plugin_root:
+        return None if "$" in body else body
+    root = os.environ.get("CLAUDE_PLUGIN_ROOT", "")
+    if _PLUGIN_ROOT_VARIABLE.search(body):
+        if not root:
+            return None
+        body = _PLUGIN_ROOT_VARIABLE.sub(lambda _match: root, body)
+    return None if "$" in _VARIABLE.sub("", body) else body
 
 
 def _runs_a_program(option: str) -> bool:

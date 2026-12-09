@@ -10,6 +10,7 @@ it allows. Only `write_pr_review_gate.py` writes the gate file, and only
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -243,6 +244,43 @@ def test_a_read_a_delete_a_look_alike_or_a_sanctioned_writer_is_allowed(
     done = _run(_bash(command, tmp_path), tmp_path)
 
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+    assert _blocked_events(tmp_path) == []
+
+
+# A documented block names a protected file when it holds one of these.
+_PROTECTED_NAME = re.compile(r"\.pr-review-passed(?![\w.-])|review-round-state\.json")
+
+
+def _bash_blocks(markdown: Path) -> list[str]:
+    """Each fenced bash block of `markdown`, with every `<placeholder>` filled
+    in as a caller would."""
+    text = markdown.read_text(encoding="utf-8")
+    blocks = re.findall(r"```bash\n(.*?)```", text, re.DOTALL)
+    return [re.sub(r"<[^<>\n]+>", "x", block) for block in blocks]
+
+
+_DOCUMENTED_CALLS = [
+    pytest.param(block, id=f"{markdown.relative_to(_PLUGIN)}#{index}")
+    for markdown in sorted(_PLUGIN.rglob("*.md"))
+    for index, block in enumerate(_bash_blocks(markdown))
+    if _PROTECTED_NAME.search(block)
+]
+_SETUP_GITIGNORE = next(
+    block
+    for block in _bash_blocks(_PLUGIN / "skills" / "setup" / "SKILL.md")
+    if "dev-team workflow runtime artifacts" in block
+)
+
+
+@pytest.mark.parametrize(
+    "block", [*_DOCUMENTED_CALLS, pytest.param(_SETUP_GITIGNORE, id="setup-gitignore")]
+)
+def test_a_documented_block_that_touches_a_protected_file_is_allowed(
+    block: str, tmp_path: Path
+) -> None:
+    done = _run(_bash(block, tmp_path), tmp_path)
+
+    assert (done.returncode, done.stderr) == (0, "")
     assert _blocked_events(tmp_path) == []
 
 
