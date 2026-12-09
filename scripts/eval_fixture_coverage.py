@@ -170,6 +170,10 @@ BENCHMARK_FILES = (
 )
 
 
+class MalformedBenchmarkError(Exception):
+    """A benchmark CSV cannot be read, is not valid CSV, or lacks its bug-id column."""
+
+
 @dataclass(frozen=True)
 class BenchmarkCase:
     case_id: str
@@ -199,16 +203,19 @@ def benchmark_cases(fixtures_dir: Path) -> list[BenchmarkCase]:
 def _bug_rows(
     path: Path, project: str, delimiter: str, id_column: str
 ) -> list[BenchmarkCase]:
-    with path.open(newline="", encoding="utf-8") as handle:
-        ids = (
-            row.get(id_column) or ""
-            for row in csv.DictReader(handle, delimiter=delimiter)
-        )
-        return [
-            BenchmarkCase(f"{project}-{bug_id.strip()}", project)
-            for bug_id in ids
-            if bug_id.strip()
-        ]
+    try:
+        with path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle, delimiter=delimiter)
+            if id_column not in (reader.fieldnames or ()):
+                raise MalformedBenchmarkError(f"{path}: no `{id_column}` column")
+            ids = [row.get(id_column) or "" for row in reader]
+    except (OSError, UnicodeDecodeError, csv.Error) as error:
+        raise MalformedBenchmarkError(f"{path}: {error}") from error
+    return [
+        BenchmarkCase(f"{project}-{bug_id.strip()}", project)
+        for bug_id in ids
+        if bug_id.strip()
+    ]
 
 
 class MalformedExpectedError(Exception):
@@ -418,6 +425,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     except MalformedExpectedError as error:
         print(f"error: malformed expected file {error}", file=sys.stderr)
+        return 2
+    except MalformedBenchmarkError as error:
+        print(f"error: malformed benchmark file {error}", file=sys.stderr)
         return 2
     except LensRosterError as error:
         print(f"error: {error}", file=sys.stderr)

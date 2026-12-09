@@ -7,6 +7,7 @@ the lens-validation mode builds the smallest corpus that shows one rule.
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import itertools
 import json
@@ -367,6 +368,40 @@ def test_each_bug_row_is_a_finding_case_seeded_by_its_project(tmp_path: Path) ->
 
 def test_a_missing_benchmark_directory_yields_no_cases(tmp_path: Path) -> None:
     assert efc.benchmark_cases(tmp_path / "absent") == []
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        pytest.param(b"\xff\xfe\x00bad", "codec", id="undecodable"),
+        pytest.param(b"id,other\n1,2\n", "bug.id", id="missing-id-column"),
+        pytest.param(b"", "bug.id", id="empty-file"),
+        pytest.param(
+            b"bug.id\n" + b"x" * (csv.field_size_limit() + 1) + b"\n",
+            "field larger",
+            id="field-too-large",
+        ),
+    ],
+)
+def test_an_unreadable_benchmark_csv_exits_2_naming_the_file_not_a_shortfall(
+    corpus: Corpus, tmp_path: Path, content: bytes, reason: str
+) -> None:
+    directory = tmp_path / "bench"
+    directory.mkdir()
+    broken = directory / "lang-active-bugs.csv"
+    broken.write_bytes(content)
+
+    res = _run(
+        *corpus.args(),
+        "--lens-validation",
+        "--benchmark-fixtures-dir",
+        str(directory),
+    )
+
+    assert res.returncode == 2
+    assert str(broken) in res.stderr
+    assert reason in res.stderr
+    assert "Traceback" not in res.stderr
 
 
 def test_benchmark_cases_count_for_correctness_review_only(

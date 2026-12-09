@@ -367,8 +367,8 @@ Each short count prints on its own line, in the form `<lens>: finding has N,
 needs M, short by K`. A seed over its share prints as a fraction and a
 percentage with the seed named. A seed that supplies exactly the maximum share
 passes. The script exits 1 when any lens is short, 0 when none is, and 2 when a
-directory is missing, an expected file is malformed, or the lens roster cannot
-be read. A seed over its share prints even when the lens is also short on seeds,
+directory is missing, an expected file or a benchmark CSV is malformed or
+unreadable, or the lens roster cannot be read. A seed over its share prints even when the lens is also short on seeds,
 and every such seed prints. A lens meets a minimum with cases it can run. A case
 that the lens harness cannot convert to grading constraints counts toward
 nothing.
@@ -391,7 +391,8 @@ harness to match.
   fixture with the same stem.
 - **Finding or clean.** The lens harness decides, through `grading_spec` in
   `scripts/lib/lens_validation/case_grading.py`. A `finding_ids` block is
-  clean when `expectedFindingIds` is empty. A `verdict` block is clean when
+  clean when `expectedFindingIds` is empty, and then any finding is a false
+  positive, whatever caps the block sets. A `verdict` block is clean when
   `expectedStatus` is `pass`; any other `verdict` block needs a `mustMention`
   keyword to be a finding case.
 - **`_calibration.seed`.** The clean seed a generated case mutates (see
