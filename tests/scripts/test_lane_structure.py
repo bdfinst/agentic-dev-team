@@ -116,6 +116,8 @@ def test_every_rule_the_hook_can_log_has_lane_wording():
         "dispatch-evidence-stale",
         "dispatch-evidence-different-content",
         "dispatch-evidence-missing",
+        "lens-roster-unresolvable",
+        "lens-roster-incomplete",
     }
     assert rules <= set(lane.GATE_RULE_WORDING)
 

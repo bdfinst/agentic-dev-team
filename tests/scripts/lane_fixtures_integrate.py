@@ -51,13 +51,14 @@ from _repo_root import REPO_ROOT
 import lane
 import lane_core
 from review_gate_hash import branch_diff_gate_hash
+from review_panel import full_review_panel
 
 PR_HOOK_PATH = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "pre_pr_review.py"
 
 GATE_RELATIVE_PATH = Path(".claude") / "memory" / ".pr-review-passed"
 LEDGER_RELATIVE_PATH = Path(".claude") / "metrics" / "boundary-events.jsonl"
-#: Two distinct registered review agents: the PR hook counts distinct names.
-GATE_DISPATCH_AGENTS = ("security-review", "structure-review")
+#: The full lens panel: the PR hook requires every lens the diff's roster needs.
+GATE_DISPATCH_AGENTS = full_review_panel()
 GATE_DISPATCH_AGE_SECONDS = 60
 #: How far outside the hook's recency window a "too old" dispatch is stamped.
 STALE_MARGIN_SECONDS = 120
@@ -198,7 +199,7 @@ def seed_one_dispatch(composed, gate_hash):
     )
 
 
-def seed_two_dispatches(composed, gate_hash):
+def seed_full_panel(composed, gate_hash):
     seed_gate(composed.path, composed.trunk_ref)
 
 
@@ -239,7 +240,7 @@ def seed_dispatches_for_other_content(composed, gate_hash):
 
 
 def seed_dispatch_failure(composed, gate_hash):
-    seed_two_dispatches(composed, gate_hash)
+    seed_full_panel(composed, gate_hash)
     append_ledger(
         composed.path,
         [

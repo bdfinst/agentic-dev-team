@@ -42,6 +42,7 @@ import artifact_paths
 import git_origin_host
 import git_safe_diff
 import review_gate_hash
+import review_roster_coverage
 
 #: Between the primary checkout's name and the lane name in a default path.
 LANE_DIR_INFIX = "-lane-"
@@ -644,6 +645,12 @@ GATE_RULE_WORDING = {
     "dispatch-evidence-missing": (
         "no review-agent dispatch was recorded for this content"
     ),
+    "lens-roster-unresolvable": (
+        "the review lenses this lane's diff requires could not be computed"
+    ),
+    "lens-roster-incomplete": (
+        "not every review lens this lane's diff requires was dispatched for this content"
+    ),
 }
 GATE_RULE_FALLBACK_WORDING = "the review gate rejected this lane"
 #: Shown as the rule when the hook gave no `matched_rule`.
@@ -655,29 +662,34 @@ def _gate_rejection_why(matched_rule: str) -> str:
     return f"{wording} (rule: {matched_rule or NO_RULE_NAMED})"
 
 
-def _changed_files(lane_path: Path, trunk_ref: str) -> list[str]:
-    """The paths of the lane's diff against trunk.
+def _branch_diff(lane_path: Path, trunk_ref: str):
+    """The lane's diff against trunk, as the review gate reads it.
 
     Raises `RefusalError` (`git command failed`) when git cannot say: a
     timeout, a launch failure or a non-zero exit.
     """
     target = f"{trunk_ref}...HEAD"
-    command = shlex.join(["git", "diff", "--name-only", target])
-    try:
-        completed = git_safe_diff.run_safe_git_diff(
-            ["--name-only"],
-            cwd=lane_path,
-            text=True,
-            target=target,
-            timeout=lane_core.GIT_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired as failure:
-        raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
-    except OSError as failure:
-        raise _git_failed(command, str(failure)) from failure
-    if completed.returncode != 0:
-        raise _git_failed(command, lane_core.git_message(completed))
-    return [line for line in completed.stdout.splitlines() if line]
+
+    def run_diff(flags: list[str]) -> str:
+        command = shlex.join(["git", "diff", *flags, target])
+        try:
+            completed = git_safe_diff.run_safe_git_diff(
+                flags,
+                cwd=lane_path,
+                text=True,
+                target=target,
+                timeout=lane_core.GIT_TIMEOUT_SECONDS,
+                config_overrides=review_roster_coverage.DIFF_CONFIG_OVERRIDES,
+            )
+        except subprocess.TimeoutExpired as failure:
+            raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
+        except OSError as failure:
+            raise _git_failed(command, str(failure)) from failure
+        if completed.returncode != 0:
+            raise _git_failed(command, lane_core.git_message(completed))
+        return completed.stdout
+
+    return review_roster_coverage.read_branch_diff(run_diff)
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:
@@ -749,7 +761,7 @@ def _review_gate_refusal(lane_path: Path, trunk_ref: str) -> lane_core.Refusal |
                 _gate_file(lane_path),
                 gate_hash,
                 str(lane_path),
-                _changed_files(lane_path, trunk_ref),
+                _branch_diff(lane_path, trunk_ref),
             )
             if verdict.passed:
                 return None

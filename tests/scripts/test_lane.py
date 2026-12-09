@@ -192,7 +192,7 @@ def test_a_guard_hit_renders_a_git_command_failed_block(
 def test_lane_imports_only_stdlib_lane_core_the_origin_classifier_and_the_gate_libraries():
     """The whitelist of plan decision 1 and A7, as far as this module uses it.
 
-    The three `hooks/lib` modules are the review gate's; `pre_pr_review` is
+    The four `hooks/lib` modules are the review gate's; `pre_pr_review` is
     loaded by path inside `_review_gate_refusal` and is not an import.
     """
     modules = imported_modules(SCRIPTS_DIR / "lane.py")
@@ -203,6 +203,7 @@ def test_lane_imports_only_stdlib_lane_core_the_origin_classifier_and_the_gate_l
         "artifact_paths",
         "git_safe_diff",
         "review_gate_hash",
+        "review_roster_coverage",
     }
 
 

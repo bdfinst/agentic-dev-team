@@ -72,6 +72,7 @@ from lane_fixtures_integrate import (
     seed_dispatch_failure,
     seed_dispatches_for_other_content,
     seed_doc_only_exemption,
+    seed_full_panel,
     seed_gate,
     seed_gate_is_a_directory,
     seed_hash_and_empty_ledger,
@@ -80,7 +81,6 @@ from lane_fixtures_integrate import (
     seed_missing,
     seed_old_dispatches,
     seed_one_dispatch,
-    seed_two_dispatches,
 )
 
 from _repo_root import REPO_ROOT
@@ -265,6 +265,9 @@ BLOCKING_GATE_STATES = {
     "right hash, dispatch-failure veto": GateState(
         seed_dispatch_failure, "lane.txt", "dispatch-failure-veto"
     ),
+    "right hash, one dispatch": GateState(
+        seed_one_dispatch, "lane.txt", "lens-roster-incomplete"
+    ),
     "gate file is a directory": GateState(
         seed_gate_is_a_directory, "lane.txt", "pre-pr-review"
     ),
@@ -275,10 +278,7 @@ BLOCKING_GATE_STATES = {
 
 #: The hook accepts, and the lane's check accepts.
 ACCEPTING_GATE_STATES = {
-    "right hash, one dispatch": GateState(seed_one_dispatch, "lane.txt", None),
-    "right hash, two distinct dispatches": GateState(
-        seed_two_dispatches, "lane.txt", None
-    ),
+    "right hash, full lens panel": GateState(seed_full_panel, "lane.txt", None),
     "right hash, doc-only exemption": GateState(
         seed_doc_only_exemption, "notes.md", None
     ),
@@ -552,24 +552,30 @@ def test_the_review_gate_restores_the_environment_when_the_evaluation_raises(
     assert dict(os.environ) == before
 
 
-def test_the_review_gates_changed_file_list_runs_filtered_and_with_a_timeout(
+def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
     composed_with_origin, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("GIT_DIR", str(other_repository(tmp_path) / ".git"))
-    seen: list[tuple[dict, str | None]] = []
+    seen: list[tuple[list[str], dict, str | None]] = []
     real = lane.git_safe_diff.run_safe_git_diff
 
-    def spy(*args, **kwargs):
-        seen.append((kwargs, os.environ.get("GIT_DIR")))
-        return real(*args, **kwargs)
+    def spy(flags, **kwargs):
+        seen.append((list(flags), kwargs, os.environ.get("GIT_DIR")))
+        return real(flags, **kwargs)
 
     monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", spy)
 
     refusals_for(composed_with_origin)
 
-    ((kwargs, git_dir),) = seen
-    assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
-    assert git_dir is None
+    assert [flags[0] for flags, _, _ in seen] == [
+        "--name-status",
+        "--numstat",
+        "--no-color",
+    ]
+    for _, kwargs, git_dir in seen:
+        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
+        assert kwargs["config_overrides"] == ("core.quotePath=false",)
+        assert git_dir is None
 
 
 @covers("tree mismatch")
@@ -1104,5 +1110,5 @@ def test_refusals_for_a_git_failure_in_the_review_gate_changed_files_stops_the_c
 
     assert block["refused"] == WHAT_GIT_FAILED
     assert expected_detail in block["why"]
-    assert "git diff --name-only" in block["why"]
+    assert "git diff --name-status" in block["why"]
     assert not git_calls_since(argv_spy, calls_before, "status")
