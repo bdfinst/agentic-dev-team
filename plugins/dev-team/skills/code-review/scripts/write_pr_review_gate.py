@@ -26,6 +26,11 @@ reason on stderr; any gate file from an earlier review is removed, so a
 refused review never leaves a gate the PR hook could accept. A refusal also
 covers an evidence module that cannot be imported.
 
+One review at a time per branch: the round ledger and the gate file each have
+one path per repository, so two sessions reviewing the same branch share them.
+Each refusal and write is decided from the files as they are then; nothing locks
+them against the other session.
+
 What this does not prove: `--overall` and `--escalated` are the caller's
 report of the review's result, and a model can still write the gate file
 by a path the write guard does not recognize. The PR hook's ledger and roster
@@ -45,9 +50,6 @@ from typing import NamedTuple
 _HOOKS_DIR = Path(__file__).resolve().parents[3] / "hooks"
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 
-_ROUND_LEDGER_FILE_NAME = "review-round-state.json"
-# A last round before this one never entered the fix loop.
-_FIRST_FIX_LOOP_ROUND = 2
 _UNBLOCK_HINT = (
     "fix the outstanding findings and rerun /dev-team:code-review; "
     "its round 1 resets the round ledger"
@@ -86,7 +88,7 @@ def _refuse(reason: str, gate_file: Path | None) -> int:
     return 1
 
 
-class LedgerVerdict(NamedTuple):
+class RoundLedgerVerdict(NamedTuple):
     """What the round ledger says about this review: the `refusal` reason, or
     `None` when it does not refuse; and a `notice` for stderr, or `None`."""
 
@@ -94,25 +96,7 @@ class LedgerVerdict(NamedTuple):
     notice: str | None = None
 
 
-def _escalation_cause(outcome, finding_signature) -> str | None:
-    """The refusal's cause phrase for a ledger whose last round ended as
-    `outcome` says; `None` when the review did not escalate."""
-    reason = outcome.reason
-    if reason == finding_signature.REASON_CONVERGED:
-        return None
-    if reason == finding_signature.REASON_ROUND_CAP:
-        return "round cap reached"
-    if reason is None:
-        # Round 1 with no reason is a review that never entered the fix loop.
-        entered_fix_loop = (
-            outcome.round_number is not None
-            and outcome.round_number >= _FIRST_FIX_LOOP_ROUND
-        )
-        return "fix loop unfinished" if entered_fix_loop else None
-    return f"fix loop ended with {reason}"
-
-
-def _ledger_verdict(cwd: str, files: list[str]) -> LedgerVerdict:
+def _round_ledger_verdict(cwd: str, files: list[str]) -> RoundLedgerVerdict:
     """What this review's round ledger says. A ledger that is no evidence (see
     `finding_signature`) never refuses; one for another changeset adds a
     notice. An error reading it refuses: the escalation question stays open."""
@@ -121,19 +105,18 @@ def _ledger_verdict(cwd: str, files: list[str]) -> LedgerVerdict:
         finding_signature = _import_module("finding_signature", _SCRIPTS_DIR)
         artifact_paths = _import_hooks_lib_module("artifact_paths")
         outcome = finding_signature.last_round_outcome(
-            artifact_paths.resolve_file("memory", _ROUND_LEDGER_FILE_NAME, cwd),
+            artifact_paths.resolve_file(
+                "memory", artifact_paths.ROUND_LEDGER_FILE_NAME, cwd
+            ),
             run_id,
         )
         notice = _OTHER_CHANGESET_NOTICE if outcome.other_changeset else None
-        if not outcome.found:
-            return LedgerVerdict(notice=notice)
-        cause = _escalation_cause(outcome, finding_signature)
+        cause = outcome.escalation_cause()
     except Exception as error:  # noqa: BLE001 - fail closed: refuse, never write
-        return LedgerVerdict(refusal=f"could not read the round ledger: {error}")
+        return RoundLedgerVerdict(refusal=f"could not read the round ledger: {error}")
     if cause is None:
-        return LedgerVerdict(notice=notice)
-    position = f" at round {outcome.round_number}" if outcome.round_number else ""
-    return LedgerVerdict(refusal=f"{cause}{position}; {_UNBLOCK_HINT}", notice=notice)
+        return RoundLedgerVerdict(notice=notice)
+    return RoundLedgerVerdict(refusal=f"{cause}; {_UNBLOCK_HINT}", notice=notice)
 
 
 def main(argv=None) -> int:
@@ -167,25 +150,24 @@ def main(argv=None) -> int:
     except Exception as error:  # noqa: BLE001 - fail closed: refuse, never write
         return _refuse(f"could not load the evidence check: {error}", gate_file)
     try:
-        prepared = evidence.prepare_gate(cwd)
+        state = evidence.read_gate_inputs(cwd)
     except Exception:  # noqa: BLE001 - fail closed: refuse, never write
-        prepared = None
-    if prepared is None:
+        state = None
+    if state is None:
         return _refuse("could not compute the branch diff", gate_file)
-    current_hash, diff, _ = prepared
 
-    ledger = _ledger_verdict(cwd, diff.files)
-    if ledger.notice:
-        print(ledger.notice, file=sys.stderr)
-    if ledger.refusal is not None:
-        return _refuse(ledger.refusal, gate_file)
+    round_ledger = _round_ledger_verdict(cwd, state.diff.files)
+    if round_ledger.notice:
+        print(round_ledger.notice, file=sys.stderr)
+    if round_ledger.refusal is not None:
+        return _refuse(round_ledger.refusal, gate_file)
 
-    verdict = evidence.evidence_verdict(current_hash, cwd, diff)
+    verdict = evidence.evidence_verdict(state.current_hash, cwd, state.diff)
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 
     _import_hooks_lib_module("atomic_state").atomic_write(
-        gate_file, current_hash + "\n", fail_open=False
+        gate_file, state.current_hash + "\n", fail_open=False
     )
     print(f"wrote {gate_file}")
     return 0

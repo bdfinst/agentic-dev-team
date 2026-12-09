@@ -551,20 +551,24 @@ def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _write_ledger(path, *, run_id="abc", started_at=None, rounds=None):
-    path.write_text(
-        json.dumps(
-            {
-                "run_id": run_id,
-                "started_at": started_at or _stamp(_CLOCK - timedelta(hours=1)),
-                "all_keys": [],
-                "rounds": (
-                    [{"round": 4, "reason": "round-cap"}] if rounds is None else rounds
-                ),
-            }
+#: `_write_ledger`'s `started_at` for "the usual start time" and for "no
+#: `started_at` key at all".
+_USUAL = object()
+_OMITTED = object()
+
+
+def _write_ledger(path, *, run_id="abc", started_at=_USUAL, rounds=None):
+    ledger = {
+        "run_id": run_id,
+        "started_at": (
+            _stamp(_CLOCK - timedelta(hours=1)) if started_at is _USUAL else started_at
         ),
-        encoding="utf-8",
-    )
+        "all_keys": [],
+        "rounds": [{"round": 4, "reason": "round-cap"}] if rounds is None else rounds,
+    }
+    if started_at is _OMITTED:
+        del ledger["started_at"]
+    path.write_text(json.dumps(ledger), encoding="utf-8")
 
 
 class TestLastRoundOutcome:
@@ -654,7 +658,7 @@ class TestLastRoundOutcome:
     @pytest.mark.parametrize(
         "started_at",
         [
-            None,
+            _OMITTED,
             "",
             "yesterday",
             "2026-12-09 11:00:00",
@@ -668,13 +672,7 @@ class TestLastRoundOutcome:
         """An unknown age can never expire, so it must not refuse a review
         forever."""
         state = tmp_path / "s.json"
-        _write_ledger(state)
-        ledger = json.loads(state.read_text(encoding="utf-8"))
-        if started_at is None:
-            del ledger["started_at"]
-        else:
-            ledger["started_at"] = started_at
-        state.write_text(json.dumps(ledger), encoding="utf-8")
+        _write_ledger(state, started_at=started_at)
 
         outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
 
@@ -688,6 +686,55 @@ class TestLastRoundOutcome:
         fs.last_round_outcome(state, "abc", now=_CLOCK)
 
         assert state.read_text(encoding="utf-8") == before
+
+
+class TestEscalationCause:
+    """Whether a ledger's last round is an escalation, and how to say so."""
+
+    @pytest.mark.parametrize(
+        ("outcome", "cause"),
+        [
+            (fs.RoundOutcome(True, "converged", 3, False), None),
+            (
+                fs.RoundOutcome(True, "round-cap", 4, False),
+                "round cap reached at round 4",
+            ),
+            (fs.RoundOutcome(True, None, 2, False), "fix loop unfinished at round 2"),
+            (fs.RoundOutcome(True, None, 3, False), "fix loop unfinished at round 3"),
+            (fs.RoundOutcome(True, None, 1, False), None),
+            (
+                fs.RoundOutcome(True, "stalled", 3, False),
+                "fix loop ended with stalled at round 3",
+            ),
+            (fs.RoundOutcome(False, None, None, False), None),
+            (fs.RoundOutcome(False, None, None, True), None),
+        ],
+        ids=[
+            "converged",
+            "round-cap",
+            "unfinished-at-2",
+            "unfinished-at-3",
+            "report-only-round-1",
+            "other-reason",
+            "no-ledger",
+            "other-changeset",
+        ],
+    )
+    def test_the_cause_names_how_the_loop_ended_or_is_none(self, outcome, cause):
+        assert outcome.escalation_cause() == cause
+
+    def test_a_last_round_with_no_reason_and_no_round_number_is_unfinished(
+        self, tmp_path
+    ):
+        """Without a round number the loop cannot be shown to have stayed in
+        round 1, so it counts as an unfinished fix loop."""
+        state = tmp_path / "s.json"
+        _write_ledger(state, rounds=[{"reason": None}])
+
+        outcome = fs.last_round_outcome(state, "abc", now=_CLOCK)
+
+        assert outcome.round_number is None
+        assert outcome.escalation_cause() == "fix loop unfinished"
 
 
 def test_round_one_with_no_findings_over_a_round_capped_ledger_converges(tmp_path):

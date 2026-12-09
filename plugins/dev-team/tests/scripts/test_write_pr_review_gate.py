@@ -430,26 +430,37 @@ def test_a_ledger_for_another_changeset_is_noted_and_leaves_the_decision_to_the_
     assert (repo / _GATE).read_text().strip() == subject_hash
 
 
+def _arrange_no_ledger(repo: Path) -> None:
+    """Leave the round ledger absent."""
+
+
+def _arrange_a_malformed_ledger(repo: Path) -> None:
+    (repo / _ROUND_LEDGER).parent.mkdir(parents=True, exist_ok=True)
+    (repo / _ROUND_LEDGER).write_text("{not json", encoding="utf-8")
+
+
+def _arrange_a_ledger_with_no_rounds(repo: Path) -> None:
+    _write_round_ledger(repo, reason=None, rounds=[])
+
+
+def _arrange_a_ledger_a_day_and_a_minute_old(repo: Path) -> None:
+    _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=24, minutes=1))
+
+
 @pytest.mark.parametrize(
-    "ledger",
+    "arrange",
     [
-        pytest.param(None, id="absent"),
-        pytest.param("{not json", id="malformed"),
-        pytest.param([], id="empty-rounds"),
-        pytest.param(timedelta(hours=24, minutes=1), id="24h01m-old"),
+        pytest.param(_arrange_no_ledger, id="absent"),
+        pytest.param(_arrange_a_malformed_ledger, id="malformed"),
+        pytest.param(_arrange_a_ledger_with_no_rounds, id="empty-rounds"),
+        pytest.param(_arrange_a_ledger_a_day_and_a_minute_old, id="24h01m-old"),
     ],
 )
 def test_an_unusable_round_ledger_is_no_evidence_so_the_gate_is_written(
-    repo: Path, ledger: str | list | timedelta | None
+    repo: Path, arrange
 ) -> None:
     subject_hash = _dispatched(repo, _roster(repo))
-    if isinstance(ledger, timedelta):
-        _write_round_ledger(repo, reason="round-cap", age=ledger)
-    elif isinstance(ledger, list):
-        _write_round_ledger(repo, reason=None, rounds=ledger)
-    elif ledger is not None:
-        (repo / _ROUND_LEDGER).parent.mkdir(parents=True, exist_ok=True)
-        (repo / _ROUND_LEDGER).write_text(ledger, encoding="utf-8")
+    arrange(repo)
 
     result = _run_gate_writer(repo, "--overall", "pass")
 
@@ -557,3 +568,79 @@ def test_the_escalation_flag_refuses_over_a_ledger_for_another_changeset(
 
     assert result.returncode == 1
     assert not (repo / _GATE).exists()
+
+
+# -- The real round ledger writer and the gate writer, end to end ------------
+
+_FINDING_SIGNATURE = (
+    _PLUGIN / "skills" / "code-review" / "scripts" / "finding_signature.py"
+)
+
+
+def _record_round(repo: Path, round_number: int, findings: list[dict]) -> dict:
+    """Run `finding_signature.py` for one round the way `/code-review` step 6a
+    does: this branch's run id, the findings on stdin, the repo's ledger."""
+    completed = subprocess.run(
+        [
+            "python3",
+            str(_FINDING_SIGNATURE),
+            "--round",
+            str(round_number),
+            "--run-id",
+            _run_id(repo),
+            "--state",
+            str(_ROUND_LEDGER),
+        ],
+        input=json.dumps(findings),
+        cwd=str(repo),
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(completed.stdout)
+
+
+def _new_finding(round_number: int) -> dict:
+    """A finding no earlier round reported, so the loop has more to fix."""
+    topics = ["unchecked cache lookup", "leaked file handle", "stale lock", "bad retry"]
+    return {
+        "agent": "correctness-review",
+        "file": f"src/module_{'abcd'[round_number - 1]}.js",
+        "line": 10,
+        "rule": f"rule-{'abcd'[round_number - 1]}",
+        "severity": "error",
+        "confidence": "high",
+        "message": topics[round_number - 1],
+    }
+
+
+def test_a_fix_loop_that_reaches_the_round_cap_in_the_real_ledger_refuses_the_gate(
+    repo: Path,
+) -> None:
+    _dispatched(repo, _roster(repo))
+    _leave_gate_from_earlier_review(repo)
+
+    outcomes = [
+        _record_round(repo, number, [_new_finding(number)]) for number in range(1, 5)
+    ]
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert [o["terminate"] for o in outcomes] == [False, False, False, True]
+    assert outcomes[-1]["reason"] == "round-cap"
+    assert result.returncode == 1
+    assert "round cap reached at round 4" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
+def test_a_fix_loop_that_converges_in_the_real_ledger_writes_the_gate(
+    repo: Path,
+) -> None:
+    subject_hash = _dispatched(repo, _roster(repo))
+
+    outcome = _record_round(repo, 1, [])
+    result = _run_gate_writer(repo, "--overall", "pass")
+
+    assert outcome["reason"] == "converged"
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (repo / _GATE).read_text().strip() == subject_hash

@@ -343,6 +343,9 @@ RESET_STALE = "stale-state"
 #: Any round after the first resumes a stored ledger.
 _RESUMING_ROUND = 2
 
+#: A last round before this one never entered the fix loop.
+_FIRST_FIX_LOOP_ROUND = 2
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime(_ISO_FORMAT)
@@ -429,6 +432,25 @@ class RoundOutcome(NamedTuple):
     reason: str | None
     round_number: int | None
     other_changeset: bool
+
+    def escalation_cause(self) -> str | None:
+        """Why the review escalated, as a phrase for a refusal, or `None` when
+        it did not: no usable ledger, a converged loop, or a review that stopped
+        at round 1 (report-only, never in the fix loop).
+
+        A last round with no `reason` and no round number cannot be shown to
+        have stayed in round 1, so it counts as an unfinished fix loop."""
+        if not self.found or self.reason == REASON_CONVERGED:
+            return None
+        position = f" at round {self.round_number}" if self.round_number else ""
+        if self.reason == REASON_ROUND_CAP:
+            return f"round cap reached{position}"
+        if self.reason is None:
+            entered_fix_loop = (
+                self.round_number is None or self.round_number >= _FIRST_FIX_LOOP_ROUND
+            )
+            return f"fix loop unfinished{position}" if entered_fix_loop else None
+        return f"fix loop ended with {self.reason}{position}"
 
 
 def last_round_outcome(state_path, run_id, *, now=None) -> RoundOutcome:
