@@ -5,14 +5,14 @@ from __future__ import annotations
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import lens_artifacts
 import pytest
+from lens_artifacts import CORRECTNESS, GENERALIST, LENS
 from lens_validation import lens_run
+from lens_validation.labels import BASELINE_AGENT
 from lens_validation.metrics import LensMetrics, TrialCounts, lens_metrics
 from model_effort.outcome import TrialKind
 
-LENS = "concurrency-review"
 MATCH, MISS, ERROR = TrialKind.MATCH, TrialKind.MISS, TrialKind.HARNESS_ERROR
-
-GENERALIST, CORRECTNESS = "B-generalist", "B-correctness"
+PASS_OUTCOME, ERROR_OUTCOME = lens_artifacts.PASS, lens_artifacts.ERROR
 
 
 def metrics_of(*raws: dict) -> LensMetrics:
@@ -93,13 +93,54 @@ class TestUniqueCatches:
 
         assert metrics_of(raw).mean_cost_usd == pytest.approx(0.30)
 
+    def test_a_paid_harness_error_and_a_replaced_trial_count_towards_the_mean_cost_and_wall_clock(
+        self,
+    ):
+        raw = lens_artifacts.corpus_run(
+            LENS,
+            {},
+            findings=1,
+            clean=0,
+            trials={
+                (LENS, "f000"): (
+                    ERROR_OUTCOME,
+                    PASS_OUTCOME,
+                    PASS_OUTCOME,
+                    PASS_OUTCOME,
+                )
+            },
+            superseded={(LENS, "f000", 1)},
+        )
+        lens_artifacts.set_trial(
+            raw, LENS, "f000", 1, cost_usd=0.90, wall_clock_s=100.0
+        )
+
+        result = metrics_of(raw)
+
+        # The replaced harness error was dispatched and paid for: (0.90 + 3 * 0.30) / 4.
+        assert result.mean_cost_usd == pytest.approx(0.45)
+        assert result.mean_wall_clock_s == pytest.approx((100.0 + 3 * 40.0) / 4)
+
+    def test_a_trial_with_no_reported_cost_still_counts_towards_the_mean_wall_clock(
+        self,
+    ):
+        raw = lens_artifacts.corpus_run(LENS, {LENS: {0}}, findings=1, clean=0)
+        lens_artifacts.set_trial(
+            raw, LENS, "f000", 1, cost_usd=0.0, cost_reported=False, wall_clock_s=100.0
+        )
+
+        result = metrics_of(raw)
+
+        assert result.mean_cost_usd == pytest.approx(0.30)
+        assert result.mean_wall_clock_s == pytest.approx((100.0 + 2 * 40.0) / 3)
+
     def test_a_lens_with_no_clean_case_has_no_false_positive_rate(self):
         raw = lens_artifacts.corpus_run(LENS, {LENS: {0}}, findings=1, clean=0)
 
         assert metrics_of(raw).lens_false_positive_rate is None
 
 
-CORRECTNESS_REVIEW = "correctness-review"
+CORRECTNESS_REVIEW = BASELINE_AGENT
 
 
 class TestCorrectnessReviewIsJudgedAgainstTheGeneralistOnly:
@@ -194,9 +235,8 @@ class TestHarnessErrors:
                     lens_artifacts.PASS,
                 )
             },
+            superseded={(LENS, "f000", 1)},
         )
-        [lens_arm] = [arm for arm in raw["arms"] if arm["label"] == LENS]
-        lens_arm["fixtures"][0]["trials"][0]["superseded"] = True
 
         metrics = metrics_of(raw)
 
@@ -315,6 +355,28 @@ class TestPooledRuns:
         assert metrics.finding_case_count == 3
         assert metrics.unique_catches == 1
         assert metrics.run_ids == ("run-a", "run-b")
+
+    def test_a_later_run_that_omits_an_arm_on_a_case_replaces_the_whole_case(self):
+        everyone = {
+            "f000": lens_artifacts.CAUGHT,
+        }
+        earlier = lens_artifacts.run_artifact(
+            LENS,
+            {LENS: everyone, GENERALIST: everyone, CORRECTNESS: everyone},
+            run_id="run-a",
+        )
+        later = lens_artifacts.run_artifact(
+            LENS, {LENS: everyone, CORRECTNESS: everyone}, run_id="run-b"
+        )
+
+        result = metrics_of(earlier, later)
+
+        assert result.finding_case_count == 0, (
+            "the generalist has no trial left on f000"
+        )
+        [case] = result.ungradeable_cases
+        assert case.case_id == "f000"
+        assert case.trials[GENERALIST] == TrialCounts(0, 0, 0)
 
     def test_runs_of_different_lenses_are_refused(self):
         with pytest.raises(ValueError, match="exactly one lens"):

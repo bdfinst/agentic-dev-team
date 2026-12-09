@@ -34,7 +34,7 @@ class TestWilsonInterval:
         lower, upper = stats.wilson_interval(80, 80)
 
         assert upper == 1.0
-        assert lower < 1.0
+        assert lower == pytest.approx(0.954, abs=0.001)
 
     @pytest.mark.parametrize(("k", "n"), [(-1, 10), (11, 10), (0, 0), (0, -5)])
     def test_counts_outside_zero_to_n_are_refused(self, k, n):

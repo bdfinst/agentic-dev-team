@@ -9,6 +9,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import lens_artifacts
+from lens_artifacts import CORRECTNESS, GENERALIST
 from lens_run import CLEAN_VERDICT, RACE_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation.decision_report import TABLE_HEADER
 from lens_world import FINDING_CASES, LENS, finding_block, write_case
@@ -16,7 +17,6 @@ from lens_world import FINDING_CASES, LENS, finding_block, write_case
 from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "scripts" / "lens_roster_decide.py"
-GENERALIST, CORRECTNESS = "B-generalist", "B-correctness"
 PASS, ERROR = lens_artifacts.PASS, lens_artifacts.ERROR
 
 

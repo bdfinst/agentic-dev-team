@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import lens_artifacts
 import pytest
+from lens_artifacts import CORRECTNESS, GENERALIST, LENS
 from lens_validation import decide, field_evidence, lens_run, metrics
+from lens_validation.labels import BASELINE_AGENT
 
-LENS = "concurrency-review"
-GENERALIST, CORRECTNESS = "B-generalist", "B-correctness"
-CORRECTNESS_REVIEW = "correctness-review"
+CORRECTNESS_REVIEW = BASELINE_AGENT
 
 
 def decision_of(raw: dict, field_share: float | None = None) -> decide.Decision:
@@ -21,6 +22,28 @@ def decision_of(raw: dict, field_share: float | None = None) -> decide.Decision:
 
 def run_of(lens: str = LENS, **kwargs) -> dict:
     return lens_artifacts.corpus_run(lens, **kwargs)
+
+
+def metrics_with(**fields) -> metrics.LensMetrics:
+    """Metrics of a lens that is neither clearly cut nor clearly kept, with `fields` replaced."""
+    straddling = metrics.LensMetrics(
+        lens=LENS,
+        run_ids=("run-1",),
+        finding_case_count=80,
+        clean_case_count=20,
+        own_finding_case_count=80,
+        unique_catches=4,
+        unique_rate_interval=(0.02, 0.10),
+        unique_severities={},
+        lens_false_positive_rate=0.0,
+        stronger_baseline=CORRECTNESS,
+        baseline_false_positive_rate=0.10,
+        mean_cost_usd=0.30,
+        mean_wall_clock_s=40.0,
+        harness_errors={},
+        ungradeable_cases=(),
+    )
+    return dataclasses.replace(straddling, **fields)
 
 
 class TestCut:
@@ -41,10 +64,42 @@ class TestCut:
         assert lens.unique_catches == 0
         assert decide.decide(lens, None).kind == "cut"
 
+    def test_zero_unique_catches_at_the_cap_is_cut_not_run_occasionally(self):
+        raw = run_of(caught={}, findings=decide.CORPUS_CAP)
+
+        decision = decision_of(raw)
+
+        assert (decision.kind, decision.reason) == (
+            "cut",
+            "unique-catch upper bound below 5%",
+        )
+
     def test_zero_unique_catches_in_60_cases_is_not_enough_to_cut(self):
         raw = run_of(caught={}, findings=60)
 
         assert decision_of(raw).kind == "ambiguous"
+
+
+class TestThresholdEdges:
+    def test_an_upper_bound_of_exactly_the_threshold_is_not_cut(self):
+        lens = metrics_with(unique_rate_interval=(0.0, decide.CUT_THRESHOLD))
+
+        assert decide.decide(lens, None).kind == "ambiguous"
+
+    def test_an_upper_bound_just_below_the_threshold_is_cut(self):
+        lens = metrics_with(unique_rate_interval=(0.0, decide.CUT_THRESHOLD - 1e-9))
+
+        assert decide.decide(lens, None).kind == "cut"
+
+    def test_a_lower_bound_of_exactly_the_threshold_is_eligible_to_be_kept(self):
+        lens = metrics_with(unique_rate_interval=(decide.CUT_THRESHOLD, 0.30))
+
+        assert decide.decide(lens, None).kind == "keep"
+
+    def test_a_lower_bound_just_below_the_threshold_is_not_kept(self):
+        lens = metrics_with(unique_rate_interval=(decide.CUT_THRESHOLD - 1e-9, 0.30))
+
+        assert decide.decide(lens, None).kind == "ambiguous"
 
 
 class TestAboveTheThreshold:
@@ -101,13 +156,37 @@ class TestAboveTheThreshold:
 
         assert decision_of(raw).reason == "no gradeable clean case"
 
-    def test_correctness_review_matching_b_correctness_is_not_cut(self):
+    def test_correctness_review_with_a_unique_catch_over_the_generalist_alone_runs_occasionally(
+        self,
+    ):
         raw = run_of(
             CORRECTNESS_REVIEW,
             caught={CORRECTNESS: range(30), GENERALIST: range(10)},
         )
 
-        assert decision_of(raw).kind != "cut"
+        decision = decision_of(raw)
+
+        assert (decision.kind, decision.reason) == (
+            "run-occasionally",
+            "false positives",
+        )
+
+    def test_correctness_review_with_fewer_false_positives_than_the_generalist_is_kept(
+        self,
+    ):
+        raw = run_of(
+            CORRECTNESS_REVIEW,
+            caught={CORRECTNESS: range(30), GENERALIST: range(10)},
+            flagged={GENERALIST: {0}},
+        )
+
+        decision = decision_of(raw)
+
+        assert decision.kind == "keep"
+        assert decision.reason == (
+            "unique-catch lower bound at or above 5%, with fewer false positives "
+            f"than {GENERALIST}"
+        )
 
 
 def errors_on(*indexes: int) -> dict[str, str]:
@@ -163,6 +242,14 @@ class TestCapAndAmbiguity:
         assert decision.kind == "ambiguous"
         assert decision.next_corpus_size == 160
         assert "160" in decision.reason
+
+    def test_one_case_short_of_the_cap_extends_the_corpus_to_the_cap(self):
+        raw = run_of(caught={LENS: range(10)}, findings=decide.CORPUS_CAP - 1)
+
+        decision = decision_of(raw)
+
+        assert decision.kind == "ambiguous"
+        assert decision.next_corpus_size == decide.CORPUS_CAP
 
     def test_the_next_size_never_passes_the_cap(self):
         raw = run_of(caught={LENS: range(8)}, findings=160)
@@ -227,13 +314,6 @@ class TestRuleOrder:
         )
 
         assert decision_of(raw, field_share=0.0).reason == "rare"
-
-    def test_keep_decides_before_false_positives(self):
-        raw = run_of(
-            caught={LENS: range(20)}, flagged={CORRECTNESS: {0}, GENERALIST: {0}}
-        )
-
-        assert decision_of(raw).kind == "keep"
 
 
 def evidence_lines(*categories: list[str]) -> list[str]:

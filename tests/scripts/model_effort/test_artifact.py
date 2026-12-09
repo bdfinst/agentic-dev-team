@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
+from ab_constants import ARM_ESTIMATE
 from ab_results import (
     READ_ONLY_PROFILE,
     arm_run_of,
@@ -135,14 +136,11 @@ class TestReadArms:
                 trial_result(Outcome.PASS, cost=0.25),
             ],
         )
-        totals = built["arms"][0]["totals"]
 
         [arm] = artifact.read_artifact(built).arms
 
-        assert arm.charged_usd == pytest.approx(
-            totals["actual_cost_usd"] + totals["unreported_trials_estimate_usd"]
-        )
-        assert arm.charged_usd > 0.75, "the unreported trial is charged its estimate"
+        # The two reported costs, plus the arm's flat per-trial estimate for the timeout that reported none.
+        assert arm.charged_usd == pytest.approx(0.5 + 0.25 + ARM_ESTIMATE)
         assert arm.finished_outcomes == (Outcome.GRADED_FAIL, Outcome.PASS)
 
     def test_a_run_reads_back_which_cases_expect_no_finding(self):

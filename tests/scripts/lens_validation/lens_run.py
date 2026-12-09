@@ -12,13 +12,12 @@ from ab_constants import SONNET_MODEL_ID, TRIAL_COST
 from ab_results import TIMED_OUT_RECORD
 from ab_signals import signal_own_thread
 from ab_stub_claude import verdict_call
+from lens_artifacts import CORRECTNESS, GENERALIST
 from lens_world import FINDING_CASES, LENS, OUTSIDE_CASE, LensWorld
 from model_effort import process_record
 from model_effort.deps import Deps
 
 TRIALS = 3
-GENERALIST = "B-generalist"
-CORRECTNESS = "B-correctness"
 ARMS = (GENERALIST, CORRECTNESS, LENS)
 # What a stubbed trial reports it cost.
 PER_TRIAL_USD = TRIAL_COST

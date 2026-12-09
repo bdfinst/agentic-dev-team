@@ -16,9 +16,9 @@ from pathlib import Path
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import model_effort_ab
 from ab_inputs import FixedRng
+from lens_artifacts import LENS
 from model_effort import paths
 
-LENS = "concurrency-review"
 OTHER_LENS = "test-review"
 FINDING_CASES = ("lost-update-a", "lost-update-b")
 CLEAN_CASE = "guarded-counter"

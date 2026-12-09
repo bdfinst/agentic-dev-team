@@ -7,10 +7,9 @@ import json
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import lens_artifacts
 import pytest
+from lens_artifacts import LENS
 from lens_validation import lens_artifact, lens_run
 from model_effort.errors import UsageError
-
-LENS = "concurrency-review"
 
 
 class TestLoadLensRun:
