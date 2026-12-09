@@ -77,16 +77,15 @@ ACTIONABLE_SEVERITIES = frozenset({"error", "warning"})
 #: Confidences that justify another fix-dispatch round from round 2 onward.
 ACTIONABLE_CONFIDENCES = frozenset({"high", "medium"})
 
-#: Total dispatch rounds (initial panel + fix-loop rounds) after which the
-#: loop escalates to a human with the round ledger as evidence. Applied to
-#: #1619's case study this would have surfaced the churn at round 4 rather
-#: than round 9.
+#: The last dispatch round (initial panel + fix-loop rounds) the loop may use.
+#: A finding that still clears the severity floor in that round escalates to a
+#: human with the round ledger as evidence; a round with none converges.
 MAX_ROUNDS = 4
 
 #: A round's `reason`: the loop ended because no new actionable finding was left.
 REASON_CONVERGED = "converged"
 
-#: A round's `reason`: the loop ended because it hit `MAX_ROUNDS`.
+#: A round's `reason`: the loop hit `MAX_ROUNDS` with a finding still actionable.
 REASON_ROUND_CAP = "round-cap"
 
 _TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?")
@@ -300,11 +299,11 @@ def classify_round(
 
     actionable_new = [f for f in new if is_actionable(f, honor_verdict=honor_verdict)]
 
-    outstanding = actionable_new or any(
+    has_actionable_finding = bool(actionable_new) or any(
         is_actionable(f, honor_verdict=honor_verdict) for f in carried
     )
 
-    if round_number >= MAX_ROUNDS and outstanding:
+    if round_number >= MAX_ROUNDS and has_actionable_finding:
         terminate, reason = True, REASON_ROUND_CAP
     elif not actionable_new:
         terminate, reason = True, REASON_CONVERGED
