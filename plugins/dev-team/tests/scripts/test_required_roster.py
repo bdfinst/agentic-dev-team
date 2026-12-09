@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from _repo_root import REPO_ROOT as _REPO_ROOT
 
 _SCRIPT = (
@@ -163,28 +165,37 @@ def test_a_malformed_review_config_disables_nothing(tmp_path: Path) -> None:
     assert _roster(repo)["lenses"] == expected
 
 
-def test_an_unreadable_registry_yields_no_roster(monkeypatch) -> None:
-    monkeypatch.setattr(
-        _required_roster_module.select_lenses,
-        "resolve_lenses",
-        lambda *a, **k: (["security-review"], ["unreadable-registry: gone"]),
-    )
-
+def test_an_unreadable_registry_yields_no_roster(tmp_path: Path) -> None:
     assert (
-        _required_roster_module.required_roster(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+        _required_roster_module.required_roster(
+            ["a.ts"],
+            ["a.ts"],
+            "1\t0\ta.ts\n",
+            "",
+            registry=tmp_path / "no-such-registry.md",
+        )
         is None
     )
 
 
-def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(monkeypatch) -> None:
-    monkeypatch.setattr(
-        _required_roster_module,
-        "required_roster",
-        lambda *a, **k: {"lenses": [], "skipped": {}},
-    )
-    diff = branch_diff.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
+def _repo_whose_review_config_disables_every_required_lens(tmp_path: Path) -> Path:
+    """A branch whose merge base disables every lens its diff requires, so the
+    roster comes back empty for a non-empty diff."""
+    repo = _branch_adding(tmp_path, "a.ts", "v1\n")
+    config = {"agents": {lens: {"enabled": False} for lens in _roster(repo)["lenses"]}}
+    _commit_on(repo, "main", "review-config.json", json.dumps(config))
+    _rebase_feature_onto_main(repo)
+    return repo
 
-    assert review_roster_coverage.roster_for(diff, None) is None
+
+def test_an_empty_roster_for_a_non_empty_diff_is_unresolvable(tmp_path: Path) -> None:
+    repo = _repo_whose_review_config_disables_every_required_lens(tmp_path)
+    diff = branch_diff.read_branch_diff(
+        branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
+    )
+
+    assert diff.files == ["a.ts"]
+    assert review_roster_coverage.roster_for(diff, str(repo)) is None
 
 
 def test_a_non_ascii_path_reaches_the_roster_unquoted(tmp_path: Path) -> None:
@@ -268,7 +279,8 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
 
 # -- A binary left out of the patch turns the diff-signal gate off ----------
 
-_TWO_MIB = 2 * 1024 * 1024
+_MIB = 1024 * 1024
+_TWO_MIB = 2 * _MIB
 # Large enough to miss the change-size fast path, so only the diff-signal gate
 # can narrow the roster.
 _COMMENT_ONLY_APP = "".join(f"# comment {i}\n" for i in range(600)) + "x = 1\n"
@@ -306,8 +318,15 @@ def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_without_a_binary_the_diff_signal_gate_skips_lenses(tmp_path: Path) -> None:
-    repo = _comment_only_branch(tmp_path, None)
+@pytest.mark.parametrize(
+    "binary_size",
+    [None, 1024, _MIB],
+    ids=["no-binary", "1-KiB-binary", "binary-exactly-at-the-cap"],
+)
+def test_a_diff_with_no_binary_over_the_cap_keeps_the_diff_signal_gate_on(
+    tmp_path: Path, binary_size: int | None
+) -> None:
+    repo = _comment_only_branch(tmp_path, binary_size)
 
     done = _cli(repo)
 
@@ -331,6 +350,27 @@ def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
     )
 
 
+def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
+    repo = _comment_only_branch(tmp_path, _TWO_MIB)
+    (repo / "second.bin").write_bytes(b"\x00" * _TWO_MIB)
+    env = hermetic_git_env(home=repo)
+    subprocess.run(["git", "add", "second.bin"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "2"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+
+    done = _cli(repo)
+
+    assert done.returncode == 0, done.stderr
+    assert done.stderr == (
+        "diff-signal gate not applied: 2 binary file(s) over 1 MiB omitted: "
+        "big.bin, second.bin\n"
+    )
+
+
 def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_binary(
     tmp_path: Path,
 ) -> None:
@@ -349,18 +389,11 @@ def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_bina
     assert not {"arch-review", "concurrency-review"} & set(roster(plain))
 
 
-def test_the_cli_fails_when_a_non_empty_diff_leaves_no_lens(
-    monkeypatch, capsys
-) -> None:
-    diff = branch_diff.BranchDiff(["a.ts"], ["a.ts"], "1\t0\ta.ts\n", "")
-    monkeypatch.setattr(
-        _required_roster_module,
-        "required_roster",
-        lambda *a, **k: {"lenses": [], "skipped": {}},
-    )
-    monkeypatch.setattr(
-        _required_roster_module.branch_diff, "read_branch_diff", lambda runner: diff
-    )
+def test_the_cli_fails_when_a_non_empty_diff_leaves_no_lens(tmp_path: Path) -> None:
+    repo = _repo_whose_review_config_disables_every_required_lens(tmp_path)
 
-    assert _required_roster_module.main(["--since", "main"]) == 1
-    assert "the lens roster could not be computed" in capsys.readouterr().err
+    done = _cli(repo)
+
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert "the lens roster could not be computed" in done.stderr

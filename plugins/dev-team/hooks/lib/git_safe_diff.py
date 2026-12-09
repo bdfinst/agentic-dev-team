@@ -149,9 +149,38 @@ def run_safe_git_diff(
     )
 
 
+def git_stdout(
+    cwd: str | Path | None,
+    args: Sequence[str],
+    *,
+    timeout: float,
+    stdin: str | None = None,
+) -> str | None:
+    """`git <args>` stdout in `cwd`, or `None` on a non-zero exit, a timeout,
+    a launch failure, or output that is not UTF-8 text. `stdin` is the text fed
+    to git; the default is empty input, so git never reads the caller's stdin.
+
+    For a read-only probe whose caller treats every failure alike. A caller
+    that needs to tell failures apart runs `subprocess.run` itself."""
+    try:
+        completed = subprocess.run(
+            ["git", *args],
+            input=stdin if stdin is not None else "",
+            cwd=str(cwd) if cwd is not None else None,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return completed.stdout if completed.returncode == 0 else None
+
+
 __all__ = (
     "ALLOWED_CONFIG_OVERRIDE_KEYS",
     "GIT_CONFIG_OVERRIDES",
     "GIT_IGNORE_SUBMODULES_FLAG",
+    "git_stdout",
     "run_safe_git_diff",
 )

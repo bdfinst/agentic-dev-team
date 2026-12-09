@@ -104,8 +104,9 @@ def _binary_paths(numstat: str) -> list[str]:
 
 def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
     """The `binaries` with a side over `BINARY_PATCH_CAP_BYTES`. When the size
-    probe fails for any reason, every binary counts as over: a smaller patch
-    means more lenses, never fewer.
+    probe fails for any reason, or a binary has no `git diff --raw` line to
+    measure, it counts as over: a smaller patch means more lenses, never
+    fewer.
 
     The probe reads both sides' blob ids from `git diff --raw`, then their
     sizes from one `git cat-file --batch-check`. A post-image that is the
@@ -127,16 +128,36 @@ def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
 
 
 def _binary_sizes(run_diff, binaries: set[str]) -> dict[str, int] | None:
-    """The larger side's size of each of `binaries`; `None` when the runner
-    cannot measure blobs."""
-    blob_sizes = getattr(run_diff, "blob_sizes", None)
-    toplevel = getattr(run_diff, "toplevel", None)
-    if blob_sizes is None or toplevel is None:
+    """The larger side's size of each of `binaries` that has a `--raw` line;
+    `None` when the runner cannot measure blobs or a measurement fails."""
+    if not isinstance(run_diff, _GitDiffRunner):
         return None
+    blob_ids, worktree_files = _raw_side_blobs(run_diff(_RAW_FLAGS), binaries)
+    sizes_by_blob = run_diff.blob_sizes(list(blob_ids)) if blob_ids else {}
+    if sizes_by_blob is None:
+        return None
+    sizes: dict[str, int] = {}
+    for blob_id, paths in blob_ids.items():
+        for path in paths:
+            sizes[path] = max(sizes.get(path, 0), sizes_by_blob[blob_id])
+    if worktree_files:
+        root = run_diff.toplevel()
+        if root is None:
+            return None
+        for path in worktree_files:
+            sizes[path] = max(sizes.get(path, 0), _worktree_size(root, path))
+    return sizes
 
+
+def _raw_side_blobs(
+    raw: str, binaries: set[str]
+) -> tuple[dict[str, list[str]], list[str]]:
+    """From `git diff --raw` output: the paths of `binaries` per committed blob
+    id, and the paths whose side is the working tree. A side with mode
+    `000000` does not exist and is skipped."""
     blob_ids: dict[str, list[str]] = {}
     worktree_files: list[str] = []
-    for line in run_diff(_RAW_FLAGS).splitlines():
+    for line in raw.splitlines():
         meta, _, path = line.partition("\t")
         fields = meta.lstrip(":").split()
         if path not in binaries or len(fields) < 5:
@@ -145,25 +166,21 @@ def _binary_sizes(run_diff, binaries: set[str]) -> dict[str, int] | None:
         for mode, blob_id in ((old_mode, old_id), (new_mode, new_id)):
             if mode == _ABSENT_MODE:
                 continue
-            if blob_id.strip(_WORKTREE_BLOB_ID_CHARACTER):
-                blob_ids.setdefault(blob_id, []).append(path)
-            else:
+            if _is_worktree_blob(blob_id):
                 worktree_files.append(path)
+            else:
+                blob_ids.setdefault(blob_id, []).append(path)
+    return blob_ids, worktree_files
 
-    sizes_by_blob = blob_sizes(list(blob_ids)) if blob_ids else {}
-    if sizes_by_blob is None:
-        return None
-    sizes = dict.fromkeys(binaries, 0)
-    for blob_id, paths in blob_ids.items():
-        for path in paths:
-            sizes[path] = max(sizes[path], sizes_by_blob[blob_id])
-    if worktree_files:
-        root = toplevel()
-        if root is None:
-            return None
-        for path in worktree_files:
-            sizes[path] = max(sizes[path], os.lstat(os.path.join(root, path)).st_size)
-    return sizes
+
+def _is_worktree_blob(blob_id: str) -> bool:
+    """True for the all-zero id `git diff --raw` gives a side that is the
+    working tree file, not a stored blob."""
+    return not blob_id.strip(_WORKTREE_BLOB_ID_CHARACTER)
+
+
+def _worktree_size(root: str, path: str) -> int:
+    return os.lstat(os.path.join(root, path)).st_size
 
 
 class GitDiffError(OSError):
@@ -213,28 +230,14 @@ class _GitDiffRunner:
             out.append(completed.stdout)
         return "".join(out)
 
-    def _git(self, args: list[str], stdin: str = "") -> str | None:
-        """`git <args>` stdout in the diff's directory, or `None` on any
-        failure or timeout."""
-        try:
-            completed = subprocess.run(
-                ["git", *args],
-                input=stdin,
-                cwd=self._cwd,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=self._timeout,
-            )
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return None
-        return completed.stdout if completed.returncode == 0 else None
-
     def blob_sizes(self, blob_ids: list[str]) -> dict[str, int] | None:
         """Each blob's size in bytes, from one `git cat-file --batch-check`;
         `None` when git fails or a blob is missing."""
-        output = self._git(
-            ["cat-file", "--batch-check"], "".join(f"{blob}\n" for blob in blob_ids)
+        output = git_safe_diff.git_stdout(
+            self._cwd,
+            ["cat-file", "--batch-check"],
+            stdin="".join(f"{blob}\n" for blob in blob_ids),
+            timeout=self._timeout,
         )
         if output is None:
             return None
@@ -249,7 +252,9 @@ class _GitDiffRunner:
 
     def toplevel(self) -> str | None:
         """The repository's top directory, where `git diff` paths start."""
-        output = self._git(["rev-parse", "--show-toplevel"])
+        output = git_safe_diff.git_stdout(
+            self._cwd, ["rev-parse", "--show-toplevel"], timeout=self._timeout
+        )
         return output.strip() if output and output.strip() else None
 
 
