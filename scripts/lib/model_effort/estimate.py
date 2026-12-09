@@ -14,7 +14,7 @@ measuring fixture sizes.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -69,6 +69,8 @@ class RunEstimate:
     judge_usd: float = 0.0
     # How many arms share the judge estimate, to price one judgement.
     arm_count: int = 2
+    # Trials an arm plans when that differs from `total_trials_per_arm`: arms that run different fixtures.
+    trials_by_arm: tuple[tuple[str, int], ...] = ()
 
     @property
     def estimated_total_usd(self) -> float:
@@ -81,7 +83,8 @@ class RunEstimate:
 
     def per_trial_usd(self, label: str) -> float:
         """The arm's estimate averaged over its planned trials."""
-        return self.cost_usd_for_arm(label) / self.total_trials_per_arm
+        planned = dict(self.trials_by_arm).get(label, self.total_trials_per_arm)
+        return self.cost_usd_for_arm(label) / planned
 
     def charged_usd(self, label: str, result: TrialResult) -> float:
         """What a trial counts for toward the spend limit and the artifact's unreported-trials estimate.
@@ -127,10 +130,12 @@ def estimate_run(
     pricing_table: dict,
     judge: Judge | None = None,
     judge_sees_changes: bool = False,
+    arm_fixtures: Mapping[str, Sequence[ResolvedFixture]] | None = None,
 ) -> RunEstimate:
     """Estimate each arm's cost: (input + output allowance) priced, times fixtures times trials.
 
-    An arm's input is sized from its own system prompt.
+    An arm's input is sized from its own system prompt. With `arm_fixtures`, an
+    arm runs the fixtures listed under its label instead of all of `fixtures`.
 
     With a rubric `judge`, also estimate one judgement per trial of every arm;
     `judge_sees_changes` (a sandboxed agent) adds an answer-sized allowance for
@@ -141,20 +146,29 @@ def estimate_run(
         ValueError: an arm has no system prompt.
     """
     rates = _rates_by_arm(arms, pricing_table)
+    fixtures_of = {
+        arm.label: (arm_fixtures or {}).get(arm.label, fixtures) for arm in arms
+    }
     return RunEstimate(
         by_arm=tuple(
             (
                 arm.label,
                 _arm_cost_usd(
                     rates[arm.label],
-                    _arm_input_tokens(arm, fixtures),
-                    len(fixtures),
+                    _arm_input_tokens(arm, fixtures_of[arm.label]),
+                    len(fixtures_of[arm.label]),
                     trials_per_fixture,
                 ),
             )
             for arm in arms
         ),
         total_trials_per_arm=len(fixtures) * trials_per_fixture,
+        trials_by_arm=tuple(
+            (label, len(cases) * trials_per_fixture)
+            for label, cases in fixtures_of.items()
+        )
+        if arm_fixtures
+        else (),
         arm_count=len(arms),
         judge_usd=(
             _judge_cost_usd(judge, fixtures, pricing_table, judge_sees_changes)

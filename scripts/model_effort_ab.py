@@ -36,7 +36,6 @@ Messages go to stderr.
 from __future__ import annotations
 
 import argparse
-import math
 import random
 import subprocess
 import sys
@@ -58,19 +57,17 @@ from model_effort import (
     check_jail,
     external,
     interrupts,
-    invocation,
     paths,
-    report,
     rubric_judge,
     runner,
     session,
 )
+from model_effort.cli_args import add_run_args, positive_int
 from model_effort.errors import UsageError
 from model_effort.execution import TrialRunner
 from model_effort.judge_tier import MODEL_TIERS
 from model_effort.plan import RunPlan, plan_run
 from model_effort.run_types import TrialSettings
-from model_effort.session import EXIT_FAILED, EXIT_USAGE
 from model_effort.stop_rules import SpendLimit
 from model_effort.stress_arms import Axis
 from model_effort.trial_count import (
@@ -174,33 +171,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--trials",
-        type=_positive_int,
+        type=positive_int,
         help=f"trials per arm per fixture (default: {HIGH_STAKES_TRIALS} for "
         f"{', '.join(sorted(HIGH_STAKES_AGENTS))}; {RUBRIC_TRIALS} for rubric-judged "
         f"agents; otherwise {DEFAULT_TRIALS}). The grader per agent comes from "
         "evals/model-effort/graders.json",
-    )
-    parser.add_argument(
-        "--trial-timeout",
-        type=_positive_int,
-        dest="trial_timeout_seconds",
-        default=runner.DEFAULT_TRIAL_TIMEOUT_SECONDS,
-        help="seconds before a trial is killed and recorded as timeout "
-        f"(default: {runner.DEFAULT_TRIAL_TIMEOUT_SECONDS})",
-    )
-    parser.add_argument(
-        "--max-cost",
-        type=_positive_float,
-        dest="max_cost_usd",
-        help="dollars; refuse to run when the estimate (rubric judge included) is "
-        "above this, and stop the run once the charged cost is above this: each "
-        "trial's and each rubric judgement's reported cost, or its estimate when it "
-        "reported none (no default)",
-    )
-    parser.add_argument(
-        "--yes",
-        action="store_true",
-        help="start without the confirmation prompt (required when stdin is not a TTY)",
     )
     parser.add_argument(
         "--allow-unjailed-checks",
@@ -209,41 +184,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "no working sandbox-exec (macOS) or bwrap (Linux) is found; use only on a "
         "disposable machine",
     )
-    parser.add_argument(
-        "--claude-bin",
-        default=invocation.DEFAULT_CLAUDE_BIN,
-        help=f"claude executable to run (default: {invocation.DEFAULT_CLAUDE_BIN})",
-    )
-    parser.add_argument(
-        "--runs-dir",
-        type=Path,
-        default=paths.RUNS_DIR,
-        help="directory the artifact is written to "
-        f"(default: {paths.RUNS_DIR.relative_to(paths.REPO_ROOT)})",
-    )
+    add_run_args(parser, paths.RUNS_DIR)
     return parser
-
-
-def _positive_int(text: str) -> int:
-    try:
-        value = int(text)
-    except ValueError:
-        value = 0
-    if value < 1:
-        raise argparse.ArgumentTypeError(
-            f"{text!r} is not a positive integer: pass a whole number of 1 or more"
-        )
-    return value
-
-
-def _positive_float(text: str) -> float:
-    try:
-        value = float(text)
-    except ValueError:
-        value = 0.0
-    if not 0 < value < math.inf:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a positive number")
-    return value
 
 
 def _split_csv(text: str | None) -> list[str] | None:
@@ -255,18 +197,7 @@ def _split_csv(text: str | None) -> list[str] | None:
 def main(argv: Sequence[str] | None = None, *, deps: Deps | None = None) -> int:
     deps = deps or Deps()
     args = _build_parser().parse_args(argv)
-    guard = interrupts.RunGuard()
-    with interrupts.termination_as_interrupt():
-        try:
-            return _run(args, deps, guard)
-        except KeyboardInterrupt:
-            # The guard holds the signals for the whole run, so an interrupt reaches
-            # here only before the run starts or after the session has reported.
-            print(
-                report.render_unhandled_interrupt(run_started=guard.started),
-                file=sys.stderr,
-            )
-            return EXIT_FAILED
+    return session.run_cli(lambda guard: _run(args, deps, guard))
 
 
 def _settings_for(args: argparse.Namespace, plan: RunPlan) -> TrialSettings:
@@ -292,29 +223,26 @@ def _check_target(args: argparse.Namespace) -> None:
 
 
 def _run(args: argparse.Namespace, deps: Deps, guard: interrupts.RunGuard) -> int:
-    try:
-        _check_target(args)
-        console = session.Console(deps.stdin, deps.stdin_is_tty, sys.stdout, sys.stderr)
-        spend_limit = (
-            SpendLimit(args.max_cost_usd) if args.max_cost_usd is not None else None
+    _check_target(args)
+    console = session.Console(deps.stdin, deps.stdin_is_tty, sys.stdout, sys.stderr)
+    spend_limit = (
+        SpendLimit(args.max_cost_usd) if args.max_cost_usd is not None else None
+    )
+    if args.batch is not None:
+        return _run_batch(args, deps, guard, console, spend_limit)
+    with _plan_from(args, deps) as plan:
+        settings = _settings_for(args, plan)
+        return session.run_session(
+            plan,
+            settings,
+            spend_limit,
+            console,
+            assume_yes=args.yes,
+            pricing_table=deps.pricing_table,
+            run_trial=deps.run_trial,
+            run_judge_process=deps.run_judge_process,
+            guard=guard,
         )
-        if args.batch is not None:
-            return _run_batch(args, deps, guard, console, spend_limit)
-        with _plan_from(args, deps) as plan:
-            settings = _settings_for(args, plan)
-            return session.run_session(
-                plan,
-                settings,
-                spend_limit,
-                console,
-                assume_yes=args.yes,
-                pricing_table=deps.pricing_table,
-                run_trial=deps.run_trial,
-                run_judge_process=deps.run_judge_process,
-                guard=guard,
-            )
-    except UsageError as error:
-        return _report_usage_error(error)
 
 
 def _run_batch(
@@ -364,11 +292,6 @@ def _plan_from(
         stress_axis=args.axis if args.stress else None,
         pricing_table=deps.pricing_table,
     )
-
-
-def _report_usage_error(error: UsageError) -> int:
-    print(f"error: {error}", file=sys.stderr)
-    return EXIT_USAGE
 
 
 if __name__ == "__main__":

@@ -28,6 +28,8 @@ FIDELITY = "read-only-profile"
 SANDBOX_FIDELITY = "sandboxed-write-profile"
 
 STRESS_MODE = "stress"
+# Set on a trial record, and only there, when a later run of the trial replaced it.
+SUPERSEDED_KEY = "superseded"
 
 CREATED_TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -131,7 +133,7 @@ def _fixture_dict(arm_label: str, fixture: FixtureTrials) -> dict:
         "expected_clean": fixture.expected_clean,
         "trials": [
             _trial_dict(arm_label, fixture.stem, index, result)
-            for index, result in enumerate(fixture.results, start=1)
+            for index, result in fixture.numbered_results
         ],
     }
 
@@ -198,7 +200,8 @@ class TrialRecord:
     expected finding the trial matched; nothing sets it yet, so it is always
     `None` until the grading steps that record it land. `cost_reported` is false
     when the trial's stream reported no cost, so `cost_usd` of 0.0 is then not a
-    measurement.
+    measurement. `superseded` marks a harness error a later run of the same trial
+    replaced: it stays in the artifact for the record and counts for nothing.
     """
 
     arm: str
@@ -210,6 +213,7 @@ class TrialRecord:
     cost_usd: float
     cost_reported: bool
     wall_clock_s: float
+    superseded: bool = False
 
     def __post_init__(self) -> None:
         is_error = self.kind is TrialKind.HARNESS_ERROR
@@ -267,4 +271,5 @@ def _trial_record(trial: Mapping) -> TrialRecord:
         cost_usd=trial["cost_usd"],
         cost_reported=trial["cost_reported"],
         wall_clock_s=trial["wall_clock_s"],
+        superseded=trial.get(SUPERSEDED_KEY, False),
     )

@@ -45,6 +45,14 @@ class FixtureTrials:
     results: Sequence[TrialResult]
     # True when the agent is expected to skip the fixture, a subset of clean.
     expected_skip: bool = False
+    # The 1-based trial number of each result; empty means 1..n in order. A run
+    # that skips trials already done numbers only the ones it ran.
+    trial_numbers: Sequence[int] = ()
+
+    @property
+    def numbered_results(self) -> list[tuple[int, TrialResult]]:
+        numbers = self.trial_numbers or range(1, len(self.results) + 1)
+        return list(zip(numbers, self.results, strict=True))
 
 
 @dataclass(frozen=True)
@@ -70,6 +78,9 @@ class TrialProgress:
     trial_number: int
     trials_per_fixture: int
     result: TrialResult
+    # What the run has charged so far, this trial included, and what it was estimated to cost.
+    cumulative_charged_usd: float = 0.0
+    estimated_total_usd: float = 0.0
 
 
 @dataclass(frozen=True)

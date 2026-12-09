@@ -6,7 +6,8 @@ touching the process's real streams.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import sys
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -23,7 +24,7 @@ from . import (
     verdict,
 )
 from .errors import UsageError
-from .execution import TrialRunner, run_trials
+from .execution import TrialKey, TrialRunner, run_trials
 from .formatting import format_usd
 from .plan import RunPlan
 from .rubric_judge import ProcessRunner
@@ -33,6 +34,10 @@ from .stop_rules import SpendLimit
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
+
+# Takes the built artifact dict and returns the one to write.
+ShapeArtifact = Callable[[dict], dict]
+RenderProgress = Callable[[TrialProgress], str]
 
 
 @dataclass(frozen=True)
@@ -56,8 +61,14 @@ def run_session(
     run_trial: TrialRunner,
     guard: interrupts.RunGuard,
     run_judge_process: ProcessRunner | None = None,
+    completed: Collection[TrialKey] = (),
+    render_progress: RenderProgress = report.render_progress,
+    shape_artifact: ShapeArtifact | None = None,
 ) -> int:
     """Run the plan from estimate to artifact and return the exit code.
+
+    `completed` trials are not run again, `render_progress` words each progress
+    line, and `shape_artifact` rewrites the built artifact before it is saved.
 
     The interrupt signals are held through `guard` from just before the first
     trial until the artifact is saved and the summary printed; `guard.started` is
@@ -83,7 +94,7 @@ def run_session(
         return EXIT_FAILED
 
     def print_progress(progress: TrialProgress) -> None:
-        print(report.render_progress(progress), file=console.stderr)
+        print(render_progress(progress), file=console.stderr)
 
     exit_code = EXIT_FAILED
     with guard.held():
@@ -95,8 +106,11 @@ def run_session(
             run_judge_process=run_judge_process,
             spend_limit=spend_limit,
             on_trial=print_progress,
+            completed=completed,
         )
-        exit_code = finish_run(plan, run, run_estimate, console)
+        exit_code = finish_run(
+            plan, run, run_estimate, console, shape_artifact=shape_artifact
+        )
     if guard.arrived and exit_code == EXIT_OK:
         print(
             report.render_interrupted_while_finishing(plan.artifact_path),
@@ -127,6 +141,11 @@ def estimate_and_echo(
         pricing_table,
         judge=plan.grading.judge,
         judge_sees_changes=plan.grading.sandbox,
+        arm_fixtures=(
+            {arm.label: plan.fixtures_for(arm) for arm in plan.arms}
+            if plan.arm_stems is not None
+            else None
+        ),
     )
     for line in config_echo.render_config(plan, settings, run_estimate):
         print(line, file=console.stderr)
@@ -146,8 +165,12 @@ def finish_run(
     run: RunResult,
     run_estimate: estimate.RunEstimate,
     console: Console,
+    *,
+    shape_artifact: ShapeArtifact | None = None,
 ) -> int:
     """Write the artifact for a run that started a trial, report, and pick the exit code.
+
+    `shape_artifact` rewrites the built artifact dict before it is rendered.
 
     The caller holds the interrupt signals until this returns, so the artifact is
     built, rendered and saved once, and describes the run as it ended. It is saved
@@ -176,6 +199,8 @@ def finish_run(
             verdict.verdict_dict(stress_verdict) if stress_verdict is not None else None
         ),
     )
+    if shape_artifact is not None:
+        data = shape_artifact(data)
     save_exit_code = save_artifact(
         plan.artifact_path, artifact_store.render_artifact(data), console
     )
@@ -212,3 +237,25 @@ def save_artifact(path: Path, text: str, console: Console) -> int:
         )
         return EXIT_FAILED
     return EXIT_OK
+
+
+def run_cli(body: Callable[[interrupts.RunGuard], int]) -> int:
+    """Run `body` as a command-line run: a pre-run refusal exits 2, an interrupt outside the run exits 1.
+
+    SIGTERM and SIGHUP act like Ctrl-C until `body` holds the signals through its
+    guard; an interrupt that still reaches here came before the run started or
+    after it reported.
+    """
+    guard = interrupts.RunGuard()
+    with interrupts.termination_as_interrupt():
+        try:
+            return body(guard)
+        except UsageError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_USAGE
+        except KeyboardInterrupt:
+            print(
+                report.render_unhandled_interrupt(run_started=guard.started),
+                file=sys.stderr,
+            )
+            return EXIT_FAILED

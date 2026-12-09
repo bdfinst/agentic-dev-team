@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +38,8 @@ TrialRunner = Callable[[Path, invocation.TrialConfig, float], TrialProcessRecord
 # dispatches, the sandbox's test results or the answer's prose, so an answer with
 # no JSON is still graded (a dispatch-set entry that expects a verdict fails it).
 JSON_GRADED_KINDS = frozenset({GraderKind.EXPECTED_FINDINGS})
+# One planned trial: arm label, fixture stem, 1-based trial number.
+TrialKey = tuple[str, str, int]
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,10 @@ class _TrialSlot:
     fixture_number: int
     trial_number: int
 
+    @property
+    def key(self) -> TrialKey:
+        return self.arm.label, self.fixture.stem, self.trial_number
+
 
 class _Ledger:
     """Completed trials so far, in the shapes the stop rules and the artifact need."""
@@ -55,6 +61,7 @@ class _Ledger:
         self._plan = plan
         self._run_estimate = run_estimate
         self._results_by_arm_and_fixture: dict[tuple[str, str], list[TrialResult]] = {}
+        self._numbers_by_arm_and_fixture: dict[tuple[str, str], list[int]] = {}
         self._outcomes_by_arm: dict[str, list[Outcome]] = {
             arm.label: [] for arm in plan.arms
         }
@@ -63,6 +70,7 @@ class _Ledger:
     def record(self, slot: _TrialSlot, result: TrialResult) -> None:
         key = (slot.arm.label, slot.fixture.stem)
         self._results_by_arm_and_fixture.setdefault(key, []).append(result)
+        self._numbers_by_arm_and_fixture.setdefault(key, []).append(slot.trial_number)
         self._outcomes_by_arm[slot.arm.label].append(result.outcome)
         self._charged_usd.append(
             self._run_estimate.total_charged_usd(slot.arm.label, result)
@@ -90,6 +98,9 @@ class _Ledger:
                         results=self._results_by_arm_and_fixture[
                             (arm.label, fixture.stem)
                         ],
+                        trial_numbers=self._numbers_by_arm_and_fixture[
+                            (arm.label, fixture.stem)
+                        ],
                     )
                     for fixture in self._plan.fixtures
                     if (arm.label, fixture.stem) in self._results_by_arm_and_fixture
@@ -109,8 +120,11 @@ def run_trials(
     on_trial: Callable[[TrialProgress], None] | None = None,
     run_judge_process: rubric_judge.ProcessRunner | None = None,
     clock: Callable[[], float] = time.monotonic,
+    completed: Collection[TrialKey] = (),
 ) -> RunResult:
     """Run trials in order until the plan is done, a stop rule fires or the run is cut short.
+
+    A trial in `completed` is skipped: an earlier run already finished it.
 
     `run_estimate` prices a trial or a rubric judgement that reports no cost, so the
     spend limit still sees it; a judge's reported cost is charged, failed judgements included. `run_judge_process` runs the
@@ -127,7 +141,7 @@ def run_trials(
     """
     executor = _TrialExecutor(plan, settings, run_trial, run_judge_process, clock)
     ledger = _Ledger(plan, run_estimate)
-    slots = list(executor.slots())
+    slots = [slot for slot in executor.slots() if slot.key not in completed]
     started_trials = 0
     abort_reason: AbortReason | None = None
     stopping_trial: TrialProgress | None = None
@@ -138,7 +152,11 @@ def run_trials(
             started_trials += 1
             result = executor.run(slot)
             ledger.record(slot, result)
-            progress = executor.progress(slot, result)
+            progress = dataclasses.replace(
+                executor.progress(slot, result),
+                cumulative_charged_usd=ledger.cumulative_charged_usd,
+                estimated_total_usd=run_estimate.estimated_total_usd,
+            )
             if on_trial is not None:
                 on_trial(progress)
             stop_reason = stop_rules.check_stop(
@@ -176,11 +194,15 @@ class _TrialExecutor:
     clock: Callable[[], float] = time.monotonic
 
     def slots(self) -> Iterator[_TrialSlot]:
-        """Every planned trial in run order: arms alternate, round by round, fixture by fixture."""
+        """Every planned trial in run order: arms alternate, round by round, fixture by fixture.
+
+        An arm takes part only in the fixtures the plan gives it.
+        """
         for fixture_number, fixture in enumerate(self.plan.fixtures, start=1):
             for trial_number in range(1, self.settings.trials.count + 1):
                 for arm in self.plan.arms:
-                    yield _TrialSlot(arm, fixture, fixture_number, trial_number)
+                    if self.plan.runs(arm, fixture):
+                        yield _TrialSlot(arm, fixture, fixture_number, trial_number)
 
     def run(self, slot: _TrialSlot) -> TrialResult:
         """Run the slot's trial against its fixture, parse the stream and resolve the outcome."""
