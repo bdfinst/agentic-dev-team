@@ -264,7 +264,8 @@ class ArmRecord:
     """One arm as configured, with what its trials were charged and how its finished trials came out.
 
     `charged_usd` is the cost of the trials that reported one plus the estimate
-    for those that did not. `finished_outcomes` are the outcomes of the trials
+    for those that did not; an arm with no totals (a view of another arm's
+    trials) is charged nothing. `finished_outcomes` are the outcomes of the trials
     that matched or missed and were not replaced, in run order.
     """
 
@@ -278,12 +279,16 @@ class ArmRecord:
 
 @dataclasses.dataclass(frozen=True)
 class RunArtifact:
-    """The trials and arms of one run, and whether it ended before every planned trial ran."""
+    """The trials and arms of one run, and whether it ended before every planned trial ran.
+
+    `clean_cases` are the cases that expect no finding.
+    """
 
     run_id: str
     incomplete: bool
     trials: tuple[TrialRecord, ...]
     arms: tuple[ArmRecord, ...] = ()
+    clean_cases: frozenset[str] = frozenset()
 
 
 def read_artifact(raw: Mapping) -> RunArtifact:
@@ -310,6 +315,12 @@ def read_artifact(raw: Mapping) -> RunArtifact:
             for trial in fixture["trials"]
         ),
         arms=tuple(_arm_record(arm) for arm in raw["arms"]),
+        clean_cases=frozenset(
+            fixture["stem"]
+            for arm in raw["arms"]
+            for fixture in arm["fixtures"]
+            if fixture["expected_clean"]
+        ),
     )
 
 
@@ -322,14 +333,15 @@ def _arm_record(arm: Mapping) -> ArmRecord:
     _require_keys(arm, _MERGED_ARM_KEYS)
     totals = arm["totals"]
     for fixture in arm["fixtures"]:
-        _require_keys(fixture, ("stem",))
+        _require_keys(fixture, ("stem", "expected_clean"))
     return ArmRecord(
         label=arm["label"],
         model=arm["model"],
         effort=arm["effort"],
         prompt_source=arm["prompt_source"],
-        charged_usd=totals["actual_cost_usd"]
-        + totals["unreported_trials_estimate_usd"],
+        charged_usd=0.0
+        if totals is None
+        else totals["actual_cost_usd"] + totals["unreported_trials_estimate_usd"],
         finished_outcomes=tuple(
             Outcome(trial["outcome"])
             for fixture in arm["fixtures"]

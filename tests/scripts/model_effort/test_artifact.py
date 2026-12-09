@@ -113,10 +113,10 @@ def _timed_out(**kwargs):
     )
 
 
-def _built(label, results):
+def _built(label, results, expected_clean=False):
     return artifact.build_artifact(
         run_metadata(),
-        [arm_run_of(label, results)],
+        [arm_run_of(label, results, expected_clean=expected_clean)],
         flat_run_estimate(len(results)),
         READ_ONLY_PROFILE,
         None,
@@ -144,6 +144,23 @@ class TestReadArms:
         )
         assert arm.charged_usd > 0.75, "the unreported trial is charged its estimate"
         assert arm.finished_outcomes == (Outcome.GRADED_FAIL, Outcome.PASS)
+
+    def test_a_run_reads_back_which_cases_expect_no_finding(self):
+        clean = _built(
+            CANDIDATE_LABEL, [trial_result(Outcome.PASS)], expected_clean=True
+        )
+        finding = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS)])
+
+        assert artifact.read_artifact(clean).clean_cases == frozenset({"f"})
+        assert artifact.read_artifact(finding).clean_cases == frozenset()
+
+    def test_an_arm_with_no_totals_is_charged_nothing(self):
+        built = _built(CANDIDATE_LABEL, [trial_result(Outcome.PASS, cost=0.5)])
+        built["arms"][0]["totals"] = None
+
+        [arm] = artifact.read_artifact(built).arms
+
+        assert arm.charged_usd == 0.0
 
     @pytest.mark.parametrize("key", ["created", "git_sha"])
     def test_a_run_lacking_a_key_a_resumed_run_joins_is_refused(self, key):

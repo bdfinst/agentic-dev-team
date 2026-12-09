@@ -49,6 +49,11 @@ class UnknownLensError(UsageError):
         )
 
 
+def is_correctness_baseline(lens: str) -> bool:
+    """Whether `lens` is `correctness-review`, so it is B-correctness and not compared against it."""
+    return lens == BASELINE_AGENT
+
+
 def lens_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
     """Every lens the selector can return, as `(name, tag)`."""
     selector = external.select_lenses()
@@ -79,7 +84,7 @@ class LensArms:
     @property
     def lens_is_correctness_baseline(self) -> bool:
         """Whether the lens is `correctness-review`, so its arm is B-correctness, run once."""
-        return self.lens_arm.label == BASELINE_AGENT
+        return is_correctness_baseline(self.lens_arm.label)
 
 
 def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
