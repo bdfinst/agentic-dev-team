@@ -41,8 +41,8 @@ import lane_core
 import artifact_paths
 import git_origin_host
 import git_safe_diff
-import name_status
 import review_gate_hash
+import review_roster_coverage
 
 #: Between the primary checkout's name and the lane name in a default path.
 LANE_DIR_INFIX = "-lane-"
@@ -662,30 +662,33 @@ def _gate_rejection_why(matched_rule: str) -> str:
     return f"{wording} (rule: {matched_rule or NO_RULE_NAMED})"
 
 
-def _changed_files(lane_path: Path, trunk_ref: str) -> tuple[list[str], list[str]]:
-    """The changed and the added paths of the lane's diff against trunk.
+def _branch_diff(lane_path: Path, trunk_ref: str):
+    """The lane's diff against trunk, as the review gate reads it.
 
     Raises `RefusalError` (`git command failed`) when git cannot say: a
     timeout, a launch failure or a non-zero exit.
     """
     target = f"{trunk_ref}...HEAD"
-    command = shlex.join(["git", "diff", "--name-status", target])
-    try:
-        completed = git_safe_diff.run_safe_git_diff(
-            ["--name-status"],
-            cwd=lane_path,
-            text=True,
-            target=target,
-            timeout=lane_core.GIT_TIMEOUT_SECONDS,
-        )
-    except subprocess.TimeoutExpired as failure:
-        raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
-    except OSError as failure:
-        raise _git_failed(command, str(failure)) from failure
-    if completed.returncode != 0:
-        raise _git_failed(command, lane_core.git_message(completed))
-    changes = name_status.evaluate(completed.stdout.splitlines())
-    return [f["path"] for f in changes["files"]], changes["added"]
+
+    def run_diff(flags: list[str]) -> str:
+        command = shlex.join(["git", "diff", *flags, target])
+        try:
+            completed = git_safe_diff.run_safe_git_diff(
+                flags,
+                cwd=lane_path,
+                text=True,
+                target=target,
+                timeout=lane_core.GIT_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as failure:
+            raise _git_failed(command, lane_core.GIT_TIMED_OUT_DETAIL) from failure
+        except OSError as failure:
+            raise _git_failed(command, str(failure)) from failure
+        if completed.returncode != 0:
+            raise _git_failed(command, lane_core.git_message(completed))
+        return completed.stdout
+
+    return review_roster_coverage.read_branch_diff(run_diff)
 
 
 def _git_failed(command: str, detail: str) -> lane_core.RefusalError:
@@ -753,13 +756,11 @@ def _review_gate_refusal(lane_path: Path, trunk_ref: str) -> lane_core.Refusal |
                     f"the lane has no diff against trunk {trunk_ref} to review "
                     "(or git could not compute it)"
                 )
-            files, added = _changed_files(lane_path, trunk_ref)
             verdict = hook._evaluate_gate(
                 _gate_file(lane_path),
                 gate_hash,
                 str(lane_path),
-                files,
-                added,
+                _branch_diff(lane_path, trunk_ref),
             )
             if verdict.passed:
                 return None

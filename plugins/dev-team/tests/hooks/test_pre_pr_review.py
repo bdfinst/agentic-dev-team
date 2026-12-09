@@ -35,6 +35,9 @@ _REVIEW_GATE_HASH_CLI = (
     _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_hash.py"
 )
 _SELECT_LENSES = _REPO_ROOT / "plugins" / "dev-team" / "scripts" / "select_lenses.py"
+_CODE_REVIEW_SCRIPTS = (
+    _REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "scripts"
+)
 
 _WINDOW_SECONDS = 1800
 
@@ -127,6 +130,60 @@ def _roster(repo: Path) -> list[str]:
     lenses = json.loads(completed.stdout)["lenses"]
     assert len(lenses) >= 2, lenses
     return lenses
+
+
+def _cli_json(repo: Path, script: Path, *args: str, stdin: str = "") -> dict:
+    completed = subprocess.run(
+        ["python3", str(script), *args],
+        input=stdin,
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(completed.stdout)
+
+
+def _git_out(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=str(repo), capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _step_3_roster(repo: Path) -> list[str]:
+    """The panel `/code-review` step 3 dispatches for the fixture diff: the
+    resolver's roster narrowed by the change-shape, change-size, and
+    diff-signal gates, each run through its own CLI as step 3 documents."""
+    lib = str(_REPO_ROOT / "plugins" / "dev-team" / "scripts")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    import select_lenses  # type: ignore[import-not-found]
+
+    roster = _roster(repo)
+    shape = _cli_json(repo, _CODE_REVIEW_SCRIPTS / "change_shape.py", "--files", "a.ts")
+    size = _cli_json(
+        repo,
+        _CODE_REVIEW_SCRIPTS / "change_size.py",
+        "--numstat-from",
+        "-",
+        stdin=_git_out(repo, "diff", "--numstat", "main...HEAD"),
+    )
+    impact = _cli_json(
+        repo,
+        _CODE_REVIEW_SCRIPTS / "change_impact.py",
+        "--files",
+        "a.ts",
+        stdin=_git_out(repo, "diff", "--no-color", "main...HEAD"),
+    )
+    scopes, _ = select_lenses.build_review_roster(
+        select_lenses._HERE.parent / "agents",
+        select_lenses._HERE.parent / "knowledge" / "agent-registry.md",
+    )
+    always = {name for name, scope, _ in scopes if scope == select_lenses.SCOPE_ALWAYS}
+    kept = [lens for lens in roster if lens not in shape["skipLenses"]]
+    if size["qualifiesForFastPath"]:
+        kept = [l for l in kept if l not in always or l in size["keepAgents"]]
+    return [lens for lens in kept if lens not in impact["skipLenses"]]
 
 
 def _current_hash(repo: Path) -> str:
@@ -437,10 +494,22 @@ def test_hash_match_with_no_dispatch_evidence_blocks_distinctly(repo: Path) -> N
     assert "No genuine review-agent dispatch" in result.stdout
 
 
+def test_a_panel_narrowed_by_the_step_3_gates_passes(repo: Path) -> None:
+    """Step 3's change-shape, change-size, and diff-signal gates drop lenses
+    from the resolver's roster. A review that dispatched exactly that
+    narrowed panel opens the gate."""
+    panel = _step_3_roster(repo)
+    assert set(panel) < set(_roster(repo))
+    h = _write_gate_file(repo)
+    _write_dispatch_events(repo, panel, h)
+    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_partial_lens_panel_blocks_and_names_the_missing_lens(repo: Path) -> None:
-    """A run that dispatched every computed lens but one does not open the
+    """A run that dispatched every required lens but one does not open the
     gate, and the block names the lens that never ran."""
-    roster = _roster(repo)
+    roster = _step_3_roster(repo)
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, roster[:-1], h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
@@ -462,9 +531,11 @@ def test_unresolvable_lens_roster_blocks(
     """A roster the gate cannot compute is not an empty roster."""
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, _roster(repo), h)
-    monkeypatch.setattr(_ppr, "roster_for", lambda files, added, root: None)
+    monkeypatch.setattr(_ppr, "roster_for", lambda diff, root: None)
     gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
-    verdict = _ppr._evaluate_gate(gate_file, h, str(repo), ["a.ts"], ["a.ts"])
+    verdict = _ppr._evaluate_gate(
+        gate_file, h, str(repo), _ppr._branch_diff("main", str(repo))
+    )
     assert verdict.passed is False
     assert verdict.matched_rule == "lens-roster-unresolvable"
 
@@ -587,7 +658,9 @@ def test_registry_read_failure_produces_registry_read_failure_message(
     monkeypatch.setattr(rgc, "_registered_agents", lambda: None)
 
     gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
-    verdict = _ppr._evaluate_gate(gate_file, h, str(repo), [])
+    verdict = _ppr._evaluate_gate(
+        gate_file, h, str(repo), _ppr._branch_diff("main", str(repo))
+    )
     assert verdict.passed is False
     assert verdict.matched_rule == "registry-read-failure"
 

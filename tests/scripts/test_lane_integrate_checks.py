@@ -567,9 +567,10 @@ def test_the_review_gates_changed_file_list_runs_filtered_and_with_a_timeout(
 
     refusals_for(composed_with_origin)
 
-    ((kwargs, git_dir),) = seen
-    assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
-    assert git_dir is None
+    assert seen
+    for kwargs, git_dir in seen:
+        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
+        assert git_dir is None
 
 
 @covers("tree mismatch")

@@ -419,16 +419,11 @@ explicit single-agent request always runs that agent).
 **Change-size gate for small changesets (#1339).** After `Scope:` eligibility
 and the change-shape gate above have both been applied, apply this gate —
 never before, and never in a way that re-adds an agent either already removed.
-It narrows the `Scope: always` roster by diff *size* rather than file *type*:
-the pre-PR hook (`hooks/pre_pr_review.py`, #1886) requires a `.pr-review-passed`
-hash match **and** (#1461, floor lowered to 1 by #2147) >= 1 distinct, recent,
-registered review-agent dispatch recorded in the dispatch ledger — so this
-gate must never narrow `keepAgents` below 1, and today's four-agent floor
-(`security-review`, `correctness-review`, `spec-compliance-review`,
-`doc-review`) clears that with room to spare. Which specific agents to keep at
-a given diff size remains this step's decision, not the hook's — the hook
-only enforces the *count*
-floor, never which agents satisfy it.
+It narrows the `Scope: always` roster by diff *size* rather than file *type*.
+The pre-PR hook (`hooks/pre_pr_review.py`) requires a recent dispatch of
+every lens in the roster `required_roster.py` computes, and that roster
+applies this gate too — so a review that dispatches the narrowed panel
+passes, and one that narrows further does not.
 
 **Applies only to diff-scoped reviews** — auto-scoped uncommitted changes, or
 `--since <ref>`. `--path`, `--all`, and the full-repository fallback review
@@ -521,6 +516,18 @@ structural signal — exactly the diff shape this gate skips. Widen
 `GATED_LENSES` from #1624's measured per-agent data, not from intuition about
 which lens probably no-ops. Same evidence-first discipline
 `knowledge/verification-mode.md` applies to tier-down opt-ins.
+
+**Compute the roster to dispatch with `required_roster.py`.** For a diff-scoped run, dispatch the `lenses` this script prints. It runs `select_lenses.py` and the change-shape, change-size, and diff-signal gates above, in that order, over the same diff. The PR gate recomputes the roster with the same function, so a panel narrowed by hand is refused at `gh pr create`. Report its `skipped` map (lens to gate) as the skip notes above:
+
+```bash
+# Auto-scope (uncommitted changes):
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py"
+
+# --since <ref>:
+python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/required_roster.py" --since <ref>
+```
+
+Then add the manifest-governed reactivity lenses and `sql-review` by their own rules. `--force` and `--agent <name>` bypass the three gates; dispatch the `select_lenses.py` roster then. A non-zero exit means the roster could not be computed: treat it as `fail`, the same as an unreadable registry.
 
 **Focus list.** `$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/change_focus.py --base <rev>`
 lists, for a diff, each
@@ -914,7 +921,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/closing_pass.py" \
 It prints `{"agents", "scope", "escape_hatch", "reason", "topped_up"}`. Dispatch exactly the `agents` it returns, and record them with `dispatch_purpose: "closing"` (#1624) so the cost effect is measurable.
 
 - **Composition**: every agent whose findings were fixed during the loop (each verifies its own fixes at the final hash), plus — only if that set has fewer than 1 distinct agent — a cheap-first top-up from the resolver's eligible roster until 1 distinct registered agent has dispatched at the final hash.
-- **Why this is sound**: 1 is `pre_pr_review.py`'s `_MIN_DISTINCT_DISPATCHES` (#2147; lowered from 2), so the gate's corroboration floor is satisfied **by construction** — no hook change, no exemption event, no ledger change. The threat model #1461 closed (self-certification without dispatch) is untouched: these are genuine dispatches carrying real review authority over the only content that changed since full-panel coverage. A drift test pins the script's constant to the hook's, so raising the gate's floor can never silently under-compose this pass.
+- **What it does not do**: the closing pass verifies fixes; it does not open the PR gate. The gate requires a recent dispatch of every lens `required_roster.py` computes for the committed branch diff, which a `--since <base>` review (`/pr`'s path) provides. The threat model #1461 closed (self-certification without dispatch) is untouched: these are genuine dispatches carrying real review authority over the only content that changed since full-panel coverage.
 - **Scope**: the closing pass reviews the **cumulative fix delta** — the diff between what the round-1 panel reviewed and the final staged content — with the round ledger's fixed findings as context. Not the whole changeset: the panel's round-1 coverage of unchanged content is still valid; only the fix delta is unreviewed.
 - **Escape hatch**: when the fix delta touches files outside the original panel's target set (scope grew mid-loop), the script returns `escape_hatch: true` and `scope: "full-changeset"` — fall back to the full re-dispatch. This is a set comparison of two file lists, not a judgment call.
 

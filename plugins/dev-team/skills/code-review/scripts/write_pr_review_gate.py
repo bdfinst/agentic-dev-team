@@ -70,7 +70,7 @@ def main(argv=None) -> int:
     prepared = hook._prepare_gate(cwd)
     if prepared is None:
         return _refuse("could not compute the branch diff or the gate path", None)
-    current_hash, files, added, gate_file = prepared
+    current_hash, diff, gate_file = prepared
 
     if args.overall == "fail":
         return _refuse("the review's overall result is fail", gate_file)
@@ -79,7 +79,7 @@ def main(argv=None) -> int:
             "the review's fix loop escalated with issues outstanding", gate_file
         )
 
-    verdict = hook._evidence_verdict(current_hash, cwd, files, added)
+    verdict = hook._evidence_verdict(current_hash, cwd, diff)
     if not verdict.passed:
         return _refuse(f"{verdict.matched_rule}\n{verdict.message}", gate_file)
 

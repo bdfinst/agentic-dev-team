@@ -185,9 +185,6 @@ try:
     )
     from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
     from hook_output import block  # type: ignore[import-not-found]
-    from name_status import (
-        evaluate as _evaluate_name_status,  # type: ignore[import-not-found]
-    )
     from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
         is_doc_only_changeset as _is_doc_only_changeset,
     )
@@ -202,7 +199,9 @@ try:
         default_base_ref,
     )
     from review_roster_coverage import (  # type: ignore[import-not-found]
+        BranchDiff,
         missing_lenses,
+        read_branch_diff,
         roster_for,
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
@@ -268,10 +267,12 @@ except ImportError:  # pragma: no cover - degraded-import fallback
     ) -> bool:
         return False
 
-    def _evaluate_name_status(lines):  # type: ignore[misc]
-        raise OSError("name_status unavailable (degraded import)")
+    BranchDiff = None  # type: ignore[assignment,misc]
 
-    def roster_for(files, added, root):  # type: ignore[misc]
+    def read_branch_diff(run_diff):  # type: ignore[misc]
+        raise OSError("review_roster_coverage unavailable (degraded import)")
+
+    def roster_for(diff, root):  # type: ignore[misc]
         return None
 
     def missing_lenses(roster, dispatched):  # type: ignore[misc]
@@ -409,34 +410,29 @@ def _dispatch_failure_message(agents: frozenset) -> str:
     )
 
 
-def _branch_diff_changes(
-    base_ref: str, cwd: str | None
-) -> tuple[list[str], list[str]] | None:
-    """Return `(files, added)` for the branch diff (`git diff <base>...HEAD
-    --name-status`), or `None` when git could not be asked at all — same
-    `None`-means-"couldn't determine" contract `pre_commit_review.py`'s own
-    `_staged_names()` established."""
-    try:
+def _branch_diff(base_ref: str, cwd: str | None):
+    """Return the `BranchDiff` for `git diff <base>...HEAD`, or `None` when
+    git could not be asked at all — same `None`-means-"couldn't determine"
+    contract `pre_commit_review.py`'s own `_staged_names()` established."""
+
+    def run_diff(flags: list[str]) -> str:
         completed = run_safe_git_diff(
-            ["--name-status"],
-            cwd=(cwd or None),
-            text=True,
-            target=f"{base_ref}...HEAD",
+            flags, cwd=(cwd or None), text=True, target=f"{base_ref}...HEAD"
         )
         if completed.returncode != 0:
-            return None
-        changes = _evaluate_name_status(completed.stdout.splitlines())
+            raise OSError(f"git diff {' '.join(flags)} failed")
+        return completed.stdout
+
+    try:
+        return read_branch_diff(run_diff)
     except Exception:  # noqa: BLE001 - "couldn't determine", not "nothing changed"
         return None
-    return [f["path"] for f in changes["files"]], changes["added"]
 
 
-def _expected_roster(
-    files: list[str], added: list[str] | None, cwd: str
-) -> list[str] | None:
-    """The lens roster `/code-review` must dispatch for this changeset, or
-    `None` when it cannot be computed."""
-    return roster_for(files, added, cwd)
+def _expected_roster(diff, cwd: str) -> list[str] | None:
+    """The lens roster `/code-review` must dispatch for `diff`, or `None`
+    when it cannot be computed."""
+    return roster_for(diff, cwd)
 
 
 def _current_branch(cwd: str | None = None) -> str:
@@ -572,13 +568,11 @@ def _doc_only_exemption_verdict(
     return None
 
 
-def _roster_coverage_verdict(
-    evidence, cwd: str, files: list[str], added: list[str] | None
-) -> GateVerdict | None:
+def _roster_coverage_verdict(evidence, cwd: str, diff) -> GateVerdict | None:
     """Block unless every lens the resolver computes for the branch diff
     has an in-window dispatch for this content. The roster is recomputed
     here, never taken from the orchestrator."""
-    roster = _expected_roster(files, added, cwd)
+    roster = _expected_roster(diff, cwd)
     if roster is None:
         return GateVerdict(
             False, _ROSTER_UNRESOLVABLE_MESSAGE, "lens-roster-unresolvable"
@@ -611,8 +605,7 @@ def _evaluate_gate(
     gate_file: Path,
     current_hash: str,
     cwd: str,
-    files: list[str],
-    added: list[str] | None = None,
+    diff,
 ) -> GateVerdict:
     """Decide whether `.pr-review-passed` corroborates a genuine, recent,
     multi-agent review of the branch's full diff vs. its base (#1886).
@@ -628,14 +621,13 @@ def _evaluate_gate(
     verdict = _hash_verdict(gate_file, current_hash)
     if verdict is not None:
         return verdict
-    return _evidence_verdict(current_hash, cwd, files, added)
+    return _evidence_verdict(current_hash, cwd, diff)
 
 
 def _evidence_verdict(
     current_hash: str,
     cwd: str,
-    files: list[str],
-    added: list[str] | None = None,
+    diff,
 ) -> GateVerdict:
     """The ledger half of `_evaluate_gate`, without the gate file: whether
     the dispatch ledger proves a complete, recent review of `current_hash`.
@@ -656,7 +648,7 @@ def _evidence_verdict(
 
         n = len(evidence.agents_in_window)
 
-        verdict = _doc_only_exemption_verdict(cwd, before_ts, current_hash, files)
+        verdict = _doc_only_exemption_verdict(cwd, before_ts, current_hash, diff.files)
         if verdict is not None:
             return verdict
 
@@ -664,7 +656,7 @@ def _evidence_verdict(
         if not verdict.passed:
             return verdict
 
-        return _roster_coverage_verdict(evidence, cwd, files, added) or verdict
+        return _roster_coverage_verdict(evidence, cwd, diff) or verdict
     except Exception:  # noqa: BLE001 - fail CLOSED: an unexpected error is not a pass
         return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
 
@@ -686,13 +678,11 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     return 0
 
 
-def _prepare_gate(
-    cwd: str,
-) -> tuple[str, list[str], list[str], Path] | None:
+def _prepare_gate(cwd: str) -> tuple | None:
     """`main()` lens: resolve the branch's base ref, the current branch-diff
     hash, its file list, and the `.pr-review-passed` gate-file path,
     creating its parent directory. Returns
-    `(current_hash, files, added, gate_file)`
+    `(current_hash, diff, gate_file)` — `diff` is the `BranchDiff`
     on success; `None` on failure (message/event already emitted).
 
     Two additional failure modes, both issue #1904 Bug 1:
@@ -717,13 +707,12 @@ def _prepare_gate(
         current_hash = branch_diff_gate_hash(base_ref, cwd)
         if current_hash == _EMPTY_DIGEST:
             raise OSError("branch diff hashed to the empty-input digest")
-        changes = _branch_diff_changes(base_ref, cwd)
-        if changes is None:
+        diff = _branch_diff(base_ref, cwd)
+        if diff is None:
             raise OSError("could not determine the branch diff's file list")
         gate_file = _resolve_file("memory", _GATE_FILE_NAME, cwd)
         gate_file.parent.mkdir(parents=True, exist_ok=True)
-        files, added = changes
-        return current_hash, files, added, gate_file
+        return current_hash, diff, gate_file
     except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
         return None
 
@@ -753,7 +742,7 @@ def main() -> int:
     # ever ran. `-1` (module docstring: "branch diff unavailable") is the
     # sentinel file count for the audit record when setup itself failed —
     # there is no real file list to report a count for.
-    file_count = len(prepared[1]) if prepared is not None else -1
+    file_count = len(prepared[1].files) if prepared is not None else -1
     bypass_exit_code = _handle_bypass(cwd, file_count, session_id)
     if bypass_exit_code is not None:
         return bypass_exit_code
@@ -764,9 +753,9 @@ def main() -> int:
             cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
         )
         return exit_code
-    current_hash, files, added, gate_file = prepared
+    current_hash, diff, gate_file = prepared
 
-    verdict = _evaluate_gate(gate_file, current_hash, cwd, files, added)
+    verdict = _evaluate_gate(gate_file, current_hash, cwd, diff)
     if verdict.passed:
         with contextlib.suppress(OSError):
             gate_file.unlink()
