@@ -34,6 +34,7 @@ _LEDGER_HOOK = (
 _REVIEW_GATE_HASH_CLI = (
     _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib" / "review_gate_hash.py"
 )
+_SELECT_LENSES = _REPO_ROOT / "plugins" / "dev-team" / "scripts" / "select_lenses.py"
 
 _WINDOW_SECONDS = 1800
 
@@ -111,6 +112,21 @@ def repo(tmp_path: Path) -> Path:
         ["git", "commit", "-q", "-m", "feature work"], cwd=tmp_path, env=env, check=True
     )
     return tmp_path
+
+
+def _roster(repo: Path) -> list[str]:
+    """The lens roster the resolver computes for the `repo` fixture's
+    branch diff (one added `a.ts`) — what `/code-review` must dispatch."""
+    completed = subprocess.run(
+        ["python3", str(_SELECT_LENSES), "--files", "a.ts", "--added", "a.ts"],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lenses = json.loads(completed.stdout)["lenses"]
+    assert len(lenses) >= 2, lenses
+    return lenses
 
 
 def _current_hash(repo: Path) -> str:
@@ -391,11 +407,11 @@ def test_hash_mismatch_rejects_even_with_ample_dispatch_evidence(repo: Path) -> 
     assert result.returncode == 2
 
 
-def test_matching_gate_file_with_two_dispatches_passes_and_is_consumed(
+def test_matching_gate_file_with_full_lens_panel_passes_and_is_consumed(
     repo: Path,
 ) -> None:
     h = _write_gate_file(repo)
-    _write_dispatch_events(repo, ["security-review", "structure-review"], h)
+    _write_dispatch_events(repo, _roster(repo), h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 0, result.stdout + result.stderr
     assert not (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
@@ -421,13 +437,36 @@ def test_hash_match_with_no_dispatch_evidence_blocks_distinctly(repo: Path) -> N
     assert "No genuine review-agent dispatch" in result.stdout
 
 
-def test_hash_match_with_one_distinct_dispatch_is_sufficient(repo: Path) -> None:
-    """#2147: the floor was lowered from 2 to 1 — a single genuine,
-    registered review-agent dispatch now satisfies the gate outright."""
+def test_partial_lens_panel_blocks_and_names_the_missing_lens(repo: Path) -> None:
+    """A run that dispatched every computed lens but one does not open the
+    gate, and the block names the lens that never ran."""
+    roster = _roster(repo)
+    h = _write_gate_file(repo)
+    _write_dispatch_events(repo, roster[:-1], h)
+    result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
+    assert result.returncode == 2
+    assert roster[-1] in result.stdout
+    assert (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
+
+
+def test_single_dispatch_against_a_multi_lens_roster_blocks(repo: Path) -> None:
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, ["security-review"], h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 2
+
+
+def test_unresolvable_lens_roster_blocks(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A roster the gate cannot compute is not an empty roster."""
+    h = _write_gate_file(repo)
+    _write_dispatch_events(repo, _roster(repo), h)
+    monkeypatch.setattr(_ppr, "roster_for", lambda files, added, root: None)
+    gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
+    verdict = _ppr._evaluate_gate(gate_file, h, str(repo), ["a.ts"], ["a.ts"])
+    assert verdict.passed is False
+    assert verdict.matched_rule == "lens-roster-unresolvable"
 
 
 def test_hash_match_with_zero_distinct_dispatches_is_insufficient(repo: Path) -> None:
@@ -441,14 +480,10 @@ def test_hash_match_with_zero_distinct_dispatches_is_insufficient(repo: Path) ->
     assert "need >= 1" in _ppr._insufficient_message(0)
 
 
-def test_same_agent_dispatched_twice_still_counts_as_one_distinct_and_passes(
-    repo: Path,
-) -> None:
-    """Distinct-agent counting (dedup by name) is unaffected by the #2147
-    floor change: two events for the SAME agent still collapse to one
-    distinct dispatch — which is now sufficient on its own (floor 1)."""
+def test_repeated_dispatches_of_the_full_panel_pass(repo: Path) -> None:
+    roster = _roster(repo)
     h = _write_gate_file(repo)
-    _write_dispatch_events(repo, ["security-review", "security-review"], h)
+    _write_dispatch_events(repo, roster + roster, h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -512,12 +547,14 @@ def test_doc_only_exemption_is_rejected_when_branch_diff_is_not_documentation(
     assert result.returncode == 2
 
 
-def test_single_agent_exemption_with_one_real_dispatch_passes(repo: Path) -> None:
+def test_single_agent_exemption_does_not_cover_a_partial_panel(repo: Path) -> None:
+    """A single-agent review is a partial panel: its exemption event does
+    not open the PR gate."""
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, ["security-review"], h)
     _write_single_agent_exemption(repo, h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 2
 
 
 def test_single_agent_exemption_without_any_dispatch_evidence_blocks(
@@ -573,7 +610,7 @@ def test_superseding_record_event_clears_the_dispatch_failure_veto(repo: Path) -
     h = _write_gate_file(repo)
     earlier = datetime.now(timezone.utc) - timedelta(seconds=5)
     _write_dispatch_failure(repo, "security-review", h, ts=earlier)
-    _write_dispatch_events(repo, ["security-review", "structure-review"], h)
+    _write_dispatch_events(repo, _roster(repo), h)
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -643,8 +680,8 @@ def test_since_scoped_review_then_gh_pr_create_passes_end_to_end(repo: Path) -> 
     # The `repo` fixture already leaves the working tree clean (its last
     # action is a commit) — exactly `/pr` step 1's precondition before
     # invoking `/code-review --since <base>`.
-    _run_ledger_dispatch(repo, "security-review")
-    _run_ledger_dispatch(repo, "structure-review")
+    for lens in _roster(repo):
+        _run_ledger_dispatch(repo, lens)
     _write_gate_file_via_branch_diff_cli(repo)
 
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
@@ -652,22 +689,14 @@ def test_since_scoped_review_then_gh_pr_create_passes_end_to_end(repo: Path) -> 
     assert not (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
 
 
-def test_single_real_dispatch_then_gh_pr_create_passes_end_to_end(repo: Path) -> None:
-    """Issue #2147's regression test: runs the SAME genuine, subprocess-level
-    code paths as the test above (`agent_dispatch_ledger.py` for the
-    dispatch, `review_gate_hash.py --branch-diff` for the gate write) but
-    with only ONE registered review-agent dispatch — the shape a
-    `/code-review --agent <name>` review, or any panel that happens to
-    record fewer than two ledger rows, actually produces. Before #2147
-    lowered `_MIN_DISTINCT_DISPATCHES` from 2 to 1, this exact sequence hard
-    blocked with `_insufficient_message` despite a genuine, real dispatch
-    having fired through the real hook."""
+def test_single_real_dispatch_then_gh_pr_create_blocks_end_to_end(repo: Path) -> None:
+    """The same genuine ledger and gate-hash code paths as the test above,
+    with only one lens of a multi-lens roster dispatched: the gate blocks."""
     _run_ledger_dispatch(repo, "security-review")
     _write_gate_file_via_branch_diff_cli(repo)
 
     result = _run({"tool_input": {"command": "gh pr create"}, "cwd": str(repo)}, repo)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert not (repo / ".claude" / "memory" / ".pr-review-passed").is_file()
+    assert result.returncode == 2
 
 
 # --- degraded-import fallback shape -----------------------------------------

@@ -72,6 +72,7 @@ from lane_fixtures_integrate import (
     seed_dispatch_failure,
     seed_dispatches_for_other_content,
     seed_doc_only_exemption,
+    seed_full_panel,
     seed_gate,
     seed_gate_is_a_directory,
     seed_hash_and_empty_ledger,
@@ -80,7 +81,6 @@ from lane_fixtures_integrate import (
     seed_missing,
     seed_old_dispatches,
     seed_one_dispatch,
-    seed_two_dispatches,
 )
 
 from _repo_root import REPO_ROOT
@@ -265,6 +265,9 @@ BLOCKING_GATE_STATES = {
     "right hash, dispatch-failure veto": GateState(
         seed_dispatch_failure, "lane.txt", "dispatch-failure-veto"
     ),
+    "right hash, one dispatch": GateState(
+        seed_one_dispatch, "lane.txt", "lens-roster-incomplete"
+    ),
     "gate file is a directory": GateState(
         seed_gate_is_a_directory, "lane.txt", "pre-pr-review"
     ),
@@ -275,10 +278,7 @@ BLOCKING_GATE_STATES = {
 
 #: The hook accepts, and the lane's check accepts.
 ACCEPTING_GATE_STATES = {
-    "right hash, one dispatch": GateState(seed_one_dispatch, "lane.txt", None),
-    "right hash, two distinct dispatches": GateState(
-        seed_two_dispatches, "lane.txt", None
-    ),
+    "right hash, full lens panel": GateState(seed_full_panel, "lane.txt", None),
     "right hash, doc-only exemption": GateState(
         seed_doc_only_exemption, "notes.md", None
     ),
@@ -1104,5 +1104,5 @@ def test_refusals_for_a_git_failure_in_the_review_gate_changed_files_stops_the_c
 
     assert block["refused"] == WHAT_GIT_FAILED
     assert expected_detail in block["why"]
-    assert "git diff --name-only" in block["why"]
+    assert "git diff --name-status" in block["why"]
     assert not git_calls_since(argv_spy, calls_before, "status")

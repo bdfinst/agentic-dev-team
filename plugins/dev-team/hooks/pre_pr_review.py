@@ -56,25 +56,18 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   the reason" message, because there is no separate flag to detect trying
   without one.
 
-WHAT DID NOT CHANGE: the underlying corroboration architecture is reused
-as-is from `hooks/lib/review_gate_corroboration.py` — >= 1 distinct,
-registered review-agent dispatch (or a sanctioned doc-only/single-agent
+CORROBORATION: reused from `hooks/lib/review_gate_corroboration.py` — >= 1
+distinct, registered review-agent dispatch (or a sanctioned doc-only
 exemption) recorded in the recency window, live-registry re-validated, with
-the same #1763 dispatch-failure veto taking priority over every exemption.
-See that module's own docstring for the full account of why this raises the
-bar without cryptographically closing #1461's self-certification gap.
+the #1763 dispatch-failure veto taking priority over every exemption.
 
-`_MIN_DISTINCT_DISPATCHES` was lowered from 2 to 1 (#2147): a single
-`/dev-team:code-review` invocation already dispatches a full multi-agent panel
-internally, so requiring a SECOND, separate top-level dispatch on top of
-that bought no additional corroboration — it only produced false blocks on
-a legitimately-reviewed branch (e.g. a single `--agent <name>` review, or a
-session whose panel dispatch shape records fewer ledger rows than a prior
-plugin version did). The single-agent exemption event
-(`single-agent-review-exempt`) is consequently now redundant with the
-ordinary count check for the case it was built for — kept anyway, since it
-is a harmless, already-audited alternate path, not because anything still
-requires it.
+ROSTER COVERAGE: a dispatch count cannot tell a full panel from a partial
+one, and the orchestrator picks which lenses it dispatches. The gate
+therefore recomputes the lens roster for the branch diff with the same
+resolver `/code-review` uses (`hooks/lib/review_roster_coverage.py`) and
+blocks unless every roster lens has an in-window dispatch for this content.
+A roster it cannot compute blocks. A single-agent `--agent <name>` review
+is a partial panel, so its exemption event no longer opens the gate.
 
 DELIBERATELY DROPPED, not carried forward from `pre_commit_review.py`
 (explicit scope decisions, not oversights):
@@ -192,6 +185,9 @@ try:
     )
     from git_safe_diff import run_safe_git_diff  # type: ignore[import-not-found]
     from hook_output import block  # type: ignore[import-not-found]
+    from name_status import (
+        evaluate as _evaluate_name_status,  # type: ignore[import-not-found]
+    )
     from pre_commit_doc_classifier import (  # type: ignore[import-not-found]
         is_doc_only_changeset as _is_doc_only_changeset,
     )
@@ -201,12 +197,13 @@ try:
     from review_gate_corroboration import (  # type: ignore[import-not-found]
         has_doc_only_exemption as _has_doc_only_exemption,
     )
-    from review_gate_corroboration import (  # type: ignore[import-not-found]
-        has_single_agent_exemption as _has_single_agent_exemption,
-    )
     from review_gate_hash import (  # type: ignore[import-not-found]
         branch_diff_gate_hash,
         default_base_ref,
+    )
+    from review_roster_coverage import (  # type: ignore[import-not-found]
+        missing_lenses,
+        roster_for,
     )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
@@ -271,10 +268,14 @@ except ImportError:  # pragma: no cover - degraded-import fallback
     ) -> bool:
         return False
 
-    def _has_single_agent_exemption(  # type: ignore[misc]
-        cwd, before_ts, window_seconds, subject_hash
-    ) -> bool:
-        return False
+    def _evaluate_name_status(lines):  # type: ignore[misc]
+        raise OSError("name_status unavailable (degraded import)")
+
+    def roster_for(files, added, root):  # type: ignore[misc]
+        return None
+
+    def missing_lenses(roster, dispatched):  # type: ignore[misc]
+        return list(roster)
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -319,10 +320,9 @@ _BLOCK_MESSAGE = (
 # "Recency window anchor" bullet), not a gate file's mtime.
 WINDOW_SECONDS = 1800
 
-# #2147: lowered from 2 to 1 — a single `/dev-team:code-review` invocation already
-# dispatches a full multi-agent panel internally, so a second, separate
-# top-level dispatch was never additional corroboration. See the module
-# docstring's "`_MIN_DISTINCT_DISPATCHES` was lowered..." paragraph.
+# Separates "no dispatch at all" (stale / different-content / missing
+# messages) from "some dispatch". Roster coverage, not this floor, decides
+# whether the panel was complete — see the module docstring.
 _MIN_DISTINCT_DISPATCHES = 1
 
 _NO_DISPATCH_MESSAGE = (
@@ -379,6 +379,24 @@ def _insufficient_message(n: int) -> str:
     )
 
 
+_ROSTER_UNRESOLVABLE_MESSAGE = (
+    "BLOCKED: Could not compute the lens roster for this branch diff — "
+    "cannot prove every required review lens ran; this is an infra "
+    "problem, not evidence that no review happened.\n"
+    "\n" + _BYPASS_HINT
+)
+
+
+def _missing_lenses_message(missing: list[str]) -> str:
+    return (
+        f"BLOCKED: Review lenses required for this branch diff were not "
+        f"dispatched: {', '.join(missing)}. A partial panel does not open "
+        "the PR gate — run /dev-team:code-review with the full roster "
+        "select_lenses.py returns before opening a PR.\n"
+        "\n" + _BYPASS_HINT
+    )
+
+
 def _dispatch_failure_message(agents: frozenset) -> str:
     names = ", ".join(sorted(agents)) or "an unnamed review agent"
     return (
@@ -391,20 +409,34 @@ def _dispatch_failure_message(agents: frozenset) -> str:
     )
 
 
-def _branch_diff_names(base_ref: str, cwd: str | None) -> list[str] | None:
-    """Return the branch-diff file list (`git diff <base>...HEAD
-    --name-only`), or `None` when git could not be asked at all — same
+def _branch_diff_changes(
+    base_ref: str, cwd: str | None
+) -> tuple[list[str], list[str]] | None:
+    """Return `(files, added)` for the branch diff (`git diff <base>...HEAD
+    --name-status`), or `None` when git could not be asked at all — same
     `None`-means-"couldn't determine" contract `pre_commit_review.py`'s own
     `_staged_names()` established."""
     try:
         completed = run_safe_git_diff(
-            ["--name-only"], cwd=(cwd or None), text=True, target=f"{base_ref}...HEAD"
+            ["--name-status"],
+            cwd=(cwd or None),
+            text=True,
+            target=f"{base_ref}...HEAD",
         )
+        if completed.returncode != 0:
+            return None
+        changes = _evaluate_name_status(completed.stdout.splitlines())
     except Exception:  # noqa: BLE001 - "couldn't determine", not "nothing changed"
         return None
-    if completed.returncode != 0:
-        return None
-    return [line for line in completed.stdout.splitlines() if line]
+    return [f["path"] for f in changes["files"]], changes["added"]
+
+
+def _expected_roster(
+    files: list[str], added: list[str] | None, cwd: str
+) -> list[str] | None:
+    """The lens roster `/code-review` must dispatch for this changeset, or
+    `None` when it cannot be computed."""
+    return roster_for(files, added, cwd)
 
 
 def _current_branch(cwd: str | None = None) -> str:
@@ -540,13 +572,22 @@ def _doc_only_exemption_verdict(
     return None
 
 
-def _single_agent_exemption_verdict(
-    cwd: str, before_ts: str, subject_hash: str, n: int
+def _roster_coverage_verdict(
+    evidence, cwd: str, files: list[str], added: list[str] | None
 ) -> GateVerdict | None:
-    if n >= 1 and _has_single_agent_exemption(
-        cwd, before_ts, WINDOW_SECONDS, subject_hash
-    ):
-        return GateVerdict(True)
+    """Block unless every lens the resolver computes for the branch diff
+    has an in-window dispatch for this content. The roster is recomputed
+    here, never taken from the orchestrator."""
+    roster = _expected_roster(files, added, cwd)
+    if roster is None:
+        return GateVerdict(
+            False, _ROSTER_UNRESOLVABLE_MESSAGE, "lens-roster-unresolvable"
+        )
+    missing = missing_lenses(roster, evidence.agents_in_window)
+    if missing:
+        return GateVerdict(
+            False, _missing_lenses_message(missing), "lens-roster-incomplete"
+        )
     return None
 
 
@@ -567,7 +608,11 @@ def _dispatch_count_verdict(evidence, n: int) -> GateVerdict:
 
 
 def _evaluate_gate(
-    gate_file: Path, current_hash: str, cwd: str, files: list[str]
+    gate_file: Path,
+    current_hash: str,
+    cwd: str,
+    files: list[str],
+    added: list[str] | None = None,
 ) -> GateVerdict:
     """Decide whether `.pr-review-passed` corroborates a genuine, recent,
     multi-agent review of the branch's full diff vs. its base (#1886).
@@ -576,8 +621,9 @@ def _evaluate_gate(
     `pre_commit_review.py`'s own (now-retired) pipeline shape: `_hash_verdict`
     first (always decisive on mismatch), then — only once the hash matches
     and the ledger read succeeds — `_dispatch_failure_verdict`,
-    `_doc_only_exemption_verdict`, `_single_agent_exemption_verdict`, and
-    finally `_dispatch_count_verdict` as the terminal fallback.
+    `_doc_only_exemption_verdict`, `_dispatch_count_verdict`, and finally
+    `_roster_coverage_verdict`: every lens the resolver computes for the
+    branch diff must have been dispatched.
     """
     verdict = _hash_verdict(gate_file, current_hash)
     if verdict is not None:
@@ -602,11 +648,11 @@ def _evaluate_gate(
         if verdict is not None:
             return verdict
 
-        verdict = _single_agent_exemption_verdict(cwd, before_ts, current_hash, n)
-        if verdict is not None:
+        verdict = _dispatch_count_verdict(evidence, n)
+        if not verdict.passed:
             return verdict
 
-        return _dispatch_count_verdict(evidence, n)
+        return _roster_coverage_verdict(evidence, cwd, files, added) or verdict
     except Exception:  # noqa: BLE001 - fail CLOSED: an unexpected error is not a pass
         return GateVerdict(False, _READ_FAILURE_MESSAGE, "dispatch-ledger-read-failure")
 
@@ -628,10 +674,13 @@ def _handle_bypass(cwd: str, file_count: int, session_id) -> int | None:
     return 0
 
 
-def _prepare_gate(cwd: str) -> tuple[str, list[str], Path] | None:
+def _prepare_gate(
+    cwd: str,
+) -> tuple[str, list[str], list[str], Path] | None:
     """`main()` lens: resolve the branch's base ref, the current branch-diff
     hash, its file list, and the `.pr-review-passed` gate-file path,
-    creating its parent directory. Returns `(current_hash, files, gate_file)`
+    creating its parent directory. Returns
+    `(current_hash, files, added, gate_file)`
     on success; `None` on failure (message/event already emitted).
 
     Two additional failure modes, both issue #1904 Bug 1:
@@ -656,12 +705,13 @@ def _prepare_gate(cwd: str) -> tuple[str, list[str], Path] | None:
         current_hash = branch_diff_gate_hash(base_ref, cwd)
         if current_hash == _EMPTY_DIGEST:
             raise OSError("branch diff hashed to the empty-input digest")
-        files = _branch_diff_names(base_ref, cwd)
-        if files is None:
+        changes = _branch_diff_changes(base_ref, cwd)
+        if changes is None:
             raise OSError("could not determine the branch diff's file list")
         gate_file = _resolve_file("memory", _GATE_FILE_NAME, cwd)
         gate_file.parent.mkdir(parents=True, exist_ok=True)
-        return current_hash, files, gate_file
+        files, added = changes
+        return current_hash, files, added, gate_file
     except Exception:  # noqa: BLE001 - fail CLOSED: setup failure is not a pass
         return None
 
@@ -702,9 +752,9 @@ def main() -> int:
             cwd, "pre_pr_review", "Bash", "block", "gate-setup-failure", session_id
         )
         return exit_code
-    current_hash, files, gate_file = prepared
+    current_hash, files, added, gate_file = prepared
 
-    verdict = _evaluate_gate(gate_file, current_hash, cwd, files)
+    verdict = _evaluate_gate(gate_file, current_hash, cwd, files, added)
     if verdict.passed:
         with contextlib.suppress(OSError):
             gate_file.unlink()

@@ -61,49 +61,17 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Iterable
 from pathlib import Path
 
 _HOOKS_LIB_DIR = Path(__file__).resolve().parents[3] / "hooks" / "lib"
 if str(_HOOKS_LIB_DIR) not in sys.path:
     sys.path.append(str(_HOOKS_LIB_DIR))
 
+from name_status import (  # type: ignore[import-not-found]
+    evaluate,
+    parse_name_status,
+)
 from stdin_guard import read_stdin_or_exit  # type: ignore[import-not-found]
-
-
-def parse_name_status(lines: Iterable[str]) -> list[dict]:
-    """Parse `git diff --name-status` lines into `[{"path", "status"}, ...]`.
-
-    Each line is `<status>\\t<path>`, or for a rename/copy
-    `<status>\\t<old-path>\\t<new-path>` — the last field is always the
-    current path, which is what every consumer here cares about. `status` is
-    normalized to its leading letter (`R100` -> `R`) so callers compare
-    against `A`/`M`/`D`/`R`/`C` without parsing similarity percentages.
-    Unparseable lines are skipped, never raised on and never guessed.
-    """
-    files: list[dict] = []
-    for raw in lines:
-        line = raw.rstrip("\n")
-        if not line.strip():
-            continue
-        parts = line.split("\t")
-        if len(parts) < 2:
-            continue
-        status_field = parts[0].strip()
-        path = parts[-1].strip()
-        if not status_field or not path:
-            continue
-        files.append({"path": path, "status": status_field[0]})
-    return files
-
-
-def evaluate(lines: Iterable[str]) -> dict:
-    """Evaluate `git diff --name-status` lines into the full result dict."""
-    files = parse_name_status(lines)
-    return {
-        "files": files,
-        "added": [f["path"] for f in files if f["status"] == "A"],
-    }
 
 
 def main(argv=None) -> int:
