@@ -16,7 +16,7 @@ that preserves both properties the full re-panel was defending.
 ## The two properties, and how each is preserved
 
 1. **The gate's corroboration floor, satisfied by construction.**
-   `hooks/lib/pr_review_evidence.py`'s `_MIN_DISTINCT_DISPATCHES` is 1 (#2147; lowered
+   `hooks/lib/pr_review_evidence.py`'s `_MIN_DISTINCT_DISPATCHES` is 1 (lowered
    from 2 — a single `/code-review` dispatch already runs a full panel
    internally, so a second top-level dispatch was never additional
    corroboration). The composition rule below tops up from the resolver's

@@ -395,8 +395,8 @@ def test_empty_digest_gate_file_with_matching_empty_digest_dispatches_never_pass
 
 
 def test_hash_verdict_defense_in_depth_rejects_empty_digest_directly() -> None:
-    """Direct unit test of `_hash_verdict()`'s own empty-digest guard (issue
-    #1904 Bug 1) — defense in depth alongside `prepare_gate()`'s guard,
+    """Direct unit test of `_hash_verdict()`'s own empty-digest guard —
+    defense in depth alongside `prepare_gate()`'s guard,
     covering a future caller that reaches this lens without going through
     `prepare_gate()` first."""
     verdict = _ppr._hash_verdict(Path("/nonexistent/gate/file"), _ppr._EMPTY_DIGEST)

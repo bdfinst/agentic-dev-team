@@ -117,8 +117,8 @@ def emit_boundary_event(
             one retry. Unlike "record" it is consumed ONLY as NEGATIVE
             evidence, by the gate veto in
             `hooks/lib/review_gate_corroboration.py`/
-            `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, #1763 — carried forward to the
-            PR-time gate by #1886; the cosmetic-delta carry-forward veto
+            `hooks/lib/pr_review_evidence.py` (`_dispatch_failure_verdict`, carried forward to the
+            PR-time gate; the cosmetic-delta carry-forward veto
             this originally paired with, `_cosmetic_carry_forward_verdict`,
             was specific to the retired commit-time gate and was deleted in
             #1904), so a forged event can only ever narrow corroboration,
