@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 from pathlib import Path
 
@@ -90,6 +91,25 @@ def test_the_artifact_records_each_arms_prompt_source():
 
     assert {arm["label"]: arm["prompt_source"] for arm in built["arms"]} == {
         label: source for label, (_, source) in ARM_PROMPTS.items()
+    }
+
+
+def test_the_artifact_records_a_hash_of_each_arms_prompt_text():
+    runs = [
+        dataclasses.replace(
+            arm_run_of(label, [trial_result(Outcome.PASS)]),
+            arm=Arm(label, "haiku", "high", SystemPrompt(prompt, source)),
+        )
+        for label, (prompt, source) in ARM_PROMPTS.items()
+    ]
+
+    built = artifact.build_artifact(
+        run_metadata(), runs, _estimate(1), READ_ONLY_PROFILE, None
+    )
+
+    assert {arm["label"]: arm["prompt_sha256"] for arm in built["arms"]} == {
+        label: hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        for label, (prompt, _) in ARM_PROMPTS.items()
     }
 
 

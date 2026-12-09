@@ -332,39 +332,83 @@ def test_resume_is_refused_when_another_lens_now_grades_an_extra_case(
     )
 
 
-def current_model_of(agent: str) -> str:
-    text = (AGENTS_DIR / f"{agent}.md").read_text(encoding="utf-8")
-    return re.search(r"^model:\s*(\S+)\s*$", text, re.MULTILINE).group(1)
+def with_agents_dir(deps, agents: Path):
+    return dataclasses.replace(
+        deps, eval_paths=dataclasses.replace(deps.eval_paths, agents_dir=agents)
+    )
 
 
-def test_resume_is_refused_when_an_arms_model_changed(
-    lens_world, harmless_termination_signals, tmp_path, capsys
+@pytest.mark.parametrize(
+    ("field", "recorded"),
+    [
+        ("model", "a-model-the-agent-no-longer-has"),
+        ("effort", "an-effort-the-agent-no-longer-has"),
+        ("prompt_source", "an/earlier/prompt/file.md"),
+    ],
+)
+def test_resume_is_refused_when_an_arms_model_effort_or_prompt_source_changed(
+    lens_world, harmless_termination_signals, capsys, field, recorded
 ):
     first, _calls = stubbed(lens_world, interrupted_after(EARLY_INTERRUPT))
     run_lens(lens_world, first, "--lens", LENS)
     [artifact_path] = lens_world.artifacts
-    agents = tmp_path / "agents-copy"
-    shutil.copytree(AGENTS_DIR, agents)
-    lens_file = agents / f"{LENS}.md"
-    current = current_model_of(LENS)
-    replacement = next(
-        model for model in ("haiku", "sonnet", "opus") if model != current
-    )
-    original = lens_file.read_text(encoding="utf-8")
-    changed = original.replace(f"model: {current}", f"model: {replacement}", 1)
-    assert changed != original
-    lens_file.write_text(changed, encoding="utf-8")
-    second, calls = stubbed(lens_world)
-    second = dataclasses.replace(
-        second,
-        eval_paths=dataclasses.replace(second.eval_paths, agents_dir=agents),
-    )
+    data = lens_world.written()
+    [lens_arm] = [arm for arm in data["arms"] if arm["label"] == LENS]
+    lens_arm[field] = recorded
+    artifact_path.write_text(json.dumps(data), encoding="utf-8")
 
-    code = run_lens(lens_world, second, "--lens", LENS, "--resume", str(artifact_path))
+    code, calls = resume(lens_world, artifact_path)
 
     assert code == 2
     assert calls == []
     assert "model, effort or prompt source changed" in capsys.readouterr().err
+
+
+def test_resume_is_refused_when_an_arms_prompt_text_was_edited_between_sessions(
+    lens_world, harmless_termination_signals, tmp_path, capsys
+):
+    agents = tmp_path / "agents-copy"
+    shutil.copytree(AGENTS_DIR, agents)
+    first, _calls = stubbed(lens_world, interrupted_after(EARLY_INTERRUPT))
+    run_lens(lens_world, with_agents_dir(first, agents), "--lens", LENS)
+    [artifact_path] = lens_world.artifacts
+    lens_file = agents / f"{LENS}.md"
+    lens_file.write_text(
+        lens_file.read_text(encoding="utf-8") + "\nAlso flag every TODO.\n",
+        encoding="utf-8",
+    )
+    second, calls = stubbed(lens_world)
+
+    code = run_lens(
+        lens_world,
+        with_agents_dir(second, agents),
+        "--lens",
+        LENS,
+        "--resume",
+        str(artifact_path),
+    )
+
+    assert code == 2
+    assert calls == []
+    err = capsys.readouterr().err
+    assert f"prompt text changed ({LENS})" in err
+    assert "model, effort or prompt source changed" not in err
+
+
+def test_an_artifact_that_recorded_no_prompt_hash_resumes_without_comparing_one(
+    lens_world, harmless_termination_signals
+):
+    first, _calls = stubbed(lens_world, interrupted_after(EARLY_INTERRUPT))
+    run_lens(lens_world, first, "--lens", LENS)
+    [artifact_path] = lens_world.artifacts
+    data = lens_world.written()
+    for arm in data["arms"]:
+        del arm["prompt_sha256"]
+    artifact_path.write_text(json.dumps(data), encoding="utf-8")
+
+    code, _calls = resume(lens_world, artifact_path)
+
+    assert code == 0
 
 
 def test_resuming_a_finished_run_has_nothing_to_run(lens_world, capsys):

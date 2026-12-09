@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from model_effort.artifact import read_artifact
+from model_effort.artifact import prompt_sha256, read_artifact
 from model_effort.errors import UsageError
 from model_effort.execution import PriorRun
 from model_effort.outcome import Outcome
@@ -42,6 +42,8 @@ class RecordedRun:
     grading_lenses: dict[str, str]
     # Arm label to (model, effort, prompt source).
     arms: dict[str, tuple[str, str, str]]
+    # Arm label to the SHA-256 of its prompt text; an artifact that predates it has none.
+    prompt_hashes: dict[str, str | None]
 
 
 @dataclass(frozen=True)
@@ -123,6 +125,7 @@ def _parse(path: Path, data: dict) -> Previous:
         arms={
             arm.label: (arm.model, arm.effort, arm.prompt_source) for arm in run.arms
         },
+        prompt_hashes={arm.label: arm.prompt_sha256 for arm in run.arms},
     )
     return Previous(
         path=path,
@@ -193,4 +196,13 @@ def _changes(recorded: RecordedRun, lens_plan: LensPlan) -> list[str]:
             "an arm's model, effort or prompt source changed "
             f"(artifact: {recorded.arms}; now: {planned})"
         )
+    rewritten = sorted(
+        arm.label
+        for arm in lens_plan.plan.arms
+        if recorded.prompt_hashes.get(arm.label) is not None
+        and recorded.prompt_hashes[arm.label]
+        != prompt_sha256(arm.require_prompt().text)
+    )
+    if rewritten:
+        changes.append(f"an arm's prompt text changed ({', '.join(rewritten)})")
     return changes

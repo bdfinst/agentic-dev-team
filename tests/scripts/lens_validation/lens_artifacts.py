@@ -8,6 +8,7 @@ the shape they read fails a test rather than passing on a hand-made dict.
 
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 
@@ -110,6 +111,7 @@ def arm_block(
         "model_id_note": None,
         "effort": "high",
         "prompt_source": f"{label}.md",
+        "prompt_sha256": hashlib.sha256(label.encode("utf-8")).hexdigest(),
         "estimated_cost_usd": None if same_as else 1.0,
         "estimated_judge_cost_usd": None if same_as else 0.0,
         "session_config": None,

@@ -10,6 +10,7 @@ schema is the one the A/B harness contract defines.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from .arm import BASELINE_LABEL
@@ -107,6 +108,11 @@ def _baseline_session_config(arms: Sequence[dict]) -> dict | None:
     return None
 
 
+def prompt_sha256(text: str) -> str:
+    """The SHA-256 of a system prompt's text, which the artifact records to detect an edited prompt."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) -> dict:
     arm = arm_run.arm
     totals = compute_arm_totals(arm_run, run_estimate)
@@ -118,6 +124,7 @@ def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) 
         "model_id_note": model_id_note,
         "effort": arm.effort,
         "prompt_source": None if arm.prompt is None else arm.prompt.source,
+        "prompt_sha256": None if arm.prompt is None else prompt_sha256(arm.prompt.text),
         "tools_enabled": list(profile.enabled_tools),
         "tools_withheld": list(profile.withheld_tools),
         "trials_per_fixture": arm_run.trials_per_fixture,
@@ -265,7 +272,9 @@ class ArmRecord:
 
     `charged_usd` is the cost of the trials that reported one plus the estimate
     for those that did not; an arm with no totals (a view of another arm's
-    trials) is charged nothing. `finished_outcomes` are the outcomes of the trials
+    trials) is charged nothing. `prompt_sha256` is the SHA-256 of the system
+    prompt text, `None` for an arm without a prompt or an artifact written before
+    it was recorded. `finished_outcomes` are the outcomes of the trials
     that matched or missed and were not replaced, in run order.
     """
 
@@ -273,6 +282,7 @@ class ArmRecord:
     model: str
     effort: str
     prompt_source: str | None
+    prompt_sha256: str | None
     charged_usd: float
     finished_outcomes: tuple[Outcome, ...]
 
@@ -339,6 +349,7 @@ def _arm_record(arm: Mapping) -> ArmRecord:
         model=arm["model"],
         effort=arm["effort"],
         prompt_source=arm["prompt_source"],
+        prompt_sha256=arm.get("prompt_sha256"),
         charged_usd=0.0
         if totals is None
         else totals["actual_cost_usd"] + totals["unreported_trials_estimate_usd"],

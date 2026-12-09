@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY
@@ -48,6 +49,9 @@ from model_effort.arm import BASELINE_LABEL, CANDIDATE_LABEL
 from model_effort.fixtures import staged_name
 
 FAIL_VERDICT = {"status": "fail", "issues": [], "summary": "Layer violation."}
+
+# The agent file body the world writes for scout, as the loader returns it.
+SCOUT_PROMPT_SHA256 = hashlib.sha256(b"You are scout.\n").hexdigest()
 
 
 def _unparseable_call(model_id: str) -> dict:
@@ -172,6 +176,7 @@ class TestTwoArmRun:
             "model_id_note": None,
             "effort": "high",
             "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
+            "prompt_sha256": SCOUT_PROMPT_SHA256,
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,
@@ -215,6 +220,7 @@ class TestTwoArmRun:
             "model_id_note": None,
             "effort": "high",
             "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
+            "prompt_sha256": SCOUT_PROMPT_SHA256,
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,

@@ -713,6 +713,7 @@ trial writes no artifact and exits 1. The key fields:
 | `status` | `complete`, or `incomplete` when `abort_reason` is set. |
 | `abort_reason` | A stop reason from the table above, or `null`. |
 | `arms[].prompt_source` | Where the arm's system prompt came from: the agent file's path unless the arm carries its own. |
+| `arms[].prompt_sha256` | The SHA-256 of the arm's system prompt text, or `null` for an arm with no prompt. A lens-validation resume refuses an arm whose prompt text no longer hashes to it; an artifact without the field is not compared. |
 | `arms[].trials_per_fixture` | Trials planned per fixture (the `--trials` value). To count the trials that ran, count `fixtures[].trials`. |
 | `grader` | The agent's grader from `graders.json`: `expected-findings`, `tests-pass`, `dispatch-set` or `rubric`. |
 | `judge` | For `rubric`: the pinned judge `model`, `effort`, `rubric` path and `criteria`; otherwise `null`. |
