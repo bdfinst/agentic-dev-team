@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -135,28 +136,69 @@ def _lens_cases(
     corpus: Corpus, lens: str, finding: int, clean: int, seeds: int
 ) -> None:
     """`finding` finding cases spread evenly over `seeds` seeds, plus `clean` clean cases."""
+    assert seeds > 0 or finding == 0, "finding cases need at least one seed"
     for i in range(finding):
         corpus.case(f"{lens}-f{i}", lens, "fail", seed=f"seed{i % seeds}")
     for i in range(clean):
         corpus.case(f"{lens}-c{i}", lens, "pass")
 
 
+def _other_lenses_meet_every_minimum(corpus: Corpus, short_lens: str = LENS) -> None:
+    """Every roster lens but `short_lens` gets 80 finding cases over 8 seeds and 20 clean ones."""
+    _roster_meets_every_minimum(
+        corpus, tuple(name for name in _selector_roster() if name != short_lens)
+    )
+
+
+def _roster_meets_every_minimum(corpus: Corpus, roster: tuple[str, ...]) -> None:
+    for i in range(80):
+        corpus.case(f"ok-f{i}", roster, "fail", seed=f"seed{i % 8}")
+    for i in range(20):
+        corpus.case(f"ok-c{i}", roster, "pass")
+
+
+def _gap_lines(res: subprocess.CompletedProcess, lens: str) -> list[str]:
+    return [line for line in res.stdout.splitlines() if line.startswith(f"{lens}: ")]
+
+
+def _assert_only_lens_is_short(res: subprocess.CompletedProcess, lens: str) -> None:
+    assert res.returncode == 1
+    assert res.stderr.endswith(f"\n1 review agent(s) below the minimum: {lens}\n"), (
+        res.stderr
+    )
+
+
 @pytest.mark.parametrize(
-    ("finding", "clean", "seeds", "gap"),
+    ("finding", "clean", "seeds", "gaps"),
     [
-        (79, 20, 8, "finding has 79, needs 80, short by 1"),
-        (80, 19, 8, "clean has 19, needs 20, short by 1"),
-        (80, 20, 7, "seeds has 7, needs 8, short by 1"),
-        (0, 0, 1, "finding has 0, needs 80, short by 80"),
+        (79, 20, 8, ["finding has 79, needs 80, short by 1"]),
+        (80, 19, 8, ["clean has 19, needs 20, short by 1"]),
+        (80, 20, 7, ["seeds has 7, needs 8, short by 1"]),
+        (
+            0,
+            0,
+            0,
+            [
+                "finding has 0, needs 80, short by 80",
+                "clean has 0, needs 20, short by 20",
+                "seeds has 0, needs 8, short by 8",
+            ],
+        ),
     ],
 )
-def test_a_lens_short_on_a_count_fails_with_a_named_gap(
-    corpus: Corpus, tmp_path: Path, finding: int, clean: int, seeds: int, gap: str
+def test_a_lens_short_on_a_count_fails_with_exactly_its_named_gaps(
+    corpus: Corpus,
+    tmp_path: Path,
+    finding: int,
+    clean: int,
+    seeds: int,
+    gaps: list[str],
 ) -> None:
+    _other_lenses_meet_every_minimum(corpus)
     _lens_cases(corpus, LENS, finding, clean, seeds)
     res = _lens_run(corpus, tmp_path)
-    assert res.returncode == 1
-    assert f"{LENS}: {gap}" in res.stdout.splitlines()
+    _assert_only_lens_is_short(res, LENS)
+    assert _gap_lines(res, LENS) == [f"{LENS}: {gap}" for gap in gaps]
 
 
 def _seeded_cases(
@@ -179,21 +221,36 @@ def _one_big_seed(big: int) -> dict[str, int]:
 def test_a_seed_over_a_quarter_of_finding_cases_fails_and_is_named(
     corpus: Corpus, tmp_path: Path
 ) -> None:
+    _other_lenses_meet_every_minimum(corpus)
     _seeded_cases(corpus, LENS, _one_big_seed(21), clean=20)
     res = _lens_run(corpus, tmp_path)
-    assert res.returncode == 1
-    assert any(
-        line.startswith(f"{LENS}: seed big-seed supplies 21/80 finding")
-        for line in res.stdout.splitlines()
-    )
+    _assert_only_lens_is_short(res, LENS)
+    assert _gap_lines(res, LENS) == [
+        f"{LENS}: seed big-seed supplies 21/80 finding (26.25%), over the 25.00% maximum"
+    ]
 
 
 def test_a_seed_at_exactly_a_quarter_of_finding_cases_has_no_share_gap(
     corpus: Corpus, tmp_path: Path
 ) -> None:
+    _other_lenses_meet_every_minimum(corpus)
     _seeded_cases(corpus, LENS, _one_big_seed(20), clean=20)
     res = _lens_run(corpus, tmp_path)
-    assert f"{LENS}: " not in res.stdout
+    assert (res.returncode, res.stderr, _gap_lines(res, LENS)) == (0, "", [])
+
+
+def test_a_lens_short_on_seeds_still_reports_every_seed_over_the_cap(
+    corpus: Corpus, tmp_path: Path
+) -> None:
+    _other_lenses_meet_every_minimum(corpus)
+    _seeded_cases(corpus, LENS, {"big-a": 30, "big-b": 30, "small": 20}, clean=20)
+    res = _lens_run(corpus, tmp_path)
+    _assert_only_lens_is_short(res, LENS)
+    assert _gap_lines(res, LENS) == [
+        f"{LENS}: seeds has 3, needs 8, short by 5",
+        f"{LENS}: seed big-a supplies 30/80 finding (37.50%), over the 25.00% maximum",
+        f"{LENS}: seed big-b supplies 30/80 finding (37.50%), over the 25.00% maximum",
+    ]
 
 
 def _selector_roster() -> list[str]:
@@ -216,6 +273,7 @@ def test_the_table_lists_the_selectors_validation_roster_and_no_plan_reviewer(
     res = _lens_run(corpus, tmp_path)
     listed = _table_agents(res.stdout)
     assert sorted(listed) == sorted(_selector_roster())
+    assert "correctness-review" in listed
     assert not [name for name in listed if name.startswith("plan-review-")]
     assert "spec-reviewer" not in listed
 
@@ -223,13 +281,28 @@ def test_the_table_lists_the_selectors_validation_roster_and_no_plan_reviewer(
 def test_every_lens_meeting_every_minimum_exits_0(
     corpus: Corpus, tmp_path: Path
 ) -> None:
-    roster = tuple(_selector_roster())
-    for i in range(80):
-        corpus.case(f"f{i}", roster, "fail", seed=f"seed{i % 8}")
-    for i in range(20):
-        corpus.case(f"c{i}", roster, "pass")
+    _roster_meets_every_minimum(corpus, tuple(_selector_roster()))
     res = _lens_run(corpus, tmp_path)
     assert (res.returncode, res.stderr) == (0, "")
+
+
+def test_an_empty_registry_roster_exits_2_instead_of_gating_a_shrunken_roster(
+    corpus: Corpus, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    real = efc.external.select_lenses()
+    missing_registry = tmp_path / "no-registry.json"
+    unreadable_registry = SimpleNamespace(
+        MANIFEST_GOVERNED=real.MANIFEST_GOVERNED,
+        validation_roster=lambda agents_dir: real.validation_roster(
+            agents_dir, missing_registry
+        ),
+    )
+    monkeypatch.setattr(efc.external, "select_lenses", lambda: unreadable_registry)
+    code = efc.main([*corpus.args(), "--lens-validation"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert "lens roster" in captured.err
+    assert captured.out == ""
 
 
 def _lens_row(corpus: Corpus, lens: str) -> efc.AgentCoverage:

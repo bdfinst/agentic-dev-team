@@ -366,17 +366,20 @@ checks the default minimums above, and its output does not change.
 Each short count prints on its own line, in the form `<lens>: finding has N,
 needs M, short by K`. A seed over its share prints as a fraction and a
 percentage with the seed named. A seed that supplies exactly the maximum share
-passes. The script exits 1 when any lens is short and 0 otherwise. A lens
-meets a minimum with cases it can run, so a case that the lens harness cannot
-convert to grading constraints counts toward nothing.
+passes. The script exits 1 when any lens is short, 0 when none is, and 2 when a
+directory is missing, an expected file is malformed, or the lens roster cannot
+be read. A seed over its share prints even when the lens is also short on seeds,
+and every such seed prints. A lens meets a minimum with cases it can run. A case
+that the lens harness cannot convert to grading constraints counts toward
+nothing.
 
 Defects4J and BugsJS bug lists in `evals/code-review-benchmark/fixtures` add
-finding cases to `BENCHMARK_LENS`, one per bug row, with the project as the
-seed. `BENCHMARK_FILES` names the file layouts the script reads. Pass
-`--benchmark-fixtures-dir` to read another directory.
+finding cases to the `correctness-review` lens (`BENCHMARK_LENS`), one per bug
+row, with the project as the seed. `BENCHMARK_FILES` names the file layouts the
+script reads. Pass `--benchmark-fixtures-dir` to read another directory.
 
 **Status.** The gate is advisory until Slice 7 of the lens-validation plan
-(issue #2545) completes. It then becomes a required check. Until then it exits
+(issue #2613) completes. It then becomes a required check. Until then it exits
 1 on the current corpus, and nothing blocks on it.
 
 **Schema.** This gate owns the expected-entry fields that lens cases use.

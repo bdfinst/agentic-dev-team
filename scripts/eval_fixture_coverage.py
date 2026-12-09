@@ -27,14 +27,15 @@ holds those minimums and is what runs without a flag.
 selector's `validation_roster()`, a case is finding or clean by the lens
 harness's own rule (a case it cannot convert counts toward nothing), and each
 lens needs the profile's finding, clean and seed minimums with no seed over its
-maximum share. Each short count prints as its own line. The Defects4J and BugsJS
+maximum share. Each short count prints as its own line, and every seed over the
+share prints too, even when seeds are short. The Defects4J and BugsJS
 bug lists in evals/code-review-benchmark/fixtures add finding cases to
 BENCHMARK_LENS, one per bug row, seeded by project.
 
 Exit codes: 0 every review agent meets the minimums, 1 at least one does not,
-2 a directory is missing or an expected file is malformed (invalid JSON, not
-an object, or `agents` not an object). Every expected file is validated, with
-or without a fixture.
+2 a directory is missing, an expected file is malformed (invalid JSON, not
+an object, or `agents` not an object), or the lens roster cannot be read.
+Every expected file is validated, with or without a fixture.
 """
 
 from __future__ import annotations
@@ -91,10 +92,24 @@ class Thresholds:
     max_seed_share: Fraction = Fraction(1, 2)
 
 
+class LensRosterError(Exception):
+    """The selector's registry roster is empty, so its roster cannot be trusted."""
+
+
 def lens_roster(agents_dir: Path) -> list[str]:
-    """Every lens the selector can return: its `validation_roster()`."""
+    """Every lens the selector can return: its `validation_roster()`.
+
+    The selector fails open to an empty registry roster, leaving only the
+    manifest-governed lenses; gating that would pass a corpus for lenses it
+    never checked.
+    """
     selector = external.select_lenses()
-    return [name for name, _tag in selector.validation_roster(agents_dir)]
+    names = [name for name, _tag in selector.validation_roster(agents_dir)]
+    if not set(names) - set(selector.MANIFEST_GOVERNED):
+        raise LensRosterError(
+            "the lens roster is empty: the selector's registry is unreadable"
+        )
+    return names
 
 
 def lens_expects_no_finding(entry: dict, agent: str) -> bool | None:
@@ -111,13 +126,16 @@ class Profile:
 
     An agent meets `per_agent[agent]`, or `base` with no entry. `classify` returns
     whether an expected entry is clean for an agent, or None for a case that does
-    not count.
+    not count. With `every_seed_over_share`, an agent short on seeds still has its
+    seed shares checked, and every seed over the maximum share is reported, not
+    only the largest.
     """
 
     base: Thresholds
     per_agent: Mapping[str, Thresholds] = field(default_factory=dict)
     roster: Callable[[Path], list[str]] = review_agents
     classify: Callable[[dict, str], bool | None] = is_expected_clean
+    every_seed_over_share: bool = False
 
     def thresholds(self, agent: str) -> Thresholds:
         return self.per_agent.get(agent, self.base)
@@ -138,6 +156,7 @@ LENS_VALIDATION_PROFILE = Profile(
     ),
     roster=lens_roster,
     classify=lens_expects_no_finding,
+    every_seed_over_share=True,
 )
 
 
@@ -207,15 +226,13 @@ class AgentCoverage:
 
     def gaps(self, profile: Profile = DEFAULT_PROFILE) -> list[str]:
         found = [short.terse() for short in self.shortfalls(profile)]
-        share = self.seed_share_gap(profile)
-        return [*found, share.terse()] if share else found
+        return [*found, *(over.terse() for over in self.seed_share_gaps(profile))]
 
     def gap_lines(self, profile: Profile) -> list[str]:
         """One sentence per gap, each naming the agent."""
+        need = profile.thresholds(self.agent)
         sentences = [short.sentence() for short in self.shortfalls(profile)]
-        share = self.seed_share_gap(profile)
-        if share:
-            sentences.append(share.sentence(profile.thresholds(self.agent)))
+        sentences.extend(over.sentence(need) for over in self.seed_share_gaps(profile))
         return [f"{self.agent}: {sentence}" for sentence in sentences]
 
     def shortfalls(self, profile: Profile) -> list[Shortfall]:
@@ -230,16 +247,26 @@ class AgentCoverage:
             counts.append(("seeds", len(self.seeds), need.seeds))
         return [Shortfall(*count) for count in counts if count[1] < count[2]]
 
-    def seed_share_gap(self, profile: Profile) -> SeedShareGap | None:
-        """The seed over its allowed share, unless too few seeds already fail the agent."""
+    def seed_share_gaps(self, profile: Profile) -> list[SeedShareGap]:
+        """The seeds over their allowed share: the largest only, unless the profile names every one.
+
+        Too few seeds already fail the agent, so they hide the share gap unless
+        the profile reports every seed over its share.
+        """
         need = profile.thresholds(self.agent)
-        if not need.seeds or len(self.seeds) < need.seeds:
-            return None
-        stem, count = max(self.seeds.items(), key=lambda item: (item[1], item[0]))
+        if not need.seeds:
+            return []
+        if len(self.seeds) < need.seeds and not profile.every_seed_over_share:
+            return []
         share = need.max_seed_share
-        if count * share.denominator > len(self.finding) * share.numerator:
-            return SeedShareGap(stem, count, len(self.finding))
-        return None
+        over = [
+            SeedShareGap(stem, count, len(self.finding))
+            for stem, count in self.seeds.items()
+            if count * share.denominator > len(self.finding) * share.numerator
+        ]
+        if profile.every_seed_over_share:
+            return sorted(over, key=lambda gap: (-gap.count, gap.seed))
+        return [max(over, key=lambda gap: (gap.count, gap.seed))] if over else []
 
 
 @dataclass(frozen=True)
@@ -391,6 +418,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     except MalformedExpectedError as error:
         print(f"error: malformed expected file {error}", file=sys.stderr)
+        return 2
+    except LensRosterError as error:
+        print(f"error: {error}", file=sys.stderr)
         return 2
     print(render(rows, profile))
     short = [row.agent for row in rows if row.gaps(profile)]
