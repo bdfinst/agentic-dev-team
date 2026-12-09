@@ -50,6 +50,13 @@ class FieldEvidence:
             return None
         return self.category_counts.get(category, 0) / self.reviews
 
+    def __add__(self, other: FieldEvidence) -> FieldEvidence:
+        """The evidence of both sets of reviews taken together."""
+        counts = dict(self.category_counts)
+        for category, count in other.category_counts.items():
+            counts[category] = counts.get(category, 0) + count
+        return FieldEvidence(self.reviews + other.reviews, counts)
+
 
 def parse_field_evidence(lines: Iterable[str]) -> FieldEvidence:
     """Read JSON lines of `{"review_id": ..., "categories": [...]}`; blank lines are skipped.

@@ -69,6 +69,43 @@ def read_lens_run(raw: Mapping) -> LensRun:
     )
 
 
+def artifact_paths(runs: Path) -> list[Path]:
+    """The artifacts `runs` names: the `*.json` files of a directory, or the paths a manifest lists.
+
+    A manifest has one artifact path per line, relative to the manifest's own
+    directory; blank lines and lines starting with `#` are skipped.
+
+    Raises:
+        UsageError: `runs` does not exist, names no artifact, or a manifest names
+            a file that does not exist.
+    """
+    if runs.is_dir():
+        paths = sorted(runs.glob("*.json"))
+    elif runs.is_file():
+        paths = _manifest_paths(runs)
+    else:
+        raise UsageError(f"{runs} is not a directory of artifacts or a manifest file")
+    if not paths:
+        raise UsageError(f"{runs} names no run artifact")
+    return paths
+
+
+def _manifest_paths(manifest: Path) -> list[Path]:
+    try:
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(f"cannot read manifest {manifest}: {error}") from error
+    paths = [
+        manifest.parent / line.strip()
+        for line in lines
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    for path in paths:
+        if not path.is_file():
+            raise UsageError(f"manifest {manifest} names {path}, which is not a file")
+    return paths
+
+
 def load_lens_run(path: Path) -> LensRun:
     """Read the lens run in the artifact file at `path`.
 
