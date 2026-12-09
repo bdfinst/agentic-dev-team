@@ -40,6 +40,29 @@ from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 _required_roster_module = review_roster_coverage._import_required_roster()
 
 
+def _commit(repo: Path, message: str, *paths: str) -> None:
+    """Stage `paths` (when given) and commit what is staged."""
+    env = hermetic_git_env(home=repo)
+    if paths:
+        subprocess.run(["git", "add", *paths], cwd=repo, env=env, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-q",
+            "-m",
+            message,
+        ],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+
+
 def _branch_adding(tmp_path: Path, path: str, content: str) -> Path:
     env = hermetic_git_env(home=tmp_path)
 
@@ -216,22 +239,7 @@ def test_a_code_file_renamed_to_markdown_still_counts_as_code(tmp_path: Path) ->
     subprocess.run(
         ["git", "mv", "src/auth.py", "docs/auth.md"], cwd=repo, env=env, check=True
     )
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "user.name=t",
-            "commit",
-            "-q",
-            "-m",
-            "mv",
-        ],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    _commit(repo, "mv")
 
     diff = branch_diff.read_branch_diff(
         branch_diff.git_diff_runner(str(repo), ["main...HEAD"])
@@ -297,13 +305,7 @@ def _comment_only_branch(tmp_path: Path, binary_size: int | None) -> Path:
     if binary_size is not None:
         (repo / "big.bin").write_bytes(b"\x00" * binary_size)
         paths.append("big.bin")
-    subprocess.run(["git", "add", *paths], cwd=repo, env=env, check=True)
-    subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "c"],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    _commit(repo, "c", *paths)
     return repo
 
 
@@ -354,14 +356,7 @@ def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
 def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> None:
     repo = _comment_only_branch(tmp_path, None)
     (repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\xff" * 2048)
-    env = hermetic_git_env(home=repo)
-    subprocess.run(["git", "add", "logo.png"], cwd=repo, env=env, check=True)
-    subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "p"],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    _commit(repo, "p", "logo.png")
 
     done = _cli(repo)
 
@@ -373,14 +368,7 @@ def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> Non
 def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
     repo = _comment_only_branch(tmp_path, _TWO_MIB)
     (repo / "second.bin").write_bytes(b"\x00" * _TWO_MIB)
-    env = hermetic_git_env(home=repo)
-    subprocess.run(["git", "add", "second.bin"], cwd=repo, env=env, check=True)
-    subprocess.run(
-        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "2"],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    _commit(repo, "2", "second.bin")
 
     done = _cli(repo)
 
