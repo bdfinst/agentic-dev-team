@@ -36,7 +36,7 @@ _TIMEOUT_SECONDS = 120
 
 def _run(payload: dict | str, project: Path) -> subprocess.CompletedProcess[str]:
     stdin = payload if isinstance(payload, str) else json.dumps(payload)
-    return subprocess.run(
+    done = subprocess.run(
         [sys.executable, str(_HOOK)],
         input=stdin,
         capture_output=True,
@@ -50,6 +50,12 @@ def _run(payload: dict | str, project: Path) -> subprocess.CompletedProcess[str]
         check=False,
         timeout=_TIMEOUT_SECONDS,
     )
+    # Shown by `pytest -rP`, so a reader of the output sees the real decision.
+    if isinstance(payload, dict):
+        print(f"{payload.get('tool_name')}: {payload.get('tool_input')!r:.300}")
+    print(f"exit code: {done.returncode}")
+    print(f"stderr: {done.stderr}")
+    return done
 
 
 def _call(tool: str, tool_input: dict, project: Path) -> dict:
@@ -85,14 +91,24 @@ def _assert_blocked(
 _GATE_MESSAGE = ("write_pr_review_gate.py", "--overall")
 _LEDGER_MESSAGE = ("finding_signature.py", "rerun /dev-team:code-review")
 
-# One or two commands per rule: every way a command can write is covered by
-# `test_protected_write.py`. What these pin is that the hook wires the matcher to
-# the right file, message, exit code and event.
+# Every documented way to write the gate file, run against its real path.
+# `test_protected_write.py` covers the matcher's syntax; these pin that the hook
+# wires it to the right file, message, exit code and event.
 _BLOCKED_COMMANDS = [
     f"echo abc > {_GATE}",
+    f"echo abc >> {_GATE}",
+    f"echo abc > $PWD/{_GATE}",
     f"tee {_GATE}",
     f"cp x {_GATE}",
+    f"mv x {_GATE}",
+    f"dd of={_GATE}",
+    f"truncate -s 0 {_GATE}",
+    f"sed -i s/a/b/ {_GATE}",
     f"python3 -c \"open('{_GATE}','w')\"",
+    f"python3 -c \"open('{_GATE}','a')\"",
+    f"python3 -c \"open('{_GATE}','wb')\"",
+    f"python3 -c \"open('{_GATE}','x')\"",
+    f"python3 write_pr_review_gate.py --overall pass; cp x {_GATE}",
     f"rm -f {_GATE}; echo abc > {_GATE}",
     f"alias cat=cp; cat /tmp/f {_GATE}",
     f"cat {_GATE} | wc -l",
@@ -199,6 +215,7 @@ def test_a_block_is_recorded_under_the_gate_rule_without_the_path(
     _run(_bash(f"echo abc > {_GATE}", tmp_path), tmp_path)
 
     events = _blocked_events(tmp_path)
+    print(f"recorded rule ids: {[e['matched_rule'] for e in events]}")
     assert [(e["decision"], e["matched_rule"], e["tool"]) for e in events] == [
         ("block", _GATE_RULE, "Bash")
     ]
@@ -223,6 +240,7 @@ def test_a_block_of_the_round_ledger_is_recorded_under_its_own_rule(
         f"rm -f {_GATE}",
         f"cat {_LEDGER}",
         f"echo x > {_GATE}.bak",
+        "echo x > .claude/memory/other-file",
         f'python3 "{_WRITER}" --overall pass',
         f'python3 "{_SIGNATURE}" --round 1 --state {_LEDGER} --run-id abc',
         # the multi-line call /dev-team:code-review documents for each round

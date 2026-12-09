@@ -132,7 +132,7 @@ def _env() -> dict[str, str]:
 
 
 def _run_gate_writer(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    completed = subprocess.run(
         ["python3", str(_SCRIPT), *args],
         cwd=str(repo),
         env=_env(),
@@ -140,6 +140,12 @@ def _run_gate_writer(repo: Path, *args: str) -> subprocess.CompletedProcess[str]
         text=True,
         check=False,
     )
+    # Shown by `pytest -rP`, so a reader of the output sees the real refusal.
+    print(f"write_pr_review_gate.py {' '.join(args)}")
+    print(f"exit code: {completed.returncode}")
+    print(f"gate file exists: {(repo / _GATE).exists()}")
+    print(f"stderr: {completed.stderr}")
+    return completed
 
 
 def _pr_create(repo: Path) -> subprocess.CompletedProcess[str]:
@@ -447,7 +453,7 @@ def _arrange_a_ledger_a_day_and_a_minute_old(repo: Path) -> None:
     _write_round_ledger(repo, reason="round-cap", age=timedelta(hours=24, minutes=1))
 
 
-@pytest.mark.parametrize(
+_UNUSABLE_LEDGERS = pytest.mark.parametrize(
     "arrange",
     [
         pytest.param(_arrange_no_ledger, id="absent"),
@@ -456,6 +462,9 @@ def _arrange_a_ledger_a_day_and_a_minute_old(repo: Path) -> None:
         pytest.param(_arrange_a_ledger_a_day_and_a_minute_old, id="24h01m-old"),
     ],
 )
+
+
+@_UNUSABLE_LEDGERS
 def test_an_unusable_round_ledger_is_no_evidence_so_the_gate_is_written(
     repo: Path, arrange
 ) -> None:
@@ -467,6 +476,21 @@ def test_an_unusable_round_ledger_is_no_evidence_so_the_gate_is_written(
     assert result.returncode == 0, result.stdout + result.stderr
     assert (repo / _GATE).read_text().strip() == subject_hash
     assert _OTHER_CHANGESET not in result.stderr
+
+
+@_UNUSABLE_LEDGERS
+def test_the_escalation_flag_refuses_over_an_unusable_round_ledger(
+    repo: Path, arrange
+) -> None:
+    _dispatched(repo, _roster(repo))
+    arrange(repo)
+    _leave_gate_from_earlier_review(repo)
+
+    result = _run_gate_writer(repo, "--overall", "pass", "--escalated")
+
+    assert result.returncode == 1
+    assert "escalated" in result.stderr
+    assert not (repo / _GATE).exists()
 
 
 def test_a_round_ledger_just_under_24_hours_old_still_refuses(repo: Path) -> None:

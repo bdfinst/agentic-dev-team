@@ -321,7 +321,7 @@ def _comment_only_branch(tmp_path: Path, binary_size: int | None) -> Path:
 
 
 def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
+    done = subprocess.run(
         ["python3", str(_SCRIPT), "--since", "main"],
         cwd=str(repo),
         env=hermetic_git_env(home=repo),
@@ -329,6 +329,11 @@ def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+    # Shown by `pytest -rP`, so a reader of the output sees the real note.
+    print(f"exit code: {done.returncode}")
+    print(f"stdout: {done.stdout}")
+    print(f"stderr: {done.stderr}")
+    return done
 
 
 @pytest.mark.parametrize(

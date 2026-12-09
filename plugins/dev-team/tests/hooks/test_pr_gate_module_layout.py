@@ -75,6 +75,17 @@ def test_lane_defines_no_diff_runner_of_its_own() -> None:
     assert "run_diff" not in _defined_names(lane)
 
 
+def test_lane_calls_git_diff_runner_and_formats_git_failures_with_git_message() -> None:
+    lane = _PLUGIN_ROOT / "scripts" / "lane.py"
+    called = {
+        node.func.attr
+        for node in ast.walk(ast.parse(lane.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+
+    assert {"git_diff_runner", "git_message"} <= called
+
+
 _WRITER = (
     _PLUGIN_ROOT / "skills" / "code-review" / "scripts" / "write_pr_review_gate.py"
 )

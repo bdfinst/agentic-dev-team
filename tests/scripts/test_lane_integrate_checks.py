@@ -333,8 +333,12 @@ def assert_hook_blocks_and_lane_agrees(
 
     assert hook_exit_code(composed, monkeypatch) != 0, "the hook accepted"
     assert gate.exists() == had_gate, "a blocking hook changed the gate file"
-    assert hook_block_rule(composed) == hook_rule
+    recorded_rule = hook_block_rule(composed)
+    assert recorded_rule == hook_rule
     (block,) = lane_blocks
+    # Shown by `pytest -rP`, so a reader of the output sees both decisions.
+    print(f"the PR hook blocked with rule: {recorded_rule}")
+    print(f"the lane refused: {block}")
     assert f"(rule: {hook_rule})" in block["why"]
     assert "PR_GATE_BYPASS_REASON" not in block["why"] + block["how"]
     assert "gh pr create" not in block["why"] + block["how"]
@@ -611,8 +615,9 @@ def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
         "--numstat",
         "--no-color",
     ]
-    for _, kwargs, git_dir in seen:
-        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
+    for flags, kwargs, git_dir in seen:
+        print(f"git diff {flags[0]} ran with timeout={kwargs['timeout']}")
+        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS == 120
         assert kwargs["config_overrides"] == ("core.quotePath=false",)
         assert git_dir is None
 
@@ -1120,9 +1125,10 @@ def test_refusals_for_a_git_failure_in_a_check_is_its_block_and_the_later_checks
         (OSError("git vanished"), "git vanished"),
         (
             subprocess.CompletedProcess(
-                ["git", "diff"], 128, stdout="", stderr="fatal: boom\n"
+                ["git", "diff"], 128, stdout="", stderr="error: bad\nfatal: boom\n"
             ),
-            "fatal: boom",
+            # Both lines, joined the way `lane_core.git_message` joins them.
+            "error: bad; fatal: boom",
         ),
     ],
     ids=["timeout", "launch failure", "non-zero exit"],
@@ -1149,6 +1155,7 @@ def test_refusals_for_a_git_failure_in_the_review_gate_changed_files_stops_the_c
 
     (block,) = printed_blocks(refusals_for(composed), capsys)
 
+    print(f"the lane refused: {block}")
     assert block["refused"] == WHAT_GIT_FAILED
     assert expected_detail in block["why"]
     assert "git diff --name-status" in block["why"]
