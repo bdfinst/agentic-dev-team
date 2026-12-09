@@ -7,7 +7,7 @@ touching the process's real streams.
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
@@ -69,6 +69,7 @@ def run_session(
     shape_artifact: ShapeArtifact | None = None,
     checkpoint: bool = False,
     ceiling: SpendCeiling | None = None,
+    per_trial_usd_by_arm: Mapping[str, float] | None = None,
 ) -> int:
     """Run the plan from estimate to artifact and return the exit code.
 
@@ -79,6 +80,8 @@ def run_session(
     run's) after every recorded trial, so a killed process keeps each paid trial;
     a checkpoint that cannot be written is skipped, and the final save reports.
     With `ceiling`, a trial that could pass it is not dispatched (see `run_trials`).
+    With `per_trial_usd_by_arm`, the run is priced at those per-trial costs, not the
+    size model's, in the echo, the spend limit and the progress line.
 
     The interrupt signals are held through `guard` from just before the first
     trial until the artifact is saved and the summary printed; `guard.started` is
@@ -91,7 +94,13 @@ def run_session(
         UsageError: a model is unpriced, or the estimate is above `spend_limit`.
     """
     run_estimate = estimate_and_echo(
-        plan, settings, spend_limit, pricing_table, console, prior
+        plan,
+        settings,
+        spend_limit,
+        pricing_table,
+        console,
+        prior,
+        per_trial_usd_by_arm,
     )
     refusal = approval.refusal_unless_approved(
         assume_yes=assume_yes,
@@ -145,8 +154,12 @@ def estimate_and_echo(
     pricing_table: dict,
     console: Console,
     prior: PriorRun = NO_PRIOR_RUN,
+    per_trial_usd_by_arm: Mapping[str, float] | None = None,
 ) -> estimate.RunEstimate:
     """Price the run, print the configuration and estimate, then enforce the spend limit.
+
+    With `per_trial_usd_by_arm`, each arm costs that much per planned trial instead
+    of the size model's estimate.
 
     The echo comes before the limit check so a refused run still shows the figures.
     A run that finishes an earlier session (`prior`) prices only the trials still
@@ -169,6 +182,8 @@ def estimate_and_echo(
         ),
         completed=prior.completed,
     )
+    if per_trial_usd_by_arm is not None:
+        run_estimate = run_estimate.priced_per_trial(per_trial_usd_by_arm)
     for line in config_echo.render_config(plan, settings, run_estimate):
         print(line, file=console.stderr)
     total_usd = run_estimate.estimated_total_usd + prior.charged_usd

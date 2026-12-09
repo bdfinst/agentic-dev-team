@@ -14,6 +14,7 @@ measuring fixture sizes.
 
 from __future__ import annotations
 
+import dataclasses
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -78,6 +79,23 @@ class RunEstimate:
     def estimated_total_usd(self) -> float:
         return total_cost_usd(
             [*(cost_usd for _, cost_usd in self.by_arm), self.judge_usd]
+        )
+
+    def priced_per_trial(
+        self, per_trial_usd_by_arm: Mapping[str, float]
+    ) -> RunEstimate:
+        """This estimate with each arm's cost taken as its per-trial cost times the trials it plans."""
+        planned = dict(self.trials_by_arm)
+        return dataclasses.replace(
+            self,
+            by_arm=tuple(
+                (
+                    label,
+                    per_trial_usd_by_arm[label]
+                    * planned.get(label, self.total_trials_per_arm),
+                )
+                for label, _ in self.by_arm
+            ),
         )
 
     def cost_usd_for_arm(self, label: str) -> float:

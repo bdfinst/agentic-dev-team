@@ -90,12 +90,10 @@ def require_approval(estimate: SweepEstimate, approvals_dir: Path) -> ApprovalRe
     if estimate.grand_total_usd > record.approved_usd:
         raise _refusal(
             OVER_APPROVED,
-            f"the estimate is {total} and {record.approver} approved "
-            f"{format_usd(record.approved_usd)}",
-            "get the larger amount approved and update the record, or lower "
-            "--trials. A record approves only the estimate it names, so an "
-            "estimate above its record's amount means the record approves less "
-            "than its own estimate",
+            f"{shown} names this estimate ({total}) but {record.approver} "
+            f"approved only {format_usd(record.approved_usd)}, less than the "
+            "estimate it approves",
+            "raise approved_usd in the record to at least the estimate, and commit it",
         )
     return record
 

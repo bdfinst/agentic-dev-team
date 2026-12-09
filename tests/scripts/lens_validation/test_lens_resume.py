@@ -14,6 +14,7 @@ from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
+from lens_metering import metered_world
 from lens_run import (
     ARMS,
     CORRECTNESS,
@@ -45,7 +46,8 @@ from model_effort.outcome import TrialKind
 from model_effort.paths import AGENTS_DIR
 
 OWN_CASES = (*FINDING_CASES, CLEAN_CASE)
-GENEROUS_APPROVAL_USD = 100.0
+# A metered per-trial cost that is none of the arms' size-model estimates.
+METERED_PER_TRIAL_USD = 0.5
 # Above the negligible estimate, below what the interrupted session already spent.
 TINY_APPROVAL_USD = 0.001
 TOTAL_TRIALS = len(ARMS) * len(OWN_CASES) * TRIALS
@@ -134,6 +136,20 @@ def test_a_resumed_runs_progress_counts_what_the_earlier_run_spent(
     assert first_line.endswith(f" of ${estimated_total(stderr) + already_spent:.4f}")
 
 
+def test_a_resumed_run_prices_its_remaining_trials_at_the_cost_the_approval_names(
+    lens_world, harmless_termination_signals, capsys
+):
+    metered_world(lens_world, METERED_PER_TRIAL_USD)
+    artifact_path = interrupted_run(lens_world)
+    capsys.readouterr()
+
+    resume(lens_world, artifact_path)
+
+    stderr = capsys.readouterr().err
+    remaining = TOTAL_TRIALS - INTERRUPTED_AFTER
+    assert estimated_total(stderr) == remaining * METERED_PER_TRIAL_USD
+
+
 def test_the_spend_limit_bounds_the_whole_run_not_just_the_resumed_part(
     lens_world, harmless_termination_signals
 ):
@@ -152,8 +168,6 @@ def test_the_spend_limit_bounds_the_whole_run_not_just_the_resumed_part(
         str(artifact_path),
         "--max-cost",
         str(limit),
-        # Approved far above --max-cost, so the approval's ceiling never decides this run.
-        approved_usd=GENEROUS_APPROVAL_USD,
     )
 
     assert code == 1

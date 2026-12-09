@@ -203,9 +203,8 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             sweep = _estimate_of(args, deps, lens_plan)
             if args.estimate_only:
                 return _write_estimate(sweep, args, console)
-            ceiling = _ceiling_of(
-                sweep, approval.require_approval(sweep, args.approvals_dir)
-            )
+            record = approval.require_approval(sweep, args.approvals_dir)
+            per_trial_usd = _per_trial_usd_of(sweep)
             if previous is None:
                 held.enter_context(artifact_lock(lens_plan.plan.artifact_path))
             return session.run_session(
@@ -227,7 +226,8 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
                     ),
                 ),
                 checkpoint=True,
-                ceiling=ceiling,
+                ceiling=SpendCeiling(record.ceiling_usd, per_trial_usd),
+                per_trial_usd_by_arm=per_trial_usd,
             )
 
 
@@ -249,14 +249,11 @@ def _write_estimate(
     return session.EXIT_OK
 
 
-def _ceiling_of(
-    sweep: estimate.SweepEstimate, record: approval.ApprovalRecord
-) -> SpendCeiling:
-    """The approved amount's ceiling, with each arm's estimated cost per trial."""
-    return SpendCeiling(
-        record.ceiling_usd,
-        {arm.label: arm.per_dispatch_usd for lens in sweep.lenses for arm in lens.arms},
-    )
+def _per_trial_usd_of(sweep: estimate.SweepEstimate) -> dict[str, float]:
+    """Each arm's estimated cost per trial: the figure the approval, --max-cost and the ceiling share."""
+    return {
+        arm.label: arm.per_dispatch_usd for lens in sweep.lenses for arm in lens.arms
+    }
 
 
 def _refuse_options_the_artifact_fixes(

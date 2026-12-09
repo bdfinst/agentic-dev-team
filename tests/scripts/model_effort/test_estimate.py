@@ -222,3 +222,16 @@ class TestArtifactEstimate:
         assert arm_block(written, CANDIDATE_LABEL)[
             "estimated_cost_usd"
         ] == pytest.approx(CANDIDATE_TWO_ARM_ESTIMATE)
+
+
+class TestPricedPerTrial:
+    def test_each_arm_costs_its_per_trial_price_times_the_trials_it_plans(self):
+        priced = estimate.RunEstimate(
+            by_arm=(("a", 1.0), ("b", 2.0)),
+            total_trials_per_arm=4,
+            trials_by_arm=(("b", 2),),
+        ).priced_per_trial({"a": 0.5, "b": 3.0})
+
+        # a plans the 4 trials every arm does unless listed; b plans 2.
+        assert priced.by_arm == (("a", 2.0), ("b", 6.0))
+        assert priced.estimated_total_usd == 8.0

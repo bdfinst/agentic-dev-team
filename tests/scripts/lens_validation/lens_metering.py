@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from lens_world import LENS, LensWorld
+
 # Dispatches a session counts for each agent `write_dispatch_costs` writes.
 DISPATCHES_PER_SESSION = 4
 
@@ -54,3 +56,12 @@ def write_dispatch_costs(path: Path, per_dispatch_usd: dict[str, float]) -> Path
         dispatches=dict.fromkeys(qualified, DISPATCHES_PER_SESSION),
     )
     return write_metering(path, [row])
+
+
+def metered_world(world: LensWorld, per_dispatch_usd: float = 1.0) -> LensWorld:
+    """`world` whose metering counts the dispatches of every agent a run uses, at `per_dispatch_usd` each."""
+    write_dispatch_costs(
+        world.metering_path,
+        {"correctness-review": per_dispatch_usd, LENS: per_dispatch_usd},
+    )
+    return world

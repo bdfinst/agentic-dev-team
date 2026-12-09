@@ -19,12 +19,13 @@ from lens_approval import (
 from lens_approval import (
     write_record as write_record_file,
 )
-from lens_metering import write_dispatch_costs
+from lens_metering import metered_world, write_dispatch_costs
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
 from lens_validation.estimate import ArmEstimate, LensEstimate, SweepEstimate
-from lens_world import CLEAN_CASE, FINDING_CASES, LENS, LensWorld
+from lens_world import CLEAN_CASE, FINDING_CASES, LENS
 from model_effort.errors import UsageError
+from model_effort.formatting import format_usd
 
 LENS_A = LENS
 LENS_B = "test-review"
@@ -229,7 +230,12 @@ class TestRequireApproval:
         message = refusal_of(estimate, approvals_dir)
 
         assert message.startswith(f"{approval.OVER_APPROVED}:")
-        assert "To fix:" in message
+        assert "less than the estimate it approves" in message
+        assert (
+            f"({format_usd(ESTIMATE_USD)}) but {APPROVER} approved only "
+            f"{format_usd(ESTIMATE_USD - 0.01)}"
+        ) in message
+        assert "raise approved_usd" in message
 
     @pytest.mark.parametrize(
         ("content", "lead"),
@@ -298,22 +304,13 @@ TRIAL_ACTUAL_USD = 3.0
 TRIALS_UNDER_CEILING = 10
 
 
-def metered_world(world: LensWorld) -> LensWorld:
-    """`world` whose metering records `PER_DISPATCH_USD` for every agent a run uses."""
-    write_dispatch_costs(
-        world.metering_path,
-        {"correctness-review": PER_DISPATCH_USD, LENS: PER_DISPATCH_USD},
-    )
-    return world
-
-
 def costly(arm: str, stem: str, number: int):
     return stdout_of(CLEAN_VERDICT, cost=TRIAL_ACTUAL_USD)
 
 
 class TestEstimateOnly:
     def test_it_writes_the_estimate_and_dispatches_nothing(self, lens_world, capsys):
-        metered_world(lens_world)
+        metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(lens_world, deps, *LENS_ARGS, ESTIMATE_ONLY, approved=False)
@@ -357,7 +354,7 @@ class TestLiveRunApproval:
     def test_a_run_without_a_valid_approval_exits_2_to_stderr_and_dispatches_nothing(
         self, lens_world, capsys, prepare, reason
     ):
-        metered_world(lens_world)
+        metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world)
         if prepare == "approve_then_change_metering":
             approve(lens_world, deps, *LENS_ARGS)
@@ -382,7 +379,7 @@ class TestLiveRunApproval:
         assert lens_world.artifacts == []
 
     def test_a_run_with_a_committed_matching_approval_dispatches(self, lens_world):
-        metered_world(lens_world)
+        metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world)
 
         code = run_lens(lens_world, deps, *LENS_ARGS)
@@ -393,7 +390,7 @@ class TestLiveRunApproval:
     def test_a_run_stops_before_the_trial_that_could_pass_the_approved_amount_plus_the_margin(
         self, lens_world, capsys
     ):
-        metered_world(lens_world)
+        metered_world(lens_world, PER_DISPATCH_USD)
         deps, calls = stubbed(lens_world, costly)
 
         code = run_lens(lens_world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD)
@@ -414,3 +411,47 @@ class TestLiveRunApproval:
             "spend-ceiling",
         )
         assert recorded == TRIALS_UNDER_CEILING
+
+
+class TestOneFigure:
+    """--max-cost, the config echo and the progress line price the run as the approval does."""
+
+    # Under the approved estimate, over what the size model alone would say.
+    MAX_COST_BELOW_APPROVED_ESTIMATE = RUN_ESTIMATE_USD * 0.75
+
+    def test_max_cost_refuses_on_the_estimate_the_approval_names(
+        self, lens_world, capsys
+    ):
+        metered_world(lens_world, PER_DISPATCH_USD)
+        deps, calls = stubbed(lens_world)
+
+        code = run_lens(
+            lens_world,
+            deps,
+            *LENS_ARGS,
+            "--max-cost",
+            str(self.MAX_COST_BELOW_APPROVED_ESTIMATE),
+        )
+
+        stderr = capsys.readouterr().err
+        assert (code, calls) == (2, [])
+        assert f"estimated total {format_usd(RUN_ESTIMATE_USD)}" in stderr
+
+    def test_the_config_echo_and_progress_show_the_estimate_the_approval_names(
+        self, lens_world, capsys
+    ):
+        metered_world(lens_world, PER_DISPATCH_USD)
+        deps, _calls = stubbed(lens_world)
+
+        run_lens(lens_world, deps, *LENS_ARGS)
+
+        stderr = capsys.readouterr().err
+        [estimate_line] = [
+            line for line in stderr.splitlines() if line.startswith("Estimate")
+        ]
+        progress = [line for line in stderr.splitlines() if " spent " in line]
+        assert estimate_line.endswith(f"total {format_usd(RUN_ESTIMATE_USD)}")
+        assert progress
+        assert all(
+            line.endswith(f" of {format_usd(RUN_ESTIMATE_USD)}") for line in progress
+        )
