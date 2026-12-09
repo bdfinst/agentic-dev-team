@@ -287,11 +287,22 @@ def test_a_zero_context_setting_does_not_strip_the_patch(tmp_path: Path) -> None
 
 # -- A binary left out of the patch turns the diff-signal gate off ----------
 
-_MIB = 1024 * 1024
-_TWO_MIB = 2 * _MIB
+_CAP = branch_diff.BINARY_PATCH_CAP_BYTES
+_OVER_CAP = _CAP + 1
 # Large enough to miss the change-size fast path, so only the diff-signal gate
 # can narrow the roster.
 _COMMENT_ONLY_APP = "".join(f"# comment {i}\n" for i in range(600)) + "x = 1\n"
+
+
+def _omitted_binaries_note(*names: str) -> str:
+    """The stderr line the CLI prints for `names`; the sizes it quotes are the
+    reader's own limits, in MiB."""
+    cap = branch_diff.BINARY_PATCH_CAP_BYTES // branch_diff.BYTES_PER_MIB
+    total = branch_diff.BINARY_PATCH_TOTAL_BYTES // branch_diff.BYTES_PER_MIB
+    return (
+        f"diff-signal gate not applied: {len(names)} binary file(s) omitted "
+        f"(over {cap} MiB each, or {total} MiB together): {', '.join(names)}\n"
+    )
 
 
 def _comment_only_branch(tmp_path: Path, binary_size: int | None) -> Path:
@@ -322,7 +333,7 @@ def _cli(repo: Path) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.parametrize(
     "binary_size",
-    [None, 1024, _MIB],
+    [None, 1024, _CAP],
     ids=["no-binary", "1-KiB-binary", "binary-exactly-at-the-cap"],
 )
 def test_a_diff_with_no_binary_over_the_cap_keeps_the_diff_signal_gate_on(
@@ -341,16 +352,13 @@ def test_a_diff_with_no_binary_over_the_cap_keeps_the_diff_signal_gate_on(
 def test_an_omitted_binary_turns_the_diff_signal_gate_off_and_the_cli_says_so(
     tmp_path: Path,
 ) -> None:
-    repo = _comment_only_branch(tmp_path, _TWO_MIB)
+    repo = _comment_only_branch(tmp_path, _OVER_CAP)
 
     done = _cli(repo)
 
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["skipped"] == {}
-    assert done.stderr == (
-        "diff-signal gate not applied: 1 binary file(s) omitted "
-        "(over 1 MiB each, or 8 MiB together): big.bin\n"
-    )
+    assert done.stderr == _omitted_binaries_note("big.bin")
 
 
 def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> None:
@@ -366,17 +374,14 @@ def test_a_binary_that_is_not_utf8_does_not_break_the_cli(tmp_path: Path) -> Non
 
 
 def test_the_cli_names_every_omitted_binary_in_one_line(tmp_path: Path) -> None:
-    repo = _comment_only_branch(tmp_path, _TWO_MIB)
-    (repo / "second.bin").write_bytes(b"\x00" * _TWO_MIB)
+    repo = _comment_only_branch(tmp_path, _OVER_CAP)
+    (repo / "second.bin").write_bytes(b"\x00" * _OVER_CAP)
     _commit(repo, "2", "second.bin")
 
     done = _cli(repo)
 
     assert done.returncode == 0, done.stderr
-    assert done.stderr == (
-        "diff-signal gate not applied: 2 binary file(s) omitted "
-        "(over 1 MiB each, or 8 MiB together): big.bin, second.bin\n"
-    )
+    assert done.stderr == _omitted_binaries_note("big.bin", "second.bin")
 
 
 def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_binary(
@@ -384,7 +389,7 @@ def test_roster_for_skips_no_lens_under_the_diff_signal_gate_for_an_omitted_bina
 ) -> None:
     (tmp_path / "capped").mkdir()
     (tmp_path / "plain").mkdir()
-    capped = _comment_only_branch(tmp_path / "capped", _TWO_MIB)
+    capped = _comment_only_branch(tmp_path / "capped", _OVER_CAP)
     plain = _comment_only_branch(tmp_path / "plain", None)
 
     def roster(repo: Path) -> list[str]:
