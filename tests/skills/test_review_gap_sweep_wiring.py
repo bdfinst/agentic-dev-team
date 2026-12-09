@@ -19,6 +19,7 @@ from skill_doc_helpers import (
     PLUGIN_ROOT,
     assert_flags_listed,
     documented_invocations,
+    process_doc_options_section,
     section,
 )
 
@@ -26,7 +27,6 @@ SKILL_DIR = PLUGIN_ROOT / "skills" / "code-review"
 SKILL = SKILL_DIR / "SKILL.md"
 REFERENCE = SKILL_DIR / "references" / "gap-sweep.md"
 OUTPUT_FORMAT = SKILL_DIR / "output-format.md"
-PROCESS_DOC = PLUGIN_ROOT / "docs" / "code-review-process.md"
 SCRIPT = SKILL_DIR / "scripts" / "gap_sweep.py"
 SCRIPT_UNDER_PLUGIN = "skills/code-review/scripts/gap_sweep.py"
 
@@ -252,8 +252,10 @@ def test_output_format_documents_the_skipped_gap_sweep(
 # ---------------------------------------------------------------- process doc
 
 
-# contract-pin: command: the Invocation section names the gap sweep
-def test_process_doc_invocation_names_the_gap_sweep() -> None:
-    text = PROCESS_DOC.read_text(encoding="utf-8")
-    invocation = section(text, r"^## Invocation", boundary_pattern=r"^## ")
-    assert "gap sweep" in invocation.lower()
+# contract-pin: command: the --deep row of the Options section names the gap sweep
+def test_process_doc_options_names_the_gap_sweep() -> None:
+    entry = re.search(
+        r"^\| `--deep` \|.*$", process_doc_options_section(), re.MULTILINE
+    )
+    assert entry is not None
+    assert "gap sweep" in entry.group(0).lower()

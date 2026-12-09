@@ -22,6 +22,8 @@ from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN_ROOT = REPO_ROOT / "plugins" / "dev-team"
+#: The /code-review process doc.
+PROCESS_DOC = PLUGIN_ROOT / "docs" / "code-review-process.md"
 #: The shipped contract-testing scripts. A test puts this on `sys.path` before it
 #: imports one of them by bare name.
 CONTRACT_TESTING_SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "contract-testing" / "scripts"
@@ -589,6 +591,11 @@ def h2_section(text: str, name: str) -> str:
     """The `## <name>` section of `text`, up to the next `## ` outside a
     fenced block. `name` is a regex matched against the whole heading text."""
     return section_outside_code(text, rf"^## {name}$", boundary_pattern=r"^## ")
+
+
+def process_doc_options_section() -> str:
+    """The `## Options` section of the /code-review process doc."""
+    return h2_section(PROCESS_DOC.read_text(encoding="utf-8"), "Options")
 
 
 @functools.cache
