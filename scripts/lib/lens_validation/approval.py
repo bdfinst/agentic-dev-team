@@ -1,9 +1,11 @@
-"""The committed approval a live lens run needs: a human approved this estimate, and git holds the record.
+"""The committed approval a live lens run needs: a human approved this estimate, and HEAD holds the record.
 
 A record is `<approvals dir>/<estimate hash>.json` with the approver, the approved
 dollars, the issue comment the approval was given in, the estimate's hash and the
 lenses it covers. A live run recomputes the estimate and refuses unless a record
-that git tracks names that hash and approves at least its total.
+that is committed at HEAD, and unchanged since, names that hash and approves at
+least its total. A record that is only staged, or edited after it was committed,
+is not an approval.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ NO_APPROVAL = "no approval"
 ESTIMATE_CHANGED = "estimate changed"
 OVER_APPROVED = "over approved USD"
 NOT_COMMITTED = "approval not committed"
+GIT_UNAVAILABLE = "git unavailable"
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,8 @@ def require_approval(estimate: SweepEstimate, approvals_dir: Path) -> ApprovalRe
 
     Raises:
         UsageError: no record names this estimate, the record is for a different
-            estimate, git does not track it, or it approves less than the estimate.
+            estimate, HEAD does not hold it as it is now, git cannot be run, or
+            it approves less than the estimate.
     """
     path = approvals_dir / f"{estimate.hash}.json"
     shown = relative_to_repo(path)
@@ -77,18 +81,21 @@ def require_approval(estimate: SweepEstimate, approvals_dir: Path) -> ApprovalRe
             f"{shown} records the hash {record.hash}, not {estimate.hash}",
             "fix the record's hash, or approve the current estimate in a new record",
         )
-    if not _is_tracked_by_git(path):
+    if not _is_committed(path, shown):
         raise _refusal(
             NOT_COMMITTED,
-            f"git does not track {shown}",
-            f"run: git add {shown}, and commit it",
+            f"HEAD does not hold {shown} as it is now",
+            f"run: git add {shown}, then git commit it",
         )
     if estimate.grand_total_usd > record.approved_usd:
         raise _refusal(
             OVER_APPROVED,
             f"the estimate is {total} and {record.approver} approved "
             f"{format_usd(record.approved_usd)}",
-            "get the larger amount approved and update the record, or lower --trials",
+            "get the larger amount approved and update the record, or lower "
+            "--trials. A record approves only the estimate it names, so an "
+            "estimate above its record's amount means the record approves less "
+            "than its own estimate",
         )
     return record
 
@@ -101,17 +108,30 @@ def _fields_hint() -> str:
     return f"a JSON object with {', '.join(RECORD_FIELDS)}"
 
 
-def _is_tracked_by_git(path: Path) -> bool:
-    try:
-        tracked = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", "--", path.name],
-            cwd=path.parent,
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
+def _is_committed(path: Path, shown: str) -> bool:
+    """True when HEAD holds `path` and neither the index nor the working tree differs from it.
+
+    Raises:
+        UsageError: git cannot be run.
+    """
+    in_head = _git(path, shown, "cat-file", "-e", f"HEAD:./{path.name}")
+    if in_head != 0:
         return False
-    return tracked.returncode == 0
+    return _git(path, shown, "diff", "--quiet", "HEAD", "--", path.name) == 0
+
+
+def _git(path: Path, shown: str, *args: str) -> int:
+    """The exit code of `git <args>` run in the directory of `path`."""
+    try:
+        return subprocess.run(
+            ["git", *args], cwd=path.parent, capture_output=True, check=False
+        ).returncode
+    except OSError as error:
+        raise _refusal(
+            GIT_UNAVAILABLE,
+            f"git cannot be run to check that {shown} is committed ({error})",
+            "install git and put it on PATH",
+        ) from error
 
 
 def _records_for(estimate: SweepEstimate, approvals_dir: Path) -> list[str]:

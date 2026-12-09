@@ -57,7 +57,7 @@ def render_stop_notice(run: RunResult) -> str:
         return (
             f"error: run stopped early ({reason.value}): the next trial could pass "
             "the approved amount plus its margin, so it was not dispatched. Raise "
-            "approved_usd in the approval record, then --resume the artifact"
+            "approved_usd in the approval record and commit it, then --resume the artifact"
         )
     if reason is AbortReason.INFRA_FAILURE and run.stopping_trial is not None:
         trial = run.stopping_trial

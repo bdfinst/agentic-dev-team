@@ -3,12 +3,22 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
-from lens_approval import approve
+from _audit_git_repo import git
+from lens_approval import (
+    APPROVER,
+    ISSUE_COMMENT,
+    approve,
+    commit_file,
+    init_git_repo,
+    record_document,
+)
+from lens_approval import (
+    write_record as write_record_file,
+)
 from lens_metering import write_dispatch_costs
 from lens_run import CLEAN_VERDICT, run_lens, stdout_of, stubbed
 from lens_validation import approval
@@ -21,7 +31,6 @@ LENS_B = "test-review"
 # One lens, one arm, 9 dispatches at $0.50: the estimate is $4.50.
 ESTIMATE_USD = 4.5
 APPROVED_USD = 5.0
-ISSUE_COMMENT = "https://github.com/example/repo/issues/1#issuecomment-1"
 
 
 def sweep_of(lens: str = LENS_A, per_dispatch_usd: float = 0.5) -> SweepEstimate:
@@ -29,14 +38,10 @@ def sweep_of(lens: str = LENS_A, per_dispatch_usd: float = 0.5) -> SweepEstimate
     return SweepEstimate((LensEstimate(lens, 3, (arm,)),))
 
 
-def git(directory: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
-
-
 @pytest.fixture
 def approvals_dir(tmp_path: Path) -> Path:
     """An approvals directory inside a git repository of its own."""
-    git(tmp_path, "init", "-q")
+    init_git_repo(tmp_path)
     directory = tmp_path / "approvals"
     directory.mkdir()
     return directory
@@ -51,22 +56,22 @@ def write_record(
     file_hash: str | None = None,
     committed: bool = True,
 ) -> Path:
-    """Write the record for `estimate`; `file_hash` names the file, `recorded_hash` goes inside it."""
-    path = directory / f"{file_hash or estimate.hash}.json"
-    path.write_text(
-        json.dumps(
-            {
-                "approver": "a-human",
-                "approved_usd": approved_usd,
-                "issue_comment_url": ISSUE_COMMENT,
-                "hash": recorded_hash or estimate.hash,
-                "lenses": [lens.lens for lens in estimate.lenses],
-            }
+    """Write the record for `estimate`; `file_hash` names the file, `recorded_hash` goes inside it.
+
+    With `committed`, the record is committed to the repository holding `directory`.
+    """
+    path = write_record_file(
+        directory,
+        file_hash or estimate.hash,
+        record_document(
+            estimate.hash,
+            [lens.lens for lens in estimate.lenses],
+            approved_usd,
+            recorded_hash=recorded_hash,
         ),
-        encoding="utf-8",
     )
     if committed:
-        git(directory, "add", path.name)
+        commit_file(directory.parent, path)
     return path
 
 
@@ -84,7 +89,7 @@ class TestRequireApproval:
         record = approval.require_approval(estimate, approvals_dir)
 
         assert (record.approver, record.approved_usd, record.hash) == (
-            "a-human",
+            APPROVER,
             APPROVED_USD,
             estimate.hash,
         )
@@ -159,11 +164,61 @@ class TestRequireApproval:
         assert message.startswith(f"{approval.NOT_COMMITTED}:")
         assert "git add" in message
 
+    def test_a_record_that_is_only_staged_is_not_committed(self, approvals_dir):
+        estimate = sweep_of()
+        path = write_record(approvals_dir, estimate, committed=False)
+        git(approvals_dir, "add", "--", path.name)
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.NOT_COMMITTED}:")
+        assert "git commit" in message
+
+    def test_a_record_changed_after_it_was_committed_is_not_committed(
+        self, approvals_dir
+    ):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate, approved_usd=ESTIMATE_USD)
+        write_record(
+            approvals_dir, estimate, approved_usd=ESTIMATE_USD * 10, committed=False
+        )
+
+        assert refusal_of(estimate, approvals_dir).startswith(
+            f"{approval.NOT_COMMITTED}:"
+        )
+
+    def test_a_record_changed_and_staged_after_it_was_committed_is_not_committed(
+        self, approvals_dir
+    ):
+        estimate = sweep_of()
+        path = write_record(approvals_dir, estimate, approved_usd=ESTIMATE_USD)
+        write_record(
+            approvals_dir, estimate, approved_usd=ESTIMATE_USD * 10, committed=False
+        )
+        git(approvals_dir, "add", "--", path.name)
+
+        assert refusal_of(estimate, approvals_dir).startswith(
+            f"{approval.NOT_COMMITTED}:"
+        )
+
     def test_a_record_outside_any_git_repository_is_not_committed(self, tmp_path):
         estimate = sweep_of()
         write_record(tmp_path, estimate, committed=False)
 
         assert refusal_of(estimate, tmp_path).startswith(f"{approval.NOT_COMMITTED}:")
+
+    def test_a_machine_without_git_is_told_git_is_missing_not_that_the_record_is_uncommitted(
+        self, approvals_dir, tmp_path, monkeypatch
+    ):
+        estimate = sweep_of()
+        write_record(approvals_dir, estimate)
+        monkeypatch.setenv("PATH", str(tmp_path / "no-binaries-here"))
+
+        message = refusal_of(estimate, approvals_dir)
+
+        assert message.startswith(f"{approval.GIT_UNAVAILABLE}:")
+        assert approval.NOT_COMMITTED not in message
+        assert "To fix:" in message
 
     def test_an_estimate_above_the_approved_amount_is_over_approved_usd(
         self, approvals_dir
@@ -177,33 +232,53 @@ class TestRequireApproval:
         assert "To fix:" in message
 
     @pytest.mark.parametrize(
-        "content",
+        ("content", "lead"),
         [
-            "{not json",
-            "[]",
-            json.dumps({"approver": "a-human"}),
-            json.dumps(
-                {
-                    "approver": "a-human",
-                    "approved_usd": "five",
-                    "issue_comment_url": ISSUE_COMMENT,
-                    "hash": "h",
-                    "lenses": [LENS_A],
-                }
+            ("{not json", "cannot be read"),
+            ("[]", "is malformed"),
+            (json.dumps({"approver": APPROVER}), "is malformed"),
+            (
+                json.dumps(
+                    {**record_document("h", [LENS_A], 5.0), "approved_usd": "five"}
+                ),
+                "is malformed",
+            ),
+            (
+                json.dumps({**record_document("h", [LENS_A], 5.0), "approved_usd": -1}),
+                "is malformed",
+            ),
+            (
+                json.dumps(
+                    {**record_document("h", [LENS_A], 5.0), "approved_usd": True}
+                ),
+                "is malformed",
+            ),
+            (
+                json.dumps({**record_document("h", [LENS_A], 5.0), "lenses": "x"}),
+                "is malformed",
             ),
         ],
-        ids=["not-json", "not-an-object", "missing-fields", "approved-not-a-number"],
+        ids=[
+            "not-json",
+            "not-an-object",
+            "missing-fields",
+            "approved-not-a-number",
+            "approved-negative",
+            "approved-a-boolean",
+            "lenses-not-a-list",
+        ],
     )
-    def test_a_record_that_cannot_be_read_is_refused_naming_its_fields(
-        self, approvals_dir, content
+    def test_a_record_that_cannot_be_used_is_refused_naming_its_fields(
+        self, approvals_dir, content, lead
     ):
         estimate = sweep_of()
         path = approvals_dir / f"{estimate.hash}.json"
         path.write_text(content, encoding="utf-8")
-        git(approvals_dir, "add", path.name)
+        commit_file(approvals_dir.parent, path)
 
         message = refusal_of(estimate, approvals_dir)
 
+        assert f"{path} {lead}" in message
         assert "approved_usd" in message
         assert "To fix:" in message
 
@@ -316,12 +391,12 @@ class TestLiveRunApproval:
         assert len(calls) == RUN_DISPATCHES
 
     def test_a_run_stops_before_the_trial_that_could_pass_the_approved_amount_plus_the_margin(
-        self, lens_world
+        self, lens_world, capsys
     ):
         metered_world(lens_world)
         deps, calls = stubbed(lens_world, costly)
 
-        code = run_lens(lens_world, deps, *LENS_ARGS)
+        code = run_lens(lens_world, deps, *LENS_ARGS, approved_usd=RUN_ESTIMATE_USD)
 
         written = lens_world.written()
         recorded = sum(
@@ -330,6 +405,9 @@ class TestLiveRunApproval:
             for fixture in arm["fixtures"]
         )
         assert code == 1
+        stderr = capsys.readouterr().err
+        assert "spend-ceiling" in stderr
+        assert "approved_usd in the approval record and commit it" in stderr
         assert len(calls) == TRIALS_UNDER_CEILING
         assert (written["status"], written["abort_reason"]) == (
             "incomplete",

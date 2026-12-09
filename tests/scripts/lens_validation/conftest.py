@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import signal
 from pathlib import Path
 
 import ab_harness_path  # noqa: F401  (puts the harness packages on sys.path first)
 import pytest
+from _audit_git_repo import GIT_ENV_PREFIX
 from ab_signals import TERMINATION_SIGNALS, note_signal
 from lens_world import LensWorld, build_world
 
@@ -23,3 +25,10 @@ def harmless_termination_signals():
     yield
     for sig, handler in originals.items():
         signal.signal(sig, handler)
+
+
+@pytest.fixture(autouse=True)
+def git_environment_of_a_hook_is_not_inherited(monkeypatch):
+    """A run that checks the approval is committed shells out to git: a hook's GIT_DIR would redirect it."""
+    for name in [name for name in os.environ if name.startswith(GIT_ENV_PREFIX)]:
+        monkeypatch.delenv(name)

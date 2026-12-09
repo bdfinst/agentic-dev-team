@@ -12,7 +12,7 @@ from ab_constants import SONNET_MODEL_ID, TRIAL_COST
 from ab_results import TIMED_OUT_RECORD
 from ab_signals import signal_own_thread
 from ab_stub_claude import verdict_call
-from lens_approval import approve
+from lens_approval import GENEROUS_APPROVAL_USD, approve
 from lens_artifacts import CORRECTNESS, GENERALIST
 from lens_world import FINDING_CASES, LENS, OUTSIDE_CASE, LensWorld
 from model_effort import process_record
@@ -127,11 +127,20 @@ def run_lens(
 ) -> int:
     """Run the CLI over `world`.
 
-    Unless `approved` is False, a committed approval comes first: of exactly this
-    run's estimate, or of `approved_usd`.
+    Unless `approved` is False, a committed approval comes first: of
+    `GENEROUS_APPROVAL_USD`, or of `approved_usd` for a test of the amount.
     """
     if approved:
-        approve(world, deps, *args, approved_usd=approved_usd)
+        approve(
+            world,
+            deps,
+            *args,
+            approved_usd=(
+                GENEROUS_APPROVAL_USD if approved_usd is None else approved_usd
+            ),
+        )
+    elif approved_usd is not None:
+        raise ValueError("approved_usd has no meaning for a run that is not approved")
     argv = [
         *args,
         *(["--yes"] if yes else []),
