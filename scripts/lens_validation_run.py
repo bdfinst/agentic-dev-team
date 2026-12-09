@@ -9,7 +9,9 @@ trials per arm, each in a fresh copy of the case under an opaque name.
 
 The baselines run every case: the lens's own cases (every evals/expected entry
 with a block for the lens, finding and clean) and any case added with --cases.
-The lens arm runs only its own. Every arm is graded by the case's finding
+The lens arm runs only its own. A lens case whose block cannot be graded (a
+verdict block with no `mustMention`, say) is skipped, named on stderr and
+recorded in the artifact; the same case named in --cases is an error. Every arm is graded by the case's finding
 constraints, so a baseline that words a finding its own way still matches. For
 correctness-review the lens is B-correctness: it runs once and the artifact
 records it under both labels, marking the lens arm `same_as`.
@@ -140,6 +142,11 @@ def _run(args: argparse.Namespace, deps: Deps, guard: RunGuard) -> int:
             pricing_table=deps.pricing_table,
             resume=(previous.run_id, previous.path) if previous else None,
         ) as run:
+            for case in run.cases.skipped:
+                print(
+                    f"ungradeable case skipped: {case.stem}: {case.reason}",
+                    file=console.stderr,
+                )
             if previous is None:
                 held.enter_context(artifact_lock(run.plan.artifact_path))
             else:

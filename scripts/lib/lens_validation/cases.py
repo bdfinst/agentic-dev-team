@@ -18,7 +18,12 @@ from pathlib import Path
 from model_effort.errors import UsageError
 from model_effort.fixtures import expected_entries, fixture_index
 
-from .case_grading import FINDING_IDS, CaseGrading, grading_spec
+from .case_grading import (
+    FINDING_IDS,
+    CaseGrading,
+    UngradeableCaseError,
+    grading_spec,
+)
 
 
 @dataclass(frozen=True)
@@ -32,11 +37,23 @@ class LensCase:
 
 
 @dataclass(frozen=True)
+class SkippedCase:
+    """A case of the lens left out of the run, and why its block cannot grade it."""
+
+    stem: str
+    reason: str
+
+
+@dataclass(frozen=True)
 class LensCases:
-    """Every case a baseline arm runs, the lens's own first; `lens_stems` are the lens arm's."""
+    """Every case a baseline arm runs, the lens's own first; `lens_stems` are the lens arm's.
+
+    `skipped` are the lens's own cases that cannot be graded and so are not run.
+    """
 
     cases: tuple[LensCase, ...]
     lens_stems: frozenset[str]
+    skipped: tuple[SkippedCase, ...] = ()
 
     @property
     def stems(self) -> tuple[str, ...]:
@@ -56,25 +73,39 @@ def select_cases(
     extra case is graded by the first lens in `roster`, in sorted order, that
     has a block in its entry.
 
+    A case of the lens's own whose block cannot be graded is skipped and listed in
+    `skipped`; an extra case that cannot be graded is an error.
+
     Raises:
-        UsageError: the lens has no runnable case, an extra case is not runnable
-            or has no block for a lens in `roster`, or a block cannot be graded.
+        UsageError: the lens has no gradeable case, an extra case is not runnable,
+            cannot be graded or has no block for a lens in `roster`, or an
+            expected entry is not valid JSON.
     """
     index = fixture_index(fixtures_dir)
     own_entries = expected_entries(lens, expected_dir)
     own_stems = sorted(stem for stem in own_entries if stem in index)
-    if not own_stems:
+    cases, skipped = [], []
+    for stem in own_stems:
+        try:
+            cases.append(_case(stem, lens, own_entries[stem]))
+        except UngradeableCaseError as error:
+            skipped.append(SkippedCase(stem, error.reason))
+    if not cases:
         raise UsageError(
             f"no case for lens {lens!r}: no evals/expected entry with an "
-            f"agents.{lens} block has a fixture of the same name"
+            f"agents.{lens} block and a fixture of the same name can be graded"
+            + "".join(f"; {case.stem}: {case.reason}" for case in skipped)
         )
-    cases = [_case(stem, lens, own_entries[stem]) for stem in own_stems]
+    runnable_stems = {case.stem for case in cases}
+    unrunnable = {case.stem: case.reason for case in skipped}
     for stem in dict.fromkeys(extra_stems):
-        if stem in own_stems:
+        if stem in runnable_stems:
             continue
+        if stem in unrunnable:
+            raise UngradeableCaseError(stem, unrunnable[stem])
         entry = _read_entry(expected_dir, stem, index)
         cases.append(_case(stem, _grading_lens(stem, entry, roster), entry))
-    return LensCases(tuple(cases), frozenset(own_stems))
+    return LensCases(tuple(cases), frozenset(runnable_stems), tuple(skipped))
 
 
 def graded_entry(lens: str, case: LensCase) -> dict:

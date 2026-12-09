@@ -39,6 +39,9 @@ def shape_artifact(data: dict, run: LensPlan, previous: dict | None = None) -> d
             "grading_lenses": {
                 case.stem: case.grading_lens for case in run.cases.cases
             },
+            "ungradeable_cases": [
+                {"stem": case.stem, "reason": case.reason} for case in run.cases.skipped
+            ],
         },
     }
     if run.same_arm:
