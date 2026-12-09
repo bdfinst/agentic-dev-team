@@ -4,7 +4,7 @@
 `.claude/metrics/boundary-events.jsonl` is the plugin's boundary-level
 accountability ledger (`hooks/lib/boundary_events.py`): every guard hook's
 block/warn/bypass decision is recorded there, and rows carry only rule IDs from
-closed vocabularies, never free text. A direct Write/Edit/MultiEdit or Bash
+closed vocabularies, never free text. A direct Write/Edit or Bash
 write to that file bypasses `emit_boundary_event()` and could forge or corrupt
 the record from inside the session. This hook blocks a file-tool call whose
 path resolves to the ledger (or its pre-migration legacy path), and a Bash
