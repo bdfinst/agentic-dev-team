@@ -85,6 +85,16 @@ def log_text(root: Path) -> str:
     return (root / LOG_RELATIVE).read_text(encoding="utf-8")
 
 
+def fixture_columns(root: Path, agent: str) -> tuple[str, str, str]:
+    """The (Decision, Fixtures, Evidence or reason) cells of the agent's row;
+    the row's eval-cost-saving cell must be empty."""
+    _, rows, parse_errors = parse_log(log_text(root))
+    assert parse_errors == []
+    (row,) = [r for r in rows if r["Agent"] == agent]
+    assert row["Eval cost saving (USD)"] == ""
+    return row["Decision"], row["Fixtures"], row["Evidence or reason"]
+
+
 def test_repo_without_a_decision_log_is_left_untouched_and_silent(tmp_path):
     agent = write_agent(tmp_path, "beta")
     result = run_script(tmp_path, agent)
@@ -128,7 +138,7 @@ def test_fewer_than_three_fixtures_records_insufficient_fixtures(tmp_path):
     write_fixture(root, "beta-two", "beta")
     write_fixture(root, "other", "alpha")
     run_script(root, write_agent(root, "beta"))
-    assert "| keep | 2 | insufficient fixtures |  |" in log_text(root)
+    assert fixture_columns(root, "beta") == ("keep", "2", "insufficient fixtures")
 
 
 def test_three_runnable_fixtures_record_not_selected(tmp_path):
@@ -136,7 +146,7 @@ def test_three_runnable_fixtures_record_not_selected(tmp_path):
     for stem in ("b1", "b2", "b3"):
         write_fixture(root, stem, "beta")
     run_script(root, write_agent(root, "beta"))
-    assert "| keep | 3 | not selected |  |" in log_text(root)
+    assert fixture_columns(root, "beta") == ("keep", "3", "not selected")
 
 
 def test_only_directory_fixtures_record_directory_fixtures_only(tmp_path):
@@ -144,7 +154,11 @@ def test_only_directory_fixtures_record_directory_fixtures_only(tmp_path):
     for stem in ("b1", "b2", "b3"):
         write_fixture(root, stem, "beta", directory=True)
     run_script(root, write_agent(root, "beta"))
-    assert "| keep | 3 | directory fixtures only |  |" in log_text(root)
+    assert fixture_columns(root, "beta") == (
+        "keep",
+        "3",
+        "directory fixtures only",
+    )
 
 
 def test_malformed_expected_file_is_not_counted(tmp_path):
@@ -152,7 +166,7 @@ def test_malformed_expected_file_is_not_counted(tmp_path):
     write_fixture(root, "b1", "beta")
     (root / "evals" / "expected" / "broken.json").write_text("{beta", encoding="utf-8")
     run_script(root, write_agent(root, "beta"))
-    assert "| keep | 1 | insufficient fixtures |  |" in log_text(root)
+    assert fixture_columns(root, "beta") == ("keep", "1", "insufficient fixtures")
 
 
 def test_agent_already_listed_is_not_added_twice(tmp_path):

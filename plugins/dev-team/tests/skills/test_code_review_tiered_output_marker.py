@@ -1,35 +1,35 @@
-"""Content guard for code-review/SKILL.md + output-format.md's tiered
-findings wiring (#2170 Step 3.2).
+"""code-review/SKILL.md + output-format.md's tiered findings wiring agrees with
+`render_tiered_findings.py`.
 
-`render_tiered_findings.py` (Step 3.1) is only useful once `/code-review`
-step 7's prose-mode path actually calls it instead of listing each finding's
-full message inline, and once `--expand` is a documented, user-facing flag.
-This module pins three things mechanically:
+`render_tiered_findings.py` is only useful once `/code-review` step 7's
+prose-mode path calls it instead of listing each finding's full message inline,
+and once `--expand` is a documented, user-facing flag. This module checks:
 
-1. `--expand <finding-id>|all` is documented in the Parse Arguments table.
-2. Step 7's prose-mode path (only) is wired to `render_tiered_findings.py`,
-   and states the `--json`/`corrections/` non-interference guarantee —
-   including the `--expand`-under-`--json` no-op rule — explicitly.
-3. The golden-file proof required by the plan: `/code-review` has no
-   standalone script that builds the aggregated `--json` object or
-   `./corrections/*.json` for the non-sliced path (steps 5/7/8 are prose in
-   SKILL.md, executed by the orchestrating agent in-context, not a callable
-   Python module — `consolidate.py` only serves sliced-mode aggregation, a
-   different code path entirely). There is therefore nothing to invoke
-   before/after this change and diff byte-for-byte. Per the task's own
-   fallback instruction, the mechanical proof here is content-guard level
-   instead: the `--json` branch (step 7) and step 8's corrections-writing
-   text contain zero references to `render_tiered_findings.py` and zero
-   references to `--expand` -- i.e. nothing in this change touches the code
-   *path* those branches describe, and no flag combination involving
-   `--expand` can alter what either branch does. `--json --expand <id>`
-   therefore renders identically to plain `--json` by construction, not by
-   inspection of output bytes that don't exist to compare.
+1. `--expand <finding-id>|all` is documented in the Parse Arguments table and
+   the `argument-hint` frontmatter the way the script's CLI takes it.
+2. Step 7's prose-mode path calls the script with flags it lists, and relays
+   the message it prints for an unknown finding id.
+3. `/code-review` has no standalone script that builds the aggregated `--json`
+   object or `./corrections/*.json` for the non-sliced path (steps 5/7/8 are
+   prose in SKILL.md, not a callable module), so there is nothing to diff
+   byte-for-byte before and after. The mechanical proof is therefore at the
+   text level: the `--json` branch (step 7) and step 8 contain no reference to
+   `render_tiered_findings.py` or `--expand`, so `--json --expand <id>` is
+   governed by the same branch text as plain `--json`.
 """
 
 from __future__ import annotations
 
+import re
+import subprocess
 import sys
+
+from skill_doc_helpers import (
+    PLUGIN_ROOT,
+    assert_flags_listed,
+    frontmatter_fields,
+    option_flags,
+)
 
 from _repo_root import REPO_ROOT
 
@@ -50,6 +50,11 @@ _STEP_7_HEADING = "### 7. Generate report"
 _STEP_8_HEADING = "### 8. Save correction prompts for remaining issues"
 _STEP_9_HEADING = "### 9. Write pre-commit gate file"
 _PROSE_BRANCH_MARKER = "Otherwise (no `--json`):"
+_RENDER_SCRIPT = "skills/code-review/scripts/render_tiered_findings.py"
+_RENDER_CALL = re.compile(
+    r'python3 "\$CLAUDE_PLUGIN_ROOT/([^"]+render_tiered_findings\.py)"(.*)'
+)
+_SCRIPT_TIMEOUT_SECONDS = 60
 
 
 def _skill_text() -> str:
@@ -93,61 +98,65 @@ def _step_7_prose_branch() -> str:
     return section.split(_PROSE_BRANCH_MARKER, 1)[1]
 
 
-# --- 1. --expand documented in Parse Arguments -----------------------------
+# --- 1. --expand documented in Parse Arguments and argument-hint -----------
 
 
-def test_expand_flag_documented_in_parse_arguments_table() -> None:
-    section = _parse_arguments_section()
-    assert "`--expand <finding-id>|all`" in section
-    assert "Tier-2" in section
-    assert "no-op under `--json`" in section
+def test_expand_flag_row_in_parse_arguments_table_matches_the_script_cli() -> None:
+    rows = re.findall(
+        r"^\| `(--expand [^`]*)` \|", _parse_arguments_section(), re.MULTILINE
+    )
+    assert rows == [f"--expand <finding-id>|{rtf.EXPAND_ALL}"]
+    assert_flags_listed(_RENDER_SCRIPT, "", ["--expand"])
 
 
-def test_expand_flag_in_argument_hint_frontmatter() -> None:
-    text = _skill_text()
-    frontmatter = text.split("---", 2)[1]
-    assert "--expand" in frontmatter
+def test_argument_hint_frontmatter_takes_expand_the_way_the_script_does() -> None:
+    hint = frontmatter_fields(_skill_text())["argument-hint"]
+    match = re.search(r"\[--expand ([^\]]+)\]", hint)
+    assert match, "argument-hint does not declare --expand"
+    assert match.group(1) == f"<finding-id>|{rtf.EXPAND_ALL}"
 
 
 # --- 2. Step 7 prose-mode path wired to render_tiered_findings.py ----------
 
 
-def test_prose_branch_invokes_render_tiered_findings_script() -> None:
-    prose = _step_7_prose_branch()
-    assert "render_tiered_findings.py" in prose
-    assert "--expand" in prose
+def test_prose_branch_calls_the_script_with_flags_it_lists() -> None:
+    ((script, args),) = _RENDER_CALL.findall(_step_7_prose_branch())
+    assert (PLUGIN_ROOT / script).is_file()
+    flags = option_flags(args)
+    assert {"--findings", "--expand"} <= flags
+    assert_flags_listed(script, "", flags)
 
 
-def test_prose_branch_passes_expand_through_unchanged() -> None:
-    prose = _step_7_prose_branch()
-    assert "Pass `--expand` through exactly as the caller supplied it" in prose
-
-
-def test_prose_branch_handles_unknown_expand_id() -> None:
-    prose = _step_7_prose_branch()
-    assert "finding-id not found" in prose
-
-
-# --- 3. Explicit --json / corrections/ non-interference statement ----------
-
-
-def test_skill_states_json_and_corrections_are_untouched() -> None:
-    prose = _step_7_prose_branch()
-    assert "Scope of this wiring: the prose-mode path only." in prose
-    assert "already read and write the full finding objects independently" in prose
-    assert "neither branch calls `render_tiered_findings.py`" in prose
-
-
-def test_skill_states_expand_is_a_noop_under_json() -> None:
-    prose = _step_7_prose_branch()
-    assert "**`--expand` is a no-op under `--json`**" in prose
-    assert "must never call `render_tiered_findings.py`" in prose
-    assert "enforced structurally" in prose
+def test_prose_branch_relays_the_message_the_script_prints_for_an_unknown_id(
+    tmp_path,
+) -> None:
+    relayed = re.search(r'"([^"]*not found)" message', _step_7_prose_branch())
+    assert relayed, "the prose branch quotes no unknown-id message"
+    findings = tmp_path / "findings.json"
+    findings.write_text("[]", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(PLUGIN_ROOT / _RENDER_SCRIPT),
+            "--findings",
+            str(findings),
+            "--expand",
+            "no-such-finding",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=_SCRIPT_TIMEOUT_SECONDS,
+        cwd=tmp_path,
+        check=False,
+    )
+    assert proc.returncode != 0
+    assert relayed.group(1) in proc.stderr
 
 
 # --- 4. Golden-file-equivalent proof: --json branch and step 8 untouched ---
 
 
+# contract-pin: command: /code-review --json branch must never call render_tiered_findings.py, so the stdout JSON that /pr's quality gate parses stays unchanged
 def test_json_branch_never_mentions_render_tiered_findings() -> None:
     """The `--json` branch (this step's other branch) must never call into
     the tiered-rendering script -- this is what makes `--expand` a no-op
@@ -156,6 +165,7 @@ def test_json_branch_never_mentions_render_tiered_findings() -> None:
     assert "render_tiered_findings" not in json_branch
 
 
+# contract-pin: command: /code-review --json branch must never take --expand, so the stdout JSON that /pr's quality gate parses stays unchanged
 def test_json_branch_never_mentions_expand() -> None:
     """No reference to `--expand` anywhere in the `--json` branch's own
     text -- proof by construction that `--json --expand <id>` and plain
@@ -166,6 +176,7 @@ def test_json_branch_never_mentions_expand() -> None:
     assert "--expand" not in json_branch
 
 
+# contract-pin: command: /code-review --json prints the aggregated JSON as the only stdout output; /pr's quality gate captures it with RESULT=$(...) and reads overall/status
 def test_json_branch_still_states_json_is_the_only_stdout_output() -> None:
     """Pin that this step's pre-existing `--json` contract text survived
     this change unweakened."""
@@ -174,6 +185,7 @@ def test_json_branch_still_states_json_is_the_only_stdout_output() -> None:
     assert "non-negotiable" in json_branch
 
 
+# contract-pin: command: step 8 writes the ./corrections/*.json files that /apply-fixes reads, so it must not route through render_tiered_findings.py or --expand
 def test_step_8_never_mentions_render_tiered_findings_or_expand() -> None:
     """Step 8 (`./corrections/*.json`) is untouched by this change: no
     reference to the tiered-rendering script or to `--expand` anywhere in
@@ -183,6 +195,7 @@ def test_step_8_never_mentions_render_tiered_findings_or_expand() -> None:
     assert "--expand" not in step_8
 
 
+# contract-pin: command: a /code-review --json run writes no ./corrections/*.json; /pr's quality gate calls --json and expects stdout only
 def test_step_8_still_skips_entirely_under_json() -> None:
     step_8 = _step_8_section()
     assert "Skip this entire step if `--json` was set." in step_8
@@ -199,12 +212,18 @@ def test_output_format_shows_tier1_example_using_real_expand_hint_constant() -> 
     assert rtf.EXPAND_HINT in text
 
 
-def test_output_format_names_clean_pass_summary_behavior() -> None:
+def test_output_format_names_the_script_and_only_module_attributes_that_exist() -> None:
     text = OUTPUT_FORMAT.read_text(encoding="utf-8")
-    assert "CLEAN_PASS_SUMMARY" in text
-    assert "render_tiered_findings.py" in text
+    attributes = set(re.findall(r"render_tiered_findings\.([A-Z][A-Z_]+)", text))
+    assert "CLEAN_PASS_SUMMARY" in attributes
+    for name in attributes:
+        assert hasattr(rtf, name), f"output-format.md names missing {name}"
+    scripts = set(re.findall(r"scripts/render_tiered_findings\.py", text))
+    assert scripts
+    assert (PLUGIN_ROOT / _RENDER_SCRIPT).is_file()
 
 
+# contract-pin: command: output-format.md states that --json output and the ./corrections/*.json files /apply-fixes reads are unaffected by tiered rendering
 def test_output_format_states_json_and_corrections_unaffected() -> None:
     text = OUTPUT_FORMAT.read_text(encoding="utf-8")
     section = text.split("## Code Review Summary report", 1)[1]

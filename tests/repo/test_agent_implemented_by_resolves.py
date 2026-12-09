@@ -279,6 +279,7 @@ def test_intentional_bare_invocation_pairs_are_still_present(skill, script):
     )
 
 
+# contract-pin: anchor: "Monorepo-relative by design" prose note that ADR 0032's mechanical-check list and the INTENTIONAL_BARE_INVOCATION exemption list name as the enforcing check
 @pytest.mark.parametrize(
     "skill", sorted({skill for skill, _script in INTENTIONAL_BARE_INVOCATION})
 )

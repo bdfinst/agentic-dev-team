@@ -92,6 +92,7 @@ INPUT_FLAGS: tuple[StdinFlag, ...] = (
     StdinFlag("changed_file_list.py", "--name-status-from", stdin_only_on_dash=True),
     StdinFlag("change_shape.py", "--files-from", stdin_only_on_dash=True),
     StdinFlag("validate_review_output.py", "--file", stdin_only_on_dash=True),
+    StdinFlag("validate_verdict.py", "--output-from"),
     StdinFlag(
         "mutation_feasibility_gate.py", "--v3-findings-json", stdin_only_on_dash=True
     ),
@@ -164,6 +165,16 @@ _REVIEW_OUTPUT_VALID = (
 _REVIEW_OUTPUT_EMPTY = (
     '{"agent": "x", "error": "output was empty or whitespace-only", '
     '"extraction": null, "shape": "empty", "valid": false}\n'
+)
+
+_VERDICT_FIXTURE = '{"verdict":"PLAUSIBLE","evidence":"e","failureScenario":"s"}'
+_VERDICT_VALID = (
+    '{"valid": true, "verdict": "PLAUSIBLE", "evidence": "e", '
+    '"failureScenario": "s", "reason": null, "error": null}\n'
+)
+_VERDICT_EMPTY = (
+    '{"valid": false, "verdict": null, "evidence": null, "failureScenario": null, '
+    '"reason": "empty", "error": "empty: the output was blank"}\n'
 )
 
 STDIN_SCRIPTS: tuple[StdinScript, ...] = (
@@ -381,6 +392,14 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         stdin_argv=("--file", "-"),
     ),
     StdinScript(
+        "skills/code-review/scripts/validate_verdict.py",
+        ("--file", "a.py", "--line", "1"),
+        "--output-from",
+        _VERDICT_FIXTURE,
+        piped=Golden(0, _VERDICT_VALID),
+        devnull=Golden(0, _VERDICT_EMPTY),
+    ),
+    StdinScript(
         "skills/mutation-testing/scripts/mutation_feasibility_gate.py",
         (),
         "--v3-findings-json",
@@ -393,6 +412,14 @@ STDIN_SCRIPTS: tuple[StdinScript, ...] = (
         ),
         devnull=Golden(2, "", "cannot read --v3-findings-json"),
         stdin_argv=("--v3-findings-json", "-"),
+    ),
+    StdinScript(
+        "skills/contract-testing/scripts/pipeline_commands.py",
+        ("quote",),
+        None,
+        "Orders API:1.0.0\n",
+        piped=Golden(0, "'Orders API:1.0.0'\n"),
+        devnull=Golden(0, "\n"),
     ),
     StdinScript(
         "scripts/orchestrator.py",

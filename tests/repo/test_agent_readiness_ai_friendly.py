@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -597,10 +598,34 @@ def test_evidence_anchors_resolve_to_doc_headings() -> None:
 
 def test_skill_md_has_row_per_scored_criterion() -> None:
     text = (SKILL / "SKILL.md").read_text()
-    for crit in scanner.ANALYZERS:
-        assert f"| {crit} |" in text, crit
-    assert "D7_reference_implementation" in text
-    assert "knowledge/ai-friendly-repo-guidelines.md" in text
+    rows = {
+        line.split("|")[1].strip() for line in text.splitlines() if line.startswith("|")
+    }
+    assert scanner.ANALYZERS
+    assert not set(scanner.ANALYZERS) - rows, sorted(set(scanner.ANALYZERS) - rows)
+    guideline_links = re.findall(r"\]\(([^)#]*ai-friendly-repo-guidelines\.md)\)", text)
+    assert guideline_links, "SKILL.md must link the AI-friendly guidelines"
+    for link in guideline_links:
+        assert (SKILL / link).resolve().is_file(), link
+
+
+def test_skill_md_manual_review_line_names_every_manual_review_criterion() -> None:
+    manual = {
+        crit
+        for crits in _cfg()["criteria"].values()
+        for crit, meta in crits.items()
+        if meta.get("manual_review")
+    }
+    assert manual, "scorecard.yaml declares no manual_review criteria"
+    lines = [
+        ln
+        for ln in (SKILL / "SKILL.md").read_text().splitlines()
+        if ln.startswith("Manual review only")
+    ]
+    assert len(lines) == 1, lines
+    named = set(re.findall(r"[A-Z]\d+", lines[0]))
+    missing = {crit for crit in manual if crit.split("_")[0] not in named}
+    assert not missing, sorted(missing)
 
 
 def test_skill_md_allowed_tools_stay_read_only() -> None:

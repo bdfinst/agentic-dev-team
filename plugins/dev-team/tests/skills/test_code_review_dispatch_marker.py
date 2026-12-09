@@ -4,6 +4,7 @@ marker (#2166 Step 2.1).
 
 from __future__ import annotations
 
+import re
 import sys
 
 from _repo_root import REPO_ROOT
@@ -12,7 +13,7 @@ _LIB_DIR = REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-from review_verdicts import SCOPE_MARKER_PREFIX
+from review_verdicts import SCOPE_MARKER_PREFIX, parse_scope_marker
 
 SKILL = REPO_ROOT / "plugins" / "dev-team" / "skills" / "code-review" / "SKILL.md"
 
@@ -26,11 +27,16 @@ def _dispatch_section() -> str:
     return section
 
 
-def test_dispatch_section_declares_scope_marker_template() -> None:
+def test_dispatch_section_marker_template_parses_as_a_scope_marker() -> None:
     section = _dispatch_section()
-    assert "Files in scope for this review: <path>, <path>, ..." in section, (
-        "step 4 is missing the dispatch-prompt scope marker template"
-    )
+    template = re.search(rf"`({re.escape(SCOPE_MARKER_PREFIX)}[^`]*)`", section)
+    assert template, "step 4 is missing the dispatch-prompt scope marker template"
+    paths = iter(["src/a.py", "tests/b.py"])
+    rendered = re.sub(r"<path>", lambda _: next(paths), template.group(1))
+    assert parse_scope_marker(rendered.removesuffix(", ...")) == [
+        "src/a.py",
+        "tests/b.py",
+    ]
 
 
 def test_dispatch_section_marker_prose_uses_shared_prefix_constant() -> None:

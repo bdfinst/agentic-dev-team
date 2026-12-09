@@ -1,0 +1,40 @@
+asyncapi: 2.6.0
+info:
+  title: Spike Order Events API
+  version: 1.0.0
+  description: Minimal AsyncAPI fixture for the Microcks runtime spike.
+defaultContentType: application/json
+channels:
+  orders-created:
+    description: One message per created order.
+    subscribe:
+      operationId: receiveOrderCreated
+      summary: Receive an order-created event
+      message:
+        $ref: "#/components/messages/OrderCreated"
+components:
+  messages:
+    OrderCreated:
+      name: OrderCreated
+      title: Order created
+      contentType: application/json
+      payload:
+        $ref: "#/components/schemas/Order"
+      examples:
+        - name: created
+          payload:
+            id: o-1
+            sku: widget
+            quantity: 2
+  schemas:
+    Order:
+      type: object
+      additionalProperties: false
+      required: [id, sku, quantity]
+      properties:
+        id:
+          type: string
+        sku:
+          type: string
+        quantity:
+          type: integer

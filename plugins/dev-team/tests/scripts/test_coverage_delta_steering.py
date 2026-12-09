@@ -18,6 +18,7 @@ SCRIPTS_DIR = Path(__file__).parent.parent.parent / "scripts"
 SCRIPT = SCRIPTS_DIR / "coverage_delta_steering.py"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import coverage_delta_steering
 from coverage_delta_steering import (
     DEFAULT_CONSECUTIVE,
     DEFAULT_MIN_LINE_DELTA,
@@ -280,6 +281,86 @@ def test_flat_streak_message_points_back_at_phase_1_targeting():
         [_snapshot("S-1", 70.0), _snapshot("S-2", 70.0), _snapshot("S-3", 70.0)]
     )
     assert "targeting" in result["message"].lower()
+
+
+# ---------------------------------------------------------------------------
+# story kinds that carry no coverage signal
+# ---------------------------------------------------------------------------
+
+
+def _contract(story: str, line_pct: float) -> dict:
+    return {**_snapshot(story, line_pct), "story_kind": "contract"}
+
+
+def test_a_contract_story_between_two_flat_stories_does_not_extend_or_break_the_streak():
+    result = evaluate(
+        story_snapshots(
+            [_snapshot("S-1", 70.0), _contract("C-1", 70.0), _snapshot("S-2", 70.0)]
+        )
+    )
+    assert result["streak"] == 2
+    assert [s["story"] for s in result["stories"]] == ["S-1", "S-2"]
+
+
+def test_a_contract_story_that_moved_coverage_is_not_charged_to_the_next_story():
+    result = evaluate(
+        story_snapshots(
+            [_snapshot("S-1", 70.0), _contract("C-1", 74.0), _snapshot("S-2", 74.0)]
+        )
+    )
+    assert result["streak"] == 2
+    assert result["stories"][1]["line_movement"] == 0.0
+
+
+def test_three_flat_stories_around_a_contract_story_are_a_flat_streak(tmp_path):
+    history = _history(
+        tmp_path,
+        [
+            _snapshot("S-1", 70.0),
+            _contract("C-1", 70.0),
+            _snapshot("S-2", 70.0),
+            _snapshot("S-3", 70.0),
+        ],
+    )
+    code, payload = _json_run("--history", str(history))
+    assert code == 3
+    assert payload["streak"] == 3
+
+
+def test_snapshots_without_story_kind_are_counted_as_before():
+    result = evaluate(
+        story_snapshots(
+            [_snapshot("S-1", 70.0), _snapshot("S-2", 70.0), _snapshot("S-3", 70.0)]
+        )
+    )
+    assert result["status"] == "flat_streak"
+    assert result["streak"] == 3
+
+
+def test_an_unknown_story_kind_is_counted_as_a_normal_story():
+    snapshots = [
+        {**_snapshot("S-1", 70.0), "story_kind": "refactor"},
+        {**_snapshot("S-2", 70.0), "story_kind": None},
+        {**_snapshot("S-3", 70.0), "story_kind": ["contract"]},
+    ]
+    assert evaluate(story_snapshots(snapshots))["streak"] == 3
+
+
+def test_emptying_skipped_story_kinds_makes_the_contract_story_count_toward_the_streak(
+    monkeypatch,
+):
+    history = [_snapshot("S-1", 70.0), _contract("C-1", 70.0), _snapshot("S-2", 70.0)]
+    assert evaluate(story_snapshots(history))["streak"] == 2
+
+    monkeypatch.setattr(coverage_delta_steering, "SKIPPED_STORY_KINDS", frozenset())
+
+    assert evaluate(story_snapshots(history))["streak"] == 3
+
+
+def test_a_history_of_only_contract_stories_is_insufficient_not_a_crash():
+    result = evaluate(story_snapshots([_contract("C-1", 70.0)]))
+    assert result["status"] == "insufficient_history"
+    assert result["stories_evaluated"] == 0
 
 
 # ---------------------------------------------------------------------------

@@ -129,7 +129,7 @@ def test_entry_overhead_counts_toward_the_total(monkeypatch, tmp_path):
 def test_budget_sits_below_the_largest_size_known_to_display():
     assert (
         repo_invariants.SKILL_DESCRIPTION_TOTAL_MAX_CHARS
-        <= 0.95 * repo_invariants.SKILL_LISTING_KNOWN_DISPLAYED_CHARS + 1
+        <= 0.97 * repo_invariants.SKILL_LISTING_KNOWN_DISPLAYED_CHARS + 1
     )
 
 

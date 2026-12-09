@@ -1,0 +1,116 @@
+# Report and rerun
+
+SKILL.md steps 5, 6, and 7 follow the rules here. This file is the only place that defines the report layout, the test statuses, the result rollup, the write boundary, and the rerun rules.
+
+The script `contract_report.py` computes the result line, the file headers, and the tree hashes, so you do not work them out by hand. Run it as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/contract_report.py" <command>`.
+
+## Layout
+
+Print the report in this order. Print every section, even when it is empty, and write "none" for an empty one.
+
+| Order | Section | Content |
+| --- | --- | --- |
+| 1 | Verdict | One line: the result value and the count of tests for each status. |
+| 2 | Status table | One row for each generated test: the file, the operation, the status, and the cause line or failing check. |
+| 3 | Coverage | The covered operations first. Then each uncovered operation or unsupported artifact with a reason from the [reason list](#coverage). |
+| 4 | Orphans and drafts | Each [orphan](#reruns) and each `unapproved` draft, with its path. |
+| 5 | Edited, not updated | Each generated file that you skipped because a person edited it. |
+| 6 | Pipeline commands | The pre-merge command, then the scheduled verification command or the reason there is none, as [pipeline-commands](pipeline-commands.md) says. It also lists each operation that the scheduled command leaves out. Write "none" when the run generated no test. |
+| 7 | Result line | The last line of the output. |
+
+## Statuses
+
+Give each test one status. Apply the rules in this order, and stop at the first that fits:
+
+1. A needed tool is missing or the artifact does not parse: `not-run`.
+2. The unmutated run has a container, pull, port, or timeout failure, or an async run fails with no reason line: `setup-error`.
+3. The unmutated run fails on a contract check: `contract-violation`. Run no mutation for it.
+4. Any mutation passes, or an expected operation is absent from the runner output: `vacuous`.
+5. Any mutation stops on a check other than the expected one, such as a compile error: `setup-error`.
+6. Every mutation fails on its expected check: `verified`.
+
+| Status | Meaning | Next action |
+| --- | --- | --- |
+| `verified` | The test passed, and it failed on its expected check under each mutation. | None. Keep the test. |
+| `vacuous` | A mutation passed, or an expected operation is absent from the runner output, so the test did not test it. Never report it as passing. | Strengthen the check that the mutation row names, or remove the test. Then rerun. |
+| `contract-violation` | The test failed on the unmutated run. Name the failing operation. | Fix the code or the contract artifact for that operation. Then rerun. |
+| `setup-error` | The test did not get a fair run. A container, pull, port, or timeout failed, an async run failed with no reason line, or a mutation copy stopped on a check other than the expected one. The test is not verified. | Fix the cause that the cause line names. Then rerun. |
+| `not-run` | The test could not run. A needed tool is missing, or a contract artifact does not parse. | Install the tool or fix the artifact. Then rerun. |
+
+### Setup errors
+
+A `setup-error` needs a cause line and a next command. Redact the cause line as [contract-artifacts](contract-artifacts.md#redaction) says. A failed mutation copy gets the cause line "mutation stopped on `<check>`, expected `<expected check>`" and the next command that fixes the scratch copy.
+
+| Cause | Cause line names | Next command |
+| --- | --- | --- |
+| Image pull fails | The image reference and the pull error. | `docker pull "<image>"`, then `/contract-testing "<target>" --component "<component>"`. |
+| Port in use | The port and the process or container that holds it. | `docker ps --filter "publish=<port>"`, stop the holder, then `/contract-testing "<target>" --component "<component>"`. |
+| Container start timeout | The image, and the seconds that passed. | `docker logs "<container>"`, then `/contract-testing "<target>" --component "<component>"`. |
+| Async run fails with no reason line | The line `no reason line; check broker reachability`. | `docker logs "<broker container>"`, then `/contract-testing "<target>" --component "<component>"`. |
+
+[tool-detection](tool-detection.md#progress-and-timeout) sets the pull and start timeout.
+
+## Result
+
+Give the whole run one result. The first row of this table that matches any test status or the run-level input gives the result:
+
+| Order | Result | Inputs that give it |
+| --- | --- | --- |
+| 1 | `failed` | `vacuous`, `contract-violation`, `setup-error`, `tree-changed` |
+| 2 | `not-run` | `not-run`, no tests |
+| 3 | `passed` | `verified` |
+
+`tree-changed` is not a test status. It is a run-level input that a [write boundary](#write-boundary) hard error sets, and it forces the result to `failed` whatever the test statuses are. It never appears in the status table. A run with no generated test gives `not-run`. `draft-only` and `blocked` come from the stop table in [SKILL.md](../SKILL.md#stop-conditions), before any test runs.
+
+Print the last line with `contract_report.py result <status>...`. Give it one test status for each test, and add the run-level input `tree-changed` after a hard error.
+
+## Coverage
+
+An operation is covered when the skill generated a test for it, whatever the status of that test. The status table shows the result of the test. An operation is uncovered when no test was generated for it. List every uncovered operation and every unsupported artifact under one reason from this list, and no other reason:
+
+| Reason | Use when |
+| --- | --- |
+| no examples | No examples exist in any artifact, and none were drafted or approved. |
+| unsupported artifact type | The artifact is not in the [API types](contract-artifacts.md#api-types) table. |
+| runner not available for the stack | The stack has no way to run the artifact's runner. |
+| tool missing | A tool that the operation's test needs is missing. |
+
+A write operation with a generated test is covered. The scheduled command can leave it out, and the Pipeline commands section reports that as `write operation excluded`, not this section.
+
+## Write boundary
+
+The skill writes test code, test configuration, test dependencies, and contract artifacts. It writes the audit entry too. It changes nothing else.
+
+1. Resolve every write path, and write only a path that stays inside the target repo root. Never write through a symbolic link.
+2. Name the scratch directory `contract-testing-scratch`, and create it inside an ignored build-tree directory, as [run-rules](run-rules.md#scratch-directory) says. Put the hash record at `<scratch root>/tree-hashes.json`.
+3. At the start of the Write step, look for the scratch root of an interrupted run. If it exists, read its record before anything else.
+4. Verify that record: `contract_report.py tree verify "<target>" "<record>" --interrupted --allow .claude/metrics/config-changelog.jsonl`. The roles gate of this run has already appended to the audit log, so the check must allow it. The interrupted run can also have changed a file that cannot carry a header, so add `--allow <path>` for each such file that the project holds, as step 6 says. Add `--generated-root <dir>` for each directory that the interrupted run wrote generated files into. When nothing changed, it prints `previous run interrupted: tree verified unchanged`. Remove the scratch root after the check, as write-boundary item 7 says.
+5. Create the scratch root, and record every tracked or non-ignored file: `contract_report.py tree record "<target>" "<record>"`. The record lists the files that `git ls-files -co --exclude-standard` names.
+6. At the Report step, run `contract_report.py tree verify "<target>" "<record>"`. Add `--allow <path>` for the audit log, `.claude/metrics/config-changelog.jsonl`, and for each file that the Write step changed and that cannot carry a [header](#generated-file-header): a test dependency file, a test configuration file, or a contract artifact. Add `--generated-root <dir>` for each directory that the Write step wrote generated files into. Then remove the scratch root, as write-boundary item 7 says.
+7. Remove the scratch root with `contract_report.py scratch remove "<target>" "<scratch root>"`. It refuses a path that is not a real `contract-testing-scratch` directory inside the repo that git ignores.
+
+The check skips each new or changed file whose [header](#generated-file-header) matches its body, because the skill generated it, but only under a `--generated-root` directory. A `--generated-root` of the whole repo, or one that is or sits under `.github`, `.circleci`, `.buildkite`, or `.gitlab`, is a fault. The check never skips a hand-written or edited file, even when that file now carries a header. It never skips a pipeline file, whatever its header says and even when `--allow` names it: `.github/workflows/`, `.github/actions/`, `.circleci/`, `.buildkite/`, `.gitlab-ci.yml`, `Jenkinsfile`, `azure-pipelines.yml`, `azure-pipelines.yaml`, `bitbucket-pipelines.yml`, `.travis.yml`, and `.drone.yml`.
+
+A file that changed, vanished, or appeared is a hard error. Print the file name and its restore command. For a changed or deleted file that git tracks and that had no uncommitted edit, the command is `git checkout -- <path>`. For any other file, the check says that git cannot restore it, so tell the person which file to recover. Set the run-level input `tree-changed`, and stop the run. A hard error at the start of a run stops it before any write. After an interrupted run, the lines say "since the interrupted run": the person may have edited the file, so do not run the restore command without asking.
+
+## Generated-file header
+
+Write one header line near the top of each generated file. Use the comment syntax of the file's language, and put the line first. Put it after the first line when that line is a shebang or an XML declaration. A byte order mark stays first.
+
+```contract-testing-header
+<comment> contract-testing generated sha256:<64 hex digits>
+```
+
+The hash is the SHA-256 of the body: every line below the header line, with line endings read as `\n`. The lines above the header are not part of the hash. Run `contract_report.py stamp <file> --comment "<comment template with {}>"` to write it.
+
+A generated body holds no timestamp, no random value, and no run id, so the same inputs give the same bytes. A generated test names its operation on the first body line, as `operation: <VERB /path>`. A format with no comments, such as JSON, cannot hold a header, so draft contract artifacts in YAML.
+
+## Reruns
+
+Read each generated file with `contract_report.py state <file>`. It prints `own`, `edited`, or `foreign`.
+
+1. Update an `own` file only when its new body differs from the old one. An unchanged artifact therefore changes no file.
+2. Skip an `edited` file. Do not rewrite it. Run it and its mutations on scratch copies, as for any test, report its status, and list it as "edited, not updated".
+3. Leave a `foreign` file, such as a hand-written test, unchanged.
+4. Delete nothing.
+5. List each generated test whose operation is no longer in the artifact as an orphan. Do not run it, and do not count it in the result.

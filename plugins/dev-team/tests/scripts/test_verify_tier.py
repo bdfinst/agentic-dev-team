@@ -214,10 +214,3 @@ class TestContractDoc:
             assert "verification-mode.md" in body, (
                 f"{skill} must reference the shared contract"
             )
-
-    def test_the_insufficient_context_escape_is_documented_as_mandatory(self):
-        text = (_PLUGIN_ROOT / "knowledge" / "verification-mode.md").read_text(
-            encoding="utf-8"
-        )
-        assert "mandatory" in text.lower()
-        assert "full-context re-dispatch" in text

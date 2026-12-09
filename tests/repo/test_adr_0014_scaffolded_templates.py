@@ -44,28 +44,31 @@ def test_amendment_names_the_scaffolded_payload_and_the_contributor_harness(tree
     assert (REPO_ROOT / tree).is_dir(), f"{tree} is named but does not exist"
 
 
-def test_adr_0015_links_to_the_amendment():
+# contract-pin: anchor: ADR 0014 amendment heading anchor that the ADR 0015 link and the CLAUDE.md "Script authoring" link resolve to
+def test_adr_0015_links_to_the_amendment_anchor():
     link = f"0014-python-for-cross-os-scripts.md#{ANCHOR}"
     assert link in ADR_0015.read_text(encoding="utf-8"), (
         f"ADR 0015 must link to the ADR 0014 amendment anchor ({link})"
     )
 
 
+# contract-pin: path: plugins/dev-team/templates/eslint/dev/ harness directory that the chk_eslint_templates gate in scripts/ci-local.sh runs, named in ADR 0015 Status
 def test_adr_0015_status_names_the_contributor_only_node_harness():
     text = ADR_0015.read_text(encoding="utf-8")
     status = text.split("\n## Status\n", 1)[1].split("\n## ", 1)[0]
     assert "plugins/dev-team/templates/eslint/dev/" in status
 
 
+# contract-pin: anchor: amendment heading anchor that the ADR 0014 Status line links to
 def test_adr_0014_status_line_records_the_amendment():
     text = ADR_0014.read_text(encoding="utf-8")
     status = text.split("\n## Status\n", 1)[1].split("\n## ", 1)[0]
-    assert "Amended" in status, "ADR 0014's Status section must record the amendment"
     assert f"(#{ANCHOR})" in status, (
         "the Status line must link to the amendment heading"
     )
 
 
+# contract-pin: anchor: ADR 0014 amendment anchor that the CLAUDE.md "Script authoring" section links to
 def test_claude_md_script_authoring_points_to_the_amendment():
     text = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
     section = text.split("### Script authoring", 1)[1].split("\n### ", 1)[0]

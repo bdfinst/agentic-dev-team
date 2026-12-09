@@ -6,7 +6,7 @@ argument-hint: >-
   [--expand <finding-id>|all]
   [--internal] [--force --reason "<text>"]
   [--static-analysis|--no-static-analysis] [--init-risks] [--background]
-  [--pdf]
+  [--deep] [--pdf]
 user-invocable: true
 allowed-tools: >-
   Read, Write, Edit, Grep, Glob, AskUserQuestion, Agent,
@@ -69,7 +69,14 @@ Arguments: $ARGUMENTS
 | `--reason "<text>"` | Override justification (required with `--force`) |
 | `--static-analysis` / `--no-static-analysis` | Force on/off the static analysis pre-pass (Semgrep, ESLint, TypeScript, Ruff, mypy). Auto-enabled when tools are detected. |
 | `--background` | Drift review mode — review default branch for documentation, naming, and structural drift. Runs doc-review, arch-review, naming-review, structure-review only. Skips pre-flight gates. |
+| `--deep` | After aggregation (step 5d), run a gap sweep in round 1: one extra `correctness-review` dispatch that reports up to 8 defects the panel missed. Then send each `error`/`warning` issue, sweep findings included, to its own `finding-verifier` dispatch. A REFUTED issue leaves `totals`, `overall`, the fix loop, and the gate, and is listed in `refuted[]`. Cost: one `correctness-review` dispatch (plus one retry on a bad reply), at most 8 verifier dispatches for its findings, and one verifier dispatch per panel error/warning issue. Not with `--background`; ignored in sliced mode; `/pr` does not pass it. |
 | (no flags) | **Auto-scope**: review uncommitted changes if any exist, otherwise full repository |
+
+`--deep` with `--background` stops before step 1 with:
+
+```
+ERROR: --deep cannot be combined with --background. Re-run with one of them; --deep needs a foreground session to dispatch verifiers.
+```
 
 Step 1a updates the branch from `origin/<default>` first. `--background`, `--json`, `--internal`, `--path`, `--all`, and `--since` with a ref other than the default branch skip that update. See [`base-sync.md`](base-sync.md).
 
@@ -132,6 +139,7 @@ even past the threshold; Exactly at 500 files does not auto-engage.
 **Non-full-repo scope** (`--path`, `--since`, auto-scoped uncommitted changes)
 **never** auto-engages, regardless of file count — the review proceeds exactly
 as before this feature. Sliced mode is **report-only** (no interactive fix loop).
+Under sliced mode `--deep` prints `--deep is ignored in sliced mode.` and the run continues unchanged.
 
 **1d. Documentation-only short-circuit.** After the target set is known, classify each file. A file is **documentation** when it matches a doc type or path:
 
@@ -520,8 +528,8 @@ removed or replaced hunk with its enclosing function, and the call sites of
 each changed symbol outside the diff. It prints `{"removed": [...],
 "callers": [...], "unclassified": [...], "symbolsTruncated": <bool>}`. An entry carries
 `truncated: true` when its lines or call sites were capped; `symbolsTruncated`
-is true when changed symbols past the cap were not searched. No step of this
-skill runs it yet.
+is true when changed symbols past the cap were not searched. Step 4's opt-in
+focus list passes it to `correctness-review`.
 
 ### 4. Run each enabled agent
 
@@ -553,6 +561,21 @@ Prints a manifest naming the pack path, its byte size, and `files_omitted`. Pass
 
 - **The pack narrows repeated reads, not the review.** A lens may still open anything not in the pack — a caller in an unchanged file, a sibling module. Never instruct an agent to treat the pack as the complete world.
 - **`files_omitted` is not optional to relay.** When the manifest reports omissions (a file over the per-file cap, a binary, a body that would exhaust the budget), name those paths in each agent's prompt and tell it to open them directly. The pack body says so too, but a silently skipped file is a coverage hole that reads as a clean review.
+
+**Optional: focus list for correctness-review (opt-in — off by default).** `scripts/focus_payload.py` renders the Step 3 focus list as extra prompt text for `correctness-review`. It does nothing unless the caller sets `DEV_TEAM_REVIEW_FOCUS=on`. Run it after Ledger-scoped dispatch narrowing (below), and only when `correctness-review` is still dispatched this run. The ledger does not key on this setting, so a file `correctness-review` already passed without the focus list stays ledger-skipped. Pass the `--scope` of the Step 1 branch actually taken:
+
+- `--path` → `--scope path` (wins over `--since`)
+- `--since <ref>` → `--scope since`, with `--since <ref>`
+- `--all`, or the clean auto-scope full-repository fallback → `--scope all`
+- auto-scope with changes → `--scope auto`
+
+Sliced mode never reaches this step.
+
+```bash
+sh "$CLAUDE_PLUGIN_ROOT/hooks/py.sh" "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/focus_payload.py" --scope <auto|since|path|all> [--since <ref>]
+```
+
+Prints `{"included": bool, "reason": ..., "detail": ..., "prompt": ...}`. When `included` is true, append `prompt` to the `correctness-review` dispatch prompt only, never to another lens. Step 6a re-dispatches reuse the same `prompt`; do not recompute it. When `reason` is `error`, step 7 reports it. The focus script failing never blocks the review.
 
 - **File scope**: pass only files matching each agent's declared scope. Skip the agent if no files match.
 - **Ledger-scoped dispatch (#2167).** Once every agent's File scope above is known, consult the per-lens verdict ledger before building any dispatch prompt — a repeat review must not pay to re-derive an outcome an exact `(lens, file, content)` match already recorded:
@@ -627,7 +650,7 @@ SUPPRESSED: <file>:<line> [<rule_id>] by ACCEPTED-RISKS rule <rule.id>
 - Rules with `broad: true` (wildcard `rule_id` or multi-file globs) emit an informational notice for auditor attention.
 - Schema-invalid rules fail the run with a parse error naming the rule id.
 
-Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop.
+Suppressed findings are removed from scoring, listed under "Suppressed by ACCEPTED-RISKS" in the report (grouped by rule id), and bypass the fix loop. A suppressed issue is also removed from its agent's `issues` list, so every later step sees only the issues that remain.
 
 #### 5b. Health scoring
 
@@ -683,9 +706,15 @@ When multiple agents flag the same `file:line`, emit one `topFindings` entry: `s
 
 **Condensation cap.** Condense each surviving finding to ≤ 3 lines per finding before final synthesis output — the essential defect description and fix, not each agent's full reasoning. Applies only to the human-facing summary/report; `topFindings` entries keep their full `message`/`suggestedFix` text unchanged.
 
+#### 5d. Gap sweep and refute pass (`--deep` only)
+
+Skipped without `--deep`: nothing here runs and the aggregate is unchanged. With `--deep`, round 1 first reads `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/gap-sweep.md` and runs the gap sweep. Then read `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/refute-pass.md` and follow it. The sweep runs in round 1 only: later step 6a rounds run the refute pass alone. The applied aggregate the refute pass produces replaces this step's aggregate for steps 6 to 9. When the refute pass is skipped, `round-1/aggregate.json` is this step's aggregate for steps 6 to 9: it holds the folded sweep, or the unchanged panel aggregate when the sweep was skipped.
+
+Only `refute_pass.py` writes `verdict`. `apply` drops any `verdict` an agent supplied before it writes its own, and without `--deep` no step honors a `verdict`: a review agent cannot refute its own issue.
+
 ### 6. Present findings and ask for direction
 
-If zero actionable issues, skip to step 7.
+If zero actionable issues, skip to step 7. With `--deep`, honor `verdict: "REFUTED"` only when this round's step 5d `apply` produced the aggregate (its `applied.json` exists): then a REFUTED issue is never actionable (`finding_signature.is_actionable` with `honor_verdict`). Without `--deep`, or when step 5d was skipped this round, a `verdict` is ignored.
 
 Otherwise present the Review Findings prompt (template: [`output-format.md`](output-format.md#review-findings-prompt-interactive--step-6)) and ask: **"Fix these issues automatically, or save as report only?"**
 
@@ -763,7 +792,9 @@ while actionable_issues > 0 AND iteration ≤ MAX_ITERATIONS:
        "$CLAUDE_PLUGIN_ROOT/scripts/verify_tier.py" --agent <name>`. Full
        contract: [`knowledge/verification-mode.md`](../../knowledge/verification-mode.md).
        Carry forward statuses of agents that passed.
-    5. Re-aggregate. Reclassify remaining issues.
+    5. Re-aggregate. Reclassify remaining issues. With `--deep`, pass the new
+       aggregate through step 5d with `--prior-refuted` set to the previous
+       round's `applied.json`.
     5a. **Classify the round against the ledger (#1625).** Run the round
        ledger (below). It decides new-vs-carried by finding signature and
        returns `terminate`/`reason` — honor it: `converged` and `round-cap`
@@ -791,6 +822,8 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --run-id "$RUN_ID" \
   --state .claude/memory/review-round-state.json
 ```
+
+With `--deep`, add `--deep-applied` so the ledger skips REFUTED issues, only when this round's `refute_pass.py apply` produced the findings' aggregate (its `applied.json` exists). When step 5d was skipped this round, omit the flag. Without `--deep`, never pass it.
 
 It prints `{"round", "new", "carried", "actionable_new", "ledger_reset",
 "terminate", "reason"}` and maintains the durable ledger at
@@ -925,6 +958,10 @@ Track each iteration for the report — template in [`output-format.md`](output-
 
 Read `knowledge/review-template.md` for the structure.
 
+**Focus list unavailable.** When step 4's focus payload had `reason` `error`, print `Focus list unavailable: <detail>; correctness-review ran without it.` in the prose report. Under `--json`, append the same sentence to `summary` (no new field).
+
+**Gap sweep (`--deep` only).** Take `gapSweep` from `.claude/memory/refute-pass/<run-id>/round-1/applied.json`, or from `round-1/aggregate.json` when round 1's refute pass was skipped. Copy it into the final `--json` object, and write the `## Gap sweep` section from the same file. When `round-1/gap-sweep-skipped.txt` exists, the sweep was skipped: set `gapSweep` to `{"status": "skipped", "reason": <its text>}`, append `Gap sweep skipped: <reason>; the panel result stands.` to `summary`, and print that sentence under `## Gap sweep`. A step 6a round rebuilds its issues from re-dispatched lenses, so its aggregate has no `gapSweep` and its issues carry no `source`. A fix loop also rebuilds `summary`, so for every `gapSweep` status append the matching sentence to the final `summary` when it is not already there: `Gap sweep: <k> new findings.` for `ok`, `Gap sweep: no new findings.` for `empty`, `Gap sweep failed: <reason>; the panel result stands.` for `failed`, and the skipped sentence for `skipped`.
+
 **If `--json`: the JSON object is the ONLY thing printed to stdout for this run — non-negotiable, not model discretion.** Emit the aggregated JSON object per the schema in [`output-format.md`](output-format.md#aggregated-json-result---json-flag) to **stdout**, write no report file, and **skip step 8 in this run, regardless of how many issues were found or whether any are actionable.** There is no fallback to prose, and no `corrections/` persistence, in `--json` mode — ever. (`/pr`'s `--json` call already only reads this JSON object's `overall`/`status` field, so this loses nothing a caller depends on.)
 
 **Step 9 is NOT skipped by `--json` (issue #1904 Bug 2b) — emitting `--json` output and writing the PR-time gate file are orthogonal concerns.** `/pr`'s only path to `gh pr create` (`skills/pr/SKILL.md` step 2.4) invokes `/code-review --since "$BASE" --json` — so a review that is BOTH `--json` AND scoped via `--since <base>` is exactly the shape that must reach step 9, or `.claude/memory/.pr-review-passed` is never written on the only path that actually opens a PR, leaving `PR_GATE_BYPASS_REASON` as the only way to ever open one (the "gate that cannot fail is worse than no gate" anti-pattern this repo's own root `CLAUDE.md` names explicitly). After emitting the JSON object above, continue to step 9 unconditionally — its own scope condition already narrows correctly (a no-op for `--path`/`--all`/full-repository scope, same as before). Anything step 9 itself produces (boundary events, file writes) goes to disk or stderr, never stdout — stdout must stay pure JSON.
@@ -933,7 +970,7 @@ Read `knowledge/review-template.md` for the structure.
 
 **A sentence describing the JSON is not the JSON.** A completed run whose final text reads like "Aggregated JSON emitted to stdout per `--json` contract; run stops here" — with no `{...}` object actually present anywhere in that text — is a contract violation, not compliance, even though it correctly stopped rather than proceeding further. The literal final output of the turn must be the JSON object itself, not a narration of having produced it. If the next action being considered is a summary sentence announcing that the JSON was (or is about to be) emitted, that is the signal to emit the actual object instead — there is no valid end state for a `--json` run that consists of prose alone.
 
-Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
+Otherwise (no `--json`): emit the prose summary using the Code Review Summary template in [`output-format.md`](output-format.md#code-review-summary-report-step-7-prose-mode). With `--deep`, tag each error/warning line with its verdict and add the `## Refuted` section, as that template shows. For that template's per-finding listing, render this round's aggregated finding list (the same list already assembled for the `--json` branch above and for step 8 — not re-derived) with `render_tiered_findings.py` (#2170) instead of listing each finding's full message inline:
 
 ```bash
 python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/render_tiered_findings.py" --findings <path-to-this-round's-finding-list.json> [--expand <finding-id>|all]

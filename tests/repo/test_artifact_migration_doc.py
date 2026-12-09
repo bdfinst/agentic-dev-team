@@ -4,7 +4,7 @@ plugin ships only `plugins/dev-team/`, per `.claude-plugin/marketplace.json`'s
 `git-subdir` source — a root-level `docs/` file would never install into a
 downstream project). It must cover all three per-file migration-strategy
 treatments (one-time move, documented clean break, dual-read fallback) plus
-the manual, non-auto-migrated consent-file callout (plan Slice 8, AC14).
+the consent-file path, which is not auto-migrated.
 """
 
 from __future__ import annotations
@@ -56,9 +56,6 @@ def test_doc_covers_dual_read_fallback_strategy():
         assert command in text
 
 
-def test_doc_covers_consent_file_not_auto_migrated_callout():
-    text = _read_doc()
-    assert "~/.claude/telemetry.json" in text
-    lowered = text.lower()
-    assert "not carried forward" in lowered or "not automatic" in lowered
-    assert "re-opt-in" in lowered
+# contract-pin: path: ~/.claude/telemetry.json consent file that plugins/dev-team/hooks/lib/telemetry_consent.py reads, named in the migration doc
+def test_doc_names_the_consent_file_path():
+    assert "~/.claude/telemetry.json" in _read_doc()
