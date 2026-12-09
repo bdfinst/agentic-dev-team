@@ -17,8 +17,9 @@ path-match guard. Step 1.2 extends this same module to also inspect Bash
 `tool_input.command` text for write-shaped commands (redirect, `tee`,
 `sed -i`, `cp`/`mv`/`rm`/`truncate`/`dd`, or a write/append/exclusive-mode
 Python `open()`) that target the ledger by filename, in any path form —
-see `bash_command_writes_to_ledger()` and `_BASH_WRITE_SHAPE_PATTERNS`
-below. The hook is registered in `settings.json`'s existing `Write|Edit`
+see `bash_command_writes_to_ledger()`. The write-shape patterns and the path
+match live in `hooks/lib/protected_write.py`, shared with
+`pr_gate_write_guard.py`. The hook is registered in `settings.json`'s existing `Write|Edit`
 and `Bash` `PreToolUse` matcher groups.
 
 Contract (docs/python-hook-contract.md):
@@ -47,10 +48,10 @@ Contract (docs/python-hook-contract.md):
 Path matching is lexical only (`os.path.abspath` — `.`/`..` collapsing, no
 symlink following): a symlink-escape sandbox is explicitly out of scope
 (plan Step 1.1 TEST note) — this guard raises the cost of forgery, it does
-not sandbox the filesystem. One narrow exception: `targets_ledger()`
+not sandbox the filesystem. One narrow exception: `ProtectedPath.targets_path()`
 resolves the `cwd` anchor itself via `os.path.realpath` before joining a
-relative `file_path` against it (review finding — see `targets_ledger()`'s
-own docstring) so that anchor stays symmetric with the ledger side, which
+relative `file_path` against it (review finding — see its own docstring)
+so that anchor stays symmetric with the ledger side, which
 already passes through `git rev-parse --show-toplevel`'s own symlink
 resolution via `artifact_paths.resolve_file()`/`project_root()`. Everything
 beyond that single anchor — the rest of the joined path, and all Bash
@@ -63,7 +64,6 @@ Stdlib-only. See ADR 0014.
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 import sys
 from pathlib import Path
@@ -91,7 +91,11 @@ from boundary_events import LOG_NAME as _LEDGER_NAME
 from boundary_events import cli_event_names as _cli_event_names
 from boundary_events import emit_boundary_event as _emit_boundary_event
 from hook_output import block
+from protected_write import ProtectedPath
 from stdin_json import read_stdin_json  # type: ignore[import-not-found]
+
+# `rm` counts as a write: the ledger is append-only from the session's side.
+_LEDGER = ProtectedPath(re.escape(_LEDGER_NAME), allow_delete=False)
 
 
 def emit_boundary_event(*args, **kwargs) -> None:
@@ -116,61 +120,30 @@ def _extract_file_path(tool_input: object) -> str:
     return ""
 
 
-def targets_ledger(file_path: str, cwd: str) -> bool:
-    """True when `file_path` (joined against `cwd` if not absolute) names
-    the same on-disk path `emit_boundary_event()` itself resolves and
-    writes to — `artifact_paths.resolve_file("metrics", ...)` under the
-    repo root, not a bare `.claude/metrics/` prefix match (so
-    `review-verdicts.jsonl`, Slice 2's own store, is unaffected) — OR the
+def _ledger_locations(cwd: str) -> list[Path]:
+    """The paths a write to the ledger can land on: the ledger
+    `emit_boundary_event()` resolves under the repo root, and the
     pre-migration legacy path `<project-root>/metrics/boundary-events.jsonl`
     (review finding, #2171): `resolve_file(..., migrate=True)`, the default
-    every `emit_boundary_event()` call uses, `shutil.move`s an untracked
-    file at that legacy path into the ledger the *next* time anything
-    emits, whenever the new-location file does not yet exist. Matching
-    only the new-location path would let a Write/Edit plant a forged file
-    at the legacy path — invisible to this guard — that a later, entirely
-    legitimate `emit_boundary_event()` call then silently promotes into
-    ledger history. Both candidates must be blocked for the guard's
-    forgery-cost claim to hold.
-
-    The `cwd` anchor is realpath'd before the join (review finding): the
-    ledger side already resolves symlinks transparently, because
-    `artifact_paths.resolve_file()` -> `project_root()` finds the repo root
-    via `git rev-parse --show-toplevel`, and git itself resolves a
-    symlinked `cwd` to its real location. Joining `file_path` against the
-    *unresolved* `cwd` string, then comparing both sides with only
-    `os.path.abspath` (no symlink resolution), left the two sides
-    comparing a symlinked-form candidate against a resolved-form ledger —
-    a real, if narrow, false negative on a symlinked `cwd`. Resolving only
-    the `cwd` anchor keeps this guard's `os.path.abspath` comparison the
-    same symmetric idiom `pre_tool_guard.py` uses elsewhere, without
-    resolving symlinks anywhere else in the path (module docstring)."""
-    if not file_path:
-        return False
-    base = Path(os.path.realpath(cwd)) if cwd else Path.cwd()
-    candidate = Path(file_path)
-    if not candidate.is_absolute():
-        candidate = base / candidate
-    candidate_norm = os.path.abspath(str(candidate))
-
-    # Cheap lexical pre-check (performance review finding, #2171): every
-    # candidate this function can match ends in `_LEDGER_NAME` — skip the
-    # `git rev-parse` subprocess `resolve_stream()`/`project_root()` incur
-    # for the overwhelming majority of Write/Edit calls that plainly don't.
-    if os.path.basename(candidate_norm) != _LEDGER_NAME:
-        return False
-
+    every `emit_boundary_event()` call uses, `shutil.move`s an untracked file
+    at that legacy path into the ledger the *next* time anything emits,
+    whenever the new-location file does not yet exist. Guarding only the
+    new-location path would let a Write/Edit plant a forged file at the legacy
+    path that a later, entirely legitimate `emit_boundary_event()` call then
+    silently promotes into ledger history."""
     ledger = artifact_paths.resolve_file(
         "metrics", _LEDGER_NAME, Path(cwd) if cwd else Path.cwd(), migrate=False
     )
-    ledger_norm = os.path.abspath(str(ledger))
-    if candidate_norm == ledger_norm:
-        return True
-
     legacy_ledger = artifact_paths.project_root(start=cwd) / "metrics" / _LEDGER_NAME
-    legacy_norm = os.path.abspath(str(legacy_ledger))
+    return [ledger, legacy_ledger]
 
-    return candidate_norm == legacy_norm
+
+def targets_ledger(file_path: str, cwd: str) -> bool:
+    """True when `file_path` (joined against `cwd` if not absolute) names the
+    ledger or its legacy path — see `_ledger_locations`. Not a bare
+    `.claude/metrics/` prefix match, so `review-verdicts.jsonl`, Slice 2's own
+    store, is unaffected. The matching itself is `ProtectedPath.targets_path`."""
+    return _LEDGER.targets_path(file_path, cwd, _ledger_locations)
 
 
 def _extract_command(tool_input: object) -> str:
@@ -182,82 +155,14 @@ def _extract_command(tool_input: object) -> str:
     return command if isinstance(command, str) else ""
 
 
-# Any prefix of path characters ending in the ledger's literal filename.
-# Matches the filename in every ordinary path form the plan requires
-# (relative, absolute, "./"-prefixed, bare after a `cd .claude/metrics`
-# prefix, `~/`-prefixed, `$VAR`/`${VAR}`-expanded, or a quoted path
-# containing a space), since all of those literally end in this substring.
-# Widening this class is not an attempt at obfuscation-grade path matching
-# (shell escapes, `$(...)` substitution, base64-encoded paths, etc. remain
-# out of scope — see the module docstring's "heuristic, not a sandbox"
-# note); it only covers path forms a real command would ordinarily write.
-_LEDGER_PATH_SUFFIX = r"[\w./~${} -]*" + re.escape(_LEDGER_NAME)
-
-# Bash write-shaped patterns targeting the ledger (Step 1.2, #2171). Each
-# pattern embeds `_LEDGER_PATH_SUFFIX` directly, so a match always means the
-# command's write operation targets the ledger specifically — not merely
-# that the ledger's filename appears somewhere unrelated in the command
-# (e.g. `cat boundary-events.jsonl | tee /tmp/copy.txt` reads the ledger and
-# writes elsewhere; it does not match the `tee` pattern below because
-# `tee`'s own argument is `/tmp/copy.txt`, not the ledger). Heuristic, not a
-# sandbox — see the plan's Risks note ("raises the cost of forgery," per
-# #2171's Out of Scope). Mirrors destructive_guard.py's own pattern-table
-# idiom (a module-level constant, one comment per pattern).
-_BASH_WRITE_SHAPE_PATTERNS: tuple[re.Pattern, ...] = (
-    # `>`/`>>` redirect whose target is the ledger. Also catches a
-    # heredoc's trailing redirect operator (`cat <<'EOF' >> ...`) — the
-    # heredoc `<<` marker itself is never parsed or matched (plan Decision
-    # note); detection is via this same trailing operator, like any other
-    # write-shaped command.
-    re.compile(rf">{{1,2}}\s*['\"]?{_LEDGER_PATH_SUFFIX}"),
-    # `tee` writing to the ledger, within the same shell statement (same
-    # same-statement scoping as the cp/mv/rm pattern below) — the ledger
-    # can be any of tee's operands (`tee /tmp/log boundary-events.jsonl`),
-    # not just its first.
-    re.compile(rf"\btee\b[^;|&\n]*['\"]?{_LEDGER_PATH_SUFFIX}"),
-    # `sed -i`/`sed --in-place` (in-place edit) targeting the ledger, within
-    # the same shell statement (stops at `;`/`|`/`&` so an unrelated later
-    # statement that happens to also mention the ledger doesn't
-    # false-positive).
-    re.compile(
-        rf"\bsed\b[^;|&\n]*(?:-i\b|--in-place\b)[^;|&\n]*['\"]?{_LEDGER_PATH_SUFFIX}"
-    ),
-    # cp/mv/rm/truncate/dd targeting the ledger, within the same shell
-    # statement (same same-statement scoping as the sed pattern above).
-    re.compile(rf"\b(?:cp|mv|rm|truncate|dd)\b[^;|&\n]*{_LEDGER_PATH_SUFFIX}"),
-    # A Python `open(...)` call on the ledger using any mode that permits
-    # writing: "w"/"a"/"x" (optionally suffixed, e.g. "wb"/"a+"/"x+"), or a
-    # "+" read-write mode such as "r+"/"rb+"/"r+b" — any mode string
-    # containing w/a/x/+ can write. The mode may be positional or the
-    # keyword form (`mode='a'`). "Allowed" means read-ONLY: a mode-omitted
-    # (default "r") or explicit pure-"r" `open()` never matches this
-    # pattern — not "read-mode" generically, since "r+" is a read-*and*-
-    # write mode despite starting with "r".
-    re.compile(
-        rf"open\(\s*['\"]{_LEDGER_PATH_SUFFIX}['\"]\s*,\s*"
-        r"(?:mode\s*=\s*)?['\"][^'\"]*[wax+][^'\"]*['\"]"
-    ),
-)
-
-
 def bash_command_writes_to_ledger(command: str) -> bool:
     """True when `command` is write-shaped AND targets the ledger by
-    filename, in any path form — see `_BASH_WRITE_SHAPE_PATTERNS`. A
-    read-shaped command referencing the same filename (`cat`, `grep`,
-    `tail`, `head`, a read-mode `open()`) never matches any pattern here,
-    so it is allowed without a separate read-allowlist check.
-
-    O(n) fast path first (security review finding, #2171): every pattern in
-    `_BASH_WRITE_SHAPE_PATTERNS` requires the literal `_LEDGER_NAME`
-    substring, so a command that lacks it cannot match any of them — this
-    is semantically equivalent to running the patterns, not a heuristic
-    shortcut. Skipping straight to `False` on a long non-matching command
-    (e.g. a `rm` of padding data) avoids the patterns' overlapping
-    `[^;|&\\n]*`/path-suffix character classes backtracking quadratically
-    on input that was never going to match."""
-    if not command or _LEDGER_NAME not in command:
-        return False
-    return any(pattern.search(command) for pattern in _BASH_WRITE_SHAPE_PATTERNS)
+    filename, in any path form. A read-shaped command referencing the same
+    filename (`cat`, `grep`, `tail`, `head`, a read-mode `open()`) never
+    matches, so it is allowed without a separate read-allowlist check.
+    Heuristic, not a sandbox — see `ProtectedPath.bash_writes` (#2171's Out
+    of Scope)."""
+    return _LEDGER.bash_writes(command)
 
 
 def _block_and_record(

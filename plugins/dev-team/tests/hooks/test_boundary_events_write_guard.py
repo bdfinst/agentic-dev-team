@@ -437,6 +437,29 @@ def test_main_blocks_bash_redirect_to_ledger(monkeypatch, tmp_path, capsys):
     assert "emit_boundary_event()" not in out
 
 
+def test_main_blocks_bash_rm_of_ledger_with_the_ledger_rule(
+    monkeypatch, tmp_path, capsys
+):
+    """Deleting the ledger stays a block here, even though the gate-file guard
+    allows deleting its own file."""
+    recorded = []
+    monkeypatch.setattr(
+        guard, "emit_boundary_event", lambda *a, **k: recorded.append(a)
+    )
+    _stdin(
+        monkeypatch,
+        {
+            "tool_name": "Bash",
+            "tool_input": {"command": "rm " + _LEDGER_REL_PATH},
+            "cwd": str(tmp_path),
+        },
+    )
+
+    assert guard.main() == 2
+    assert "BLOCKED" in capsys.readouterr().out
+    assert [args[4] for args in recorded] == ["ledger-write-blocked"]
+
+
 def test_main_allows_bash_read_of_ledger(monkeypatch, tmp_path, capsys):
     _stdin(
         monkeypatch,
