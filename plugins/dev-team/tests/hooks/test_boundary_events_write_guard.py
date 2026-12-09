@@ -427,3 +427,23 @@ def test_main_allows_bash_command_with_no_command_field(monkeypatch, tmp_path, c
     _stdin(monkeypatch, {"tool_name": "Bash", "tool_input": {}, "cwd": str(tmp_path)})
     assert guard.main() == 0
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [_PLUGIN_DIR / "settings.json", _PLUGIN_DIR / "hooks" / "hooks.json"],
+    ids=["settings", "hooks-json"],
+)
+def test_it_is_registered_for_every_tool_that_can_write_the_ledger(registry):
+    groups = json.loads(registry.read_text())["hooks"]["PreToolUse"]
+    matchers = [
+        set(group["matcher"].split("|"))
+        for group in groups
+        if any(
+            "boundary_events_write_guard.py" in hook["command"]
+            for hook in group["hooks"]
+        )
+    ]
+
+    covered = set().union(*matchers) if matchers else set()
+    assert {"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash"} <= covered
