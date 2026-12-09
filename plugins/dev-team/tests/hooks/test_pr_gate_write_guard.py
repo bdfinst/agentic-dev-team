@@ -257,6 +257,11 @@ def test_a_look_alike_file_with_a_suffix_is_allowed_for_a_file_tool(
 
 
 @pytest.mark.parametrize(
+    "tool_input",
+    [{"file_path": _GATE}, {"command": f"echo abc > {_GATE}"}],
+    ids=["file-tool", "bash"],
+)
+@pytest.mark.parametrize(
     ("field", "value"),
     [
         ("cwd", "bad\0cwd"),
@@ -267,12 +272,15 @@ def test_a_look_alike_file_with_a_suffix_is_allowed_for_a_file_tool(
     ids=["cwd-with-nul", "cwd-not-a-string", "session-not-a-string", "session-nul"],
 )
 def test_a_write_is_still_blocked_when_a_payload_field_is_unusable(
-    field: str, value: object, tmp_path: Path
+    field: str, value: object, tool_input: dict, tmp_path: Path
 ) -> None:
-    payload = _call("Write", {"file_path": _GATE}, tmp_path)
+    tool = "Bash" if "command" in tool_input else "Write"
+    payload = _call(tool, tool_input, tmp_path)
     payload[field] = value
 
     _assert_blocked(_run(payload, tmp_path), _GATE_MESSAGE)
+    if field == "session_id":
+        assert [e["matched_rule"] for e in _blocked_events(tmp_path)] == [_GATE_RULE]
 
 
 def test_a_command_over_the_length_bound_that_names_the_gate_is_blocked(
