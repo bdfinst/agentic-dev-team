@@ -22,9 +22,10 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Callable
-from typing import NamedTuple
+from collections.abc import Callable, Sequence
+from typing import NamedTuple, Protocol, runtime_checkable
 
+import artifact_paths
 import git_safe_diff
 from name_status import evaluate as _evaluate_name_status
 
@@ -72,11 +73,48 @@ class BranchDiff(NamedTuple):
     omitted_binaries: tuple[str, ...] = ()
 
 
-def read_branch_diff(run_diff: Callable[..., str]) -> BranchDiff:
-    """Read the branch diff through `run_diff(flags) -> stdout`, which runs
-    `git diff <flags> <range>` and raises on any git failure. When a binary is
-    over the size cap, the patch read also passes `pathspec=[...]` to exclude
-    it, so `run_diff` must accept that keyword (`git_diff_runner`'s does)."""
+@runtime_checkable
+class DiffRunner(Protocol):
+    """What `read_branch_diff` reads a diff through: `git diff <flags> <range>`
+    as a callable that raises on any git failure, plus the two git calls the
+    binary size probe needs."""
+
+    def __call__(self, flags: list[str], pathspec: Sequence[str] = ()) -> str: ...
+
+    def blob_sizes(self, blob_ids: list[str]) -> dict[str, int] | None: ...
+
+    def toplevel(self) -> str | None: ...
+
+
+class _UnmeasuredRunner:
+    """A plain `run_diff(flags) -> stdout` callable as a `DiffRunner` that
+    cannot measure blobs, so every binary in its diff is left out."""
+
+    def __init__(self, run_diff: Callable[..., str]) -> None:
+        self._run_diff = run_diff
+
+    def __call__(self, flags: list[str], pathspec: Sequence[str] = ()) -> str:
+        return (
+            self._run_diff(flags, pathspec=pathspec)
+            if pathspec
+            else self._run_diff(flags)
+        )
+
+    def blob_sizes(self, blob_ids: list[str]) -> dict[str, int] | None:
+        return None
+
+    def toplevel(self) -> str | None:
+        return None
+
+
+def read_branch_diff(run_diff: DiffRunner | Callable[..., str]) -> BranchDiff:
+    """Read the branch diff through `run_diff`, a `DiffRunner` (`git_diff_runner`
+    builds one) or a plain `run_diff(flags) -> stdout` callable. A plain callable
+    cannot measure blobs, so each binary it reports is left out. When a binary
+    is left out, the patch read also passes `pathspec=[...]` to exclude it, so
+    a plain callable must accept that keyword."""
+    if not isinstance(run_diff, DiffRunner):
+        run_diff = _UnmeasuredRunner(run_diff)
     changes = _evaluate_name_status(
         run_diff(["--name-status", _NO_RENAMES]).splitlines()
     )
@@ -108,7 +146,7 @@ def _binary_paths(numstat: str) -> list[str]:
     return list(dict.fromkeys(binaries))
 
 
-def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
+def _oversized_binaries(run_diff: DiffRunner, binaries: list[str]) -> list[str]:
     """The `binaries` to leave out of the patch: one with a side over
     `BINARY_PATCH_CAP_BYTES`, or that would take the running total of those read
     so far past `BINARY_PATCH_TOTAL_BYTES`. When the size probe fails for any
@@ -141,11 +179,9 @@ def _oversized_binaries(run_diff, binaries: list[str]) -> list[str]:
     return omitted
 
 
-def _binary_sizes(run_diff, binaries: set[str]) -> dict[str, int] | None:
+def _binary_sizes(run_diff: DiffRunner, binaries: set[str]) -> dict[str, int] | None:
     """The larger side's size of each of `binaries` that has a `--raw` line;
     `None` when the runner cannot measure blobs or a measurement fails."""
-    if not isinstance(run_diff, _GitDiffRunner):
-        return None
     blob_ids, worktree_files = _raw_side_blobs(run_diff(_RAW_FLAGS), binaries)
     sizes_by_blob = run_diff.blob_sizes(list(blob_ids)) if blob_ids else {}
     if sizes_by_blob is None:
@@ -267,10 +303,8 @@ class _GitDiffRunner:
 
     def toplevel(self) -> str | None:
         """The repository's top directory, where `git diff` paths start."""
-        output = git_safe_diff.git_stdout(
-            self._cwd, ["rev-parse", "--show-toplevel"], timeout=self._timeout
-        )
-        return output.strip() if output and output.strip() else None
+        root = artifact_paths.git_toplevel(self._cwd, timeout=self._timeout)
+        return str(root) if root is not None else None
 
 
 def git_diff_runner(
