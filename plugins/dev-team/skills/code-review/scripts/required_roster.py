@@ -23,10 +23,11 @@ a superset of this roster.
 
 A lens the project disables in `review-config.json` (`"enabled": false`)
 is left out too, with the reason `review-config`; step 3 honors the same
-flag. The config is read at the merge base of `HEAD` and the branch's base
-ref, never from the working tree or the branch's own commits, so the branch
-under review cannot narrow its own required roster, and step 3, the CLI, the
-PR hook and the lane all read the same commit. A missing or malformed config disables nothing.
+flag. The config is read at the merge base of `HEAD` and the repository's
+default base ref (`review_gate_hash.default_base_ref`), whatever range the
+caller diffs, never from the working tree or the branch's own commits. So
+the branch under review cannot narrow its own required roster, and every
+roster computation for one checkout reads the same config. A missing or malformed config disables nothing.
 
 The CLI reads the diff through `review_roster_coverage.read_branch_diff`,
 the reader the gate itself uses, so both see the same file list and patch.
@@ -87,27 +88,32 @@ def _git_stdout(root: str, *args: str) -> str | None:
             check=False,
             timeout=_GIT_TIMEOUT_SECONDS,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, ValueError):
+        # ValueError: output that is not UTF-8 text.
         return None
     return completed.stdout if completed.returncode == 0 else None
 
 
 def _disabled_lenses(root: str | None) -> set[str]:
     """Lenses `review-config.json` disables, read at the merge base of
-    `HEAD` and the branch's base ref. Every caller resolves the same commit,
+    `HEAD` and the default base ref. Every caller resolves the same commit,
     and the branch's own commits cannot change it. No base, no config, or a
     malformed one disables nothing: the gate then requires more, not less."""
     if root is None:
         return set()
-    base_ref = review_gate_hash.default_base_ref(Path(root))
+    base_ref = review_gate_hash.default_base_ref(
+        Path(root), timeout=_GIT_TIMEOUT_SECONDS
+    )
     merge_base = base_ref and _git_stdout(root, "merge-base", base_ref, "HEAD")
     if not merge_base:
         return set()
-    text = _git_stdout(root, "show", f"{merge_base.strip()}:{_REVIEW_CONFIG_FILE_NAME}")
-    if text is None:
+    config_text = _git_stdout(
+        root, "show", f"{merge_base.strip()}:{_REVIEW_CONFIG_FILE_NAME}"
+    )
+    if config_text is None:
         return set()
     try:
-        agents = json.loads(text)["agents"]
+        agents = json.loads(config_text)["agents"]
         return {
             name
             for name, settings in agents.items()

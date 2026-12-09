@@ -91,6 +91,7 @@ class TestIsGateMachinery:
             "src/webhooks/handler.py",
             "src/hooks/useAuth.ts",
             "src/scripts/lane.py",
+            "scripts/lib/ci_timing.py",
             "knowledge/agent-registry.md",
             "agents/plan-reviewer.md",
             "skills/plan/SKILL.md",

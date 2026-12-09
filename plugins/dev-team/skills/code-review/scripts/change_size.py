@@ -23,8 +23,8 @@ lines, ~1 added) qualify while issue #1334's fix (537 added lines) does not —
 weighting total added+deleted would keep #1331's fix on the slow path,
 defeating this gate's own motivating example.
 
-**Gate-machinery carve-out.** Any file under `hooks/`, `skills/code-review/` or
-`scripts/lib/`, plus the lens resolver and the lane's gate callers, at the root or under a
+**Gate-machinery carve-out.** Any file under `hooks/` or `skills/code-review/`,
+plus the lens resolver, its registry reader and the lane's gate callers, at the root or under a
 marketplace `plugins/<name>/` directory
 — the enforcement mechanism and this gate's own review orchestration —
 always disqualifies, at any size. A change to the gate's own logic is exactly
@@ -96,12 +96,13 @@ FAST_PATH_AGENTS = [
 # when small enough, since issue #1331's own motivating example touches
 # `knowledge/agent-registry.md` and an `agents/` file and is exactly the case
 # this gate must unblock.
-_GATE_MACHINERY_DIRS = ("hooks/", "skills/code-review/", "scripts/lib/")
+_GATE_MACHINERY_DIRS = ("hooks/", "skills/code-review/")
 # Files outside those directories that decide which lenses the PR gate
-# requires: the lens resolver (which also reads `scripts/lib/`) and the
-# lane's second gate caller.
+# requires: the lens resolver and its registry reader, and the lane's
+# second gate caller.
 _GATE_MACHINERY_FILES = (
     "scripts/select_lenses.py",
+    "scripts/lib/review_roster.py",
     "scripts/lane.py",
     "scripts/lane_core.py",
 )
