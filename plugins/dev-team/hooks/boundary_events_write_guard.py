@@ -43,13 +43,23 @@ from boundary_events import LOG_NAME as _LEDGER_NAME
 from boundary_events import cli_event_names as _cli_event_names
 from boundary_events import emit_boundary_event
 from hook_output import block
-from protected_write import (
-    ProtectedPath,
-    artifact_locations,
-    guarded,
-    write_target_path,
-)
+from protected_write import ProtectedPath, artifact_locations, write_target_path
 from stdin_json import payload_string, read_stdin_json  # type: ignore[import-not-found]
+
+try:
+    from hook_runner import guarded
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        """`hook_runner.guarded`'s stand-in: run `main()`, and return `on_error`
+        (or re-raise when it is None) when it raises."""
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 
 HOOK_NAME = "boundary_events_write_guard"
 RULE_ID = "ledger-write-blocked"
@@ -69,11 +79,11 @@ def targets_ledger(file_path: str, cwd: str) -> bool:
     return _LEDGER.targets_path(file_path, cwd, _ledger_locations)
 
 
-def bash_command_writes_to_ledger(command: str) -> bool:
-    """True when `command` may write the ledger; see
+def bash_command_writes_to_ledger(command: str, cwd: str = "") -> bool:
+    """True when `command`, run in `cwd`, may write the ledger; see
     `ProtectedPath.bash_writes`. A read-only command that names it (`cat`,
     `tail`, `grep`) is allowed."""
-    return _LEDGER.bash_writes(command)
+    return _LEDGER.bash_writes(command, cwd, _ledger_locations)
 
 
 def _block_and_record(
@@ -101,7 +111,7 @@ def _block_and_record(
 def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if not isinstance(command, str) or not bash_command_writes_to_ledger(command):
+    if not isinstance(command, str) or not bash_command_writes_to_ledger(command, cwd):
         return 0
 
     events = "|".join(_cli_event_names())

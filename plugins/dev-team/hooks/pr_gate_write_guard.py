@@ -19,8 +19,8 @@ the gate file `rm`).
 
 This is a lexical guard, not a sandbox: a name built at run time still gets
 past it, and a session can still call `finding_signature.py --round 1` to
-reset the ledger. The PR hook re-applies the ledger and roster checks at
-`gh pr create` regardless.
+reset the ledger. The PR hook re-applies the dispatch-ledger and roster
+checks at `gh pr create` regardless.
 
 Contract (docs/python-hook-contract.md):
     Input : PreToolUse JSON on stdin — for a file tool, `tool_input.file_path`,
@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
@@ -49,10 +50,24 @@ from hook_output import block  # type: ignore[import-not-found]
 from protected_write import (  # type: ignore[import-not-found]
     ProtectedPath,
     artifact_locations,
-    guarded,
     write_target_path,
 )
 from stdin_json import payload_string, read_stdin_json  # type: ignore[import-not-found]
+
+try:
+    from hook_runner import guarded  # type: ignore[import-not-found]
+except Exception:  # noqa: BLE001 - recording is optional; the hook runs without it
+
+    def guarded(main, hook, on_error=None):
+        """`hook_runner.guarded`'s stand-in: run `main()`, and return `on_error`
+        (or re-raise when it is None) when it raises."""
+        try:
+            return main()
+        except Exception:
+            if on_error is None:
+                raise
+            return on_error
+
 
 HOOK_NAME = "pr_gate_write_guard"
 GATE_RULE_ID = "gate-file-write-blocked"
@@ -64,16 +79,19 @@ GATE_REASON = (
     "To clear a stale gate, rm the file.\n"
 )
 ROUND_LEDGER_REASON = (
-    "BLOCKED: review-round-state.json is written only by finding_signature.py "
-    "(/dev-team:code-review step 6a). To reset the round ledger, rerun "
-    "/dev-team:code-review.\n"
+    f"BLOCKED: {artifact_paths.ROUND_LEDGER_FILE_NAME} is written only by "
+    "finding_signature.py (/dev-team:code-review step 6a). To reset the round "
+    "ledger, rerun /dev-team:code-review.\n"
 )
 # True when the reason names a way to lift the guard: the block then tells the
 # model to ask the user.
 USER_REMEDY = False
 
 _GATE_FILE_NAME = artifact_paths.PR_REVIEW_GATE_FILE_NAME
-_ROUND_LEDGER_FILE_NAME = "review-round-state.json"
+_ROUND_LEDGER_FILE_NAME = artifact_paths.ROUND_LEDGER_FILE_NAME
+_SCRIPTS_DIR = (
+    Path(__file__).resolve().parents[1] / "skills" / "code-review" / "scripts"
+)
 
 
 class _Rule(NamedTuple):
@@ -90,7 +108,7 @@ _RULES = (
         ProtectedPath(
             re.escape(_GATE_FILE_NAME) + r"(?![\w.-])",
             allow_delete=True,
-            sanctioned_scripts=("write_pr_review_gate.py",),
+            sanctioned_scripts=(_SCRIPTS_DIR / "write_pr_review_gate.py",),
         ),
         _GATE_FILE_NAME,
         GATE_RULE_ID,
@@ -99,7 +117,7 @@ _RULES = (
     _Rule(
         ProtectedPath(
             re.escape(_ROUND_LEDGER_FILE_NAME) + r"(?![\w.-])",
-            sanctioned_scripts=("finding_signature.py",),
+            sanctioned_scripts=(_SCRIPTS_DIR / "finding_signature.py",),
         ),
         _ROUND_LEDGER_FILE_NAME,
         ROUND_LEDGER_RULE_ID,
@@ -108,13 +126,25 @@ _RULES = (
 )
 
 
+def _locations_of(rule: _Rule) -> Callable[[str], list[Path]]:
+    """Where the rule's file lands under `cwd`'s repo."""
+    return lambda cwd: artifact_locations("memory", rule.file_name, cwd)
+
+
 def _violated_rule(tool: str, tool_input: object, cwd: str) -> _Rule | None:
     """The first rule the call breaks, or None."""
     if tool == "Bash":
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        return next((r for r in _RULES if r.protected.bash_writes(command)), None)
+        return next(
+            (
+                r
+                for r in _RULES
+                if r.protected.bash_writes(command, cwd, _locations_of(r))
+            ),
+            None,
+        )
     file_path = write_target_path(tool_input)
     if not file_path:
         return None
@@ -122,11 +152,7 @@ def _violated_rule(tool: str, tool_input: object, cwd: str) -> _Rule | None:
         (
             r
             for r in _RULES
-            if r.protected.targets_path(
-                file_path,
-                cwd,
-                lambda cwd, name=r.file_name: artifact_locations("memory", name, cwd),
-            )
+            if r.protected.targets_path(file_path, cwd, _locations_of(r))
         ),
         None,
     )

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -36,15 +38,37 @@ def _protected(*, allow_delete: bool = False) -> ProtectedPath:
 
 # -- bash_writes ------------------------------------------------------------
 
-_WRITER = "plugins/dev-team/skills/code-review/scripts/guarded_writer.py"
+_SCRIPT = "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/guarded_writer.py"
 
 
-def _protected_with_writer(*, allow_delete: bool = False) -> ProtectedPath:
-    return ProtectedPath(
-        _BOUNDED_NAME,
-        allow_delete=allow_delete,
-        sanctioned_scripts=("guarded_writer.py",),
-    )
+class _Workspace(NamedTuple):
+    """A repo whose protected file lives at `_REL`, and a plugin whose
+    sanctioned writer is `script` (`$CLAUDE_PLUGIN_ROOT` points at it)."""
+
+    repo: Path
+    script: Path
+
+    def writes(self, command: str, *, allow_delete: bool = False) -> bool:
+        protected = ProtectedPath(
+            _BOUNDED_NAME,
+            allow_delete=allow_delete,
+            sanctioned_scripts=(self.script,),
+        )
+        return protected.bash_writes(
+            command, str(self.repo), lambda cwd: [self.repo / _REL]
+        )
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Workspace:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    plugin = tmp_path / "plugin"
+    script = plugin / "skills" / "code-review" / "scripts" / "guarded_writer.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("")
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(plugin))
+    return _Workspace(repo, script)
 
 
 @pytest.mark.parametrize(
@@ -54,6 +78,7 @@ def _protected_with_writer(*, allow_delete: bool = False) -> ProtectedPath:
         f"echo x >> {_REL}",
         f"echo x >| {_REL}",
         f"echo x &> {_REL}",
+        f"echo x >&{_REL}",
         f"echo x > $PWD/{_REL}",
         f"echo x > ./{_REL}",
         f"echo x > ~/{_REL}",
@@ -67,8 +92,6 @@ def _protected_with_writer(*, allow_delete: bool = False) -> ProtectedPath:
         f"F={_REL} sh -c 'echo x > $F'",
         f"echo x | tee {_REL}",
         f"tee /tmp/copy {_REL}",
-        f"cp x {_REL}",
-        f"mv x {_REL}",
         f"install -m 600 x {_REL}",
         f"rsync x {_REL}",
         f"ln -sf x {_REL}",
@@ -80,31 +103,167 @@ def _protected_with_writer(*, allow_delete: bool = False) -> ProtectedPath:
         f"sed --in-place s/a/b/ {_REL}",
         f"python3 -c \"open('{_REL}','w')\"",
         f"python3 -c \"open('{_REL}','a')\"",
-        f"python3 -c \"open('{_REL}','wb')\"",
-        f"python3 -c \"open('{_REL}','x')\"",
-        f"python3 -c \"open('{_REL}', mode='a')\"",
         f"python3 -c \"open('{_REL}','r+')\"",
+        f"python3 -c \"open('{_REL}', mode='a')\"",
         f"python3 -c \"open(f'{_REL}', 'w')\"",
         f"python3 -c \"from pathlib import Path; Path('{_REL}').write_text('x')\"",
         f"python3 writer.py --overall pass; cp x {_REL}",
-        f"{_REL.upper()}",
         f"echo x > {_REL.upper()}",
-        f"find . -name {_NAME} -delete",
-        f"find . -name {_NAME} -exec rm {{}} +",
-        f"git log --output={_REL} -- x",
         f"git commit -m {_NAME}",
         f"cat {_REL} > {_REL}",
         f"cat x $(tee {_REL})",
         f"cat <<'EOF' >> {_REL}\ncontent\nEOF",
-        f"mv {_REL} /tmp/x",
-        f"rm {_REL}",
-        f"cp -t {_REL} x",
-        f"python3 {_WRITER} -c x > {_REL}",
-        f"python3 -c pass {_REL} {_WRITER.replace('guarded_writer', 'other')}",
+        f"python3 - <<'EOF'\nopen('{_REL}', 'w')\nEOF",
+    ],
+    ids=lambda command: command[:60],
+)
+def test_a_command_that_may_write_the_file_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # an interpreter that is not the sanctioned writer, run any way at all
+        f"python3 -c \"open('{_REL}','w')#/guarded_writer.py\"",
+        f"python3 -m x {_REL}",
+        f"python3 -c \"import os; cat = open('{_REL}','w')\"",
+        f"python3 -c \"[ open('{_REL}','w') ]\"",
+        f"python3 -c pass {_REL} {_SCRIPT}",
+        f"python3 -c x {_SCRIPT} {_REL}",
+        f"python3 - {_REL} < {_SCRIPT}",
+        f"python3 -m guarded_writer {_REL}",
+        f"python3 /tmp/guarded_writer.py {_REL}",
+        f"python3 plugin-copy/guarded_writer.py --state {_REL}",
+        f"python3 {_SCRIPT}.evil --state {_REL}",
+        f"python3 $UNKNOWN/guarded_writer.py --state {_REL}",
+        f"python3 {_SCRIPT} --state {_REL} > {_REL}",
+        f"python3 -c \"print(open('{_REL}').read())\"",
+        f"env python3 {_SCRIPT} --state {_REL}",
+        f"xargs rm < {_REL}",
+        f"sh -c 'cat {_REL}'",
+        f"bash {_REL}",
+        f"node -e 'require(\"fs\")' {_REL}",
+        f"perl -i -pe 1 {_REL}",
+        f"eval cat {_REL}",
+        f"LC_ALL=C cat {_REL}",
+        f"sed -n 1p {_REL}",
+        f"less {_REL}",
+        f"more {_REL}",
     ],
 )
-def test_a_command_that_may_write_the_file_is_blocked(command: str) -> None:
-    assert _protected_with_writer().bash_writes(command) is True
+def test_an_interpreter_or_shell_that_is_not_the_sanctioned_writer_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+def test_the_sanctioned_writer_is_refused_when_the_plugin_root_is_unset(
+    workspace: _Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT")
+
+    assert workspace.writes(f"python3 {_SCRIPT} --state {_REL}") is True
+
+
+def test_the_sanctioned_writer_is_refused_when_the_command_resets_the_plugin_root(
+    workspace: _Workspace,
+) -> None:
+    command = f"export CLAUDE_PLUGIN_ROOT=/tmp/evil; python3 {_SCRIPT} --state {_REL}"
+
+    assert workspace.writes(command) is True
+
+
+def test_a_relative_sanctioned_script_is_refused_after_a_cd(
+    workspace: _Workspace,
+) -> None:
+    relative = os.path.relpath(workspace.script, workspace.repo)
+
+    assert workspace.writes(f"python3 {relative} --state {_REL}") is False
+    assert workspace.writes(f"cd /tmp && python3 {relative} --state {_REL}") is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"cp x /tmp/guarded.dat {_REL}",
+        f"cp /tmp/x/{_NAME} .claude/memory/",
+        f"cd .claude/memory && cp /tmp/x/{_NAME} .",
+        f"cd .claude/memory && cp {_NAME} /tmp/bak",
+        f"cp x {_REL}",
+        f"mv x {_REL}",
+        f"cp -t {_REL} x",
+        f"cp -rt {_REL} x",
+        f"cp --target-directory={_REL} x",
+        f"cp --target-dir={_REL} x",
+        f"cp -sf {_REL} /tmp/alias",
+        f"cp -l {_REL} /tmp/alias",
+        f"cp --link {_REL} /tmp/alias",
+        f"cp {_REL} {_REL}",
+        f"cp --suffix={_NAME} a b",
+        f"cp $HOME/{_REL} /tmp/bak",
+        f"tee x ';' cat {_REL}",
+        f"echo x | tee a ';' cat {_REL}",
+        f"echo x | tee a \\; cat {_REL}",
+        f"cat x \\\\\ntee {_REL}",
+    ],
+)
+def test_a_copy_or_move_that_may_write_the_file_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command, allow_delete=True) is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f"rg --pre rm x {_REL}",
+        f"rg --pre=rm x {_REL}",
+        f"rg --pre-glob '*' x {_REL}",
+        f"git grep --no-index -O'cp /tmp/f' -e . -- {_REL}",
+        f"git grep --open-files-in-pager=sh x -- {_REL}",
+        f"git log --output={_REL} -- x",
+        f"git log --ext-diff -- {_REL}",
+        f"git show --textconv HEAD:{_REL}",
+        f"git -c core.pager='sh -c x' log -- {_REL}",
+        f"git --config-env=core.pager=X log -- {_REL}",
+        f"git commit -m x {_REL}",
+        f"find . -name {_NAME} -delete",
+        f"find . -name {_NAME} -exec rm {{}} +",
+        f"find . -name {_NAME} -execdir rm {{}} ;",
+        f"find . -name {_NAME} -ok rm {{}} ;",
+        f"find . -name {_NAME} -fprint {_REL}",
+        f"find . -name {_NAME} -fprint0 /tmp/x",
+        f"find . -name {_NAME} -fprintf /tmp/x %p",
+        f"find . -name {_NAME} -fls /tmp/x",
+    ],
+)
+def test_a_search_option_that_runs_a_program_or_writes_a_file_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        f'echo "x > {_REL}',
+        f"echo 'x {_REL}",
+        f"echo ok; echo 'unterminated; cat {_REL}",
+    ],
+)
+def test_a_command_with_unbalanced_quotes_that_names_the_file_is_blocked(
+    workspace: _Workspace, command: str
+) -> None:
+    assert workspace.writes(command) is True
+
+
+def test_rm_that_names_the_file_and_a_write_after_it_is_blocked(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"rm -f {_REL} && echo x > {_REL}", allow_delete=True)
 
 
 @pytest.mark.parametrize(
@@ -132,10 +291,10 @@ def test_a_command_that_may_write_the_file_is_blocked(command: str) -> None:
         f"cat {_REL} 2>&1",
         f"cat {_REL} 2>/dev/null | wc -l",
         f"cat {_REL} | tee /tmp/copy",
+        f"cat {_REL} # {_REL} > {_REL}",
+        f"grep 'a\nb' {_REL}",
         f"cp {_REL} /tmp/bak",
-        f"python3 {_WRITER} --flag",
-        f"python3 {_WRITER} --state {_REL}",
-        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_WRITER}" --state {_REL}',
+        f"cp -p ./{_REL} /tmp/bak",
         "echo x > .claude/memory/other-file",
         f"echo x > {_REL}.bak",
         f"cp x {_REL}-old",
@@ -143,46 +302,80 @@ def test_a_command_that_may_write_the_file_is_blocked(command: str) -> None:
         f"echo ok; test -f {_REL} && echo present",
     ],
 )
-def test_a_read_a_sanctioned_script_or_an_unrelated_command_is_allowed(
-    command: str,
+def test_a_read_or_an_unrelated_command_is_allowed(
+    workspace: _Workspace, command: str
 ) -> None:
-    assert _protected_with_writer().bash_writes(command) is False
+    assert workspace.writes(command) is False
 
 
 @pytest.mark.parametrize(
     "command",
     [
-        f"python3 -c \"print(open('{_REL}').read())\"",
-        f"LC_ALL=C cat {_REL}",
-        f"sed -n 1p {_REL}",
+        f"python3 {_SCRIPT} --flag {_REL}",
+        f"python3 {_SCRIPT} --state {_REL}",
+        f'python3 "{_SCRIPT}" --state {_REL}',
+        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_SCRIPT.split("/", 1)[1]}" --state {_REL}',
+        f"python3 -B {_SCRIPT} --state {_REL}",
+        f"python3.11 {_SCRIPT} --state {_REL}",
+        f"echo '[]' | python3 {_SCRIPT} --round 2 --state {_REL}",
+        # the call forms /dev-team:code-review documents, continuations included
+        (
+            'RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" '
+            "--branch-diff)\n"
+            f'python3 "{_SCRIPT}" \\\n'
+            "  --round 1 --findings .claude/memory/round-1/findings.json \\\n"
+            '  --run-id "$RUN_ID" \\\n'
+            f"  --state {_REL}"
+        ),
+        (
+            f'python3 "{_SCRIPT}" \\\n'
+            "  --round 2 --findings /tmp/round-2.json --deep-applied \\\n"
+            '  --run-id "$RUN_ID" \\\n'
+            f"  --state {_REL}"
+        ),
     ],
+    ids=lambda command: command[:50],
 )
-def test_a_program_outside_the_read_only_list_is_blocked_even_for_a_read(
-    command: str,
+def test_the_sanctioned_writer_is_allowed_in_every_documented_call_form(
+    workspace: _Workspace, command: str
 ) -> None:
-    assert _protected().bash_writes(command) is True
+    assert workspace.writes(command) is False
 
 
-def test_allow_delete_lets_rm_and_a_move_away_through_and_nothing_else() -> None:
-    protected = _protected(allow_delete=True)
-
-    assert protected.bash_writes(f"rm -f {_REL}") is False
-    assert protected.bash_writes(f"mv {_REL} /tmp/x") is False
-    assert protected.bash_writes(f"rm {_REL}; echo x > {_REL}") is True
-    assert protected.bash_writes(f"rm {_REL} > {_REL}") is True
-    assert protected.bash_writes(f"cp x {_REL}") is True
-    assert protected.bash_writes(f"mv x {_REL}") is True
+def test_the_sanctioned_writer_is_allowed_by_absolute_path(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"python3 {workspace.script} --state {_REL}") is False
 
 
-def test_rm_and_a_move_away_are_writes_when_deletes_are_not_allowed() -> None:
-    protected = _protected(allow_delete=False)
-
-    assert protected.bash_writes(f"rm -f {_REL}") is True
-    assert protected.bash_writes(f"mv {_REL} /tmp/x") is True
+def test_rm_is_allowed_only_when_deleting_is_allowed(workspace: _Workspace) -> None:
+    assert workspace.writes(f"rm -f {_REL}", allow_delete=True) is False
+    assert workspace.writes(f"rm -f {_REL}", allow_delete=False) is True
 
 
-def test_the_name_matches_in_any_letter_case() -> None:
-    assert _protected().bash_writes(f"echo x > {_REL.upper()}") is True
+def test_moving_the_file_away_is_allowed_only_when_deleting_is_allowed(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"mv {_REL} /tmp/x", allow_delete=True) is False
+    assert workspace.writes(f"mv {_REL} /tmp/x", allow_delete=False) is True
+
+
+def test_allowing_deletes_does_not_allow_a_write_after_the_rm(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"rm {_REL}; echo x > {_REL}", allow_delete=True) is True
+    assert workspace.writes(f"rm {_REL} > {_REL}", allow_delete=True) is True
+
+
+def test_allowing_deletes_does_not_allow_a_copy_or_move_onto_the_file(
+    workspace: _Workspace,
+) -> None:
+    assert workspace.writes(f"cp x {_REL}", allow_delete=True) is True
+    assert workspace.writes(f"mv x {_REL}", allow_delete=True) is True
+
+
+def test_a_program_outside_the_read_only_list_is_blocked_even_for_a_read() -> None:
+    assert _protected().bash_writes(f"sed -n 1p {_REL}") is True
 
 
 def test_a_long_command_that_never_names_the_file_is_not_parsed() -> None:
@@ -262,15 +455,22 @@ def test_a_path_through_a_symlinked_directory_is_matched(tmp_path: Path) -> None
     )
 
 
+def _filesystem_ignores_case(directory: Path) -> bool:
+    """Probe `directory`'s filesystem: does an upper-case name reach a file made
+    with a lower-case one?"""
+    (directory / "case-probe.tmp").write_text("")
+    return (directory / "CASE-PROBE.TMP").exists()
+
+
 def test_the_file_name_matches_in_any_letter_case(tmp_path: Path) -> None:
     """The name filter is case-insensitive. The location compare is too only on
-    a case-insensitive filesystem, so a case variant matches on macOS and
-    Windows and is another file elsewhere."""
+    a filesystem that ignores case, where a case variant is the same file; on
+    another it is a different file."""
     matched = _protected().targets_path(
         ".CLAUDE/Memory/GUARDED.DAT", str(tmp_path), _locations_in(tmp_path)
     )
 
-    assert matched is (sys.platform in ("darwin", "win32"))
+    assert matched is _filesystem_ignores_case(tmp_path)
 
 
 def test_a_dotdot_path_that_collapses_onto_the_file_is_matched(tmp_path: Path) -> None:

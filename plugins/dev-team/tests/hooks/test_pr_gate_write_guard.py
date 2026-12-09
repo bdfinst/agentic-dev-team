@@ -28,8 +28,8 @@ _GATE = ".claude/memory/.pr-review-passed"
 _GATE_RULE = "gate-file-write-blocked"
 _LEDGER = ".claude/memory/review-round-state.json"
 _LEDGER_RULE = "round-ledger-write-blocked"
-_WRITER = "plugins/dev-team/skills/code-review/scripts/write_pr_review_gate.py"
-_SIGNATURE = "plugins/dev-team/skills/code-review/scripts/finding_signature.py"
+_WRITER = "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/write_pr_review_gate.py"
+_SIGNATURE = "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py"
 _TIMEOUT_SECONDS = 120
 
 
@@ -41,7 +41,11 @@ def _run(payload: dict | str, project: Path) -> subprocess.CompletedProcess[str]
         capture_output=True,
         text=True,
         cwd=project,
-        env={**hermetic_git_env(project), "CLAUDE_PROJECT_DIR": str(project)},
+        env={
+            **hermetic_git_env(project),
+            "CLAUDE_PROJECT_DIR": str(project),
+            "CLAUDE_PLUGIN_ROOT": str(_PLUGIN),
+        },
         check=False,
         timeout=_TIMEOUT_SECONDS,
     )
@@ -80,35 +84,15 @@ def _assert_blocked(
 _GATE_MESSAGE = ("write_pr_review_gate.py", "--overall")
 _LEDGER_MESSAGE = ("finding_signature.py", "rerun /dev-team:code-review")
 
+# One or two commands per rule: every way a command can write is covered by
+# `test_protected_write.py`. What these pin is that the hook wires the matcher to
+# the right file, message, exit code and event.
 _BLOCKED_COMMANDS = [
     f"echo abc > {_GATE}",
-    f"echo abc >> {_GATE}",
-    f"echo abc >| {_GATE}",
-    f"echo abc &> {_GATE}",
     f"tee {_GATE}",
     f"cp x {_GATE}",
-    f"mv x {_GATE}",
-    f"install -m 600 x {_GATE}",
-    f"rsync x {_GATE}",
-    f"ln -sf x {_GATE}",
-    f"dd of={_GATE}",
-    f"truncate -s 0 {_GATE}",
-    f"sed -i s/a/b/ {_GATE}",
-    f"sed -Ei s/a/b/ {_GATE}",
     f"python3 -c \"open('{_GATE}','w')\"",
-    f"python3 -c \"open('{_GATE}','a')\"",
-    f"python3 -c \"open('{_GATE}','wb')\"",
-    f"python3 -c \"open('{_GATE}','x')\"",
-    f"python3 -c \"open(f'{_GATE}','w')\"",
-    f"python3 -c \"from pathlib import Path; Path('{_GATE}').write_text('x')\"",
-    f"echo abc > $PWD/{_GATE}",
     f'echo abc > "$CLAUDE_PROJECT_DIR"/{_GATE}',
-    f'echo abc > "$CLAUDE_PROJECT_DIR/{_GATE}"',
-    f'echo abc > "$(git rev-parse --show-toplevel)"/{_GATE}',
-    f"echo abc > $(git rev-parse --show-toplevel)/{_GATE}",
-    f"F={_GATE}; echo abc > $F",
-    f"echo abc > {_GATE.upper()}",
-    f"python3 write_pr_review_gate.py --overall pass; cp x {_GATE}",
     f"rm -f {_GATE}; echo abc > {_GATE}",
 ]
 
@@ -124,13 +108,10 @@ def test_a_bash_command_that_writes_the_gate_file_is_blocked(
     "command",
     [
         f"echo abc > {_LEDGER}",
-        f"echo abc >> {_LEDGER}",
-        f"rm {_LEDGER}",
         f"rm -f {_LEDGER}",
         f"mv {_LEDGER} /tmp/x",
-        f"cp x {_LEDGER}",
-        f"python3 -c \"open('{_LEDGER}','w')\"",
-        f'echo {{}} > "$CLAUDE_PROJECT_DIR"/{_LEDGER}',
+        f"python3 /tmp/finding_signature.py --state {_LEDGER}",
+        f"rm -f {_GATE} && echo abc > {_LEDGER}",
     ],
 )
 def test_a_bash_command_that_writes_or_removes_the_round_ledger_is_blocked(
@@ -237,19 +218,24 @@ def test_a_block_of_the_round_ledger_is_recorded_under_its_own_rule(
     "command",
     [
         f"cat {_GATE}",
-        f"grep abc {_GATE}",
-        f"ls -l {_GATE}",
-        f"git log -- {_GATE}",
         f"rm -f {_GATE}",
         f"cat {_LEDGER}",
         f"echo x > {_GATE}.bak",
-        f"echo x > {_LEDGER}.bak",
-        "echo x > .claude/memory/other-file",
         f"python3 {_WRITER} --overall pass",
-        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_WRITER}" --overall pass',
+        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/{_WRITER.split("/", 1)[1]}" --overall pass',
         f"python3 {_SIGNATURE} --round 1 --state {_LEDGER} --run-id abc",
-        f"echo '[]' | python3 {_SIGNATURE} --round 2 --state {_LEDGER}",
+        # the multi-line call /dev-team:code-review documents for each round
+        (
+            'RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" '
+            "--branch-diff)\n"
+            'python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/'
+            'finding_signature.py" \\\n'
+            "  --round 1 --findings .claude/memory/round-1/findings.json \\\n"
+            '  --run-id "$RUN_ID" \\\n'
+            f"  --state {_LEDGER}"
+        ),
     ],
+    ids=lambda command: command[:50],
 )
 def test_a_read_a_delete_a_look_alike_or_a_sanctioned_writer_is_allowed(
     command: str, tmp_path: Path
@@ -266,6 +252,25 @@ def test_a_look_alike_file_with_a_suffix_is_allowed_for_a_file_tool(
     done = _run(_call("Write", {"file_path": f"{_GATE}.bak"}, tmp_path), tmp_path)
 
     assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("cwd", "bad\0cwd"),
+        ("cwd", 7),
+        ("session_id", {"id": "s"}),
+        ("session_id", "bad\0session"),
+    ],
+    ids=["cwd-with-nul", "cwd-not-a-string", "session-not-a-string", "session-nul"],
+)
+def test_a_write_is_still_blocked_when_a_payload_field_is_unusable(
+    field: str, value: object, tmp_path: Path
+) -> None:
+    payload = _call("Write", {"file_path": _GATE}, tmp_path)
+    payload[field] = value
+
+    _assert_blocked(_run(payload, tmp_path), _GATE_MESSAGE)
 
 
 def test_a_command_over_the_length_bound_that_names_the_gate_is_blocked(

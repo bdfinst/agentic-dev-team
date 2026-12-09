@@ -246,81 +246,10 @@ def test_bash_redirect_to_ledger_is_blocked_and_records_its_own_event(
     )
 
 
-def test_bash_heredoc_with_trailing_redirect_to_ledger_is_blocked(
-    tmp_path: Path,
-) -> None:
-    result = _run(
-        {
-            "tool_name": "Bash",
-            "tool_input": {
-                "command": "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n"
-                '{"forged": true}\n'
-                "EOF"
-            },
-            "cwd": str(tmp_path),
-        }
-    )
-
-    assert result.returncode == 2
-    assert b"BLOCKED" in result.stdout
-
-
-def test_bash_tee_to_ledger_is_blocked(tmp_path: Path) -> None:
-    result = _run(
-        {
-            "tool_name": "Bash",
-            "tool_input": {"command": "echo '{}' | tee -a " + _LEDGER_REL_PATH},
-            "cwd": str(tmp_path),
-        }
-    )
-
-    assert result.returncode == 2
-
-
-@pytest.mark.parametrize(
-    "command",
-    [
-        # relative
-        "echo '{}' >> " + _LEDGER_REL_PATH,
-        # absolute (constructed per-test below instead, see next test)
-        # "./"-prefixed
-        "echo '{}' >> ./" + _LEDGER_REL_PATH,
-        # bare filename after a `cd .claude/metrics`-shaped prefix
-        "cd .claude/metrics && echo '{}' >> boundary-events.jsonl",
-    ],
-)
-def test_bash_write_blocked_regardless_of_relative_path_form(
-    tmp_path: Path, command: str
-) -> None:
-    result = _run(
-        {
-            "tool_name": "Bash",
-            "tool_input": {"command": command},
-            "cwd": str(tmp_path),
-        }
-    )
-
-    assert result.returncode == 2
-
-
-def test_bash_write_blocked_for_absolute_path_form(tmp_path: Path) -> None:
-    absolute = str(tmp_path / ".claude" / "metrics" / "boundary-events.jsonl")
-    result = _run(
-        {
-            "tool_name": "Bash",
-            "tool_input": {"command": f"echo '{{}}' >> {absolute}"},
-            "cwd": str(tmp_path),
-        }
-    )
-
-    assert result.returncode == 2
-
-
 @pytest.mark.parametrize(
     "command",
     [
         "tail -20 " + _LEDGER_REL_PATH,
-        "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
     ],
 )
@@ -336,23 +265,6 @@ def test_bash_reads_of_ledger_are_allowed(tmp_path: Path, command: str) -> None:
     assert result.returncode == 0
     assert result.stdout == b""
     assert not (tmp_path / ".claude" / "metrics" / "boundary-events.jsonl").exists()
-
-
-def test_bash_read_through_an_interpreter_is_blocked(tmp_path: Path) -> None:
-    """Deny by default: only a read-only program may name the ledger."""
-    result = _run(
-        {
-            "tool_name": "Bash",
-            "tool_input": {
-                "command": "python3 -c \"print(open('"
-                + _LEDGER_REL_PATH
-                + "').read())\""
-            },
-            "cwd": str(tmp_path),
-        }
-    )
-
-    assert result.returncode == 2
 
 
 def test_bash_write_to_unrelated_file_is_allowed(tmp_path: Path) -> None:

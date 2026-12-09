@@ -309,65 +309,17 @@ def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsy
 # ---------------------------------------------------------------------------
 
 
+# One or two commands per rule: every way a command can write is covered by
+# `test_protected_write.py`. These pin that the guard wires the matcher to the
+# ledger, and that deleting counts as a write here.
 @pytest.mark.parametrize(
     "command",
     [
-        # Redirect, across all four path forms (Examples Outline).
         "echo '{}' >> " + _LEDGER_REL_PATH,
-        "echo '{}' >> /repo/" + _LEDGER_REL_PATH,
-        "echo '{}' >> ./" + _LEDGER_REL_PATH,
-        "cd .claude/metrics && echo '{}' >> boundary-events.jsonl",
-        # Heredoc, caught via its trailing redirect operator, not `<<`.
-        "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
-        # tee
         "echo '{}' | tee -a " + _LEDGER_REL_PATH,
-        # tee with the ledger NOT as its first operand (review finding —
-        # previously a false negative: the pattern required the ledger to
-        # be tee's first argument).
-        "tee /tmp/log " + _LEDGER_REL_PATH,
-        # sed -i
-        "sed -i 's/a/b/' " + _LEDGER_REL_PATH,
-        # sed --in-place (GNU long form — review finding: previously only
-        # `-i` matched).
-        "sed --in-place 's/a/b/' " + _LEDGER_REL_PATH,
-        # cp/mv/rm/truncate/dd
         "rm " + _LEDGER_REL_PATH,
-        "mv " + _LEDGER_REL_PATH + " /tmp/moved.jsonl",
-        "cp /tmp/copy.jsonl " + _LEDGER_REL_PATH,
-        "truncate -s 0 " + _LEDGER_REL_PATH,
-        "dd if=/dev/null of=" + _LEDGER_REL_PATH,
-        # python3 -c with a write/append-mode open()
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'w').write('{}')\"",
         "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'a').write('{}')\"",
-        # open() in read+write mode ("r+") — review finding: previously a
-        # false negative, since only w/a/x-prefixed modes matched despite
-        # "r+" permitting writes.
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', 'r+').write('{}')\"",
-        # open() with the keyword form of mode= — review finding:
-        # previously a false negative, since the pattern only matched a
-        # positional mode argument.
-        "python3 -c \"open('" + _LEDGER_REL_PATH + "', mode='a').write('{}')\"",
-        # `~/`-prefixed path — review finding: previously a false
-        # negative, since the prefix character class excluded `~`.
-        "echo '{}' >> ~/" + _LEDGER_REL_PATH,
-        # Quoted path expanding an env var, with characters ($, {, })
-        # previously excluded from the prefix character class (review
-        # finding).
-        "echo '{}' >> \"$CLAUDE_PROJECT_DIR/" + _LEDGER_REL_PATH + '"',
-        # Quoted path containing a space in a directory component (review
-        # finding: previously excluded from the prefix character class).
-        "echo '{}' >> \"My Notes/" + _LEDGER_REL_PATH + '"',
-        # Any program outside the read-only list is blocked, even for a read
-        # (deny by default).
-        "python3 -c \"print(open('" + _LEDGER_REL_PATH + "').read())\"",
-        # Bypass forms: command substitution, an env-var prefix, a clobber
-        # redirect, an extended in-place sed, an f-string open, ln.
-        "echo '{}' >> \"$(git rev-parse --show-toplevel)/" + _LEDGER_REL_PATH + '"',
-        "echo '{}' >> \"$CLAUDE_PROJECT_DIR\"/" + _LEDGER_REL_PATH,
-        "echo '{}' >| " + _LEDGER_REL_PATH,
-        "sed -Ei 's/a/b/' " + _LEDGER_REL_PATH,
-        "ln -sf /tmp/x " + _LEDGER_REL_PATH,
-        "ECHO '{}' >> " + _LEDGER_REL_PATH.upper(),
+        "cat <<'EOF' >> " + _LEDGER_REL_PATH + "\n{}\nEOF",
     ],
 )
 def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
@@ -380,9 +332,6 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
         "tail -20 " + _LEDGER_REL_PATH,
         "cat " + _LEDGER_REL_PATH,
         "grep foo " + _LEDGER_REL_PATH,
-        "head " + _LEDGER_REL_PATH,
-        # copying the ledger out reads it
-        "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl",
         # reads the ledger, writes elsewhere — tee's own target is not the ledger
         "cat " + _LEDGER_REL_PATH + " | tee /tmp/copy.jsonl",
         # write-shaped, but targets an unrelated file
@@ -392,6 +341,12 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
 )
 def test_bash_command_writes_to_ledger_false_for_read_or_unrelated_commands(command):
     assert guard.bash_command_writes_to_ledger(command) is False
+
+
+def test_bash_command_writes_to_ledger_false_for_copying_the_ledger_out(tmp_path):
+    command = "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl"
+
+    assert guard.bash_command_writes_to_ledger(command, str(tmp_path)) is False
 
 
 def test_bash_command_writes_to_ledger_is_false_for_a_long_command_without_the_name():
