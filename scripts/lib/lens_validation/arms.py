@@ -14,7 +14,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from model_effort import external
 from model_effort.agent_spec import AgentSpec
 from model_effort.arm import Arm
 from model_effort.errors import UsageError
@@ -23,6 +22,7 @@ from model_effort.paths import KNOWLEDGE_DIR, REPO_ROOT, EvalPaths
 from model_effort.plan import load_agent
 from model_effort.tools import ToolProfile
 
+from . import lens_selector
 from .labels import (
     BASELINE_AGENT,
     BASELINE_LABELS,
@@ -66,7 +66,7 @@ def validation_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], 
     Raises:
         EmptyRosterError: the selector's registry roster is empty.
     """
-    selector = external.select_lenses()
+    selector = lens_selector.select_lenses()
     roster = (
         selector.validation_roster()
         if agents_dir is None

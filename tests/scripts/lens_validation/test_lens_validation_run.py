@@ -187,14 +187,14 @@ def test_the_cli_exits_2_without_a_traceback_when_an_agent_file_is_unusable(
 def test_an_unreadable_selector_registry_refuses_the_run_instead_of_validating_a_shrunken_roster(
     monkeypatch, tmp_path
 ):
-    real = arms.external.select_lenses()
+    real = arms.lens_selector.select_lenses()
     unreadable = SimpleNamespace(
         MANIFEST_GOVERNED=real.MANIFEST_GOVERNED,
         validation_roster=lambda agents_dir: real.validation_roster(
             agents_dir, tmp_path / "no-registry.json"
         ),
     )
-    monkeypatch.setattr(arms.external, "select_lenses", lambda: unreadable)
+    monkeypatch.setattr(arms.lens_selector, "select_lenses", lambda: unreadable)
 
     with pytest.raises(arms.EmptyRosterError, match="roster is empty"):
         arms.build_arms(LENS)

@@ -57,11 +57,6 @@ def minimal_yaml() -> ModuleType:
     return _load_module(paths.MINIMAL_YAML)
 
 
-def select_lenses() -> ModuleType:
-    """`plugins/dev-team/scripts/select_lenses.py`, the code-review lens selector."""
-    return _load_module(paths.SELECT_LENSES)
-
-
 def pricing() -> ModuleType:
     """`plugins/dev-team/hooks/lib/pricing.py`."""
     return _load_module(paths.PRICING_MODULE)
