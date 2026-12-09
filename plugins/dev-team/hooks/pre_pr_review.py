@@ -59,7 +59,7 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
 EVIDENCE CHECK: the ledger half of the decision lives in
 `hooks/lib/pr_review_evidence.py`, shared with the gate writer. If that module
 cannot import, this hook fails closed: every `gh pr create` is blocked, and the
-lane's `integrate` reports the review-gate check as degraded.
+lane's `integrate` reports the review-gate check as degraded (`DEGRADED`).
 
 CORROBORATION: reused from `hooks/lib/review_gate_corroboration.py` — >= 1
 distinct, registered review-agent dispatch (or a sanctioned doc-only
@@ -172,13 +172,6 @@ except Exception:  # noqa: BLE001 - recording is optional; the hook runs without
             return on_error
 
 
-def _degraded_branch_diff_gate_hash(base_ref: str, cwd=None) -> str:
-    """Stand-in for `review_gate_hash.branch_diff_gate_hash` when this hook
-    runs degraded. The lane's `integrate` compares the hook's binding with the
-    real function by identity, so a stand-in tells it the hook is degraded."""
-    return ""
-
-
 # Set by either import fallback below; read once, after both.
 _degraded = False
 
@@ -196,12 +189,6 @@ try:
         is_gh_pr_create_command,
     )
     from hook_output import block  # type: ignore[import-not-found]
-
-    # `branch_diff_gate_hash` is not used here: the lane
-    # (`lane.py` `_review_gate_refusal`) reads it to check this hook is healthy.
-    from review_gate_hash import (  # type: ignore[import-not-found]
-        branch_diff_gate_hash,
-    )
     from stdin_json import read_stdin_json  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover - degraded-import fallback
     _degraded = True
@@ -272,7 +259,7 @@ try:
 except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every PR
     # Fail closed: with no evidence check, no PR is allowed. `prepare_gate`
     # returning `None` is the gate-setup failure, which `main()` blocks after
-    # the bypass check; the stand-in hash makes the lane report degraded mode.
+    # the bypass check; `DEGRADED` makes the lane report degraded mode.
     _degraded = True
 
     class GateVerdict:  # type: ignore[no-redef]
@@ -295,8 +282,10 @@ except Exception:  # noqa: BLE001 - fail closed: any import failure blocks every
         )
 
 
-if _degraded:
-    branch_diff_gate_hash = _degraded_branch_diff_gate_hash  # type: ignore[assignment]
+#: True when an import fallback above stands in for part of the hook, so its
+#: decision is not the real gate's. The lane's `integrate` reads it before
+#: it trusts the hook.
+DEGRADED = _degraded
 
 
 def emit_boundary_event(*args, **kwargs) -> None:

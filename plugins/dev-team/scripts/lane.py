@@ -733,7 +733,7 @@ def _review_gate_refusal(lane_path: Path, trunk_ref: str) -> lane_core.Refusal |
     try:
         with lane_core.filtered_process_environment():
             hook = _load_pr_hook()
-            if hook.branch_diff_gate_hash is not review_gate_hash.branch_diff_gate_hash:
+            if getattr(hook, "DEGRADED", True):
                 return _refuse(
                     "the review-gate check loaded in degraded mode, so its decision cannot be used"
                 )

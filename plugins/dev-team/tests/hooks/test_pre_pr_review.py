@@ -19,8 +19,10 @@ import importlib.util as _importlib_util
 import inspect
 import json
 import os
+import shutil
 import subprocess
 import sys
+import textwrap
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -62,7 +64,7 @@ _ppr_spec.loader.exec_module(_ppr)
 
 
 def _run(
-    payload: dict, cwd: Path, extra_env: dict | None = None
+    payload: dict, cwd: Path, extra_env: dict | None = None, hook: Path = _HOOK
 ) -> subprocess.CompletedProcess[str]:
     proc_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -75,7 +77,7 @@ def _run(
     if extra_env:
         proc_env.update(extra_env)
     return subprocess.run(
-        ["python3", str(_HOOK)],
+        ["python3", str(hook)],
         input=json.dumps(payload),
         env=proc_env,
         cwd=str(cwd),
@@ -506,13 +508,35 @@ def test_single_dispatch_against_a_multi_lens_roster_blocks(repo: Path) -> None:
     assert "correctness-review" in result.stdout
 
 
-def test_unresolvable_lens_roster_blocks(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _disable_every_required_lens_at_the_merge_base(repo: Path) -> None:
+    """Commit a `review-config.json` on `main` that disables every lens the
+    branch diff requires, and rebase `feature` onto it: the roster the gate
+    recomputes is then empty for a non-empty diff."""
+    config = {"agents": {lens: {"enabled": False} for lens in _step_3_roster(repo)}}
+    env = hermetic_git_env(home=repo)
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
+            cwd=repo,
+            env=env,
+            check=True,
+        )
+
+    git("checkout", "-q", "main")
+    (repo / "review-config.json").write_text(json.dumps(config))
+    git("add", "review-config.json")
+    git("commit", "-q", "-m", "disable every lens")
+    git("checkout", "-q", "feature")
+    git("rebase", "-q", "main")
+
+
+def test_unresolvable_lens_roster_blocks(repo: Path) -> None:
     """A roster the gate cannot compute is not an empty roster."""
+    roster = _step_3_roster(repo)
+    _disable_every_required_lens_at_the_merge_base(repo)
     h = _write_gate_file(repo)
-    _write_dispatch_events(repo, _roster(repo), h)
-    monkeypatch.setattr(pr_review_evidence, "roster_for", lambda diff, root: None)
+    _write_dispatch_events(repo, roster, h)
     gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
     verdict = _ppr._evaluate_gate(
         gate_file, h, str(repo), pr_review_evidence._branch_diff("main", str(repo))
@@ -611,29 +635,47 @@ def test_single_agent_exemption_without_any_dispatch_evidence_blocks(
 # --- registry-read-failure branch (previously uncovered, per #1904) --------
 
 
-def test_registry_read_failure_produces_registry_read_failure_message(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Pins the previously-uncovered `_REGISTRY_READ_FAILURE_MESSAGE`
-    fail-closed branch: `pr_review_evidence._dispatch_failure_verdict()` must veto with this
-    message — ahead of every other lens — whenever
-    `evidence.dispatch_failure_agents is None` (a registry read failure),
-    even with an otherwise-passing hash match and ample dispatch evidence."""
-    lib_dir = _REPO_ROOT / "plugins" / "dev-team" / "hooks" / "lib"
-    if str(lib_dir) not in sys.path:
-        sys.path.insert(0, str(lib_dir))
-    import review_gate_corroboration as rgc  # type: ignore[import-not-found]
+def _scratch_hook(
+    tmp_path_factory: pytest.TempPathFactory, *, without_line: str | None = None
+) -> Path:
+    """A copy of the PR hook and its `lib/` in a scratch plugin tree with no
+    `agents/` directory, so the registry the hook finds beside itself cannot be
+    read. `without_line` is deleted from the copy's `artifact_paths.py`."""
+    root = tmp_path_factory.mktemp("scratch-plugin")
+    shutil.copytree(
+        _HOOKS_LIB, root / "hooks" / "lib", ignore=shutil.ignore_patterns("__pycache__")
+    )
+    hook = root / "hooks" / "pre_pr_review.py"
+    shutil.copy(_HOOK, hook)
+    if without_line is not None:
+        artifact_paths = root / "hooks" / "lib" / "artifact_paths.py"
+        text = artifact_paths.read_text()
+        assert without_line in text
+        artifact_paths.write_text(text.replace(without_line, ""))
+    return hook
 
+
+def test_registry_read_failure_produces_registry_read_failure_message(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """The registry read fails (the hook's plugin tree has no `agents/`
+    directory): `pr_review_evidence._dispatch_failure_verdict()` must veto with
+    the registry message, ahead of every other lens, even with an
+    otherwise-passing hash match and ample dispatch evidence."""
     h = _write_gate_file(repo)
     _write_dispatch_events(repo, ["security-review", "structure-review"], h)
-    monkeypatch.setattr(rgc, "_registered_agents", lambda: None)
 
-    gate_file = repo / ".claude" / "memory" / ".pr-review-passed"
-    verdict = _ppr._evaluate_gate(
-        gate_file, h, str(repo), pr_review_evidence._branch_diff("main", str(repo))
+    result = _run(
+        {"tool_input": {"command": "gh pr create"}, "cwd": str(repo)},
+        repo,
+        hook=_scratch_hook(tmp_path_factory),
     )
-    assert verdict.passed is False
-    assert verdict.matched_rule == "registry-read-failure"
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "Could not read the registered review-agent set" in result.stdout
+    assert [event["matched_rule"] for event in _block_events(repo)] == [
+        "registry-read-failure"
+    ]
 
 
 # --- dispatch-failure veto (#1763) -------------------------------------------
@@ -819,6 +861,7 @@ def test_the_fallback_verdict_class_matches_the_evidence_modules(
     to it."""
     degraded = _load_degraded_hook(monkeypatch, "pr_review_evidence")
 
+    assert degraded.DEGRADED is True
     assert degraded.GateVerdict is not pr_review_evidence.GateVerdict
     assert degraded.GateVerdict.__slots__ == pr_review_evidence.GateVerdict.__slots__
     assert list(inspect.signature(degraded.GateVerdict).parameters.values()) == list(
@@ -838,3 +881,41 @@ def test_the_fallback_gate_file_name_and_digest_match_the_shared_modules(
 
     assert degraded._GATE_FILE_NAME == artifact_paths.PR_REVIEW_GATE_FILE_NAME
     assert degraded._EMPTY_DIGEST == review_gate_hash.EMPTY_DIGEST
+
+
+def test_the_hook_is_not_degraded_when_every_module_imports() -> None:
+    assert _ppr.DEGRADED is False
+
+
+_PROBE_HOOK = textwrap.dedent(
+    """
+    import importlib.util, json, sys
+    spec = importlib.util.spec_from_file_location("scratch_pre_pr_review", sys.argv[1])
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    print(json.dumps({"degraded": module.DEGRADED, "gate": module._GATE_FILE_NAME}))
+    """
+)
+
+
+def test_a_shared_module_that_lacks_only_the_gate_file_name_leaves_the_hook_healthy(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """A partial upgrade: `artifact_paths` and `review_gate_hash` import, but
+    `artifact_paths` has no `PR_REVIEW_GATE_FILE_NAME`. The hook falls back to
+    its literal for that one name and stays on."""
+    import artifact_paths  # type: ignore[import-not-found]
+
+    name = artifact_paths.PR_REVIEW_GATE_FILE_NAME
+    hook = _scratch_hook(
+        tmp_path_factory, without_line=f'PR_REVIEW_GATE_FILE_NAME = "{name}"'
+    )
+
+    done = subprocess.run(
+        [sys.executable, "-c", _PROBE_HOOK, str(hook)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert json.loads(done.stdout) == {"degraded": False, "gate": name}

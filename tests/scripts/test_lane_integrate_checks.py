@@ -118,10 +118,7 @@ def stand_in_hook(tmp_path, monkeypatch):
     it: a failure only the hook can have is then real code running, not a
     patched function. The preamble gives the stand-in the names `lane.py` reads.
     """
-    preamble = (
-        "from review_gate_hash import branch_diff_gate_hash\n"
-        '_GATE_FILE_NAME = ".pr-review-passed"\n'
-    )
+    preamble = 'DEGRADED = False\n_GATE_FILE_NAME = ".pr-review-passed"\n'
 
     def install(body: str, with_preamble: bool = True) -> None:
         path = tmp_path / "stand_in_pr_hook.py"
@@ -447,31 +444,22 @@ def test_refusals_for_a_gate_evaluator_that_raises_is_a_refusal(
 
 
 @covers("review gate stale or missing")
-def test_refusals_for_the_real_hook_without_its_evidence_module_is_degraded(
-    composed_with_origin, monkeypatch, capsys
+@pytest.mark.parametrize("failure", unimportable_module.FAILURES)
+def test_refusals_for_the_real_hook_whose_evidence_module_cannot_import_is_degraded(
+    composed_with_origin, monkeypatch, capsys, failure
 ):
-    """`sys.modules[name] = None` makes the hook's import of its evidence
-    module raise, so the real hook loads with its fail-closed stand-ins."""
-    monkeypatch.setitem(sys.modules, "pr_review_evidence", None)
-
-    block = only_block(composed_with_origin, capsys)
-
-    assert block["refused"] == WHAT_REVIEW_GATE
-    assert block["why"].startswith("the review-gate check loaded in degraded mode")
-
-
-@covers("review gate stale or missing")
-def test_refusals_for_a_hook_whose_evidence_module_raises_on_import_is_degraded(
-    composed_with_origin, monkeypatch, capsys
-):
-    """Not only `ImportError`: an evidence module that fails with any other
-    exception also loads the real hook with its fail-closed stand-ins."""
+    """The evidence module fails to import: absent, or present and raising
+    something other than `ImportError`. Either way the real hook loads with its
+    fail-closed stand-ins."""
     monkeypatch.delitem(sys.modules, "pr_review_evidence", raising=False)
-    monkeypatch.setattr(
-        sys,
-        "meta_path",
-        [unimportable_module.RaisingFinder("pr_review_evidence"), *sys.meta_path],
-    )
+    if failure == unimportable_module.MISSING:
+        monkeypatch.setitem(sys.modules, "pr_review_evidence", None)
+    else:
+        monkeypatch.setattr(
+            sys,
+            "meta_path",
+            [unimportable_module.RaisingFinder("pr_review_evidence"), *sys.meta_path],
+        )
 
     block = only_block(composed_with_origin, capsys)
 
@@ -484,8 +472,7 @@ def test_refusals_for_a_hook_that_loaded_degraded_cannot_vouch_for_the_gate(
     composed_with_origin, stand_in_hook, capsys
 ):
     stand_in_hook(
-        "def branch_diff_gate_hash(*_args, **_kwargs):\n"
-        '    return ""\n'
+        "DEGRADED = True\n"
         "def _evaluate_gate(*_args):\n"
         "    raise AssertionError('a degraded hook must not be asked')\n"
     )
@@ -503,7 +490,7 @@ def test_refusals_for_a_hook_with_another_gate_file_name_is_refused_not_trusted(
     composed_with_origin, stand_in_hook, capsys
 ):
     stand_in_hook(
-        "from review_gate_hash import branch_diff_gate_hash\n"
+        "DEGRADED = False\n"
         '_GATE_FILE_NAME = ".some-other-gate"\n'
         "def _evaluate_gate(*_args):\n"
         "    raise AssertionError('a hook with another gate file must not be asked')\n",
