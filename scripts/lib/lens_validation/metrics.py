@@ -1,6 +1,6 @@
 """What the runs of one lens say about it: unique catches, false positives, cost and harness errors.
 
-`lens_metrics` applies `stats` to the trials of one lens's runs. Only the cases
+`compute_lens_metrics` applies `stats` to the trials of one lens's runs. Only the cases
 every compared arm can grade count; the rest are listed as ungradeable.
 """
 
@@ -47,8 +47,8 @@ class UngradeableCase:
 class LensMetrics:
     """What the runs of one lens say about it, over the cases every compared arm could grade.
 
-    `finding_case_count` and `clean_case_count` count those cases;
-    `own_finding_case_count` counts every finding case the lens has, gradeable
+    `gradeable_finding_case_count` and `clean_case_count` count those cases;
+    `corpus_finding_case_count` counts every finding case the lens has, gradeable
     or not, which is the size of its corpus. `unique_rate_interval` is the 95% Wilson interval of the unique-catch rate.
     The stronger baseline is the one the lens is compared against; its
     false-positive rate is `baseline_false_positive_rate`. `harness_errors`
@@ -58,9 +58,9 @@ class LensMetrics:
 
     lens: str
     run_ids: tuple[str, ...]
-    finding_case_count: int
+    gradeable_finding_case_count: int
     clean_case_count: int
-    own_finding_case_count: int
+    corpus_finding_case_count: int
     unique_catches: int
     unique_rate_interval: tuple[float, float]
     unique_severities: Mapping[str, int]
@@ -75,8 +75,8 @@ class LensMetrics:
     @property
     def unique_rate(self) -> float:
         return (
-            self.unique_catches / self.finding_case_count
-            if self.finding_case_count
+            self.unique_catches / self.gradeable_finding_case_count
+            if self.gradeable_finding_case_count
             else 0.0
         )
 
@@ -103,7 +103,7 @@ class _Case:
 _Graded = tuple[_Case, Mapping[str, CaseOutcome]]
 
 
-def lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
+def compute_lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
     """The metrics of one lens over its runs.
 
     A case that several runs cover is read from the last run that has it. A case
@@ -126,17 +126,21 @@ def lens_metrics(runs: Sequence[LensRun]) -> LensMetrics:
     return LensMetrics(
         lens=lens,
         run_ids=tuple(run.run_id for run in runs),
-        finding_case_count=len(findings),
+        gradeable_finding_case_count=len(findings),
         clean_case_count=len(cleans),
-        own_finding_case_count=sum(1 for case in cases if not case.clean),
+        corpus_finding_case_count=sum(1 for case in cases if not case.clean),
         unique_catches=len(unique),
         unique_rate_interval=wilson_interval(len(unique), len(findings))
         if findings
         else NO_EVIDENCE_INTERVAL,
         unique_severities=dict(Counter(_severity(case, lens) for case in unique)),
-        lens_false_positive_rate=_rate(_count(cleans, lens), len(cleans)),
+        lens_false_positive_rate=_rate(
+            _false_positive_count(cleans, lens), len(cleans)
+        ),
         stronger_baseline=stronger,
-        baseline_false_positive_rate=_rate(_count(cleans, stronger), len(cleans)),
+        baseline_false_positive_rate=_rate(
+            _false_positive_count(cleans, stronger), len(cleans)
+        ),
         mean_cost_usd=_mean(
             trial.cost_usd for trial in lens_trials if trial.cost_reported
         ),
@@ -164,7 +168,10 @@ def _stronger_baseline(
     """The baseline with more catches; on a tie the one with fewer false positives, then the first."""
     return max(
         baselines,
-        key=lambda arm: (_count(findings, arm), -_count(cleans, arm)),
+        key=lambda arm: (
+            _catch_count(findings, arm),
+            -_false_positive_count(cleans, arm),
+        ),
     )
 
 
@@ -238,8 +245,18 @@ def _trial_counts(trials: Iterable[TrialRecord]) -> TrialCounts:
     )
 
 
-def _count(cases: Iterable[_Graded], arm: str) -> int:
-    return sum(1 for _case, outcomes in cases if outcomes[arm] is CaseOutcome.CAUGHT)
+def _catch_count(findings: Iterable[_Graded], arm: str) -> int:
+    """The finding cases the arm caught: it matched the expected finding."""
+    return sum(1 for _case, outcomes in findings if outcomes[arm] is CaseOutcome.CAUGHT)
+
+
+def _false_positive_count(cleans: Iterable[_Graded], arm: str) -> int:
+    """The clean cases the arm reported a finding on.
+
+    `_Case.outcome` flips a clean case, so a caught clean case is one the arm
+    reported a finding on.
+    """
+    return sum(1 for _case, outcomes in cleans if outcomes[arm] is CaseOutcome.CAUGHT)
 
 
 def _severity(case: _Case, lens: str) -> str:

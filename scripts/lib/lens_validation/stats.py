@@ -3,7 +3,7 @@
 `wilson_interval` bounds a rate from a count; `case_outcome` turns the trials of
 one arm on one case into caught, not caught or ungradeable. A harness error is a
 trial with no gradeable output, so it says nothing about the arm and is never a
-miss. `metrics.lens_metrics` applies both to the runs of one lens.
+miss. `metrics.compute_lens_metrics` applies both to the runs of one lens.
 """
 
 from __future__ import annotations

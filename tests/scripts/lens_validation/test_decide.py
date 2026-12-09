@@ -16,7 +16,7 @@ CORRECTNESS_REVIEW = BASELINE_AGENT
 
 
 def decision_of(raw: dict, field_share: float | None = None) -> decide.Decision:
-    lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
+    lens = metrics.compute_lens_metrics([lens_run.read_lens_run(raw)])
     return decide.decide(lens, field_share)
 
 
@@ -29,9 +29,9 @@ def metrics_with(**fields) -> metrics.LensMetrics:
     straddling = metrics.LensMetrics(
         lens=LENS,
         run_ids=("run-1",),
-        finding_case_count=80,
+        gradeable_finding_case_count=80,
         clean_case_count=20,
-        own_finding_case_count=80,
+        corpus_finding_case_count=80,
         unique_catches=4,
         unique_rate_interval=(0.02, 0.10),
         unique_severities={},
@@ -50,7 +50,7 @@ class TestCut:
     def test_a_lens_with_no_unique_catch_in_80_cases_is_cut(self):
         raw = run_of(caught={})
 
-        lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
+        lens = metrics.compute_lens_metrics([lens_run.read_lens_run(raw)])
 
         assert lens.unique_rate_interval[1] < decide.CUT_THRESHOLD
         assert decide.decide(lens, None).kind == "cut"
@@ -59,7 +59,7 @@ class TestCut:
         shared = range(50)
         raw = run_of(caught={LENS: shared, GENERALIST: shared, CORRECTNESS: shared})
 
-        lens = metrics.lens_metrics([lens_run.read_lens_run(raw)])
+        lens = metrics.compute_lens_metrics([lens_run.read_lens_run(raw)])
 
         assert lens.unique_catches == 0
         assert decide.decide(lens, None).kind == "cut"

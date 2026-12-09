@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .decide import AMBIGUOUS, Decision, decide
 from .field_evidence import FieldEvidence
 from .lens_run import LensRun
-from .metrics import LensMetrics, lens_metrics
+from .metrics import LensMetrics, compute_lens_metrics
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class LensVerdict:
     field_share: float | None
 
 
-def verdicts(
+def decide_verdicts(
     runs: Sequence[LensRun], evidence: FieldEvidence | None
 ) -> list[LensVerdict]:
     """One verdict per lens the runs cover, in lens order.
@@ -32,7 +32,7 @@ def verdicts(
         by_lens.setdefault(run.lens, []).append(run)
     result = []
     for lens in sorted(by_lens):
-        metrics = lens_metrics(by_lens[lens])
+        metrics = compute_lens_metrics(by_lens[lens])
         share = evidence.share(lens) if evidence is not None else None
         result.append(LensVerdict(metrics, decide(metrics, share), share))
     return result

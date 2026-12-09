@@ -8,7 +8,7 @@ import pytest
 from lens_artifacts import CORRECTNESS, GENERALIST, LENS
 from lens_validation import lens_run
 from lens_validation.labels import BASELINE_AGENT
-from lens_validation.metrics import LensMetrics, TrialCounts, lens_metrics
+from lens_validation.metrics import LensMetrics, TrialCounts, compute_lens_metrics
 from model_effort.outcome import TrialKind
 
 MATCH, MISS, ERROR = TrialKind.MATCH, TrialKind.MISS, TrialKind.HARNESS_ERROR
@@ -16,7 +16,7 @@ PASS_OUTCOME, ERROR_OUTCOME = lens_artifacts.PASS, lens_artifacts.ERROR
 
 
 def metrics_of(*raws: dict) -> LensMetrics:
-    return lens_metrics([lens_run.read_lens_run(raw) for raw in raws])
+    return compute_lens_metrics([lens_run.read_lens_run(raw) for raw in raws])
 
 
 class TestUniqueCatches:
@@ -35,7 +35,7 @@ class TestUniqueCatches:
         metrics = metrics_of(raw)
 
         assert metrics.unique_catches == 20
-        assert metrics.finding_case_count == 80
+        assert metrics.gradeable_finding_case_count == 80
         assert metrics.unique_rate == pytest.approx(0.25)
         assert (
             round(metrics.unique_rate_interval[0], 3),
@@ -259,7 +259,7 @@ class TestUngradeableCases:
 
         metrics = metrics_of(raw)
 
-        assert metrics.finding_case_count == 2
+        assert metrics.gradeable_finding_case_count == 2
         assert metrics.unique_catches == 1
         [case] = metrics.ungradeable_cases
         assert case.case_id == "f001"
@@ -277,7 +277,7 @@ class TestUngradeableCases:
 
         metrics = metrics_of(raw)
 
-        assert metrics.finding_case_count == 0
+        assert metrics.gradeable_finding_case_count == 0
         assert metrics.unique_catches == 0
         assert [case.case_id for case in metrics.ungradeable_cases] == ["f000"]
 
@@ -352,7 +352,7 @@ class TestPooledRuns:
 
         metrics = metrics_of(earlier, later)
 
-        assert metrics.finding_case_count == 3
+        assert metrics.gradeable_finding_case_count == 3
         assert metrics.unique_catches == 1
         assert metrics.run_ids == ("run-a", "run-b")
 
@@ -371,7 +371,7 @@ class TestPooledRuns:
 
         result = metrics_of(earlier, later)
 
-        assert result.finding_case_count == 0, (
+        assert result.gradeable_finding_case_count == 0, (
             "the generalist has no trial left on f000"
         )
         [case] = result.ungradeable_cases
@@ -387,4 +387,4 @@ class TestPooledRuns:
 
     def test_no_runs_are_refused(self):
         with pytest.raises(ValueError, match="exactly one lens"):
-            lens_metrics([])
+            compute_lens_metrics([])

@@ -38,7 +38,7 @@ from lens_validation import decision_report
 from lens_validation.field_evidence import load_field_evidence
 from lens_validation.lens_run import artifact_paths, load_lens_run
 from lens_validation.metrics import MixedTrialsError
-from lens_validation.verdicts import is_final, verdicts
+from lens_validation.verdicts import decide_verdicts, is_final
 from model_effort.errors import UsageError
 
 EXIT_DECIDED = 0
@@ -88,7 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return EXIT_BAD_INPUT
     try:
-        report = verdicts(runs, evidence)
+        report = decide_verdicts(runs, evidence)
     except MixedTrialsError as error:
         print(error, file=sys.stderr)
         return EXIT_BAD_INPUT
