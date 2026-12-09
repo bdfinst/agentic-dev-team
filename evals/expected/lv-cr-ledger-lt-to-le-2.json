@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-cr-ledger-lt-to-le-2",
+  "description": "Generated from lv-cr-ledger: `<` at ledger.py line 72 becomes `<=`; a correct review reports lt-to-le-ledger-line-72.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "lt-to-le-ledger-line-72",
+          "anyOf": [
+            "<=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "less than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "lt-to-le:2",
+        "seed": "lv-cr-ledger",
+        "note": "Label follows from the mutation: `<` at ledger.py line 72 becomes `<=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

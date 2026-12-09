@@ -1,0 +1,42 @@
+{
+  "fixture": "lv-cr-billing-gt-to-ge-1",
+  "description": "Generated from lv-cr-billing: `>` at billing.py line 22 becomes `>=`; a correct review reports gt-to-ge-billing-line-22.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "gt-to-ge-billing-line-22",
+          "anyOf": [
+            ">=",
+            "off-by-one",
+            "boundary",
+            "inclusive",
+            "greater than or equal"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "gt-to-ge:1",
+        "seed": "lv-cr-billing",
+        "note": "Label follows from the mutation: `>` at billing.py line 22 becomes `>=`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

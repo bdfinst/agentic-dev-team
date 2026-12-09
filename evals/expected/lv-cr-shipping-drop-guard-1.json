@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-cr-shipping-drop-guard-1",
+  "description": "Generated from lv-cr-shipping: the `if` guard that raises is removed from `weight_charge` (shipping.py line 20); a correct review reports drop-guard-shipping-line-20.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-guard-shipping-line-20",
+          "anyOf": [
+            "guard",
+            "validat",
+            "check",
+            "raise",
+            "reject",
+            "missing",
+            "precondition",
+            "weight_charge"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-guard:1",
+        "seed": "lv-cr-shipping",
+        "note": "Label follows from the mutation: the `if` guard that raises is removed from `weight_charge` (shipping.py line 20). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 3, missing guard/validation branch."
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-cr-grading-ge-to-gt-4",
+  "description": "Generated from lv-cr-grading: `>=` at grading.py line 23 becomes `>`; a correct review reports ge-to-gt-grading-line-23.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "ge-to-gt-grading-line-23",
+          "anyOf": [
+            ">",
+            "off-by-one",
+            "boundary",
+            "exclusive",
+            "strict",
+            "greater than"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "ge-to-gt:4",
+        "seed": "lv-cr-grading",
+        "note": "Label follows from the mutation: `>=` at grading.py line 23 becomes `>`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-cr-ledger-fstring-to-literal-1",
+  "description": "Generated from lv-cr-ledger: the `f` prefix is removed from a string in `withdraw` (ledger.py line 42); a correct review reports fstring-to-literal-ledger-line-42.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "fstring-to-literal-ledger-line-42",
+          "anyOf": [
+            "f-string",
+            "interpolat",
+            "literal",
+            "placeholder",
+            "format",
+            "{",
+            "braces",
+            "withdraw"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "fstring-to-literal:1",
+        "seed": "lv-cr-ledger",
+        "note": "Label follows from the mutation: the `f` prefix is removed from a string in `withdraw` (ledger.py line 42). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 2, literal-vs-interpolation errors."
+      }
+    }
+  }
+}

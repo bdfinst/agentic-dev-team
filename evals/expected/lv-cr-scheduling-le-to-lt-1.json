@@ -1,0 +1,43 @@
+{
+  "fixture": "lv-cr-scheduling-le-to-lt-1",
+  "description": "Generated from lv-cr-scheduling: `<=` at scheduling.py line 18 becomes `<`; a correct review reports le-to-lt-scheduling-line-18.",
+  "applicableAgents": [
+    "correctness-review"
+  ],
+  "agents": {
+    "correctness-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "le-to-lt-scheduling-line-18",
+          "anyOf": [
+            "<",
+            "off-by-one",
+            "boundary",
+            "exclusive",
+            "strict",
+            "less than"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "le-to-lt:1",
+        "seed": "lv-cr-scheduling",
+        "note": "Label follows from the mutation: `<=` at scheduling.py line 18 becomes `<`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/correctness-review.md § Detect. Category 4, boundary-condition / off-by-one omission."
+      }
+    }
+  }
+}
