@@ -99,12 +99,10 @@ def git_diff_runner(
     targets,
     *,
     timeout: float = DIFF_TIMEOUT_SECONDS,
-    pathspec=(),
 ) -> Callable[[list[str]], str]:
     """A `run_diff` for `read_branch_diff`: runs `git diff <target> <flags>`
     for each of `targets` (`"<base>...HEAD"`, `"--cached"`, or `None` for
-    the working tree) and joins the output. `timeout` bounds each git call;
-    `pathspec` is passed to git after `--`.
+    the working tree) and joins the output. `timeout` bounds each git call.
 
     Raises `GitDiffError` (an `OSError`) on a non-zero exit, a launch
     failure, or a file list that is not UTF-8 text (only the patch read decodes
@@ -125,7 +123,6 @@ def git_diff_runner(
                     errors="replace" if flags == _PATCH_FLAGS else None,
                     target=target,
                     timeout=timeout,
-                    pathspec=tuple(pathspec),
                     config_overrides=DIFF_CONFIG_OVERRIDES,
                 )
             except subprocess.TimeoutExpired as failure:

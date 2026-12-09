@@ -302,6 +302,46 @@ def test_a_documented_block_that_touches_a_protected_file_is_allowed(
     assert _blocked_events(tmp_path) == []
 
 
+@pytest.mark.parametrize("block", _DOCUMENTED_CALLS)
+def test_a_documented_block_is_allowed_with_the_plugin_root_written_out(
+    block: str, tmp_path: Path
+) -> None:
+    """Claude Code puts the plugin's absolute path in place of the variable when
+    it loads a skill, so this is the text a session runs."""
+    rendered = re.sub(
+        r"\$\{CLAUDE_PLUGIN_ROOT\}|\$CLAUDE_PLUGIN_ROOT", str(_PLUGIN), block
+    )
+
+    done = _run(_bash(rendered, tmp_path), tmp_path)
+
+    assert (done.returncode, done.stderr) == (0, "")
+
+
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [(_GATE, _GATE_MESSAGE), (_LEDGER, _LEDGER_MESSAGE)],
+    ids=["gate", "ledger"],
+)
+@pytest.mark.parametrize("memory_exists", [True, False])
+def test_a_file_tool_write_to_another_checkouts_file_is_blocked(
+    memory_exists: bool, name: str, message: tuple[str, ...], tmp_path: Path
+) -> None:
+    here, other = tmp_path / "here", tmp_path / "other"
+    for checkout in (here, other):
+        checkout.mkdir()
+        subprocess.run(
+            ["git", "init", "-q", str(checkout)],
+            check=True,
+            env=hermetic_git_env(checkout),
+        )
+    if memory_exists:
+        (other / name).parent.mkdir(parents=True)
+
+    done = _run(_call("Write", {"file_path": str(other / name)}, here), here)
+
+    _assert_blocked(done, message)
+
+
 def test_a_look_alike_file_with_a_suffix_is_allowed_for_a_file_tool(
     tmp_path: Path,
 ) -> None:

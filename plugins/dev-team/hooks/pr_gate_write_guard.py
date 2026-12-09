@@ -138,7 +138,7 @@ def _violated_rule(tool: str, tool_input: object, cwd: str) -> _Rule | None:
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        return next((r for r in _RULES if r.protected.bash_writes(command)), None)
+        return next((r for r in _RULES if r.protected.bash_may_write(command)), None)
     file_path = write_target_path(tool_input)
     if not file_path:
         return None

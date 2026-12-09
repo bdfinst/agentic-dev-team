@@ -141,14 +141,6 @@ def test_the_runner_pins_the_quote_path_setting(repo: Path, monkeypatch) -> None
     assert "café.py\n" in names
 
 
-def test_the_runner_passes_its_pathspec_to_git(repo: Path) -> None:
-    run_diff = branch_diff.git_diff_runner(
-        str(repo), ["main...HEAD"], pathspec=[":(top,exclude)docs/note.md"]
-    )
-
-    assert run_diff(["--name-only"]) == "app.py\n"
-
-
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],

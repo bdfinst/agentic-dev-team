@@ -35,7 +35,7 @@ def _protected(*, allow_delete: bool = False) -> ProtectedPath:
     return ProtectedPath(_BOUNDED_NAME, allow_delete=allow_delete)
 
 
-# -- bash_writes ------------------------------------------------------------
+# -- bash_may_write ------------------------------------------------------------
 #
 # A command that names the file is allowed only as one of three exact forms: a
 # single read by a listed program, a delete (when allowed), or a call to a
@@ -57,7 +57,7 @@ class _Workspace(NamedTuple):
             allow_delete=allow_delete,
             sanctioned_scripts=(self.script,),
         )
-        return protected.bash_writes(command)
+        return protected.bash_may_write(command)
 
 
 @pytest.fixture
@@ -458,6 +458,40 @@ def test_a_call_that_is_not_exactly_the_sanctioned_writer_is_blocked(
     assert workspace.writes(command) is True
 
 
+_RUN_ID_FORMS = [
+    'RUN_ID=$(python3 "{script}" --branch-diff)',
+    "RUN_ID=$(printf '%s\\n' a.py b.py | python3 \"{script}\")",
+]
+
+
+@pytest.mark.parametrize("form", _RUN_ID_FORMS, ids=["branch-diff", "file-list"])
+def test_the_run_id_script_is_allowed_by_absolute_path(
+    workspace: _Workspace, form: str
+) -> None:
+    run_id = form.format(script=_LIB_DIR / "review_run_id.py")
+
+    assert not workspace.writes(f'{run_id}\npython3 "{_SCRIPT}" --state {_REL}')
+
+
+@pytest.mark.parametrize("form", _RUN_ID_FORMS, ids=["branch-diff", "file-list"])
+@pytest.mark.parametrize(
+    "script",
+    [
+        "/tmp/review_run_id.py",
+        str(_LIB_DIR / "artifact_paths.py"),
+        "hooks/lib/review_run_id.py",
+        "$OTHER/hooks/lib/review_run_id.py",
+        "/$(cp x y)/review_run_id.py",
+    ],
+)
+def test_the_run_id_may_not_come_from_another_script(
+    workspace: _Workspace, script: str, form: str
+) -> None:
+    run_id = form.format(script=script)
+
+    assert workspace.writes(f'{run_id}\npython3 "{_SCRIPT}" --state {_REL}')
+
+
 def test_the_sanctioned_writer_is_refused_when_the_plugin_root_is_unset(
     workspace: _Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -478,19 +512,19 @@ def test_a_sanctioned_script_is_resolved_through_a_symlink(
 
 
 def test_a_program_outside_the_allowed_list_is_blocked_even_for_a_read() -> None:
-    assert _protected().bash_writes(f"sed -n 1p {_REL}") is True
+    assert _protected().bash_may_write(f"sed -n 1p {_REL}") is True
 
 
 def test_a_long_command_that_never_names_the_file_is_not_parsed() -> None:
     long_command = "rm " + "a" * 200_000 + " ; echo done"
 
-    assert _protected().bash_writes(long_command) is False
+    assert _protected().bash_may_write(long_command) is False
 
 
 def test_a_command_over_the_length_bound_that_names_the_file_is_blocked() -> None:
     command = "rm " + "a" * 200_000 + f" ; cat {_REL}"
 
-    assert _protected().bash_writes(command) is True
+    assert _protected().bash_may_write(command) is True
 
 
 # -- targets_path -----------------------------------------------------------

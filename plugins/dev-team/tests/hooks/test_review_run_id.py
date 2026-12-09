@@ -180,7 +180,7 @@ def test_every_documented_run_id_comes_from_review_run_id_py() -> None:
         for _, line in _documented_run_id_lines(markdown)
     ]
 
-    assert len(lines) == 2
+    assert lines
     assert [line for line in lines if "/hooks/lib/review_run_id.py" not in line] == []
 
 

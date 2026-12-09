@@ -7,7 +7,7 @@ file's name and asks it two questions:
 
 - `targets_path(file_path, cwd, locations)`: does a Write/Edit-style
   `file_path` name the protected file?
-- `bash_writes(command)`: may a Bash command text write to it?
+- `bash_may_write(command)`: may a Bash command text write to it?
 
 The Bash check is an allowlist of exact forms, not a model of the shell. A
 lexical guard cannot follow bash (a redefined program, an expansion, a changed
@@ -27,7 +27,7 @@ lines, whole-line `#` comments are dropped, and outer blanks are stripped.
   a `"$CLAUDE_PLUGIN_ROOT/..."` or absolute path that resolves to one of the
   file's sanctioned scripts, and the arguments are literal words or
   double-quoted variables. An optional first line `RUN_ID=$(...)` may compute
-  the run id with `hooks/lib/review_run_id.py`.
+  the run id with `hooks/lib/review_run_id.py`, named in either way.
 
 Everything else that names the file blocks: a pipeline, `&&`, `cd`, a
 redirect, a here-document, an environment prefix, a function, `cp` and `mv`.
@@ -86,12 +86,14 @@ _PLUGIN_ROOT_VARIABLE = re.compile(
 )
 _VARIABLE = re.compile(r"\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})")
 _RUN_ID_ASSIGNMENT = re.compile(r"RUN_ID=\$\((.*)\)", re.DOTALL)
-_RUN_ID_SCRIPT = (
-    r'"\$(?:CLAUDE_PLUGIN_ROOT|\{CLAUDE_PLUGIN_ROOT\})/hooks/lib/review_run_id\.py"'
-)
-_RUN_ID_OF_BRANCH_DIFF = re.compile(rf"python3 {_RUN_ID_SCRIPT} --branch-diff")
+_RUN_ID_OF_BRANCH_DIFF = re.compile(r'python3 "(?P<script>[^"]+)" --branch-diff')
 _RUN_ID_OF_FILES = re.compile(
-    rf"printf '%s\\n' (.+) \| python3 {_RUN_ID_SCRIPT}", re.DOTALL
+    r"printf '%s\\n' (?P<files>.+) \| python3 \"(?P<script>[^\"]+)\"", re.DOTALL
+)
+_RUN_ID_SCRIPT = Path(__file__).resolve().parent / "review_run_id.py"
+_RUN_ID_SCRIPT_VARIABLE_FORMS = (
+    "$CLAUDE_PLUGIN_ROOT/hooks/lib/review_run_id.py",
+    "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py",
 )
 _CASE_INSENSITIVE_PLATFORMS = ("darwin", "win32")
 
@@ -133,6 +135,14 @@ def _canonical_path(path: str) -> str:
     return (
         resolved.casefold() if sys.platform in _CASE_INSENSITIVE_PLATFORMS else resolved
     )
+
+
+def _nearest_directory(path: str) -> str:
+    """The closest directory above `path` that exists."""
+    directory = os.path.dirname(path)
+    while not os.path.isdir(directory) and os.path.dirname(directory) != directory:
+        directory = os.path.dirname(directory)
+    return directory
 
 
 def _statements(command: str) -> list[str] | None:
@@ -223,7 +233,7 @@ def _words(statement: str, *, expand_plugin_root: bool = False) -> list[str] | N
             word.append(body)
             i = end + 1
         elif char in _PLAIN_CHARACTERS or (
-            char == "=" and "".join(word).startswith("--")
+            char == "=" and "".join(word[:2]).startswith("--")
         ):
             word.append(char)
             i += 1
@@ -264,6 +274,17 @@ def _is_plain_read(words: list[str]) -> bool:
     return not (words[0] == "rg" and any(_runs_a_program(word) for word in words))
 
 
+def _is_run_id_script(path: str) -> bool:
+    """True when `path` is `review_run_id.py`, named through the plugin-root
+    variable or by absolute path: Claude Code writes the absolute path in place
+    of `${CLAUDE_PLUGIN_ROOT}` when it loads a skill."""
+    if path in _RUN_ID_SCRIPT_VARIABLE_FORMS:
+        return True
+    if not os.path.isabs(path) or "$" in path or "`" in path:
+        return False
+    return _canonical_path(path) == _canonical_path(str(_RUN_ID_SCRIPT))
+
+
 def _is_run_id_assignment(statement: str) -> bool:
     """True for `RUN_ID=$(...)` where the body is one of the two ways
     `/dev-team:code-review` computes a review run id."""
@@ -271,10 +292,15 @@ def _is_run_id_assignment(statement: str) -> bool:
     if assignment is None:
         return False
     body = assignment.group(1)
-    if _RUN_ID_OF_BRANCH_DIFF.fullmatch(body):
-        return True
+    of_branch_diff = _RUN_ID_OF_BRANCH_DIFF.fullmatch(body)
+    if of_branch_diff is not None:
+        return _is_run_id_script(of_branch_diff["script"])
     of_files = _RUN_ID_OF_FILES.fullmatch(body)
-    return of_files is not None and _words(of_files.group(1)) is not None
+    return (
+        of_files is not None
+        and _is_run_id_script(of_files["script"])
+        and _words(of_files["files"]) is not None
+    )
 
 
 class ProtectedPath:
@@ -303,7 +329,8 @@ class ProtectedPath:
 
     def targets_path(self, file_path: str, cwd: str, locations: Locations) -> bool:
         """True when `file_path` (`~` expanded, joined against `cwd` if not
-        absolute) resolves to one of the paths `locations(cwd)` returns.
+        absolute) resolves to one of the paths `locations` returns for `cwd` or
+        for the target's own directory, so another worktree's file matches too.
 
         Both sides are compared by realpath, and casefolded on macOS and
         Windows. `locations` runs only after the file name matches, so the git
@@ -327,10 +354,12 @@ class ProtectedPath:
             return False
         wanted = _canonical_path(resolved)
         return any(
-            _canonical_path(str(location)) == wanted for location in locations(cwd)
+            _canonical_path(str(location)) == wanted
+            for start in (cwd, _nearest_directory(resolved))
+            for location in locations(start)
         )
 
-    def bash_writes(self, command: str) -> bool:
+    def bash_may_write(self, command: str) -> bool:
         """True when `command` may write the file: it names the file and is not
         one of the allowed forms (see the module docstring).
 

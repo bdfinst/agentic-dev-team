@@ -843,7 +843,7 @@ iteration cap but, on its own, no notion of finding *identity* across rounds
 — so nothing detects "this round found only residue from the last fix" or
 "we are churning". Classify every round's findings with the shared helper:
 
-`RUN_ID` identifies this changeset; the ledger is discarded if it belongs to a different one. Run exactly one of these two blocks, as one command. When step 9 will run (auto-scoped or `--since`), the gate writer finds this ledger by the branch diff's run id, so compute it the same way:
+`RUN_ID` identifies this changeset; the ledger is discarded if it belongs to a different one. Run exactly one of these two blocks, as one command. When step 9 will run (auto-scoped or `--since`), the gate writer finds this ledger by the branch diff's run id, so compute it the same way. An auto-scoped review of a branch with no commit ahead of its base has no branch diff, so `--branch-diff` prints no id and `finding_signature.py` rejects the empty one: use the second block for that review.
 
 ```bash
 RUN_ID=$(python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py" --branch-diff)
@@ -853,7 +853,7 @@ python3 "$CLAUDE_PLUGIN_ROOT/skills/code-review/scripts/finding_signature.py" \
   --state .claude/memory/review-round-state.json
 ```
 
-Otherwise (`--path`, `--all`, full-repository fallback, sliced mode), hash the target files:
+Otherwise (`--path`, `--all`, full-repository fallback, sliced mode, no commit ahead of the base), hash the target files:
 
 ```bash
 RUN_ID=$(printf '%s\n' <target files> | python3 "${CLAUDE_PLUGIN_ROOT}/hooks/lib/review_run_id.py")
@@ -881,7 +881,7 @@ triggers, in precedence order, all handled by the script:
 | --- | --- |
 | `--reset` | Explicit, caller-forced |
 | Round 1 | The initial panel **is** the start of a new run by definition. `/code-review` always calls round 1 first, so an abandoned ledger can never leak into the next review — no caller bookkeeping needed |
-| `run-id-mismatch` | The stored ledger was built for different target files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
+| `run-id-mismatch` | The stored ledger was built for another changeset: different target files, or with `--branch-diff` a branch diff that touches different files. Catches a resume that legitimately starts at round ≥ 2 against a different changeset |
 | `stale-state` | The run started 24 h or more ago — abandoned residue |
 
 This ledger covers rounds *within* one `/code-review` invocation only — a
@@ -1074,7 +1074,8 @@ Who decides each condition:
 | Condition | Decided by |
 | --- | --- |
 | `overall` (`pass`/`warn`/`fail`; a non-empty `dispatchFailures` list forces `fail`, per step 7) | This review's aggregated result, passed as `--overall` |
-| Step 6a exited by escalation (iteration limit, round cap, not converging), at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. A last round with no `reason` refuses only from round 2 on ("fix loop unfinished"); a round-1 ledger with no `reason` is a review that never entered the fix loop (report-only, `--json`), which is not an escalation. `--escalated` can only make the check stricter; it never opens the gate |
+| Step 6a exited because the same issues persist, at any severity | You, with `--escalated`: the round ledger records that round as `converged` |
+| Step 6a exited at the round cap or the iteration limit, at any severity | The writer, from the round ledger (`.claude/memory/review-round-state.json`): a ledger for this changeset, under 24 h old, whose last round did not converge refuses. A last round with no `reason` refuses only from round 2 on ("fix loop unfinished"); a round-1 ledger with no `reason` is a review that never entered the fix loop (report-only, `--json`), which is not an escalation. `--escalated` can only make the check stricter; it never opens the gate |
 | Branch-diff hash | The writer (`review_gate_hash` branch-diff mode, same as the PR hook) |
 | No outstanding `dispatch-failure` event for this content — the gate file must not be written while any dispatch failure is outstanding | The writer, from the dispatch ledger |
 | Every required lens dispatched recently for this content | The writer, from the dispatch ledger against the roster it recomputes from the diff — never this run's own roster |

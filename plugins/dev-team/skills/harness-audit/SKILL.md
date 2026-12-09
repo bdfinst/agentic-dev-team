@@ -366,7 +366,8 @@ jq -rs '
 
 Run it as this one command, with no pipe, `&&` or variable holding the path:
 the ledger's write guard allows a command that names the ledger only when it
-is a single read.
+is a single read. When the repository has no ledger yet, `jq` reports a missing
+file and exits non-zero: count that as zero blocks.
 
 Report all three together. State the sample size next to each number —
 small-N honesty, consistent with Step 5. These metrics exist to tell whether

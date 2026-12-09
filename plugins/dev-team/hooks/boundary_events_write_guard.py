@@ -81,10 +81,10 @@ def targets_ledger(file_path: str, cwd: str) -> bool:
     return _LEDGER.targets_path(file_path, cwd, _ledger_locations)
 
 
-def bash_command_writes_to_ledger(command: str) -> bool:
-    """True when `command` may write the ledger; see `ProtectedPath.bash_writes`.
+def bash_command_may_write_to_ledger(command: str) -> bool:
+    """True when `command` may write the ledger; see `ProtectedPath.bash_may_write`.
     A single plain read that names it (`cat`, `tail`, `grep`) is allowed."""
-    return _LEDGER.bash_writes(command)
+    return _LEDGER.bash_may_write(command)
 
 
 def _block_and_record(
@@ -112,7 +112,7 @@ def _block_and_record(
 def _handle_bash_tool(payload: dict, cwd: str, session_id: str | None) -> int:
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    if not isinstance(command, str) or not bash_command_writes_to_ledger(command):
+    if not isinstance(command, str) or not bash_command_may_write_to_ledger(command):
         return 0
 
     events = "|".join(_cli_event_names())

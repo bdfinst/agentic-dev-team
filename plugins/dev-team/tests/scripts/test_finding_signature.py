@@ -466,6 +466,18 @@ class TestRoundStateLifecycle:
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
 
+    def test_an_empty_run_id_is_refused_and_no_ledger_is_written(self, tmp_path):
+        state = tmp_path / "s.json"
+
+        result = _run_cli(
+            ["--round", "1", "--state", str(state), "--run-id", ""],
+            json.dumps([_f()]),
+        )
+
+        assert result.returncode == 2
+        assert "--run-id is empty" in result.stderr
+        assert not state.exists()
+
     def test_round_one_always_starts_a_fresh_ledger(self, tmp_path):
         state = tmp_path / "s.json"
         self._run(tmp_path, state, 1, [_f()])

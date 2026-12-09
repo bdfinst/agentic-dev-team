@@ -549,6 +549,9 @@ def main(argv=None) -> int:
         help="Discard any stored ledger and start a fresh run.",
     )
     args = parser.parse_args(argv)
+    if args.run_id == "":
+        # An empty id would match any other changeset stored with an empty id.
+        parser.error("--run-id is empty: the command that computes it failed")
 
     raw = (
         _read_stdin("--findings")

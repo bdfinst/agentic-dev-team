@@ -18,22 +18,31 @@ agent runs, not a standalone script this suite can invoke directly.
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
+from functools import partial
 
 from skill_doc_helpers import PLUGIN_ROOT, collapsed, section_outside_code
+
+sys.path.insert(0, str(PLUGIN_ROOT / "tests" / "lib"))
+from hermetic import hermetic_git_env  # type: ignore[import-not-found]
 
 SETUP = (PLUGIN_ROOT / "skills" / "setup" / "SKILL.md").read_text(encoding="utf-8")
 
 
-def test_review_passed_is_appended_to_runtime_artifacts_gitignore_block():
-    body = collapsed(SETUP)
-    # Bound the match to the fenced bash block itself (MARKER= line up to
-    # the closing ```), not the whole document — .pr-review-passed also
-    # appears, unrelated, in the Step 12 sample report further down.
-    block = re.search(r'MARKER="# dev-team workflow runtime artifacts.*?```', body)
-    assert block
-    # A pattern rather than the literal name: the gate-file write guard blocks
-    # any multi-line command that names `.pr-review-passed`.
-    assert ".pr-review-*" in block.group(0)
+def test_the_runtime_artifacts_block_makes_git_ignore_the_gate_file(tmp_path):
+    block = next(
+        body
+        for body in re.findall(r"```bash\n(.*?)```", SETUP, re.DOTALL)
+        if 'MARKER="# dev-team workflow runtime artifacts' in body
+    )
+    env = hermetic_git_env(tmp_path)
+    run = partial(subprocess.run, cwd=tmp_path, env=env, capture_output=True, text=True)
+    run(["git", "init", "-q"], check=True)
+
+    run(["bash", "-c", block], check=True)
+
+    assert run(["git", "check-ignore", "-q", ".pr-review-passed"]).returncode == 0
 
 
 def test_dev_team_reports_line_is_anchored_not_a_blanket_ignore():

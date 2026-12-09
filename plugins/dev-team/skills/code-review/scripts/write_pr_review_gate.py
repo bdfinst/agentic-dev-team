@@ -9,7 +9,9 @@ condition:
   own aggregated result, and `fail` refuses. A fix-loop escalation comes from
   the round ledger (`.claude/memory/review-round-state.json`, kept by
   `finding_signature.py`): this branch's ledger whose last round did not
-  converge refuses, without any flag. A last round with no `reason` refuses
+  converge refuses, without any flag. The ledger cannot show an exit because
+  the same issues persist (it records that round as converged), so the caller
+  passes `--escalated` for that one. A last round with no `reason` refuses
   only from round 2 on: a round-1 ledger with no reason is a review that never
   entered the fix loop (report-only), not an escalation. `--escalated` can
   only make the check stricter. A ledger that is absent, malformed, empty, 24 h
@@ -126,8 +128,9 @@ def main(argv=None) -> int:
         "--escalated",
         action="store_true",
         help=(
-            "the fix loop exited by escalation (round cap, iteration limit, not "
-            "converging); the round ledger refuses an escalation without it"
+            "the fix loop exited by escalation; required when the same issues "
+            "persist, because the round ledger records only the round cap and an "
+            "unfinished loop"
         ),
     )
     args = parser.parse_args(argv)

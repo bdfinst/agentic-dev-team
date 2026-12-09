@@ -1,6 +1,6 @@
 """Unit tests for hooks/boundary_events_write_guard.py.
 
-The Write/Edit path match, the Bash write check (`bash_command_writes_to_ledger`)
+The Write/Edit path match, the Bash write check (`bash_command_may_write_to_ledger`)
 and the `main()` dispatch for both.
 
 In-process and stdin-monkeypatched, with the working directory set to a temp
@@ -305,7 +305,7 @@ def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsy
 
 
 # ---------------------------------------------------------------------------
-# bash_command_writes_to_ledger — write-shaped commands (Step 1.2)
+# bash_command_may_write_to_ledger — write-shaped commands (Step 1.2)
 # ---------------------------------------------------------------------------
 
 
@@ -325,8 +325,8 @@ def test_main_records_a_block_under_the_ledger_rule(monkeypatch, tmp_path, capsy
         "cp " + _LEDGER_REL_PATH + " /tmp/copy.jsonl",
     ],
 )
-def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
-    assert guard.bash_command_writes_to_ledger(command) is True
+def test_bash_command_may_write_to_ledger_true_for_write_shaped_commands(command):
+    assert guard.bash_command_may_write_to_ledger(command) is True
 
 
 @pytest.mark.parametrize(
@@ -340,23 +340,23 @@ def test_bash_command_writes_to_ledger_true_for_write_shaped_commands(command):
         "",
     ],
 )
-def test_bash_command_writes_to_ledger_false_for_read_or_unrelated_commands(command):
-    assert guard.bash_command_writes_to_ledger(command) is False
+def test_bash_command_may_write_to_ledger_false_for_read_or_unrelated_commands(command):
+    assert guard.bash_command_may_write_to_ledger(command) is False
 
 
-def test_bash_command_writes_to_ledger_is_false_for_a_long_command_without_the_name():
+def test_bash_command_may_write_to_ledger_is_false_for_a_long_command_without_the_name():
     """A long command that never names the ledger is not parsed at all, so a
     padded `rm` ahead of an unrelated statement cannot stall the check."""
     long_command = "rm " + ("a" * 200_000) + " ; echo done"
     assert guard._LEDGER_NAME not in long_command
 
-    assert guard.bash_command_writes_to_ledger(long_command) is False
+    assert guard.bash_command_may_write_to_ledger(long_command) is False
 
 
-def test_bash_command_writes_to_ledger_is_true_for_a_long_command_naming_it():
+def test_bash_command_may_write_to_ledger_is_true_for_a_long_command_naming_it():
     long_command = "rm " + ("a" * 200_000) + " ; cat " + _LEDGER_REL_PATH
 
-    assert guard.bash_command_writes_to_ledger(long_command) is True
+    assert guard.bash_command_may_write_to_ledger(long_command) is True
 
 
 # ---------------------------------------------------------------------------
