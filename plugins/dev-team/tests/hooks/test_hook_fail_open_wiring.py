@@ -636,7 +636,7 @@ _INNER_ROWS: dict[str, InnerRow] = {
         "pre_pr_review",
         "import-fallback",
         scope="read_stdin_json",
-        block=("git_safe_diff",),
+        block=("gh_pr_create_detect",),
         payload=_GH_PR,
     ),
     "internal_double_gate-trigger-detector-import-fallback": InnerRow(
