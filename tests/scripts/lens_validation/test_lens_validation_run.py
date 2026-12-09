@@ -158,7 +158,9 @@ def test_an_unreadable_baseline_prompt_is_a_usage_error(monkeypatch, tmp_path):
 
 def test_a_lens_named_like_a_baseline_arm_is_refused(monkeypatch):
     monkeypatch.setattr(
-        arms, "lens_roster", lambda _dir=None: ((labels.GENERALIST_LABEL, "default"),)
+        arms,
+        "validation_roster",
+        lambda _dir=None: ((labels.GENERALIST_LABEL, "default"),),
     )
 
     with pytest.raises(UsageError, match=labels.GENERALIST_LABEL):
@@ -203,7 +205,9 @@ def test_unknown_lens_is_rejected_with_the_nearest_match_first():
         arms.build_arms("concurency-review")
 
     assert raised.value.valid_names[0] == LENS
-    assert set(raised.value.valid_names) == {name for name, _tag in arms.lens_roster()}
+    assert set(raised.value.valid_names) == {
+        name for name, _tag in arms.validation_roster()
+    }
     assert raised.value.valid_names[0] in str(raised.value)
 
 

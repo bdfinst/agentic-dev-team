@@ -56,7 +56,7 @@ class EmptyRosterError(UsageError):
     """The selector's registry roster is empty, so its roster cannot be trusted."""
 
 
-def lens_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
+def validation_roster(agents_dir: Path | None = None) -> tuple[tuple[str, str], ...]:
     """Every lens the selector can return, as `(name, tag)`.
 
     The selector fails open to an empty registry roster, leaving only the
@@ -115,7 +115,7 @@ def build_arms(lens: str, paths: EvalPaths | None = None) -> LensArms:
             baseline prompt file cannot be read.
     """
     paths = paths or EvalPaths.default()
-    roster = tuple(name for name, _tag in lens_roster(paths.agents_dir))
+    roster = tuple(name for name, _tag in validation_roster(paths.agents_dir))
     _require_known(lens, roster)
     if lens in BASELINE_LABELS:
         raise UsageError(

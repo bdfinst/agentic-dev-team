@@ -92,13 +92,13 @@ class Thresholds:
     max_seed_share: Fraction = Fraction(1, 2)
 
 
-def lens_roster(agents_dir: Path) -> list[str]:
+def validation_roster_names(agents_dir: Path) -> list[str]:
     """Every lens the selector can return: its `validation_roster()`.
 
     Raises:
         EmptyRosterError: the selector's registry roster is empty.
     """
-    return [name for name, _tag in arms.lens_roster(agents_dir)]
+    return [name for name, _tag in arms.validation_roster(agents_dir)]
 
 
 def lens_expects_no_finding(entry: dict, agent: str) -> bool | None:
@@ -122,7 +122,7 @@ class Profile:
 
     base: Thresholds
     per_agent: Mapping[str, Thresholds] = field(default_factory=dict)
-    roster: Callable[[Path], list[str]] = review_agents
+    list_agents: Callable[[Path], list[str]] = review_agents
     classify: Callable[[dict, str], bool | None] = is_expected_clean
     every_seed_over_share: bool = False
 
@@ -143,7 +143,7 @@ LENS_VALIDATION_PROFILE = Profile(
     base=Thresholds(
         fixtures=0, finding=80, hard=0, clean=20, seeds=8, max_seed_share=Fraction(1, 4)
     ),
-    roster=lens_roster,
+    list_agents=validation_roster_names,
     classify=lens_expects_no_finding,
     every_seed_over_share=True,
 )
@@ -310,7 +310,7 @@ def coverage(
     profile: Profile = DEFAULT_PROFILE,
     benchmark: Sequence[BenchmarkCase] = (),
 ) -> list[AgentCoverage]:
-    agents = profile.roster(agents_dir)
+    agents = profile.list_agents(agents_dir)
     by_agent = {agent: AgentCoverage(agent) for agent in agents}
     stems = fixture_stems(fixtures_dir)
     for path in sorted(expected_dir.glob("*.json")):
