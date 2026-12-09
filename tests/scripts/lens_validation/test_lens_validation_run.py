@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
+import io
+import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -13,7 +16,12 @@ from ab_constants import SONNET_MODEL_ID
 from ab_results import TIMED_OUT_RECORD
 from ab_stub_claude import StubClaude, verdict_call
 from lens_run import (
+    ARMS,
     CLEAN_VERDICT,
+    CORRECTNESS,
+    GENERALIST,
+    PER_TRIAL_USD,
+    RACE_VERDICT,
     TRIALS,
     arm_blocks,
     reply_by_case,
@@ -39,6 +47,17 @@ from model_effort.errors import UsageError
 from model_effort.fixtures import staged_name
 from model_effort.outcome import TrialKind
 from model_effort.paths import AGENTS_DIR, EvalPaths
+
+OWN_CASES = (*FINDING_CASES, CLEAN_CASE)
+PASS_OUTCOME = "pass"
+SINGLE_TRIAL = 1
+# The generalist's second trial and the correctness baseline's third, on the first finding case.
+NO_OUTPUT_TRIAL = 2
+TIMED_OUT_TRIAL = 3
+# Trials that finish before the runs directory turns read-only: the first checkpoint lands.
+READ_ONLY_AFTER_TRIALS = 1
+READ_ONLY_MODE = 0o500
+WRITABLE_MODE = 0o700
 
 
 def frontmatter_of(agent: str) -> dict:
@@ -173,7 +192,7 @@ def test_one_artifact_holds_three_arms_with_three_trials_per_case(lens_world):
     assert code == 0
     written = lens_world.written()
     assert len(lens_world.artifacts) == 1
-    assert list(arm_blocks(written)) == ["B-generalist", "B-correctness", LENS]
+    assert list(arm_blocks(written)) == list(ARMS)
     for arm in written["arms"]:
         for trials in trials_by_case(arm).values():
             assert [trial["trial_index"] for trial in trials] == list(
@@ -189,8 +208,8 @@ def test_baselines_run_every_case_and_the_lens_only_its_own(lens_world):
     ran = {arm: {stem for label, stem in calls if label == arm} for arm, _ in calls}
     lens_cases = {*FINDING_CASES, CLEAN_CASE}
     assert ran == {
-        "B-generalist": {*lens_cases, OUTSIDE_CASE},
-        "B-correctness": {*lens_cases, OUTSIDE_CASE},
+        GENERALIST: {*lens_cases, OUTSIDE_CASE},
+        CORRECTNESS: {*lens_cases, OUTSIDE_CASE},
         LENS: lens_cases,
     }
 
@@ -202,9 +221,9 @@ def test_a_baseline_trial_on_another_lenss_case_is_graded_by_that_cases_own_bloc
 
     run_lens(lens_world, deps, "--lens", LENS, "--cases", OUTSIDE_CASE)
 
-    arm = arm_blocks(lens_world.written())["B-generalist"]
+    arm = arm_blocks(lens_world.written())[GENERALIST]
     assert [trial["outcome"] for trial in trials_by_case(arm)[OUTSIDE_CASE]] == [
-        "pass"
+        PASS_OUTCOME
     ] * TRIALS
 
 
@@ -220,7 +239,7 @@ def test_each_trial_sees_only_its_own_case_under_an_opaque_name(lens_world):
         "--lens",
         LENS,
         "--trials",
-        "1",
+        str(SINGLE_TRIAL),
         claude_bin=str(stub.path),
     )
 
@@ -232,7 +251,9 @@ def test_each_trial_sees_only_its_own_case_under_an_opaque_name(lens_world):
         assert stem not in name
         assert content == f"# body of {stem}\n"
         seen.append(stem)
-    assert sorted(seen) == sorted(cases * 3), "each arm ran each case once"
+    assert sorted(seen) == sorted(cases * len(ARMS) * SINGLE_TRIAL), (
+        "each arm ran each case once"
+    )
 
 
 def test_no_output_and_a_timeout_are_harness_errors_not_misses(lens_world):
@@ -241,8 +262,8 @@ def test_no_output_and_a_timeout_are_harness_errors_not_misses(lens_world):
         exit_code=0, stdout="", stderr="", timed_out=False
     )
     faults = {
-        ("B-generalist", case, 2): no_output,
-        ("B-correctness", case, 3): TIMED_OUT_RECORD,
+        (GENERALIST, case, NO_OUTPUT_TRIAL): no_output,
+        (CORRECTNESS, case, TIMED_OUT_TRIAL): TIMED_OUT_RECORD,
     }
     deps, _calls = stubbed(
         lens_world,
@@ -257,9 +278,9 @@ def test_no_output_and_a_timeout_are_harness_errors_not_misses(lens_world):
         (trial.arm, trial.case_id, trial.trial_index): trial.kind
         for trial in read_artifact(written).trials
     }
-    assert kinds[("B-generalist", case, 2)] is TrialKind.HARNESS_ERROR
-    assert kinds[("B-correctness", case, 3)] is TrialKind.HARNESS_ERROR
-    assert list(kinds.values()).count(TrialKind.HARNESS_ERROR) == 2
+    assert kinds[(GENERALIST, case, NO_OUTPUT_TRIAL)] is TrialKind.HARNESS_ERROR
+    assert kinds[(CORRECTNESS, case, TIMED_OUT_TRIAL)] is TrialKind.HARNESS_ERROR
+    assert list(kinds.values()).count(TrialKind.HARNESS_ERROR) == len(faults)
     assert TrialKind.MISS not in kinds.values()
 
 
@@ -309,11 +330,11 @@ def test_correctness_review_runs_once_and_is_recorded_under_both_labels(lens_wor
     )
 
     assert code == 0
-    assert {arm for arm, _stem in calls} == {"B-generalist", "B-correctness"}
+    assert {arm for arm, _stem in calls} == {GENERALIST, CORRECTNESS}
     blocks = arm_blocks(lens_world.written())
-    assert list(blocks) == ["B-generalist", "B-correctness", "correctness-review"]
-    assert blocks["correctness-review"]["same_as"] == "B-correctness"
-    baseline = trials_by_case(blocks["B-correctness"])
+    assert list(blocks) == [GENERALIST, CORRECTNESS, "correctness-review"]
+    assert blocks["correctness-review"]["same_as"] == CORRECTNESS
+    baseline = trials_by_case(blocks[CORRECTNESS])
     lens = trials_by_case(blocks["correctness-review"])
     assert set(baseline) == {*own, OUTSIDE_CASE}
     assert set(lens) == set(own)
@@ -322,6 +343,11 @@ def test_correctness_review_runs_once_and_is_recorded_under_both_labels(lens_wor
             t["outcome"] for t in baseline[stem]
         ]
         assert {t["arm"] for t in lens[stem]} == {"correctness-review"}
+
+
+PROGRESS_LINE = re.compile(
+    rf"^(\S+) (\S+) ([1-{TRIALS}])/{TRIALS} spent \$(\d+\.\d{{4}}) of \$(\d+\.\d{{4}})$"
+)
 
 
 def test_progress_goes_to_stderr_one_line_per_trial_with_spend_against_the_estimate(
@@ -334,12 +360,103 @@ def test_progress_goes_to_stderr_one_line_per_trial_with_spend_against_the_estim
     captured = capsys.readouterr()
     assert captured.out == ""
     lines = [line for line in captured.err.splitlines() if " spent " in line]
-    pattern = re.compile(
-        r"^(\S+) (\S+) ([123])/3 spent \$(\d+\.\d{4}) of \$(\d+\.\d{4})$"
-    )
-    assert all(pattern.match(line) for line in lines), lines
+    assert all(PROGRESS_LINE.match(line) for line in lines), lines
     assert len(lines) == len(calls)
-    spent = [float(pattern.match(line).group(4)) for line in lines]
+    spent = [float(PROGRESS_LINE.match(line).group(4)) for line in lines]
     assert spent == sorted(spent)
-    assert lines[0].startswith(f"B-generalist {CLEAN_CASE} 1/3 spent $0.0100 of ")
-    assert spent[-1] == pytest.approx(len(calls) * 0.01)
+    assert lines[0].startswith(
+        f"{GENERALIST} {CLEAN_CASE} 1/{TRIALS} spent ${PER_TRIAL_USD:.4f} of "
+    )
+    assert spent[-1] == pytest.approx(len(calls) * PER_TRIAL_USD)
+
+
+def test_a_finding_reported_on_a_clean_case_is_a_miss(lens_world):
+    deps, _calls = stubbed(lens_world, lambda arm, stem, n: stdout_of(RACE_VERDICT))
+
+    code = run_lens(lens_world, deps, "--lens", LENS)
+
+    assert code == 0
+    kinds_on_clean_case = {
+        trial.kind
+        for trial in read_artifact(lens_world.written()).trials
+        if trial.case_id == CLEAN_CASE
+    }
+    assert kinds_on_clean_case == {TrialKind.MISS}
+
+
+def test_a_run_the_operator_declines_exits_1_and_runs_nothing(lens_world):
+    deps, calls = stubbed(lens_world)
+    declining = dataclasses.replace(
+        deps, stdin=io.StringIO("n\n"), stdin_is_tty=lambda: True
+    )
+
+    code = run_lens(lens_world, declining, "--lens", LENS, yes=False)
+
+    assert code == 1
+    assert calls == []
+    assert lens_world.artifacts == []
+
+
+UNGRADEABLE_CASE = "no-keywords"
+UNGRADEABLE_BLOCK = {"expectedStatus": "fail", "severities": {"error": {"min": 1}}}
+
+
+def test_a_lens_case_that_cannot_be_graded_is_skipped_named_and_recorded(
+    lens_world, capsys
+):
+    write_case(lens_world.root, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+    deps, calls = stubbed(lens_world)
+
+    code = run_lens(lens_world, deps, "--lens", LENS)
+
+    assert code == 0
+    assert {stem for _arm, stem in calls} == {*FINDING_CASES, CLEAN_CASE}
+    [line] = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if line.startswith("ungradeable case skipped: ")
+    ]
+    assert line.startswith(f"ungradeable case skipped: {UNGRADEABLE_CASE}: ")
+    [recorded] = lens_world.written()["lens_validation"]["ungradeable_cases"]
+    assert recorded["stem"] == UNGRADEABLE_CASE
+    assert recorded["reason"] in line
+
+
+def test_an_ungradeable_case_named_with_cases_refuses_the_run(lens_world, capsys):
+    write_case(lens_world.root, UNGRADEABLE_CASE, LENS, UNGRADEABLE_BLOCK)
+    deps, calls = stubbed(lens_world)
+
+    code = run_lens(lens_world, deps, "--lens", LENS, "--cases", UNGRADEABLE_CASE)
+
+    assert code == 2
+    assert calls == []
+    assert lens_world.artifacts == []
+    assert UNGRADEABLE_CASE in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write to a read-only directory")
+def test_an_artifact_that_cannot_be_written_is_printed_to_stdout_and_exits_1(
+    lens_world, capsys
+):
+    started: list[None] = []
+
+    def reply_then_lock_the_runs_dir(arm, stem, number):
+        started.append(None)
+        if len(started) == READ_ONLY_AFTER_TRIALS + 1:
+            lens_world.runs_dir.chmod(READ_ONLY_MODE)
+        return reply_by_case(arm, stem, number)
+
+    deps, calls = stubbed(lens_world, reply_then_lock_the_runs_dir)
+
+    try:
+        code = run_lens(lens_world, deps, "--lens", LENS)
+    finally:
+        lens_world.runs_dir.chmod(WRITABLE_MODE)
+
+    captured = capsys.readouterr()
+    assert code == 1
+    assert len(calls) == len(ARMS) * len(OWN_CASES) * TRIALS
+    printed = json.loads(captured.out)
+    assert printed["status"] == "complete"
+    assert len(read_artifact(printed).trials) == len(calls)
+    assert "cannot write artifact" in captured.err
