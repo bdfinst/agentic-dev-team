@@ -53,7 +53,6 @@ AGENT_ERROR_FIX_HINTS = {
 @dataclass(frozen=True)
 class RunPlan:
     agent: str
-    system_prompt: str
     arms: tuple[Arm, ...]
     profile: ToolProfile
     snapshot: InputSnapshot
@@ -148,7 +147,14 @@ def plan_run(
     )
     _refuse_fixtures_the_grader_cannot_use(agent, grading, fixtures)
     _check_expected_entries(agent, fixtures, eval_paths)
-    arms = _arms_for(agent, agent_spec, candidate_model, candidate_effort, stress_axis)
+    arms = tuple(
+        arm.with_default_prompt(
+            agent_spec.system_prompt, _relative_to_repo(agent_spec.prompt_source)
+        )
+        for arm in _arms_for(
+            agent, agent_spec, candidate_model, candidate_effort, stress_axis
+        )
+    )
     named = arms[0] if stress_axis is not None else arms[-1]
     if grading.judge is not None:
         check_judge_tier(grading.judge, [arm.model for arm in arms])
@@ -177,7 +183,6 @@ def plan_run(
             owned.enter_context(artifact_store.release_if_unwritten(artifact_path))
             planned = RunPlan(
                 agent=agent,
-                system_prompt=agent_spec.system_prompt,
                 arms=arms,
                 profile=profile,
                 snapshot=snapshot,

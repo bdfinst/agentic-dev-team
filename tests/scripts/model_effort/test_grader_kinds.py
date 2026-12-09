@@ -873,8 +873,7 @@ class TestTestsPassRun:
         stub = _stub(tmp_path, sleep=5)
         config = dataclasses.replace(
             invocation.TrialConfig(
-                arm=Arm("candidate", "haiku", "low"),
-                system_prompt="p",
+                arm=Arm("candidate", "haiku", "low", system_prompt="p"),
                 profile=tools.ToolProfile(("Read",), (), ()),
                 snapshot_paths=snapshot_paths_with(),
                 claude_bin=str(stub.path),
@@ -1140,8 +1139,7 @@ class TestBashSandbox:
     def _config(self, **overrides) -> invocation.TrialConfig:
         return dataclasses.replace(
             invocation.TrialConfig(
-                arm=Arm("candidate", "haiku", "low"),
-                system_prompt="p",
+                arm=Arm("candidate", "haiku", "low", system_prompt="p"),
                 profile=tools.ToolProfile(("Read", "Bash"), (), ()),
                 snapshot_paths=snapshot_paths_with(),
             ),
@@ -1374,8 +1372,7 @@ class TestWorkDiff:
         (fixture / "doc.md").write_text("text")
         stub = _stub(tmp_path, tamper=True)
         config = invocation.TrialConfig(
-            arm=Arm("candidate", "haiku", "low"),
-            system_prompt="p",
+            arm=Arm("candidate", "haiku", "low", system_prompt="p"),
             profile=tools.ToolProfile(("Read",), (), ()),
             snapshot_paths=snapshot_paths_with(),
             claude_bin=str(stub.path),
@@ -1395,8 +1392,7 @@ class TestWorkDiff:
         (tmp_path / "idle").mkdir()
         (tmp_path / "tamper").mkdir()
         config = invocation.TrialConfig(
-            arm=Arm("candidate", "haiku", "low"),
-            system_prompt="p",
+            arm=Arm("candidate", "haiku", "low", system_prompt="p"),
             profile=tools.ToolProfile(("Read",), (), ()),
             snapshot_paths=snapshot_paths_with(),
             claude_bin=str(_stub(tmp_path / "idle").path),

@@ -106,6 +106,11 @@ def run_session(
     return exit_code
 
 
+def _longest_arm_prompt(plan: RunPlan) -> str:
+    """The estimate sizes one prompt for every arm; the longest bounds what an arm sends."""
+    return max((arm.system_prompt for arm in plan.arms), key=len)
+
+
 def estimate_and_echo(
     plan: RunPlan,
     settings: TrialSettings,
@@ -122,7 +127,7 @@ def estimate_and_echo(
     """
     run_estimate = estimate.estimate_run(
         plan.arms,
-        plan.system_prompt,
+        _longest_arm_prompt(plan),
         plan.fixtures,
         settings.trials.count,
         pricing_table,

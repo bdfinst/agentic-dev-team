@@ -66,6 +66,10 @@ class TrialResult:
     reported_issue_count: int | None = None
     # Recall, verdict and cap results sorted from the grader's full messages; `None` when no answer was graded.
     metrics: TrialMetrics | None = None
+    # Seconds the trial's process took, staging to grading input; 0.0 when no clock was read.
+    wall_clock_s: float = 0.0
+    # Severity of the expected finding the agent matched; `None` when none was matched or none is tracked.
+    matched_severity: str | None = None
 
 
 def resolve_outcome(

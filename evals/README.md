@@ -663,8 +663,10 @@ trial writes no artifact and exits 1. The key fields:
 
 | Field | Meaning |
 | --- | --- |
+| `schema_version` | The artifact's schema version. `read_artifact` refuses any other. |
 | `status` | `complete`, or `incomplete` when `abort_reason` is set. |
 | `abort_reason` | A stop reason from the table above, or `null`. |
+| `arms[].prompt_source` | Where the arm's system prompt came from: the agent file's path unless the arm carries its own. |
 | `arms[].trials_per_fixture` | Trials planned per fixture (the `--trials` value). To count the trials that ran, count `fixtures[].trials`. |
 | `grader` | The agent's grader from `graders.json`: `expected-findings`, `tests-pass`, `dispatch-set` or `rubric`. |
 | `judge` | For `rubric`: the pinned judge `model`, `effort`, `rubric` path and `criteria`; otherwise `null`. |
@@ -675,6 +677,8 @@ trial writes no artifact and exits 1. The key fields:
 | `arms[].fixtures[].trials[].outcome` | The trial result, such as `pass`, `timeout`, `cli_error` or `judge_error`. |
 | `arms[].fixtures[].trials[].judge_cost_usd` | What the rubric judge reported for grading the trial, or `null`. |
 | `arms[].fixtures[].trials[].metrics` | For a graded trial, `recall_met` (every expected finding matched, and a right verdict), `verdict_correct` and `cap_violated`, sorted from the grader's full failure messages; `null` otherwise. Runs recorded before this field exist without it. |
+| `arms[].fixtures[].trials[].wall_clock_s` | Seconds the trial's CLI process took, from staging to its end. |
+| `arms[].fixtures[].trials[].matched_severity` | Severity of the expected finding the trial matched; `null` when none is recorded. |
 | `arms[].fixtures[].trials[].cost_reported` | `false` when `claude` reported no cost; `cost_usd` is then 0. |
 | `arms[].estimated_cost_usd` | The pre-run estimate for the arm's trials. |
 | `arms[].estimated_judge_cost_usd` | The arm's share of the pre-run rubric judge estimate; `0` without a judge. |

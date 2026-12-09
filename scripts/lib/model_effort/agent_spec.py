@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from .agent_file import AgentFile, AgentFrontmatterError
 
@@ -12,6 +13,7 @@ class AgentSpec:
     model: str
     effort: str
     system_prompt: str
+    prompt_source: Path
 
 
 def build_agent_spec(agent: str, agent_file: AgentFile) -> AgentSpec:
@@ -24,6 +26,7 @@ def build_agent_spec(agent: str, agent_file: AgentFile) -> AgentSpec:
         model=_required_text(agent, agent_file, "model"),
         effort=_required_text(agent, agent_file, "effort"),
         system_prompt=agent_file.body,
+        prompt_source=agent_file.path,
     )
 
 

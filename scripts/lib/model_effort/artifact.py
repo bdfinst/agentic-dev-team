@@ -8,18 +8,21 @@ contract defines.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
 
 from .arm import BASELINE_LABEL
 from .arm_totals import ArmTotals, compute_arm_totals
 from .eligibility import tier_change_eligible
 from .estimate import RunEstimate
 from .grader_config import DEFAULT_GRADING, AgentGrading
-from .outcome import TrialResult
+from .outcome import Outcome, TrialResult
 from .paths import REPO_ROOT
 from .run_status import AbortReason, RunStatus
 from .run_types import ArmRun, FixtureTrials, RunMetadata
 from .tools import ToolProfile
+
+SCHEMA_VERSION = 1
 
 FIDELITY = "read-only-profile"
 SANDBOX_FIDELITY = "sandboxed-write-profile"
@@ -60,6 +63,7 @@ def build_artifact(
     """
     arms = [_arm_dict(arm_run, run_estimate, profile) for arm_run in arm_runs]
     return {
+        "schema_version": SCHEMA_VERSION,
         "run_id": metadata.run_id,
         "status": RunStatus.of(abort_reason).value,
         "abort_reason": abort_reason.value if abort_reason else None,
@@ -113,6 +117,7 @@ def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) 
         "model_id": model_id,
         "model_id_note": model_id_note,
         "effort": arm.effort,
+        "prompt_source": arm.prompt_source,
         "tools_enabled": list(profile.enabled_tools),
         "tools_withheld": list(profile.withheld_tools),
         "trials_per_fixture": arm_run.trials_per_fixture,
@@ -144,6 +149,8 @@ def _trial_dict(result: TrialResult) -> dict:
         "metrics": None
         if result.metrics is None
         else dataclasses.asdict(result.metrics),
+        "wall_clock_s": result.wall_clock_s,
+        "matched_severity": result.matched_severity,
     }
 
 
@@ -175,3 +182,86 @@ def _resolve_model_id(arm_run: ArmRun) -> tuple[str | None, str | None]:
         return None, f"trials reported several model IDs: {', '.join(reported)}"
     notes = [r.model_id_note for r in results if r.model_id_note]
     return None, notes[0] if notes else "no trial reported a model ID"
+
+
+class ArtifactSchemaError(ValueError):
+    """An artifact was written under a schema version this reader does not read."""
+
+
+class TrialKind(StrEnum):
+    """What one trial came to, for the cases a lens is judged on."""
+
+    MATCH = "match"
+    MISS = "miss"
+    HARNESS_ERROR = "harness_error"
+
+
+@dataclasses.dataclass(frozen=True)
+class TrialRecord:
+    """One trial: where it ran, how it came out, and what it cost.
+
+    `trial_index` is 1-based within the arm's trials on the case. The reason is
+    set exactly for a harness error. `matched_severity` is the severity of the
+    expected finding the trial matched, if any.
+    """
+
+    arm: str
+    case_id: str
+    trial_index: int
+    kind: TrialKind
+    harness_error_reason: str | None
+    matched_severity: str | None
+    cost_usd: float
+    wall_clock_s: float
+
+
+@dataclasses.dataclass(frozen=True)
+class RunArtifact:
+    """The trials of one run, and whether it ended before every planned trial ran."""
+
+    run_id: str
+    incomplete: bool
+    trials: tuple[TrialRecord, ...]
+
+
+# A graded answer is a match or a miss; any other outcome means the trial could not be graded.
+_GRADED_KINDS = {Outcome.PASS: TrialKind.MATCH, Outcome.GRADED_FAIL: TrialKind.MISS}
+
+
+def read_artifact(raw: Mapping) -> RunArtifact:
+    """Read a built artifact's trials into typed records.
+
+    Raises:
+        ArtifactSchemaError: the artifact's schema version is not `SCHEMA_VERSION`.
+    """
+    version = raw.get("schema_version")
+    if version != SCHEMA_VERSION:
+        raise ArtifactSchemaError(
+            f"artifact has schema version {version!r}; this reader reads {SCHEMA_VERSION}"
+        )
+    return RunArtifact(
+        run_id=raw["run_id"],
+        incomplete=raw["status"] == RunStatus.INCOMPLETE.value,
+        trials=tuple(
+            _trial_record(arm["label"], fixture["stem"], index, trial)
+            for arm in raw["arms"]
+            for fixture in arm["fixtures"]
+            for index, trial in enumerate(fixture["trials"], start=1)
+        ),
+    )
+
+
+def _trial_record(arm: str, case_id: str, index: int, trial: Mapping) -> TrialRecord:
+    kind = _GRADED_KINDS.get(Outcome(trial["outcome"]), TrialKind.HARNESS_ERROR)
+    return TrialRecord(
+        arm=arm,
+        case_id=case_id,
+        trial_index=index,
+        kind=kind,
+        harness_error_reason=trial["error"]
+        if kind is TrialKind.HARNESS_ERROR
+        else None,
+        matched_severity=trial["matched_severity"],
+        cost_usd=trial["cost_usd"],
+        wall_clock_s=trial["wall_clock_s"],
+    )

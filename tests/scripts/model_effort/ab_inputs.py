@@ -104,8 +104,12 @@ def trial_config(
         enabled_tools=tuple(enabled_tools), withheld_tools=(), refused_tools=()
     )
     return invocation.TrialConfig(
-        arm=Arm(label=CANDIDATE_LABEL, model=model, effort=effort),
-        system_prompt=system_prompt,
+        arm=Arm(
+            label=CANDIDATE_LABEL,
+            model=model,
+            effort=effort,
+            system_prompt=system_prompt,
+        ),
         profile=profile,
         snapshot_paths=snapshot_paths or snapshot_paths_with(),
         claude_bin=claude_bin if claude_bin is not None else str(stub.path),

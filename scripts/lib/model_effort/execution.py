@@ -7,6 +7,7 @@ the whole baseline arm has been paid for.
 from __future__ import annotations
 
 import dataclasses
+import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,13 +108,15 @@ def run_trials(
     spend_limit: SpendLimit | None = None,
     on_trial: Callable[[TrialProgress], None] | None = None,
     run_judge_process: rubric_judge.ProcessRunner | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> RunResult:
     """Run trials in order until the plan is done, a stop rule fires or the run is cut short.
 
     `run_estimate` prices a trial or a rubric judgement that reports no cost, so the
     spend limit still sees it; a judge's reported cost is charged, failed judgements included. `run_judge_process` runs the
     judge's CLI process (`runner.run_cli_process` in production); a rubric-graded
-    plan needs it.
+    plan needs it. `clock` reads seconds; a trial's wall-clock time is two readings
+    around its process.
     `on_trial` is called after each completed trial, before the stop rules run.
     A stop on the last planned trial skips nothing, so the stop rules ignore it. An
     operator interrupt or an unexpected error keeps the completed trials.
@@ -122,7 +125,7 @@ def run_trials(
     drops a trial that finished. One that arrived while a trial was being resolved,
     graded or recorded is found before the next trial starts and ends the run.
     """
-    executor = _TrialExecutor(plan, settings, run_trial, run_judge_process)
+    executor = _TrialExecutor(plan, settings, run_trial, run_judge_process, clock)
     ledger = _Ledger(plan, run_estimate)
     slots = list(executor.slots())
     started_trials = 0
@@ -170,6 +173,7 @@ class _TrialExecutor:
     settings: TrialSettings
     run_trial: TrialRunner
     run_judge_process: rubric_judge.ProcessRunner | None = None
+    clock: Callable[[], float] = time.monotonic
 
     def slots(self) -> Iterator[_TrialSlot]:
         """Every planned trial in run order: arms alternate, round by round, fixture by fixture."""
@@ -182,7 +186,6 @@ class _TrialExecutor:
         """Run the slot's trial against its fixture, parse the stream and resolve the outcome."""
         config = invocation.TrialConfig(
             arm=slot.arm,
-            system_prompt=self.plan.system_prompt,
             profile=self.plan.profile,
             snapshot_paths=self.plan.snapshot.paths,
             claude_bin=self.settings.claude_bin,
@@ -195,9 +198,11 @@ class _TrialExecutor:
             deny_write=(self.plan.snapshot.root, *self._answer_dirs()),
             check_jail=self.plan.check_jail,
         )
+        started = self.clock()
         record = self.run_trial(
             slot.fixture.path, config, self.settings.trial_timeout_seconds
         )
+        wall_clock_s = self.clock() - started
         parsed = transcript.parse_stream(record.stdout)
         grader = _KindGrader(self, slot.fixture, record, parsed)
         result = resolve_outcome(
@@ -209,6 +214,7 @@ class _TrialExecutor:
             requires_agent_json=self.plan.grading.kind in JSON_GRADED_KINDS,
             fail_on_permission_denials=self.plan.grading.sandbox,
         )
+        result = dataclasses.replace(result, wall_clock_s=wall_clock_s)
         if not grader.judged:
             return result
         return dataclasses.replace(

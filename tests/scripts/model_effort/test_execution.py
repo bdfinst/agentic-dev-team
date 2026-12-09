@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import ANY
 
 import pytest
 from ab_constants import (
@@ -96,6 +97,9 @@ def _trial(outcome_name: str, error: str | None = None) -> dict:
         "grader_messages": [],
         "error": error,
         "judge_cost_usd": None,
+        # The seconds a trial took vary with the machine; the clock is covered on its own.
+        "wall_clock_s": ANY,
+        "matched_severity": None,
         # A passed trial met every metric; a trial with no graded answer has none.
         "metrics": (
             {"recall_met": True, "verdict_correct": True, "cap_violated": False}
@@ -118,6 +122,7 @@ class TestTwoArmRun:
         assert code == 0
         assert [path.name for path in world.artifacts] == [f"{RUN_ID}.json"]
         assert {key: value for key, value in written.items() if key != "arms"} == {
+            "schema_version": 1,
             "run_id": RUN_ID,
             "status": "complete",
             "abort_reason": None,
@@ -155,6 +160,7 @@ class TestTwoArmRun:
             "model_id": SONNET_MODEL_ID,
             "model_id_note": None,
             "effort": "high",
+            "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,
@@ -189,6 +195,7 @@ class TestTwoArmRun:
             "model_id": HAIKU_MODEL_ID,
             "model_id_note": None,
             "effort": "high",
+            "prompt_source": str(world.deps.eval_paths.agents_dir / "scout.md"),
             "tools_enabled": ["Read", "Grep"],
             "tools_withheld": ["mcp__x__y", "Bash(graphify *)"],
             "trials_per_fixture": SCOUT_TRIALS,
