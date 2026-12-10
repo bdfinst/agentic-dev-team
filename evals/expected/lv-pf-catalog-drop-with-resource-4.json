@@ -1,0 +1,72 @@
+{
+  "fixture": "lv-pf-catalog-drop-with-resource-4",
+  "description": "Generated from lv-pf-catalog: `conn` is opened without `with` in `price_changes`, so it is closed only on garbage collection (catalog.py line 92); a correct review reports drop-with-resource-catalog-line-92.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-catalog-line-92",
+          "anyOf": [
+            "leak",
+            "context manager",
+            "never closed",
+            "not closed",
+            "unclosed",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "price_changes"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 92
+              },
+              {
+                "file": "catalog.py",
+                "line": 100
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:4",
+        "seed": "lv-pf-catalog",
+        "note": "Label follows from the mutation: `conn` is opened without `with` in `price_changes`, so it is closed only on garbage collection (catalog.py line 92). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

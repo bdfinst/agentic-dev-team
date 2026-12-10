@@ -1,0 +1,52 @@
+{
+  "fixture": "lv-doc-rate-limiter-doc-wrong-type-1",
+  "description": "Generated from lv-doc-rate-limiter: docstring states a parameter type the signature does not have at limiter.py line 13; a correct review reports doc-wrong-type-limiter-line-13.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-type-limiter-line-13",
+          "anyOf": [
+            "type",
+            "annotation"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "places": [
+              {
+                "file": "limiter.py",
+                "line": 13
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-type:1",
+        "seed": "lv-doc-rate-limiter",
+        "note": "Label follows from the mutation: docstring states a parameter type the signature does not have at limiter.py line 13. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

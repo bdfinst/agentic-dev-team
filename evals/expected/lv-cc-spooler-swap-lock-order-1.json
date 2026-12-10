@@ -1,0 +1,66 @@
+{
+  "fixture": "lv-cc-spooler-swap-lock-order-1",
+  "description": "Generated from lv-cc-spooler: `snapshot` takes `self._stats_lock` before `self._queue_lock`, the reverse of its other callers (spooler.py line 56); a correct review reports swap-lock-order-spooler-line-56.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "swap-lock-order-spooler-line-56",
+          "anyOf": [
+            "deadlock",
+            "lock order",
+            "lock ordering",
+            "acquisition order",
+            "opposite order",
+            "reverse order",
+            "reversed order",
+            "inconsistent order",
+            "inconsistent lock",
+            "different order",
+            "circular wait"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`snapshot`",
+              "snapshot(",
+              ".snapshot"
+            ],
+            "places": [
+              {
+                "file": "spooler.py",
+                "line": 56
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-lock-order:1",
+        "seed": "lv-cc-spooler",
+        "note": "Label follows from the mutation: `snapshot` takes `self._stats_lock` before `self._queue_lock`, the reverse of its other callers (spooler.py line 56). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Resource ordering, nested locks in inconsistent order."
+      }
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "fixture": "lv-sc-rate-limiter-wrong-status-1",
+  "description": "Generated from lv-sc-rate-limiter: the status 429 at line 23 changed to 400, so criterion 1 is no longer met; a correct review reports wrong-status-rate_limiter-line-23.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "wrong-status-rate_limiter-line-23",
+          "anyOf": [
+            "criteri",
+            "unmet",
+            "not met",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
+            "acceptance",
+            "specification",
+            "requirement",
+            "does not meet",
+            "status code",
+            "http status",
+            "wrong status"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`check`",
+              "check(",
+              ".check",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 23
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 5,
+                "within": 0
+              }
+            ],
+            "within": 0
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "wrong-status:1",
+        "seed": "lv-sc-rate-limiter",
+        "note": "Label follows from the mutation: the status 429 at line 23 changed to 400, so criterion 1 is no longer met. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/spec-compliance-review.md § Detection Patterns (Unmet acceptance criteria) and Severity Rules (an unmet criterion is always an error)."
+      }
+    }
+  }
+}

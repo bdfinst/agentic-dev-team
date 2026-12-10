@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-loan-approval-rule-inlined-in-caller-5",
+  "description": "Generated from lv-dm-loan-approval: `loan.monthly_headroom` in the adapters layer of lending/api/handlers.py becomes `loan.monthly_income * loan.MAX_DEBT_RATIO - loan.monthly_debt`; a correct review reports rule-inlined-in-caller-handlers-line-32-2.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-handlers-line-32-2",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quote_loan"
+            ],
+            "places": [
+              {
+                "file": "lending/api/handlers.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:5",
+        "seed": "lv-dm-loan-approval",
+        "note": "Label follows from the mutation: `loan.monthly_headroom` in the adapters layer of lending/api/handlers.py becomes `loan.monthly_income * loan.MAX_DEBT_RATIO - loan.monthly_debt`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

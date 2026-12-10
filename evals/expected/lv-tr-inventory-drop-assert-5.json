@@ -1,0 +1,70 @@
+{
+  "fixture": "lv-tr-inventory-drop-assert-5",
+  "description": "Generated from lv-tr-inventory: the assertion of test_reserving_exactly_the_available_stock_is_allowed at line 33 removed, so the test asserts nothing; a correct review reports drop-assert-test_inventory-line-33.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-assert-test_inventory-line-33",
+          "anyOf": [
+            "no assertion",
+            "no assert",
+            "asserts nothing",
+            "without an assertion",
+            "does not assert",
+            "doesn't assert",
+            "never asserts",
+            "missing assertion",
+            "nothing is asserted",
+            "verifies nothing",
+            "checks nothing"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "test_reserving_exactly_the_available_stock_is_allowed"
+            ],
+            "places": [
+              {
+                "file": "test_inventory.py",
+                "line": 33
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-assert:5",
+        "seed": "lv-tr-inventory",
+        "note": "Label follows from the mutation: the assertion of test_reserving_exactly_the_available_stock_is_allowed at line 33 removed, so the test asserts nothing. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Assertion quality: tests with no assertion) and Severity Anchors (no assertion is an error)."
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-doc-csv-ledger-doc-tracker-id-1",
+  "description": "Generated from lv-doc-csv-ledger: comment carries a tracker reference at ledger.py line 88; a correct review reports doc-tracker-id-ledger-line-88.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-tracker-id-ledger-line-88",
+          "anyOf": [
+            "tracker",
+            "ticket",
+            "jira",
+            "epic",
+            "issue reference",
+            "issue id",
+            "issue number",
+            "work item"
+          ],
+          "severityAnyOf": [
+            "suggestion"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "load_ledger"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 88
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-tracker-id:1",
+        "seed": "lv-doc-csv-ledger",
+        "note": "Label follows from the mutation: comment carries a tracker reference at ledger.py line 88. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § Comment hygiene — describe purpose, not issues."
+      }
+    }
+  }
+}

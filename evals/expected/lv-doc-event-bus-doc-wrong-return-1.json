@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-doc-event-bus-doc-wrong-return-1",
+  "description": "Generated from lv-doc-event-bus: docstring states a return value the code does not give at bus.py line 68; a correct review reports doc-wrong-return-bus-line-68.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-return-bus-line-68",
+          "anyOf": [
+            "return"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`publish`",
+              "publish(",
+              ".publish"
+            ],
+            "places": [
+              {
+                "file": "bus.py",
+                "line": 68
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-return:1",
+        "seed": "lv-doc-event-bus",
+        "note": "Label follows from the mutation: docstring states a return value the code does not give at bus.py line 68. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

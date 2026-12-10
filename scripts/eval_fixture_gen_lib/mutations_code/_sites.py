@@ -9,9 +9,11 @@ sites, in source order. This module only finds sites; `_edit` changes them.
 from __future__ import annotations
 
 import ast
+import builtins
 import re
 import tokenize
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 # A line ends at `\n`, `\r\n` or a lone `\r`, which is how `ast` counts lines.
@@ -69,6 +71,127 @@ class SourceIndex:
         return self.offset(line, len(prefix.decode("utf-8")))
 
 
+def parse_or_none(text: str) -> ast.Module | None:
+    """The parse tree of `text`, or None when it does not parse.
+
+    A syntax error, a null byte and nesting deeper than the recursion limit all
+    mean the same to a site finder: the text has no site.
+    """
+    try:
+        return ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def fstring_interior(root: ast.AST) -> set[int]:
+    """The `id` of every node inside an f-string under `root`, the f-string itself aside."""
+    return {
+        id(inner)
+        for joined in ast.walk(root)
+        if isinstance(joined, ast.JoinedStr)
+        for inner in ast.walk(joined)
+        if inner is not joined
+    }
+
+
+def statement_blocks(
+    root: ast.AST, fields: tuple[str, ...] = ("body", "orelse", "finalbody")
+) -> Iterator[list[ast.stmt]]:
+    """Every statement list under `root` that sits in one of the node `fields`."""
+    for node in ast.walk(root):
+        for field in fields:
+            block = getattr(node, field, None)
+            if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
+                yield block
+
+
+def line_of(text: str, fragment: str) -> int:
+    """The 1-based line where `fragment` first occurs in `text`; line 1 if it does not."""
+    return SourceIndex(text).line_of(max(text.find(fragment), 0))
+
+
+_ALWAYS_DEFINED = frozenset(
+    {"__file__", "__name__", "__doc__", "__spec__", "__package__", "__class__"}
+)
+
+
+def undefined_names(text: str) -> set[str]:
+    """Names `text` reads that nothing in it binds and Python does not define.
+
+    A name counts as bound when any statement of the file binds it, in any scope,
+    so this finds a name that is missing from the whole file, such as a helper
+    that was inlined without its import. It does not find a name read outside
+    the scope that binds it. A text that does not parse, or that has a star
+    import, has none.
+    """
+    tree = parse_or_none(text)
+    if tree is None:
+        return set()
+    bound = set(dir(builtins)) | _ALWAYS_DEFINED
+    read: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            (read if isinstance(node.ctx, ast.Load) else bound).add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            bound.add(node.name)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            if any(alias.name == "*" for alias in node.names):
+                return set()
+            bound.update(
+                (alias.asname or alias.name).split(".")[0] for alias in node.names
+            )
+        elif isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar):
+            bound.add(getattr(node, "name", None) or "")
+        elif isinstance(node, ast.MatchMapping):
+            bound.add(node.rest or "")
+        elif isinstance(node, ast.Global | ast.Nonlocal):
+            bound.update(node.names)
+    return read - bound
+
+
+def scope_at(tree: ast.Module, line: int) -> str | None:
+    """The name of the innermost function or class that holds the 1-based `line`, if any."""
+    holding = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+    return max(holding, key=lambda node: node.lineno).name if holding else None
+
+
+def names_around(text: str, offset: int) -> list[str]:
+    """The function that holds `offset`, then the identifiers of the comparison around it.
+
+    These are the words a report of a changed comparison quotes: the function it
+    sits in and the operands it compares. A text that does not parse has none.
+    """
+    tree = parse_or_none(text)
+    if tree is None:
+        return []
+    index = SourceIndex(text)
+    function = scope_at(tree, index.line_of(offset))
+    compares = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Compare)
+        and index.span(node)[0] <= offset < index.span(node)[1]
+    ]
+    names = [function] if function else []
+    if compares:
+        innermost = min(
+            compares, key=lambda node: index.span(node)[1] - index.span(node)[0]
+        )
+        for node in ast.walk(innermost):
+            if isinstance(node, ast.Name):
+                names.append(node.id)
+            elif isinstance(node, ast.Attribute):
+                names.append(node.attr)
+    return names
+
+
 def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:
     """Every operator token that is an `ast_type` comparison of a `Compare` expression.
 
@@ -79,18 +202,12 @@ def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:
     A text that does not parse has no sites.
     """
     token = COMPARISON_TOKENS[ast_type]
-    try:
-        tree = ast.parse(text)
-        index = SourceIndex(text)
-        offsets = _operator_offsets(index, token)
-    except (SyntaxError, ValueError, RecursionError):
+    tree = parse_or_none(text)
+    if tree is None:
         return []
-    in_fstring = {
-        id(inner)
-        for joined in ast.walk(tree)
-        if isinstance(joined, ast.JoinedStr)
-        for inner in ast.walk(joined)
-    }
+    index = SourceIndex(text)
+    offsets = _operator_offsets(index, token)
+    in_fstring = fstring_interior(tree)
     sites = []
     for compare in ast.walk(tree):
         if isinstance(compare, ast.Compare) and id(compare) not in in_fstring:

@@ -78,6 +78,20 @@ def test_the_written_entry_labels_the_planted_defect(corpus: Path):
                 "less than or equal",
             ],
             "severityAnyOf": ["error", "warning"],
+            "textFields": ["message", "suggestedFix"],
+            "near": {
+                "names": [
+                    "has_room",
+                    "`used`",
+                    "used(",
+                    ".used",
+                    "`capacity`",
+                    "capacity(",
+                    ".capacity",
+                ],
+                "places": [{"file": "slots.py", "line": 6}],
+                "within": 5,
+            },
         }
     ]
     assert block["maxFindings"] == 2

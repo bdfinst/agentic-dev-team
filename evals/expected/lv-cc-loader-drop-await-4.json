@@ -1,0 +1,62 @@
+{
+  "fixture": "lv-cc-loader-drop-await-4",
+  "description": "Generated from lv-cc-loader: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 60); a correct review reports drop-await-loader-line-60.",
+  "applicableAgents": [
+    "concurrency-review"
+  ],
+  "agents": {
+    "concurrency-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-await-loader-line-60",
+          "anyOf": [
+            "await",
+            "unawaited",
+            "not awaited",
+            "coroutine",
+            "dangling",
+            "fire-and-forget"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`warm`",
+              "warm(",
+              ".warm",
+              "asyncio.gather"
+            ],
+            "places": [
+              {
+                "file": "loader.py",
+                "line": 60
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-await:4",
+        "seed": "lv-cc-loader",
+        "note": "Label follows from the mutation: `await` is removed from the call to `asyncio.gather` in `warm` (loader.py line 60). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/concurrency-review.md § Detect. Async/concurrent task pitfalls, dangling async operations."
+      }
+    }
+  }
+}

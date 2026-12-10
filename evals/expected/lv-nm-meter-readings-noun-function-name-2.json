@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-nm-meter-readings-noun-function-name-2",
+  "description": "Generated from lv-nm-meter-readings: `find_outliers` is renamed `outliers`, a noun; a correct review reports noun-function-name-meter_readings-line-41.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-meter_readings-line-41",
+          "anyOf": [
+            "noun",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "find_outliers",
+              "`outliers`",
+              "outliers(",
+              ".outliers"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 41
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:2",
+        "seed": "lv-nm-meter-readings",
+        "note": "Label follows from the mutation: `find_outliers` is renamed `outliers`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

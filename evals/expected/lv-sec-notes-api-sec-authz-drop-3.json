@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-sec-notes-api-sec-authz-drop-3",
+  "description": "Generated from lv-sec-notes-api: authorization check removed at notes.py line 108; a correct review reports sec-authz-drop-notes-line-108.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-authz-drop-notes-line-108",
+          "anyOf": [
+            "authoriz",
+            "ownership",
+            "owner",
+            "access control",
+            "permission",
+            "idor",
+            "privilege",
+            "missing check"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "delete_note"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 107
+              },
+              {
+                "file": "notes.py",
+                "line": 108
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-authz-drop:3",
+        "seed": "lv-sec-notes-api",
+        "note": "Label follows from the mutation: authorization check removed at notes.py line 108. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+      }
+    }
+  }
+}

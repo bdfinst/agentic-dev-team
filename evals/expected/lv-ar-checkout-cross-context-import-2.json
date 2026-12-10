@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-ar-checkout-cross-context-import-2",
+  "description": "Generated from lv-ar-checkout: the context `shop.domain.shipping` now imports the context `shop.domain.ordering`; a correct review reports cross-context-import-shipping-line-8.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "cross-context-import-shipping-line-8",
+          "anyOf": [
+            "bounded context",
+            "cross-context",
+            "cross context",
+            "across contexts",
+            "between contexts",
+            "other context",
+            "context boundary",
+            "shared kernel"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "shop.domain.shipping"
+            ],
+            "places": [
+              {
+                "file": "shop/domain/shipping.py",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "cross-context-import:2",
+        "seed": "lv-ar-checkout",
+        "note": "Label follows from the mutation: the context `shop.domain.shipping` now imports the context `shop.domain.ordering`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations: cross-bounded-context direct imports)."
+      }
+    }
+  }
+}

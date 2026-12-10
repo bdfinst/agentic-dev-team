@@ -1,0 +1,65 @@
+{
+  "fixture": "lv-doc-config-loader-doc-phantom-param-1",
+  "description": "Generated from lv-doc-config-loader: docstring documents a parameter the signature does not have at settings.py line 98; a correct review reports doc-phantom-param-settings-line-98.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-phantom-param-settings-line-98",
+          "anyOf": [
+            "phantom",
+            "documents a param",
+            "documented param",
+            "nonexistent",
+            "non-existent",
+            "does not exist",
+            "doesn't exist",
+            "not in the signature",
+            "not accept",
+            "no such param",
+            "extra param",
+            "unknown param"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "get_int"
+            ],
+            "places": [
+              {
+                "file": "settings.py",
+                "line": 98
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-phantom-param:1",
+        "seed": "lv-doc-config-loader",
+        "note": "Label follows from the mutation: docstring documents a parameter the signature does not have at settings.py line 98. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}

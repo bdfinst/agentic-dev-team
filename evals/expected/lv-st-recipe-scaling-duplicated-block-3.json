@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-st-recipe-scaling-duplicated-block-3",
+  "description": "Generated from lv-st-recipe-scaling: `scale_amount` is inlined in `total_grams`; a correct review reports duplicated-block-service-line-51.",
+  "applicableAgents": [
+    "structure-review"
+  ],
+  "agents": {
+    "structure-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "duplicated-block-service-line-51",
+          "anyOf": [
+            "duplicat",
+            "copy-paste",
+            "copied",
+            "copy of",
+            "reimplement",
+            "re-implement",
+            "inlined",
+            "instead of calling",
+            "instead of using",
+            "DRY"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "total_grams"
+            ],
+            "places": [
+              {
+                "file": "recipes/service.py",
+                "line": 51
+              },
+              {
+                "file": "recipes/service.py",
+                "line": 55
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "duplicated-block:3",
+        "seed": "lv-st-recipe-scaling",
+        "note": "Label follows from the mutation: `scale_amount` is inlined in `total_grams`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/structure-review.md § Detect (DRY violations: duplicated code blocks)."
+      }
+    }
+  }
+}

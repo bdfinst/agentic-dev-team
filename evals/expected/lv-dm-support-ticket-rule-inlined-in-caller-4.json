@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-support-ticket-rule-inlined-in-caller-4",
+  "description": "Generated from lv-dm-support-ticket: `ticket.is_overdue` in the adapters layer of helpdesk/api/handlers.py becomes `ticket.hours_left < 0 and not ticket.is_closed`; a correct review reports rule-inlined-in-caller-handlers-line-32-1.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-handlers-line-32-1",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "quote_ticket"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/api/handlers.py",
+                "line": 32
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:4",
+        "seed": "lv-dm-support-ticket",
+        "note": "Label follows from the mutation: `ticket.is_overdue` in the adapters layer of helpdesk/api/handlers.py becomes `ticket.hours_left < 0 and not ticket.is_closed`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

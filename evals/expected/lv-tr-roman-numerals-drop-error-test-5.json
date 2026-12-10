@@ -1,0 +1,72 @@
+{
+  "fixture": "lv-tr-roman-numerals-drop-error-test-5",
+  "description": "Generated from lv-tr-roman-numerals: the error-path test test_a_non_canonical_spelling_is_rejected removed, leaving that error unchecked; a correct review reports drop-error-test-test_roman-line-50.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-error-test-test_roman-line-50",
+          "anyOf": [
+            "error path",
+            "error case",
+            "error handling",
+            "exception",
+            "invalid input",
+            "failure path",
+            "raises"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "non-canonical numeral",
+              "from_roman",
+              "test_a_non_canonical_spelling_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_roman.py",
+                "line": 47
+              },
+              {
+                "file": "roman.py",
+                "line": 41
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-error-test:5",
+        "seed": "lv-tr-roman-numerals",
+        "note": "Label follows from the mutation: the error-path test test_a_non_canonical_spelling_is_rejected removed, leaving that error unchecked. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Coverage gaps: missing error paths)."
+      }
+    }
+  }
+}

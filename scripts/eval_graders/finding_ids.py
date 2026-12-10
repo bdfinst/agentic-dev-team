@@ -20,7 +20,7 @@ Spec fields (one agent block of an `evals/expected` entry)::
                        {"field": key, "where": {item_key: [allowed values]}}
     expectedFindingIds [{"id", "anyOf": [keywords]?, "allOf": [keyword | [alternatives]]?,
                          "fields": [output keys]?, "textFields": [item keys]?,
-                         "severityAnyOf": [...]?}]
+                         "severityAnyOf": [...]?, "near": {...}?}]
                        A finding matches when it passes every constraint present:
                        `fields` limits it to findings from those output keys;
                        `textFields` limits the searched text to those item keys
@@ -29,19 +29,32 @@ Spec fields (one agent block of an `evals/expected` entry)::
                        keyword; `allOf` needs every entry, an entry being one keyword or
                        a list of alternatives. An entry with no keyword in `anyOf` or `allOf` matches
                        nothing. `fields` and `textFields` scope a match; `anyOf` and `allOf`
-                       are its keyword constraints.
+                       are its keyword constraints. `near` says where the defect is, so a
+                       keyword alone is not enough: {"names": [word or phrase]?,
+                       "places": [{"file", "line", "within"?}]?, "within": n?}. A finding is
+                       near when its text names one of `names` as a whole word or phrase,
+                       case-insensitively, OR its `file` and integer `line` fall within `within`
+                       lines of a place whose `file` ends the finding's path (or the reverse).
+                       `within` is the entry's window (default 0, the exact line); a place's own
+                       `within` replaces it, for a place whose neighbouring lines are other
+                       answers, such as the lines of a spec's criteria. A finding passes `near`
+                       through names OR places; it still needs the `anyOf`/`allOf` keywords.
+                       The text searched for names is the same text the keywords are searched in.
     maxFindings        cap on the findings counted
     maxBySeverity      {severity: cap}
 """
 
 from __future__ import annotations
 
+import re
+from pathlib import PurePosixPath
+
 from ._common import check_status, mentions
 
 # The keys an `expectedFindingIds` entry may carry; `eval_grade.py --check-corpus`
 # rejects any other.
 ENTRY_KEYS = frozenset(
-    {"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf"}
+    {"id", "anyOf", "allOf", "fields", "textFields", "severityAnyOf", "near"}
 )
 
 
@@ -133,7 +146,7 @@ def _describe(expected: dict) -> str:
     parts = [f"keywords {expected.get('anyOf', [])!r}"]
     parts.extend(
         f"{key} {expected[key]!r}"
-        for key in ("allOf", "fields", "textFields")
+        for key in ("allOf", "fields", "textFields", "near")
         if key in expected
     )
     return ", ".join(parts)
@@ -159,7 +172,82 @@ def _matches(field: str, finding: dict, expected: dict) -> bool:
         mentions(text, keyword) for keyword in expected["anyOf"]
     ):
         return False
-    return all(mentions(text, keyword) for keyword in expected.get("allOf", []))
+    if not all(mentions(text, keyword) for keyword in expected.get("allOf", [])):
+        return False
+    near = expected.get("near")
+    return near is None or _is_near(finding, text, near)
+
+
+def _is_near(finding: dict, text: str, near) -> bool:
+    """True when the text names a site of `near` or the finding sits at one of its places."""
+    if not isinstance(near, dict):
+        return False
+    names = near.get("names")
+    if isinstance(names, list) and any(
+        isinstance(name, str) and _mentions_whole(text, name) for name in names
+    ):
+        return True
+    places = near.get("places")
+    window = near.get("within", 0)
+    return isinstance(places, list) and any(
+        _at_place(finding, place, window) for place in places
+    )
+
+
+def _mentions_whole(text: str, name: str) -> bool:
+    """Case-insensitive: `name` in `text`, not inside a longer word or number."""
+    return bool(name) and name_pattern(name).search(text) is not None
+
+
+def name_pattern(name: str) -> re.Pattern[str]:
+    """The pattern `near` matches `name` with: a whole word or phrase, any case.
+
+    A name that starts or ends with a word character must not touch another one,
+    so `release(` and `.release` match a call and an attribute but `release` does
+    not match inside `released`.
+    """
+    before = r"(?<!\w)" if name[0].isalnum() or name[0] == "_" else ""
+    after = r"(?!\w)" if name[-1].isalnum() or name[-1] == "_" else ""
+    return re.compile(before + re.escape(name) + after, re.IGNORECASE)
+
+
+def _at_place(finding: dict, place, window) -> bool:
+    """True when the finding's file and line fall within the place's window of it.
+
+    A place's own `within` replaces the entry's, so one entry can hold a loose
+    window around code and an exact one on a spec line.
+    """
+    if not isinstance(place, dict):
+        return False
+    window = place.get("within", window)
+    if not _is_int(window):
+        return False
+    line, place_line = finding.get("line"), place.get("line")
+    if not (_is_int(line) and _is_int(place_line)):
+        return False
+    return abs(line - place_line) <= window and _same_path_end(
+        finding.get("file"), place.get("file")
+    )
+
+
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _same_path_end(found, wanted) -> bool:
+    """True when one path's components end the other's: `src/a.py` and `repo/src/a.py`."""
+    if not (isinstance(found, str) and isinstance(wanted, str)):
+        return False
+    one, other = _components(found), _components(wanted)
+    if not one or not other:
+        return False
+    shorter, longer = sorted((one, other), key=len)
+    return longer[len(longer) - len(shorter) :] == shorter
+
+
+def _components(path: str) -> list[str]:
+    parts = PurePosixPath(path.replace("\\", "/")).parts
+    return [part for part in parts if part not in ("/", ".")]
 
 
 def finding_text(value) -> str:

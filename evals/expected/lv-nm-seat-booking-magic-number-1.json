@@ -1,0 +1,60 @@
+{
+  "fixture": "lv-nm-seat-booking-magic-number-1",
+  "description": "Generated from lv-nm-seat-booking: the one use of `GROUP_SIZE_THRESHOLD` becomes the literal `8`; a correct review reports magic-number-seat_booking-line-33.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "magic-number-seat_booking-line-33",
+          "anyOf": [
+            "magic",
+            "named constant",
+            "hardcoded",
+            "hard-coded",
+            "hard coded",
+            "unnamed",
+            "numeric literal",
+            "bare number"
+          ],
+          "severityAnyOf": [
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "price_booking"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 33
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "magic-number:1",
+        "seed": "lv-nm-seat-booking",
+        "note": "Label follows from the mutation: the one use of `GROUP_SIZE_THRESHOLD` becomes the literal `8`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Detect (Magic values)."
+      }
+    }
+  }
+}

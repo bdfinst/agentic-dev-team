@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-sec-file-share-sec-path-traversal-3",
+  "description": "Generated from lv-sec-file-share: path validation removed before a user-supplied file name is used at shares.py line 49; a correct review reports sec-path-traversal-shares-line-49.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-path-traversal-shares-line-49",
+          "anyOf": [
+            "path traversal",
+            "directory traversal",
+            "traversal",
+            "../",
+            "basename",
+            "escape"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "archive_path"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 48
+              },
+              {
+                "file": "shares.py",
+                "line": 49
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-path-traversal:3",
+        "seed": "lv-sec-file-share",
+        "note": "Label follows from the mutation: path validation removed before a user-supplied file name is used at shares.py line 49. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A01: Broken Access Control."
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "fixture": "lv-doc-timeparse-doc-wrong-return-2",
+  "description": "Generated from lv-doc-timeparse: docstring states a return value the code does not give at durations.py line 45; a correct review reports doc-wrong-return-durations-line-45.",
+  "applicableAgents": [
+    "doc-review"
+  ],
+  "agents": {
+    "doc-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "doc-wrong-return-durations-line-45",
+          "anyOf": [
+            "return"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "format_duration"
+            ],
+            "places": [
+              {
+                "file": "durations.py",
+                "line": 45
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "doc-wrong-return:2",
+        "seed": "lv-doc-timeparse",
+        "note": "Label follows from the mutation: docstring states a return value the code does not give at durations.py line 45. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/doc-review.md § API documentation."
+      }
+    }
+  }
+}
