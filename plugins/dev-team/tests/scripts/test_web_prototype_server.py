@@ -1096,7 +1096,7 @@ class FakeInstaller:
         self.commands.append(command)
         marker = wps.paths(self.repo).install_marker
         self.marker_during_run.append(
-            marker.read_text().strip() if marker.exists() else None
+            marker.read_text().split()[0] if marker.exists() else None
         )
         return self.results.pop(0)
 
@@ -1114,9 +1114,9 @@ class TestInstall:
         repo = str(main_repo)
 
         first = wps.main(["install", "--repo", repo], runtime=installer.runtime())
-        after_first = wps.install_state(wps.paths(main_repo))
+        after_first = wps.install_state(wps.paths(main_repo), main_repo)
         second = wps.main(["install", "--repo", repo], runtime=installer.runtime())
-        after_second = wps.install_state(wps.paths(main_repo))
+        after_second = wps.install_state(wps.paths(main_repo), main_repo)
 
         assert first != 0
         assert after_first is wps.InstallState.INCOMPLETE
@@ -1175,10 +1175,13 @@ class TestInstall:
         assert code == 0
         assert installer.commands == []
         assert "nothing to install" in capsys.readouterr().out
-        assert wps.install_state(wps.paths(main_repo)) is wps.InstallState.COMPLETE
+        assert (
+            wps.install_state(wps.paths(main_repo), main_repo)
+            is wps.InstallState.COMPLETE
+        )
 
     def test_no_marker_means_install_never_ran(self, main_repo):
-        assert wps.install_state(wps.paths(main_repo)) is None
+        assert wps.install_state(wps.paths(main_repo), main_repo) is None
 
     def test_the_default_runner_reports_the_exit_code_and_both_output_streams(
         self, tmp_path
@@ -1200,7 +1203,7 @@ class TestInstall:
         assert (
             _git(one, "status", "--porcelain") == "?? package-lock.json"
         )  # the test's own input
-        assert wps.install_state(wps.paths(one)) is wps.InstallState.COMPLETE
+        assert wps.install_state(wps.paths(one), one) is wps.InstallState.COMPLETE
 
 
 # --- finding and stopping ------------------------------------------------------
@@ -1221,13 +1224,14 @@ def _write_state(repo: Path, **fields) -> Path:
 
 
 def _runtime(
-    *, alive=True, answers=True, killed=None, start_time=START_EPOCH
+    *, alive=True, answers=True, killed=None, start_time=START_EPOCH, groups=None
 ) -> wps.Runtime:
     return wps.Runtime(
         leader_alive=lambda pid: alive,
         start_time=lambda pid: start_time,
         http_get=lambda url: answers,
         kill_group=(killed if killed is not None else []).append,
+        listener_groups=lambda port: groups,
     )
 
 
@@ -2430,3 +2434,169 @@ class TestHandEditedInput:
         wps.main(["install", "--status", "--repo", str(main_repo)])
 
         assert capsys.readouterr().out.strip() == "not run"
+
+
+# --- adversarial run on the PR #2599 fixes: each reproduced finding ----------
+
+
+class TestFindChecksWhoAnswers:
+    def test_a_stranger_answering_on_the_recorded_port_is_not_our_server(
+        self, main_repo, capsys
+    ):
+        _write_state(main_repo, pid=777)
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)], runtime=_runtime(groups={4242})
+        )
+
+        assert code != 0
+        assert "another process answers on port 41500" in capsys.readouterr().out
+        assert wps.paths(main_repo).state.exists()  # only stop may signal it
+
+    def test_start_refuses_while_a_stranger_answers_for_a_live_server(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+        _write_state(main_repo, pid=777)
+
+        code = wps.main(
+            ["start", "--repo", str(main_repo)], runtime=_runtime(groups={4242})
+        )
+
+        assert code == wps.EXIT_FAILED
+        assert "run stop first" in capsys.readouterr().err
+
+    def test_a_listener_in_the_recorded_group_is_our_server(self, main_repo, capsys):
+        _write_state(main_repo, pid=777)
+
+        code = wps.main(
+            ["find", "--repo", str(main_repo)], runtime=_runtime(groups={777})
+        )
+
+        assert code == wps.EXIT_OK
+        assert capsys.readouterr().out.strip() == "http://localhost:41500"
+
+
+class TestReportedUrlHost:
+    def test_a_command_bound_to_loopback_is_reported_on_the_loopback_address(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port} --host 127.0.0.1")
+
+        code = wps.main(
+            ["start", "--repo", str(main_repo)], runtime=FakeWorld().runtime()
+        )
+
+        assert code == wps.EXIT_OK
+        assert capsys.readouterr().out.splitlines()[-1] == "http://127.0.0.1:41001"
+
+    def test_a_command_that_names_no_address_is_reported_on_localhost(
+        self, main_repo, capsys
+    ):
+        _configured(main_repo, "--cmd", "serve {port}")
+
+        wps.main(["start", "--repo", str(main_repo)], runtime=FakeWorld().runtime())
+
+        assert capsys.readouterr().out.splitlines()[-1] == "http://localhost:41001"
+
+
+class TestBodiesThatSwallowAppendedArguments:
+    @pytest.mark.parametrize(
+        "body", ["vite #comment", "vite # note", "vite\nnode api.js"]
+    )
+    def test_a_comment_or_newline_after_the_framework_asks_for_a_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+
+    @pytest.mark.parametrize("body", ["vite\r", "vite \\", "vite\t--open"])
+    def test_a_control_character_or_trailing_backslash_asks_for_a_command(self, body):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+        assert "control character or a trailing backslash" in found.reason
+
+    def test_a_hash_inside_a_word_is_not_a_comment(self):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev="vite --mode a#b")}))
+
+        assert not found.needs_command
+
+
+class TestQuotedOrLongFormAddressFlags:
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ("vite '--host' 0.0.0.0", "already sets a host"),
+            ('vite "--port" 4000', "already sets a port"),
+            ("next dev --hostname 0.0.0.0", "already sets a host"),
+        ],
+    )
+    def test_a_quoted_or_long_form_flag_is_still_seen(self, body, reason):
+        found = wps.detect(FakeFiles({"package.json": _pkg(dev=body)}))
+
+        assert found.needs_command
+        assert reason in found.reason
+
+
+class TestInstallMarkerFollowsTheLockfile:
+    def test_a_lockfile_added_after_a_no_op_install_reads_incomplete(self, main_repo):
+        installer = FakeInstaller(main_repo)
+        wps.main(["install", "--repo", str(main_repo)], runtime=installer.runtime())
+        where = wps.paths(main_repo)
+        assert wps.install_state(where, main_repo) is wps.InstallState.COMPLETE
+
+        _with_lockfile(main_repo)
+
+        assert wps.install_state(where, main_repo) is wps.InstallState.INCOMPLETE
+
+    def test_a_changed_lockfile_reads_incomplete_until_installed_again(self, main_repo):
+        _with_lockfile(main_repo)
+        installer = FakeInstaller(main_repo, (0, ""), (0, ""))
+        wps.main(["install", "--repo", str(main_repo)], runtime=installer.runtime())
+        where = wps.paths(main_repo)
+
+        (main_repo / "package-lock.json").write_text('{"changed": true}\n')
+        stale = wps.install_state(where, main_repo)
+        wps.main(["install", "--repo", str(main_repo)], runtime=installer.runtime())
+
+        assert stale is wps.InstallState.INCOMPLETE
+        assert wps.install_state(where, main_repo) is wps.InstallState.COMPLETE
+
+
+class TestHostileProjectFiles:
+    def test_a_deeply_nested_package_json_falls_back_to_markers(self, tmp_path):
+        (tmp_path / "package.json").write_text("[" * 100_000)
+        (tmp_path / "vite.config.ts").write_text("")
+
+        found = wps.detect(wps.DiskFiles(tmp_path))
+
+        assert found.script is None
+        assert found.dev_command is not None
+
+    @posix_only
+    def test_a_package_json_that_is_a_device_is_not_read(self, tmp_path):
+        (tmp_path / "package.json").symlink_to("/dev/zero")
+
+        assert wps.DiskFiles(tmp_path).read_text("package.json") is None
+
+    def test_an_oversized_package_json_is_not_read(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(wps, "MAX_PROJECT_FILE_BYTES", 10)
+        (tmp_path / "package.json").write_text('{"scripts": {"dev": "vite"}}')
+
+        assert wps.DiskFiles(tmp_path).read_text("package.json") is None
+
+
+class TestStateUrl:
+    @pytest.mark.parametrize(
+        "url", ["file:///etc/hosts", "http://evil.example:80", "https://localhost:1"]
+    )
+    def test_a_recorded_url_start_never_writes_is_not_reported(
+        self, main_repo, capsys, url
+    ):
+        _write_state(main_repo, url=url)
+
+        code = wps.main(["find", "--repo", str(main_repo)], runtime=_runtime())
+
+        assert code != 0
+        assert url not in capsys.readouterr().out
+        assert not wps.paths(main_repo).state.exists()

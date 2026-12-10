@@ -201,7 +201,7 @@ SLICE_EXCLUSIONS = {
     "plan_markdown.py": "stdlib dataclasses/re only; no floor-sensitive runtime API",
     "web_prototype_server.py": (
         "stdlib argparse/collections.abc/contextlib/dataclasses/datetime/enum/"
-        "fcntl/http.client/json/os/pathlib/re/shlex/signal/socket/subprocess/sys/"
+        "fcntl/hashlib/http.client/json/os/pathlib/re/shlex/signal/socket/subprocess/sys/"
         "tempfile/time/typing/urllib only; "
         "its datetime usage is timezone-aware construction, not a floor-sensitive "
         "parse shim"

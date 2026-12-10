@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import enum
+import hashlib
 import json
 import os
 import re
@@ -102,6 +103,9 @@ ZOMBIE_STAT_PREFIX = "Z"
 #: Seconds allowed for one `ps` call that lists every process.
 PS_LISTING_TIMEOUT_S = 10
 
+#: The only URLs `start` ever records; anything else in state was hand-edited.
+STATE_URL = re.compile(r"http://(?:localhost|127\.0\.0\.1):\d{1,5}")
+
 #: The lowest pid a server can have: 0 and 1 are the kernel and init.
 LOWEST_SERVER_PID = 2
 
@@ -139,6 +143,9 @@ BIND_RACE = re.compile(
 #: digits, so clock times such as 12:30:45 do not count.
 PORT_IN_LOG_LINE = re.compile(r"(?:\bport\s+|:)(\d{4,5})\b", re.IGNORECASE)
 
+#: Largest project file `detect` reads; a package.json is far smaller.
+MAX_PROJECT_FILE_BYTES = 10 * 1024 * 1024
+
 #: Directory name under a git dir for everything the script writes.
 TOOL_DIR = "web-prototype"
 
@@ -174,7 +181,10 @@ PORT_FORMS = (
 #: After the framework, a body that runs another command (`vite & node api.js`,
 #: `vite | pino-pretty`) or goes through a runner of several (`concurrently`)
 #: would hand appended arguments to the wrong command.
-MORE_COMMANDS_AFTER = re.compile(r"[&|;]")
+MORE_COMMANDS_AFTER = re.compile(r"[&|;\n]|(?:^|\s)#")
+#: A body whose end would swallow or break appended arguments: a control
+#: character (`\r`, `\n`, ...) or a trailing backslash that escapes the space.
+UNSAFE_BODY_END = re.compile(r"[\x00-\x1f]|\\\s*$")
 #: A redirection such as `2>&1` holds an `&` but runs no other command.
 FD_REDIRECTION = re.compile(r"\d*[<>]&\d*-?")
 MULTI_COMMAND_RUNNER = re.compile(
@@ -189,7 +199,19 @@ PORT_ALREADY_SET = re.compile(r"(?<![\w-])PORT=|(?<!\S)--port\b|(?<!\S)-p(?:\s|=
 
 #: A script body that already chooses its own address: `HOST=0.0.0.0 ...`,
 #: `--host`, `-H`. Ours would then be a second, conflicting one.
-HOST_ALREADY_SET = re.compile(r"(?<![\w-])HOST=|(?<!\S)--host\b|(?<!\S)-H(?:\s|=)")
+HOST_ALREADY_SET = re.compile(
+    r"(?<![\w-])HOST=|(?<!\S)--host(?:name)?\b|(?<!\S)-H(?:\s|=)"
+)
+
+
+def _unquoted(body: str) -> str:
+    """The body with shell quoting removed, so `'--host' 0.0.0.0` reads as
+    `--host 0.0.0.0`; the body itself when it does not parse."""
+    try:
+        return " ".join(shlex.split(body))
+    except ValueError:
+        return body
+
 
 #: Config files at the project root that name a framework when no dev script
 #: exists. Order matters: SvelteKit projects carry a vite config too. `npx --no`
@@ -245,8 +267,14 @@ class DiskFiles:
         self.root = root
 
     def read_text(self, name: str) -> str | None:
+        """The file's text; None when it is missing, not a regular file (a
+        device such as /dev/zero would never end), larger than
+        `MAX_PROJECT_FILE_BYTES`, or not UTF-8."""
+        path = self.root / name
         try:
-            return (self.root / name).read_text(encoding="utf-8")
+            if not path.is_file() or path.stat().st_size > MAX_PROJECT_FILE_BYTES:
+                return None
+            return path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             return None
 
@@ -274,7 +302,7 @@ def _scripts(files: Files) -> dict[str, str]:
         return {}
     try:
         scripts = json.loads(text).get("scripts")
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         return {}
     if not isinstance(scripts, dict):
         return {}
@@ -314,7 +342,14 @@ def detect(files: Files) -> Detection:
     scripts = _scripts(files)
     chosen = next((s for s in SCRIPT_PRECEDENCE if scripts.get(s, "").strip()), None)
     if chosen is not None:
-        body = scripts[chosen].strip()
+        raw = scripts[chosen]
+        body = raw.strip()
+        if UNSAFE_BODY_END.search(raw):
+            reason = (
+                f'script "{chosen}" ends in or holds a control character or a '
+                "trailing backslash, so appended arguments would not reach it"
+            )
+            return Detection(None, chosen, install, reason)
         command = _command_for_script(chosen, body)
         if MULTI_COMMAND_RUNNER.search(body) or (
             command is not None and _port_reaches_another_command(body)
@@ -327,10 +362,10 @@ def detect(files: Files) -> Detection:
         if command is None:
             reason = f'script "{chosen}" runs "{body}", which has no known port form'
             return Detection(None, chosen, install, reason)
-        if PORT_ALREADY_SET.search(body):
+        if PORT_ALREADY_SET.search(_unquoted(body)):
             reason = f'script "{chosen}" runs "{body}", which already sets a port'
             return Detection(None, chosen, install, reason)
-        if HOST_ALREADY_SET.search(body):
+        if HOST_ALREADY_SET.search(_unquoted(body)):
             reason = f'script "{chosen}" runs "{body}", which already sets a host'
             return Detection(None, chosen, install, reason)
         return Detection(command, chosen, install, f'script "{chosen}"')
@@ -679,6 +714,13 @@ def _read_start_timeout_s(config: dict) -> int:
     )
 
 
+def _url_host(command: str) -> str:
+    """The host for the reported URL: the loopback address when the command binds
+    it, so the URL reaches the checked server even when another process holds the
+    port on ::1; else `localhost`, since a configured command may bind either."""
+    return LOOPBACK_HOST if LOOPBACK_HOST in command else "localhost"
+
+
 def resolve_command(repo: Path, config: dict) -> str:
     """The saved command if there is one, else the detected one."""
     saved = config.get("dev_command")
@@ -794,6 +836,7 @@ def read_state(where: Paths) -> dict | None:
         or isinstance(pid, bool)
         or pid < LOWEST_SERVER_PID
         or not isinstance(state.get("url"), str)
+        or not STATE_URL.fullmatch(state["url"])
     ):
         where.state.unlink(missing_ok=True)
         return None
@@ -804,6 +847,7 @@ class ServerStatus(enum.Enum):
     RUNNING = "running"
     NOT_RUNNING = "not running"
     UNRESPONSIVE = "unresponsive"  # the process lives but the URL does not answer
+    PORT_TAKEN = "port taken"  # the process lives; another process answers the URL
     UNKNOWN = "unknown"  # a live leader whose start time `ps` cannot read now
 
 
@@ -851,6 +895,9 @@ def find_server(where: Paths, rt: Runtime) -> tuple[ServerStatus, dict | None]:
         return ServerStatus.NOT_RUNNING, None
     if not rt.http_get(state["url"]):
         return ServerStatus.UNRESPONSIVE, state
+    groups = rt.listener_groups(state["port"]) if "port" in state else None
+    if groups and state["pid"] not in groups:
+        return ServerStatus.PORT_TAKEN, state
     return ServerStatus.RUNNING, state
 
 
@@ -914,6 +961,12 @@ def find_command(repo: Path, rt: Runtime, out: TextIO) -> int:
         print(
             f"no server answering: process {state['pid']} is running but "
             f"{state['url']} does not respond; run stop to end it",
+            file=out,
+        )
+    elif status is ServerStatus.PORT_TAKEN:
+        print(
+            f"no server answering: process {state['pid']} is running but another "
+            f"process answers on port {state['port']}; run stop to end it",
             file=out,
         )
     else:
@@ -989,7 +1042,7 @@ def _start_locked(
         return EXIT_OK
     if status is ServerStatus.UNKNOWN:
         raise ScriptError(_unknown_identity_message(running))
-    if status is ServerStatus.UNRESPONSIVE:
+    if status in (ServerStatus.UNRESPONSIVE, ServerStatus.PORT_TAKEN):
         raise ScriptError(
             f"process {running['pid']} from an earlier start is still running but "
             "does not answer; run stop first"
@@ -999,7 +1052,7 @@ def _start_locked(
     timeout_s = _read_start_timeout_s(config)
     for attempt in range(1, MAX_START_ATTEMPTS + 1):
         port = rt.pick_port()
-        url = f"http://localhost:{port}"
+        url = f"http://{_url_host(command)}:{port}"
         command_with_port = command.replace(PORT_PLACEHOLDER, str(port))
         proc = _spawn_and_record(where, repo, rt, command_with_port, port, url)
         print(
@@ -1041,16 +1094,38 @@ class InstallState(enum.Enum):
     COMPLETE = "complete"
 
 
-def install_state(where: Paths) -> InstallState | None:
-    """The marker's state, or None when install never ran."""
+def _lockfile_fingerprint(repo: Path) -> str:
+    """Which lockfile the project has and a hash of its bytes; `none` without one.
+    A marker records it, so a lockfile added or changed after an install makes
+    the install incomplete again."""
+    files = DiskFiles(repo)
+    for lockfile, _command in INSTALL_BY_LOCKFILE:
+        if files.exists(lockfile):
+            try:
+                digest = hashlib.sha256((repo / lockfile).read_bytes()).hexdigest()
+            except OSError:
+                digest = "unreadable"
+            return f"{lockfile}:{digest}"
+    return "none"
+
+
+def install_state(where: Paths, repo: Path) -> InstallState | None:
+    """The marker's state, or None when install never ran. A `complete` marker
+    for another lockfile, or other lockfile contents, reads as incomplete."""
     try:
-        return InstallState(where.install_marker.read_text(encoding="utf-8").strip())
-    except (FileNotFoundError, ValueError):
+        lines = where.install_marker.read_text(encoding="utf-8").split()
+        state = InstallState(lines[0])
+    except (OSError, ValueError, IndexError):
         return None
+    if state is InstallState.COMPLETE and lines[1:] != [_lockfile_fingerprint(repo)]:
+        return InstallState.INCOMPLETE
+    return state
 
 
-def _set_install_state(where: Paths, state: InstallState) -> None:
-    _write_atomic(where.install_marker, state.value + "\n")
+def _set_install_state(where: Paths, repo: Path, state: InstallState) -> None:
+    _write_atomic(
+        where.install_marker, f"{state.value}\n{_lockfile_fingerprint(repo)}\n"
+    )
 
 
 #: What `install --status` prints when install never ran in this worktree.
@@ -1059,7 +1134,7 @@ INSTALL_NOT_RUN = "not run"
 
 def install_status_command(repo: Path, out: TextIO) -> int:
     """Print the install marker's state: complete, incomplete, or not run."""
-    state = install_state(paths(repo))
+    state = install_state(paths(repo), repo)
     print(state.value if state else INSTALL_NOT_RUN, file=out)
     return EXIT_OK
 
@@ -1078,10 +1153,10 @@ def _install_locked(
 ) -> int:
     command = detect(DiskFiles(repo)).install_command
     if command is None:
-        _set_install_state(where, InstallState.COMPLETE)
+        _set_install_state(where, repo, InstallState.COMPLETE)
         print("nothing to install: no lockfile found", file=out)
         return EXIT_OK
-    _set_install_state(where, InstallState.INCOMPLETE)
+    _set_install_state(where, repo, InstallState.INCOMPLETE)
     print(f"installing dependencies: {command}", file=out, flush=True)
     code, output = rt.run_install(command, repo)
     if code != 0:
@@ -1092,7 +1167,7 @@ def _install_locked(
         )
         print("\n".join(output.splitlines()[-LOG_TAIL_LINES:]), file=err)
         return EXIT_FAILED
-    _set_install_state(where, InstallState.COMPLETE)
+    _set_install_state(where, repo, InstallState.COMPLETE)
     print("dependencies installed", file=out)
     return EXIT_OK
 
