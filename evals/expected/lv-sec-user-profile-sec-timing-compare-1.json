@@ -32,7 +32,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "confirm_email_change"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 107
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

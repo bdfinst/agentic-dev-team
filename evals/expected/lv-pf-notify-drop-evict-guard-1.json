@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "_limit",
+              "_ids",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 87
+              },
+              {
+                "file": "notify.py",
+                "line": 88
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

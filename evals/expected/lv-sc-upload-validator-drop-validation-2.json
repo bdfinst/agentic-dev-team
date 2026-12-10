@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "upload"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "upload",
+              "criterion 3",
+              "criterion #3",
+              "AC3",
+              "AC-3"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 21
+              },
+              {
+                "file": "src/upload_validator.py",
+                "line": 22
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 7
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

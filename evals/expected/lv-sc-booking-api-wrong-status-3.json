@@ -33,9 +33,7 @@
             "does not meet",
             "status code",
             "http status",
-            "wrong status",
-            "409",
-            "400"
+            "wrong status"
           ],
           "fields": [
             "issues"
@@ -46,7 +44,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "create_booking",
+              "409",
+              "400",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/booking_api.py",
+                "line": 17
+              },
+              {
+                "file": "docs/specs/booking-api.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

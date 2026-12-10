@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "post_webhook",
-            "response"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "post_webhook",
+              "response"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 59
+              },
+              {
+                "file": "notify.py",
+                "line": 60
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

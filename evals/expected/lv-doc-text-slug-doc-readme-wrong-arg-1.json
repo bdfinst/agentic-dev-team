@@ -34,7 +34,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "truncate"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 20
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

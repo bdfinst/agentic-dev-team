@@ -29,7 +29,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "latest_revision"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 62
+              },
+              {
+                "file": "exporter.py",
+                "line": 63
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

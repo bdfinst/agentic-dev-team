@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_early"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_early",
+              "estimate_payoff_penalty"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 51
+              },
+              {
+                "file": "loan_terms.py",
+                "line": 52
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

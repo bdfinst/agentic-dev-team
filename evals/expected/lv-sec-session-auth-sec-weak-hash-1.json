@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-weak-hash-1",
-  "description": "Generated from lv-sec-session-auth: strong password or signature hash replaced by MD5 or SHA-1 at auth.py line 24; a correct review reports sec-weak-hash-auth-line-24.",
+  "description": "Generated from lv-sec-session-auth: strong password or signature hash replaced by MD5 or SHA-1 at auth.py line 26; a correct review reports sec-weak-hash-auth-line-26.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-weak-hash-auth-line-24",
+          "id": "sec-weak-hash-auth-line-26",
           "anyOf": [
             "md5",
             "sha1",
@@ -37,7 +37,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "_derive"
+            ],
+            "places": [
+              {
+                "file": "auth.py",
+                "line": 26
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,
@@ -46,7 +58,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-weak-hash:1",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: strong password or signature hash replaced by MD5 or SHA-1 at auth.py line 24. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+        "note": "Label follows from the mutation: strong password or signature hash replaced by MD5 or SHA-1 at auth.py line 26. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
       }
     }
   }

@@ -30,7 +30,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "load_schedule"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 32
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -24,8 +24,7 @@
             "backwards",
             "reversed",
             "flipped",
-            "wrong way round",
-            "overdue_notice"
+            "wrong way round"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "overdue_notice"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 60
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

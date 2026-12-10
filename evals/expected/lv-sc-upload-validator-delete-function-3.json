@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "describe_size"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "describe_size",
+              "criterion 7",
+              "criterion #7",
+              "AC7",
+              "AC-7"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 27
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 11
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

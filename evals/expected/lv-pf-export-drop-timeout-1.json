@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "notify",
-            "urlopen"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "notify",
+              "urlopen"
+            ],
+            "places": [
+              {
+                "file": "export.py",
+                "line": 65
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

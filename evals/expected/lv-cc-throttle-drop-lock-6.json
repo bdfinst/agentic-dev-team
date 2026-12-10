@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "top_up",
-            "self._budget_lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "top_up",
+              "self._budget_lock"
+            ],
+            "places": [
+              {
+                "file": "throttle.py",
+                "line": 103
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "GROUP_SIZE_THRESHOLD"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "GROUP_SIZE_THRESHOLD",
+              "price_booking"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 33
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

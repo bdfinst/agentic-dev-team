@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "add_business_days"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "add_business_days",
+              "overdue_titles"
+            ],
+            "places": [
+              {
+                "file": "loans/rules.py",
+                "line": 39
+              },
+              {
+                "file": "loans/rules.py",
+                "line": 44
+              },
+              {
+                "file": "loans/rules.py",
+                "line": 45
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

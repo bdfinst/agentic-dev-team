@@ -31,7 +31,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "avatar_file"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 80
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

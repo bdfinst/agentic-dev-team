@@ -27,11 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "concrete adapter",
-            "adapter",
-            "bypass",
-            "helpdesk.application.triage_ticket",
-            "helpdesk.adapters.pager_http",
-            "adapters"
+            "bypass"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +36,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "helpdesk.application.triage_ticket",
+              "helpdesk.adapters.pager_http"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/application/triage_ticket.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

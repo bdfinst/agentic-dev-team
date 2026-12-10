@@ -18,14 +18,13 @@
           "id": "drop-guard-billing-line-42",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "late_fee"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "late_fee"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 41
+              },
+              {
+                "file": "billing.py",
+                "line": 42
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

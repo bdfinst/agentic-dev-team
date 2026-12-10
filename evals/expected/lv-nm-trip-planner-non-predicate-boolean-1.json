@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "should_rest"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "should_rest",
+              "estimate_leg_duration"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 30
+              },
+              {
+                "file": "trip_planner.py",
+                "line": 31
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

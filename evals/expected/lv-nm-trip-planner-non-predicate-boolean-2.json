@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "has_stops"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "has_stops",
+              "calculate_budget"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 45
+              },
+              {
+                "file": "trip_planner.py",
+                "line": 46
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

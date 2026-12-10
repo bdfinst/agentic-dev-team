@@ -45,7 +45,32 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "redeem",
+              "days",
+              "VALID_DAYS",
+              "today",
+              "issued_on",
+              "coupon",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/coupon_redemption.py",
+                "line": 29
+              },
+              {
+                "file": "docs/specs/coupon-redemption.md",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

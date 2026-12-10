@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "booked_slots"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "booked_slots"
+            ],
+            "places": [
+              {
+                "file": "clinic/rules.py",
+                "line": 32
+              },
+              {
+                "file": "clinic/rules.py",
+                "line": 35
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

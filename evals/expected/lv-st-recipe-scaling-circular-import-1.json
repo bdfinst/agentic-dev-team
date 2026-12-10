@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "recipes.rules",
-            "recipes.model"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "recipes.rules",
+              "recipes.model"
+            ],
+            "places": [
+              {
+                "file": "recipes/model.py",
+                "line": 6
+              },
+              {
+                "file": "recipes/rules.py",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

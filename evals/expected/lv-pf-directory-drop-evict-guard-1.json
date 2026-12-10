@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "CACHE_SIZE",
+              "_records",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 36
+              },
+              {
+                "file": "directory.py",
+                "line": 37
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

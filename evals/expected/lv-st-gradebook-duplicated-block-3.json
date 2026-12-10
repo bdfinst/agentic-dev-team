@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "weighted_average"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "weighted_average",
+              "pooled_average"
+            ],
+            "places": [
+              {
+                "file": "grades/service.py",
+                "line": 68
+              },
+              {
+                "file": "grades/service.py",
+                "line": 73
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

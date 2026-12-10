@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "penalty_amnt",
-            "penalty_amount"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "penalty_amnt",
+              "penalty_amount",
+              "estimate_payoff_penalty"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 54
+              },
+              {
+                "file": "loan_terms.py",
+                "line": 55
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

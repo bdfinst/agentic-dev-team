@@ -27,11 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "concrete adapter",
-            "adapter",
-            "bypass",
-            "fleet.application.assign_job",
-            "fleet.adapters.jobs_sqlite",
-            "adapters"
+            "bypass"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +36,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "fleet.application.assign_job",
+              "fleet.adapters.jobs_sqlite"
+            ],
+            "places": [
+              {
+                "file": "fleet/application/assign_job.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

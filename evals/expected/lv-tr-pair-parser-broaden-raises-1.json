@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_parse_pairs_rejects_one_pair_over_the_maximum"
+            ],
+            "places": [
+              {
+                "file": "test_kvparse.py",
+                "line": 32
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

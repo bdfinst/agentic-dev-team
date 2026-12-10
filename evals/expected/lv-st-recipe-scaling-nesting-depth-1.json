@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "shopping_total"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shopping_total"
+            ],
+            "places": [
+              {
+                "file": "recipes/rules.py",
+                "line": 31
+              },
+              {
+                "file": "recipes/rules.py",
+                "line": 34
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "transfer",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "transfer",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "transfers.py",
+                "line": 79
+              },
+              {
+                "file": "transfers.py",
+                "line": 83
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

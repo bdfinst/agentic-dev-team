@@ -34,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "order_total",
+              "export_csv"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 14
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

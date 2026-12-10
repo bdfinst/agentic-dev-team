@@ -34,7 +34,7 @@ def new_invite_code() -> str:
     return secrets.token_hex(8)
 
 
-def new_request_nonce() -> str:
+def new_unlock_token() -> str:
     return f"{random.getrandbits(128):032x}"
 
 

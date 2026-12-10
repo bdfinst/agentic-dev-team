@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "transfer"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "transfer"
+            ],
+            "places": [
+              {
+                "file": "transfers.py",
+                "line": 79
+              },
+              {
+                "file": "transfers.py",
+                "line": 80
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

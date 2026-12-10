@@ -27,11 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "concrete adapter",
-            "adapter",
-            "bypass",
-            "clinic.application.book_appointment",
-            "clinic.adapters.calendar_http",
-            "adapters"
+            "bypass"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +36,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clinic.application.book_appointment",
+              "clinic.adapters.calendar_http"
+            ],
+            "places": [
+              {
+                "file": "clinic/application/book_appointment.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

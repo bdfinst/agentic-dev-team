@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "receipt_line"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "receipt_line"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 52
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

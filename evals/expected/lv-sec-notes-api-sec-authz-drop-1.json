@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "get_note"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 60
+              },
+              {
+                "file": "notes.py",
+                "line": 61
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

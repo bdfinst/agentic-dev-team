@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "count_passing"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "count_passing"
+            ],
+            "places": [
+              {
+                "file": "grades/rules.py",
+                "line": 48
+              },
+              {
+                "file": "grades/rules.py",
+                "line": 51
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

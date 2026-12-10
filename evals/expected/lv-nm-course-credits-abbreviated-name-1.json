@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "ttl_credits",
-            "total_credits"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ttl_credits",
+              "total_credits",
+              "calculate_gpa"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 46
+              },
+              {
+                "file": "course_credits.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

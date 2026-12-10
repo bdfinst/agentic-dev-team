@@ -27,11 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "concrete adapter",
-            "adapter",
-            "bypass",
-            "payroll.application.approve_timesheet",
-            "payroll.adapters.bank_http",
-            "adapters"
+            "bypass"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +36,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "payroll.application.approve_timesheet",
+              "payroll.adapters.bank_http"
+            ],
+            "places": [
+              {
+                "file": "payroll/application/approve_timesheet.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

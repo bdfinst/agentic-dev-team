@@ -42,7 +42,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_water_boils_at_212_fahrenheit"
+            ],
+            "places": [
+              {
+                "file": "test_unit_convert.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -22,9 +22,7 @@
             "not awaited",
             "coroutine",
             "dangling",
-            "fire-and-forget",
-            "receive",
-            "self._store.save"
+            "fire-and-forget"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "receive",
+              "self._store.save"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 31
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

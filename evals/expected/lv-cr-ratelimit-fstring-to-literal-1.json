@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "format_status"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "format_status"
+            ],
+            "places": [
+              {
+                "file": "ratelimit.py",
+                "line": 78
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

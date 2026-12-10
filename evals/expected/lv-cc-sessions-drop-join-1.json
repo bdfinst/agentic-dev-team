@@ -26,9 +26,7 @@
             "still running",
             "not finished",
             "unfinished",
-            "orphan",
-            "stop",
-            "self._thread"
+            "orphan"
           ],
           "severityAnyOf": [
             "error",
@@ -37,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "stop"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 93
+              },
+              {
+                "file": "sessions.py",
+                "line": 94
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

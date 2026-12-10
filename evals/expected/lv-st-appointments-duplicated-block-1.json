@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "slots_needed"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "slots_needed",
+              "booked_slots"
+            ],
+            "places": [
+              {
+                "file": "clinic/rules.py",
+                "line": 38
+              },
+              {
+                "file": "clinic/rules.py",
+                "line": 41
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "shop.domain.events",
-            "shop.application.place_order",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shop.domain.events",
+              "shop.application.place_order"
+            ],
+            "places": [
+              {
+                "file": "shop/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

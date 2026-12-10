@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "rollup",
-            "scale"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "rollup",
+              "scale"
+            ],
+            "places": [
+              {
+                "file": "rollup.py",
+                "line": 35
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

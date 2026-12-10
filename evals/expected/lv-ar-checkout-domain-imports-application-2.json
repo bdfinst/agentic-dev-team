@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "shop.domain.ordering",
-            "shop.application.place_order",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shop.domain.ordering",
+              "shop.application.place_order"
+            ],
+            "places": [
+              {
+                "file": "shop/domain/ordering.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

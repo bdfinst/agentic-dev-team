@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "scale_amount"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "scale_amount",
+              "print_card"
+            ],
+            "places": [
+              {
+                "file": "recipes/service.py",
+                "line": 40
+              },
+              {
+                "file": "recipes/service.py",
+                "line": 44
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

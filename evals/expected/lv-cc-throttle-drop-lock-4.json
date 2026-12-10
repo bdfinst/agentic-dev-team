@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "bucket",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "bucket",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "throttle.py",
+                "line": 59
+              },
+              {
+                "file": "throttle.py",
+                "line": 64
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

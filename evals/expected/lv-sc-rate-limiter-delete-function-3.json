@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "reset"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reset",
+              "criterion 8",
+              "criterion #8",
+              "AC8",
+              "AC-8"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 29
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 12
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

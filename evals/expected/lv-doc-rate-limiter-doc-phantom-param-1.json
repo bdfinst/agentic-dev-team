@@ -37,7 +37,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "SlidingWindowLimiter"
+            ],
+            "places": [
+              {
+                "file": "limiter.py",
+                "line": 95
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

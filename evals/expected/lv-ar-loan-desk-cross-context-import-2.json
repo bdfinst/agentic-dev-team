@@ -24,10 +24,7 @@
             "between contexts",
             "other context",
             "context boundary",
-            "shared kernel",
-            "lending.domain.underwriting",
-            "lending.domain.servicing",
-            "context"
+            "shared kernel"
           ],
           "severityAnyOf": [
             "error"
@@ -35,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "lending.domain.underwriting",
+              "lending.domain.servicing"
+            ],
+            "places": [
+              {
+                "file": "lending/domain/underwriting.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

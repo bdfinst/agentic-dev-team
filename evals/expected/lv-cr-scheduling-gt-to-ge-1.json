@@ -30,7 +30,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_valid_slot",
+              "CLOSE_HOUR"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 16
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

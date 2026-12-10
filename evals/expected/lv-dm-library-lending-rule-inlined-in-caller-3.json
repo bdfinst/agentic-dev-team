@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "can_renew"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "can_renew",
+              "to_checkout_dto"
+            ],
+            "places": [
+              {
+                "file": "library/api/dto.py",
+                "line": 15
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

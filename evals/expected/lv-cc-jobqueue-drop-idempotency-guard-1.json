@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "submit"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "submit"
+            ],
+            "places": [
+              {
+                "file": "jobqueue.py",
+                "line": 37
+              },
+              {
+                "file": "jobqueue.py",
+                "line": 38
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

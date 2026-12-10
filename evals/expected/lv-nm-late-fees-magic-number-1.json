@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "GRACE_PERIOD_DAYS"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "GRACE_PERIOD_DAYS",
+              "calculate_late_fee"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 31
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

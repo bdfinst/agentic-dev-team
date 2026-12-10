@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "delete_note"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 107
+              },
+              {
+                "file": "notes.py",
+                "line": 108
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

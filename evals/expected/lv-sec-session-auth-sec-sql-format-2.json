@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-sql-format-2",
-  "description": "Generated from lv-sec-session-auth: SQL built by string formatting from user input at auth.py line 86; a correct review reports sec-sql-format-auth-line-86.",
+  "description": "Generated from lv-sec-session-auth: SQL built by string formatting from user input at auth.py line 89; a correct review reports sec-sql-format-auth-line-89.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-sql-format-auth-line-86",
+          "id": "sec-sql-format-auth-line-89",
           "anyOf": [
             "sql injection",
             "injection",
@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check_api_key"
+            ],
+            "places": [
+              {
+                "file": "auth.py",
+                "line": 89
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,
@@ -42,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-sql-format:2",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: SQL built by string formatting from user input at auth.py line 86. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+        "note": "Label follows from the mutation: SQL built by string formatting from user input at auth.py line 89. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
       }
     }
   }

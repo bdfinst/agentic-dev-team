@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "spend",
-            "self._budget_lock",
-            "self._audit_lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "spend",
+              "self._budget_lock",
+              "self._audit_lock"
+            ],
+            "places": [
+              {
+                "file": "throttle.py",
+                "line": 89
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

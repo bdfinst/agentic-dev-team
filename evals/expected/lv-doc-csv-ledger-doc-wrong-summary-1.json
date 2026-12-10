@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "largest_expense"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 134
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "redeem"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "redeem",
+              "criterion 2",
+              "criterion #2",
+              "AC2",
+              "AC-2"
+            ],
+            "places": [
+              {
+                "file": "src/coupon_redemption.py",
+                "line": 30
+              },
+              {
+                "file": "src/coupon_redemption.py",
+                "line": 31
+              },
+              {
+                "file": "docs/specs/coupon-redemption.md",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

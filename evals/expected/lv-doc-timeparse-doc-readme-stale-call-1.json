@@ -35,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "add_durations",
+              "sum_durations"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 21
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

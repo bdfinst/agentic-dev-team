@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "reachable",
-            "create_connection"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reachable",
+              "create_connection"
+            ],
+            "places": [
+              {
+                "file": "assets.py",
+                "line": 27
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

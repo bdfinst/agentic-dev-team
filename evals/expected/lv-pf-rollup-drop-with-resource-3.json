@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "write_csv",
-            "handle"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "write_csv",
+              "handle"
+            ],
+            "places": [
+              {
+                "file": "rollup.py",
+                "line": 48
+              },
+              {
+                "file": "rollup.py",
+                "line": 51
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

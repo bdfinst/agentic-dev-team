@@ -21,8 +21,7 @@
             "a verb",
             "verb-",
             "verb phrase",
-            "action verb",
-            "find_outliers"
+            "action verb"
           ],
           "severityAnyOf": [
             "error"
@@ -30,7 +29,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "find_outliers"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 41
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

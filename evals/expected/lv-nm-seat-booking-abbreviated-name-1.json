@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "dscnt_amount",
-            "discount_amount"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "dscnt_amount",
+              "discount_amount",
+              "price_booking"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 36
+              },
+              {
+                "file": "seat_booking.py",
+                "line": 37
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

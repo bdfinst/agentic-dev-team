@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "SECONDS_PER_HOUR"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "SECONDS_PER_HOUR",
+              "calculate_refund"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

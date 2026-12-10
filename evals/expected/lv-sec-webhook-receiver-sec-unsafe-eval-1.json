@@ -30,7 +30,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "matches_rule"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

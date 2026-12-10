@@ -45,7 +45,30 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "redeem",
+              "redemptions",
+              "MAX_REDEMPTIONS",
+              "coupon",
+              "criterion 2",
+              "criterion #2",
+              "AC2",
+              "AC-2"
+            ],
+            "places": [
+              {
+                "file": "src/coupon_redemption.py",
+                "line": 31
+              },
+              {
+                "file": "docs/specs/coupon-redemption.md",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

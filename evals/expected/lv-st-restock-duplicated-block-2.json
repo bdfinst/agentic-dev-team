@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "cases_needed"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "cases_needed",
+              "plan_order"
+            ],
+            "places": [
+              {
+                "file": "restock/service.py",
+                "line": 43
+              },
+              {
+                "file": "restock/service.py",
+                "line": 46
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

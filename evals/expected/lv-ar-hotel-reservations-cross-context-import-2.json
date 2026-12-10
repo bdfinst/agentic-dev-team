@@ -24,10 +24,7 @@
             "between contexts",
             "other context",
             "context boundary",
-            "shared kernel",
-            "hotel.domain.reservations",
-            "hotel.domain.housekeeping",
-            "context"
+            "shared kernel"
           ],
           "severityAnyOf": [
             "error"
@@ -35,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "hotel.domain.reservations",
+              "hotel.domain.housekeeping"
+            ],
+            "places": [
+              {
+                "file": "hotel/domain/reservations.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

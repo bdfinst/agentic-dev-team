@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "express_fee"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "express_fee",
+              "criterion 6",
+              "criterion #6",
+              "AC6",
+              "AC-6"
+            ],
+            "places": [
+              {
+                "file": "src/shipping_fee.py",
+                "line": 27
+              },
+              {
+                "file": "docs/specs/shipping-fee.md",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

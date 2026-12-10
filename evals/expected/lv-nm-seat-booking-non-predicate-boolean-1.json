@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_group"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_group",
+              "price_booking"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 33
+              },
+              {
+                "file": "seat_booking.py",
+                "line": 34
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

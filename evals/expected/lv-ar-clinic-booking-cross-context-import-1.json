@@ -24,10 +24,7 @@
             "between contexts",
             "other context",
             "context boundary",
-            "shared kernel",
-            "clinic.domain.billing",
-            "clinic.domain.scheduling",
-            "context"
+            "shared kernel"
           ],
           "severityAnyOf": [
             "error"
@@ -35,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clinic.domain.billing",
+              "clinic.domain.scheduling"
+            ],
+            "places": [
+              {
+                "file": "clinic/domain/billing.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

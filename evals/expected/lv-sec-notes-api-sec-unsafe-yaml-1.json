@@ -30,7 +30,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "import_notes"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 116
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

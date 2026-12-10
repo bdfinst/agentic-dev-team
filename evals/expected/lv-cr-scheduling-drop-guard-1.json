@@ -18,14 +18,13 @@
           "id": "drop-guard-scheduling-line-38",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "book"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "book"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 37
+              },
+              {
+                "file": "scheduling.py",
+                "line": 38
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

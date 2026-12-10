@@ -34,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "balance",
+              "by_category"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 25
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

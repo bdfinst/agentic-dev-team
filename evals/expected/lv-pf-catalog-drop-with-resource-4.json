@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "price_changes",
-            "conn"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "price_changes",
+              "conn"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 92
+              },
+              {
+                "file": "catalog.py",
+                "line": 97
+              },
+              {
+                "file": "catalog.py",
+                "line": 100
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

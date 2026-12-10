@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "overlaps",
+              "second",
+              "first"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 29
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

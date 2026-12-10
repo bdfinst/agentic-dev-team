@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "LONG_STAY_NIGHTS"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "LONG_STAY_NIGHTS",
+              "calculate_stay_cost"
+            ],
+            "places": [
+              {
+                "file": "pet_boarding.py",
+                "line": 32
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

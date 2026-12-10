@@ -33,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "unsubscribe"
+            ],
+            "places": [
+              {
+                "file": "bus.py",
+                "line": 46
+              },
+              {
+                "file": "bus.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

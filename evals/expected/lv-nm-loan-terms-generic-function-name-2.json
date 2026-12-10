@@ -24,8 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "estimate_payoff_penalty"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "estimate_payoff_penalty"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

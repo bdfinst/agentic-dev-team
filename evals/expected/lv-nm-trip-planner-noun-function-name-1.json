@@ -21,8 +21,7 @@
             "a verb",
             "verb-",
             "verb phrase",
-            "action verb",
-            "estimate_leg_duration"
+            "action verb"
           ],
           "severityAnyOf": [
             "error"
@@ -30,7 +29,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "estimate_leg_duration"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 27
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

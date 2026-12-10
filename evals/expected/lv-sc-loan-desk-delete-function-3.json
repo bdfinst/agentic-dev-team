@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "overdue_days"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "overdue_days",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/loan_desk.py",
+                "line": 36
+              },
+              {
+                "file": "docs/specs/loan-desk.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "remaining"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "remaining",
+              "criterion 7",
+              "criterion #7",
+              "AC7",
+              "AC-7"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 26
+              },
+              {
+                "file": "src/rate_limiter.py",
+                "line": 27
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 11
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

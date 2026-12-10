@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "snapshot",
-            "self._queue_lock",
-            "self._stats_lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "snapshot",
+              "self._queue_lock",
+              "self._stats_lock"
+            ],
+            "places": [
+              {
+                "file": "spooler.py",
+                "line": 56
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

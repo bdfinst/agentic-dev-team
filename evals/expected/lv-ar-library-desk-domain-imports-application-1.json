@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "library.domain.events",
-            "library.application.issue_loan",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "library.domain.events",
+              "library.application.issue_loan"
+            ],
+            "places": [
+              {
+                "file": "library/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

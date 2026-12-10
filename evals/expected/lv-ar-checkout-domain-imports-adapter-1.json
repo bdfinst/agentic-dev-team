@@ -26,11 +26,7 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "adapter",
-            "domain layer",
-            "shop.domain.events",
-            "shop.adapters.orders_sqlite",
-            "adapters"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shop.domain.events",
+              "shop.adapters.orders_sqlite"
+            ],
+            "places": [
+              {
+                "file": "shop/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

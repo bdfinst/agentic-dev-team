@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "book"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "book"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

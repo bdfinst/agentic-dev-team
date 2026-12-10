@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "grades.service",
-            "grades.model"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "grades.service",
+              "grades.model"
+            ],
+            "places": [
+              {
+                "file": "grades/model.py",
+                "line": 6
+              },
+              {
+                "file": "grades/service.py",
+                "line": 7
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

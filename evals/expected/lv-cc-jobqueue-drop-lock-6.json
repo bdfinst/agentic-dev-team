@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "_work",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "_work",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "jobqueue.py",
+                "line": 68
+              },
+              {
+                "file": "jobqueue.py",
+                "line": 69
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

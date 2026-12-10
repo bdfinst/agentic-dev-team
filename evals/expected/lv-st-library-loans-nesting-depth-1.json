@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "overdue_titles"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "overdue_titles"
+            ],
+            "places": [
+              {
+                "file": "loans/rules.py",
+                "line": 35
+              },
+              {
+                "file": "loans/rules.py",
+                "line": 38
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "coverage_ratio"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "coverage_ratio",
+              "to_claim_dto"
+            ],
+            "places": [
+              {
+                "file": "claims/api/dto.py",
+                "line": 14
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "_limit",
+              "_items",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 50
+              },
+              {
+                "file": "catalog.py",
+                "line": 51
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

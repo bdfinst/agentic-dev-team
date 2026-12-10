@@ -18,14 +18,13 @@
           "id": "drop-guard-ratelimit-line-49",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "validate_limits"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "validate_limits"
+            ],
+            "places": [
+              {
+                "file": "ratelimit.py",
+                "line": 48
+              },
+              {
+                "file": "ratelimit.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

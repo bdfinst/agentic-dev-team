@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_eligible"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_eligible",
+              "apply_bonus"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 63
+              },
+              {
+                "file": "payroll_run.py",
+                "line": 64
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

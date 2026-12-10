@@ -28,8 +28,7 @@
             "never trimmed",
             "never pruned",
             "never removed",
-            "without eviction",
-            "remember"
+            "without eviction"
           ],
           "severityAnyOf": [
             "error",
@@ -38,7 +37,26 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "remember",
+              "_limit",
+              "_titles",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "export.py",
+                "line": 88
+              },
+              {
+                "file": "export.py",
+                "line": 89
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

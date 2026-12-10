@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "shipping_fee"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shipping_fee",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/shipping_fee.py",
+                "line": 14
+              },
+              {
+                "file": "src/shipping_fee.py",
+                "line": 15
+              },
+              {
+                "file": "docs/specs/shipping-fee.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

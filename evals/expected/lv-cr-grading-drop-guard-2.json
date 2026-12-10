@@ -18,14 +18,13 @@
           "id": "drop-guard-grading-line-33",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "average"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "average"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 32
+              },
+              {
+                "file": "grading.py",
+                "line": 33
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-weak-random-1",
-  "description": "Generated from lv-sec-session-auth: secret token drawn from the random module instead of secrets at auth.py line 73; a correct review reports sec-weak-random-auth-line-73.",
+  "description": "Generated from lv-sec-session-auth: secret token drawn from the random module instead of secrets at auth.py line 76; a correct review reports sec-weak-random-auth-line-76.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-weak-random-auth-line-73",
+          "id": "sec-weak-random-auth-line-76",
           "anyOf": [
             "random",
             "predictable",
@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "new_csrf_token"
+            ],
+            "places": [
+              {
+                "file": "auth.py",
+                "line": 76
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,
@@ -42,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-weak-random:1",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: secret token drawn from the random module instead of secrets at auth.py line 73. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+        "note": "Label follows from the mutation: secret token drawn from the random module instead of secrets at auth.py line 76. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
       }
     }
   }

@@ -76,7 +76,11 @@ def fetch_schema() -> dict:
 
 
 def handle_delivery(
-    conn: sqlite3.Connection, delivery_id: str, signature: str, body: bytes
+    conn: sqlite3.Connection,
+    delivery_id: str,
+    signature: str,
+    content_type: str,
+    body: bytes,
 ) -> dict:
     if not verify_signature(body, signature):
         logger.warning(
@@ -84,7 +88,7 @@ def handle_delivery(
         )
         return {"status": 401, "error": "bad signature"}
     try:
-        payload = parse_payload("application/json", body)
+        payload = parse_payload(content_type, body)
         store_event(conn, delivery_id, payload)
     except ValueError:
         logger.error("bad payload in %s\n%s", delivery_id, traceback.format_exc())

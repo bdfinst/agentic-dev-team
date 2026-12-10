@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "remaining_uses"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "remaining_uses",
+              "criterion 6",
+              "criterion #6",
+              "AC6",
+              "AC-6"
+            ],
+            "places": [
+              {
+                "file": "src/coupon_redemption.py",
+                "line": 36
+              },
+              {
+                "file": "docs/specs/coupon-redemption.md",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

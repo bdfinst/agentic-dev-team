@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "summary"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "summary"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 63
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

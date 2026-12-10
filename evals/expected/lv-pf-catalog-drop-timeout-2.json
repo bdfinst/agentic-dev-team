@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "ping",
-            "HTTPSConnection"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ping",
+              "HTTPSConnection"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 35
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

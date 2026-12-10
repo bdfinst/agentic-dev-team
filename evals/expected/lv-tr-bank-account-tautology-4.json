@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_withdrawing_exactly_to_the_overdraft_limit_is_allowed"
+            ],
+            "places": [
+              {
+                "file": "test_account.py",
+                "line": 24
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

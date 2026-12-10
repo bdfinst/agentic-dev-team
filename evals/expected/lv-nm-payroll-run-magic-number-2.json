@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "REGULAR_HOURS_LIMIT"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "REGULAR_HOURS_LIMIT",
+              "_overtime_hours"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 24
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -33,9 +33,7 @@
             "does not meet",
             "status code",
             "http status",
-            "wrong status",
-            "400",
-            "422"
+            "wrong status"
           ],
           "fields": [
             "issues"
@@ -46,7 +44,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "upload",
+              "400",
+              "422",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 18
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -25,8 +25,7 @@
             "builds its own",
             "creates its own",
             "constructs its own",
-            "own instance",
-            "ConsolePrinter"
+            "own instance"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ConsolePrinter",
+              "__init__"
+            ],
+            "places": [
+              {
+                "file": "recipes/service.py",
+                "line": 31
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

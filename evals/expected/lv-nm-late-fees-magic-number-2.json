@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "DAILY_FEE_RATE"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "DAILY_FEE_RATE",
+              "calculate_late_fee"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 34
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

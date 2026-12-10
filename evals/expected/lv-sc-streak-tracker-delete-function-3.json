@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "badge"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "badge",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/streak_tracker.py",
+                "line": 39
+              },
+              {
+                "file": "src/streak_tracker.py",
+                "line": 40
+              },
+              {
+                "file": "docs/specs/streak-tracker.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

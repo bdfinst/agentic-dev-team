@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_slugify_rejects_a_non_string_title"
+            ],
+            "places": [
+              {
+                "file": "test_textkit.py",
+                "line": 28
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

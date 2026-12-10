@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "TokenBucket"
+            ],
+            "places": [
+              {
+                "file": "limiter.py",
+                "line": 13
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

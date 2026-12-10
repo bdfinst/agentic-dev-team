@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_receiving_a_non_positive_quantity_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_inventory.py",
+                "line": 59
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

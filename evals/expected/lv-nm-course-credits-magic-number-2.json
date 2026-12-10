@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "HONORS_GPA"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "HONORS_GPA",
+              "check_standing"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 53
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

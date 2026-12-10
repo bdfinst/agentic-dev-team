@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_withheld"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_withheld",
+              "_withholding"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 36
+              },
+              {
+                "file": "payroll_run.py",
+                "line": 37
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

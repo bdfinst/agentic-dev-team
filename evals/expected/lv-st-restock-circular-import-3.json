@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "restock.service",
-            "restock.rules"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "restock.service",
+              "restock.rules"
+            ],
+            "places": [
+              {
+                "file": "restock/rules.py",
+                "line": 6
+              },
+              {
+                "file": "restock/service.py",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

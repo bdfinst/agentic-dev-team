@@ -24,9 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "find_full_days",
-            "do_work"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "find_full_days",
+              "do_work"
+            ],
+            "places": [
+              {
+                "file": "pet_boarding.py",
+                "line": 46
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

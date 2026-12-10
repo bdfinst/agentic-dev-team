@@ -35,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "slugify",
+              "make_slug"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 19
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

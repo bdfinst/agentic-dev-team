@@ -25,9 +25,7 @@
             "sets the state directly",
             "directly assign",
             "anemic",
-            "state transition",
-            "reject",
-            "_status"
+            "state transition"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +34,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reject",
+              "_status",
+              "reject_loan"
+            ],
+            "places": [
+              {
+                "file": "lending/application/service.py",
+                "line": 36
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

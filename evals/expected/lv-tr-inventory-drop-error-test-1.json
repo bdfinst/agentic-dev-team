@@ -20,21 +20,13 @@
         {
           "id": "drop-error-test-test_inventory-line-58",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "error path",
             "error case",
             "error handling",
             "exception",
             "invalid input",
-            "failure path"
+            "failure path",
+            "raises"
           ],
           "fields": [
             "issues"
@@ -46,7 +38,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "receive",
+              "Inventory",
+              "received quantity must be positive"
+            ],
+            "places": [
+              {
+                "file": "test_inventory.py",
+                "line": 57
+              },
+              {
+                "file": "test_inventory.py",
+                "line": 58
+              },
+              {
+                "file": "inventory.py",
+                "line": 13
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

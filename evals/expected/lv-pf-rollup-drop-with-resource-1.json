@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "rollup",
-            "conn"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "rollup",
+              "conn"
+            ],
+            "places": [
+              {
+                "file": "rollup.py",
+                "line": 30
+              },
+              {
+                "file": "rollup.py",
+                "line": 35
+              },
+              {
+                "file": "rollup.py",
+                "line": 36
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

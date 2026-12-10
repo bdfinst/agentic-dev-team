@@ -32,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "validate_limits",
+              "window"
+            ],
+            "places": [
+              {
+                "file": "ratelimit.py",
+                "line": 51
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

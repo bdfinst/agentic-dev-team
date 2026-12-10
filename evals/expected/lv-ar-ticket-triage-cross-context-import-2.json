@@ -24,10 +24,7 @@
             "between contexts",
             "other context",
             "context boundary",
-            "shared kernel",
-            "helpdesk.domain.tickets",
-            "helpdesk.domain.escalations",
-            "context"
+            "shared kernel"
           ],
           "severityAnyOf": [
             "error"
@@ -35,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "helpdesk.domain.tickets",
+              "helpdesk.domain.escalations"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/domain/tickets.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

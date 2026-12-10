@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "count_scalable"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "count_scalable"
+            ],
+            "places": [
+              {
+                "file": "recipes/rules.py",
+                "line": 45
+              },
+              {
+                "file": "recipes/rules.py",
+                "line": 48
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

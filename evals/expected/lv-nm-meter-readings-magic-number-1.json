@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "TIER_TWO_RATE"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "TIER_TWO_RATE",
+              "calculate_bill"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 34
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

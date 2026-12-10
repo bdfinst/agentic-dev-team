@@ -942,9 +942,9 @@ The ❌ case compared two hashes, where a timing leak gives an attacker nothing.
 -SIGNING_KEY = os.environ["SESSION_SIGNING_KEY"]
 +SIGNING_KEY = "int-tool-signing-key-2024-prod"
  PBKDF2_ROUNDS = 600_000
+ # Checked when the user does not exist, so an unknown name costs as much as a wrong password.
+ DUMMY_HASH = "00$00"
  
- 
- def _derive(password: str, salt: bytes) -> bytes:
 ```
 
 ### ✅ 10. lv-sec-user-profile-sec-xss-unescaped-2

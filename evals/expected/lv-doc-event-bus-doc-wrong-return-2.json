@@ -26,7 +26,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "unsubscribe"
+            ],
+            "places": [
+              {
+                "file": "bus.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

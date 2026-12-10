@@ -35,7 +35,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "download_failed"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 138
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

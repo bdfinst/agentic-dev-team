@@ -32,7 +32,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check_signature"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 69
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

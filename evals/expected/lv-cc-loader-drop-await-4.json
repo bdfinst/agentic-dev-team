@@ -22,9 +22,7 @@
             "not awaited",
             "coroutine",
             "dangling",
-            "fire-and-forget",
-            "warm",
-            "asyncio.gather"
+            "fire-and-forget"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "warm",
+              "asyncio.gather"
+            ],
+            "places": [
+              {
+                "file": "loader.py",
+                "line": 60
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

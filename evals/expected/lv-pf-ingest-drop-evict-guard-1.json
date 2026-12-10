@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "_limit",
+              "_ids",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "ingest.py",
+                "line": 125
+              },
+              {
+                "file": "ingest.py",
+                "line": 126
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -32,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "line_total",
+              "quantity"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 19
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

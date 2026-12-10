@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "round_up_half"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "round_up_half",
+              "base_total"
+            ],
+            "places": [
+              {
+                "file": "shipping/rules.py",
+                "line": 41
+              },
+              {
+                "file": "shipping/rules.py",
+                "line": 46
+              },
+              {
+                "file": "shipping/rules.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

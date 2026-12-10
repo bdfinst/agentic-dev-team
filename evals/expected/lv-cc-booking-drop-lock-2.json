@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "release",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "release",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "booking.py",
+                "line": 30
+              },
+              {
+                "file": "booking.py",
+                "line": 33
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

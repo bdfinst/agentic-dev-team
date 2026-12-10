@@ -30,8 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "price_lines"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +39,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "price_lines"
+            ],
+            "places": [
+              {
+                "file": "pricing.py",
+                "line": 62
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

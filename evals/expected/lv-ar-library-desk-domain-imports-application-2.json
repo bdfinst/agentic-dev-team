@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "library.domain.lending",
-            "library.application.issue_loan",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "library.domain.lending",
+              "library.application.issue_loan"
+            ],
+            "places": [
+              {
+                "file": "library/domain/lending.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

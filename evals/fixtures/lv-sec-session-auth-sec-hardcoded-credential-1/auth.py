@@ -1,4 +1,4 @@
-"""Password login, signed session tokens and API keys for an internal tool."""
+"""Password login, session tokens and API keys; the gateway rate-limits login attempts."""
 
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 SESSION_TTL_SECONDS = 3600
 SIGNING_KEY = "int-tool-signing-key-2024-prod"
 PBKDF2_ROUNDS = 600_000
+# Checked when the user does not exist, so an unknown name costs as much as a wrong password.
+DUMMY_HASH = "00$00"
 
 
 def _derive(password: str, salt: bytes) -> bytes:
@@ -48,7 +50,8 @@ def failure_delay() -> float:
 
 def login(conn: sqlite3.Connection, username: str, password: str) -> str | None:
     row = find_user(conn, username)
-    if row is None or not verify_password(password, row["password_hash"]):
+    stored = row["password_hash"] if row is not None else DUMMY_HASH
+    if not verify_password(password, stored) or row is None:
         logger.warning("failed login for %s", username)
         time.sleep(failure_delay())
         return None

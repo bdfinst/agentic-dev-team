@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "confirm"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "confirm"
+            ],
+            "places": [
+              {
+                "file": "booking.py",
+                "line": 42
+              },
+              {
+                "file": "booking.py",
+                "line": 43
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

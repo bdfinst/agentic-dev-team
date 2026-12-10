@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "reap",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reap",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 53
+              },
+              {
+                "file": "sessions.py",
+                "line": 55
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

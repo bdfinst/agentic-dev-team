@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "to_cents"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "to_cents",
+              "total_for_period"
+            ],
+            "places": [
+              {
+                "file": "ledger/rules.py",
+                "line": 39
+              },
+              {
+                "file": "ledger/rules.py",
+                "line": 43
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

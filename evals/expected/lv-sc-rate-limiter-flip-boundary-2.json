@@ -45,7 +45,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check",
+              "MAX_CLIENT_ID_LENGTH",
+              "client_id",
+              "criterion 6",
+              "criterion #6",
+              "AC6",
+              "AC-6"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 19
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

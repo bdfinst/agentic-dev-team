@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "load_ledger"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 81
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

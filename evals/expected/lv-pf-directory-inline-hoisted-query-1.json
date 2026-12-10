@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "load_users",
-            "teams"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "load_users",
+              "teams"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 54
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

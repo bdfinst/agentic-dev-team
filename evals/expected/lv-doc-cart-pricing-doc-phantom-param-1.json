@@ -37,7 +37,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "order_total"
+            ],
+            "places": [
+              {
+                "file": "cart.py",
+                "line": 140
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

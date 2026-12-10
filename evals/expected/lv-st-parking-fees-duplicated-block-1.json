@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "billable_hours"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "billable_hours",
+              "lot_revenue"
+            ],
+            "places": [
+              {
+                "file": "parking/rules.py",
+                "line": 36
+              },
+              {
+                "file": "parking/rules.py",
+                "line": 40
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

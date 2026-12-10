@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_to_roman_uses_subtractive_pairs"
+            ],
+            "places": [
+              {
+                "file": "test_roman.py",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

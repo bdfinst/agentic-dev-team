@@ -22,9 +22,7 @@
             "not awaited",
             "coroutine",
             "dangling",
-            "fire-and-forget",
-            "receive_many",
-            "asyncio.gather"
+            "fire-and-forget"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "receive_many",
+              "asyncio.gather"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 37
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

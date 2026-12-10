@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "CREDITS_TO_GRADUATE"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "CREDITS_TO_GRADUATE",
+              "find_missing_credits"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 64
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

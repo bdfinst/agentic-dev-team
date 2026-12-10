@@ -32,7 +32,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "pass_rate",
+              "score",
+              "PASS_MARK"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

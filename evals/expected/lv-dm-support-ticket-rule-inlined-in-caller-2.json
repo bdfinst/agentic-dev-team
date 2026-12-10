@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "priority_score"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "priority_score",
+              "to_ticket_dto"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/api/dto.py",
+                "line": 14
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

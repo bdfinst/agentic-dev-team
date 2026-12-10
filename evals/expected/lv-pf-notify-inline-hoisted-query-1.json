@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "deliver_all",
-            "signature"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "deliver_all",
+              "signature"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 72
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

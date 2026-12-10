@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "has_open_balance"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "has_open_balance",
+              "build_reminder"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 50
+              },
+              {
+                "file": "late_fees.py",
+                "line": 51
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

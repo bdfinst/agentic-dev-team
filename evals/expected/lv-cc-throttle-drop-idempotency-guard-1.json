@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "refund"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "refund"
+            ],
+            "places": [
+              {
+                "file": "throttle.py",
+                "line": 108
+              },
+              {
+                "file": "throttle.py",
+                "line": 109
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

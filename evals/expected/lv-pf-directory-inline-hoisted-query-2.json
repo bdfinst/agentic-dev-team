@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "access_levels",
-            "admin_level"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "access_levels",
+              "admin_level"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 67
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

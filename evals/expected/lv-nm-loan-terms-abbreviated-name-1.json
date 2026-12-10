@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "pymnt_count",
-            "payment_count"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "pymnt_count",
+              "payment_count",
+              "calculate_payment"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 31
+              },
+              {
+                "file": "loan_terms.py",
+                "line": 32
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

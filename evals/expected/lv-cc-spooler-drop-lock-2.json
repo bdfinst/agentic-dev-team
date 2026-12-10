@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "next_job",
-            "self._queue_lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "next_job",
+              "self._queue_lock"
+            ],
+            "places": [
+              {
+                "file": "spooler.py",
+                "line": 31
+              },
+              {
+                "file": "spooler.py",
+                "line": 33
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

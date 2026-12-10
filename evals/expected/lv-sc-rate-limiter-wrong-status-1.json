@@ -33,9 +33,7 @@
             "does not meet",
             "status code",
             "http status",
-            "wrong status",
-            "429",
-            "400"
+            "wrong status"
           ],
           "fields": [
             "issues"
@@ -46,7 +44,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check",
+              "429",
+              "400",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 23
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -24,8 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "find_missing_credits"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "find_missing_credits"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 59
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

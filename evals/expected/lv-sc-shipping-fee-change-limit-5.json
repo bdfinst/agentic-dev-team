@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "INTERNATIONAL_DAYS"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "INTERNATIONAL_DAYS",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/shipping_fee.py",
+                "line": 5
+              },
+              {
+                "file": "docs/specs/shipping-fee.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

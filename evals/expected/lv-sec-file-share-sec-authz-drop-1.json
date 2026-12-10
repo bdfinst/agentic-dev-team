@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "revoke_link"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 99
+              },
+              {
+                "file": "shares.py",
+                "line": 100
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

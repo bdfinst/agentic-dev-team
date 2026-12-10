@@ -33,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shipping_cost"
+            ],
+            "places": [
+              {
+                "file": "cart.py",
+                "line": 119
+              },
+              {
+                "file": "cart.py",
+                "line": 120
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "deliver_all",
-            "SMTP"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "deliver_all",
+              "SMTP"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 70
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

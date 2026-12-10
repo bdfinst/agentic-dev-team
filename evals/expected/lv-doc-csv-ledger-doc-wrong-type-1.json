@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "balance"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 96
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

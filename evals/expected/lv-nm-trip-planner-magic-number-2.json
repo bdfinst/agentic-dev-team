@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "REST_BREAK_MINUTES"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "REST_BREAK_MINUTES",
+              "estimate_leg_duration"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 33
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

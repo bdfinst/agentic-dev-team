@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "get_booking"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "get_booking",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/booking_api.py",
+                "line": 23
+              },
+              {
+                "file": "src/booking_api.py",
+                "line": 24
+              },
+              {
+                "file": "docs/specs/booking-api.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

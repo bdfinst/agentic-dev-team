@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "search_notes"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 68
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

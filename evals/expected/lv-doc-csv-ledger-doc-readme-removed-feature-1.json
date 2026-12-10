@@ -34,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "largest_expense",
+              "to_json"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 16
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

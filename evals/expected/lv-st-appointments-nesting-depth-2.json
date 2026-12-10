@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "count_conflicts"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "count_conflicts"
+            ],
+            "places": [
+              {
+                "file": "clinic/rules.py",
+                "line": 47
+              },
+              {
+                "file": "clinic/rules.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

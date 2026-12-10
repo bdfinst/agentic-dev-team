@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "withheld_amnt",
-            "withheld_amount"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "withheld_amnt",
+              "withheld_amount",
+              "calculate_net_pay"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 45
+              },
+              {
+                "file": "payroll_run.py",
+                "line": 46
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

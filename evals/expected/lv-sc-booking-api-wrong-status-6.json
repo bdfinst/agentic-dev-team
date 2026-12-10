@@ -33,9 +33,7 @@
             "does not meet",
             "status code",
             "http status",
-            "wrong status",
-            "200",
-            "201"
+            "wrong status"
           ],
           "fields": [
             "issues"
@@ -46,7 +44,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "get_booking",
+              "200",
+              "201",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/booking_api.py",
+                "line": 26
+              },
+              {
+                "file": "docs/specs/booking-api.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

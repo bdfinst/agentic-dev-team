@@ -24,8 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "summarize_run"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "summarize_run"
+            ],
+            "places": [
+              {
+                "file": "payroll_run.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

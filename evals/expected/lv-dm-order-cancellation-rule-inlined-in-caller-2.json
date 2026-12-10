@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "discount_amount"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "discount_amount",
+              "to_order_dto"
+            ],
+            "places": [
+              {
+                "file": "shop/api/dto.py",
+                "line": 14
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

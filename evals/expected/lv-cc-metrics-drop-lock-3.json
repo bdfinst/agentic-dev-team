@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "record_event",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "record_event",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "metrics.py",
+                "line": 43
+              },
+              {
+                "file": "metrics.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

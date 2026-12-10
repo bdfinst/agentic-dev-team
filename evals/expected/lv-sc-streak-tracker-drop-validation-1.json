@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "check_in"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check_in",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/streak_tracker.py",
+                "line": 21
+              },
+              {
+                "file": "src/streak_tracker.py",
+                "line": 22
+              },
+              {
+                "file": "docs/specs/streak-tracker.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

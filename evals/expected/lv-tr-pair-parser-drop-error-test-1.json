@@ -20,21 +20,13 @@
         {
           "id": "drop-error-test-test_kvparse-line-30",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "error path",
             "error case",
             "error handling",
             "exception",
             "invalid input",
-            "failure path"
+            "failure path",
+            "raises"
           ],
           "fields": [
             "issues"
@@ -46,7 +38,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "parse_pairs",
+              "too many pairs"
+            ],
+            "places": [
+              {
+                "file": "test_kvparse.py",
+                "line": 27
+              },
+              {
+                "file": "test_kvparse.py",
+                "line": 28
+              },
+              {
+                "file": "kvparse.py",
+                "line": 23
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

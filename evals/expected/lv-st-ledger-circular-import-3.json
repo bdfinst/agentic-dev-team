@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "ledger.service",
-            "ledger.rules"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ledger.service",
+              "ledger.rules"
+            ],
+            "places": [
+              {
+                "file": "ledger/rules.py",
+                "line": 8
+              },
+              {
+                "file": "ledger/service.py",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

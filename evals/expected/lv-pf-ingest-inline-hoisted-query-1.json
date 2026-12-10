@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "label_events",
-            "host"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "label_events",
+              "host"
+            ],
+            "places": [
+              {
+                "file": "ingest.py",
+                "line": 105
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

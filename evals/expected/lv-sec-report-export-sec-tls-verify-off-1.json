@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "upload"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 92
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

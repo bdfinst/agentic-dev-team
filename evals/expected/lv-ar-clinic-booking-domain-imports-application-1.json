@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "clinic.domain.billing",
-            "clinic.application.book_appointment",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clinic.domain.billing",
+              "clinic.application.book_appointment"
+            ],
+            "places": [
+              {
+                "file": "clinic/domain/billing.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

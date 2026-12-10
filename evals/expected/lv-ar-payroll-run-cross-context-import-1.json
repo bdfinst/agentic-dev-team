@@ -24,10 +24,7 @@
             "between contexts",
             "other context",
             "context boundary",
-            "shared kernel",
-            "payroll.domain.payments",
-            "payroll.domain.timekeeping",
-            "context"
+            "shared kernel"
           ],
           "severityAnyOf": [
             "error"
@@ -35,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "payroll.domain.payments",
+              "payroll.domain.timekeeping"
+            ],
+            "places": [
+              {
+                "file": "payroll/domain/payments.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

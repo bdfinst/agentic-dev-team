@@ -26,11 +26,7 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "adapter",
-            "domain layer",
-            "clinic.domain.billing",
-            "clinic.adapters.calendar_http",
-            "adapters"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clinic.domain.billing",
+              "clinic.adapters.calendar_http"
+            ],
+            "places": [
+              {
+                "file": "clinic/domain/billing.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

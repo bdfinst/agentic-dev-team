@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "REQUEST_LIMIT"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "REQUEST_LIMIT",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 1
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

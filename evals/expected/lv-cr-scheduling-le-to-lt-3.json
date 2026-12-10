@@ -32,7 +32,22 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "next_open_start",
+              "CLOSE_HOUR",
+              "hour",
+              "length"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 67
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

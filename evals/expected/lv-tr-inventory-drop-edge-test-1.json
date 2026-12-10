@@ -20,20 +20,12 @@
         {
           "id": "drop-edge-test-test_inventory-line-31",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "edge case",
             "edge-case",
             "boundary",
             "empty input",
-            "empty case"
+            "empty case",
+            "at the limit"
           ],
           "fields": [
             "issues"
@@ -45,7 +37,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reserve",
+              "available"
+            ],
+            "places": [
+              {
+                "file": "test_inventory.py",
+                "line": 28
+              },
+              {
+                "file": "test_inventory.py",
+                "line": 29
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

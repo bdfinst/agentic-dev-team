@@ -32,7 +32,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "verify_legacy_token"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 32
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

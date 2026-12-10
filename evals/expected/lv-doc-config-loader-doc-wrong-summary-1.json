@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "from_env"
+            ],
+            "places": [
+              {
+                "file": "settings.py",
+                "line": 74
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

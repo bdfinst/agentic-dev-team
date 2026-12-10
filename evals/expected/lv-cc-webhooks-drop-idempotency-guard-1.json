@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "receive"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "receive"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 23
+              },
+              {
+                "file": "webhooks.py",
+                "line": 24
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

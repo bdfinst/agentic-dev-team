@@ -19,9 +19,7 @@
           "anyOf": [
             "misleading",
             "opposite",
-            "contradict",
-            "invalid_legs",
-            "valid_legs"
+            "contradict"
           ],
           "severityAnyOf": [
             "error"
@@ -29,7 +27,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "invalid_legs",
+              "valid_legs",
+              "calculate_budget"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 48
+              },
+              {
+                "file": "trip_planner.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "is_affordable"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_affordable",
+              "to_loan_dto"
+            ],
+            "places": [
+              {
+                "file": "lending/api/dto.py",
+                "line": 15
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

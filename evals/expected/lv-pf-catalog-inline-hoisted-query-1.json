@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "price_changes",
-            "margin"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "price_changes",
+              "margin"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 97
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

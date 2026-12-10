@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "FREE_SHIPPING_CENTS"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "FREE_SHIPPING_CENTS",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/shipping_fee.py",
+                "line": 1
+              },
+              {
+                "file": "docs/specs/shipping-fee.md",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

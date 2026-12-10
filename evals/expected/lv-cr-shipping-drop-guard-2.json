@@ -18,14 +18,13 @@
           "id": "drop-guard-shipping-line-37",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "shipping_cost"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shipping_cost"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 36
+              },
+              {
+                "file": "shipping.py",
+                "line": 37
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

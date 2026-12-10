@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shipping_cost",
+              "order_total",
+              "FREE_SHIPPING_OVER"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

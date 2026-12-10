@@ -42,8 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -52,7 +51,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "loader.py",
+                "line": 21
+              },
+              {
+                "file": "loader.py",
+                "line": 26
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -24,9 +24,7 @@
             "returns the entity",
             "exposes the entity",
             "leaks the entity",
-            "leaking the entity",
-            "to_shift_dto",
-            "shift"
+            "leaking the entity"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shift",
+              "get_shift"
+            ],
+            "places": [
+              {
+                "file": "rostering/api/handlers.py",
+                "line": 12
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

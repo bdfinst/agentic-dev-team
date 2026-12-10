@@ -30,10 +30,7 @@
             "memory growth",
             "memory leak",
             "without a limit",
-            "no limit",
-            "__init__",
-            "deque",
-            "maxlen"
+            "no limit"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "__init__",
+              "recent"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 31
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

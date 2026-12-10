@@ -30,7 +30,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "late_fee",
+              "days_overdue"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 42
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

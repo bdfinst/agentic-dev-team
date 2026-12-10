@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-reword-docstring",
-  "description": "Generated from lv-sec-session-auth: wording of auth.py line 45 changed, meaning kept; a correct review reports nothing.",
+  "description": "Generated from lv-sec-session-auth: wording of auth.py line 47 changed, meaning kept; a correct review reports nothing.",
   "applicableAgents": [
     "security-review"
   ],
@@ -21,7 +21,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-reword-docstring",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: wording of auth.py line 45 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
+        "note": "Label follows from the mutation: wording of auth.py line 47 changed, meaning kept. maxFindings is the seed's cap of 0, not measured against a live run."
       }
     }
   }

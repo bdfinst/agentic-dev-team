@@ -30,9 +30,7 @@
             "within the loop",
             "repeated query",
             "repeated read",
-            "repeatedly",
-            "apply_discount",
-            "percent"
+            "repeatedly"
           ],
           "severityAnyOf": [
             "error",
@@ -41,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "apply_discount",
+              "percent"
+            ],
+            "places": [
+              {
+                "file": "pricing.py",
+                "line": 73
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

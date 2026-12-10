@@ -24,9 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "check_rollover",
-            "do_work"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check_rollover",
+              "do_work"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 54
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "slugify"
+            ],
+            "places": [
+              {
+                "file": "textkit.py",
+                "line": 23
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

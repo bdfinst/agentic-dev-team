@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "label_events",
-            "conn"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "label_events",
+              "conn"
+            ],
+            "places": [
+              {
+                "file": "ingest.py",
+                "line": 101
+              },
+              {
+                "file": "ingest.py",
+                "line": 106
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

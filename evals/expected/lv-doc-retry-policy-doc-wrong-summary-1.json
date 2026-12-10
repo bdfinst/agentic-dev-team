@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_retryable"
+            ],
+            "places": [
+              {
+                "file": "retry.py",
+                "line": 83
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

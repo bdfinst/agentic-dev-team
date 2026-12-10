@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "touch",
-            "self._lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "touch",
+              "self._lock"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 35
+              },
+              {
+                "file": "sessions.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

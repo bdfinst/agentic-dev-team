@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "MAX_FILES"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "MAX_FILES",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 4
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

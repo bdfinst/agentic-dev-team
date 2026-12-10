@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_a_new_account_starts_with_zero_balance"
+            ],
+            "places": [
+              {
+                "file": "test_account.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

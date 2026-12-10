@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "needs_reorder",
+              "REORDER_POINT",
+              "stock"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 42
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -42,7 +42,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_deposit_increases_the_balance"
+            ],
+            "places": [
+              {
+                "file": "test_account.py",
+                "line": 11
+              },
+              {
+                "file": "test_account.py",
+                "line": 12
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

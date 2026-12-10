@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_a_range_ending_before_it_starts_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_ranges.py",
+                "line": 60
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

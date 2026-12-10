@@ -34,7 +34,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "get_int"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 22
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

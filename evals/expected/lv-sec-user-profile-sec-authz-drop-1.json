@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "update_bio"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 46
+              },
+              {
+                "file": "profiles.py",
+                "line": 47
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

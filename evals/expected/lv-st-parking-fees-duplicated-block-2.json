@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "billable_hours"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "billable_hours",
+              "longest_stay_hours"
+            ],
+            "places": [
+              {
+                "file": "parking/service.py",
+                "line": 53
+              },
+              {
+                "file": "parking/service.py",
+                "line": 56
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

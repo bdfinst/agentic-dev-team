@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "check"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check",
+              "criterion 6",
+              "criterion #6",
+              "AC6",
+              "AC-6"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 18
+              },
+              {
+                "file": "src/rate_limiter.py",
+                "line": 19
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

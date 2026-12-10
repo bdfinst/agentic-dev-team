@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_empty_cart_has_zero_subtotal"
+            ],
+            "places": [
+              {
+                "file": "test_cart.py",
+                "line": 11
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

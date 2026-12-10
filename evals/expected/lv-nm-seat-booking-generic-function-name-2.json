@@ -24,8 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "find_expired_holds"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "find_expired_holds"
+            ],
+            "places": [
+              {
+                "file": "seat_booking.py",
+                "line": 40
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

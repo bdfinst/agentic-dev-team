@@ -24,8 +24,7 @@
             "backwards",
             "reversed",
             "flipped",
-            "wrong way round",
-            "summary"
+            "wrong way round"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "summary"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 61
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

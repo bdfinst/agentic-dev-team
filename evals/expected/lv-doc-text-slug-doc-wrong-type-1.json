@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "word_count"
+            ],
+            "places": [
+              {
+                "file": "textkit.py",
+                "line": 58
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_weeks_counts_only_whole_weeks"
+            ],
+            "places": [
+              {
+                "file": "test_ranges.py",
+                "line": 20
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

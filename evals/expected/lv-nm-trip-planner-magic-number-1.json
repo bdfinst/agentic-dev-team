@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "MAX_CONTINUOUS_HOURS"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "MAX_CONTINUOUS_HOURS",
+              "estimate_leg_duration"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 30
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "CACHE_LIMIT",
+              "_rates",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "pricing.py",
+                "line": 41
+              },
+              {
+                "file": "pricing.py",
+                "line": 42
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

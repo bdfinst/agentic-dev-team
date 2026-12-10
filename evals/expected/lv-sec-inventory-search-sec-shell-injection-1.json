@@ -29,7 +29,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "print_label"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 79
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

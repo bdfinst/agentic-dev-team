@@ -42,7 +42,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_slugify_never_ends_with_a_hyphen_after_cutting"
+            ],
+            "places": [
+              {
+                "file": "test_textkit.py",
+                "line": 24
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

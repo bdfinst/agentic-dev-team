@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "MAX_NAME_LENGTH"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "MAX_NAME_LENGTH",
+              "criterion 6",
+              "criterion #6",
+              "AC6",
+              "AC-6"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 5
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 10
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

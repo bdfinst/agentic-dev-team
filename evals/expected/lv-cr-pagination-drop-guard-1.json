@@ -18,14 +18,13 @@
           "id": "drop-guard-pagination-line-12",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "page_count"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "page_count"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 11
+              },
+              {
+                "file": "pagination.py",
+                "line": 12
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

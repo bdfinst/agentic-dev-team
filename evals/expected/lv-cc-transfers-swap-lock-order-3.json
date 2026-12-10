@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "rebalance",
-            "low.lock",
-            "high.lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "rebalance",
+              "low.lock",
+              "high.lock"
+            ],
+            "places": [
+              {
+                "file": "transfers.py",
+                "line": 45
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

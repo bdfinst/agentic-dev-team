@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "letter_grade"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "letter_grade"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 16
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

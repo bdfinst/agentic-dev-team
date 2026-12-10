@@ -24,8 +24,7 @@
             "backwards",
             "reversed",
             "flipped",
-            "wrong way round",
-            "statement"
+            "wrong way round"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "statement"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 65
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

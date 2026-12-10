@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "reserve",
+              "on_hand",
+              "quantity"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 18
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

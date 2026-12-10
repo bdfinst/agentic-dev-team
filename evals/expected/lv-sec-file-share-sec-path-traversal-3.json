@@ -31,7 +31,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "archive_path"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 48
+              },
+              {
+                "file": "shares.py",
+                "line": 49
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

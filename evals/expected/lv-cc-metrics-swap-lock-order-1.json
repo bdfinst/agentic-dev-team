@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "rotate",
-            "self._lock",
-            "self._history_lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "rotate",
+              "self._lock",
+              "self._history_lock"
+            ],
+            "places": [
+              {
+                "file": "metrics.py",
+                "line": 64
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -26,9 +26,7 @@
             "still running",
             "not finished",
             "unfinished",
-            "orphan",
-            "stop",
-            "self._thread"
+            "orphan"
           ],
           "severityAnyOf": [
             "error",
@@ -37,7 +35,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "stop"
+            ],
+            "places": [
+              {
+                "file": "metrics.py",
+                "line": 127
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

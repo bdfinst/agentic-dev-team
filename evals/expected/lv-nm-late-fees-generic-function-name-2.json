@@ -24,8 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "summarize_overdue"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "summarize_overdue"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

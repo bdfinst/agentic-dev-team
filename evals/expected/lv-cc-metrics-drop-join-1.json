@@ -26,9 +26,7 @@
             "still running",
             "not finished",
             "unfinished",
-            "orphan",
-            "count_requests",
-            "thread"
+            "orphan"
           ],
           "severityAnyOf": [
             "error",
@@ -37,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "count_requests"
+            ],
+            "places": [
+              {
+                "file": "metrics.py",
+                "line": 86
+              },
+              {
+                "file": "metrics.py",
+                "line": 87
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -30,7 +30,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "parse_filter"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 41
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

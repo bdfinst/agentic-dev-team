@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "fetch_schema"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 73
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

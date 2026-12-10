@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "available"
+            ],
+            "places": [
+              {
+                "file": "limiter.py",
+                "line": 75
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

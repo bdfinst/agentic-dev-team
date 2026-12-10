@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "store_event"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 56
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

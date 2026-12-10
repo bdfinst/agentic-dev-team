@@ -37,7 +37,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "MAX_PENDING",
+              "_samples",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "rollup.py",
+                "line": 72
+              },
+              {
+                "file": "rollup.py",
+                "line": 73
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

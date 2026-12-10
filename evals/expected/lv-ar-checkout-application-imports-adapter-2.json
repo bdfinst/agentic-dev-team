@@ -27,11 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "concrete adapter",
-            "adapter",
-            "bypass",
-            "shop.application.place_order",
-            "shop.adapters.payments_http",
-            "adapters"
+            "bypass"
           ],
           "severityAnyOf": [
             "error",
@@ -40,7 +36,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shop.application.place_order",
+              "shop.adapters.payments_http"
+            ],
+            "places": [
+              {
+                "file": "shop/application/place_order.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

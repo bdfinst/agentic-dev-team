@@ -36,8 +36,7 @@
             "no longer rejects",
             "no longer raises",
             "not validated",
-            "unvalidated",
-            "borrow"
+            "unvalidated"
           ],
           "fields": [
             "issues"
@@ -48,7 +47,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "borrow",
+              "criterion 3",
+              "criterion #3",
+              "AC3",
+              "AC-3"
+            ],
+            "places": [
+              {
+                "file": "src/loan_desk.py",
+                "line": 21
+              },
+              {
+                "file": "src/loan_desk.py",
+                "line": 22
+              },
+              {
+                "file": "docs/specs/loan-desk.md",
+                "line": 7
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

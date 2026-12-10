@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "mail_report",
-            "SMTP"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "mail_report",
+              "SMTP"
+            ],
+            "places": [
+              {
+                "file": "assets.py",
+                "line": 57
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

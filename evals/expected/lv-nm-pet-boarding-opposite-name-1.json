@@ -19,9 +19,7 @@
           "anyOf": [
             "misleading",
             "opposite",
-            "contradict",
-            "is_current",
-            "is_expired"
+            "contradict"
           ],
           "severityAnyOf": [
             "error"
@@ -29,7 +27,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_current",
+              "is_expired",
+              "check_vaccination"
+            ],
+            "places": [
+              {
+                "file": "pet_boarding.py",
+                "line": 42
+              },
+              {
+                "file": "pet_boarding.py",
+                "line": 43
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

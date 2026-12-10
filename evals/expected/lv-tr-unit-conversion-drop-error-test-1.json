@@ -20,21 +20,13 @@
         {
           "id": "drop-error-test-test_unit_convert-line-44",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "error path",
             "error case",
             "error handling",
             "exception",
             "invalid input",
-            "failure path"
+            "failure path",
+            "raises"
           ],
           "fields": [
             "issues"
@@ -46,7 +38,28 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "convert_temperature",
+              "unknown temperature unit"
+            ],
+            "places": [
+              {
+                "file": "test_unit_convert.py",
+                "line": 43
+              },
+              {
+                "file": "test_unit_convert.py",
+                "line": 44
+              },
+              {
+                "file": "unit_convert.py",
+                "line": 15
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

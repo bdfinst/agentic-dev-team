@@ -35,7 +35,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "load",
+              "Path",
+              "load_settings"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 21
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -24,9 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "calculate_stay_cost",
-            "process_data"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "calculate_stay_cost",
+              "process_data"
+            ],
+            "places": [
+              {
+                "file": "pet_boarding.py",
+                "line": 29
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -33,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clamp_duration"
+            ],
+            "places": [
+              {
+                "file": "durations.py",
+                "line": 98
+              },
+              {
+                "file": "durations.py",
+                "line": 99
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

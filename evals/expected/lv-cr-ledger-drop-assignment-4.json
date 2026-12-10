@@ -24,9 +24,7 @@
             "never set",
             "no longer set",
             "uninitializ",
-            "not initializ",
-            "position",
-            "statement"
+            "not initializ"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "position",
+              "statement"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 65
+              },
+              {
+                "file": "ledger.py",
+                "line": 66
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

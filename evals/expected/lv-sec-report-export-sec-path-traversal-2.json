@@ -31,7 +31,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "read_report"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 54
+              },
+              {
+                "file": "exporter.py",
+                "line": 55
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

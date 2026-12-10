@@ -26,7 +26,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "jittered"
+            ],
+            "places": [
+              {
+                "file": "retry.py",
+                "line": 77
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

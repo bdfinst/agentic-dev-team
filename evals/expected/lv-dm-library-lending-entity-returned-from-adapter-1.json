@@ -24,9 +24,7 @@
             "returns the entity",
             "exposes the entity",
             "leaks the entity",
-            "leaking the entity",
-            "to_checkout_dto",
-            "checkout"
+            "leaking the entity"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "checkout",
+              "get_checkout"
+            ],
+            "places": [
+              {
+                "file": "library/api/handlers.py",
+                "line": 12
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

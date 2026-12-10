@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "describe"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "describe"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 58
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "improved",
+              "after",
+              "before"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 67
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

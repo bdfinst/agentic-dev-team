@@ -21,8 +21,7 @@
             "a verb",
             "verb-",
             "verb phrase",
-            "action verb",
-            "calculate_payment"
+            "action verb"
           ],
           "severityAnyOf": [
             "error"
@@ -30,7 +29,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "calculate_payment"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 28
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

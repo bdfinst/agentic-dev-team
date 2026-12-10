@@ -32,8 +32,7 @@
             "requirement",
             "does not meet",
             "threshold",
-            "limit constant",
-            "WINDOW_SECONDS"
+            "limit constant"
           ],
           "fields": [
             "issues"
@@ -44,7 +43,27 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "WINDOW_SECONDS",
+              "criterion 3",
+              "criterion #3",
+              "AC3",
+              "AC-3"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 2
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 7
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

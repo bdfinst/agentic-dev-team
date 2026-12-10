@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "backoff_delay"
+            ],
+            "places": [
+              {
+                "file": "retry.py",
+                "line": 62
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

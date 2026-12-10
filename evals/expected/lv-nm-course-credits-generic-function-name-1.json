@@ -24,9 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "check_standing",
-            "process_data"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check_standing",
+              "process_data"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

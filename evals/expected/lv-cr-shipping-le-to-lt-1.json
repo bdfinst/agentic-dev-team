@@ -32,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "weight_charge",
+              "weight_kg"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 20
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

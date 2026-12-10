@@ -45,7 +45,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "upload",
+              "size_bytes",
+              "MAX_UPLOAD_BYTES",
+              "criterion 2",
+              "criterion #2",
+              "AC2",
+              "AC-2"
+            ],
+            "places": [
+              {
+                "file": "src/upload_validator.py",
+                "line": 24
+              },
+              {
+                "file": "docs/specs/upload-validator.md",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

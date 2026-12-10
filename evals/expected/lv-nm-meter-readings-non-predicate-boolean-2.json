@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_backwards"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_backwards",
+              "check_rollover"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 56
+              },
+              {
+                "file": "meter_readings.py",
+                "line": 57
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

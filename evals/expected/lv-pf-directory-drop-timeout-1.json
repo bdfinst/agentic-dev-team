@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "avatar_exists",
-            "urlopen"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "avatar_exists",
+              "urlopen"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 80
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -42,7 +42,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_quantity_exactly_at_the_cap_is_accepted"
+            ],
+            "places": [
+              {
+                "file": "test_cart.py",
+                "line": 28
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

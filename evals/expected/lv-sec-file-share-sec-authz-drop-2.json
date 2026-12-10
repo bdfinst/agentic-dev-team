@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "extend_link"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 111
+              },
+              {
+                "file": "shares.py",
+                "line": 112
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

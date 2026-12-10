@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "save",
-            "handle"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "save",
+              "handle"
+            ],
+            "places": [
+              {
+                "file": "assets.py",
+                "line": 42
+              },
+              {
+                "file": "assets.py",
+                "line": 43
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

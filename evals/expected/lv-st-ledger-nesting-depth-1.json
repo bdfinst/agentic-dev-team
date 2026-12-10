@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "total_for_period"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "total_for_period"
+            ],
+            "places": [
+              {
+                "file": "ledger/rules.py",
+                "line": 33
+              },
+              {
+                "file": "ledger/rules.py",
+                "line": 36
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

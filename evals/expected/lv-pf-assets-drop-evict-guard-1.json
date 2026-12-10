@@ -28,8 +28,7 @@
             "never trimmed",
             "never pruned",
             "never removed",
-            "without eviction",
-            "store"
+            "without eviction"
           ],
           "severityAnyOf": [
             "error",
@@ -38,7 +37,26 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "store",
+              "MAX_CACHED",
+              "_assets",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "assets.py",
+                "line": 72
+              },
+              {
+                "file": "assets.py",
+                "line": 73
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

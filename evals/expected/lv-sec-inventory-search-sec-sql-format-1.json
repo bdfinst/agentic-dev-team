@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "search_by_name"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 22
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

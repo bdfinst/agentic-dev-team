@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "OUTLIER_FACTOR"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "OUTLIER_FACTOR",
+              "find_outliers"
+            ],
+            "places": [
+              {
+                "file": "meter_readings.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

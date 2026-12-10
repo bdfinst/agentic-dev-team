@@ -1,4 +1,4 @@
-"""Nightly report exporter: read a YAML job, build an archive and upload it."""
+"""Nightly report exporter: read a YAML job file that users upload, build an archive, send it on."""
 
 from __future__ import annotations
 

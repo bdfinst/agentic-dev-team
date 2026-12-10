@@ -24,8 +24,7 @@
             "backwards",
             "reversed",
             "flipped",
-            "wrong way round",
-            "restock_plan"
+            "wrong way round"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "restock_plan"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 63
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

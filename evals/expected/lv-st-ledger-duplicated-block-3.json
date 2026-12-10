@@ -26,8 +26,7 @@
             "inlined",
             "instead of calling",
             "instead of using",
-            "DRY",
-            "to_cents"
+            "DRY"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "to_cents",
+              "largest_entry_cents"
+            ],
+            "places": [
+              {
+                "file": "ledger/service.py",
+                "line": 60
+              },
+              {
+                "file": "ledger/service.py",
+                "line": 63
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

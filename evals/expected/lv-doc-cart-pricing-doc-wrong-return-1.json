@@ -26,7 +26,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "apply_discount"
+            ],
+            "places": [
+              {
+                "file": "cart.py",
+                "line": 104
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

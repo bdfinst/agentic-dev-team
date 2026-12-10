@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "topics"
+            ],
+            "places": [
+              {
+                "file": "bus.py",
+                "line": 82
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

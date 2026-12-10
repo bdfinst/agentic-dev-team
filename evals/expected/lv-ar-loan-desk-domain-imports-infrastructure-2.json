@@ -26,13 +26,12 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "infrastructure",
+            "infrastructure library",
+            "infrastructure dependency",
+            "infrastructure code",
             "database",
             "http client",
-            "framework-free",
-            "urllib.request",
-            "lending.domain.events",
-            "infrastructure"
+            "framework-free"
           ],
           "severityAnyOf": [
             "error"
@@ -40,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "urllib.request",
+              "lending.domain.events"
+            ],
+            "places": [
+              {
+                "file": "lending/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -30,10 +30,7 @@
             "memory growth",
             "memory leak",
             "without a limit",
-            "no limit",
-            "__init__",
-            "Queue",
-            "maxsize"
+            "no limit"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "__init__",
+              "_messages"
+            ],
+            "places": [
+              {
+                "file": "notify.py",
+                "line": 22
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

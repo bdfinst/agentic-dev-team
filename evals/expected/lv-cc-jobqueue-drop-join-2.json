@@ -26,9 +26,7 @@
             "still running",
             "not finished",
             "unfinished",
-            "orphan",
-            "shutdown",
-            "thread"
+            "orphan"
           ],
           "severityAnyOf": [
             "error",
@@ -37,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shutdown"
+            ],
+            "places": [
+              {
+                "file": "jobqueue.py",
+                "line": 87
+              },
+              {
+                "file": "jobqueue.py",
+                "line": 88
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

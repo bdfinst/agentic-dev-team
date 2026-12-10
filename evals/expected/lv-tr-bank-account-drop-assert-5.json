@@ -42,7 +42,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_an_account_in_debt_is_overdrawn"
+            ],
+            "places": [
+              {
+                "file": "test_account.py",
+                "line": 30
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

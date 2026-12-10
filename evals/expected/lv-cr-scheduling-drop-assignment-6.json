@@ -24,9 +24,7 @@
             "never set",
             "no longer set",
             "uninitializ",
-            "not initializ",
-            "hour",
-            "next_open_start"
+            "not initializ"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "hour",
+              "next_open_start"
+            ],
+            "places": [
+              {
+                "file": "scheduling.py",
+                "line": 70
+              },
+              {
+                "file": "scheduling.py",
+                "line": 71
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

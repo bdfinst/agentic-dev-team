@@ -30,7 +30,22 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_overdrawn",
+              "balance",
+              "account",
+              "self"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 72
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

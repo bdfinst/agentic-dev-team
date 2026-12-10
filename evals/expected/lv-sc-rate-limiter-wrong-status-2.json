@@ -33,9 +33,7 @@
             "does not meet",
             "status code",
             "http status",
-            "wrong status",
-            "200",
-            "201"
+            "wrong status"
           ],
           "fields": [
             "issues"
@@ -46,7 +44,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "check",
+              "200",
+              "201",
+              "criterion 2",
+              "criterion #2",
+              "AC2",
+              "AC-2"
+            ],
+            "places": [
+              {
+                "file": "src/rate_limiter.py",
+                "line": 25
+              },
+              {
+                "file": "docs/specs/rate-limiter.md",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

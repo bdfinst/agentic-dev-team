@@ -35,7 +35,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "call_with_retry"
+            ],
+            "places": [
+              {
+                "file": "retry.py",
+                "line": 122
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

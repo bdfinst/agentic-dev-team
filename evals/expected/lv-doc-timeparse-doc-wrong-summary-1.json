@@ -33,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "split_duration"
+            ],
+            "places": [
+              {
+                "file": "durations.py",
+                "line": 113
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

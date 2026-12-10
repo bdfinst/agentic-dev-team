@@ -22,9 +22,7 @@
             "not awaited",
             "coroutine",
             "dangling",
-            "fire-and-forget",
-            "refresh",
-            "self._loader"
+            "fire-and-forget"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "refresh",
+              "self._loader"
+            ],
+            "places": [
+              {
+                "file": "loader.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

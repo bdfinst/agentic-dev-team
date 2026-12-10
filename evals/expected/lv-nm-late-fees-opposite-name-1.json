@@ -19,9 +19,7 @@
           "anyOf": [
             "misleading",
             "opposite",
-            "contradict",
-            "paid_invoices",
-            "unpaid_invoices"
+            "contradict"
           ],
           "severityAnyOf": [
             "error"
@@ -29,7 +27,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "paid_invoices",
+              "unpaid_invoices",
+              "summarize_overdue"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 41
+              },
+              {
+                "file": "late_fees.py",
+                "line": 42
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

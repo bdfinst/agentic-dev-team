@@ -24,9 +24,7 @@
             "not descriptive",
             "intent-revealing",
             "reveal its intent",
-            "says nothing",
-            "calculate_payment",
-            "process_data"
+            "says nothing"
           ],
           "severityAnyOf": [
             "warning",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "calculate_payment",
+              "process_data"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 28
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

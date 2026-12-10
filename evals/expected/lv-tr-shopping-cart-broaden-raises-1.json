@@ -41,7 +41,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_non_positive_quantity_is_rejected"
+            ],
+            "places": [
+              {
+                "file": "test_cart.py",
+                "line": 55
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

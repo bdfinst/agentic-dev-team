@@ -45,7 +45,30 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "renew",
+              "renewals",
+              "MAX_RENEWALS",
+              "loan",
+              "criterion 4",
+              "criterion #4",
+              "AC4",
+              "AC-4"
+            ],
+            "places": [
+              {
+                "file": "src/loan_desk.py",
+                "line": 30
+              },
+              {
+                "file": "docs/specs/loan-desk.md",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

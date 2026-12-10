@@ -20,7 +20,6 @@
         {
           "id": "vague-test-name-test_textkit-line-5",
           "anyOf": [
-            "test_case_",
             "descriptive",
             "rename",
             "vague",
@@ -43,7 +42,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_case_1"
+            ],
+            "places": [
+              {
+                "file": "test_textkit.py",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

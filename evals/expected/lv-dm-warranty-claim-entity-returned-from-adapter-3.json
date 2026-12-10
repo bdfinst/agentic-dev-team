@@ -24,9 +24,7 @@
             "returns the entity",
             "exposes the entity",
             "leaks the entity",
-            "leaking the entity",
-            "to_claim_dto",
-            "claim"
+            "leaking the entity"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "claim",
+              "post_denial"
+            ],
+            "places": [
+              {
+                "file": "claims/api/handlers.py",
+                "line": 26
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "get_booking"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "get_booking",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/booking_api.py",
+                "line": 22
+              },
+              {
+                "file": "src/booking_api.py",
+                "line": 23
+              },
+              {
+                "file": "docs/specs/booking-api.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

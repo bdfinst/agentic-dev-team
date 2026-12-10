@@ -30,7 +30,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "page_links",
+              "page"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 52
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -64,7 +64,7 @@ class SyncLog:
 
     def __init__(self):
         self.errors = deque(maxlen=50)
-        self.pending = queue.Queue(maxsize=0)
+        self.pending = queue.Queue(maxsize=BATCH * 2)
 
     def record_error(self, message):
         self.errors.append(message)
@@ -95,7 +95,7 @@ def price_changes(db_path, products):
         for sku, product in zip(skus, products, strict=True):
             price = product["price"]
             new_price = round(price * margin, 2)
-            old = stored.get(sku)
+            old = dict(conn.execute(STORED_SQL.format(marks=marks), skus)).get(sku)
             if old != new_price:
                 changed.append((sku, old, new_price))
     return changed, margin

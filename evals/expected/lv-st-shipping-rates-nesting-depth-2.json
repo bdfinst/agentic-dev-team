@@ -23,8 +23,7 @@
             "guard clause",
             "early return",
             "flatten",
-            "levels deep",
-            "count_surcharged"
+            "levels deep"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +32,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "count_surcharged"
+            ],
+            "places": [
+              {
+                "file": "shipping/rules.py",
+                "line": 49
+              },
+              {
+                "file": "shipping/rules.py",
+                "line": 52
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

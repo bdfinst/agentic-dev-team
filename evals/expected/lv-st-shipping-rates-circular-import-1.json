@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "shipping.rules",
-            "shipping.model"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "shipping.rules",
+              "shipping.model"
+            ],
+            "places": [
+              {
+                "file": "shipping/model.py",
+                "line": 6
+              },
+              {
+                "file": "shipping/rules.py",
+                "line": 5
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

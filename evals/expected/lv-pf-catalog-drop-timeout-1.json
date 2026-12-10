@@ -22,9 +22,7 @@
             "indefinite",
             "deadline",
             "unbounded wait",
-            "no time limit",
-            "fetch_feed",
-            "urlopen"
+            "no time limit"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "fetch_feed",
+              "urlopen"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 29
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

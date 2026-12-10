@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "bundle",
-            "archive"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "bundle",
+              "archive"
+            ],
+            "places": [
+              {
+                "file": "export.py",
+                "line": 56
+              },
+              {
+                "file": "export.py",
+                "line": 58
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

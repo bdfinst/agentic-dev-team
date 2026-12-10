@@ -26,11 +26,7 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "adapter",
-            "domain layer",
-            "payroll.domain.events",
-            "payroll.adapters.bank_http",
-            "adapters"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "payroll.domain.events",
+              "payroll.adapters.bank_http"
+            ],
+            "places": [
+              {
+                "file": "payroll/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-session-auth-sec-jwt-verify-off-1",
-  "description": "Generated from lv-sec-session-auth: JWT decoded with signature verification switched off at auth.py line 69; a correct review reports sec-jwt-verify-off-auth-line-69.",
+  "description": "Generated from lv-sec-session-auth: JWT decoded with signature verification switched off at auth.py line 72; a correct review reports sec-jwt-verify-off-auth-line-72.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-jwt-verify-off-auth-line-69",
+          "id": "sec-jwt-verify-off-auth-line-72",
           "anyOf": [
             "jwt",
             "signature verification",
@@ -32,7 +32,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "read_token"
+            ],
+            "places": [
+              {
+                "file": "auth.py",
+                "line": 72
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,
@@ -41,7 +53,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-jwt-verify-off:1",
         "seed": "lv-sec-session-auth",
-        "note": "Label follows from the mutation: JWT decoded with signature verification switched off at auth.py line 69. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
+        "note": "Label follows from the mutation: JWT decoded with signature verification switched off at auth.py line 72. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A07: Authentication Failures."
       }
     }
   }

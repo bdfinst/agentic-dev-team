@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "notify_sender"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 68
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

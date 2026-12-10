@@ -32,7 +32,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_burst",
+              "BURST_LIMIT",
+              "recent"
+            ],
+            "places": [
+              {
+                "file": "ratelimit.py",
+                "line": 61
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "read_json"
+            ],
+            "places": [
+              {
+                "file": "settings.py",
+                "line": 57
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

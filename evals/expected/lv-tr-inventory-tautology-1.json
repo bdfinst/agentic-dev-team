@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_received_stock_is_available"
+            ],
+            "places": [
+              {
+                "file": "test_inventory.py",
+                "line": 14
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

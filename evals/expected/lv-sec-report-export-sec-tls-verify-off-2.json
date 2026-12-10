@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "remote_size"
+            ],
+            "places": [
+              {
+                "file": "exporter.py",
+                "line": 98
+              },
+              {
+                "file": "exporter.py",
+                "line": 100
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

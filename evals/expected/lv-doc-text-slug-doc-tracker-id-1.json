@@ -32,7 +32,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "mask_digits"
+            ],
+            "places": [
+              {
+                "file": "textkit.py",
+                "line": 102
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

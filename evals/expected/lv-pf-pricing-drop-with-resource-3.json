@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "apply_discount",
-            "conn"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "apply_discount",
+              "conn"
+            ],
+            "places": [
+              {
+                "file": "pricing.py",
+                "line": 69
+              },
+              {
+                "file": "pricing.py",
+                "line": 74
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

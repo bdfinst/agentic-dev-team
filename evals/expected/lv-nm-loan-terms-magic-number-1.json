@@ -24,8 +24,7 @@
             "hard coded",
             "unnamed",
             "numeric literal",
-            "bare number",
-            "MIN_CREDIT_SCORE"
+            "bare number"
           ],
           "severityAnyOf": [
             "warning"
@@ -33,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "MIN_CREDIT_SCORE",
+              "check_eligibility"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 40
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

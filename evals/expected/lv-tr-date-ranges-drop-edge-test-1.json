@@ -20,20 +20,12 @@
         {
           "id": "drop-edge-test-test_ranges-line-23",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "edge case",
             "edge-case",
             "boundary",
             "empty input",
-            "empty case"
+            "empty case",
+            "at the limit"
           ],
           "fields": [
             "issues"
@@ -45,7 +37,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "weeks"
+            ],
+            "places": [
+              {
+                "file": "test_ranges.py",
+                "line": 20
+              },
+              {
+                "file": "test_ranges.py",
+                "line": 21
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

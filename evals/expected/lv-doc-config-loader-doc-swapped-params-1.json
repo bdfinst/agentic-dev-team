@@ -33,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "merge"
+            ],
+            "places": [
+              {
+                "file": "settings.py",
+                "line": 38
+              },
+              {
+                "file": "settings.py",
+                "line": 39
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

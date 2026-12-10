@@ -26,11 +26,7 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "adapter",
-            "domain layer",
-            "library.domain.events",
-            "library.adapters.catalog_http",
-            "adapters"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "library.domain.events",
+              "library.adapters.catalog_http"
+            ],
+            "places": [
+              {
+                "file": "library/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

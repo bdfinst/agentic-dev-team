@@ -20,21 +20,13 @@
         {
           "id": "drop-error-test-test_roman-line-50",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "error path",
             "error case",
             "error handling",
             "exception",
             "invalid input",
-            "failure path"
+            "failure path",
+            "raises"
           ],
           "fields": [
             "issues"
@@ -46,7 +38,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "from_roman",
+              "non-canonical numeral"
+            ],
+            "places": [
+              {
+                "file": "test_roman.py",
+                "line": 47
+              },
+              {
+                "file": "roman.py",
+                "line": 41
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

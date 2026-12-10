@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "fetch_feed",
-            "response"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "fetch_feed",
+              "response"
+            ],
+            "places": [
+              {
+                "file": "catalog.py",
+                "line": 29
+              },
+              {
+                "file": "catalog.py",
+                "line": 30
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

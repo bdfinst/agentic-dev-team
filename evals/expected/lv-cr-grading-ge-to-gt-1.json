@@ -32,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "letter_grade",
+              "score"
+            ],
+            "places": [
+              {
+                "file": "grading.py",
+                "line": 17
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

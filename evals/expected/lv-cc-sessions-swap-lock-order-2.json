@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "clear",
-            "self._lock",
-            "self._stats_lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clear",
+              "self._lock",
+              "self._stats_lock"
+            ],
+            "places": [
+              {
+                "file": "sessions.py",
+                "line": 68
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

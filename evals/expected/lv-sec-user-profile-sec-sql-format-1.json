@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "find_by_display_name"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 40
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

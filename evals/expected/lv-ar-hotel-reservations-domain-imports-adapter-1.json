@@ -26,11 +26,7 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "adapter",
-            "domain layer",
-            "hotel.domain.events",
-            "hotel.adapters.card_http",
-            "adapters"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +34,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "hotel.domain.events",
+              "hotel.adapters.card_http"
+            ],
+            "places": [
+              {
+                "file": "hotel/domain/events.py",
+                "line": 6
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

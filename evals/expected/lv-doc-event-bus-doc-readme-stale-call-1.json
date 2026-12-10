@@ -35,7 +35,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "subscribe"
+            ],
+            "places": [
+              {
+                "file": "README.md",
+                "line": 23
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

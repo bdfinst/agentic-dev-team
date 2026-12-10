@@ -35,8 +35,7 @@
             "no implementation",
             "is missing",
             "removed",
-            "no longer exists",
-            "estimate_days"
+            "no longer exists"
           ],
           "fields": [
             "issues"
@@ -47,7 +46,31 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "estimate_days",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/shipping_fee.py",
+                "line": 23
+              },
+              {
+                "file": "src/shipping_fee.py",
+                "line": 24
+              },
+              {
+                "file": "docs/specs/shipping-fee.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

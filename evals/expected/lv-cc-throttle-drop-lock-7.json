@@ -42,9 +42,7 @@
             "not synchroniz",
             "unprotected",
             "mutual exclusion",
-            "critical section",
-            "refund",
-            "self._budget_lock"
+            "critical section"
           ],
           "severityAnyOf": [
             "error",
@@ -53,7 +51,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "refund",
+              "self._budget_lock"
+            ],
+            "places": [
+              {
+                "file": "throttle.py",
+                "line": 108
+              },
+              {
+                "file": "throttle.py",
+                "line": 112
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

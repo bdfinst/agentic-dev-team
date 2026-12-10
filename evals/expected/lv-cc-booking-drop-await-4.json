@@ -22,9 +22,7 @@
             "not awaited",
             "coroutine",
             "dangling",
-            "fire-and-forget",
-            "hold_for",
-            "self.hold"
+            "fire-and-forget"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "hold_for",
+              "self.hold"
+            ],
+            "places": [
+              {
+                "file": "booking.py",
+                "line": 67
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -26,13 +26,12 @@
             "inward",
             "hexagonal",
             "ports and adapters",
-            "infrastructure",
+            "infrastructure library",
+            "infrastructure dependency",
+            "infrastructure code",
             "database",
             "http client",
-            "framework-free",
-            "urllib.request",
-            "helpdesk.domain.escalations",
-            "infrastructure"
+            "framework-free"
           ],
           "severityAnyOf": [
             "error"
@@ -40,7 +39,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "urllib.request",
+              "helpdesk.domain.escalations"
+            ],
+            "places": [
+              {
+                "file": "helpdesk/domain/escalations.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

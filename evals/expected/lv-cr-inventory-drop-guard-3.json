@@ -18,14 +18,13 @@
           "id": "drop-guard-inventory-line-30",
           "anyOf": [
             "guard",
-            "validat",
+            "validation",
             "precondition",
             "reject",
             "missing check",
             "missing guard",
             "unchecked",
-            "no longer raises",
-            "restock"
+            "no longer raises"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "restock"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 29
+              },
+              {
+                "file": "inventory.py",
+                "line": 30
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

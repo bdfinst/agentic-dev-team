@@ -35,7 +35,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "low_stock_report"
+            ],
+            "places": [
+              {
+                "file": "inventory.py",
+                "line": 89
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

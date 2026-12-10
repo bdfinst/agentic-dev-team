@@ -26,9 +26,7 @@
             "still running",
             "not finished",
             "unfinished",
-            "orphan",
-            "sample_gauges",
-            "reader"
+            "orphan"
           ],
           "severityAnyOf": [
             "error",
@@ -37,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "sample_gauges"
+            ],
+            "places": [
+              {
+                "file": "metrics.py",
+                "line": 102
+              },
+              {
+                "file": "metrics.py",
+                "line": 103
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

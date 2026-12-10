@@ -24,8 +24,7 @@
             "braces",
             "f prefix",
             "not substituted",
-            "unsubstituted",
-            "overdue_notice"
+            "unsubstituted"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "overdue_notice"
+            ],
+            "places": [
+              {
+                "file": "billing.py",
+                "line": 62
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

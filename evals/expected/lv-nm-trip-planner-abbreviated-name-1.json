@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "ttl_distance",
-            "total_distance"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ttl_distance",
+              "total_distance",
+              "calculate_budget"
+            ],
+            "places": [
+              {
+                "file": "trip_planner.py",
+                "line": 49
+              },
+              {
+                "file": "trip_planner.py",
+                "line": 50
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

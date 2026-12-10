@@ -32,7 +32,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "deposit",
+              "amount"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 25
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

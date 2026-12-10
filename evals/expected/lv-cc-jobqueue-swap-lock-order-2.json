@@ -27,10 +27,7 @@
             "inconsistent order",
             "inconsistent lock",
             "different order",
-            "circular wait",
-            "clear_log",
-            "self._lock",
-            "self._log_lock"
+            "circular wait"
           ],
           "severityAnyOf": [
             "error",
@@ -39,7 +36,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "clear_log",
+              "self._lock",
+              "self._log_lock"
+            ],
+            "places": [
+              {
+                "file": "jobqueue.py",
+                "line": 98
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

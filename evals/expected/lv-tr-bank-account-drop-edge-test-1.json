@@ -20,20 +20,12 @@
         {
           "id": "drop-edge-test-test_account-line-5",
           "anyOf": [
-            "missing test",
-            "untested",
-            "not tested",
-            "no test",
-            "not covered",
-            "uncovered",
-            "no coverage",
-            "coverage gap",
-            "never tested",
             "edge case",
             "edge-case",
             "boundary",
             "empty input",
-            "empty case"
+            "empty case",
+            "at the limit"
           ],
           "fields": [
             "issues"
@@ -45,7 +37,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "Account"
+            ],
+            "places": [
+              {
+                "file": "test_account.py",
+                "line": 2
+              },
+              {
+                "file": "test_account.py",
+                "line": 3
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

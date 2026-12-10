@@ -40,7 +40,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "test_maximum_value_is_the_longest_regular_numeral"
+            ],
+            "places": [
+              {
+                "file": "test_roman.py",
+                "line": 18
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "search",
-            "conn"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "search",
+              "conn"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 73
+              },
+              {
+                "file": "directory.py",
+                "line": 75
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

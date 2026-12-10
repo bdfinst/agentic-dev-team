@@ -33,7 +33,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "delete_profile"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 66
+              },
+              {
+                "file": "profiles.py",
+                "line": 67
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

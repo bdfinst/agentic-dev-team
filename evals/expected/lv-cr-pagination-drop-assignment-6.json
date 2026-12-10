@@ -24,9 +24,7 @@
             "never set",
             "no longer set",
             "uninitializ",
-            "not initializ",
-            "current",
-            "collect_pages"
+            "not initializ"
           ],
           "severityAnyOf": [
             "error",
@@ -35,7 +33,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "current",
+              "collect_pages"
+            ],
+            "places": [
+              {
+                "file": "pagination.py",
+                "line": 73
+              },
+              {
+                "file": "pagination.py",
+                "line": 74
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

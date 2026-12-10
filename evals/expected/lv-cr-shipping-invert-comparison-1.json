@@ -24,8 +24,7 @@
             "backwards",
             "reversed",
             "flipped",
-            "wrong way round",
-            "carrier_for"
+            "wrong way round"
           ],
           "severityAnyOf": [
             "error",
@@ -34,7 +33,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "carrier_for"
+            ],
+            "places": [
+              {
+                "file": "shipping.py",
+                "line": 71
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

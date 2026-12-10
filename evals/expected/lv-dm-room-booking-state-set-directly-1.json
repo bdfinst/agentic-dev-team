@@ -25,9 +25,7 @@
             "sets the state directly",
             "directly assign",
             "anemic",
-            "state transition",
-            "cancel",
-            "_status"
+            "state transition"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +34,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "cancel",
+              "_status",
+              "cancel_booking"
+            ],
+            "places": [
+              {
+                "file": "hotel/application/service.py",
+                "line": 29
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -31,7 +31,23 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "store_avatar"
+            ],
+            "places": [
+              {
+                "file": "profiles.py",
+                "line": 87
+              },
+              {
+                "file": "profiles.py",
+                "line": 88
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

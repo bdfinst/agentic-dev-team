@@ -45,7 +45,29 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "badge",
+              "streak_length",
+              "SILVER_DAYS",
+              "criterion 5",
+              "criterion #5",
+              "AC5",
+              "AC-5"
+            ],
+            "places": [
+              {
+                "file": "src/streak_tracker.py",
+                "line": 43
+              },
+              {
+                "file": "docs/specs/streak-tracker.md",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

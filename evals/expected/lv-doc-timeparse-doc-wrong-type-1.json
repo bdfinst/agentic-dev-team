@@ -27,7 +27,19 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "to_timedelta"
+            ],
+            "places": [
+              {
+                "file": "durations.py",
+                "line": 85
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -30,7 +30,21 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "withdraw",
+              "new_balance",
+              "OVERDRAFT_LIMIT"
+            ],
+            "places": [
+              {
+                "file": "ledger.py",
+                "line": 41
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

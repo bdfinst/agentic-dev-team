@@ -26,8 +26,7 @@
             "handled twice",
             "run twice",
             "reprocess",
-            "re-process",
-            "submit"
+            "re-process"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,23 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "submit"
+            ],
+            "places": [
+              {
+                "file": "spooler.py",
+                "line": 20
+              },
+              {
+                "file": "spooler.py",
+                "line": 21
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

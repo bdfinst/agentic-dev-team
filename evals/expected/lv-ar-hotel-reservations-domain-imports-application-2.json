@@ -27,10 +27,7 @@
             "hexagonal",
             "ports and adapters",
             "application layer",
-            "domain layer",
-            "hotel.domain.housekeeping",
-            "hotel.application.guarantee_reservation",
-            "application"
+            "domain layer"
           ],
           "severityAnyOf": [
             "error"
@@ -38,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "hotel.domain.housekeeping",
+              "hotel.application.guarantee_reservation"
+            ],
+            "places": [
+              {
+                "file": "hotel/domain/housekeeping.py",
+                "line": 8
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

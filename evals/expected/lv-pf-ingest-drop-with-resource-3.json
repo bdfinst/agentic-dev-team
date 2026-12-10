@@ -31,9 +31,7 @@
             "`with`",
             "with statement",
             "with block",
-            "try/finally",
-            "tail",
-            "handle"
+            "try/finally"
           ],
           "severityAnyOf": [
             "error",
@@ -42,7 +40,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "tail",
+              "handle"
+            ],
+            "places": [
+              {
+                "file": "ingest.py",
+                "line": 92
+              },
+              {
+                "file": "ingest.py",
+                "line": 95
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

@@ -22,9 +22,7 @@
             "cryptic",
             "truncat",
             "shortened",
-            "full word",
-            "ttl_amount",
-            "total_amount"
+            "full word"
           ],
           "severityAnyOf": [
             "warning",
@@ -33,7 +31,25 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "ttl_amount",
+              "total_amount",
+              "summarize_overdue"
+            ],
+            "places": [
+              {
+                "file": "late_fees.py",
+                "line": 43
+              },
+              {
+                "file": "late_fees.py",
+                "line": 44
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

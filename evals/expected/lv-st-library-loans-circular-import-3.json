@@ -22,9 +22,7 @@
             "cyclic",
             "mutual import",
             "imports each other",
-            "import loop",
-            "loans.service",
-            "loans.rules"
+            "import loop"
           ],
           "severityAnyOf": [
             "error",
@@ -33,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "loans.service",
+              "loans.rules"
+            ],
+            "places": [
+              {
+                "file": "loans/rules.py",
+                "line": 8
+              },
+              {
+                "file": "loans/service.py",
+                "line": 9
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

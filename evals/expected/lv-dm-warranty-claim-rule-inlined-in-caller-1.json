@@ -26,8 +26,7 @@
             "belongs to the",
             "reimplement",
             "re-implement",
-            "duplicates the rule",
-            "payable_cost"
+            "duplicates the rule"
           ],
           "severityAnyOf": [
             "error",
@@ -36,7 +35,20 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "payable_cost",
+              "to_claim_dto"
+            ],
+            "places": [
+              {
+                "file": "claims/api/dto.py",
+                "line": 13
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

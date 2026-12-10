@@ -33,7 +33,19 @@
             "message",
             "suggestedFix",
             "category"
-          ]
+          ],
+          "near": {
+            "names": [
+              "rename_note"
+            ],
+            "places": [
+              {
+                "file": "notes.py",
+                "line": 98
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,

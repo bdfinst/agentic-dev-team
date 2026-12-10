@@ -22,8 +22,7 @@
             "is/has",
             "is_/has_",
             "is_ or has_",
-            "can/should",
-            "is_honors"
+            "can/should"
           ],
           "severityAnyOf": [
             "warning",
@@ -32,7 +31,24 @@
           "textFields": [
             "message",
             "suggestedFix"
-          ]
+          ],
+          "near": {
+            "names": [
+              "is_honors",
+              "check_standing"
+            ],
+            "places": [
+              {
+                "file": "course_credits.py",
+                "line": 53
+              },
+              {
+                "file": "course_credits.py",
+                "line": 54
+              }
+            ],
+            "within": 2
+          }
         }
       ],
       "maxFindings": 2,
