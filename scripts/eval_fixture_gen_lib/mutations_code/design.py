@@ -19,7 +19,7 @@ import builtins
 import re
 from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import PurePosixPath
 
@@ -33,13 +33,14 @@ from ..core import (
 )
 from ._edit import (
     ExactReplace,
+    anchor_names,
     finding_ids,
     make_target,
     mutant_hazard,
     no_site_target,
     require_fixtures_dir,
 )
-from ._sites import SourceIndex, line_of, parse_or_none, statement_blocks
+from ._sites import SourceIndex, line_of, parse_or_none, scope_at, statement_blocks
 
 STRUCTURE, NAMING, DOMAIN, ARCH = (
     "structure-review",
@@ -106,6 +107,9 @@ class _Site:
     summary: str
     keywords: tuple[str, ...] = ()
     blocked: str | None = None
+    # Further `(file, seed line)` spots a correct report may point at, such as
+    # the other module of a circular import.
+    places: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -147,7 +151,7 @@ def targets_for(name: str, stem: str, tree: dict[str, str]) -> tuple[Target, ...
         else [None] * len(sites)
     )
     return tuple(
-        _target(kind, site, finding_id)
+        _target(kind, site, finding_id, tree)
         for site, finding_id in zip(sites, ids, strict=True)
     )
 
@@ -161,15 +165,26 @@ def _checked(site: _Site, tree: dict[str, str]) -> _Site:
     return _blocked(site, hazard) if hazard else site
 
 
-def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
+def _scope_name(site: _Site, text: str) -> str:
+    """The function or class that holds the site's line; a report of the site quotes it."""
+    tree = parse_or_none(text) if site.path.endswith(".py") else None
+    return (scope_at(tree, site.line) if tree is not None else None) or ""
+
+
+def _target(
+    kind: _Kind, site: _Site, finding_id: str | None, tree: dict[str, str]
+) -> Target:
+    text = tree.get(site.path, "")
     return make_target(
         site.summary,
         (ExactReplace(site.path, site.old, site.new),),
         blocked=site.blocked,
         finding_id=finding_id,
-        keywords=(*kind.keywords, *site.keywords),
+        keywords=kind.keywords,
         severities=kind.severities,
         provenance=f"Contract: plugins/dev-team/agents/{kind.lens}.md § {kind.contract}.",
+        names=anchor_names(*site.keywords, _scope_name(site, text)),
+        places=site.places,
     )
 
 
@@ -727,8 +742,21 @@ def _find_circular_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
                 (first, second),
             )
             if site:
-                sites.append(site)
+                sites.append(
+                    replace(site, places=_import_lines(parsed, importer, second))
+                )
     return sites
+
+
+def _import_lines(
+    parsed: dict[str, tuple[str, ast.Module]], importer: str, imported: str
+) -> tuple[tuple[str, int], ...]:
+    """The lines of `importer` that import the module `imported`."""
+    return tuple(
+        (importer, node.lineno)
+        for node in ast.walk(parsed[importer][1])
+        if isinstance(node, ast.ImportFrom) and node.module == imported
+    )
 
 
 def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_Site]]:
@@ -1706,7 +1734,7 @@ def _find_layer_imports(source_layer: str, target_layer: str):
                     modules,
                     statement,
                     f"`{first}` ({source_layer}) now imports `{second}` ({target_layer})",
-                    (first, second, target_layer),
+                    (first, second),
                 )
                 if site:
                     sites.append(site)
@@ -1730,7 +1758,7 @@ def _find_infrastructure_imports(stem: str, tree: dict[str, str]) -> list[_Site]
                 modules,
                 f"import {library}",
                 f"the domain module `{name}` now imports `{library}`",
-                (library, name, "infrastructure"),
+                (library, name),
             )
             if site:
                 sites.append(site)
@@ -1760,7 +1788,7 @@ def _find_cross_context_imports(stem: str, tree: dict[str, str]) -> list[_Site]:
                 modules,
                 statement,
                 f"the context `{first}` now imports the context `{second}`",
-                (first, second, "context"),
+                (first, second),
             )
             if site:
                 sites.append(site)
@@ -1823,7 +1851,7 @@ _kind(
         "domain module and adapter module the domain does not import",
         ARCH,
         _find_layer_imports("domain", "adapters"),
-        (*_LAYERING, "adapter", "domain layer"),
+        (*_LAYERING, "domain layer"),
         ("error",),
         _LAYER_CONTRACT,
     )
@@ -1845,7 +1873,7 @@ _kind(
         "application module and adapter module the application does not import",
         ARCH,
         _find_layer_imports("application", "adapters"),
-        (*_LAYERING, "concrete adapter", "adapter", "bypass"),
+        (*_LAYERING, "concrete adapter", "bypass"),
         ("error", "warning"),
         "Detect (ADR compliance: hexagonal ports bypassed)",
     )
@@ -1856,7 +1884,15 @@ _kind(
         "infrastructure library a domain module does not import",
         ARCH,
         _find_infrastructure_imports,
-        (*_LAYERING, "infrastructure", "database", "http client", "framework-free"),
+        (
+            *_LAYERING,
+            "infrastructure library",
+            "infrastructure dependency",
+            "infrastructure code",
+            "database",
+            "http client",
+            "framework-free",
+        ),
         ("error",),
         "Detect (Layer boundary violations: infrastructure imported by the domain)",
     )

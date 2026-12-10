@@ -151,6 +151,47 @@ def undefined_names(text: str) -> set[str]:
     return read - bound
 
 
+def scope_at(tree: ast.Module, line: int) -> str | None:
+    """The name of the innermost function or class that holds the 1-based `line`, if any."""
+    holding = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    ]
+    return max(holding, key=lambda node: node.lineno).name if holding else None
+
+
+def names_around(text: str, offset: int) -> list[str]:
+    """The function that holds `offset`, then the identifiers of the comparison around it.
+
+    These are the words a report of a changed comparison quotes: the function it
+    sits in and the operands it compares. A text that does not parse has none.
+    """
+    tree = parse_or_none(text)
+    if tree is None:
+        return []
+    index = SourceIndex(text)
+    function = scope_at(tree, index.line_of(offset))
+    compares = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Compare)
+        and index.span(node)[0] <= offset < index.span(node)[1]
+    ]
+    names = [function] if function else []
+    if compares:
+        innermost = min(
+            compares, key=lambda node: index.span(node)[1] - index.span(node)[0]
+        )
+        for node in ast.walk(innermost):
+            if isinstance(node, ast.Name):
+                names.append(node.id)
+            elif isinstance(node, ast.Attribute):
+                names.append(node.attr)
+    return names
+
+
 def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:
     """Every operator token that is an `ast_type` comparison of a `Compare` expression.
 

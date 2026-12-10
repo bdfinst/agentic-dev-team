@@ -10,6 +10,7 @@ the same bytes.
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import shutil
@@ -29,6 +30,11 @@ DERIVED_FILES = {
 # A planted defect is usually reported twice: as the unmet criterion and as its
 # uncovered scenario or balance issue. The cap leaves room for both.
 PLANTED_FINDING_ALLOWANCE = 2
+# A finding is near a changed line when its line is at most this far from it. Places
+# are spaced a window and a half apart (`NEAR_STEP`), so every changed line of a
+# long hunk is within the window of one.
+NEAR_WINDOW = 2
+NEAR_STEP = 2 * NEAR_WINDOW + 1
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.
 CONFIG_KEYS = ("grader", "task", "statusField", "findingFields", "requiredFields")
@@ -43,6 +49,19 @@ class MutationKind:
     name: str
     noun: str  # what `--index` counts, for messages
     indexed: bool = True
+
+
+@dataclass(frozen=True)
+class Near:
+    """Where a planted defect is, besides the lines the edit changes.
+
+    `names` are words a correct report of the site quotes. `places` are further
+    `(file, seed line)` spots a correct report may point at, such as the other
+    module of a circular import or the spec line of an unmet criterion.
+    """
+
+    names: tuple[str, ...] = ()
+    places: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +80,7 @@ class Target:
     finding_id: str | None = None
     keywords: tuple[str, ...] = ()
     match: dict = field(default_factory=dict)
+    near: Near | None = None
     provenance: str = ""
     blocked: str | None = None
     # Extra findings the cap allows beyond the seed's, in place of the default
@@ -151,7 +171,8 @@ def generate(
             f"{seed}: the seed's expected file has no `agents.{profile.agent}` object"
         )
     try:
-        tree = load_tree(seed_dir)
+        seed_tree = load_tree(seed_dir)
+        tree = dict(seed_tree)
         for edit in target.edits:
             edit.apply(tree)
         regenerate_derived_files(tree)
@@ -160,11 +181,74 @@ def generate(
 
     stem = f"{seed}-{mutation}-{index}" if kind.indexed else f"{seed}-{mutation}"
     label = f"{mutation}:{index}" if kind.indexed else mutation
-    return Generated(stem, tree, build_entry(profile, seed_entry, stem, label, target))
+    places = changed_places(seed_tree, tree, target.near.places) if target.near else []
+    return Generated(
+        stem, tree, build_entry(profile, seed_entry, stem, label, target, places)
+    )
+
+
+def changed_places(
+    seed: dict[str, str],
+    mutant: dict[str, str],
+    extra: tuple[tuple[str, int], ...] = (),
+) -> list[dict]:
+    """The `{"file", "line"}` places a correct report of the mutant's change points at.
+
+    A reviewer reads the mutant, so lines are the mutant's. A replaced or added
+    run of lines is covered by places `NEAR_STEP` apart; a deleted run by the
+    line above and the line below. Each `extra` place is a seed line, moved to
+    where the edit left it.
+    """
+    places: list[tuple[str, int]] = []
+    for path in sorted(mutant):
+        if mutant[path] == seed.get(path):
+            continue
+        after = mutant[path].splitlines()
+        for tag, _, _, first, last in _opcodes(seed.get(path, ""), mutant[path]):
+            if tag == "equal":
+                continue
+            lines = (
+                [*range(first + 1, last + 1)]
+                if last > first
+                else [
+                    number for number in (first, first + 1) if 1 <= number <= len(after)
+                ]
+            )
+            places += [(path, number) for number in _spaced(lines)]
+    for path, line in extra:
+        places.append((path, _moved(seed.get(path, ""), mutant.get(path, ""), line)))
+    return [{"file": path, "line": line} for path, line in dict.fromkeys(places)]
+
+
+def _opcodes(before: str, after: str) -> list[tuple[str, int, int, int, int]]:
+    return difflib.SequenceMatcher(
+        None, before.splitlines(), after.splitlines(), autojunk=False
+    ).get_opcodes()
+
+
+def _spaced(lines: list[int]) -> list[int]:
+    """Every `NEAR_STEP`-th line of a run, and its last."""
+    picked = lines[::NEAR_STEP]
+    return [*picked, lines[-1]] if lines and picked[-1] != lines[-1] else picked
+
+
+def _moved(before: str, after: str, line: int) -> int:
+    """Where the seed's `line` is in `after`; a line the edit replaced maps to the edit's start."""
+    for tag, first, last, new_first, new_last in _opcodes(before, after):
+        if first < line <= last:
+            if tag == "equal":
+                return new_first + (line - first)
+            return min(new_first + 1, max(new_last, 1))
+    return line
 
 
 def build_entry(
-    profile: SeedProfile, seed_entry: dict, stem: str, label: str, target: Target
+    profile: SeedProfile,
+    seed_entry: dict,
+    stem: str,
+    label: str,
+    target: Target,
+    places: list[dict] | None = None,
 ) -> dict:
     seed_block = seed_entry.get("agents", {}).get(profile.agent, {})
     block = {
@@ -191,6 +275,7 @@ def build_entry(
                 "id": target.finding_id,
                 "anyOf": list(target.keywords),
                 **target.match,
+                **({"near": _near_label(target.near, places)} if target.near else {}),
             }
         )
     seed_cap = _seed_cap(seed_block, profile)
@@ -229,6 +314,15 @@ def build_entry(
         "applicableAgents": [profile.agent],
         "agents": {profile.agent: block},
     }
+
+
+def _near_label(near: Near, places: list[dict] | None) -> dict:
+    label: dict = {}
+    if near.names:
+        label["names"] = list(near.names)
+    label["places"] = places or []
+    label["within"] = NEAR_WINDOW
+    return label
 
 
 def regenerate_derived_files(tree: dict[str, str]) -> None:

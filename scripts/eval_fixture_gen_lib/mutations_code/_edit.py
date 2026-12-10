@@ -20,13 +20,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from ..core import MutationError, Target, read_file
+from eval_graders._common import mentions
+
+from ..core import MutationError, Near, Target, read_file
 from ._sites import (
     COMPARISON_TOKENS,
     Site,
     SourceIndex,
     comparison_operator_sites,
     fstring_interior,
+    names_around,
     parse_or_none,
     undefined_names,
 )
@@ -35,6 +38,17 @@ from ._sites import (
 # mutation name, and its `category` and `criterion` echo the lens's rule ids and
 # the spec; a keyword is looked for in these two fields only.
 FINDING_TEXT_FIELDS = ["message", "suggestedFix"]
+
+# A name shorter than this is too common a word to say which site a report means.
+MIN_ANCHOR_LENGTH = 4
+
+
+def anchor_names(*candidates: str) -> tuple[str, ...]:
+    """The candidates a report can quote to name a site, each once, long ones only."""
+    return tuple(
+        dict.fromkeys(name for name in candidates if len(name) >= MIN_ANCHOR_LENGTH)
+    )
+
 
 FIXTURES_DIR = Path(__file__).resolve().parents[3] / "evals" / "fixtures"
 
@@ -88,13 +102,20 @@ def make_target(
     text_fields: Sequence[str] = FINDING_TEXT_FIELDS,
     fields: Sequence[str] = (),
     provenance: str = "",
+    names: Sequence[str] = (),
+    exact_names: Sequence[str] = (),
+    places: Sequence[tuple[str, int]] = (),
 ) -> Target:
     """One target: refused (`blocked`), a clean derivative, or a planted defect.
 
     A blocked target keeps only its reason, and a clean one (no `finding_id`)
     only its edits. The label (the keywords, the match on severity and text
     fields, the contract provenance) is set only when a defect is planted, so no
-    family can leave a label on a case that expects no finding.
+    family can leave a label on a case that expects no finding. `keywords` say
+    what kind of defect a report names; `names` and `places` say where, and the
+    generator adds the lines the edit changes to the places. A name that holds a
+    keyword is dropped, because a report that only quotes it would then match;
+    an `exact_names` entry, such as a criterion number, is kept as given.
     """
     if blocked:
         return Target(summary, blocked=blocked)
@@ -109,8 +130,23 @@ def make_target(
         finding_id=finding_id,
         keywords=keywords,
         match=match,
+        near=Near(
+            tuple(
+                dict.fromkeys(
+                    [
+                        *(n for n in names if not _says_the_kind(n, keywords)),
+                        *exact_names,
+                    ]
+                )
+            ),
+            tuple(places),
+        ),
         provenance=provenance,
     )
+
+
+def _says_the_kind(name: str, keywords: Sequence[str]) -> bool:
+    return any(mentions(name, keyword) for keyword in keywords)
 
 
 def no_site_target(noun: str, where: str) -> Target:
@@ -321,6 +357,7 @@ def operator_swap_targets(
             keywords=keywords,
             severities=severities,
             provenance=provenance,
+            names=anchor_names(*names_around(source, site.start)),
         )
         for index, (site, finding_id) in enumerate(
             zip(sites, ids, strict=True), start=1

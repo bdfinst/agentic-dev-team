@@ -117,7 +117,7 @@ def test_a_constant_used_once_becomes_its_literal_at_that_use():
 
     grace = targets[0]
     assert grace.finding_id == "magic-number-fees-line-12"
-    assert "GRACE_DAYS" in grace.keywords
+    assert "GRACE_DAYS" in grace.near.names
     assert grace.match == {
         "severityAnyOf": ["warning"],
         "textFields": ["message", "suggestedFix"],
@@ -281,22 +281,22 @@ def test_an_import_that_is_already_mutual_is_no_site():
     assert [t for t in _targets("circular-import", tree) if not t.blocked] == []
 
 
-def test_a_hand_written_row_becomes_one_target_with_its_name_as_keyword(monkeypatch):
-    seed_text = "def a():\n    for x in y:\n        if x:\n            continue\n        use(x)\n"
+def test_a_hand_written_row_becomes_one_target_naming_its_site(monkeypatch):
+    seed_text = "def scan():\n    for x in y:\n        if x:\n            continue\n        use(x)\n"
     row = (
         "nesting-depth",
         "m.py",
         "        if x:\n            continue\n        use(x)\n",
         "        if not x:\n            use(x)\n",
-        "`a` nests",
-        "a",
+        "`scan` nests",
+        "scan",
     )
     monkeypatch.setitem(design._ROWS, "lv-row", (row,))
 
     target = _targets("nesting-depth", {"m.py": seed_text}, "lv-row")[0]
 
     assert target.finding_id == "nesting-depth-m-line-3"
-    assert "a" in target.keywords
+    assert "scan" in target.near.names
     assert _apply(target, {"m.py": seed_text})["m.py"].count("if not x:") == 1
 
 
@@ -489,7 +489,7 @@ def test_a_domain_module_gains_an_import_of_an_adapter_after_its_last_import():
 
     assert target.finding_id == "domain-imports-adapter-billing-line-4"
     assert mutant[3] == "from app.adapters.http import Http"
-    assert "app.adapters.http" in target.keywords and "adapters" in target.keywords
+    assert "app.adapters.http" in target.near.names
 
 
 def test_the_domain_cannot_import_a_client_library():

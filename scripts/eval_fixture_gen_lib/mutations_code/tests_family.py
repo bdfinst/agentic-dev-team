@@ -37,6 +37,7 @@ from ..core import (
     register_seed,
 )
 from ._edit import (
+    anchor_names,
     finding_ids,
     make_target,
     mutant_hazard,
@@ -48,6 +49,7 @@ from ._edit import (
 from ._sites import (
     SourceIndex,
     comparison_operator_sites,
+    names_around,
     parse_or_none,
     statement_blocks,
 )
@@ -68,8 +70,15 @@ class Change:
     replacement: str
     summary: str
     blocked: str | None = None
-    # Names a report of this site quotes, such as the constant or the function.
+    # Names a report of this site quotes, such as the constant or the function;
+    # a short one is dropped, and `names` are kept whatever their length, as a
+    # status code is. The criterion the site is tied to adds its wordings and
+    # its line in the spec.
     anchors: tuple[str, ...] = ()
+    names: tuple[str, ...] = ()
+    criterion: int | None = None
+    # Further `(file, seed line)` spots a correct report may point at.
+    places: tuple[tuple[str, int], ...] = ()
 
 
 Finder = Callable[[str, dict[str, str]], list[Change]]
@@ -135,10 +144,13 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
                 seed_text, replace_site(seed_text, change, change.replacement)
             ),
             finding_id=finding_id if kind.plants_finding else None,
-            keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),
+            keywords=kind.keywords,
             severities=kind.severities,
             fields=[FINDINGS_FIELD],
             provenance=kind.provenance,
+            names=anchor_names(*change.anchors),
+            exact_names=(*change.names, *_criterion_wordings(change.criterion)),
+            places=(*change.places, *_criterion_places(files, change.criterion)),
         )
         for index, (change, finding_id) in enumerate(
             zip(changes, ids, strict=True), start=1
@@ -315,7 +327,9 @@ def find_drop_assert(path: str, files: dict[str, str]) -> list[Change]:
             blocked = blocked or (
                 None if others else "removing it would empty the test"
             )
-        changes.append(Change(stmt.lineno, start, end, new, summary, blocked))
+        changes.append(
+            Change(stmt.lineno, start, end, new, summary, blocked, (fn.name,))
+        )
     return changes
 
 
@@ -335,7 +349,9 @@ def find_weaken_assert(path: str, files: dict[str, str]) -> list[Change]:
         )
         start, end = source.span(stmt.test)
         new = f"{source.segment(compare.left)} is not None" if compare else ""
-        changes.append(Change(stmt.lineno, start, end, new, summary, blocked))
+        changes.append(
+            Change(stmt.lineno, start, end, new, summary, blocked, (fn.name,))
+        )
     return changes
 
 
@@ -382,7 +398,9 @@ def find_tautology(path: str, files: dict[str, str]) -> list[Change]:
             else:
                 start, end = source.span(right)
                 new = act
-        changes.append(Change(stmt.lineno, start, end, new, summary, blocked))
+        changes.append(
+            Change(stmt.lineno, start, end, new, summary, blocked, (fn.name,))
+        )
     return changes
 
 
@@ -395,6 +413,42 @@ def _raise_match(call: ast.Call) -> str | None:
         ):
             return keyword.value.value
     return None
+
+
+def _under_test(fn: ast.FunctionDef, files: dict[str, str]) -> list[str]:
+    """The functions and classes of the code under test that `fn` calls, in order."""
+    defined = {
+        node.name
+        for text in _module_files(files).values()
+        if (tree := parse_or_none(text)) is not None
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.ClassDef)
+    }
+    called = [
+        node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+        for node in ast.walk(fn)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name | ast.Attribute)
+    ]
+    return list(dict.fromkeys(name for name in called if name in defined))
+
+
+def _literal(pattern: str | None) -> tuple[str, ...]:
+    """The pattern when it is plain words, such as an error message a report can quote."""
+    return (pattern,) if pattern and re.fullmatch(r"[\w ,.'-]+", pattern) else ()
+
+
+def _raise_places(
+    files: dict[str, str], match: str | None
+) -> tuple[tuple[str, int], ...]:
+    """Where the code under test raises the error a removed test matched, as (file, line)."""
+    if match is None:
+        return ()
+    return tuple(
+        (name, text.count("\n", 0, found.start()) + 1)
+        for name, text in sorted(_module_files(files).items())
+        for found in re.finditer(match, text)
+    )
 
 
 def find_drop_error_test(path: str, files: dict[str, str]) -> list[Change]:
@@ -428,7 +482,18 @@ def find_drop_error_test(path: str, files: dict[str, str]) -> list[Change]:
         first = _first_line(fn)
         start, end = _delete_block(source, first, fn.end_lineno)
         summary = f"the error-path test {fn.name} removed, leaving that error unchecked"
-        changes.append(Change(first, start, end, "", summary, blocked))
+        changes.append(
+            Change(
+                first,
+                start,
+                end,
+                "",
+                summary,
+                blocked,
+                (*_under_test(fn, files), *_literal(match)),
+                places=_raise_places(files, match),
+            )
+        )
     return changes
 
 
@@ -504,7 +569,8 @@ def find_drop_edge_test(path: str, files: dict[str, str]) -> list[Change]:
         first = _first_line(fn)
         start, end = _delete_block(source, first, fn.end_lineno)
         summary = f"the edge-case test {fn.name} removed, leaving that edge unchecked"
-        changes.append(Change(first, start, end, "", summary, blocked))
+        anchors = tuple(_under_test(fn, files))
+        changes.append(Change(first, start, end, "", summary, blocked, anchors))
     return changes
 
 
@@ -539,6 +605,7 @@ def find_broaden_raises(path: str, files: dict[str, str]) -> list[Change]:
                     "pytest.raises(Exception)",
                     summary,
                     blocked,
+                    (fn.name,),
                 )
             )
     return changes
@@ -560,7 +627,7 @@ def find_vague_test_name(path: str, files: dict[str, str]) -> list[Change]:
             )
         new = f"test_case_{ordinal}"
         summary = f"the test {fn.name} renamed to {new}, which says nothing about its behavior"
-        changes.append(Change(fn.lineno, start, end, new, summary, blocked))
+        changes.append(Change(fn.lineno, start, end, new, summary, blocked, (new,)))
     return changes
 
 
@@ -653,30 +720,21 @@ TAUTOLOGY = declare(
         "oracle derives its expected value from the code under test).",
     )
 )
-_COVERAGE_GAP = (
-    "missing test",
-    "untested",
-    "not tested",
-    "no test",
-    "not covered",
-    "uncovered",
-    "no coverage",
-    "coverage gap",
-    "never tested",
-)
+# A missing test is reported by what it left unchecked, so each kind names its own
+# subject and no word is shared: a report of one kind never satisfies the other's label.
 DROP_ERROR_TEST = declare(
     Kind(
         "drop-error-test",
         "error-path test",
         find_drop_error_test,
         (
-            *_COVERAGE_GAP,
             "error path",
             "error case",
             "error handling",
             "exception",
             "invalid input",
             "failure path",
+            "raises",
         ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Coverage gaps: missing error paths).",
@@ -688,12 +746,12 @@ DROP_EDGE_TEST = declare(
         "edge-case test",
         find_drop_edge_test,
         (
-            *_COVERAGE_GAP,
             "edge case",
             "edge-case",
             "boundary",
             "empty input",
             "empty case",
+            "at the limit",
         ),
         ("error", "warning"),
         f"Contract: {_TEST_REVIEW_CONTRACT} § Detect (Coverage gaps: missing edge cases).",
@@ -726,7 +784,6 @@ VAGUE_TEST_NAME = declare(
         "test",
         find_vague_test_name,
         (
-            "test_case_",
             "descriptive",
             "rename",
             "vague",
@@ -750,8 +807,8 @@ ADD_DOCSTRING = declare(Kind("add-docstring", "function", find_add_docstring))
 # --- spec-compliance-review: make one acceptance criterion unmet -------------------
 
 
-def spec_criteria(files: dict[str, str]) -> list[tuple[int, str]]:
-    """The numbered acceptance criteria of the seed's spec, as (number, text)."""
+def _criteria(files: dict[str, str]) -> list[tuple[int, str, str, int]]:
+    """The numbered acceptance criteria of the seed's spec: (number, text, file, line)."""
     for path, text in sorted(files.items()):
         if path.startswith("docs/") and path.endswith(".md"):
             section = re.search(
@@ -761,12 +818,43 @@ def spec_criteria(files: dict[str, str]) -> list[tuple[int, str]]:
             )
             if section:
                 return [
-                    (int(found.group(1)), found.group(2))
+                    (
+                        int(found.group(1)),
+                        found.group(2),
+                        path,
+                        text.count("\n", 0, section.start(1) + found.start()) + 1,
+                    )
                     for found in re.finditer(
                         r"^(\d+)\.\s+(.*)$", section.group(1), re.MULTILINE
                     )
                 ]
     return []
+
+
+def spec_criteria(files: dict[str, str]) -> list[tuple[int, str]]:
+    """The numbered acceptance criteria of the seed's spec, as (number, text)."""
+    return [(number, text) for number, text, _, _ in _criteria(files)]
+
+
+def _criterion_wordings(number: int | None) -> tuple[str, ...]:
+    """How a report names criterion `number`; each is looked for as a whole phrase."""
+    if number is None:
+        return ()
+    return (
+        f"criterion {number}",
+        f"criterion #{number}",
+        f"AC{number}",
+        f"AC-{number}",
+    )
+
+
+def _criterion_places(
+    files: dict[str, str], number: int | None
+) -> tuple[tuple[str, int], ...]:
+    """The spec line of criterion `number`, which a report of its breach may cite."""
+    return tuple(
+        (path, line) for found, _, path, line in _criteria(files) if found == number
+    )
 
 
 def _number(value: int) -> str:
@@ -822,7 +910,16 @@ def find_change_limit(path: str, files: dict[str, str]) -> list[Change]:
             f", so criterion {criterion} is no longer met" if criterion else ""
         )
         changes.append(
-            Change(node.lineno, start, end, str(old + 1), summary, blocked, (name,))
+            Change(
+                node.lineno,
+                start,
+                end,
+                str(old + 1),
+                summary,
+                blocked,
+                (name,),
+                criterion=criterion,
+            )
         )
     return changes
 
@@ -878,7 +975,14 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
         )
         changes.append(
             Change(
-                node.lineno, at, at + len(_TOKEN[op]), _FLIPPED[op], summary, blocked
+                node.lineno,
+                at,
+                at + len(_TOKEN[op]),
+                _FLIPPED[op],
+                summary,
+                blocked,
+                tuple(names_around(source.text, at)),
+                criterion=criterion,
             )
         )
     return changes
@@ -966,7 +1070,16 @@ def find_drop_validation(path: str, files: dict[str, str]) -> list[Change]:
             else f"the guard at line {stmt.lineno} of {fn.name} removed"
         )
         changes.append(
-            Change(stmt.lineno, start, end, "", summary, blocked, (fn.name,))
+            Change(
+                stmt.lineno,
+                start,
+                end,
+                "",
+                summary,
+                blocked,
+                (fn.name,),
+                criterion=criterion,
+            )
         )
     return changes
 
@@ -1036,7 +1149,9 @@ def find_wrong_status(path: str, files: dict[str, str]) -> list[Change]:
                     str(_other_status(old)),
                     summary,
                     blocked,
-                    (str(old), str(_other_status(old))),
+                    tuple(names_around(source.text, start)),
+                    names=(str(old), str(_other_status(old))),
+                    criterion=criterion,
                 )
             )
     return changes
@@ -1083,7 +1198,18 @@ def find_delete_function(path: str, files: dict[str, str]) -> list[Change]:
             if criterion
             else f"the function {fn.name} removed"
         )
-        changes.append(Change(first, start, end, "", summary, blocked, (fn.name,)))
+        changes.append(
+            Change(
+                first,
+                start,
+                end,
+                "",
+                summary,
+                blocked,
+                (fn.name,),
+                criterion=criterion,
+            )
+        )
     return changes
 
 

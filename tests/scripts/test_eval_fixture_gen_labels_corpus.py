@@ -9,10 +9,9 @@ and expected entries.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
-
-import pytest
 
 from _repo_root import REPO_ROOT
 
@@ -113,10 +112,10 @@ NATURAL_WORDING = {
     "drop-assignment": "The assignment was removed, so the value is stale when it is read later.",
     "fstring-to-literal": "The string lost its f prefix, so the braces are printed literally.",
     "invert-comparison": "The condition is inverted and takes the opposite branch.",
-    "gt-to-ge": "Off-by-one at the boundary: `>=` now includes the limit.",
+    "gt-to-ge": "Off-by-one at the boundary: `>=` now includes the equal value.",
     "ge-to-gt": "Off-by-one at the boundary: the comparison is now strict and drops the equal case.",
     "le-to-lt": "Off-by-one at the boundary: the comparison is now exclusive.",
-    "lt-to-le": "Off-by-one at the boundary: `<=` now includes the limit.",
+    "lt-to-le": "Off-by-one at the boundary: `<=` now includes the equal value.",
     "drop-lock": "Without the lock, concurrent callers can race and lose updates to the counter.",
     "drop-await": "The call is no longer awaited, so the coroutine never runs.",
     "drop-join": "The thread is not joined, so the function returns while it is still running.",
@@ -152,10 +151,10 @@ NATURAL_WORDING = {
     "drop-edge-test": "The empty input edge case is no longer tested.",
     "broaden-raises": "`pytest.raises(Exception)` is too broad and accepts any exception.",
     "vague-test-name": "`test_case_3` is a vague name that does not describe the behavior.",
-    "change-limit": "Acceptance criterion 3 is not met: the limit is one more than the specification says.",
-    "flip-boundary": "Criterion 2 is not met: the boundary is now inclusive.",
+    "change-limit": "An acceptance criterion is not met: the limit is one more than the specification says.",
+    "flip-boundary": "An acceptance criterion is not met: the boundary is now inclusive.",
     "drop-validation": "The requirement to reject blank input is no longer enforced.",
-    "wrong-status": "Acceptance criterion 4 is not met: the endpoint returns the wrong status code.",
+    "wrong-status": "An acceptance criterion is not met: the endpoint returns the wrong status code.",
     "delete-function": "The specification requires this function but it is not implemented.",
     "sec-sql-format": "User input is concatenated into the SQL query, which allows SQL injection.",
     "sec-shell-injection": "The command is built from user input and run through a shell.",
@@ -190,30 +189,154 @@ NATURAL_WORDING = {
 def first_label_of_each_kind() -> dict[str, tuple[str, str, dict]]:
     found: dict[str, tuple[str, str, dict]] = {}
     for stem, lens, block, label in PLANTED:
-        kind = block["_calibration"]["mutation"].partition(":")[0]
-        found.setdefault(kind, (stem, lens, label))
+        found.setdefault(kind_of(block), (stem, lens, label))
     return found
+
+
+def kind_of(block: dict) -> str:
+    return block["_calibration"]["mutation"].partition(":")[0]
 
 
 def test_the_wording_table_names_every_planted_kind_and_no_other():
     assert set(NATURAL_WORDING) == set(first_label_of_each_kind())
 
 
-@pytest.mark.parametrize("kind", sorted(NATURAL_WORDING))
-def test_a_reviewer_wording_of_each_defect_kind_still_matches_its_label(kind: str):
-    stem, lens, label = first_label_of_each_kind()[kind]
+def matches_label(stem: str, lens: str, label: dict, **finding) -> bool:
+    """True when the finding, at the label's severity, satisfies the case's label."""
     entry = json.loads((EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
-    finding = {
+    report = {
         "severity": label["severityAnyOf"][0],
-        "file": "module.py",
         "category": "unrelated",
-        "line": 1,
-        "message": NATURAL_WORDING[kind],
         "suggestedFix": "Fix it.",
+        **finding,
     }
-
     failures = grade_finding_ids(
-        grading_spec(lens, entry).spec, {"issues": [finding], "status": "warn"}
+        grading_spec(lens, entry).spec, {"issues": [report], "status": "warn"}
     )
+    return not [f for f in failures if "no finding matches" in f]
 
-    assert not [f for f in failures if "no finding matches" in f], NATURAL_WORDING[kind]
+
+CRITERION_WORDING = re.compile(r"^(criterion #?\d+|AC-?\d+)$")
+
+
+def each_label(check) -> list[str]:
+    """The ids of the labels `check(stem, lens, block, label)` returns a problem for."""
+    return [
+        f"{stem}: {label['id']}: {problem}"
+        for stem, lens, block, label in PLANTED
+        if (problem := check(stem, lens, block, label))
+    ]
+
+
+def test_every_planted_label_names_a_site_and_a_place():
+    def check(stem, lens, block, label):
+        near = label.get("near", {})
+        return None if near.get("names") and near.get("places") else "no near"
+
+    assert each_label(check) == []
+
+
+def test_the_natural_wording_of_the_kind_at_a_changed_line_matches_every_label():
+    def check(stem, lens, block, label):
+        wording = NATURAL_WORDING[kind_of(block)]
+        for place in label["near"]["places"]:
+            if not matches_label(
+                stem,
+                lens,
+                label,
+                message=wording,
+                file=place["file"],
+                line=place["line"],
+            ):
+                return f"misses {place}"
+        return None
+
+    assert each_label(check) == []
+
+
+def test_the_natural_wording_with_a_site_name_and_no_line_matches_every_label():
+    def check(stem, lens, block, label):
+        wording = NATURAL_WORDING[kind_of(block)]
+        for name in label["near"]["names"]:
+            if not matches_label(
+                stem, lens, label, message=f"{wording} It is `{name}`.", file="x.py"
+            ):
+                return f"misses {name!r}"
+        return None
+
+    assert each_label(check) == []
+
+
+def test_the_natural_wording_elsewhere_that_names_nothing_matches_no_label():
+    def check(stem, lens, block, label):
+        wording = NATURAL_WORDING[kind_of(block)]
+        found = matches_label(
+            stem, lens, label, message=wording, file="unrelated.py", line=1
+        )
+        return "matches anywhere" if found else None
+
+    assert each_label(check) == []
+
+
+def test_a_finding_that_names_only_the_site_or_sits_at_it_but_says_something_else_matches_no_label():
+    def check(stem, lens, block, label):
+        near = label["near"]
+        for name in near["names"]:
+            if CRITERION_WORDING.match(name):
+                continue  # a criterion number is what tells one unmet criterion from another
+            if matches_label(stem, lens, label, message=f"{name} {UNRELATED}"):
+                return f"the name {name!r} alone matches"
+        place = near["places"][0]
+        if matches_label(
+            stem, lens, label, message=UNRELATED, file=place["file"], line=place["line"]
+        ):
+            return "the place alone matches"
+        return None
+
+    assert each_label(check) == []
+
+
+def criterion_numbers(label: dict) -> list[int]:
+    return [
+        int(number)
+        for name in label["near"]["names"]
+        for number in re.findall(r"^criterion (\d+)$", name)
+    ]
+
+
+def test_a_report_of_another_criterion_at_another_place_matches_no_spec_label():
+    spec_labels = [item for item in PLANTED if criterion_numbers(item[3])]
+    problems = [
+        f"{stem}: {label['id']}"
+        for stem, lens, block, label in spec_labels
+        if matches_label(
+            stem,
+            lens,
+            label,
+            message=(
+                f"{NATURAL_WORDING[kind_of(block)]} "
+                f"This breaks criterion {criterion_numbers(label)[0] + 1}."
+            ),
+            file="unrelated.py",
+            line=1,
+        )
+    ]
+
+    assert len(spec_labels) > 50
+    assert problems == []
+
+
+def test_the_spec_labels_name_their_criterion_in_every_usual_wording():
+    wanted = {"criterion {n}", "criterion #{n}", "AC{n}", "AC-{n}"}
+    problems = []
+    for stem, lens, _, label in PLANTED:
+        if lens != "spec-compliance-review" or "criterion" not in str(label["near"]):
+            continue
+        names = set(label["near"]["names"])
+        number = next(
+            n for name in names for n in re.findall(r"^criterion (\d+)$", name)
+        )
+        if not {w.format(n=number) for w in wanted} <= names:
+            problems.append(stem)
+
+    assert problems == []

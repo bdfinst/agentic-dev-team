@@ -231,7 +231,7 @@ def test_a_planted_defect_entry_grades_a_report_of_the_defect_and_fails_a_miss(
     entry = generated.entry
     block = entry["agents"][runtime.CORRECTNESS]
     caught = finding(
-        "error", "`fee >= 50.0` is an off-by-one: the cap should be exclusive"
+        "error", "`fee >= 50.0` is an off-by-one: the cap should be exclusive", 13
     )
     assert block["expectedFindingIds"][0]["id"] == "gt-to-ge-module-line-13"
     assert block["maxFindings"] == 2
@@ -488,7 +488,9 @@ def test_a_concurrency_defect_is_graded_by_a_report_that_names_it(threaded: Path
     generated, _ = mutate(threaded, "drop-lock", 1)
 
     entry = generated.entry
-    race = finding("error", "`add` updates self.total without the lock: a race")
+    race = finding(
+        "error", "`add` updates self.total without the lock: a race", line=17
+    )
     assert entry["agents"][runtime.CONCURRENCY]["expectedFindingIds"][0]["id"] == (
         "drop-lock-module-line-17"
     )
@@ -667,7 +669,7 @@ def test_a_performance_defect_is_graded_by_a_report_that_names_it(performance: P
 
     entry = generated.entry
     growth = finding(
-        "warning", "the deque no longer has a maxlen: it grows without bound"
+        "warning", "the deque no longer has a maxlen: it grows without bound", 21
     )
     assert report(entry, growth) == []
     assert report(entry) != []

@@ -219,18 +219,27 @@ def grade(entry: dict, lens: str, finding: dict) -> list[str]:
     return grade_finding_ids(entry["agents"][lens], {"issues": [finding]})
 
 
+def planted_place(entry: dict, lens: str) -> dict:
+    """The file and line a report points at to name the planted change."""
+    return entry["agents"][lens]["expectedFindingIds"][0]["near"]["places"][0]
+
+
 @pytest.mark.parametrize("defect,seed,index", first_site_of_each_kind())
 def test_a_label_accepts_a_report_in_any_of_its_keywords_and_severities(
     defect, seed, index
 ):
     entry = make(seed, defect.name, index).entry
 
+    place = planted_place(entry, defect.lens)
+
     misses = [
         (keyword, severity)
         for keyword in defect.keywords.split("|")
         for severity in defect.severities
         if grade(
-            entry, defect.lens, {"severity": severity, "message": f"a {keyword} issue"}
+            entry,
+            defect.lens,
+            {"severity": severity, "message": f"a {keyword} issue", **place},
         )
     ]
 

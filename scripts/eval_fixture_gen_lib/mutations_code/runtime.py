@@ -32,6 +32,7 @@ from ..core import (
 )
 from ._edit import (
     RenameLocal,
+    anchor_names,
     finding_ids,
     make_target,
     mutant_hazard,
@@ -156,11 +157,6 @@ class SiteRewrite:
         )
 
 
-def _anchors(site: Rewrite) -> tuple[str, ...]:
-    """The names a report of this site quotes; a name under four characters matches too much text."""
-    return tuple(anchor for anchor in site.anchors if len(anchor) >= 4)
-
-
 def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
     """One target per site `kind` finds in the seed's Python file `path`.
 
@@ -179,9 +175,10 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
             blocked=site.blocked
             or mutant_hazard(source, replace_site(source, site, site.replacement)),
             finding_id=finding_id if kind.plants_finding else None,
-            keywords=(*kind.keywords, *_anchors(site)),
+            keywords=kind.keywords,
             severities=_SEVERITIES,
             provenance=kind.contract,
+            names=anchor_names(*site.anchors),
         )
         for index, (site, finding_id) in enumerate(
             zip(sites, ids, strict=True), start=1
@@ -259,6 +256,15 @@ def _function_name(source: _Source, node: ast.AST) -> str:
 def _drop_lines(source: _Source, node: ast.stmt, summary: str, **extra) -> Rewrite:
     start, end = source.line_span(node.lineno, node.end_lineno)
     return Rewrite(node.lineno, start, end, "", summary, **extra)
+
+
+def _identifiers(node: ast.AST) -> list[str]:
+    """The variable and attribute names in an expression, which a report of it quotes."""
+    return [
+        child.id if isinstance(child, ast.Name) else child.attr
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name | ast.Attribute)
+    ]
 
 
 def _names(node: ast.AST, ctx: type) -> set[str]:
@@ -935,7 +941,7 @@ def _joins(source: _Source) -> list[Rewrite]:
             source,
             node,
             f"the wait on `{waited}` is removed from `{name}`",
-            anchors=(name, waited),
+            anchors=(name,),
         )
         if len(source.block_of(node)) == 1:
             site = _blocked(site, "the wait is the only statement of its block")
@@ -1143,15 +1149,15 @@ def _bounded_collections(source: _Source) -> list[Rewrite]:
             continue
         start, end = source.index.span(bound.value)
         name = _function_name(source, node)
+        held = _holder(source, node)
         site = Rewrite(
             bound.lineno,
             start,
             end,
             unbounded,
             f"`{_callee(node)}` loses its `{keyword}` bound in `{name}`",
-            anchors=(name, _callee(node), keyword),
+            anchors=(name, (held or "").rsplit(".", 1)[-1]),
         )
-        held = _holder(source, node)
         if _callee(node) == "lru_cache":
             site = _blocked(
                 site, "ruff rewrites an unbounded `lru_cache` to `functools.cache`"
@@ -1235,7 +1241,7 @@ def _eviction_guards(source: _Source) -> list[Rewrite]:
             source,
             node,
             f"the eviction that keeps a collection bounded is removed from `{name}`",
-            anchors=(name,),
+            anchors=(name, *_identifiers(node.test)),
         )
         if len(source.block_of(node)) == 1:
             site = _blocked(site, "the eviction is the only statement of its block")
@@ -1341,7 +1347,7 @@ _kind(
     "guard",
     _sites(_raise_guards),
     _words(
-        "guard, validat, precondition, reject, missing check, missing guard, unchecked, no longer raises"
+        "guard, validation, precondition, reject, missing check, missing guard, unchecked, no longer raises"
     ),
     _CORRECTNESS + " Category 3, missing guard/validation branch.",
 )
@@ -1563,6 +1569,7 @@ _CORPUS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
     ("lv-pf-directory", PERFORMANCE, "directory.py", (('load_users', 'teams', 'groups'), ('access_levels', 'admin_level', 'top_level'))),
     ("lv-pf-notify", PERFORMANCE, "notify.py", (('deliver_all', 'batch', 'drained'), ('post_webhook', 'body', 'encoded'))),
     ("lv-pf-rollup", PERFORMANCE, "rollup.py", (('rollup', 'totals', 'sums'), ('write_csv', 'writer', 'csv_writer'))),
+    ("lv-pf-mirror", PERFORMANCE, "mirror.py", (('within_quota', 'fitting', 'allowed'), ('copy_all', 'total', 'copied_bytes'))),
 )  # fmt: skip
 
 

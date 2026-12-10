@@ -338,8 +338,11 @@ def test_an_edge_test_stays_when_other_tests_only_go_one_past_its_boundary(
     assert "test_cap_accepts_exactly_the_maximum" not in generated.tree["test_bound.py"]
 
 
-def report(severity: str, message: str, status: str = "fail") -> dict:
-    return {"status": status, "issues": [{"severity": severity, "message": message}]}
+def report(
+    severity: str, message: str, status: str = "fail", place: dict | None = None
+) -> dict:
+    issue = {"severity": severity, "message": message, **(place or {})}
+    return {"status": status, "issues": [issue]}
 
 
 def test_a_planted_test_review_defect_converts_to_a_finding_case_with_its_id(
@@ -364,10 +367,27 @@ def test_the_planted_label_passes_a_report_of_the_defect_and_fails_one_that_miss
         TEST_REVIEW, derive(tr_corpus, TR_SEED, "drop-assert", 1).entry
     ).spec
 
-    assert grade_finding_ids(spec, report("error", "the test has no assertion")) == []
-    assert grade_finding_ids(spec, report("warning", "asserts nothing", "warn")) == []
+    planted = {"file": "test_calc.py", "line": 9}
+
+    assert (
+        grade_finding_ids(
+            spec, report("error", "the test has no assertion", place=planted)
+        )
+        == []
+    )
+    assert (
+        grade_finding_ids(
+            spec, report("warning", "asserts nothing", "warn", place=planted)
+        )
+        == []
+    )
     assert grade_finding_ids(spec, {"status": "pass", "issues": []}) != []
-    assert grade_finding_ids(spec, report("suggestion", "no assertion", "warn")) != []
+    assert (
+        grade_finding_ids(
+            spec, report("suggestion", "no assertion", "warn", place=planted)
+        )
+        != []
+    )
 
 
 def test_a_clean_derivative_converts_to_a_clean_case_that_fails_any_finding(
@@ -680,7 +700,13 @@ def test_the_unmet_criterion_label_passes_an_error_and_fails_a_warning_or_a_pass
     spec = grading_spec(
         SPEC_COMPLIANCE, derive(sc_corpus, SC_SEED, "flip-boundary", 1).entry
     ).spec
-    issue = {"category": "unmet-criterion", "criterion": "1", "message": "boundary"}
+    issue = {
+        "category": "unmet-criterion",
+        "criterion": "1",
+        "message": "boundary",
+        "file": "src/gate.py",
+        "line": 11,
+    }
 
     assert (
         grade_finding_ids(

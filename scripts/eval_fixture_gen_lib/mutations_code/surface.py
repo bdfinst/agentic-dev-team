@@ -29,6 +29,8 @@ deletes its lines.
 
 from __future__ import annotations
 
+import builtins
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -43,12 +45,13 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     ExactReplace,
     RenameLocal,
+    anchor_names,
     finding_ids,
     make_target,
     mutant_hazard,
     require_fixtures_dir,
 )
-from ._sites import line_of
+from ._sites import line_of, parse_or_none, scope_at
 
 SECURITY = "security-review"
 DOC = "doc-review"
@@ -377,6 +380,26 @@ def _changed_line(text: str, site: Site) -> int:
     return line_of(text, site.old) + kept
 
 
+_CALL = re.compile(r"\b([A-Za-z_]\w+)\(")
+_ASSIGNED = re.compile(r"^\s*([A-Za-z_]\w*)\s*=")
+
+
+def site_names(path: str, text: str, site: Site, line: int) -> tuple[str, ...]:
+    """The words a correct report of the site quotes.
+
+    In a Python file that is the function or class holding the line, or the name a module
+    level assignment sets; in a README it is the functions its lines call, less
+    the built-ins, which are no site.
+    """
+    if not path.endswith(".py"):
+        called = _CALL.findall(f"{site.old}\n{site.new}")
+        return anchor_names(*(name for name in called if not hasattr(builtins, name)))
+    tree = parse_or_none(text)
+    function = scope_at(tree, line) if tree is not None else None
+    assigned = _ASSIGNED.match(site.old)
+    return anchor_names(function or (assigned.group(1) if assigned else ""))
+
+
 def defect_targets(
     defect: Defect, path: str, text: str, sites: list[Site]
 ) -> tuple[Target, ...]:
@@ -403,6 +426,7 @@ def defect_targets(
                 severities=defect.severities,
                 text_fields=_TEXT_FIELDS[defect.lens],
                 provenance=defect.provenance,
+                names=site_names(path, text, site, line),
             )
         )
     return tuple(targets)
