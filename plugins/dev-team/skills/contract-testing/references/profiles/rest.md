@@ -18,6 +18,12 @@ Each row is one test type. The checklist items are the items in the REST section
 | Consumer tolerance | C-3, C-4, C-5, C-6 | [Client tolerates an extra response field](../../../../knowledge/contract-test-checklist.md); [Client tolerates an unknown enumerated value](../../../../knowledge/contract-test-checklist.md); [Client tolerates an omitted optional field and a null](../../../../knowledge/contract-test-checklist.md); [Client handles each documented error response](../../../../knowledge/contract-test-checklist.md) | pre-merge |
 | Live provider check | None | None | scheduled only |
 
+## Spec lint
+
+The [lint rules](../rest/lint-rules.md) define each spec lint rule. They read the OpenAPI file and start no service.
+
+The rule `request-schemas-stay-open` covers P-6 in the lint. A closed request schema fails it unless the spec records the [reject-unknown-fields exception](../rest/lint-rules.md#strict-request-exception) with a reason on that schema. The exception covers that rule only: every other rule still applies. The run lists each [honored exception](../rest/lint-rules.md#honored-exceptions) with its schema name and its reason.
+
 ## Recommended checks
 
 These checks are not test types. The run prints them as recommended pipeline checks and never generates a test for them.

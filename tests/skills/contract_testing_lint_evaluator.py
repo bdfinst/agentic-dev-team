@@ -17,6 +17,8 @@ from typing import Any, NamedTuple
 
 HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 ERROR_STATUS = re.compile(r"^(4[0-9]{2}|4XX|default)$")
+EXCEPTION_KEY = "x-contract-testing-reject-unknown-fields"
+HONORED_EXCEPTION_RULE = "reject-unknown-fields-exception-honored"
 
 
 class Finding(NamedTuple):
@@ -27,6 +29,32 @@ class Finding(NamedTuple):
 
     def render(self) -> str:
         return f"{self.rule} {self.location} {self.problem} Fix: {self.hint}"
+
+
+class HonoredException(NamedTuple):
+    """A recorded reject-unknown-fields exception that the lint honored.
+
+    `schema` is `schema_name(location)`. The linter reports only the location
+    and the reason, so a report derives the name from the location."""
+
+    schema: str
+    location: str
+    reason: str
+
+    @property
+    def message(self) -> str:
+        return f"Exception honored. Reason: {self.reason}"
+
+
+COMPONENT_SCHEMAS = "#/components/schemas/"
+
+
+def schema_name(location: str) -> str:
+    """The component name for a named component schema; else the location."""
+    name = location.removeprefix(COMPONENT_SCHEMAS)
+    if location.startswith(COMPONENT_SCHEMAS) and "/" not in name:
+        return name.replace("~1", "/").replace("~0", "~")
+    return location
 
 
 def pointer(*segments: str) -> str:
@@ -115,6 +143,16 @@ def _body_schema_roots(doc: dict, media) -> Iterator[tuple[Any, tuple[str, ...]]
             yield item["schema"], (*path, "schema")
 
 
+def _response_object_schemas(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
+    roots = _body_schema_roots(doc, _response_media(doc))
+    return _object_schemas(doc, roots)
+
+
+def _request_object_schemas(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
+    roots = _body_schema_roots(doc, _request_media(doc))
+    return _object_schemas(doc, roots)
+
+
 def _all_schema_roots(doc: dict) -> Iterator[tuple[Any, tuple[str, ...]]]:
     yield from _body_schema_roots(doc, _request_media(doc))
     yield from _body_schema_roots(doc, _response_media(doc))
@@ -129,7 +167,6 @@ def _schemas_with_properties(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]
 
 
 def response_schemas_closed(doc: dict) -> list[Finding]:
-    roots = _body_schema_roots(doc, _response_media(doc))
     return [
         Finding(
             "response-schemas-closed",
@@ -137,9 +174,48 @@ def response_schemas_closed(doc: dict) -> list[Finding]:
             "Response object schema is open.",
             "set additionalProperties: false on this schema.",
         )
-        for node, path in _object_schemas(doc, roots)
+        for node, path in _response_object_schemas(doc)
         if node.get("additionalProperties") is not False
     ]
+
+
+def _closed_request_schemas(doc: dict) -> Iterator[tuple[dict, tuple[str, ...]]]:
+    for node, path in _request_object_schemas(doc):
+        if node.get("additionalProperties") is False:
+            yield node, path
+
+
+def _exception_reason(schema: dict) -> str | None:
+    """The reason of the recorded exception, or `None` when it has no usable one."""
+    exception = schema.get(EXCEPTION_KEY)
+    reason = exception.get("reason") if isinstance(exception, dict) else None
+    return reason.strip() if isinstance(reason, str) and reason.strip() else None
+
+
+def request_schemas_stay_open(doc: dict) -> list[Finding]:
+    findings = []
+    for node, path in _closed_request_schemas(doc):
+        if _exception_reason(node) is not None:
+            continue
+        if EXCEPTION_KEY in node:
+            problem = "Reject-unknown-fields exception has no reason."
+            hint = f"add a non-empty reason string to {EXCEPTION_KEY}."
+        else:
+            problem = "Request object schema rejects unknown fields."
+            hint = "remove additionalProperties: false from this schema."
+        findings.append(
+            Finding("request-schemas-stay-open", pointer(*path), problem, hint)
+        )
+    return findings
+
+
+def honored_exceptions(doc: dict) -> list[HonoredException]:
+    """Each exception that lets a closed request schema pass, for the report."""
+    return sorted(
+        HonoredException(schema_name(pointer(*path)), pointer(*path), reason)
+        for node, path in _closed_request_schemas(doc)
+        if (reason := _exception_reason(node)) is not None
+    )
 
 
 def required_fields_listed(doc: dict) -> list[Finding]:
@@ -209,6 +285,7 @@ RULES: dict[str, Callable[[dict], list[Finding]]] = {
     "optional-fields-state-nullable": optional_fields_state_nullable,
     "operations-list-error-responses": operations_list_error_responses,
     "operation-bodies-have-examples": operation_bodies_have_examples,
+    "request-schemas-stay-open": request_schemas_stay_open,
 }
 
 
