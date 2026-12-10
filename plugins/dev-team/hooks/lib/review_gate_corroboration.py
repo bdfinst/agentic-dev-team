@@ -13,8 +13,9 @@ write was backed by genuine, recent, distinct review-agent dispatches.
 (`hooks/pre_commit_review.py`'s own `.review-passed` gate was this module's
 original consumer at #1461; that hook is now a documented no-op — see its
 own module docstring — following #1886's PR-time gate migration. This
-module's own `evaluate()`/`has_doc_only_exemption()` transferred to the new
-gate as-is; `has_single_agent_exemption()` did too, but the PR gate no
+module's own `evaluate()` transferred to the new gate, and its
+`doc_only_exempt` result answers the doc-only question;
+`has_single_agent_exemption()` transferred too, but the PR gate no
 longer consults it, since a single-agent review is a partial lens panel; the
 cosmetic-delta carry-forward machinery specific to the old commit-time gate
 — `evaluate_cosmetic_carry_forward()`, `distinct_normalized_dispatches()`,
@@ -525,20 +526,6 @@ def _has_exemption_in(
     )
 
 
-def has_doc_only_exemption(
-    cwd, before_ts: str, window_seconds: int, subject_hash: str
-) -> bool:
-    """True if the doc-only short-circuit's `"doc-only-review-exempt"`
-    bypass event was recorded inside the recency window before `before_ts`,
-    bound to `subject_hash` — the doc-only path's auditable alternative to
-    dispatch-ledger evidence (#1461). Fails CLOSED like every other read in
-    this module: any read failure returns False, same as "no exemption
-    found". The `subject_hash` requirement means an exemption emitted for
-    one changeset cannot be replayed to pass the gate for a different one.
-    """
-    return _has_exemption(cwd, before_ts, window_seconds, subject_hash, _DOC_ONLY_RULE)
-
-
 def has_single_agent_exemption(
     cwd, before_ts: str, window_seconds: int, subject_hash: str
 ) -> bool:
@@ -563,7 +550,6 @@ def has_single_agent_exemption(
 __all__ = (
     "LedgerEvidence",
     "evaluate",
-    "has_doc_only_exemption",
     "has_single_agent_exemption",
     "mtime_to_iso",
 )

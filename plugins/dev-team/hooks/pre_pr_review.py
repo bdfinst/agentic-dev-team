@@ -42,7 +42,7 @@ WHAT CHANGED, MECHANICALLY, FROM THE COMMIT-TIME GATE:
   when some earlier `/dev-team:code-review` run happened to write the gate file means
   the window's only real question is "did genuine, distinct review-agent
   dispatches occur recently, for THIS exact branch-diff content" — not "did
-  they happen within `WINDOW_SECONDS` of an arbitrary earlier file write".
+  they happen shortly before an arbitrary earlier file write".
 - **Gate file**: `.claude/memory/.pr-review-passed` (new; distinct from
   `.claude/memory/.review-passed`, whose only remaining writer/reader is now
   historical prose — see `pre_commit_review.py`'s docstring).

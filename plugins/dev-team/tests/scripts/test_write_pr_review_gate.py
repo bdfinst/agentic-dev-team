@@ -567,6 +567,40 @@ def test_a_round_ledger_that_cannot_be_read_refuses_and_leaves_no_gate_file(
     assert not (repo / _GATE).exists()
 
 
+def test_a_round_ledger_file_that_raises_on_read_refuses_and_leaves_no_gate_file(
+    repo: Path,
+) -> None:
+    """The file may hold a round cap, so failing to read it is not the same as
+    having no ledger. The failure is injected: file modes do not stop root."""
+    _dispatched(repo, _roster(repo))
+    _leave_gate_from_earlier_review(repo)
+    _write_round_ledger(repo, reason="converged")
+    runner = f"""
+import pathlib, runpy, sys
+read_text = pathlib.Path.read_text
+def denied(self, *args, **kwargs):
+    if self.name == {_ROUND_LEDGER.name!r}:
+        raise PermissionError(13, "Permission denied")
+    return read_text(self, *args, **kwargs)
+pathlib.Path.read_text = denied
+sys.argv = [{str(_SCRIPT)!r}, "--overall", "pass"]
+runpy.run_path({str(_SCRIPT)!r}, run_name="__main__")
+"""
+
+    result = subprocess.run(
+        ["python3", "-c", runner],
+        cwd=str(repo),
+        env=_env(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    assert "could not read the round ledger" in result.stderr
+    assert not (repo / _GATE).exists()
+
+
 def test_the_escalation_flag_refuses_a_converged_review_with_a_full_panel(
     repo: Path,
 ) -> None:
@@ -708,6 +742,17 @@ def _run_doc_only_path(repo: Path) -> None:
         )
 
 
+def _doc_only_exemption_hashes(repo: Path) -> list[str]:
+    """The content hash of each doc-only exemption event on record."""
+    lines = (repo / _BOUNDARY_EVENTS).read_text(encoding="utf-8").splitlines()
+    events = [json.loads(line) for line in lines]
+    return [
+        event["subject_hash"]
+        for event in events
+        if event.get("matched_rule") == "doc-only-review-exempt"
+    ]
+
+
 def test_an_earlier_round_cap_does_not_refuse_a_doc_only_review(
     tmp_path: Path,
 ) -> None:
@@ -731,6 +776,7 @@ def test_the_doc_only_path_does_not_clear_a_code_branchs_round_cap(
     _run_doc_only_path(repo)
     later = _run_gate_writer(repo, "--overall", "pass")
 
+    assert _doc_only_exemption_hashes(repo) == [branch_diff_gate_hash("main", cwd=repo)]
     assert "round cap reached" in later.stderr
     assert not (repo / _GATE).exists()
 

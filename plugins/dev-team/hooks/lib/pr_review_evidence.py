@@ -269,8 +269,8 @@ def read_gate_inputs(cwd: str) -> GateInputs | None:
 
 def prepare_gate(cwd: str) -> PreparedGate | None:
     """`read_gate_inputs(cwd)` plus the path of the `.pr-review-passed` gate
-    file; `None` on failure. The path is only resolved: whoever writes the file
-    creates its directory."""
+    file; `None` on failure. Resolving the path can move a gate file from the
+    legacy `memory/` directory. Whoever writes the file creates its directory."""
     state = read_gate_inputs(cwd)
     if state is None:
         return None

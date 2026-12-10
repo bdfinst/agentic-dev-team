@@ -342,6 +342,7 @@ _ISO_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 RESET_EXPLICIT = "explicit-reset"
 RESET_NEW_RUN = "new-run-round-1"
 RESET_UNREADABLE = "unreadable-state"
+RESET_READ_ERROR = "read-error"
 RESET_RUN_ID_MISMATCH = "run-id-mismatch"
 RESET_STALE = "stale-state"
 
@@ -405,7 +406,9 @@ def _load_state(state_path, run_id, round_number: int, force_reset: bool, now=No
 
     try:
         stored = json.loads(state_path.read_text("utf-8"))
-    except (OSError, ValueError):
+    except OSError:
+        return _empty_state(), RESET_READ_ERROR
+    except ValueError:
         return _empty_state(), RESET_UNREADABLE
     if not isinstance(stored, dict):
         return _empty_state(), RESET_UNREADABLE
@@ -465,10 +468,15 @@ def last_round_outcome(state_path, run_id, *, now=None) -> RoundOutcome:
     time). A malformed ledger, one with no rounds, and one whose `started_at`
     is missing, unparseable or in the future all count as no evidence: with no
     usable start time its age is unknown, and an unknown age must not refuse a
-    review forever."""
+    review forever.
+
+    Raises `OSError` when the file exists but cannot be read: it may hold a
+    round cap."""
     state, reset_reason = _load_state(
         state_path, run_id, _RESUMING_ROUND, force_reset=False, now=now
     )
+    if reset_reason == RESET_READ_ERROR:
+        raise OSError(f"{state_path} exists but cannot be read")
     no_evidence = RoundOutcome(False, None, None, reset_reason == RESET_RUN_ID_MISMATCH)
     if reset_reason is not None:
         return no_evidence

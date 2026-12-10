@@ -27,6 +27,7 @@ Contract (docs/python-hook-contract.md):
             construct an arbitrary row by design.
     Exit  : 2 to block, 0 to allow. Fail-open: an uncaught crash returns 0 and
             is recorded as a `fail-open` event, like `pr_gate_write_guard.py`.
+            Nothing is recorded when `hook_runner` itself cannot be imported.
 
 Stdlib-only. See ADR 0014.
 """

@@ -29,6 +29,7 @@ Contract (docs/python-hook-contract.md):
     Output: on a block, the reason on stderr only (exit 2); nothing otherwise
     Exit  : 2 to block, 0 to allow. Fail-open: an uncaught crash returns 0 and
             is recorded as a `fail-open` event, like the boundary-events guard.
+            Nothing is recorded when `hook_runner` itself cannot be imported.
 
 Stdlib-only. See ADR 0014.
 """
