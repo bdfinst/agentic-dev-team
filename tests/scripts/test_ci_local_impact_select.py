@@ -33,6 +33,7 @@ PYTEST_DIRS = (
 )
 SELECTED = "tests/scripts/test_selected.py"
 UNSELECTED_FAILING = "tests/scripts/test_unselected.py"
+EXCLUDED = "tests/scripts/test_csharp_stryker_net_wrapper.py"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -63,18 +64,22 @@ def repo(tmp_path):
     return root
 
 
-@pytest.fixture
-def impact_map(tmp_path):
-    path = tmp_path / "impact-map.json"
-    path.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "files": {"scripts/widget.py": [f"{SELECTED}::test_selected"]},
-            }
-        )
-    )
+def _write_map(path: Path, repo: Path, files: dict, *, commit: bool = True) -> Path:
+    payload = {"version": 1, "files": files}
+    if commit:
+        payload["commit"] = _git(repo, "rev-parse", "HEAD")
+    path.write_text(json.dumps(payload))
     return path
+
+
+@pytest.fixture
+def impact_map(tmp_path, repo):
+    """A map built at the repo's base commit."""
+    return _write_map(
+        tmp_path / "impact-map.json",
+        repo,
+        {"scripts/widget.py": [f"{SELECTED}::test_selected"]},
+    )
 
 
 def _commit(repo: Path, rel: str) -> tuple[str, str]:
@@ -135,21 +140,72 @@ def test_a_mapped_change_runs_only_its_selected_tests(repo, impact_map, tmp_path
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_a_failing_selected_test_fails_the_gate(repo, impact_map, tmp_path):
+def test_a_failing_selected_test_fails_the_gate(repo, tmp_path):
     (repo / SELECTED).write_text("def test_selected():\n    assert False\n")
     _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "red")
+    # Built after the red commit, so the edited test predates the map.
+    map_path = _write_map(
+        tmp_path / "red-map.json",
+        repo,
+        {"scripts/widget.py": [f"{SELECTED}::test_selected"]},
+    )
     base, head = _commit(repo, "scripts/widget.py")
-    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(impact_map))
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(map_path))
     assert "pytest: impact-selected 1 test file(s)" in result.stdout
     assert result.returncode == 1
 
 
-def test_a_narrowed_green_run_does_not_record_the_tree_cache(
-    repo, impact_map, tmp_path
-):
+def test_only_a_full_green_run_records_the_tree_cache(repo, impact_map, tmp_path):
     base, head = _commit(repo, "scripts/widget.py")
-    _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(impact_map))
+    narrowed = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(impact_map))
+    assert "pytest: impact-selected 1 test file(s)" in narrowed.stdout
+    assert narrowed.returncode == 0, narrowed.stdout + narrowed.stderr
     assert not _tree_cache_is_fresh(repo, tmp_path)
+
+    _git(repo, "rm", "-q", UNSELECTED_FAILING)
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "rm")
+    full = _run(repo, tmp_path, base, head, CI_LOCAL_FULL="1")
+    assert full.returncode == 0, full.stdout + full.stderr
+    assert _tree_cache_is_fresh(repo, tmp_path)
+
+
+def test_an_uncommitted_unmapped_edit_runs_the_full_list(repo, impact_map, tmp_path):
+    base, head = _commit(repo, "scripts/widget.py")
+    with (repo / "scripts/unmapped.py").open("a") as handle:
+        handle.write("# uncommitted\n")
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(impact_map))
+    assert "scripts/unmapped.py is absent from the impact map" in result.stdout
+    assert result.returncode == 1
+
+
+def test_a_missing_push_range_runs_the_full_list(repo, impact_map, tmp_path):
+    result = _run(repo, tmp_path, "", "", CI_LOCAL_IMPACT_MAP=str(impact_map))
+    assert "pytest: full suite — no push range supplied" in result.stdout
+    assert result.returncode == 1
+
+
+@pytest.mark.parametrize(
+    ("selected_tests", "expected"),
+    [
+        (
+            [EXCLUDED],
+            "pytest: full suite — the selection holds only excluded test files",
+        ),
+        ([SELECTED, EXCLUDED], "pytest: impact-selected 1 test file(s)"),
+    ],
+    ids=["only-excluded", "mixed"],
+)
+def test_excluded_test_files_never_count_as_a_selection(
+    repo, tmp_path, selected_tests, expected
+):
+    map_path = _write_map(
+        tmp_path / "excluded-map.json",
+        repo,
+        {"scripts/widget.py": [f"{t}::test_x" for t in selected_tests]},
+    )
+    base, head = _commit(repo, "scripts/widget.py")
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(map_path))
+    assert expected in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -175,4 +231,42 @@ def test_an_unprovable_selection_runs_the_full_list_and_names_why(
     assert "pytest: full suite — " in result.stdout
     assert reason in result.stdout
     # The full list reaches the unselected, always-failing test.
+    assert result.returncode == 1
+
+
+def test_a_test_added_since_the_map_was_built_runs_the_full_list(
+    repo, impact_map, tmp_path
+):
+    """An earlier push added a test; this push changes only a mapped file."""
+    (repo / "tests/scripts/test_new.py").write_text("def test_new():\n    pass\n")
+    _git(repo, "add", "tests/scripts/test_new.py")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "new")
+    base, head = _commit(repo, "scripts/widget.py")
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(impact_map))
+    assert "tests/scripts/test_new.py is a test file" in result.stdout
+    assert result.returncode == 1
+
+
+def test_a_map_without_a_build_commit_runs_the_full_list(repo, tmp_path):
+    map_path = _write_map(
+        tmp_path / "old-map.json",
+        repo,
+        {"scripts/widget.py": [f"{SELECTED}::test_selected"]},
+        commit=False,
+    )
+    base, head = _commit(repo, "scripts/widget.py")
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(map_path))
+    assert "the map records no build commit" in result.stdout
+    assert result.returncode == 1
+
+
+def test_a_selected_test_that_no_longer_exists_runs_the_full_list(repo, tmp_path):
+    map_path = _write_map(
+        tmp_path / "gone-map.json",
+        repo,
+        {"scripts/widget.py": ["tests/scripts/test_gone.py::test_x"]},
+    )
+    base, head = _commit(repo, "scripts/widget.py")
+    result = _run(repo, tmp_path, base, head, CI_LOCAL_IMPACT_MAP=str(map_path))
+    assert "selected test tests/scripts/test_gone.py no longer exists" in result.stdout
     assert result.returncode == 1

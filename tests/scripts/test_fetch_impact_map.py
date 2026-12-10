@@ -15,6 +15,8 @@ from _repo_root import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "scripts" / "fetch_impact_map.py"
 FAKE_GH = """#!/bin/sh
+echo "$*" >> "$FAKE_GH_LOG"
+[ -n "$FAKE_GH_FAIL" ] && { echo "$FAKE_GH_FAIL" >&2; exit 1; }
 case "$1 $2" in
   "run list") echo "${FAKE_GH_RUN_ID-42}" ;;
   "run download")
@@ -36,6 +38,7 @@ def _run(tmp_path, **env_extra):
     env = {
         "PATH": f"{bin_dir}{os.pathsep}/usr/bin:/bin",
         "XDG_CACHE_HOME": str(tmp_path / "xdg"),
+        "FAKE_GH_LOG": str(tmp_path / "gh.log"),
         **env_extra,
     }
     return subprocess.run(
@@ -58,6 +61,18 @@ def test_a_valid_artifact_is_stored_in_the_shared_cache(tmp_path):
     assert json.loads(_stored(tmp_path).read_text())["files"] == {
         "scripts/a.py": ["tests/test_a.py::t"]
     }
+    list_call, download_call = (tmp_path / "gh.log").read_text().splitlines()
+    assert "--workflow impact-map.yml --branch main --status success" in list_call
+    assert download_call.startswith("run download 42 --name impact-map ")
+
+
+def test_a_gh_failure_is_reported_without_replacing_the_stored_map(tmp_path):
+    _stored(tmp_path).parent.mkdir(parents=True)
+    _stored(tmp_path).write_text(VALID_MAP)
+    result = _run(tmp_path, FAKE_GH_FAIL="HTTP 401: Bad credentials")
+    assert result.returncode == 1
+    assert "HTTP 401: Bad credentials" in result.stderr
+    assert _stored(tmp_path).read_text() == VALID_MAP
 
 
 def test_an_invalid_artifact_is_not_stored(tmp_path):

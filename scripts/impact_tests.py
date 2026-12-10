@@ -34,7 +34,10 @@ Selecting a subset is only sound when the map can account for the change.
     indistinguishable from "the map predates it"
   - a changed file is itself a test file — it must run regardless, and a test
     added since the map was built has no entry at all
-  - the map is older than the current tree in a way it cannot reconcile
+  - with --changed-since-map: the map records no build commit, or git cannot
+    diff from it. That flag adds every file changed since the map was built,
+    so a test added after the build (on main or on this branch) refuses
+    instead of being skipped
 
 Exit 2 means "run the full suite". A caller must treat any non-zero exit as
 the full suite, never as an empty selection.
@@ -211,6 +214,7 @@ def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str])
             {
                 "version": MAP_VERSION,
                 "pytest_returncode": result.returncode,
+                "commit": _head_commit(root),
                 "files": mapping,
             },
             indent=2,
@@ -221,6 +225,26 @@ def build(out: Path, pytest_args: list[str], root: Path, cov_targets: list[str])
         f"impact_tests: mapped {len(mapping)} source file(s) -> tests", file=sys.stderr
     )
     return EXIT_OK
+
+
+def _head_commit(root: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.strip()
+
+
+def map_commit(path: Path) -> str | None:
+    """The commit the map was built at, or None when the map records none."""
+    try:
+        commit = json.loads(path.read_text(encoding="utf-8")).get("commit")
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return None
+    return commit if isinstance(commit, str) and commit else None
 
 
 def load_map(path: Path) -> dict[str, list[str]] | None:
@@ -307,6 +331,23 @@ def _changed_in_range(root: Path, base: str, head: str) -> list[str]:
     ).stdout.split()
 
 
+def _changed_since(root: Path, commit: str) -> list[str]:
+    """Files changed from the map's build commit to HEAD, via their merge base.
+
+    The merge base keeps main's later history out when the branch forked
+    before the build, and keeps it in when the branch forked after.
+    """
+    base = subprocess.run(
+        ["git", "merge-base", commit, "HEAD"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.strip()
+    return _changed_in_range(root, base, "HEAD")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="impact_tests.py",
@@ -343,6 +384,14 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             "add the files changed between two revisions, such as a push "
             "range. Combine with --changed-from-git to add uncommitted edits."
+        ),
+    )
+    s.add_argument(
+        "--changed-since-map",
+        action="store_true",
+        help=(
+            "add every file changed since the commit the map was built at. "
+            "Refuses when the map records no commit or git cannot reach it."
         ),
     )
     s.add_argument(
@@ -388,6 +437,16 @@ def main(argv: list[str] | None = None) -> int:
 
     changed = list(args.changed)
     try:
+        if args.changed_since_map:
+            commit = map_commit(args.map_path)
+            if commit is None:
+                print(
+                    "impact_tests: the map records no build commit, so tests "
+                    "added since it was built cannot be found — run the full suite",
+                    file=sys.stderr,
+                )
+                return EXIT_RUN_EVERYTHING
+            changed.extend(_changed_since(root, commit))
         if args.changed_from_range:
             changed.extend(_changed_in_range(root, *args.changed_from_range))
         if args.changed_from_git:

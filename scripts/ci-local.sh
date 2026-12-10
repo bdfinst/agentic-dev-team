@@ -19,8 +19,8 @@
 # untracked files. If `git diff` fails or the set is empty, all suites run.
 #
 # --impact-select (passed by the pre-push hook only) narrows the pytest run to
-# the test files that scripts/impact_tests.py maps to BASE..HEAD plus
-# uncommitted edits. Any refusal, a missing map, a missing range, or
+# the test files that scripts/impact_tests.py maps to BASE..HEAD, the files
+# changed since the map's build commit, and uncommitted edits. Any refusal, a missing map, a missing range, or
 # CI_LOCAL_FULL=1 runs the full directory list. The output names the mode
 # and the reason. CI never passes it, so CI still runs every test. Map lookup:
 # CI_LOCAL_IMPACT_MAP, else .cache/impact-map.json, else the copy that
@@ -523,7 +523,8 @@ _impact_select_targets() {
   else
     errfile="$(mktemp "${TMPDIR:-/tmp}/impact-select-XXXXXX")"
     selected="$(python3 scripts/impact_tests.py select --map "$map" \
-      --changed-from-range "$BASE" "$HEAD" --changed-from-git 2>"$errfile")"
+      --changed-from-range "$BASE" "$HEAD" --changed-since-map --changed-from-git \
+      2>"$errfile")"
     rc=$?
     if [ "$rc" -ne 0 ]; then
       full_reason="$(tail -n 1 "$errfile")"
@@ -534,12 +535,19 @@ _impact_select_targets() {
         case "$line" in
           '' | tests/scripts/test_csharp_stryker_net_wrapper.py | \
             tests/scripts/test_csharp_stryker_net_status_loop.py) ;;
-          *) files+=("$line") ;;
+          *)
+            if [ ! -f "$line" ]; then
+              full_reason="selected test $line no longer exists (map is stale)"
+              break
+            fi
+            files+=("$line")
+            ;;
         esac
       done <<EOT
 $selected
 EOT
-      [ "${#files[@]}" -gt 0 ] || full_reason="the selection holds only excluded test files"
+      [ -n "$full_reason" ] || [ "${#files[@]}" -gt 0 ] \
+        || full_reason="the selection holds only excluded test files"
     fi
     rm -f "$errfile"
   fi
