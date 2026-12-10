@@ -33,7 +33,9 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     RenameLocal,
+    finding_ids,
     mutant_hazard,
+    no_site_target,
     replace_site,
     require_fixtures_dir,
     require_one_hunk,
@@ -173,19 +175,10 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
     """
     sites = kind.finder(source)
     if not sites:
-        return (
-            Target(
-                summary=f"no {kind.noun} in {path}",
-                blocked=f"{path} has no {kind.noun} site (0 found)",
-            ),
-        )
-    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    on_line = Counter(site.line for site in sites)
-    seen: Counter[int] = Counter()
+        return (no_site_target(kind.noun, path),)
+    ids = finding_ids(kind.name, path, [site.line for site in sites])
     targets = []
     for index, site in enumerate(sites, start=1):
-        seen[site.line] += 1
-        suffix = f"-{seen[site.line]}" if on_line[site.line] > 1 else ""
         summary = f"{site.summary} ({path} line {site.line})"
         reason = site.blocked or mutant_hazard(
             source, replace_site(source, site, site.replacement)
@@ -197,7 +190,7 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
                 Target(
                     summary=summary,
                     edits=(SiteRewrite(path, kind.name, index),),
-                    finding_id=f"{kind.name}-{stem}-line-{site.line}{suffix}",
+                    finding_id=ids[index - 1],
                     keywords=(*kind.keywords, *_anchors(site)),
                     match=_match(),
                     provenance=kind.contract,

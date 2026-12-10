@@ -29,7 +29,6 @@ deletes its lines.
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -45,6 +44,7 @@ from ..core import (
 from ._edit import (
     FINDING_TEXT_FIELDS,
     RenameLocal,
+    finding_ids,
     mutant_hazard,
     require_fixtures_dir,
     require_one_hunk,
@@ -405,11 +405,10 @@ def defect_targets(
     defect: Defect, path: str, text: str, sites: list[Site]
 ) -> tuple[Target, ...]:
     """One target per site: the finding id names the file and the line of the site."""
-    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     lines = [_changed_line(text, site) for site in sites]
-    on_line, place = Counter(lines), Counter()
+    ids = finding_ids(defect.name, path, lines)
     targets = []
-    for site, line in zip(sites, lines, strict=True):
+    for site, line, finding_id in zip(sites, lines, ids, strict=True):
         summary = f"{defect.summary} at {path} line {line}"
         found = text.count(site.old)
         reason = site.blocked or (
@@ -419,8 +418,6 @@ def defect_targets(
         )
         if reason is None and path.endswith(".py"):
             reason = mutant_hazard(text, text.replace(site.old, site.new))
-        place[line] += 1
-        suffix = f"-{place[line]}" if on_line[line] > 1 else ""
         targets.append(
             Target(
                 summary,
@@ -430,7 +427,7 @@ def defect_targets(
                     if reason
                     else {
                         "edits": (PlantEdit(path, site.old, site.new),),
-                        "finding_id": f"{defect.name}-{stem}-line-{line}{suffix}",
+                        "finding_id": finding_id,
                         "keywords": tuple(defect.keywords.split("|")),
                         "match": {
                             "severityAnyOf": list(defect.severities),

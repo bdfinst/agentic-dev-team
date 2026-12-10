@@ -39,7 +39,9 @@ from ..core import (
 )
 from ._edit import (
     FINDING_TEXT_FIELDS,
+    finding_ids,
     mutant_hazard,
+    no_site_target,
     require_fixtures_dir,
     require_one_hunk,
 )
@@ -121,20 +123,11 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
     """One target per site of `kind` in `path`; a seed with no site gets one blocked target."""
     changes = kind.finder(path, files)
     if not changes:
-        return (
-            Target(
-                summary=f"no {kind.noun} site in {path}",
-                blocked=f"{path} has no {kind.noun} site (0 found)",
-            ),
-        )
-    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    per_line = Counter(change.line for change in changes)
-    seen: Counter[int] = Counter()
+        return (no_site_target(kind.noun, path),)
+    ids = finding_ids(kind.name, path, [change.line for change in changes])
     targets = []
     seed_text = files[path]
     for index, change in enumerate(changes, start=1):
-        seen[change.line] += 1
-        suffix = f"-{seen[change.line]}" if per_line[change.line] > 1 else ""
         blocked = change.blocked or mutant_hazard(
             seed_text, seed_text[: change.start] + change.new + seed_text[change.end :]
         )
@@ -143,9 +136,7 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
             Target(
                 summary=change.summary,
                 edits=(SiteEdit(path, kind.name, index),),
-                finding_id=f"{kind.name}-{stem}-line-{change.line}{suffix}"
-                if planted
-                else None,
+                finding_id=ids[index - 1] if planted else None,
                 keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),
                 match={
                     "fields": [FINDINGS_FIELD],

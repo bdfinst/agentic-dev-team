@@ -13,8 +13,9 @@ import ast
 import difflib
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from ..core import MutationError, Target, read_file
 from ._sites import (
@@ -46,6 +47,41 @@ def require_fixtures_dir() -> Path:
 
 def replace_site(text: str, site: Site, replacement: str) -> str:
     return text[: site.start] + replacement + text[site.end :]
+
+
+def finding_ids(
+    kind: str, path: str | Sequence[str], lines: Sequence[int]
+) -> list[str]:
+    """`<kind>-<file stem>-line-<line>` for each of `lines`, in order.
+
+    `path` is the one file all the lines are in, or one file per line. An id that
+    two sites would share gains `-<n>`, the site's place among those that share
+    it, so no two sites share an id and a lone site keeps its plain one.
+    """
+    paths = [path] * len(lines) if isinstance(path, str) else list(path)
+    bases = [
+        f"{kind}-{PurePosixPath(place).stem}-line-{line}"
+        for place, line in zip(paths, lines, strict=True)
+    ]
+    shared = Counter(bases)
+    seen: Counter[str] = Counter()
+    ids = []
+    for base in bases:
+        seen[base] += 1
+        ids.append(f"{base}-{seen[base]}" if shared[base] > 1 else base)
+    return ids
+
+
+def no_site_target(noun: str, where: str) -> Target:
+    """The one blocked target of a kind with no site in `where`.
+
+    It keeps the kind in the profile, so the generator refuses it and names the
+    count it found instead of reporting an unknown mutation.
+    """
+    return Target(
+        summary=f"no {noun} site in {where}",
+        blocked=f"{where} has no {noun} site (0 found)",
+    )
 
 
 def require_one_hunk(path: str, seed_text: str, mutant_text: str) -> None:
@@ -190,20 +226,8 @@ def operator_swap_targets(
     token = COMPARISON_TOKENS[ast_type]
     sites = comparison_operator_sites(source, ast_type)
     if not sites:
-        return (
-            Target(
-                summary=f"no `{token}` comparison in {path}",
-                blocked=f"{path} has no `{token}` comparison site (0 found)",
-            ),
-        )
-    stem = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    sites_on_line = Counter(site.line for site in sites)
-    place_on_line: Counter[int] = Counter()
-    ids = []
-    for site in sites:
-        place_on_line[site.line] += 1
-        suffix = f"-{place_on_line[site.line]}" if sites_on_line[site.line] > 1 else ""
-        ids.append(f"{finding_id_prefix}-{stem}-line-{site.line}{suffix}")
+        return (no_site_target(f"`{token}` comparison", path),)
+    ids = finding_ids(finding_id_prefix, path, [site.line for site in sites])
     return tuple(
         Target(
             summary=f"`{token}` at {path} line {site.line} becomes `{new}`",

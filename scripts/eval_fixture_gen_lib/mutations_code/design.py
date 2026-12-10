@@ -35,7 +35,9 @@ from ..core import (
 )
 from ._edit import (
     FINDING_TEXT_FIELDS,
+    finding_ids,
     mutant_hazard,
+    no_site_target,
     require_fixtures_dir,
     require_one_hunk,
 )
@@ -156,13 +158,16 @@ def targets_for(name: str, stem: str, tree: dict[str, str]) -> tuple[Target, ...
     kind = KINDS[name]
     sites = [_checked(site, tree) for site in kind.find(stem, tree)]
     if not sites:
-        return (
-            Target(
-                summary=f"no {kind.noun} in the fixture",
-                blocked=f"the fixture has no {kind.noun} (0 found)",
-            ),
+        return (no_site_target(kind.noun, "the fixture"),)
+    ids = (
+        finding_ids(
+            kind.name,
+            [site.path for site in sites],
+            [site.line for site in sites],
         )
-    ids = _finding_ids(kind, sites) if kind.contract else [None] * len(sites)
+        if kind.contract
+        else [None] * len(sites)
+    )
     return tuple(
         _target(kind, site, finding_id)
         for site, finding_id in zip(sites, ids, strict=True)
@@ -199,21 +204,6 @@ def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
             else ""
         ),
     )
-
-
-def _finding_ids(kind: _Kind, sites: list[_Site]) -> list[str]:
-    """`<kind>-<file stem>-line-<line>`; sites that share a line each gain `-<n>`."""
-    bases = [
-        f"{kind.name}-{PurePosixPath(site.path).stem}-line-{site.line}"
-        for site in sites
-    ]
-    shared = Counter(bases)
-    seen: Counter[str] = Counter()
-    ids = []
-    for base in bases:
-        seen[base] += 1
-        ids.append(f"{base}-{seen[base]}" if shared[base] > 1 else base)
-    return ids
 
 
 # --- reading a seed's source ---------------------------------------------------
