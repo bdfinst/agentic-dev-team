@@ -1,0 +1,47 @@
+{
+  "fixture": "lv-pf-catalog-drop-with-resource-2",
+  "description": "Generated from lv-pf-catalog: `connection` is opened without `with` in `ping`, so nothing closes it (catalog.py line 35); a correct review reports drop-with-resource-catalog-line-35.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-catalog-line-35",
+          "anyOf": [
+            "close",
+            "leak",
+            "context manager",
+            "with",
+            "unclosed",
+            "handle",
+            "resource",
+            "finally",
+            "ping",
+            "connection"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:2",
+        "seed": "lv-pf-catalog",
+        "note": "Label follows from the mutation: `connection` is opened without `with` in `ping`, so nothing closes it (catalog.py line 35). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

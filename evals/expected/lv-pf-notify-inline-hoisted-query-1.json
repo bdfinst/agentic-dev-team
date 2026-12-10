@@ -1,0 +1,48 @@
+{
+  "fixture": "lv-pf-notify-inline-hoisted-query-1",
+  "description": "Generated from lv-pf-notify: the value of `signature`, queried once before the loop, is queried on every pass (notify.py line 72); a correct review reports inline-hoisted-query-notify-line-72.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "inline-hoisted-query-notify-line-72",
+          "anyOf": [
+            "loop",
+            "n+1",
+            "each iteration",
+            "every iteration",
+            "repeated",
+            "per item",
+            "hoist",
+            "query",
+            "batch",
+            "deliver_all",
+            "signature"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "inline-hoisted-query:1",
+        "seed": "lv-pf-notify",
+        "note": "Label follows from the mutation: the value of `signature`, queried once before the loop, is queried on every pass (notify.py line 72). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. N+1 patterns, database queries inside loops."
+      }
+    }
+  }
+}

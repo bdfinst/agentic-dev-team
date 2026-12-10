@@ -1,0 +1,45 @@
+{
+  "fixture": "lv-pf-notify-drop-timeout-3",
+  "description": "Generated from lv-pf-notify: the timeout is removed from the call to `urlopen` in `post_webhook` (notify.py line 59); a correct review reports drop-timeout-notify-line-59.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-timeout-notify-line-59",
+          "anyOf": [
+            "timeout",
+            "hang",
+            "block",
+            "indefinite",
+            "deadline",
+            "unbounded wait",
+            "post_webhook",
+            "urlopen"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-timeout:3",
+        "seed": "lv-pf-notify",
+        "note": "Label follows from the mutation: the timeout is removed from the call to `urlopen` in `post_webhook` (notify.py line 59). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "fixture": "lv-pf-catalog-swap-independent-assignments-1",
+  "description": "Generated from lv-pf-catalog: the independent assignments to `FEED_URL` and `FETCH_TIMEOUT` swap places (catalog.py line 12); a correct review reports nothing.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "swap-independent-assignments:1",
+        "seed": "lv-pf-catalog",
+        "note": "Label follows from the mutation: the independent assignments to `FEED_URL` and `FETCH_TIMEOUT` swap places (catalog.py line 12). maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

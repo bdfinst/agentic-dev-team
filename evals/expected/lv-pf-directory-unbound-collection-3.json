@@ -1,0 +1,49 @@
+{
+  "fixture": "lv-pf-directory-unbound-collection-3",
+  "description": "Generated from lv-pf-directory: `Queue` loses its `maxsize` bound in `__init__` (directory.py line 32); a correct review reports unbound-collection-directory-line-32.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "unbound-collection-directory-line-32",
+          "anyOf": [
+            "unbounded",
+            "bound",
+            "grow",
+            "evict",
+            "limit",
+            "memory",
+            "maxsize",
+            "maxlen",
+            "leak",
+            "__init__",
+            "Queue",
+            "maxsize"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "unbound-collection:3",
+        "seed": "lv-pf-directory",
+        "note": "Label follows from the mutation: `Queue` loses its `maxsize` bound in `__init__` (directory.py line 32). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Unbounded growth, caches and queues without size limits."
+      }
+    }
+  }
+}
