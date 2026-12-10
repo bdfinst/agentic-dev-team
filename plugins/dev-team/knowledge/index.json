@@ -425,6 +425,10 @@
     "Core": {
       "summary": "| Name | Side | Evidence |",
       "anchor": "core"
+    },
+    "REST": {
+      "summary": "The REST section extends the Core section.",
+      "anchor": "rest"
     }
   },
   "plugins/dev-team/knowledge/database-change-management.md": {

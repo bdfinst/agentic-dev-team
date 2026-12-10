@@ -21,6 +21,13 @@ from checklist_parser import ChecklistError, load_checklist, main, parse_checkli
 
 CHECKLIST = PLUGIN_ROOT / "knowledge" / "contract-test-checklist.md"
 CORE = "Core"
+REST = "REST"
+REST_HEADING = f"\n## {REST}\n"
+REQUIREMENT_IDS = (
+    *(f"P-{n}" for n in range(1, 10)),
+    *(f"C-{n}" for n in range(1, 7)),
+    *(f"X-{n}" for n in range(1, 4)),
+)
 
 # Names of contract, lint, diff and fuzz tools. Checklist items stay protocol- and
 # tool-neutral, so none of these may appear in an item.
@@ -45,6 +52,29 @@ TOOL_NAMES = (
 
 def core_items(text: str):
     return [item for item in parse_checklist(text) if item.section == CORE]
+
+
+def rest_items(text: str):
+    return [item for item in parse_checklist(text) if item.section == REST]
+
+
+def ids_missing_from_rest(text: str) -> set[str]:
+    cited = {requirement for item in rest_items(text) for requirement in item.ids}
+    return set(REQUIREMENT_IDS) - cited
+
+
+def unknown_ids_in_rest(text: str) -> set[str]:
+    cited = {requirement for item in rest_items(text) for requirement in item.ids}
+    return cited - set(REQUIREMENT_IDS)
+
+
+def without_id(text: str, requirement: str) -> str:
+    """Return a copy whose REST section no longer cites `requirement`.
+
+    The ID becomes `X-99` so that every cell still holds a valid ID.
+    """
+    head, rest = text.split(REST_HEADING)
+    return head + REST_HEADING + re.sub(rf"\b{requirement}\b", "X-99", rest)
 
 
 def missing_sides(items) -> set[str]:
@@ -80,14 +110,18 @@ def test_no_item_names_a_tool(checklist_text):
 
 
 def test_an_item_that_names_a_tool_is_reported(checklist_text):
-    seeded = checklist_text + "| Replay with Spectral | both | Run spectral lint. |\n"
+    seeded = (
+        checklist_text
+        + "\n## Extra\n\n| Name | Side | Evidence |\n| --- | --- | --- |\n"
+        + "| Replay with Spectral | both | Run spectral lint. |\n"
+    )
     assert tool_names_in(parse_checklist(seeded)) == [
         ("Replay with Spectral", "spectral")
     ]
 
 
 def test_parser_returns_every_row_with_all_fields(checklist_text):
-    core_table = checklist_text.split("\n## Core\n")[1]
+    core_table = checklist_text.split("\n## Core\n")[1].split(REST_HEADING)[0]
     rows = [line for line in core_table.splitlines() if line.startswith("| ")]
     items = core_items(checklist_text)
     assert len(items) == len(rows) - 2  # header and separator rows
@@ -162,3 +196,63 @@ def test_command_exits_1_and_names_the_item_for_a_malformed_checklist(tmp_path, 
     )
     assert main([str(path)]) == 1
     assert "Broken item" in capsys.readouterr().err
+
+
+def test_every_requirement_id_is_cited_by_a_rest_item(checklist_text):
+    assert ids_missing_from_rest(checklist_text) == set()
+
+
+@pytest.mark.parametrize("requirement", REQUIREMENT_IDS)
+def test_a_checklist_without_one_requirement_id_is_reported(
+    checklist_text, requirement
+):
+    assert ids_missing_from_rest(without_id(checklist_text, requirement)) == {
+        requirement
+    }
+
+
+def test_an_id_cited_outside_the_rest_section_is_not_counted(checklist_text):
+    seeded = (
+        without_id(checklist_text, "P-1")
+        + "\n## Other\n\n| Name | Side | Evidence | Requirements |\n"
+        + "| --- | --- | --- | --- |\n"
+        + "| Item outside REST | both | Evidence. | P-1 |\n"
+    )
+    assert ids_missing_from_rest(seeded) == {"P-1"}
+
+
+def test_rest_items_cite_only_known_requirement_ids(checklist_text):
+    assert unknown_ids_in_rest(checklist_text) == set()
+    assert unknown_ids_in_rest(checklist_text.replace("| P-2 |", "| P-20 |")) == {
+        "P-20"
+    }
+
+
+def test_every_rest_item_cites_a_requirement_id(checklist_text):
+    assert [item.name for item in rest_items(checklist_text) if not item.ids] == []
+
+
+def test_rest_has_a_consumer_item_and_a_provider_item(checklist_text):
+    assert missing_sides(rest_items(checklist_text)) == set()
+
+
+def test_rest_without_consumer_items_is_reported(checklist_text):
+    head, rest = checklist_text.split(REST_HEADING)
+    kept = [line for line in rest.splitlines() if "| consumer |" not in line]
+    seeded = head + REST_HEADING + "\n".join(kept)
+    assert missing_sides(rest_items(seeded)) == {"consumer"}
+
+
+def test_no_rest_item_names_a_tool(checklist_text):
+    assert tool_names_in(rest_items(checklist_text)) == []
+
+
+def test_a_rest_item_that_names_a_tool_is_reported(checklist_text):
+    seeded = checklist_text + "| Lint with Spectral | provider | Run it. | P-2 |\n"
+    assert tool_names_in(rest_items(seeded)) == [("Lint with Spectral", "spectral")]
+
+
+def test_the_rest_section_leaves_the_core_items_unchanged(checklist_text):
+    core_only = checklist_text.split(REST_HEADING)[0]
+    assert core_items(core_only) == core_items(checklist_text)
+    assert missing_sides(core_items(core_only)) == set()
