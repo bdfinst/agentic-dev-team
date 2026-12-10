@@ -72,6 +72,42 @@ def finding_ids(
     return ids
 
 
+def make_target(
+    summary: str,
+    edits: tuple = (),
+    *,
+    blocked: str | None = None,
+    finding_id: str | None = None,
+    keywords: tuple[str, ...] = (),
+    severities: Sequence[str] = (),
+    text_fields: Sequence[str] = FINDING_TEXT_FIELDS,
+    fields: Sequence[str] = (),
+    provenance: str = "",
+) -> Target:
+    """One target: refused (`blocked`), a clean derivative, or a planted defect.
+
+    A blocked target keeps only its reason, and a clean one (no `finding_id`)
+    only its edits. The label (the keywords, the match on severity and text
+    fields, the contract provenance) is set only when a defect is planted, so no
+    family can leave a label on a case that expects no finding.
+    """
+    if blocked:
+        return Target(summary, blocked=blocked)
+    if finding_id is None:
+        return Target(summary, edits=edits)
+    match = {"fields": list(fields)} if fields else {}
+    match["severityAnyOf"] = list(severities)
+    match["textFields"] = list(text_fields)
+    return Target(
+        summary,
+        edits=edits,
+        finding_id=finding_id,
+        keywords=keywords,
+        match=match,
+        provenance=provenance,
+    )
+
+
 def no_site_target(noun: str, where: str) -> Target:
     """The one blocked target of a kind with no site in `where`.
 
@@ -214,7 +250,8 @@ def operator_swap_targets(
     *,
     finding_id_prefix: str,
     keywords: tuple[str, ...],
-    match: dict | None = None,
+    severities: Sequence[str],
+    provenance: str = "",
 ) -> tuple[Target, ...]:
     """One target per `ast_type` comparison in the seed's Python file `path`.
 
@@ -229,12 +266,13 @@ def operator_swap_targets(
         return (no_site_target(f"`{token}` comparison", path),)
     ids = finding_ids(finding_id_prefix, path, [site.line for site in sites])
     return tuple(
-        Target(
-            summary=f"`{token}` at {path} line {site.line} becomes `{new}`",
-            edits=(OperatorSwap(path, index, ast_type, new),),
+        make_target(
+            f"`{token}` at {path} line {site.line} becomes `{new}`",
+            (OperatorSwap(path, index, ast_type, new),),
             finding_id=finding_id,
             keywords=keywords,
-            match=dict(match or {}),
+            severities=severities,
+            provenance=provenance,
         )
         for index, (site, finding_id) in enumerate(
             zip(sites, ids, strict=True), start=1

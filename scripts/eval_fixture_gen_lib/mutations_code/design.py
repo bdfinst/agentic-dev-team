@@ -34,8 +34,8 @@ from ..core import (
     register_seed,
 )
 from ._edit import (
-    FINDING_TEXT_FIELDS,
     finding_ids,
+    make_target,
     mutant_hazard,
     no_site_target,
     require_fixtures_dir,
@@ -184,25 +184,14 @@ def _checked(site: _Site, tree: dict[str, str]) -> _Site:
 
 
 def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
-    if site.blocked:
-        return Target(site.summary, blocked=site.blocked)
-    planted = finding_id is not None
-    return Target(
+    return make_target(
         site.summary,
-        edits=(_Rewrite(site.path, site.old, site.new),),
+        (_Rewrite(site.path, site.old, site.new),),
+        blocked=site.blocked,
         finding_id=finding_id,
-        keywords=(*kind.keywords, *site.keywords) if planted else (),
-        match={
-            "severityAnyOf": list(kind.severities),
-            "textFields": list(FINDING_TEXT_FIELDS),
-        }
-        if planted
-        else {},
-        provenance=(
-            f"Contract: plugins/dev-team/agents/{kind.lens}.md § {kind.contract}."
-            if planted
-            else ""
-        ),
+        keywords=(*kind.keywords, *site.keywords),
+        severities=kind.severities,
+        provenance=f"Contract: plugins/dev-team/agents/{kind.lens}.md § {kind.contract}.",
     )
 
 

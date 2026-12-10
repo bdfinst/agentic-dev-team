@@ -45,6 +45,7 @@ from ._edit import (
     FINDING_TEXT_FIELDS,
     RenameLocal,
     finding_ids,
+    make_target,
     mutant_hazard,
     require_fixtures_dir,
     require_one_hunk,
@@ -409,7 +410,6 @@ def defect_targets(
     ids = finding_ids(defect.name, path, lines)
     targets = []
     for site, line, finding_id in zip(sites, lines, ids, strict=True):
-        summary = f"{defect.summary} at {path} line {line}"
         found = text.count(site.old)
         reason = site.blocked or (
             None
@@ -419,23 +419,15 @@ def defect_targets(
         if reason is None and path.endswith(".py"):
             reason = mutant_hazard(text, text.replace(site.old, site.new))
         targets.append(
-            Target(
-                summary,
+            make_target(
+                f"{defect.summary} at {path} line {line}",
+                (PlantEdit(path, site.old, site.new),),
                 blocked=reason,
-                **(
-                    {}
-                    if reason
-                    else {
-                        "edits": (PlantEdit(path, site.old, site.new),),
-                        "finding_id": finding_id,
-                        "keywords": tuple(defect.keywords.split("|")),
-                        "match": {
-                            "severityAnyOf": list(defect.severities),
-                            "textFields": _TEXT_FIELDS[defect.lens],
-                        },
-                        "provenance": defect.provenance,
-                    }
-                ),
+                finding_id=finding_id,
+                keywords=tuple(defect.keywords.split("|")),
+                severities=defect.severities,
+                text_fields=_TEXT_FIELDS[defect.lens],
+                provenance=defect.provenance,
             )
         )
     return tuple(targets)

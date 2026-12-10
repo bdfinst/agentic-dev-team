@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 
 from ..core import MutationKind, Target, register_mutation
-from ._edit import FINDING_TEXT_FIELDS, operator_swap_targets
+from ._edit import operator_swap_targets
 
 LT_TO_LE = "lt-to-le"
 register_mutation(MutationKind(LT_TO_LE, "comparison"))
@@ -21,7 +21,9 @@ _LT_TO_LE_KEYWORDS = (
 _LT_TO_LE_SEVERITIES = ("error", "warning")
 
 
-def lt_to_le_targets(path: str, source: str) -> tuple[Target, ...]:
+def lt_to_le_targets(
+    path: str, source: str, *, provenance: str = ""
+) -> tuple[Target, ...]:
     """One target per `<` comparison in the seed's Python file `path`."""
     return operator_swap_targets(
         path,
@@ -30,10 +32,8 @@ def lt_to_le_targets(path: str, source: str) -> tuple[Target, ...]:
         "<=",
         finding_id_prefix=LT_TO_LE,
         keywords=_LT_TO_LE_KEYWORDS,
-        match={
-            "severityAnyOf": list(_LT_TO_LE_SEVERITIES),
-            "textFields": list(FINDING_TEXT_FIELDS),
-        },
+        severities=_LT_TO_LE_SEVERITIES,
+        provenance=provenance,
     )
 
 
@@ -64,7 +64,9 @@ _BOUNDARY_SWAPS = {
 }
 
 
-def boundary_targets(path: str, source: str) -> dict[str, tuple[Target, ...]]:
+def boundary_targets(
+    path: str, source: str, *, provenance: str = ""
+) -> dict[str, tuple[Target, ...]]:
     """For each boundary kind, one target per comparison it can move in `path`."""
     return {
         name: operator_swap_targets(
@@ -74,10 +76,8 @@ def boundary_targets(path: str, source: str) -> dict[str, tuple[Target, ...]]:
             new,
             finding_id_prefix=name,
             keywords=keywords,
-            match={
-                "severityAnyOf": list(_LT_TO_LE_SEVERITIES),
-                "textFields": list(FINDING_TEXT_FIELDS),
-            },
+            severities=_LT_TO_LE_SEVERITIES,
+            provenance=provenance,
         )
         for name, (ast_type, new, keywords) in _BOUNDARY_SWAPS.items()
     }

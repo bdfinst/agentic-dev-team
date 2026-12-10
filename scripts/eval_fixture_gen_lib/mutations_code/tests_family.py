@@ -38,8 +38,8 @@ from ..core import (
     register_seed,
 )
 from ._edit import (
-    FINDING_TEXT_FIELDS,
     finding_ids,
+    make_target,
     mutant_hazard,
     no_site_target,
     require_fixtures_dir,
@@ -125,31 +125,26 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
     if not changes:
         return (no_site_target(kind.noun, path),)
     ids = finding_ids(kind.name, path, [change.line for change in changes])
-    targets = []
     seed_text = files[path]
-    for index, change in enumerate(changes, start=1):
-        blocked = change.blocked or mutant_hazard(
-            seed_text, seed_text[: change.start] + change.new + seed_text[change.end :]
+    return tuple(
+        make_target(
+            change.summary,
+            (SiteEdit(path, kind.name, index),),
+            blocked=change.blocked
+            or mutant_hazard(
+                seed_text,
+                seed_text[: change.start] + change.new + seed_text[change.end :],
+            ),
+            finding_id=finding_id if kind.plants_finding else None,
+            keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),
+            severities=kind.severities,
+            fields=[FINDINGS_FIELD],
+            provenance=kind.provenance,
         )
-        planted = kind.plants_finding and blocked is None
-        targets.append(
-            Target(
-                summary=change.summary,
-                edits=(SiteEdit(path, kind.name, index),),
-                finding_id=ids[index - 1] if planted else None,
-                keywords=(*kind.keywords, *(a for a in change.anchors if len(a) >= 3)),
-                match={
-                    "fields": [FINDINGS_FIELD],
-                    "severityAnyOf": list(kind.severities),
-                    "textFields": list(FINDING_TEXT_FIELDS),
-                }
-                if planted
-                else {},
-                provenance=kind.provenance,
-                blocked=blocked,
-            )
+        for index, (change, finding_id) in enumerate(
+            zip(changes, ids, strict=True), start=1
         )
-    return tuple(targets)
+    )
 
 
 # --- reading the parse tree ---------------------------------------------------

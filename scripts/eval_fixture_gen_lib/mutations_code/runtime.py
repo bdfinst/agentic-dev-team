@@ -18,7 +18,7 @@ import ast
 import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import pairwise
 
 from ..core import (
@@ -31,9 +31,9 @@ from ..core import (
     register_seed,
 )
 from ._edit import (
-    FINDING_TEXT_FIELDS,
     RenameLocal,
     finding_ids,
+    make_target,
     mutant_hazard,
     no_site_target,
     replace_site,
@@ -67,13 +67,6 @@ SWAP_INDEPENDENT = "swap-independent-assignments"
 
 # A reviewer may call a planted defect an error or only a warning; both count.
 _SEVERITIES = ("error", "warning")
-
-
-def _match() -> dict:
-    return {
-        "severityAnyOf": list(_SEVERITIES),
-        "textFields": list(FINDING_TEXT_FIELDS),
-    }
 
 
 @dataclass(frozen=True)
@@ -177,30 +170,21 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
     if not sites:
         return (no_site_target(kind.noun, path),)
     ids = finding_ids(kind.name, path, [site.line for site in sites])
-    targets = []
-    for index, site in enumerate(sites, start=1):
-        summary = f"{site.summary} ({path} line {site.line})"
-        reason = site.blocked or mutant_hazard(
-            source, replace_site(source, site, site.replacement)
+    return tuple(
+        make_target(
+            f"{site.summary} ({path} line {site.line})",
+            (SiteRewrite(path, kind.name, index),),
+            blocked=site.blocked
+            or mutant_hazard(source, replace_site(source, site, site.replacement)),
+            finding_id=finding_id if kind.plants_finding else None,
+            keywords=(*kind.keywords, *_anchors(site)),
+            severities=_SEVERITIES,
+            provenance=kind.contract,
         )
-        if reason:
-            targets.append(Target(summary=summary, blocked=reason))
-        elif kind.plants_finding:
-            targets.append(
-                Target(
-                    summary=summary,
-                    edits=(SiteRewrite(path, kind.name, index),),
-                    finding_id=ids[index - 1],
-                    keywords=(*kind.keywords, *_anchors(site)),
-                    match=_match(),
-                    provenance=kind.contract,
-                )
-            )
-        else:
-            targets.append(
-                Target(summary=summary, edits=(SiteRewrite(path, kind.name, index),))
-            )
-    return tuple(targets)
+        for index, (site, finding_id) in enumerate(
+            zip(sites, ids, strict=True), start=1
+        )
+    )
 
 
 # --- parse-tree helpers ---------------------------------------------------------
@@ -1352,8 +1336,9 @@ CORRECTNESS_KINDS = (DROP_GUARD, DROP_ASSIGNMENT, FSTRING_TO_LITERAL, INVERT_COM
 CLEAN_KINDS = (SWAP_INDEPENDENT,)
 
 
-def _comparison_contract(name: str) -> str:
-    return _CORRECTNESS + " Category 4, boundary-condition / off-by-one omission."
+_COMPARISON_CONTRACT = (
+    _CORRECTNESS + " Category 4, boundary-condition / off-by-one omission."
+)
 
 
 def code_profile(
@@ -1366,21 +1351,14 @@ def code_profile(
     """The profile of one clean seed: every kind its lens owns, plus the clean kinds."""
     targets: dict[str, tuple[Target, ...]] = {}
     if lens == CORRECTNESS:
-        targets[LT_TO_LE] = _with_contract(
-            lt_to_le_targets(path, source), _comparison_contract(LT_TO_LE)
+        targets[LT_TO_LE] = lt_to_le_targets(
+            path, source, provenance=_COMPARISON_CONTRACT
         )
-        for name, found in boundary_targets(path, source).items():
-            targets[name] = _with_contract(found, _comparison_contract(name))
+        targets.update(boundary_targets(path, source, provenance=_COMPARISON_CONTRACT))
     for name in (*_LENS_KINDS.get(lens, ()), *CLEAN_KINDS):
         targets[name] = rewrite_targets(path, source, KINDS[name])
     targets[RENAME_LOCAL] = _rename_targets(path, source, renames)
     return SeedProfile(stem=stem, agent=lens, targets=targets, verdicts=(None, None))
-
-
-def _with_contract(targets: tuple[Target, ...], contract: str) -> tuple[Target, ...]:
-    return tuple(
-        replace(t, provenance=contract) if t.finding_id else t for t in targets
-    )
 
 
 def _rename_targets(
