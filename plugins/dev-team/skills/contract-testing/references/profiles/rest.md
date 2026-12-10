@@ -2,7 +2,7 @@
 
 The profile for an OpenAPI artifact that follows Postel's law: a provider keeps its responses closed and its requests open, and a consumer tolerates additive change in responses. It is not selected yet. The Profile table in [SKILL.md](../../SKILL.md#profile) maps REST to `microcks-only` until the REST path ships.
 
-This profile names no tool. The tool for each test type comes from `tool-stacks.md`, which is planned.
+This profile names no tool. The tool for each test type comes from [tool-stacks](../tool-stacks.md).
 
 ## Test types
 
