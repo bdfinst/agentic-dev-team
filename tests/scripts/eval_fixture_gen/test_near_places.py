@@ -7,7 +7,7 @@ A reviewer reads the mutant, so a place is a line of the mutant. These tests fee
 from __future__ import annotations
 
 import pytest
-from eval_fixture_gen_lib.core import NEAR_STEP, NEAR_WINDOW, changed_places
+from eval_fixture_gen_lib.core import NEAR_WINDOW, changed_places
 
 
 def numbered(count: int, *, skip: tuple[int, ...] = ()) -> str:
@@ -54,7 +54,7 @@ def test_every_changed_line_of_a_run_is_within_the_window_of_a_place(length: int
 
     for changed in range(first, first + length):
         assert min(abs(changed - place) for place in places) <= NEAR_WINDOW
-    assert len(places) <= -(-length // NEAR_STEP) + 1
+    assert len(places) <= -(-length // (2 * NEAR_WINDOW + 1)) + 1
 
 
 def test_a_seed_line_an_edit_pushed_down_is_moved_with_it():
@@ -92,3 +92,12 @@ def test_an_extra_place_with_its_own_window_keeps_it_in_the_label():
 
     assert places[-1] == {"file": "spec.md", "line": 12, "within": 0}
     assert all("within" not in place for place in places[:-1])
+
+
+def test_a_zero_window_puts_a_place_on_every_changed_line():
+    seed = {"a.py": numbered(20)}
+    mutant = {
+        "a.py": numbered(20).replace("line 5", "new 5").replace("line 6", "new 6")
+    }
+
+    assert lines(changed_places(seed, mutant, window=0)) == [5, 6]

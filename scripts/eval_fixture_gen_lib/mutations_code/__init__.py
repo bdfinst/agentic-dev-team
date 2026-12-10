@@ -2,7 +2,7 @@
 
 A seed profile names the lens (`SeedProfile.agent`) and, per mutation, one target
 for every site where the defect can be planted. An edit that plants a finding
-changes exactly one site: `_edit.require_one_hunk` refuses any mutant that
+changes exactly one hunk: `_edit.require_one_hunk` refuses any mutant that
 differs from its seed in more than one hunk, so the planted defect is the only
 difference a lens can be graded on. A behavior-preserving edit (`RenameLocal`,
 `RenameIdentifier`, and `splice_site` with `one_hunk=False`) plants nothing and

@@ -8,9 +8,11 @@ and expected entries.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import sys
+from functools import cache
 from pathlib import Path
 
 from _repo_root import REPO_ROOT
@@ -201,9 +203,14 @@ def test_the_wording_table_names_every_planted_kind_and_no_other():
     assert set(NATURAL_WORDING) == set(first_label_of_each_kind())
 
 
+@cache
+def spec_of(stem: str, lens: str) -> dict:
+    entry = json.loads((EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
+    return grading_spec(lens, entry).spec
+
+
 def matches_label(stem: str, lens: str, label: dict, **finding) -> bool:
     """True when the finding, at the label's severity, satisfies the case's label."""
-    entry = json.loads((EXPECTED / f"{stem}.json").read_text(encoding="utf-8"))
     report = {
         "severity": label["severityAnyOf"][0],
         "category": "unrelated",
@@ -211,7 +218,7 @@ def matches_label(stem: str, lens: str, label: dict, **finding) -> bool:
         **finding,
     }
     failures = grade_finding_ids(
-        grading_spec(lens, entry).spec, {"issues": [report], "status": "warn"}
+        spec_of(stem, lens), {"issues": [report], "status": "warn"}
     )
     return not [f for f in failures if "no finding matches" in f]
 
@@ -228,10 +235,9 @@ def each_label(check) -> list[str]:
     ]
 
 
-def test_every_planted_label_names_a_site_and_a_place():
+def test_every_planted_label_has_a_place():
     def check(stem, lens, block, label):
-        near = label.get("near", {})
-        return None if near.get("names") and near.get("places") else "no near"
+        return None if label.get("near", {}).get("places") else "no place"
 
     assert each_label(check) == []
 
@@ -257,7 +263,7 @@ def test_the_natural_wording_of_the_kind_at_a_changed_line_matches_every_label()
 def test_the_natural_wording_with_a_site_name_and_no_line_matches_every_label():
     def check(stem, lens, block, label):
         wording = NATURAL_WORDING[kind_of(block)]
-        for name in label["near"]["names"]:
+        for name in label["near"].get("names", []):
             if not matches_label(
                 stem, lens, label, message=f"{wording} It is `{name}`.", file="x.py"
             ):
@@ -281,7 +287,7 @@ def test_the_natural_wording_elsewhere_that_names_nothing_matches_no_label():
 def test_a_finding_that_names_only_the_site_or_sits_at_it_but_says_something_else_matches_no_label():
     def check(stem, lens, block, label):
         near = label["near"]
-        for name in near["names"]:
+        for name in near.get("names", []):
             if CRITERION_WORDING.match(name):
                 continue  # a criterion number is what tells one unmet criterion from another
             if matches_label(stem, lens, label, message=f"{name} {UNRELATED}"):
@@ -321,12 +327,14 @@ def test_a_report_a_few_lines_off_still_matches_but_not_past_the_window():
             return f"matches a report {window + 1} lines after {place}"
         return None
 
-    assert window_of_every_label() == {5}
     assert each_label(check) == []
 
 
-def window_of_every_label() -> set[int]:
-    return {label["near"]["within"] for _, _, _, label in PLANTED}
+def test_every_label_has_the_window_of_its_lens():
+    windows = {(lens, label["near"]["within"]) for _, lens, _, label in PLANTED}
+
+    assert {w for lens, w in windows if lens == "spec-compliance-review"} == {0}
+    assert {w for lens, w in windows if lens != "spec-compliance-review"} == {5}
 
 
 def test_a_report_on_the_line_beside_a_criterion_in_the_spec_matches_no_spec_label():
@@ -361,7 +369,7 @@ def test_a_report_on_the_line_beside_a_criterion_in_the_spec_matches_no_spec_lab
 def criterion_numbers(label: dict) -> list[int]:
     return [
         int(number)
-        for name in label["near"]["names"]
+        for name in label["near"].get("names", [])
         for number in re.findall(r"^criterion (\d+)$", name)
     ]
 
@@ -388,17 +396,193 @@ def test_a_report_of_another_criterion_at_another_place_matches_no_spec_label():
     assert problems == []
 
 
+def test_a_report_of_another_criterion_next_to_the_code_place_matches_no_spec_label():
+    def check(stem, lens, block, label):
+        numbers = criterion_numbers(label)
+        if not numbers:
+            return None
+        other = (
+            f"{NATURAL_WORDING[kind_of(block)]} This breaks criterion {numbers[0] + 1}."
+        )
+        for place in label["near"]["places"]:
+            if "within" in place:
+                continue
+            for line in (place["line"] - 1, place["line"] + 1):
+                if distance_to_places(label, place["file"], line) == 0:
+                    continue
+                if matches_label(
+                    stem, lens, label, message=other, file=place["file"], line=line
+                ):
+                    return f"matches {place['file']} line {line}"
+        return None
+
+    assert len([item for item in PLANTED if criterion_numbers(item[3])]) > 50
+    assert each_label(check) == []
+
+
+def test_a_report_of_the_other_removed_test_kind_does_not_satisfy_a_removed_test_label():
+    swapped = {"drop-edge-test": "drop-error-test", "drop-error-test": "drop-edge-test"}
+
+    def check(stem, lens, block, label):
+        other = swapped.get(kind_of(block))
+        if other is None:
+            return None
+        place = label["near"]["places"][0]
+        if matches_label(
+            stem,
+            lens,
+            label,
+            message=NATURAL_WORDING[other],
+            file=place["file"],
+            line=place["line"],
+        ):
+            return f"a {other} report at {place['file']} line {place['line']} matches"
+        return None
+
+    kinds = {kind_of(block) for _, _, block, _ in PLANTED}
+    assert set(swapped) <= kinds
+    assert each_label(check) == []
+
+
 def test_the_spec_labels_name_their_criterion_in_every_usual_wording():
     wanted = {"criterion {n}", "criterion #{n}", "AC{n}", "AC-{n}"}
     problems = []
     for stem, lens, _, label in PLANTED:
         if lens != "spec-compliance-review" or "criterion" not in str(label["near"]):
             continue
-        names = set(label["near"]["names"])
+        names = set(label["near"].get("names", []))
         number = next(
             n for name in names for n in re.findall(r"^criterion (\d+)$", name)
         )
         if not {w.format(n=number) for w in wanted} <= names:
             problems.append(stem)
+
+    assert problems == []
+
+
+# --- a name must identify the site, not the file -----------------------------------
+
+
+def mutant_files(stem: str) -> dict[str, str]:
+    root = FIXTURES / stem
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and "__pycache__" not in path.parts
+    }
+
+
+def functions_of(text: str) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    return [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    ]
+
+
+def identifiers_of(function: ast.AST) -> set[str]:
+    """The names and attributes a function mentions: the words a report about it quotes."""
+    return {
+        node.id if isinstance(node, ast.Name) else node.attr
+        for node in ast.walk(function)
+        if isinstance(node, ast.Name | ast.Attribute)
+    }
+
+
+def holds(path: str, place_file: str) -> bool:
+    return path == place_file or path.endswith("/" + place_file)
+
+
+def distance_to_places(label: dict, path: str, line: int) -> int:
+    window = label["near"]["within"]
+    nearest = [
+        max(abs(line - place["line"]) - place.get("within", window), 0)
+        for place in label["near"]["places"]
+        if holds(path, place["file"])
+    ]
+    return min(nearest, default=10**6)
+
+
+def site_functions(stem: str, label: dict) -> list[tuple[str, ast.AST]]:
+    """The functions that hold a place of the label: the site's own scope."""
+    return [
+        (path, function)
+        for path, text in mutant_files(stem).items()
+        if path.endswith(".py")
+        for function in functions_of(text)
+        if any(
+            holds(path, place["file"])
+            and function.lineno <= place["line"] <= function.end_lineno
+            for place in label["near"]["places"]
+        )
+    ]
+
+
+# Kinds whose label keeps a name that is also a second correct place, by mutation kind.
+# The other module of a circular import is reported as correct whichever of the two
+# modules a report names.
+SECOND_PLACE_KINDS = {"circular-import"}
+# A removed test's subject is deliberately kept: a report that the subject is no longer
+# tested is correct wherever it quotes the subject.
+SUBJECT_KINDS = {"drop-edge-test", "drop-error-test"}
+
+
+def subject_names(label: dict) -> set[str]:
+    return {name.strip("`().") for name in label["near"].get("names", [])}
+
+
+def other_function_problems(
+    stem: str, lens: str, block: dict, label: dict
+) -> list[str]:
+    kind = kind_of(block)
+    if kind in SECOND_PLACE_KINDS:
+        return []
+    site = site_functions(stem, label)
+    subjects = subject_names(label) if kind in SUBJECT_KINDS else set()
+    site_names = {function.name for _, function in site} | subjects
+    spans = [(path, f.lineno, f.end_lineno) for path, f in site]
+    problems = []
+    for path, text in mutant_files(stem).items():
+        if not path.endswith(".py"):
+            continue
+        for function in functions_of(text):
+            if (
+                any(
+                    p == path
+                    and first <= function.lineno
+                    and function.end_lineno <= last
+                    for p, first, last in spans
+                )
+                or function.name in site_names
+            ):
+                continue
+            quoted = sorted(identifiers_of(function) - site_names)
+            outside = [
+                line
+                for line in range(function.lineno, function.end_lineno + 1)
+                if distance_to_places(label, path, line) > 0
+            ]
+            report = {
+                "message": f"{NATURAL_WORDING[kind]} `{function.name}` {' '.join(quoted)}",
+                "file": path,
+            }
+            if outside:
+                report["line"] = outside[0]
+            if matches_label(stem, lens, label, **report):
+                problems.append(f"{stem}: {label['id']}: {function.name} in {path}")
+    return problems
+
+
+def test_a_report_about_another_function_of_the_file_matches_no_label():
+    problems = [
+        problem
+        for stem, lens, block, label in PLANTED
+        if lens != "spec-compliance-review"
+        for problem in other_function_problems(stem, lens, block, label)
+    ]
 
     assert problems == []

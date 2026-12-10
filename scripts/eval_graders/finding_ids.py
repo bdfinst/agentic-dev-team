@@ -196,11 +196,19 @@ def _is_near(finding: dict, text: str, near) -> bool:
 
 def _mentions_whole(text: str, name: str) -> bool:
     """Case-insensitive: `name` in `text`, not inside a longer word or number."""
-    if not name:
-        return False
+    return bool(name) and name_pattern(name).search(text) is not None
+
+
+def name_pattern(name: str) -> re.Pattern[str]:
+    """The pattern `near` matches `name` with: a whole word or phrase, any case.
+
+    A name that starts or ends with a word character must not touch another one,
+    so `release(` and `.release` match a call and an attribute but `release` does
+    not match inside `released`.
+    """
     before = r"(?<!\w)" if name[0].isalnum() or name[0] == "_" else ""
     after = r"(?!\w)" if name[-1].isalnum() or name[-1] == "_" else ""
-    return re.search(before + re.escape(name) + after, text, re.IGNORECASE) is not None
+    return re.compile(before + re.escape(name) + after, re.IGNORECASE)
 
 
 def _at_place(finding: dict, place, window) -> bool:

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core import (
+    MutationError,
     MutationKind,
     RenameIdentifier,
     SeedProfile,
@@ -71,12 +72,13 @@ class Change:
     replacement: str
     summary: str
     blocked: str | None = None
-    # Names a report of this site quotes, such as the constant or the function;
-    # a short one is dropped, and `names` are kept whatever their length, as a
-    # status code is. The criterion the site is tied to adds its wordings and
-    # its line in the spec.
+    # Names a report of this site quotes, such as the function; one that also
+    # occurs elsewhere in the files, or is short, is dropped (see `near_names`).
+    # `exact_names` are kept without that test: the changed constant, the subject
+    # of a removed test, a removed function. The criterion the site is tied to
+    # adds its wordings and its line in the spec.
     anchors: tuple[str, ...] = ()
-    names: tuple[str, ...] = ()
+    exact_names: tuple[str, ...] = ()
     criterion: int | None = None
     # Further `(file, seed line)` spots a correct report may point at.
     places: tuple[tuple, ...] = ()
@@ -114,7 +116,9 @@ def declare(kind: Kind) -> Kind:
 class SiteEdit:
     """Apply the `index`-th (1-based) site of `kind` in the file `path`.
 
-    `line` and `text` are where that site was when the target was built.
+        `line` and `text` are where that site was when the target was built. `tied` is
+    the criterion the site breaks, as `_criteria` listed it then: a spec that has
+    drifted would give the label the wrong criterion, so the edit refuses it.
     """
 
     path: str
@@ -122,8 +126,14 @@ class SiteEdit:
     index: int
     line: int
     text: str
+    tied: tuple[int, str, str, int] | None = None
 
     def apply(self, tree: dict[str, str]) -> None:
+        if self.tied and self.tied not in _criteria(tree):
+            raise MutationError(
+                f"criterion {self.tied[0]} or its line in {self.tied[2]} differs from "
+                f"the one `{self.kind}` was planned against"
+            )
         seed_text = read_file(tree, self.path)
         tree[self.path] = splice_site(
             self.path,
@@ -152,6 +162,7 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
                     index,
                     change.line,
                     seed_text[change.start : change.end],
+                    _tied_criterion(files, change.criterion),
                 ),
             ),
             blocked=change.blocked
@@ -164,7 +175,10 @@ def targets_for(kind: Kind, path: str, files: dict[str, str]) -> tuple[Target, .
             fields=[FINDINGS_FIELD],
             provenance=kind.provenance,
             names=anchor_names(*change.anchors),
-            exact_names=(*change.names, *_criterion_wordings(change.criterion)),
+            exact_names=(
+                *change.exact_names,
+                *_criterion_wordings(change.criterion),
+            ),
             places=(*change.places, *_criterion_places(files, change.criterion)),
         )
         for index, (change, finding_id) in enumerate(
@@ -381,8 +395,12 @@ def _act_expression(
         return source.segment(left)
     for earlier in reversed(fn.body[: fn.body.index(stmt)]):
         if _stores(earlier, left.id):
-            is_call = isinstance(earlier, ast.Assign) and _contains_call(earlier.value)
-            return source.segment(earlier.value) if is_call else None
+            plain = isinstance(earlier, ast.Assign) and all(
+                isinstance(target, ast.Name) for target in earlier.targets
+            )
+            if plain and _contains_call(earlier.value):
+                return source.segment(earlier.value)
+            return None
     return None
 
 
@@ -438,13 +456,26 @@ def _raise_match(call: ast.Call) -> str | None:
 
 
 def _under_test(fn: ast.FunctionDef, files: dict[str, str]) -> list[str]:
-    """The functions and classes of the code under test that `fn` calls, in order."""
-    defined = {
-        node.name
+    """The functions, methods and asserted attributes of the code under test that `fn` uses.
+
+    A class is not the subject: its name is the word of every test of it.
+    """
+    trees = [
+        tree
         for text in _module_files(files).values()
         if (tree := parse_or_none(text)) is not None
+    ]
+    functions = {
+        node.name
+        for tree in trees
         for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.ClassDef)
+        if isinstance(node, ast.FunctionDef)
+    }
+    attributes = {
+        node.attr
+        for tree in trees
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
     }
     called = [
         node.func.id if isinstance(node.func, ast.Name) else node.func.attr
@@ -452,7 +483,21 @@ def _under_test(fn: ast.FunctionDef, files: dict[str, str]) -> list[str]:
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name | ast.Attribute)
     ]
-    return list(dict.fromkeys(name for name in called if name in defined))
+    asserted = [
+        node.attr
+        for stmt in ast.walk(fn)
+        if isinstance(stmt, ast.Assert)
+        for node in ast.walk(stmt)
+        if isinstance(node, ast.Attribute)
+    ]
+    return list(
+        dict.fromkeys(
+            [
+                *(name for name in called if name in functions),
+                *(name for name in asserted if name in attributes | functions),
+            ]
+        )
+    )
 
 
 def _literal(pattern: str | None) -> tuple[str, ...]:
@@ -512,7 +557,8 @@ def find_drop_error_test(path: str, files: dict[str, str]) -> list[Change]:
                 "",
                 summary,
                 blocked,
-                (*_under_test(fn, files), *_literal(match)),
+                _literal(match),
+                exact_names=tuple(_under_test(fn, files)),
                 places=_raise_places(files, match),
             )
         )
@@ -530,12 +576,13 @@ def _boundaries(fn: ast.FunctionDef, constants: dict[str, int]) -> set[str]:
     A constant counts by its value, so `clamp(3)` and `clamp(LIMIT)` pin the
     same boundary when `LIMIT` is 3. A literal under 2 is too common to count,
     and a value in arithmetic (`LIMIT + 1`) is next to the boundary, not on it.
+    The count of a repetition (`"x" * LIMIT`, `[0] * LIMIT`) is the boundary itself.
     """
     values = set(constants.values())
     beside = {
         id(operand)
         for node in ast.walk(fn)
-        if isinstance(node, ast.BinOp)
+        if isinstance(node, ast.BinOp) and not _repeats(node)
         for operand in (node.left, node.right)
     }
     found = set()
@@ -547,6 +594,15 @@ def _boundaries(fn: ast.FunctionDef, constants: dict[str, int]) -> set[str]:
         elif _is_int(node) and node.value >= 2 and node.value in values:
             found.add(str(node.value))
     return found
+
+
+def _repeats(node: ast.BinOp) -> bool:
+    """True for `<string or list literal> * n` and `n * <string or list literal>`."""
+    return isinstance(node.op, ast.Mult) and any(
+        isinstance(operand, ast.List)
+        or (isinstance(operand, ast.Constant) and isinstance(operand.value, str))
+        for operand in (node.left, node.right)
+    )
 
 
 def _module_limits(files: dict[str, str]) -> dict[str, int]:
@@ -591,8 +647,10 @@ def find_drop_edge_test(path: str, files: dict[str, str]) -> list[Change]:
         first = _first_line(fn)
         start, end = _delete_block(source, first, fn.end_lineno)
         summary = f"the edge-case test {fn.name} removed, leaving that edge unchecked"
-        anchors = tuple(_under_test(fn, files))
-        changes.append(Change(first, start, end, "", summary, blocked, anchors))
+        subject = tuple(_under_test(fn, files))
+        changes.append(
+            Change(first, start, end, "", summary, blocked, exact_names=subject)
+        )
     return changes
 
 
@@ -860,6 +918,12 @@ def spec_criteria(files: dict[str, str]) -> list[tuple[int, str]]:
     return [(number, text) for number, text, _, _ in _criteria(files)]
 
 
+def _tied_criterion(
+    files: dict[str, str], number: int | None
+) -> tuple[int, str, str, int] | None:
+    return next((c for c in _criteria(files) if c[0] == number), None)
+
+
 def _criterion_wordings(number: int | None) -> tuple[str, ...]:
     """How a report names criterion `number`; each is looked for as a whole phrase."""
     if number is None:
@@ -947,7 +1011,7 @@ def find_change_limit(path: str, files: dict[str, str]) -> list[Change]:
                 str(old + 1),
                 summary,
                 blocked,
-                (name,),
+                exact_names=(name,),
                 criterion=criterion,
             )
         )
@@ -997,6 +1061,11 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
         at = site.start
         line = source.index.line_of(at)
         token = COMPARISON_TOKENS[op]
+        limit = [
+            operand.id
+            for operand in (node.left, node.comparators[0])
+            if isinstance(operand, ast.Name) and operand.id in constants
+        ]
         criterion, blocked = _tie(files, _number(limits[0]))
         summary = (
             f"the comparison `{token}` at line {line} becomes "
@@ -1013,6 +1082,7 @@ def find_flip_boundary(path: str, files: dict[str, str]) -> list[Change]:
                 summary,
                 blocked,
                 tuple(names_around(source.text, at)),
+                exact_names=tuple(limit),
                 criterion=criterion,
             )
         )
@@ -1181,7 +1251,6 @@ def find_wrong_status(path: str, files: dict[str, str]) -> list[Change]:
                     summary,
                     blocked,
                     tuple(names_around(source.text, start)),
-                    names=(str(old), str(_other_status(old))),
                     criterion=criterion,
                 )
             )
@@ -1237,7 +1306,7 @@ def find_delete_function(path: str, files: dict[str, str]) -> list[Change]:
                 "",
                 summary,
                 blocked,
-                (fn.name,),
+                exact_names=(fn.name,),
                 criterion=criterion,
             )
         )

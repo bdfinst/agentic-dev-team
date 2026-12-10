@@ -392,15 +392,20 @@ def _always_bound_before(
     current = node
     while current is not function:
         parent = source.parents[current]
-        if _binds(parent, current, name):
+        if _binds(parent, current, name) or _stored_ahead(parent, current, name):
             return True
-        for attr in ("body", "orelse", "finalbody"):
-            block = getattr(parent, attr, None)
-            if isinstance(block, list) and current in block:
-                earlier = block[: block.index(current)]
-                if any(_plain_store(stmt, name) for stmt in earlier):
-                    return True
         current = parent
+    return False
+
+
+def _stored_ahead(parent: ast.AST, child: ast.stmt, name: str) -> bool:
+    """True when a plain store of `name` precedes `child` in the block of `parent` that holds it."""
+    for attr in ("body", "orelse", "finalbody"):
+        block = getattr(parent, attr, None)
+        if isinstance(block, list) and child in block:
+            earlier = block[: block.index(child)]
+            if any(_plain_store(stmt, name) for stmt in earlier):
+                return True
     return False
 
 
@@ -924,12 +929,14 @@ def _sole_user_reason(
 
     One method that alone takes the lock and alone touches the attributes its body
     changes has no second thread to race against: a method of the same class
-    other than `__init__` must take `held` or use one of those attributes.
+    other than `__init__` must take `held` or use one of those attributes. A body
+    that changes state only through a helper changes no attribute here, so another
+    method has to take the lock.
     """
     function = source.function_of(lock)
     owner = source.parents.get(function)
     changed = _changed_attributes(lock.body)
-    if not isinstance(owner, ast.ClassDef) or not changed:
+    if not isinstance(owner, ast.ClassDef):
         return None
     for method in owner.body:
         if (
@@ -942,7 +949,7 @@ def _sole_user_reason(
             takes_lock = isinstance(node, (ast.With, ast.AsyncWith)) and held in (
                 ast.unparse(item.context_expr) for item in node.items
             )
-            uses = (
+            uses = bool(changed) and (
                 isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Name)
                 and node.value.id == "self"
@@ -950,9 +957,10 @@ def _sole_user_reason(
             )
             if takes_lock or uses:
                 return None
+    uses_clause = " or uses what its body changes" if changed else ""
     return (
-        f"no other method of `{owner.name}` takes `{held}` or uses what its body "
-        "changes, so the one function that uses it has nothing to race"
+        f"no other method of `{owner.name}` takes `{held}`{uses_clause}, "
+        "so the one function that uses it has nothing to race"
     )
 
 

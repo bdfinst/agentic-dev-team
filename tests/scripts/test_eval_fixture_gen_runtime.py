@@ -468,6 +468,54 @@ def test_a_lock_that_only_one_method_uses_cannot_race_and_is_refused(
         mutate(corpus, "drop-lock", 1)
 
 
+HELPER_SEED = '''\
+"""Totals updated from many threads."""
+
+import threading
+
+
+class Ledger:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.total = 0
+
+    def add(self, amount):
+        with self._lock:
+            self._record(amount)
+            self._audit(amount)
+
+    def _record(self, amount):
+        self.total += amount
+
+    def _audit(self, amount):
+        self.last = amount
+'''
+
+
+def test_a_lock_that_guards_only_a_helper_call_is_refused_when_no_other_method_takes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.CONCURRENCY, HELPER_SEED)
+
+    with pytest.raises(MutationError, match="no other method of `Ledger` takes"):
+        mutate(corpus, "drop-lock", 1)
+
+
+def test_a_lock_that_guards_only_a_helper_call_is_kept_when_another_method_takes_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    shared = HELPER_SEED + (
+        "\n    def read(self):\n"
+        "        with self._lock:\n"
+        "            return self.total\n"
+    )
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.CONCURRENCY, shared)
+
+    generated, _ = mutate(corpus, "drop-lock", 1)
+
+    assert generated.entry["agents"][runtime.CONCURRENCY]["expectedFindingIds"]
+
+
 def test_a_lock_order_seen_once_cannot_be_swapped_into_an_inconsistency(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):

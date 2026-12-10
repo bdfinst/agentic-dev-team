@@ -94,3 +94,43 @@ def test_a_site_edit_refuses_a_tree_whose_site_moved_since_the_target_was_built(
 
     with pytest.raises(MutationError, match="moved"):
         target.edits[0].apply(moved)
+
+
+def test_a_tautology_is_blocked_when_the_computed_value_comes_from_unpacking():
+    tests = (
+        "from calc import halve\n\n\n"
+        "def test_halve_of_four_is_two():\n"
+        "    result, rest = halve(4), 1\n"
+        "    assert result == 2\n"
+    )
+
+    (change,) = tests_family.find_tautology("test_calc.py", {"test_calc.py": tests})
+
+    assert "cannot be read" in change.blocked
+
+
+def boundaries_of(body: str, constants: dict[str, int]) -> set[str]:
+    function = ast.parse(f"def test_it():\n    {body}\n").body[0]
+    return tests_family._boundaries(function, constants)
+
+
+def test_the_count_of_a_repetition_is_a_boundary_but_a_sum_with_it_is_beside_it():
+    assert boundaries_of("assert pad('x' * LIMIT)", {"LIMIT": 3}) == {"3"}
+    assert boundaries_of("assert pad([0] * 3)", {"LIMIT": 3}) == {"3"}
+    assert boundaries_of("assert pad(LIMIT + 1)", {"LIMIT": 3}) == set()
+    assert boundaries_of("assert pad(LIMIT - 1)", {"LIMIT": 3}) == set()
+
+
+def test_a_site_edit_refuses_a_spec_whose_tied_criterion_has_drifted():
+    gate = "MIN_AGE = 18\n\n\ndef admit(age):\n    if age < MIN_AGE:\n        raise ValueError\n"
+    spec = "## Acceptance criteria\n" + SPEC
+    files = {"src/gate.py": gate, "docs/specs/gate.md": spec}
+    kind = tests_family.KINDS["flip-boundary"]
+    (target,) = tests_family.targets_for(kind, "src/gate.py", files)
+    drifted = {
+        "src/gate.py": gate,
+        "docs/specs/gate.md": spec.replace("under 18", "under 21"),
+    }
+
+    with pytest.raises(MutationError, match="criterion 1"):
+        target.edits[0].apply(drifted)

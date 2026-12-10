@@ -105,7 +105,7 @@ class _DesignSite:
     old: str
     new: str
     summary: str
-    keywords: tuple[str, ...] = ()
+    anchors: tuple[str, ...] = ()
     blocked: str | None = None
     # Further `(file, seed line)` spots a correct report may point at, such as
     # the other module of a circular import.
@@ -183,7 +183,7 @@ def _target(
         keywords=kind.keywords,
         severities=kind.severities,
         provenance=f"Contract: plugins/dev-team/agents/{kind.lens}.md § {kind.contract}.",
-        names=anchor_names(*site.keywords, _scope_name(site, text)),
+        names=anchor_names(*site.anchors, _scope_name(site, text)),
         places=site.places,
     )
 
@@ -208,7 +208,7 @@ def _span_site(
     text: str,
     edits: list[tuple[int, int, str]],
     summary: str,
-    keywords: tuple[str, ...] = (),
+    anchors: tuple[str, ...] = (),
 ) -> _DesignSite:
     """A site from character-span replacements that keep the line count.
 
@@ -224,7 +224,7 @@ def _span_site(
     seed_lines = text.splitlines(keepends=True)
     mutant_lines = mutant.splitlines(keepends=True)
     return _widened(
-        _DesignSite(path, first, "", "", summary, keywords),
+        _DesignSite(path, first, "", "", summary, anchors),
         text,
         seed_lines,
         mutant_lines,
@@ -252,7 +252,7 @@ def _widened(
         "".join(seed_lines[first - 1 : last]),
         "".join(mutant_lines[first - 1 : last]),
         site.summary,
-        site.keywords,
+        site.anchors,
     )
 
 
@@ -684,7 +684,7 @@ _kind(
 
 
 def _line_site_import(
-    path, text, module, statement, summary, keywords
+    path, text, module, statement, summary, anchors
 ) -> _DesignSite | None:
     """A site that adds the import `statement` after the file's last import."""
     imports = [n for n in module.body if isinstance(n, ast.Import | ast.ImportFrom)]
@@ -694,7 +694,7 @@ def _line_site_import(
     lines = text.splitlines(keepends=True)
     old = "".join(lines[last.lineno - 1 : last.end_lineno])
     return _DesignSite(
-        path, last.end_lineno + 1, old, f"{old}{statement}\n", summary, keywords
+        path, last.end_lineno + 1, old, f"{old}{statement}\n", summary, anchors
     )
 
 
@@ -1728,9 +1728,9 @@ def _layer_modules(tree: dict[str, str]) -> dict[str, tuple[str, str, ast.Module
     }
 
 
-def _import_site(source: str, modules, statement: str, summary: str, keywords=()):
+def _import_site(source: str, modules, statement: str, summary: str, anchors=()):
     _, text, module = modules[source]
-    return _line_site_import(source, text, module, statement, summary, keywords)
+    return _line_site_import(source, text, module, statement, summary, anchors)
 
 
 def _from_import(target: str, modules) -> str | None:

@@ -218,6 +218,8 @@ def test_the_corpus_validator_accepts_a_well_formed_near():
         {"places": "a.py:3"},
         {"names": ["a"], "within": -1},
         {"names": ["a"], "within": "2"},
+        {"names": ["a"], "within": None},
+        {"places": [{"file": "a.py", "line": 3, "within": None}]},
         {"names": ["a"], "nearby": 2},
     ],
 )

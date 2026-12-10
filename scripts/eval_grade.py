@@ -267,10 +267,8 @@ def _near_problems(label: str, near) -> list[str]:
             f"'file', an integer 'line' from 1 and, optionally, an integer 'within' "
             f"from 0"
         )
-    window = near.get("within")
-    if window is not None and not (
-        isinstance(window, int) and not isinstance(window, bool) and window >= 0
-    ):
+    window = near.get("within", 0)
+    if not (isinstance(window, int) and not isinstance(window, bool) and window >= 0):
         problems.append(f"{label}.within must be an integer from 0")
     if not names and not places and not problems:
         problems.append(f"{label} needs names or places")

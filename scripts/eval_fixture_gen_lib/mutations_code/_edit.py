@@ -134,15 +134,9 @@ def make_target(
         keywords=keywords,
         match=match,
         near=Near(
-            tuple(
-                dict.fromkeys(
-                    [
-                        *(n for n in names if not _says_the_kind(n, keywords)),
-                        *exact_names,
-                    ]
-                )
-            ),
+            tuple(dict.fromkeys(n for n in names if not _says_the_kind(n, keywords))),
             tuple(places),
+            tuple(exact_names),
         ),
         provenance=provenance,
     )

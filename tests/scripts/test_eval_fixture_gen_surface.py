@@ -250,9 +250,11 @@ def test_a_label_accepts_a_report_in_any_of_its_keywords_and_severities(
 @pytest.mark.parametrize("defect,seed,index", first_site_of_each_kind())
 def test_a_label_ignores_a_keyword_that_only_the_file_name_echoes(defect, seed, index):
     entry = make(seed, defect.name, index).entry
+    place = planted_place(entry, defect.lens)
     echo = {
         "severity": defect.severities[0],
-        "file": f"{seed}-{defect.name}-{index}/{defect.keywords.split('|')[0]}.py",
+        **place,
+        "file": f"{defect.keywords.split('|')[0]}/{place['file']}",
         "message": "nothing the label names",
     }
 
@@ -269,7 +271,11 @@ def test_a_label_refuses_a_severity_the_contract_does_not_give_the_defect(
     wrong = next(
         s for s in ("error", "warning", "suggestion") if s not in defect.severities
     )
-    finding = {"severity": wrong, "message": f"a {defect.keywords.split('|')[0]} issue"}
+    finding = {
+        "severity": wrong,
+        "message": f"a {defect.keywords.split('|')[0]} issue",
+        **planted_place(entry, defect.lens),
+    }
 
     failures = grade(entry, defect.lens, finding)
 

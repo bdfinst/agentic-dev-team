@@ -10,15 +10,16 @@ the same bytes.
 
 from __future__ import annotations
 
-import difflib
 import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+
+from .near_names import identifying_names, moved, opcodes
 
 GENERATOR = "scripts/eval_fixture_gen.py"
 PLAN_SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "dev-team" / "scripts"
@@ -32,9 +33,11 @@ DERIVED_FILES = {
 PLANTED_FINDING_ALLOWANCE = 2
 # A finding is near a changed line when its line is at most this far from it; a
 # reviewer's line numbers drift by a few lines. Places are one window either side
-# apart (`NEAR_STEP`), so every changed line of a long hunk is within the window of one.
+# apart, so every changed line of a long hunk is within the window of one.
 NEAR_WINDOW = 5
-NEAR_STEP = 2 * NEAR_WINDOW + 1
+# A lens whose answers sit on neighbouring lines takes the exact line instead: the
+# constants of adjacent acceptance criteria are on adjacent lines.
+NEAR_WINDOW_BY_LENS = {"spec-compliance-review": 0}
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.
 CONFIG_KEYS = ("grader", "task", "statusField", "findingFields", "requiredFields")
@@ -55,7 +58,9 @@ class MutationKind:
 class Near:
     """Where a planted defect is, besides the lines the edit changes.
 
-    `names` are words a correct report of the site quotes. `places` are further
+    `names` are words a correct report of the site quotes; `generate` keeps only
+    those that identify the site (see `near_names`). `exact` are kept as given, such
+    as a criterion's wordings. `places` are further
     `(file, seed line)` spots a correct report may point at, such as the other
     module of a circular import or the spec line of an unmet criterion; a place
     may add a third item, its own window in place of `NEAR_WINDOW`.
@@ -63,6 +68,7 @@ class Near:
 
     names: tuple[str, ...] = ()
     places: tuple[tuple, ...] = ()
+    exact: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -182,9 +188,23 @@ def generate(
 
     stem = f"{seed}-{mutation}-{index}" if kind.indexed else f"{seed}-{mutation}"
     label = f"{mutation}:{index}" if kind.indexed else mutation
-    places = changed_places(seed_tree, tree, target.near.places) if target.near else []
+    near = target.near
+    window = NEAR_WINDOW_BY_LENS.get(profile.agent, NEAR_WINDOW)
+    places = changed_places(seed_tree, tree, near.places, window) if near else []
+    if near:
+        near = replace(
+            near,
+            names=identifying_names(
+                near.names, near.exact, seed_tree, tree, near.places
+            ),
+            exact=(),
+        )
     return Generated(
-        stem, tree, build_entry(profile, seed_entry, stem, label, target, places)
+        stem,
+        tree,
+        build_entry(
+            profile, seed_entry, stem, label, replace(target, near=near), places, window
+        ),
     )
 
 
@@ -192,11 +212,12 @@ def changed_places(
     seed: dict[str, str],
     mutant: dict[str, str],
     extra: tuple[tuple, ...] = (),
+    window: int = NEAR_WINDOW,
 ) -> list[dict]:
     """The `{"file", "line"}` places a correct report of the mutant's change points at.
 
     A reviewer reads the mutant, so lines are the mutant's. A replaced or added
-    run of lines is covered by places `NEAR_STEP` apart; a deleted run by the
+    run of lines is covered by places a window either side apart; a deleted run by the
     line above and the line below. Each `extra` place is a seed line, moved to
     where the edit left it; a third item is that place's own window, for a place
     whose neighbours are other answers, such as the lines of a spec's criteria.
@@ -206,7 +227,7 @@ def changed_places(
         if mutant[path] == seed.get(path):
             continue
         after = mutant[path].splitlines()
-        for tag, _, _, first, last in _opcodes(seed.get(path, ""), mutant[path]):
+        for tag, _, _, first, last in opcodes(seed.get(path, ""), mutant[path]):
             if tag == "equal":
                 continue
             lines = (
@@ -216,36 +237,20 @@ def changed_places(
                     number for number in (first, first + 1) if 1 <= number <= len(after)
                 ]
             )
-            places += [(path, number) for number in _spaced(lines)]
-    for path, line, *window in extra:
-        moved = _moved(seed.get(path, ""), mutant.get(path, ""), line)
-        places.append((path, moved, *window))
+            places += [(path, number) for number in _spaced(lines, window)]
+    for path, line, *own in extra:
+        where = moved(seed.get(path, ""), mutant.get(path, ""), line)
+        places.append((path, where, *own))
     return [
-        {"file": path, "line": line, **({"within": window[0]} if window else {})}
-        for path, line, *window in dict.fromkeys(places)
+        {"file": path, "line": line, **({"within": own[0]} if own else {})}
+        for path, line, *own in dict.fromkeys(places)
     ]
 
 
-def _opcodes(before: str, after: str) -> list[tuple[str, int, int, int, int]]:
-    return difflib.SequenceMatcher(
-        None, before.splitlines(), after.splitlines(), autojunk=False
-    ).get_opcodes()
-
-
-def _spaced(lines: list[int]) -> list[int]:
-    """Every `NEAR_STEP`-th line of a run, and its last."""
-    picked = lines[::NEAR_STEP]
+def _spaced(lines: list[int], window: int) -> list[int]:
+    """Every `2 * window + 1`-th line of a run, and its last, so no line is out of reach."""
+    picked = lines[: len(lines) : 2 * window + 1]
     return [*picked, lines[-1]] if lines and picked[-1] != lines[-1] else picked
-
-
-def _moved(before: str, after: str, line: int) -> int:
-    """Where the seed's `line` is in `after`; a line the edit replaced maps to the edit's start."""
-    for tag, first, last, new_first, new_last in _opcodes(before, after):
-        if first < line <= last:
-            if tag == "equal":
-                return new_first + (line - first)
-            return min(new_first + 1, max(new_last, 1))
-    return line
 
 
 def build_entry(
@@ -255,6 +260,7 @@ def build_entry(
     label: str,
     target: Target,
     places: list[dict] | None = None,
+    window: int = NEAR_WINDOW,
 ) -> dict:
     seed_block = seed_entry.get("agents", {}).get(profile.agent, {})
     block = {
@@ -281,7 +287,11 @@ def build_entry(
                 "id": target.finding_id,
                 "anyOf": list(target.keywords),
                 **target.match,
-                **({"near": _near_label(target.near, places)} if target.near else {}),
+                **(
+                    {"near": _near_label(target.near, places, window)}
+                    if target.near
+                    else {}
+                ),
             }
         )
     seed_cap = _seed_cap(seed_block, profile)
@@ -322,12 +332,12 @@ def build_entry(
     }
 
 
-def _near_label(near: Near, places: list[dict] | None) -> dict:
+def _near_label(near: Near, places: list[dict] | None, window: int) -> dict:
     label: dict = {}
     if near.names:
         label["names"] = list(near.names)
     label["places"] = places or []
-    label["within"] = NEAR_WINDOW
+    label["within"] = window
     return label
 
 
