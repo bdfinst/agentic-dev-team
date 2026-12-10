@@ -337,6 +337,9 @@ class Cache:
     async def warm(self, keys):
         for key in keys:
             await self.get(key)
+
+    def size(self):
+        return len(self._data)
 '''
 
 
@@ -443,6 +446,26 @@ def test_a_lock_that_leaves_no_clear_race_when_removed_is_refused(
 ):
     with pytest.raises(MutationError, match=reason):
         mutate(threaded, kind, index)
+
+
+def test_a_lock_that_only_one_method_uses_cannot_race_and_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    sole = THREADED_SEED.replace(
+        "    def move(self, amount):\n"
+        "        with self._a_lock:\n"
+        "            with self._b_lock:\n"
+        "                self.total -= amount\n\n"
+        "    def back(self, amount):\n"
+        "        with self._a_lock:\n"
+        "            with self._b_lock:\n"
+        "                self.total += amount\n",
+        "",
+    )
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.CONCURRENCY, sole)
+
+    with pytest.raises(MutationError, match="no other method of `Ledger` takes"):
+        mutate(corpus, "drop-lock", 1)
 
 
 def test_a_lock_order_seen_once_cannot_be_swapped_into_an_inconsistency(
@@ -580,6 +603,43 @@ def test_an_lru_cache_cannot_be_unbounded_because_the_linter_would_rewrite_it(
 ):
     with pytest.raises(MutationError, match=r"functools\.cache"):
         mutate(performance, "unbound-collection", 1)
+
+
+def test_a_collection_that_nothing_adds_to_cannot_lose_its_bound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    idle = PERFORMANCE_SEED.replace(
+        "        recent.append(total)\n", "        print(total)\n"
+    )
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.PERFORMANCE, idle)
+
+    with pytest.raises(MutationError, match="nothing adds to `recent`"):
+        mutate(corpus, "unbound-collection", 2)
+
+
+def test_a_collection_held_on_self_counts_as_filled_by_a_put_on_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    queued = (
+        "import queue\n\n\n"
+        "class Spool:\n"
+        "    def __init__(self):\n"
+        "        self.waiting = queue.Queue(maxsize=8)\n\n"
+        "    def add(self, job):\n"
+        "        self.waiting.put(job)\n\n"
+        "    def idle(self):\n"
+        "        return self.waiting.qsize()\n"
+    )
+    corpus = build_corpus(tmp_path, monkeypatch, runtime.PERFORMANCE, queued)
+
+    _, mutant = mutate(corpus, "unbound-collection", 1)
+
+    assert "queue.Queue(maxsize=0)" in mutant
+
+    unused = queued.replace("        self.waiting.put(job)\n", "        pass\n")
+    corpus = build_corpus(tmp_path / "again", monkeypatch, runtime.PERFORMANCE, unused)
+    with pytest.raises(MutationError, match=r"nothing adds to `self\.waiting`"):
+        mutate(corpus, "unbound-collection", 1)
 
 
 def test_a_query_that_the_loop_rebinds_cannot_be_inlined(

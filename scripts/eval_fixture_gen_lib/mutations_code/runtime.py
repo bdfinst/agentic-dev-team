@@ -585,7 +585,11 @@ def _lock_blocks(source: _Source) -> list[Rewrite]:
             )
         if _under_lock(source, node):
             reason = "an enclosing lock still guards the body"
-        reason = reason or _no_race(source, node, held[0])
+        reason = (
+            reason
+            or _no_race(source, node, held[0])
+            or _sole_user(source, node, held[0])
+        )
         sites.append(_blocked(site, reason) if reason else site)
     return sites
 
@@ -789,6 +793,79 @@ def _no_race(source: _Source, lock: ast.With | ast.AsyncWith, held: str) -> str 
     if not _state_changes(source, lock.body):
         return "the guarded body changes no shared state, so removing the lock plants no race"
     return None
+
+
+def _self_attribute(expr: ast.expr) -> str | None:
+    """The attribute of `self` that `expr` reaches (`self.x[k].y` gives `x`), or None."""
+    while isinstance(expr, (ast.Attribute, ast.Subscript)):
+        inner = expr.value
+        if isinstance(inner, ast.Name) and inner.id == "self":
+            return expr.attr if isinstance(expr, ast.Attribute) else None
+        expr = inner
+    return None
+
+
+def _changed_attributes(body: list[ast.stmt]) -> set[str]:
+    """The attributes of `self` the statements store to, delete from or call a mutator on."""
+    changed: set[str] = set()
+    for statement in body:
+        for node in ast.walk(statement):
+            targets: list[ast.expr] = []
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+                targets = [node.target]
+            elif isinstance(node, ast.Delete):
+                targets = node.targets
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in _MUTATORS
+            ):
+                targets = [node.func.value]
+            changed.update(
+                name for target in targets if (name := _self_attribute(target))
+            )
+    return changed
+
+
+def _sole_user(
+    source: _Source, lock: ast.With | ast.AsyncWith, held: str
+) -> str | None:
+    """Why no other method shares what `lock` guards, or None when one does.
+
+    One method that alone takes the lock and alone touches the attributes its body
+    changes has no second thread to race against: a method of the same class
+    other than `__init__` must take `held` or use one of those attributes.
+    """
+    function = source.function_of(lock)
+    owner = source.parents.get(function)
+    changed = _changed_attributes(lock.body)
+    if not isinstance(owner, ast.ClassDef) or not changed:
+        return None
+    for method in owner.body:
+        if (
+            not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
+            or method is function
+            or method.name == "__init__"
+        ):
+            continue
+        for node in ast.walk(method):
+            takes_lock = isinstance(node, (ast.With, ast.AsyncWith)) and held in (
+                ast.unparse(item.context_expr) for item in node.items
+            )
+            uses = (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "self"
+                and node.attr in changed
+            )
+            if takes_lock or uses:
+                return None
+    return (
+        f"no other method of `{owner.name}` takes `{held}` or uses what its body "
+        "changes, so the one function that uses it has nothing to race"
+    )
 
 
 def _under_lock(source: _Source, node: ast.stmt) -> bool:
@@ -1074,12 +1151,71 @@ def _bounded_collections(source: _Source) -> list[Rewrite]:
             f"`{_callee(node)}` loses its `{keyword}` bound in `{name}`",
             anchors=(name, _callee(node), keyword),
         )
+        held = _holder(source, node)
         if _callee(node) == "lru_cache":
             site = _blocked(
                 site, "ruff rewrites an unbounded `lru_cache` to `functools.cache`"
             )
+        elif held and not _filled(source, held):
+            site = _blocked(
+                site,
+                f"nothing adds to `{held}`, so removing its bound lets nothing grow",
+            )
         sites.append(site)
     return sorted(sites, key=lambda site: site.start)
+
+
+_FILLERS = {
+    "add",
+    "append",
+    "appendleft",
+    "extend",
+    "extendleft",
+    "insert",
+    "put",
+    "put_nowait",
+    "setdefault",
+    "update",
+}
+
+
+def _holder(source: _Source, call: ast.Call) -> str | None:
+    """The `self.x` or name a collection is assigned to, or None when it is not assigned."""
+    parent = source.parents.get(call)
+    if isinstance(parent, ast.Assign) and len(parent.targets) == 1:
+        return ast.unparse(parent.targets[0])
+    if isinstance(parent, ast.AnnAssign) and parent.value is call:
+        return ast.unparse(parent.target)
+    return None
+
+
+def _filled(source: _Source, held: str) -> bool:
+    """True when the file adds to `held`: a filler call on it, an item store or an `+=`.
+
+    A receiver counts by its last name, so `outbox.sent.append` fills `self.sent`.
+    """
+    name = held.rsplit(".", 1)[-1]
+
+    def is_held(expr: ast.expr) -> bool:
+        return ast.unparse(expr).rsplit(".", 1)[-1] == name
+
+    for node in ast.walk(source.tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _FILLERS
+            and is_held(node.func.value)
+        ):
+            return True
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Store)
+            and is_held(node.value)
+        ):
+            return True
+        if isinstance(node, ast.AugAssign) and is_held(node.target):
+            return True
+    return False
 
 
 def _eviction_guards(source: _Source) -> list[Rewrite]:
