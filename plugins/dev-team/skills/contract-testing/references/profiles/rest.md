@@ -22,7 +22,7 @@ Each row is one test type. The checklist items are the items in the REST section
 
 The [lint rules](../rest/lint-rules.md) define each spec lint rule. They read the OpenAPI file and start no service.
 
-The rule `request-schemas-stay-open` covers P-6 in the lint. A closed request schema fails it unless the spec records the [reject-unknown-fields exception](../rest/lint-rules.md#strict-request-exception) with a reason on that schema. The exception covers that rule only: every other rule still applies. The run lists each [honored exception](../rest/lint-rules.md#honored-exceptions) with its schema name and its reason.
+The rule `request-schemas-stay-open` covers P-6 in the lint. A closed request schema fails it unless the spec records the [reject-unknown-fields exception](../rest/lint-rules.md#strict-request-exception) with a reason on that schema. The exception covers that rule only: every other rule still applies. The run lists each [honored exception](../rest/lint-rules.md#honored-exceptions) with its schema name and its reason. A finding of severity `error` stops the run before step 5 writes a file, as the [lint-failure stop](../report-and-rerun.md#lint-failure-stop) says.
 
 ## Recommended checks
 
@@ -46,3 +46,5 @@ Every test type reports a failure in this shape. The reference for each test typ
 1. What failed: the test type and the rule, operation, or request that failed.
 2. Where in the spec: the operation, path, and schema location in the OpenAPI file.
 3. Next step: one action that fixes the failure.
+
+The lint-failure stop applies this shape to a group: the rule and its count of findings, the location of each finding, and the fix hint of the rule once.

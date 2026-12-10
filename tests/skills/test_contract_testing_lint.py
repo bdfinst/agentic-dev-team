@@ -477,11 +477,17 @@ EXCEPTION_FIXTURES = [
     "exception-without-reason.json",
     "exception-plus-open-response.json",
 ]
+MANY_VIOLATIONS = "many-violations.json"
 
 
 @pytest.mark.parametrize(
     "fixture",
-    ["compliant.json", *(v[0] for v in SEEDED_BAD.values()), *EXCEPTION_FIXTURES],
+    [
+        "compliant.json",
+        *(v[0] for v in SEEDED_BAD.values()),
+        *EXCEPTION_FIXTURES,
+        MANY_VIOLATIONS,
+    ],
 )
 def test_the_shipped_ruleset_reports_what_the_evaluator_reports(
     spectral, ruleset_dir, fixture

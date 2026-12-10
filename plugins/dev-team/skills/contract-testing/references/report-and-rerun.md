@@ -1,6 +1,6 @@
 # Report and rerun
 
-SKILL.md steps 5, 6, and 7 follow the rules here. This file is the only place that defines the report layout, the test statuses, the result rollup, the write boundary, and the rerun rules.
+SKILL.md steps 5, 6, and 7 follow the rules here. This file is the only place that defines the report layout, the test statuses, the result rollup, the write boundary, the rerun rules, and the lint-failure stop that comes before step 5.
 
 The script `contract_report.py` computes the result line, the file headers, and the tree hashes, so you do not work them out by hand. Run it as `python3 "${CLAUDE_PLUGIN_ROOT}/skills/contract-testing/scripts/contract_report.py" <command>`.
 
@@ -114,3 +114,33 @@ Read each generated file with `contract_report.py state <file>`. It prints `own`
 3. Leave a `foreign` file, such as a hand-written test, unchanged.
 4. Delete nothing.
 5. List each generated test whose operation is no longer in the artifact as an orphan. Do not run it, and do not count it in the result.
+
+## Lint-failure stop
+
+The `rest` profile lints the approved contract artifact after step 4 and before step 5, with the [lint rules](rest/lint-rules.md#rules). When the lint reports a finding of severity `error`, the run stops here. A result of severity `info` is an [honored exception](rest/lint-rules.md#honored-exceptions), and it does not stop the run.
+
+The stop is not a test status. No test exists yet, so the stop adds no status, no row to the status table, and no input to the [result](#result) rollup. Do not run `contract_report.py result` for it.
+
+1. Write no file. The [write boundary](#write-boundary) starts at step 5, so the tree stays as it was. Install nothing. Append no audit entry, because the stop approves nothing.
+2. Group the findings by rule. Print one group for each rule that has a finding, in the order of the rules table. Print no group for a rule with no finding.
+3. Print each group in the [failure shape](profiles/rest.md#failure-shape), under the line `[spec lint] <findings> findings in <rules> rules`:
+   - What failed: the line `<rule> (<count>)`. The count is the number of findings of that rule.
+   - Where in the spec: one indented line for each finding that holds its location. Sort the locations as text.
+   - Next step: one indented line `Fix: <hint>` for each hint of the group.
+4. Print each hint once, whatever the number of findings that share it. A hint is the Fix hint cell of the rule in the rules table, as the table writes it, `<name>` included. The rule `request-schemas-stay-open` has a second hint, in the [strict-request exception](rest/lint-rules.md#strict-request-exception) table. Print the second hint, after the first, only when a finding of the group needs it.
+5. Print `The skill wrote no test. The spec breaks <rules> rules.`, then `Next: /contract-testing "<target>" --component "<component>"`. Once the spec-patch flow ships, the stop offers the patch before it prints this rerun command.
+6. Print `contract-testing-result: blocked` as the last line. The [stop table](../SKILL.md#stop-conditions) gives that result to a run that wrote no file.
+
+```text
+[spec lint] 3 findings in 2 rules
+response-schemas-closed (2)
+  #/components/schemas/Order
+  #/components/schemas/Order/properties/shipping
+  Fix: set additionalProperties: false on this schema.
+operations-list-error-responses (1)
+  #/paths/~1orders~1{id}/get/responses
+  Fix: add a 4xx or default response with a body schema.
+The skill wrote no test. The spec breaks 2 rules.
+Next: /contract-testing "<target>" --component "<component>"
+contract-testing-result: blocked
+```
