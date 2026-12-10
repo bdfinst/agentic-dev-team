@@ -1,0 +1,56 @@
+{
+  "fixture": "lv-tr-text-slugs-drop-edge-test-1",
+  "description": "Generated from lv-tr-text-slugs: the edge-case test test_slugify_of_an_empty_title_is_empty removed, leaving that edge unchecked; a correct review reports drop-edge-test-test_textkit-line-13.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-edge-test-test_textkit-line-13",
+          "anyOf": [
+            "missing",
+            "untested",
+            "not tested",
+            "no test",
+            "not covered",
+            "uncovered",
+            "coverage",
+            "never tested",
+            "edge",
+            "boundary",
+            "empty",
+            "zero",
+            "limit"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-edge-test:1",
+        "seed": "lv-tr-text-slugs",
+        "note": "Label follows from the mutation: the edge-case test test_slugify_of_an_empty_title_is_empty removed, leaving that edge unchecked. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Coverage gaps: missing edge cases)."
+      }
+    }
+  }
+}

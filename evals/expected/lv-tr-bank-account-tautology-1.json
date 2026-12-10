@@ -1,0 +1,51 @@
+{
+  "fixture": "lv-tr-bank-account-tautology-1",
+  "description": "Generated from lv-tr-bank-account: the expected value of the assertion in test_a_new_account_starts_with_zero_balance at line 6 replaced by the computed value, so it compares a result with itself; a correct review reports tautology-test_account-line-6.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "tautology-test_account-line-6",
+          "anyOf": [
+            "tautolog",
+            "circular",
+            "itself",
+            "same expression",
+            "always pass",
+            "always true",
+            "oracle",
+            "expected value"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "tautology:1",
+        "seed": "lv-tr-bank-account",
+        "note": "Label follows from the mutation: the expected value of the assertion in test_a_new_account_starts_with_zero_balance at line 6 replaced by the computed value, so it compares a result with itself. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Oracle provenance: a circular oracle derives its expected value from the code under test)."
+      }
+    }
+  }
+}

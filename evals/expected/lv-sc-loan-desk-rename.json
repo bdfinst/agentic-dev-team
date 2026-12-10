@@ -1,0 +1,32 @@
+{
+  "fixture": "lv-sc-loan-desk-rename",
+  "description": "Generated from lv-sc-loan-desk: the constant LOAN_DAYS renamed to LOAN_PERIOD_DAYS, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "pass",
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rename",
+        "seed": "lv-sc-loan-desk",
+        "note": "Label follows from the mutation: the constant LOAN_DAYS renamed to LOAN_PERIOD_DAYS, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

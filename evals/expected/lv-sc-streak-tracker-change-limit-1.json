@@ -1,0 +1,54 @@
+{
+  "fixture": "lv-sc-streak-tracker-change-limit-1",
+  "description": "Generated from lv-sc-streak-tracker: the limit BRONZE_DAYS changed from 7 to 8, so criterion 5 is no longer met; a correct review reports change-limit-streak_tracker-line-4.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "change-limit-streak_tracker-line-4",
+          "anyOf": [
+            "criterion",
+            "unmet",
+            "not met",
+            "no longer",
+            "acceptance",
+            "spec",
+            "requirement",
+            "violat",
+            "limit",
+            "threshold",
+            "constant"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "change-limit:1",
+        "seed": "lv-sc-streak-tracker",
+        "note": "Label follows from the mutation: the limit BRONZE_DAYS changed from 7 to 8, so criterion 5 is no longer met. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/spec-compliance-review.md § Detection Patterns (Unmet acceptance criteria) and Severity Rules (an unmet criterion is always an error)."
+      }
+    }
+  }
+}

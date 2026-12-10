@@ -1,0 +1,70 @@
+import pytest
+from account import OVERDRAFT_LIMIT_CENTS, Account
+
+
+def test_a_new_account_starts_with_zero_balance():
+    assert Account().balance_cents == 0
+
+
+def test_deposit_increases_the_balance():
+    account = Account(500)
+    account.deposit(250)
+
+
+def test_withdraw_decreases_the_balance():
+    account = Account(500)
+    account.withdraw(200)
+    assert account.balance_cents == 300
+
+
+def test_withdrawing_exactly_to_the_overdraft_limit_is_allowed():
+    account = Account(0)
+    account.withdraw(OVERDRAFT_LIMIT_CENTS)
+    assert account.balance_cents == -OVERDRAFT_LIMIT_CENTS
+
+
+def test_an_account_in_debt_is_overdrawn():
+    account = Account(100)
+    account.withdraw(150)
+    assert account.is_overdrawn() is True
+
+
+def test_an_account_with_nothing_left_is_not_overdrawn():
+    account = Account(100)
+    account.withdraw(100)
+    assert account.is_overdrawn() is False
+
+
+def test_transfer_moves_money_between_accounts():
+    source, target = Account(1_000), Account(0)
+    source.transfer_to(target, 400)
+    assert (source.balance_cents, target.balance_cents) == (600, 400)
+
+
+def test_history_records_operations_in_order():
+    account = Account()
+    account.deposit(100)
+    account.withdraw(30)
+    assert account.history() == [("deposit", 100), ("withdrawal", 30)]
+
+
+def test_deposit_must_be_positive():
+    with pytest.raises(ValueError, match="deposit must be positive"):
+        Account().deposit(0)
+
+
+def test_withdrawal_must_be_positive():
+    with pytest.raises(ValueError, match="withdrawal must be positive"):
+        Account().withdraw(-5)
+
+
+def test_withdrawal_beyond_the_overdraft_is_rejected():
+    account = Account(0)
+    with pytest.raises(ValueError, match="overdraft limit exceeded"):
+        account.withdraw(OVERDRAFT_LIMIT_CENTS + 1)
+
+
+def test_transfer_to_the_same_account_is_rejected():
+    account = Account(1_000)
+    with pytest.raises(ValueError, match="cannot transfer to the same account"):
+        account.transfer_to(account, 100)

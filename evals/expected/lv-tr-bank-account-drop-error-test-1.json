@@ -1,0 +1,55 @@
+{
+  "fixture": "lv-tr-bank-account-drop-error-test-1",
+  "description": "Generated from lv-tr-bank-account: the error-path test test_deposit_must_be_positive removed, leaving that error unchecked; a correct review reports drop-error-test-test_account-line-52.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-error-test-test_account-line-52",
+          "anyOf": [
+            "missing",
+            "untested",
+            "not tested",
+            "no test",
+            "not covered",
+            "uncovered",
+            "coverage",
+            "never tested",
+            "error",
+            "exception",
+            "raise",
+            "invalid"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-error-test:1",
+        "seed": "lv-tr-bank-account",
+        "note": "Label follows from the mutation: the error-path test test_deposit_must_be_positive removed, leaving that error unchecked. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Coverage gaps: missing error paths)."
+      }
+    }
+  }
+}

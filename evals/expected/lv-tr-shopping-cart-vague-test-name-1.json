@@ -1,0 +1,51 @@
+{
+  "fixture": "lv-tr-shopping-cart-vague-test-name-1",
+  "description": "Generated from lv-tr-shopping-cart: the test test_empty_cart_has_zero_subtotal renamed to test_case_1, which says nothing about its behavior; a correct review reports vague-test-name-test_cart-line-10.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "vague-test-name-test_cart-line-10",
+          "anyOf": [
+            "name",
+            "descriptive",
+            "description",
+            "rename",
+            "vague",
+            "misleading",
+            "unclear",
+            "test_case_"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "suggestion",
+            "warning"
+          ]
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "vague-test-name:1",
+        "seed": "lv-tr-shopping-cart",
+        "note": "Label follows from the mutation: the test test_empty_cart_has_zero_subtotal renamed to test_case_1, which says nothing about its behavior. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/test-review.md § Detect (Test hygiene: misleading test descriptions) and Severity Anchors (a name that reveals nothing is a suggestion)."
+      }
+    }
+  }
+}
