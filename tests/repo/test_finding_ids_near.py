@@ -25,7 +25,7 @@ KIND_WORDS = ["rounds", "rounding"]
 NEAR = {
     "names": ["line_total", "criterion 3"],
     "places": [{"file": "src/billing.py", "line": 19}],
-    "within": 2,
+    "within": 5,
 }
 
 
@@ -63,7 +63,7 @@ def test_a_finding_that_names_the_site_but_not_the_kind_fails():
 
 
 def test_a_finding_in_the_right_file_near_the_line_passes_without_naming_the_site():
-    assert passes(finding("rounds half to even", file="src/billing.py", line=21))
+    assert passes(finding("rounds half to even", file="src/billing.py", line=24))
 
 
 @pytest.mark.parametrize("file", ["billing.py", "repo/src/billing.py"])
@@ -74,8 +74,8 @@ def test_a_file_with_the_same_path_ending_as_a_place_counts(file: str):
 @pytest.mark.parametrize(
     ("file", "line"),
     [
-        ("src/billing.py", 22),
-        ("src/billing.py", 16),
+        ("src/billing.py", 25),
+        ("src/billing.py", 13),
         ("src/other.py", 19),
         ("src/old_billing.py", 19),
     ],
@@ -152,6 +152,27 @@ def test_a_window_defaults_to_the_exact_line():
     assert not passes(finding("rounds", file="a.py", line=8), near)
 
 
+def test_a_place_with_its_own_window_replaces_the_entrys_window():
+    near = {
+        "places": [
+            {"file": "src/a.py", "line": 20},
+            {"file": "docs/spec.md", "line": 7, "within": 0},
+        ],
+        "within": 5,
+    }
+
+    assert passes(finding("rounds", file="src/a.py", line=25), near)
+    assert not passes(finding("rounds", file="src/a.py", line=26), near)
+    assert passes(finding("rounds", file="docs/spec.md", line=7), near)
+    assert not passes(finding("rounds", file="docs/spec.md", line=8), near)
+
+
+def test_a_place_window_that_is_not_an_integer_never_matches():
+    near = {"places": [{"file": "a.py", "line": 7, "within": "9"}], "within": 5}
+
+    assert not passes(finding("rounds", file="a.py", line=7), near)
+
+
 def test_the_miss_message_names_the_near_constraint():
     (fail,) = grade_finding_ids(spec_with(NEAR), {"issues": []})
 
@@ -173,6 +194,7 @@ def test_the_corpus_validator_accepts_a_well_formed_near():
     assert entry_problems(NEAR) == []
     assert entry_problems({"names": ["a"]}) == []
     assert entry_problems({"places": [{"file": "a.py", "line": 1}]}) == []
+    assert entry_problems({"places": [{"file": "a.py", "line": 1, "within": 0}]}) == []
 
 
 @pytest.mark.parametrize(
@@ -190,6 +212,9 @@ def test_the_corpus_validator_accepts_a_well_formed_near():
         {"places": [{"file": "a.py", "line": 0}]},
         {"places": [{"file": 3, "line": 3}]},
         {"places": [{"file": "a.py", "line": 3, "extra": 1}]},
+        {"places": [{"file": "a.py", "line": 3, "within": -1}]},
+        {"places": [{"file": "a.py", "line": 3, "within": "2"}]},
+        {"places": [{"file": "a.py", "line": 3, "within": True}]},
         {"places": "a.py:3"},
         {"names": ["a"], "within": -1},
         {"names": ["a"], "within": "2"},

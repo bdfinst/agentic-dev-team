@@ -82,7 +82,7 @@ def test_the_written_entry_labels_the_planted_defect(corpus: Path):
             "near": {
                 "names": ["has_room", "used", "capacity"],
                 "places": [{"file": "slots.py", "line": 6}],
-                "within": 2,
+                "within": 5,
             },
         }
     ]

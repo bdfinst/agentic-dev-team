@@ -82,3 +82,13 @@ def test_a_place_that_two_sources_give_is_listed_once():
     assert changed_places(seed, mutant, extra=(("a.py", 3),)) == [
         {"file": "a.py", "line": 3}
     ]
+
+
+def test_an_extra_place_with_its_own_window_keeps_it_in_the_label():
+    seed = {"a.py": numbered(8), "spec.md": numbered(20)}
+    mutant = {"a.py": numbered(8, skip=(2,)), "spec.md": numbered(20)}
+
+    places = changed_places(seed, mutant, extra=(("spec.md", 12, 0),))
+
+    assert places[-1] == {"file": "spec.md", "line": 12, "within": 0}
+    assert all("within" not in place for place in places[:-1])

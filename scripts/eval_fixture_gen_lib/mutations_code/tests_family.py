@@ -79,7 +79,7 @@ class Change:
     names: tuple[str, ...] = ()
     criterion: int | None = None
     # Further `(file, seed line)` spots a correct report may point at.
-    places: tuple[tuple[str, int], ...] = ()
+    places: tuple[tuple, ...] = ()
 
 
 Finder = Callable[[str, dict[str, str]], list[Change]]
@@ -872,12 +872,18 @@ def _criterion_wordings(number: int | None) -> tuple[str, ...]:
     )
 
 
+# Criteria sit on adjacent spec lines, so a window around one would reach the next.
+CRITERION_LINE_WINDOW = 0
+
+
 def _criterion_places(
     files: dict[str, str], number: int | None
-) -> tuple[tuple[str, int], ...]:
+) -> tuple[tuple[str, int, int], ...]:
     """The spec line of criterion `number`, which a report of its breach may cite."""
     return tuple(
-        (path, line) for found, _, path, line in _criteria(files) if found == number
+        (path, line, CRITERION_LINE_WINDOW)
+        for found, _, path, line in _criteria(files)
+        if found == number
     )
 
 

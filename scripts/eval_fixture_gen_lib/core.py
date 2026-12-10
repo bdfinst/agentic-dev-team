@@ -30,10 +30,10 @@ DERIVED_FILES = {
 # A planted defect is usually reported twice: as the unmet criterion and as its
 # uncovered scenario or balance issue. The cap leaves room for both.
 PLANTED_FINDING_ALLOWANCE = 2
-# A finding is near a changed line when its line is at most this far from it. Places
-# are spaced a window and a half apart (`NEAR_STEP`), so every changed line of a
-# long hunk is within the window of one.
-NEAR_WINDOW = 2
+# A finding is near a changed line when its line is at most this far from it; a
+# reviewer's line numbers drift by a few lines. Places are one window either side
+# apart (`NEAR_STEP`), so every changed line of a long hunk is within the window of one.
+NEAR_WINDOW = 5
 NEAR_STEP = 2 * NEAR_WINDOW + 1
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.
@@ -57,11 +57,12 @@ class Near:
 
     `names` are words a correct report of the site quotes. `places` are further
     `(file, seed line)` spots a correct report may point at, such as the other
-    module of a circular import or the spec line of an unmet criterion.
+    module of a circular import or the spec line of an unmet criterion; a place
+    may add a third item, its own window in place of `NEAR_WINDOW`.
     """
 
     names: tuple[str, ...] = ()
-    places: tuple[tuple[str, int], ...] = ()
+    places: tuple[tuple, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -190,16 +191,17 @@ def generate(
 def changed_places(
     seed: dict[str, str],
     mutant: dict[str, str],
-    extra: tuple[tuple[str, int], ...] = (),
+    extra: tuple[tuple, ...] = (),
 ) -> list[dict]:
     """The `{"file", "line"}` places a correct report of the mutant's change points at.
 
     A reviewer reads the mutant, so lines are the mutant's. A replaced or added
     run of lines is covered by places `NEAR_STEP` apart; a deleted run by the
     line above and the line below. Each `extra` place is a seed line, moved to
-    where the edit left it.
+    where the edit left it; a third item is that place's own window, for a place
+    whose neighbours are other answers, such as the lines of a spec's criteria.
     """
-    places: list[tuple[str, int]] = []
+    places: list[tuple] = []
     for path in sorted(mutant):
         if mutant[path] == seed.get(path):
             continue
@@ -215,9 +217,13 @@ def changed_places(
                 ]
             )
             places += [(path, number) for number in _spaced(lines)]
-    for path, line in extra:
-        places.append((path, _moved(seed.get(path, ""), mutant.get(path, ""), line)))
-    return [{"file": path, "line": line} for path, line in dict.fromkeys(places)]
+    for path, line, *window in extra:
+        moved = _moved(seed.get(path, ""), mutant.get(path, ""), line)
+        places.append((path, moved, *window))
+    return [
+        {"file": path, "line": line, **({"within": window[0]} if window else {})}
+        for path, line, *window in dict.fromkeys(places)
+    ]
 
 
 def _opcodes(before: str, after: str) -> list[tuple[str, int, int, int, int]]:

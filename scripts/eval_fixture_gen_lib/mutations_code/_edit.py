@@ -107,7 +107,7 @@ def make_target(
     provenance: str = "",
     names: Sequence[str] = (),
     exact_names: Sequence[str] = (),
-    places: Sequence[tuple[str, int]] = (),
+    places: Sequence[tuple] = (),
 ) -> Target:
     """One target: refused (`blocked`), a clean derivative, or a planted defect.
 

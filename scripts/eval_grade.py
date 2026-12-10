@@ -279,7 +279,8 @@ def _near_problems(label: str, near) -> list[str]:
     ):
         problems.append(
             f"{label}.places must be a non-empty list of objects with a string "
-            f"'file' and an integer 'line' from 1"
+            f"'file', an integer 'line' from 1 and, optionally, an integer 'within' "
+            f"from 0"
         )
     window = near.get("within")
     if window is not None and not (
@@ -292,14 +293,18 @@ def _near_problems(label: str, near) -> list[str]:
 
 
 def _place_ok(place) -> bool:
-    line = place.get("line") if isinstance(place, dict) else None
+    if not isinstance(place, dict):
+        return False
+    line, window = place.get("line"), place.get("within", 0)
     return (
-        isinstance(place, dict)
-        and set(place) == {"file", "line"}
+        {"file", "line"} <= set(place) <= {"file", "line", "within"}
         and _is_keyword(place["file"])
         and isinstance(line, int)
         and not isinstance(line, bool)
         and line >= 1
+        and isinstance(window, int)
+        and not isinstance(window, bool)
+        and window >= 0
     )
 
 

@@ -29,7 +29,17 @@ Spec fields (one agent block of an `evals/expected` entry)::
                        keyword; `allOf` needs every entry, an entry being one keyword or
                        a list of alternatives. An entry with no keyword in `anyOf` or `allOf` matches
                        nothing. `fields` and `textFields` scope a match; `anyOf` and `allOf`
-                       are its keyword constraints.
+                       are its keyword constraints. `near` says where the defect is, so a
+                       keyword alone is not enough: {"names": [word or phrase]?,
+                       "places": [{"file", "line", "within"?}]?, "within": n?}. A finding is
+                       near when its text names one of `names` as a whole word or phrase,
+                       case-insensitively, OR its `file` and integer `line` fall within `within`
+                       lines of a place whose `file` ends the finding's path (or the reverse).
+                       `within` is the entry's window (default 0, the exact line); a place's own
+                       `within` replaces it, for a place whose neighbouring lines are other
+                       answers, such as the lines of a spec's criteria. A finding passes `near`
+                       through names OR places; it still needs the `anyOf`/`allOf` keywords.
+                       The text searched for names is the same text the keywords are searched in.
     maxFindings        cap on the findings counted
     maxBySeverity      {severity: cap}
 """
@@ -194,7 +204,15 @@ def _mentions_whole(text: str, name: str) -> bool:
 
 
 def _at_place(finding: dict, place, window) -> bool:
-    if not isinstance(place, dict) or not _is_int(window):
+    """True when the finding's file and line fall within the place's window of it.
+
+    A place's own `within` replaces the entry's, so one entry can hold a loose
+    window around code and an exact one on a spec line.
+    """
+    if not isinstance(place, dict):
+        return False
+    window = place.get("within", window)
+    if not _is_int(window):
         return False
     line, place_line = finding.get("line"), place.get("line")
     if not (_is_int(line) and _is_int(place_line)):

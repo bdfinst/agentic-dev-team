@@ -296,6 +296,68 @@ def test_a_finding_that_names_only_the_site_or_sits_at_it_but_says_something_els
     assert each_label(check) == []
 
 
+def test_a_report_a_few_lines_off_still_matches_but_not_past_the_window():
+    def check(stem, lens, block, label):
+        wording = NATURAL_WORDING[kind_of(block)]
+        code = [p for p in label["near"]["places"] if "within" not in p]
+        if not code:
+            return None
+        window = label["near"]["within"]
+        place = max(code, key=lambda p: p["line"])
+        reach = {
+            offset: matches_label(
+                stem,
+                lens,
+                label,
+                message=wording,
+                file=place["file"],
+                line=place["line"] + offset,
+            )
+            for offset in (window, window + 1)
+        }
+        if not reach[window]:
+            return f"misses a report {window} lines after {place}"
+        if reach[window + 1]:
+            return f"matches a report {window + 1} lines after {place}"
+        return None
+
+    assert window_of_every_label() == {5}
+    assert each_label(check) == []
+
+
+def window_of_every_label() -> set[int]:
+    return {label["near"]["within"] for _, _, _, label in PLANTED}
+
+
+def test_a_report_on_the_line_beside_a_criterion_in_the_spec_matches_no_spec_label():
+    def check(stem, lens, block, label):
+        wording = NATURAL_WORDING[kind_of(block)]
+        for place in label["near"]["places"]:
+            if place.get("within") != 0:
+                continue
+            for line in (place["line"] - 1, place["line"] + 1):
+                if matches_label(
+                    stem,
+                    lens,
+                    label,
+                    message=wording,
+                    file=place["file"],
+                    line=line,
+                ):
+                    return f"matches {place['file']} line {line}"
+        return None
+
+    spec_places = [
+        place
+        for _, _, _, label in PLANTED
+        for place in label["near"]["places"]
+        if place.get("within") == 0
+    ]
+
+    assert len(spec_places) > 50
+    assert each_label(check) == []
+
+
 def criterion_numbers(label: dict) -> list[int]:
     return [
         int(number)
