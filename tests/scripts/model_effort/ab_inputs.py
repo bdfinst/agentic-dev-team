@@ -19,7 +19,7 @@ from model_effort import (
     paths,
     tools,
 )
-from model_effort.arm import CANDIDATE_LABEL, Arm
+from model_effort.arm import CANDIDATE_LABEL, Arm, SystemPrompt
 
 
 def write_agent_file(
@@ -104,8 +104,12 @@ def trial_config(
         enabled_tools=tuple(enabled_tools), withheld_tools=(), refused_tools=()
     )
     return invocation.TrialConfig(
-        arm=Arm(label=CANDIDATE_LABEL, model=model, effort=effort),
-        system_prompt=system_prompt,
+        arm=Arm(
+            label=CANDIDATE_LABEL,
+            model=model,
+            effort=effort,
+            prompt=SystemPrompt(system_prompt, "agent.md"),
+        ),
         profile=profile,
         snapshot_paths=snapshot_paths or snapshot_paths_with(),
         claude_bin=claude_bin if claude_bin is not None else str(stub.path),

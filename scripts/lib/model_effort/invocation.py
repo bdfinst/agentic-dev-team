@@ -38,7 +38,6 @@ class TrialConfig:
     """
 
     arm: Arm
-    system_prompt: str
     profile: ToolProfile
     snapshot_paths: paths.SnapshotPaths
     claude_bin: str = DEFAULT_CLAUDE_BIN
@@ -129,8 +128,11 @@ def build_argv(config: TrialConfig, user_prompt: str) -> list[str]:
     excludes user-scope plugins, hooks and CLAUDE.md; it still loads `--settings`.
     Without it a `Read` of an absolute path outside those directories succeeds.
     A sandboxed trial adds the Bash sandbox (`sandbox_args`).
+
+    Raises:
+        ValueError: the arm's system prompt is unset.
     """
-    system_prompt = config.system_prompt.replace(
+    system_prompt = config.arm.require_prompt().text.replace(
         PLUGIN_ROOT_PLACEHOLDER, str(config.snapshot_paths.plugin_root)
     )
     stub_agent_args = (

@@ -7,13 +7,13 @@ driven from tests and from other callers.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import artifact_store, external, interrupts, paths
+from . import artifact_store, external, interrupts
 from .agent_file import (
     AgentFrontmatterError,
     UnknownAgentError,
@@ -22,7 +22,7 @@ from .agent_file import (
 )
 from .agent_spec import AgentSpec, build_agent_spec
 from .answer_key import repo_answer_key_paths
-from .arm import BASELINE_LABEL, CANDIDATE_LABEL, Arm
+from .arm import CANDIDATE_LABEL, Arm
 from .check_jail import CheckJail, find_working_jail
 from .errors import UsageError
 from .estimate import require_rates
@@ -36,7 +36,7 @@ from .grader_config import (
 )
 from .grading import check_expected_entries
 from .judge_tier import check_judge_tier
-from .paths import EvalPaths
+from .paths import EvalPaths, relative_to_repo
 from .run_id import make_run_id
 from .run_types import RunMetadata
 from .snapshot import InputSnapshot, take_snapshot
@@ -53,7 +53,6 @@ AGENT_ERROR_FIX_HINTS = {
 @dataclass(frozen=True)
 class RunPlan:
     agent: str
-    system_prompt: str
     arms: tuple[Arm, ...]
     profile: ToolProfile
     snapshot: InputSnapshot
@@ -70,11 +69,33 @@ class RunPlan:
     answer_key_paths: tuple[Path, ...] = ()
     # True for a stress-matrix run: current, step-down and step-up arms, and a verdict.
     stress: bool = False
+    # Arm label to the stems of the fixtures that arm runs; None: every arm runs every fixture.
+    arm_stems: Mapping[str, frozenset[str]] | None = None
+
+    def __post_init__(self) -> None:
+        for arm in self.arms:
+            arm.require_prompt()
 
     @property
     def fixtures(self) -> tuple[ResolvedFixture, ...]:
         """The fixtures to run, as paths into the plan's snapshot."""
         return self.snapshot.fixtures
+
+    def runs(self, arm: Arm, fixture: ResolvedFixture) -> bool:
+        """True when `arm` runs `fixture`."""
+        return self.arm_stems is None or fixture.stem in self.arm_stems[arm.label]
+
+    def fixtures_for(self, arm: Arm) -> tuple[ResolvedFixture, ...]:
+        """The fixtures `arm` runs, in plan order."""
+        return tuple(f for f in self.fixtures if self.runs(arm, f))
+
+    def planned_pairs(self) -> tuple[tuple[str, str], ...]:
+        """Every (arm label, fixture stem) pair the plan runs."""
+        return tuple(
+            (arm.label, fixture.stem)
+            for arm in self.arms
+            for fixture in self.fixtures_for(arm)
+        )
 
 
 @contextmanager
@@ -128,10 +149,10 @@ def plan_run(
             `pricing_table`; or the artifact
             path is unavailable.
     """
-    _load_external_scripts()
+    load_external_scripts()
     grading = resolve_agent_grading(agent, eval_paths.grader_map)
-    agent_spec, profile = _load_agent(agent, eval_paths.agents_dir, grading)
-    _refuse_invalid_values(
+    agent_spec, profile = load_agent(agent, eval_paths.agents_dir, grading)
+    refuse_invalid_values(
         agent_spec.model,
         agent_spec.effort,
         model_label=f"agent {agent!r} frontmatter `model:`",
@@ -147,7 +168,7 @@ def plan_run(
         agent, fixture_stems, eval_paths.expected_dir, eval_paths.fixtures_dir
     )
     _refuse_fixtures_the_grader_cannot_use(agent, grading, fixtures)
-    _check_expected_entries(agent, fixtures, eval_paths)
+    check_fixture_entries(agent, fixtures, eval_paths)
     arms = _arms_for(agent, agent_spec, candidate_model, candidate_effort, stress_axis)
     named = arms[0] if stress_axis is not None else arms[-1]
     if grading.judge is not None:
@@ -162,6 +183,60 @@ def plan_run(
     jail = _check_jail_for(fixtures, allow_unjailed_checks, find_check_jail)
     answer_key_paths = find_answer_key_paths() if grading.sandbox else ()
     run_id = make_run_id(now, agent, named.model, named.effort, rng)
+
+    def build(snapshot: InputSnapshot, artifact_path: Path) -> RunPlan:
+        return RunPlan(
+            agent=agent,
+            arms=arms,
+            profile=profile,
+            snapshot=snapshot,
+            metadata=run_metadata(agent, run_id, now, git_sha, eval_paths),
+            artifact_path=artifact_path,
+            grading=grading,
+            stub_agents=stub_agents,
+            check_jail=jail,
+            answer_key_paths=answer_key_paths,
+            stress=stress_axis is not None,
+        )
+
+    with frozen_plan(eval_paths, fixtures, runs_dir, run_id, build) as planned:
+        yield planned
+
+
+def run_metadata(
+    agent: str, run_id: str, now: datetime, git_sha: str | None, eval_paths: EvalPaths
+) -> RunMetadata:
+    """The run-level fields every plan records: its identity, time, commit and knowledge directory."""
+    return RunMetadata(
+        run_id=run_id,
+        created=now,
+        git_sha=git_sha,
+        agent=agent,
+        knowledge_dir=relative_to_repo(eval_paths.knowledge_dir),
+    )
+
+
+@contextmanager
+def frozen_plan(
+    eval_paths: EvalPaths,
+    fixtures: Sequence[ResolvedFixture],
+    runs_dir: Path,
+    run_id: str,
+    build: Callable[[InputSnapshot, Path], RunPlan],
+    *,
+    artifact_path: Path | None = None,
+) -> Iterator[RunPlan]:
+    """Freeze the run's inputs, reserve its artifact, and yield `build(snapshot, artifact_path)`.
+
+    The reservation is the last step. With `artifact_path` the run finishes an
+    artifact that already exists, so nothing is reserved. Leaving the `with`
+    removes the snapshot and a placeholder still empty. The interrupt signals are
+    held while the resources are made and while they are released, so a signal
+    never leaves a partial copy or a stray placeholder behind.
+
+    Raises:
+        UsageError: the inputs cannot be copied or the artifact path is unavailable.
+    """
     owned = ExitStack()
     try:
         with interrupts.held_signals():
@@ -173,28 +248,10 @@ def plan_run(
                     f"to a temp directory: {error}"
                 ) from error
             owned.callback(snapshot.remove)
-            artifact_path = artifact_store.reserve_artifact_path(runs_dir, run_id)
-            owned.enter_context(artifact_store.release_if_unwritten(artifact_path))
-            planned = RunPlan(
-                agent=agent,
-                system_prompt=agent_spec.system_prompt,
-                arms=arms,
-                profile=profile,
-                snapshot=snapshot,
-                metadata=RunMetadata(
-                    run_id=run_id,
-                    created=now,
-                    git_sha=git_sha,
-                    agent=agent,
-                    knowledge_dir=_relative_to_repo(eval_paths.knowledge_dir),
-                ),
-                artifact_path=artifact_path,
-                grading=grading,
-                stub_agents=stub_agents,
-                check_jail=jail,
-                answer_key_paths=answer_key_paths,
-                stress=stress_axis is not None,
-            )
+            if artifact_path is None:
+                artifact_path = artifact_store.reserve_artifact_path(runs_dir, run_id)
+                owned.enter_context(artifact_store.release_if_unwritten(artifact_path))
+            planned = build(snapshot, artifact_path)
         yield planned
     finally:
         with interrupts.held_signals():
@@ -209,15 +266,17 @@ def _arms_for(
     stress_axis: Axis | None,
 ) -> tuple[Arm, ...]:
     if stress_axis is not None:
-        arms = stress_arms(agent_spec.model, agent_spec.effort, stress_axis)
+        arms = stress_arms(
+            agent_spec.model, agent_spec.effort, stress_axis, agent_spec.arm
+        )
         if len(arms) == 1:
             raise UsageError(
                 f"agent {agent!r} at {agent_spec.model}/{agent_spec.effort} "
                 "has no step down or up on the model or effort ladder"
             )
         return arms
-    baseline = Arm(BASELINE_LABEL, agent_spec.model, agent_spec.effort)
-    candidate = Arm(
+    baseline = agent_spec.baseline_arm()
+    candidate = agent_spec.arm(
         CANDIDATE_LABEL,
         candidate_model or baseline.model,
         candidate_effort or baseline.effort,
@@ -252,7 +311,7 @@ def _refuse_fixtures_the_grader_cannot_use(
         )
 
 
-def _check_expected_entries(
+def check_fixture_entries(
     agent: str, fixtures: list[ResolvedFixture], eval_paths: EvalPaths
 ) -> None:
     try:
@@ -284,7 +343,7 @@ def _check_jail_for(
     return jail
 
 
-def _load_external_scripts() -> None:
+def load_external_scripts() -> None:
     try:
         external.load_for_run()
     except (ImportError, OSError, SyntaxError) as error:
@@ -311,7 +370,7 @@ def validate_candidate(model: str | None, effort: str | None) -> None:
     """
     if model is None and effort is None:
         return
-    _refuse_invalid_values(
+    refuse_invalid_values(
         model,
         effort,
         model_label="candidate --model",
@@ -319,7 +378,7 @@ def validate_candidate(model: str | None, effort: str | None) -> None:
     )
 
 
-def _refuse_invalid_values(
+def refuse_invalid_values(
     model: str | None, effort: str | None, *, model_label: str, effort_label: str
 ) -> None:
     """Refuse a model or effort outside the agent contract; `None` is skipped.
@@ -383,7 +442,7 @@ def build_stub_agents(agent_names: list[str]) -> str:
     return json.dumps(stubs, sort_keys=True)
 
 
-def _load_agent(
+def load_agent(
     agent: str, agents_dir: Path, grading: AgentGrading
 ) -> tuple[AgentSpec, ToolProfile]:
     try:
@@ -402,10 +461,3 @@ def _load_agent(
     ) as error:
         hint = AGENT_ERROR_FIX_HINTS.get(type(error), "")
         raise UsageError(f"{error}{hint}") from error
-
-
-def _relative_to_repo(path: Path) -> str:
-    try:
-        return path.relative_to(paths.REPO_ROOT).as_posix()
-    except ValueError:
-        return str(path)

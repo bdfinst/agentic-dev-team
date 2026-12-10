@@ -16,6 +16,7 @@ from ab_constants import SCOUT_HAIKU_ARGS
 from ab_inputs import make_file_fixture, write_agent_file, write_expected
 from ab_stub_claude import StubClaude
 from ab_world import assert_nothing_ran, cli, passing_stub
+from model_effort import deps as deps_module
 from model_effort import external, paths, runner
 
 
@@ -29,16 +30,16 @@ class TestReadGitHeadSha:
         def failing_run(*_args, **_kwargs):
             raise error
 
-        monkeypatch.setattr(model_effort_ab.subprocess, "run", failing_run)
+        monkeypatch.setattr(deps_module.subprocess, "run", failing_run)
 
-        assert model_effort_ab._read_git_head_sha() is None
+        assert deps_module.read_git_head_sha() is None
 
     @pytest.mark.skipif(
         shutil.which("git") is None or not (paths.REPO_ROOT / ".git").exists(),
         reason="needs git and a checkout with a .git entry",
     )
     def test_the_real_repository_yields_a_full_commit_hash(self):
-        sha = model_effort_ab._read_git_head_sha()
+        sha = deps_module.read_git_head_sha()
 
         assert sha is not None and re.fullmatch(r"[0-9a-f]{40}", sha)
 
@@ -65,7 +66,7 @@ class TestDepsDefaults:
 
         assert deps.eval_paths == paths.EvalPaths.default()
         assert deps.run_trial is runner.run_trial
-        assert deps.read_git_sha is model_effort_ab._read_git_head_sha
+        assert deps.read_git_sha is deps_module.read_git_head_sha
 
     def test_default_stdin_is_the_process_stdin(self, monkeypatch):
         stream = io.StringIO()

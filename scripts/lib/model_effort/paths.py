@@ -63,6 +63,14 @@ class SnapshotPaths:
         return self.plugin_root / KNOWLEDGE_SUBDIR
 
 
+def relative_to_repo(path: Path) -> str:
+    """`path` relative to the repo root with forward slashes; a path outside the repo as given."""
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
 # Existing repo scripts the harness reuses, loaded by file path (see external.py).
 AGENT_CONTRACT_VALIDATOR = (
     REPO_ROOT / "plugins" / "marketplace-dev" / "scripts" / "validate_agent_contract.py"

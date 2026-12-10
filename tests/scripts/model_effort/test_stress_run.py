@@ -10,7 +10,7 @@ from ab_inputs import FixedRng
 from ab_stub_claude import verdict_call
 from ab_world import cli_canned, deps_with_canned_trials, read_artifact, stderr_lines
 from model_effort import plan, process_record
-from model_effort.arm import BASELINE_LABEL, Arm
+from model_effort.arm import BASELINE_LABEL
 from model_effort.errors import UsageError
 from model_effort.stress_arms import STEP_DOWN_LABEL, STEP_UP_LABEL, Axis
 from model_effort.verdict import DECISION_DOWNGRADE, DECISION_KEEP, DECISION_UPGRADE
@@ -39,11 +39,11 @@ def _stress_plan(world, axis=Axis.MODEL, **overrides):
 
 def test_stress_plan_runs_current_step_down_and_step_up(world):
     with _stress_plan(world) as planned:
-        assert planned.arms == (
-            Arm(BASELINE_LABEL, "sonnet", "high"),
-            Arm(STEP_DOWN_LABEL, "haiku", "high"),
-            Arm(STEP_UP_LABEL, "opus", "high"),
-        )
+        assert [(a.label, a.model, a.effort) for a in planned.arms] == [
+            (BASELINE_LABEL, "sonnet", "high"),
+            (STEP_DOWN_LABEL, "haiku", "high"),
+            (STEP_UP_LABEL, "opus", "high"),
+        ]
         assert planned.stress is True
         assert planned.metadata.run_id == "20261008T123045Z-scout-sonnet-high-0ab3"
 

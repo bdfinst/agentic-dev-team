@@ -353,6 +353,52 @@ runs it in the pre-push gate.
 Keep the verdict out of the fixture: a header comment such as `// PASS:` or
 `// FAIL:` tells the agent the answer.
 
+## Lens-validation corpus gate
+
+`scripts/eval_fixture_coverage.py --lens-validation` checks that each lens the
+code-review selector can return has enough cases to validate the lens against
+a baseline. The lenses are the selector's `validation_roster()`. Plan reviewers
+and `spec-reviewer` are not in it. The minimums are `LENS_VALIDATION_PROFILE`
+in the script: finding cases, clean cases, distinct seeds, and the largest
+share of finding cases one seed can supply. Run without the flag, the script
+checks the default minimums above, and its output does not change.
+
+Each short count prints on its own line, in the form `<lens>: finding has N,
+needs M, short by K`. A seed over its share prints as a fraction and a
+percentage with the seed named. A seed that supplies exactly the maximum share
+passes. The script exits 1 when any lens is short, 0 when none is, and 2 when a
+directory is missing, an expected file or a benchmark CSV is malformed or
+unreadable, or the lens roster cannot be read. A seed over its share prints even when the lens is also short on seeds,
+and every such seed prints. A lens meets a minimum with cases it can run. A case
+that the lens harness cannot convert to grading constraints counts toward
+nothing.
+
+Defects4J and BugsJS bug lists in `evals/code-review-benchmark/fixtures` add
+finding cases to the `correctness-review` lens (`BENCHMARK_LENS`), one per bug
+row, with the project as the seed. `BENCHMARK_FILES` names the file layouts the
+script reads. Pass `--benchmark-fixtures-dir` to read another directory.
+
+**Status.** The gate is advisory until Slice 7 of the lens-validation plan
+(issue #2613) completes. It then becomes a required check. Until then it exits
+1 on the current corpus, and nothing blocks on it.
+
+**Schema.** This gate owns the expected-entry fields that lens cases use.
+Change one of them here first, then change the generator and the lens
+harness to match.
+
+- **Lens key.** A case counts for a lens when `agents.<lens>` in its
+  `evals/expected/<stem>.json` names a roster lens and `evals/fixtures` has a
+  fixture with the same stem.
+- **Finding or clean.** The lens harness decides, through `grading_spec` in
+  `scripts/lib/lens_validation/case_grading.py`. A `finding_ids` block is
+  clean when `expectedFindingIds` is empty, and then any finding is a false
+  positive, whatever caps the block sets. A `verdict` block is clean when
+  `expectedStatus` is `pass`; any other `verdict` block needs a `mustMention`
+  keyword to be a finding case.
+- **`_calibration.seed`.** The clean seed a generated case mutates (see
+  [Calibration provenance](#calibration-provenance-issue-1466)). A case with
+  no seed is its own seed.
+
 ## Convention: executable claims (issue #1629)
 
 **Any fixture line or `_calibration` note that asserts concrete runtime
@@ -663,8 +709,11 @@ trial writes no artifact and exits 1. The key fields:
 
 | Field | Meaning |
 | --- | --- |
+| `schema_version` | The artifact's schema version. `read_artifact` refuses any other. |
 | `status` | `complete`, or `incomplete` when `abort_reason` is set. |
 | `abort_reason` | A stop reason from the table above, or `null`. |
+| `arms[].prompt_source` | Where the arm's system prompt came from: the agent file's path unless the arm carries its own. |
+| `arms[].prompt_sha256` | The SHA-256 of the arm's system prompt text, or `null` for an arm with no prompt. A lens-validation resume refuses an arm whose prompt text no longer hashes to it; an artifact without the field is not compared. |
 | `arms[].trials_per_fixture` | Trials planned per fixture (the `--trials` value). To count the trials that ran, count `fixtures[].trials`. |
 | `grader` | The agent's grader from `graders.json`: `expected-findings`, `tests-pass`, `dispatch-set` or `rubric`. |
 | `judge` | For `rubric`: the pinned judge `model`, `effort`, `rubric` path and `criteria`; otherwise `null`. |
@@ -675,6 +724,8 @@ trial writes no artifact and exits 1. The key fields:
 | `arms[].fixtures[].trials[].outcome` | The trial result, such as `pass`, `timeout`, `cli_error` or `judge_error`. |
 | `arms[].fixtures[].trials[].judge_cost_usd` | What the rubric judge reported for grading the trial, or `null`. |
 | `arms[].fixtures[].trials[].metrics` | For a graded trial, `recall_met` (every expected finding matched, and a right verdict), `verdict_correct` and `cap_violated`, sorted from the grader's full failure messages; `null` otherwise. Runs recorded before this field exist without it. |
+| `arms[].fixtures[].trials[].wall_clock_s` | Seconds the trial's CLI process took, from staging to its end. |
+| `arms[].fixtures[].trials[].matched_severity` | For a trial the expected-findings grader matched, the severity of the finding it matched. It is `null` for a miss, a harness error, a match whose finding names no severity, and every other grader kind. |
 | `arms[].fixtures[].trials[].cost_reported` | `false` when `claude` reported no cost; `cost_usd` is then 0. |
 | `arms[].estimated_cost_usd` | The pre-run estimate for the arm's trials. |
 | `arms[].estimated_judge_cost_usd` | The arm's share of the pre-run rubric judge estimate; `0` without a judge. |

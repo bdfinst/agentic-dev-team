@@ -78,6 +78,22 @@ def grade_finding_ids(spec: dict, actual: dict) -> list[str]:
     return fails
 
 
+def matched_severity(spec: dict, actual: dict) -> str | None:
+    """The severity of the finding that satisfied the spec's first expected ID.
+
+    The finding is the first, in report order, that matches the entry. `None`
+    when the spec expects no finding, nothing matches, or the match names no
+    severity string.
+    """
+    located = _collect(actual, spec.get("findingFields", []))
+    for expected in spec.get("expectedFindingIds", []):
+        for field, finding in located:
+            if _matches(field, finding, expected):
+                severity = finding.get("severity")
+                return severity if isinstance(severity, str) else None
+    return None
+
+
 def finding_field_names(spec: dict) -> set[str]:
     """The output keys a spec's `findingFields` names."""
     return {_field_and_filter(f)[0] for f in spec.get("findingFields", [])}

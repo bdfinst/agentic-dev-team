@@ -10,6 +10,7 @@ ladder has no arm.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 
 from .arm import BASELINE_LABEL, Arm
@@ -30,13 +31,22 @@ class Axis(StrEnum):
     EFFORT = "effort"
 
 
-def stress_arms(model: str, effort: str, axis: Axis) -> tuple[Arm, ...]:
-    """The current arm, then the step-down and step-up arms that exist."""
-    arms = [Arm(BASELINE_LABEL, model, effort)]
+def stress_arms(
+    model: str,
+    effort: str,
+    axis: Axis,
+    make_arm: Callable[[str, str, str], Arm] = Arm,
+) -> tuple[Arm, ...]:
+    """The current arm, then the step-down and step-up arms that exist.
+
+    `make_arm(label, model, effort)` builds each arm; a run passes `AgentSpec.arm`
+    so every arm carries the agent's prompt.
+    """
+    arms = [make_arm(BASELINE_LABEL, model, effort)]
     for label, direction in ((STEP_DOWN_LABEL, DOWN), (STEP_UP_LABEL, UP)):
         stepped = _step(model, effort, direction, axis)
         if stepped is not None:
-            arms.append(Arm(label, *stepped))
+            arms.append(make_arm(label, *stepped))
     return tuple(arms)
 
 
