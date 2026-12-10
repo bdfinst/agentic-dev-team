@@ -149,7 +149,8 @@ alone and a `--json` caller (e.g. `/pr`'s internal `/code-review --since
 <base> --json` call) would see a passing-looking `"warn"` and proceed —
 silently missing the escalation, exactly the gap the `dispatchFailures` rule
 above already closed for dispatch coverage. A **clean** `converged` exit
-(zero actionable issues, or the round ledger reporting `converged`) is
+(zero actionable issues, or the round ledger reporting `converged` with no
+actionable issue persisting) is
 **not** an escalation and does not trigger this rule. Apply both override
 rules — `dispatchFailures` and fix-loop escalation — after the totals-based
 `overall` computation, so either one always wins regardless of the per-agent

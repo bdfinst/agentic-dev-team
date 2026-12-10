@@ -10,7 +10,6 @@ hook change.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 
@@ -19,8 +18,12 @@ from _repo_root import REPO_ROOT as _REPO_ROOT
 _PLUGIN_ROOT = _REPO_ROOT / "plugins" / "dev-team"
 _SCRIPTS_DIR = _PLUGIN_ROOT / "skills" / "code-review" / "scripts"
 sys.path.insert(0, str(_SCRIPTS_DIR))
+sys.path.insert(0, str(_PLUGIN_ROOT / "hooks" / "lib"))
 
 import closing_pass
+from pr_review_evidence import (  # type: ignore[import-not-found]
+    _MIN_DISTINCT_DISPATCHES,
+)
 
 #: A representative 18-agent panel, in the resolver's cheap-first order.
 PANEL = [
@@ -53,16 +56,10 @@ class TestGateFloorByConstruction:
 
         #1886 moved the review-corroboration gate from `git commit`
         (`hooks/pre_commit_review.py`, now a documented no-op with no such
-        constant) to `gh pr create` (`hooks/pre_pr_review.py`) — this drift
-        guard follows the floor to its new enforcer."""
-        source = (_PLUGIN_ROOT / "hooks" / "pre_pr_review.py").read_text(
-            encoding="utf-8"
-        )
-        match = re.search(
-            r"^_MIN_DISTINCT_DISPATCHES\s*=\s*(\d+)", source, re.MULTILINE
-        )
-        assert match, "could not locate _MIN_DISTINCT_DISPATCHES in pre_pr_review.py"
-        assert int(match.group(1)) == closing_pass.MIN_DISTINCT_DISPATCHES
+        constant) to `gh pr create` (`hooks/pre_pr_review.py`), whose evidence
+        check lives in `hooks/lib/pr_review_evidence.py` — this drift guard
+        follows the floor to its new enforcer."""
+        assert _MIN_DISTINCT_DISPATCHES == closing_pass.MIN_DISTINCT_DISPATCHES
 
     def test_single_fixer_already_meets_the_floor(self):
         """#2147: the floor is 1, so one genuine fixer dispatch is already

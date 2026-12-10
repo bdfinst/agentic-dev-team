@@ -72,6 +72,7 @@ from lane_fixtures_integrate import (
     seed_dispatch_failure,
     seed_dispatches_for_other_content,
     seed_doc_only_exemption,
+    seed_every_lens_disabled,
     seed_full_panel,
     seed_gate,
     seed_gate_is_a_directory,
@@ -92,6 +93,7 @@ from _repo_root import REPO_ROOT
 import lane
 import lane_core
 import review_agent_registry
+import unimportable_module
 
 # The `what` strings are written out here, not read from lane_core: the tests
 # are an oracle independent of the code they check.
@@ -116,10 +118,7 @@ def stand_in_hook(tmp_path, monkeypatch):
     it: a failure only the hook can have is then real code running, not a
     patched function. The preamble gives the stand-in the names `lane.py` reads.
     """
-    preamble = (
-        "from review_gate_hash import branch_diff_gate_hash\n"
-        '_GATE_FILE_NAME = ".pr-review-passed"\n'
-    )
+    preamble = 'DEGRADED = False\n_GATE_FILE_NAME = ".pr-review-passed"\n'
 
     def install(body: str, with_preamble: bool = True) -> None:
         path = tmp_path / "stand_in_pr_hook.py"
@@ -268,6 +267,9 @@ BLOCKING_GATE_STATES = {
     "right hash, one dispatch": GateState(
         seed_one_dispatch, "lane.txt", "lens-roster-incomplete"
     ),
+    "right hash, every lens disabled": GateState(
+        seed_every_lens_disabled, "lane.txt", "lens-roster-unresolvable"
+    ),
     "gate file is a directory": GateState(
         seed_gate_is_a_directory, "lane.txt", "pre-pr-review"
     ),
@@ -331,8 +333,12 @@ def assert_hook_blocks_and_lane_agrees(
 
     assert hook_exit_code(composed, monkeypatch) != 0, "the hook accepted"
     assert gate.exists() == had_gate, "a blocking hook changed the gate file"
-    assert hook_block_rule(composed) == hook_rule
+    recorded_rule = hook_block_rule(composed)
+    assert recorded_rule == hook_rule
     (block,) = lane_blocks
+    # Shown by `pytest -rP`, so a reader of the output sees both decisions.
+    print(f"the PR hook blocked with rule: {recorded_rule}")
+    print(f"the lane refused: {block}")
     assert f"(rule: {hook_rule})" in block["why"]
     assert "PR_GATE_BYPASS_REASON" not in block["why"] + block["how"]
     assert "gh pr create" not in block["why"] + block["how"]
@@ -442,12 +448,35 @@ def test_refusals_for_a_gate_evaluator_that_raises_is_a_refusal(
 
 
 @covers("review gate stale or missing")
+@pytest.mark.parametrize("failure", unimportable_module.FAILURES)
+def test_refusals_for_the_real_hook_whose_evidence_module_cannot_import_is_degraded(
+    composed_with_origin, monkeypatch, capsys, failure
+):
+    """The evidence module fails to import: absent, or present and raising
+    something other than `ImportError`. Either way the real hook loads with its
+    fail-closed stand-ins."""
+    monkeypatch.delitem(sys.modules, "pr_review_evidence", raising=False)
+    if failure == unimportable_module.MISSING:
+        monkeypatch.setitem(sys.modules, "pr_review_evidence", None)
+    else:
+        monkeypatch.setattr(
+            sys,
+            "meta_path",
+            [unimportable_module.RaisingFinder("pr_review_evidence"), *sys.meta_path],
+        )
+
+    block = only_block(composed_with_origin, capsys)
+
+    assert block["refused"] == WHAT_REVIEW_GATE
+    assert block["why"].startswith("the review-gate check loaded in degraded mode")
+
+
+@covers("review gate stale or missing")
 def test_refusals_for_a_hook_that_loaded_degraded_cannot_vouch_for_the_gate(
     composed_with_origin, stand_in_hook, capsys
 ):
     stand_in_hook(
-        "def branch_diff_gate_hash(*_args, **_kwargs):\n"
-        '    return ""\n'
+        "DEGRADED = True\n"
         "def _evaluate_gate(*_args):\n"
         "    raise AssertionError('a degraded hook must not be asked')\n"
     )
@@ -465,7 +494,7 @@ def test_refusals_for_a_hook_with_another_gate_file_name_is_refused_not_trusted(
     composed_with_origin, stand_in_hook, capsys
 ):
     stand_in_hook(
-        "from review_gate_hash import branch_diff_gate_hash\n"
+        "DEGRADED = False\n"
         '_GATE_FILE_NAME = ".some-other-gate"\n'
         "def _evaluate_gate(*_args):\n"
         "    raise AssertionError('a hook with another gate file must not be asked')\n",
@@ -552,18 +581,32 @@ def test_the_review_gate_restores_the_environment_when_the_evaluation_raises(
     assert dict(os.environ) == before
 
 
+def test_the_review_gates_branch_diff_reads_a_text_file_that_is_not_utf8(
+    composed_with_origin,
+):
+    lane_path = composed_with_origin.path
+    (lane_path / "latin1.txt").write_bytes(b"caf\xe9\n")
+    git(lane_path, "add", "latin1.txt")
+    git(lane_path, "commit", "-q", "-m", "latin-1 text")
+
+    diff = lane._branch_diff(lane_path, composed_with_origin.trunk_ref)
+
+    assert "latin1.txt" in diff.files
+    assert "+caf" in diff.patch
+
+
 def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
     composed_with_origin, tmp_path, monkeypatch
 ):
     monkeypatch.setenv("GIT_DIR", str(other_repository(tmp_path) / ".git"))
     seen: list[tuple[list[str], dict, str | None]] = []
-    real = lane.git_safe_diff.run_safe_git_diff
+    real = lane.branch_diff.git_safe_diff.run_safe_git_diff
 
     def spy(flags, **kwargs):
         seen.append((list(flags), kwargs, os.environ.get("GIT_DIR")))
         return real(flags, **kwargs)
 
-    monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", spy)
+    monkeypatch.setattr(lane.branch_diff.git_safe_diff, "run_safe_git_diff", spy)
 
     refusals_for(composed_with_origin)
 
@@ -572,8 +615,9 @@ def test_the_review_gates_branch_diff_reads_run_filtered_and_with_a_timeout(
         "--numstat",
         "--no-color",
     ]
-    for _, kwargs, git_dir in seen:
-        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS
+    for flags, kwargs, git_dir in seen:
+        print(f"git diff {flags[0]} ran with timeout={kwargs['timeout']}")
+        assert kwargs["timeout"] == lane_core.GIT_TIMEOUT_SECONDS == 120
         assert kwargs["config_overrides"] == ("core.quotePath=false",)
         assert git_dir is None
 
@@ -1081,9 +1125,10 @@ def test_refusals_for_a_git_failure_in_a_check_is_its_block_and_the_later_checks
         (OSError("git vanished"), "git vanished"),
         (
             subprocess.CompletedProcess(
-                ["git", "diff"], 128, stdout="", stderr="fatal: boom\n"
+                ["git", "diff"], 128, stdout="", stderr="error: bad\nfatal: boom\n"
             ),
-            "fatal: boom",
+            # Both lines, joined the way `lane_core.git_message` joins them.
+            "error: bad; fatal: boom",
         ),
     ],
     ids=["timeout", "launch failure", "non-zero exit"],
@@ -1103,11 +1148,14 @@ def test_refusals_for_a_git_failure_in_the_review_gate_changed_files_stops_the_c
     # double-waiver: B1 - `git_safe_diff.run_safe_git_diff` is the seam to the
     # git child process; a timeout, a launch failure or an exit status of it
     # cannot be caused for real at a chosen call.
-    monkeypatch.setattr(lane.git_safe_diff, "run_safe_git_diff", failing_diff)
+    monkeypatch.setattr(
+        lane.branch_diff.git_safe_diff, "run_safe_git_diff", failing_diff
+    )
     calls_before = len(argv_spy.records)
 
     (block,) = printed_blocks(refusals_for(composed), capsys)
 
+    print(f"the lane refused: {block}")
     assert block["refused"] == WHAT_GIT_FAILED
     assert expected_detail in block["why"]
     assert "git diff --name-status" in block["why"]

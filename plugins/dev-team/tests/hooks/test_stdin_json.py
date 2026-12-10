@@ -14,6 +14,8 @@ import io
 import sys
 from pathlib import Path
 
+import pytest
+
 _HOOKS_LIB = Path(__file__).resolve().parents[2] / "hooks" / "lib"
 if str(_HOOKS_LIB) not in sys.path:
     sys.path.insert(0, str(_HOOKS_LIB))
@@ -94,3 +96,18 @@ def test_resolve_cwd_falls_back_when_payload_cwd_is_not_a_directory(
 def test_resolve_cwd_falls_back_when_payload_cwd_is_not_a_string(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr("os.getcwd", lambda: "/fallback")
     assert stdin_json.resolve_cwd({"cwd": 123}) == "/fallback"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("sess-1", "sess-1"), ("", None), ("a\0b", None), (7, None), (None, None)],
+    ids=["string", "empty", "embedded-nul", "non-string", "null"],
+)
+def test_payload_string_is_a_non_empty_string_without_a_nul_byte(
+    value: object, expected: str | None
+) -> None:
+    assert stdin_json.payload_string({"cwd": value}, "cwd") == expected
+
+
+def test_payload_string_is_none_for_a_missing_key() -> None:
+    assert stdin_json.payload_string({}, "cwd") is None
