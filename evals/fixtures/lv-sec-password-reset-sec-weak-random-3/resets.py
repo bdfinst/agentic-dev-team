@@ -58,6 +58,7 @@ def request_reset(conn: sqlite3.Connection, email: str) -> str | None:
         return None
     token = new_reset_token()
     digest = hashlib.sha256(token.encode()).hexdigest()
+    conn.execute("DELETE FROM resets WHERE user_id = ?", (row["id"],))
     conn.execute(
         "INSERT INTO resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
         (row["id"], digest, time.time() + RESET_TTL_SECONDS),

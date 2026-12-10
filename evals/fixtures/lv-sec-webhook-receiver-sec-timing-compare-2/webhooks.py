@@ -27,11 +27,15 @@ SCHEMA_URL = "https://schemas.example.com/events/v1.json"
 
 
 def verify_signature(body: bytes, signature: str) -> bool:
+    if not signature.isascii():
+        return False
     expected = hmac.new(WEBHOOK_SECRET, body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature)
 
 
 def verify_legacy_token(presented: str) -> bool:
+    if not presented.isascii():
+        return False
     return presented == LEGACY_TOKEN
 
 
@@ -44,6 +48,8 @@ def parse_payload(content_type: str, body: bytes) -> dict:
         raise ValueError(f"unsupported content type {content_type!r}")
     if not isinstance(payload, dict):
         raise TypeError("payload must be an object")
+    if not isinstance(payload.get("kind", ""), str):
+        raise TypeError("kind must be a string")
     return payload
 
 

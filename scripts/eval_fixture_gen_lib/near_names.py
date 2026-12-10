@@ -5,10 +5,10 @@ function credits a report about that other function. `identifying_names` keeps a
 name only when, in the mutant's files, it occurs nowhere outside the site's scope:
 the function that holds the changed lines, or for a module-level or import site
 the statement that holds them. The function's own name is kept, because callers
-mention it; when that name is a dunder or a builtin's (`__init__`, `open`) its
-class-qualified form (`Bank.open`) is kept, and a bare `__init__` too when no
-other function of the mutant's files has that name. `self`, `cls`, dunder names, numbers and builtins never identify
-anything. A name that is one ordinary lowercase word, such as `release`, is also
+mention it. When another function of the mutant's files shares that name, only the
+class-qualified form (`Bank.add`) is kept. A dunder's or a builtin's name
+(`__init__`, `open`) is kept qualified too, and a bare dunder only when no other
+function has it. `self`, `cls`, numbers and builtins never identify anything. A name that is one ordinary lowercase word, such as `release`, is also
 a word of prose, so it is kept only in its code forms: `` `release` ``,
 `release(` and `.release`.
 """
@@ -19,6 +19,7 @@ import ast
 import builtins
 import difflib
 import re
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -51,8 +52,14 @@ def identifying_names(
     import holds still identifies it.
     """
     scopes, own = site_scopes(seed, mutant, extra)
-    qualified = {name for name in own if "." in name}
-    own -= qualified
+    carriers = _carriers(mutant)
+    bare = {name for name in own if "." not in name}
+    qualified = {
+        name
+        for name in own - bare
+        if _never_kept(name.rpartition(".")[2]) or carriers[name.rpartition(".")[2]] > 1
+    }
+    own = {name for name in bare if carriers[name] <= 1}
     lines = {path: _line_starts(text) for path, text in mutant.items()}
     wanted = [
         name for name in names if name in own or _only_in(name, mutant, lines, scopes)
@@ -61,22 +68,21 @@ def identifying_names(
     wanted += exact
     forms = [form for name in wanted for form in _forms(name)]
     forms += sorted(qualified)
-    forms += [name for name in sorted(own) if _sole_dunder(name, mutant)]
+    forms += [name for name in sorted(own) if _is_dunder(name)]
     return tuple(dict.fromkeys(forms))
 
 
-def _sole_dunder(name: str, mutant: dict[str, str]) -> bool:
-    """True for a dunder name that exactly one function of the mutant's files carries."""
-    if not (name.startswith("__") and name.endswith("__")):
-        return False
-    return (
-        sum(
-            function.name == name
-            for path, text in mutant.items()
-            if path.endswith(".py")
-            for function in _functions(text)
-        )
-        == 1
+def _is_dunder(name: str) -> bool:
+    return name.startswith("__") and name.endswith("__")
+
+
+def _carriers(mutant: dict[str, str]) -> Counter[str]:
+    """How many functions of the mutant's files carry each name."""
+    return Counter(
+        function.name
+        for path, text in mutant.items()
+        if path.endswith(".py")
+        for function in _functions(text)
     )
 
 
@@ -96,7 +102,7 @@ def _never_kept(name: str) -> bool:
     return (
         name in _NEVER
         or name.isdigit()
-        or (name.startswith("__") and name.endswith("__"))
+        or _is_dunder(name)
         or name in dir(builtins)
         or not name
     )
@@ -146,7 +152,10 @@ def _line_of(starts: list[int], offset: int) -> int:
 def site_scopes(
     seed: dict[str, str], mutant: dict[str, str], extra: tuple[tuple, ...] = ()
 ) -> tuple[list[Scope], set[str]]:
-    """The scopes of the changed lines and of the extra places, and the names of their functions."""
+    """The scopes of the changed lines and of the extra places, and the names of their functions.
+
+    A method gives its bare name and its class-qualified one.
+    """
     scopes: list[Scope] = []
     own: set[str] = set()
     for path in sorted(mutant):
@@ -204,7 +213,7 @@ def _scopes_of(
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             own.add(node.name)
             owner = _class_of(tree, node)
-            if owner and _never_kept(node.name):
+            if owner:
                 own.add(f"{owner}.{node.name}")
     return scopes, own | _renamed(before, after)
 

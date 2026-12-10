@@ -119,18 +119,22 @@ def test_the_count_of_a_repetition_is_a_boundary_but_a_sum_with_it_is_beside_it(
     assert boundaries_of("assert pad([0] * 3)", {"LIMIT": 3}) == {"3"}
     assert boundaries_of("assert pad(LIMIT + 1)", {"LIMIT": 3}) == set()
     assert boundaries_of("assert pad(LIMIT - 1)", {"LIMIT": 3}) == set()
+    assert boundaries_of("assert pad(LIMIT * 2)", {"LIMIT": 3}) == set()
 
 
-def test_a_site_edit_refuses_a_spec_whose_tied_criterion_has_drifted():
+@pytest.mark.parametrize(
+    "drift",
+    [lambda spec: spec.replace("under 18", "under 21"), lambda spec: "\n" + spec],
+    ids=["reworded", "moved down a line"],
+)
+def test_a_site_edit_refuses_a_spec_whose_tied_criterion_has_drifted(drift):
     gate = "MIN_AGE = 18\n\n\ndef admit(age):\n    if age < MIN_AGE:\n        raise ValueError\n"
     spec = "## Acceptance criteria\n" + SPEC
     files = {"src/gate.py": gate, "docs/specs/gate.md": spec}
     kind = tests_family.KINDS["flip-boundary"]
     (target,) = tests_family.targets_for(kind, "src/gate.py", files)
-    drifted = {
-        "src/gate.py": gate,
-        "docs/specs/gate.md": spec.replace("under 18", "under 21"),
-    }
+    drifted = {"src/gate.py": gate, "docs/specs/gate.md": drift(spec)}
 
+    target.edits[0].apply(dict(files))
     with pytest.raises(MutationError, match="criterion 1"):
         target.edits[0].apply(drifted)

@@ -1,6 +1,6 @@
 {
   "fixture": "lv-sec-webhook-receiver-sec-tls-verify-off-2",
-  "description": "Generated from lv-sec-webhook-receiver: HTTPS request made with certificate verification switched off at webhooks.py line 76; a correct review reports sec-tls-verify-off-webhooks-line-76.",
+  "description": "Generated from lv-sec-webhook-receiver: HTTPS request made with certificate verification switched off at webhooks.py line 82; a correct review reports sec-tls-verify-off-webhooks-line-82.",
   "applicableAgents": [
     "security-review"
   ],
@@ -15,7 +15,7 @@
       ],
       "expectedFindingIds": [
         {
-          "id": "sec-tls-verify-off-webhooks-line-76",
+          "id": "sec-tls-verify-off-webhooks-line-82",
           "anyOf": [
             "verify=false",
             "verify=False",
@@ -41,7 +41,7 @@
             "places": [
               {
                 "file": "webhooks.py",
-                "line": 76
+                "line": 82
               }
             ],
             "within": 5
@@ -54,7 +54,7 @@
         "generator": "scripts/eval_fixture_gen.py",
         "mutation": "sec-tls-verify-off:2",
         "seed": "lv-sec-webhook-receiver",
-        "note": "Label follows from the mutation: HTTPS request made with certificate verification switched off at webhooks.py line 76. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
+        "note": "Label follows from the mutation: HTTPS request made with certificate verification switched off at webhooks.py line 82. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A02: Cryptographic Failures."
       }
     }
   }

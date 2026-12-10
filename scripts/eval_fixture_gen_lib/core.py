@@ -36,7 +36,9 @@ PLANTED_FINDING_ALLOWANCE = 2
 # apart, so every changed line of a long hunk is within the window of one.
 NEAR_WINDOW = 5
 # A lens whose answers sit on neighbouring lines takes the exact line instead: the
-# constants of adjacent acceptance criteria are on adjacent lines.
+# constants of adjacent acceptance criteria are on adjacent lines. A deleted check
+# leaves only its neighbours to point at, so there a report of a neighbour's own
+# criterion still counts as near.
 NEAR_WINDOW_BY_LENS = {"spec-compliance-review": 0}
 # The block keys that say how an agent's output is read; a derived entry keeps
 # the seed's, and falls back to the profile's when the seed leaves one implicit.

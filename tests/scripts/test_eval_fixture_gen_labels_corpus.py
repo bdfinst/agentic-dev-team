@@ -374,18 +374,19 @@ def criterion_numbers(label: dict) -> list[int]:
     ]
 
 
-def test_a_report_of_another_criterion_at_another_place_matches_no_spec_label():
+def test_a_report_of_any_other_criterion_at_another_place_matches_no_spec_label():
     spec_labels = [item for item in PLANTED if criterion_numbers(item[3])]
     problems = [
-        f"{stem}: {label['id']}"
+        f"{stem}: {label['id']}: criterion {other}"
         for stem, lens, block, label in spec_labels
-        if matches_label(
+        for other in range(1, 21)
+        if other != criterion_numbers(label)[0]
+        and matches_label(
             stem,
             lens,
             label,
             message=(
-                f"{NATURAL_WORDING[kind_of(block)]} "
-                f"This breaks criterion {criterion_numbers(label)[0] + 1}."
+                f"{NATURAL_WORDING[kind_of(block)]} This breaks criterion {other}."
             ),
             file="unrelated.py",
             line=1,
@@ -444,6 +445,23 @@ def test_a_report_of_the_other_removed_test_kind_does_not_satisfy_a_removed_test
     assert each_label(check) == []
 
 
+def test_no_keyword_of_a_removed_test_kind_satisfies_a_label_of_the_other():
+    edge = first_label_of_each_kind()["drop-edge-test"]
+    error = first_label_of_each_kind()["drop-error-test"]
+
+    for (stem, lens, label), (_, _, other) in ((edge, error), (error, edge)):
+        place = label["near"]["places"][0]
+        for keyword in other["anyOf"]:
+            assert not matches_label(
+                stem,
+                lens,
+                label,
+                message=f"{keyword}.",
+                file=place["file"],
+                line=place["line"],
+            ), keyword
+
+
 def test_the_spec_labels_name_their_criterion_in_every_usual_wording():
     wanted = {"criterion {n}", "criterion #{n}", "AC{n}", "AC-{n}"}
     problems = []
@@ -484,11 +502,11 @@ def functions_of(text: str) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
     ]
 
 
-def identifiers_of(function: ast.AST) -> set[str]:
-    """The names and attributes a function mentions: the words a report about it quotes."""
+def identifiers_of(code: ast.AST) -> set[str]:
+    """The names and attributes the code mentions: the words a report about it quotes."""
     return {
         node.id if isinstance(node, ast.Name) else node.attr
-        for node in ast.walk(function)
+        for node in ast.walk(code)
         if isinstance(node, ast.Name | ast.Attribute)
     }
 
@@ -522,67 +540,164 @@ def site_functions(stem: str, label: dict) -> list[tuple[str, ast.AST]]:
     ]
 
 
-# Kinds whose label keeps a name that is also a second correct place, by mutation kind.
-# The other module of a circular import is reported as correct whichever of the two
-# modules a report names.
-SECOND_PLACE_KINDS = {"circular-import"}
 # A removed test's subject is deliberately kept: a report that the subject is no longer
 # tested is correct wherever it quotes the subject.
 SUBJECT_KINDS = {"drop-edge-test", "drop-error-test"}
 
 
-def subject_names(label: dict) -> set[str]:
+def stored_names(label: dict) -> set[str]:
     return {name.strip("`().") for name in label["near"].get("names", [])}
 
 
-def other_function_problems(
-    stem: str, lens: str, block: dict, label: dict
-) -> list[str]:
-    kind = kind_of(block)
-    if kind in SECOND_PLACE_KINDS:
-        return []
-    site = site_functions(stem, label)
-    subjects = subject_names(label) if kind in SUBJECT_KINDS else set()
-    site_names = {function.name for _, function in site} | subjects
-    spans = [(path, f.lineno, f.end_lineno) for path, f in site]
-    problems = []
+def deliberate_names(stem: str, lens: str, block: dict, label: dict) -> set[str]:
+    """The names a label keeps although other code mentions them too."""
+    names = {function.name for _, function in site_functions(stem, label)}
+    stored = stored_names(label)
+    if kind_of(block) in SUBJECT_KINDS:
+        module_texts = [
+            text
+            for path, text in mutant_files(stem).items()
+            if path.endswith(".py") and not Path(path).name.startswith("test_")
+        ]
+        defined = {f.name for text in module_texts for f in functions_of(text)}
+        attributes = {
+            node.attr
+            for text in module_texts
+            for node in ast.walk(ast.parse(text))
+            if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)
+        }
+        names |= stored & (defined | attributes)
+    if lens == "spec-compliance-review":
+        # The changed or compared constant, and a function the specification requires.
+        names |= {name for name in stored if name.isupper()}
+        if kind_of(block) == "delete-function":
+            names |= stored
+    return names
+
+
+def other_code(stem: str, label: dict) -> list[tuple[str, str, ast.stmt]]:
+    """`(path, name, statement)` of each function and module-level statement that holds no place."""
+    spans = [(p, f.lineno, f.end_lineno) for p, f in site_functions(stem, label)]
+    found = []
     for path, text in mutant_files(stem).items():
         if not path.endswith(".py"):
             continue
-        for function in functions_of(text):
-            if (
-                any(
-                    p == path
-                    and first <= function.lineno
-                    and function.end_lineno <= last
-                    for p, first, last in spans
-                )
-                or function.name in site_names
-            ):
-                continue
-            quoted = sorted(identifiers_of(function) - site_names)
-            outside = [
-                line
-                for line in range(function.lineno, function.end_lineno + 1)
-                if distance_to_places(label, path, line) > 0
-            ]
-            report = {
-                "message": f"{NATURAL_WORDING[kind]} `{function.name}` {' '.join(quoted)}",
-                "file": path,
-            }
-            if outside:
-                report["line"] = outside[0]
-            if matches_label(stem, lens, label, **report):
-                problems.append(f"{stem}: {label['id']}: {function.name} in {path}")
+        statements = [
+            (node, "the module")
+            for node in ast.parse(text).body
+            if not isinstance(
+                node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+            )
+        ]
+        statements += [(node, node.name) for node in functions_of(text)]
+        found += [
+            (path, name, node)
+            for node, name in statements
+            if not any(
+                p == path and first <= node.lineno and node.end_lineno <= last
+                for p, first, last in spans
+            )
+            and not any(
+                holds(path, place["file"])
+                and node.lineno <= place["line"] <= node.end_lineno
+                for place in label["near"]["places"]
+            )
+        ]
+    return found
+
+
+def report_about(text: str, node: ast.stmt, name: str, unsaid: set[str]) -> str:
+    """What a report about `node` may quote: its name, its source and its identifiers.
+
+    A name in `unsaid` is left out, but not the name of `node` itself: a method that
+    shares the site function's name is still other code.
+    """
+    source = "\n".join(text.splitlines()[node.lineno - 1 : node.end_lineno])
+    for word in unsaid:
+        source = re.sub(rf"\b{re.escape(word)}\b", "", source)
+    forms = [
+        form
+        for word in sorted((identifiers_of(node) - unsaid) | {name})
+        for form in (f"`{word}`", f"{word}(", f"x.{word}")
+    ]
+    return f"{source} {' '.join(forms)}"
+
+
+def other_code_problems(stem: str, lens: str, block: dict, label: dict) -> list[str]:
+    unsaid = deliberate_names(stem, lens, block, label)
+    files = mutant_files(stem)
+    problems = []
+    subjects = unsaid if kind_of(block) in SUBJECT_KINDS else set()
+    for path, name, node in other_code(stem, label):
+        if name in subjects:
+            continue  # the removed test's subject, or a neighbour of the removed test
+        outside = [
+            line
+            for line in range(node.lineno, node.end_lineno + 1)
+            if distance_to_places(label, path, line) > 0
+        ]
+        report = {
+            "message": f"{NATURAL_WORDING[kind_of(block)]} "
+            f"{report_about(files[path], node, name, unsaid)}",
+            "file": path,
+        }
+        if outside:
+            report["line"] = outside[0]
+        if matches_label(stem, lens, label, **report):
+            problems.append(f"{stem}: {label['id']}: {name} in {path}:{node.lineno}")
     return problems
 
 
-def test_a_report_about_another_function_of_the_file_matches_no_label():
+def test_a_report_about_other_code_of_the_files_matches_no_label():
     problems = [
         problem
         for stem, lens, block, label in PLANTED
-        if lens != "spec-compliance-review"
-        for problem in other_function_problems(stem, lens, block, label)
+        for problem in other_code_problems(stem, lens, block, label)
     ]
 
     assert problems == []
+
+
+# The site of these kinds is a function the mutant no longer has.
+REMOVED_FUNCTION_KINDS = {"delete-function", "drop-edge-test", "drop-error-test"}
+
+
+def test_a_report_that_names_only_the_site_function_matches_its_label():
+    checked = 0
+
+    def check(stem, lens, block, label):
+        nonlocal checked
+        functions = {function.name for _, function in site_functions(stem, label)}
+        if not functions or kind_of(block) in REMOVED_FUNCTION_KINDS:
+            return None
+        checked += 1
+        own = [
+            name
+            for name in label["near"].get("names", [])
+            if name.strip("`().").rpartition(".")[2] in functions
+        ]
+        if not own:
+            return f"stores none of {sorted(functions)}"
+        wording = NATURAL_WORDING[kind_of(block)]
+        if not matches_label(stem, lens, label, message=f"{wording} See {own[0]}."):
+            return f"does not match a report that names {own[0]}"
+        return None
+
+    problems = each_label(check)
+
+    assert checked > 500
+    assert problems == []
+
+
+def test_a_label_of_a_removed_function_names_it_or_its_subject():
+    def check(stem, lens, block, label):
+        if kind_of(block) not in REMOVED_FUNCTION_KINDS:
+            return None
+        names = [
+            name
+            for name in label["near"].get("names", [])
+            if not CRITERION_WORDING.match(name)
+        ]
+        return None if names else "names neither"
+
+    assert each_label(check) == []

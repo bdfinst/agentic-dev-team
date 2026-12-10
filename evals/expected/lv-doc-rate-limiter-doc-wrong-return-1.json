@@ -29,9 +29,7 @@
           ],
           "near": {
             "names": [
-              "`allow`",
-              "allow(",
-              ".allow"
+              "TokenBucket.allow"
             ],
             "places": [
               {

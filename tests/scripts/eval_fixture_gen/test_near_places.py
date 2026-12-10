@@ -96,8 +96,8 @@ def test_an_extra_place_with_its_own_window_keeps_it_in_the_label():
 
 def test_a_zero_window_puts_a_place_on_every_changed_line():
     seed = {"a.py": numbered(20)}
-    mutant = {
-        "a.py": numbered(20).replace("line 5", "new 5").replace("line 6", "new 6")
-    }
+    changed = numbered(20)
+    for number in (5, 6, 7):
+        changed = changed.replace(f"line {number}\n", f"new {number}\n")
 
-    assert lines(changed_places(seed, mutant, window=0)) == [5, 6]
+    assert lines(changed_places(seed, {"a.py": changed}, window=0)) == [5, 6, 7]

@@ -274,8 +274,8 @@ Shape:
   A name is kept only when it occurs nowhere outside the site's own function
   (or, for a module-level or import site, its statement) in the mutant's files,
   so a label may hold no name and rely on its places. The site's function name
-  stays, class-qualified (`Bank.open`) when the bare name is a dunder or a
-  builtin's, and a single-word name is stored only in its code forms
+  stays, class-qualified (`Bank.open`) when the bare name is a dunder, a
+  builtin's or shared with another function, and a single-word name is stored only in its code forms
   (`` `release` ``, `release(`, `.release`).
   A spec-compliance label also lists its criterion's spec line, with a window
   of 0 because criteria sit on adjacent lines. Change the generator and

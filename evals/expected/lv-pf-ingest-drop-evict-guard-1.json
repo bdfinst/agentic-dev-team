@@ -40,9 +40,7 @@
           ],
           "near": {
             "names": [
-              "`add`",
-              "add(",
-              ".add"
+              "SeenEvents.add"
             ],
             "places": [
               {

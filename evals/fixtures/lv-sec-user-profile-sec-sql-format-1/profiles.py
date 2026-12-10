@@ -101,12 +101,23 @@ def confirm_email_change(
     conn: sqlite3.Connection, user_id: int, presented_token: str
 ) -> bool:
     row = conn.execute(
-        "SELECT pending_token FROM email_changes WHERE user_id = ?", (user_id,)
+        "SELECT pending_token, new_email FROM email_changes WHERE user_id = ?",
+        (user_id,),
     ).fetchone()
+    if not presented_token.isascii():
+        return False
     if row is None or not hmac.compare_digest(row["pending_token"], presented_token):
         logger.warning("email change rejected for user %s", user_id)
         return False
-    conn.execute("DELETE FROM email_changes WHERE user_id = ?", (user_id,))
+    claimed = conn.execute(
+        "DELETE FROM email_changes WHERE user_id = ? AND pending_token = ?",
+        (user_id, row["pending_token"]),
+    )
+    if claimed.rowcount != 1:
+        return False
+    conn.execute(
+        "UPDATE profiles SET email = ? WHERE user_id = ?", (row["new_email"], user_id)
+    )
     conn.commit()
     logger.info("email change confirmed for user %s", user_id)
     return True
