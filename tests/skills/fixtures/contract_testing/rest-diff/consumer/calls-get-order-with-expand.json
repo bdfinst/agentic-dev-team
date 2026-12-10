@@ -1,0 +1,13 @@
+[
+  {
+    "operation": "POST /orders",
+    "parameters": []
+  },
+  {
+    "operation": "GET /orders/{id}",
+    "parameters": [
+      "id",
+      "expand"
+    ]
+  }
+]

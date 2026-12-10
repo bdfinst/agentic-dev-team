@@ -1,10 +1,13 @@
-# REST provider diff
+# REST breaking-change diff
 
-The rules of the provider breaking-change diff test type of the [REST profile](../profiles/rest.md#test-types). The diff compares the spec under test with the baseline spec. It fails when the spec breaks a consumer that follows the baseline. It starts no service and sends no request.
+The rules of the breaking-change diff test type of the [REST profile](../profiles/rest.md#test-types). It has two diffs. Neither starts a service or sends a request.
 
-The diff covers requirement P-5. Its checklist item is in the [contract test checklist](../../../../knowledge/contract-test-checklist.md).
+- The provider diff compares the spec under test with the baseline spec. It fails when the spec breaks a consumer that follows the baseline. It covers requirement P-5.
+- The [consumer diff](#consumer-diff) compares the consumer's pinned spec with the latest spec. It fails when the latest spec removes what the client uses. It covers requirement C-2.
 
-Two placeholders stand for the two inputs of every command on this page:
+The checklist items are in the [contract test checklist](../../../../knowledge/contract-test-checklist.md).
+
+Two placeholders stand for the two inputs of every provider command:
 
 - `<spec>` is the path of the spec file under test.
 - `<baseline-spec>` is the path of the copy of that spec at the baseline. The run supplies it. This page does not say how the run finds the baseline.
@@ -139,3 +142,78 @@ A class marked `passes` is a breaking change the tool does not catch. A `no name
 - `maximum-lowered` and `minimum-raised` compare a `maximum` or `minimum` that both specs set. A bound that the spec adds where the baseline had none is not a class here.
 - A diff tool may fail on a change that no class names. `oasdiff` also fails on an added response enum value, a raised response `maximum`, and a required request parameter that the spec adds. Such a failure is still a failure.
 - `parameter-removed` does not compare the schema of a parameter.
+
+## Consumer diff
+
+The consumer diff compares two copies of the provider's spec. It fails only when a change in the latest spec breaks something that the client calls. A removal that the client never uses passes. The diff gates the merge, as the [REST profile](../profiles/rest.md#test-types) says.
+
+Three placeholders stand for the inputs of every command in this section:
+
+- `<pinned-spec>` is the path of the provider spec at the version that the consumer pinned.
+- `<latest-spec>` is the path of the latest published spec of the provider.
+- `<call-list>` is the path of the client's call list.
+
+The run supplies all three. This page does not say how the run finds the pinned spec or the latest spec.
+
+### Call list
+
+The call list holds one entry for each operation that the client calls. An entry names the operation as the method and the path, and the names of the parameters that the client sends in it.
+
+```json title="call-list.json"
+[
+  { "operation": "POST /orders", "parameters": [] },
+  { "operation": "GET /orders/{id}", "parameters": ["id", "expand"] }
+]
+```
+
+The run builds the list from the generated consumer request tests. Each of those tests names its operation and the parameters it sends. When the project has no generated consumer request test, the run has no call list. The client then counts as using every operation and parameter of the pinned spec, and the report says `no call list`.
+
+### Consumer classes
+
+The consumer diff checks two classes of the [provider diff](#breaking-changes). It reports a finding of a class only when the call list uses the removed item.
+
+| Class | Fails when | Names | Fix hint |
+| --- | --- | --- | --- |
+| `operation-removed` | The pinned spec has an operation that the latest spec does not have, and the call list names that operation. A removed path removes each of its operations. | The method and path, such as `DELETE /orders/{id}` | `stop calling <name>, or ask the provider to restore it.` |
+| `parameter-removed` | An operation in both specs has a parameter in the pinned spec that the latest spec does not have, and the call list names that parameter for that operation. | The parameter | `stop sending <name>, or ask the provider to restore it.` |
+
+A finding has the same [three parts](#failure-message) as a provider finding: the class, the location in the pinned spec, and the problem with one fix hint.
+
+```text
+operation-removed #/paths/~1orders~1{id}/delete Operation `DELETE /orders/{id}` was removed. Fix: stop calling DELETE /orders/{id}, or ask the provider to restore it.
+```
+
+The diff fails when it reports one finding.
+
+### Consumer commands
+
+The suggested diff tool for each stack, and its pin, is in [tool-stacks](../tool-stacks.md). The consumer diff runs the provider command for `oasdiff` with three changes: `<baseline-spec>` becomes `<pinned-spec>`, `<spec>` becomes `<latest-spec>`, and `-f json` replaces `--fail-on ERR`. The exit code of the tool does not decide the result, because the tool fails on a removal that the client never uses. The [filter](#filtering-by-the-call-list) decides.
+
+| Stack | Command |
+| --- | --- |
+| `node` | `oasdiff breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
+| `cli` | `docker run --rm -v "$PWD:/work:ro" -w /work tufin/oasdiff:v<pin> breaking <pinned-spec> <latest-spec> --severity-levels oasdiff-severity-levels.txt -f json` |
+
+Write the same `oasdiff-severity-levels.txt` as the [provider diff](#severity-configuration-for-oasdiff). The `spring-boot` and `dotnet` stacks have no consumer command: their diff tools print no entry that the filter can read. On those stacks, the run reports that the consumer diff is not gated. To gate it, change the diff tool to `oasdiff` in the tool choice.
+
+### Filtering by the call list
+
+The command prints one JSON entry for each change. Each entry has an `id`, a `text`, an `operation` (the method), and a `path`. The filter keeps an entry when its check is in this table and the call list uses what the entry removes.
+
+| `oasdiff` check | Class it gates |
+| --- | --- |
+| `api-removed-without-deprecation` | `operation-removed` |
+| `api-path-removed-without-deprecation` | `operation-removed` |
+| `request-parameter-removed` | `parameter-removed` |
+
+1. Drop each entry whose check is not in the table.
+2. Join the `operation` and the `path` of an entry as `<method> <path>`. Drop the entry when the call list has no entry for that operation.
+3. Keep an `operation-removed` entry.
+4. For a `parameter-removed` entry, take the last backticked word of its `text`, which is the parameter. Keep the entry only when the call list names that parameter for that operation.
+
+The consumer diff passes when no entry stays. Each entry that stays is one finding. The finding names the operation, or for a parameter, the backticked parameter name.
+
+### Limits
+
+- The consumer diff gates the removal of an operation and the removal of a parameter. A change to a field, a type, a status code, or an enum value is not filtered by the call list, so the consumer diff does not gate it.
+- A call lists a parameter by its name. Two parameters of one operation with the same name in two locations are one parameter here.

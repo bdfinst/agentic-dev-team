@@ -1,4 +1,4 @@
-"""A reference evaluator for the provider diff in `references/rest/diff-tests.md`.
+"""A reference evaluator for the diffs in `references/rest/diff-tests.md`.
 
 It compares two JSON OpenAPI documents, the baseline and the spec under test,
 with the stdlib alone. Each documented breaking class is one check. The tests
@@ -9,6 +9,9 @@ command must agree with when the real tool runs.
 A check reads the two documents after it follows each local `$ref`. It compares
 the schemas of request bodies and of response bodies, and reports a change at the
 place where the spec defines the schema.
+
+The consumer diff compares the consumer's pinned spec with the latest spec. It
+keeps the operation and parameter removals that the client's call list uses.
 """
 
 from __future__ import annotations
@@ -421,3 +424,46 @@ def report(
         [change for changes in found.values() for change in changes],
         additive(baseline, spec),
     )
+
+
+# The consumer diff: the pinned spec against the latest spec, kept to the
+# removals that the client uses. A call is `{"operation": "GET /orders/{id}",
+# "parameters": ["id", "expand"]}`.
+
+CONSUMER_CLASSES: dict[str, CheckFn] = {
+    "operation-removed": operation_removed,
+    "parameter-removed": parameter_removed,
+}
+CONSUMER_HINTS = {
+    "operation-removed": "stop calling {name}, or ask the provider to restore it.",
+    "parameter-removed": "stop sending {name}, or ask the provider to restore it.",
+}
+
+Calls = list[dict[str, Any]]
+UsedFn = Callable[[Change, "Calls | None"], bool]
+
+
+def uses(change: Change, calls: Calls | None) -> bool:
+    """Whether the client uses what the change removes. With no call list, the
+    client counts as using every operation and parameter."""
+    if calls is None:
+        return True
+    for call in calls:
+        method, url = call["operation"].split(" ", 1)
+        if change.location == pointer("paths", url, method.lower()):
+            return (
+                change.klass == "operation-removed" or change.name in call["parameters"]
+            )
+    return False
+
+
+def consumer_report(
+    pinned: dict, latest: dict, calls: Calls | None, used: UsedFn = uses
+) -> Report:
+    changes = [
+        change._replace(hint=CONSUMER_HINTS[klass].format(name=change.name))
+        for klass, check in CONSUMER_CLASSES.items()
+        for change in check(pinned, latest)
+        if used(change, calls)
+    ]
+    return Report(changes, [])
