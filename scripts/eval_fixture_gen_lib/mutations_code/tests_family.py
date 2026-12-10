@@ -45,7 +45,12 @@ from ._edit import (
     require_fixtures_dir,
     splice_site,
 )
-from ._sites import SourceIndex, comparison_operator_sites
+from ._sites import (
+    SourceIndex,
+    comparison_operator_sites,
+    parse_or_none,
+    statement_blocks,
+)
 
 TEST_REVIEW = "test-review"
 SPEC_COMPLIANCE = "spec-compliance-review"
@@ -155,11 +160,7 @@ class Source:
     @classmethod
     def read(cls, path: str, files: dict[str, str]) -> Source:
         text = read_file(files, path)
-        try:
-            tree = ast.parse(text)
-        except (SyntaxError, ValueError, RecursionError):
-            tree = None
-        return cls(text, tree, SourceIndex(text))
+        return cls(text, parse_or_none(text), SourceIndex(text))
 
     def span(self, node: ast.AST) -> tuple[int, int]:
         return self.index.span(node)
@@ -879,25 +880,13 @@ def _callables(source: Source) -> list[ast.FunctionDef]:
     return sorted(found, key=lambda node: node.lineno)
 
 
-def _blocks(fn: ast.FunctionDef) -> list[list[ast.stmt]]:
-    """Every statement list inside `fn`: its body and each nested branch or loop body."""
-    return [
-        block
-        for node in ast.walk(fn)
-        for field in ("body", "orelse", "finalbody")
-        if isinstance(block := getattr(node, field, None), list)
-        and block
-        and isinstance(block[0], ast.stmt)
-    ]
-
-
 def find_drop_validation(path: str, files: dict[str, str]) -> list[Change]:
     source = Source.read(path, files)
     changes = []
     guards = [
         (fn, block, stmt)
         for fn in _callables(source)
-        for block in _blocks(fn)
+        for block in statement_blocks(fn)
         for stmt in block
         if isinstance(stmt, ast.If)
         and not stmt.orelse
@@ -1008,9 +997,7 @@ def find_wrong_status(path: str, files: dict[str, str]) -> list[Change]:
 def _uses_of(name: str, files: dict[str, str]) -> int:
     count = 0
     for text in files.values():
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
+        if (tree := parse_or_none(text)) is None:
             continue
         count += sum(
             (isinstance(node, ast.Name) and node.id == name)

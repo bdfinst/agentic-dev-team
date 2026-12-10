@@ -48,6 +48,7 @@ from ._edit import (
     mutant_hazard,
     require_fixtures_dir,
 )
+from ._sites import line_of
 
 SECURITY = "security-review"
 DOC = "doc-review"
@@ -366,10 +367,6 @@ def parse_sites(table: str) -> list[SeedSpec]:
     return specs
 
 
-def _line_of(text: str, fragment: str) -> int:
-    return text.count("\n", 0, max(text.find(fragment), 0)) + 1
-
-
 def _changed_line(text: str, site: Site) -> int:
     """The first line the site changes: its start, past any leading lines it keeps."""
     kept = 0
@@ -377,7 +374,7 @@ def _changed_line(text: str, site: Site) -> int:
         if before != after:
             break
         kept += 1
-    return _line_of(text, site.old) + kept
+    return line_of(text, site.old) + kept
 
 
 def defect_targets(
@@ -439,7 +436,7 @@ def seed_profile(
         reword = spec.reword
         targets[REWORD[lens]] = (
             Target(
-                f"wording of {spec.code} line {_line_of(texts[spec.code], reword.old)} changed, meaning kept",
+                f"wording of {spec.code} line {line_of(texts[spec.code], reword.old)} changed, meaning kept",
                 edits=(ExactReplace(spec.code, reword.old, reword.new),),
             ),
         )

@@ -13,6 +13,7 @@ import builtins
 import re
 import tokenize
 from bisect import bisect_left, bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 # A line ends at `\n`, `\r\n` or a lone `\r`, which is how `ast` counts lines.
@@ -70,6 +71,45 @@ class SourceIndex:
         return self.offset(line, len(prefix.decode("utf-8")))
 
 
+def parse_or_none(text: str) -> ast.Module | None:
+    """The parse tree of `text`, or None when it does not parse.
+
+    A syntax error, a null byte and nesting deeper than the recursion limit all
+    mean the same to a site finder: the text has no site.
+    """
+    try:
+        return ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+
+def fstring_interior(root: ast.AST) -> set[int]:
+    """The `id` of every node inside an f-string under `root`, the f-string itself aside."""
+    return {
+        id(inner)
+        for joined in ast.walk(root)
+        if isinstance(joined, ast.JoinedStr)
+        for inner in ast.walk(joined)
+        if inner is not joined
+    }
+
+
+def statement_blocks(
+    root: ast.AST, fields: tuple[str, ...] = ("body", "orelse", "finalbody")
+) -> Iterator[list[ast.stmt]]:
+    """Every statement list under `root` that sits in one of the node `fields`."""
+    for node in ast.walk(root):
+        for field in fields:
+            block = getattr(node, field, None)
+            if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
+                yield block
+
+
+def line_of(text: str, fragment: str) -> int:
+    """The 1-based line where `fragment` first occurs in `text`; line 1 if it does not."""
+    return SourceIndex(text).line_of(max(text.find(fragment), 0))
+
+
 _ALWAYS_DEFINED = frozenset(
     {"__file__", "__name__", "__doc__", "__spec__", "__package__", "__class__"}
 )
@@ -84,9 +124,8 @@ def undefined_names(text: str) -> set[str]:
     the scope that binds it. A text that does not parse, or that has a star
     import, has none.
     """
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, ValueError, RecursionError):
+    tree = parse_or_none(text)
+    if tree is None:
         return set()
     bound = set(dir(builtins)) | _ALWAYS_DEFINED
     read: set[str] = set()
@@ -122,18 +161,12 @@ def comparison_operator_sites(text: str, ast_type: type) -> list[Site]:
     A text that does not parse has no sites.
     """
     token = COMPARISON_TOKENS[ast_type]
-    try:
-        tree = ast.parse(text)
-        index = SourceIndex(text)
-        offsets = _operator_offsets(index, token)
-    except (SyntaxError, ValueError, RecursionError):
+    tree = parse_or_none(text)
+    if tree is None:
         return []
-    in_fstring = {
-        id(inner)
-        for joined in ast.walk(tree)
-        if isinstance(joined, ast.JoinedStr)
-        for inner in ast.walk(joined)
-    }
+    index = SourceIndex(text)
+    offsets = _operator_offsets(index, token)
+    in_fstring = fstring_interior(tree)
     sites = []
     for compare in ast.walk(tree):
         if isinstance(compare, ast.Compare) and id(compare) not in in_fstring:

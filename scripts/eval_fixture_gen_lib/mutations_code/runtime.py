@@ -40,7 +40,13 @@ from ._edit import (
     require_fixtures_dir,
     splice_site,
 )
-from ._sites import Site, SourceIndex
+from ._sites import (
+    Site,
+    SourceIndex,
+    fstring_interior,
+    parse_or_none,
+    statement_blocks,
+)
 from .comparison import LT_TO_LE, boundary_targets, lt_to_le_targets
 
 CORRECTNESS = "correctness-review"
@@ -189,9 +195,9 @@ def rewrite_targets(path: str, source: str, kind: Kind) -> tuple[Target, ...]:
 class _Source:
     """A parsed seed: its tree, line index and each node's parent."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, tree: ast.Module) -> None:
         self.text = text
-        self.tree = ast.parse(text)
+        self.tree = tree
         self.index = SourceIndex(text)
         self.parents = {
             child: node
@@ -228,8 +234,9 @@ class _Source:
         """Every statement of the given types that sits in a body list, in source order."""
         found = [
             node
-            for node in ast.walk(self.tree)
-            if isinstance(node, kinds) and self.block_of(node) is not None
+            for block in statement_blocks(self.tree, ("body", "finalbody"))
+            for node in block
+            if isinstance(node, kinds)
         ]
         return sorted(found, key=lambda node: (node.lineno, node.col_offset))
 
@@ -238,10 +245,8 @@ def _sites(finder: Callable[[_Source], list[Rewrite]]) -> Finder:
     """A finder over text: a text that does not parse has no sites."""
 
     def find(text: str) -> list[Rewrite]:
-        try:
-            return finder(_Source(text))
-        except (SyntaxError, ValueError, RecursionError):
-            return []
+        tree = parse_or_none(text)
+        return [] if tree is None else finder(_Source(text, tree))
 
     return find
 
@@ -357,13 +362,7 @@ def _assignment_block_reason(
 
 
 def _interpolations(source: _Source) -> list[Rewrite]:
-    nested = {
-        id(inner)
-        for joined in ast.walk(source.tree)
-        if isinstance(joined, ast.JoinedStr)
-        for inner in ast.walk(joined)
-        if inner is not joined
-    }
+    nested = fstring_interior(source.tree)
     sites = []
     for node in ast.walk(source.tree):
         if not isinstance(node, ast.JoinedStr) or id(node) in nested:

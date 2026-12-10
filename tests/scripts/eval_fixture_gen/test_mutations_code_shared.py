@@ -6,15 +6,23 @@ rule that broke and not a seed that happened to exercise it.
 
 from __future__ import annotations
 
+import ast
 from dataclasses import dataclass
 
 import pytest
 from eval_fixture_gen_lib.core import MutationError
+from eval_fixture_gen_lib.mutations_code import _sites
 from eval_fixture_gen_lib.mutations_code._edit import (
     ExactReplace,
     finding_ids,
     make_target,
     splice_site,
+)
+from eval_fixture_gen_lib.mutations_code._sites import (
+    fstring_interior,
+    line_of,
+    parse_or_none,
+    statement_blocks,
 )
 
 
@@ -162,3 +170,81 @@ def test_splice_site_refuses_two_hunks_unless_the_caller_opts_out():
     assert splice_site(
         PATH, SEED, [two_hunks], 1, "edit needs site", one_hunk=False
     ) == ("x = 1\nb = 2\ny = 3\n")
+
+
+@pytest.mark.parametrize("text", ["def broken(:\n", "x = 1\x00\n"])
+def test_text_that_does_not_parse_has_no_tree(text: str):
+    assert parse_or_none(text) is None
+
+
+@pytest.mark.parametrize("error", [RecursionError, ValueError])
+def test_text_the_parser_cannot_take_has_no_tree(
+    monkeypatch: pytest.MonkeyPatch, error: type[Exception]
+):
+    """A null byte raises ValueError before Python 3.12, and deep nesting RecursionError."""
+
+    def refuse(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(_sites.ast, "parse", refuse)
+
+    assert parse_or_none("x = 1\n") is None
+
+
+def test_parseable_text_has_its_tree():
+    assert ast.dump(parse_or_none("x = 1\n")) == ast.dump(ast.parse("x = 1\n"))
+
+
+def names_in(tree: ast.AST, ids: set[int]) -> set[str]:
+    return {
+        node.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and id(node) in ids
+    }
+
+
+def test_the_f_string_interior_holds_what_is_inside_even_a_nested_f_string():
+    tree = ast.parse("out = f\"{inner < 3} {f'{deep}'}\"\nafter = outside\n")
+
+    interior = fstring_interior(tree)
+
+    assert names_in(tree, interior) == {"inner", "deep"}
+    outer = next(node for node in ast.walk(tree) if isinstance(node, ast.JoinedStr))
+    assert id(outer) not in interior
+
+
+FUNCTION = ast.parse(
+    "def f():\n"
+    "    if a:\n"
+    "        x = 1\n"
+    "    else:\n"
+    "        y = 2\n"
+    "    try:\n"
+    "        z = 3\n"
+    "    finally:\n"
+    "        w = 4\n"
+).body[0]
+
+
+def first_lines(blocks) -> list[int]:
+    return sorted(block[0].lineno for block in blocks)
+
+
+def test_statement_blocks_walks_the_body_the_else_and_the_finally_by_default():
+    assert first_lines(statement_blocks(FUNCTION)) == [2, 3, 5, 7, 9]
+
+
+def test_statement_blocks_walks_only_the_fields_it_is_asked_for():
+    assert first_lines(statement_blocks(FUNCTION, ("body", "finalbody"))) == [
+        2,
+        3,
+        7,
+        9,
+    ]
+
+
+def test_line_of_counts_from_one_and_falls_back_to_the_first_line():
+    text = "a = 1\nb = 2\nc = 3\n"
+
+    assert line_of(text, "c = 3") == 3
+    assert line_of(text, "missing") == 1

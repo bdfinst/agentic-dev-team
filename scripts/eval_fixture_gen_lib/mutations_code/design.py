@@ -39,7 +39,7 @@ from ._edit import (
     no_site_target,
     require_fixtures_dir,
 )
-from ._sites import SourceIndex
+from ._sites import SourceIndex, line_of, parse_or_none, statement_blocks
 
 STRUCTURE, NAMING, DOMAIN, ARCH = (
     "structure-review",
@@ -178,16 +178,9 @@ def _target(kind: _Kind, site: _Site, finding_id: str | None) -> Target:
 
 def _python_files(tree: dict[str, str]) -> Iterator[tuple[str, str, ast.Module]]:
     for path, text in sorted(tree.items()):
-        if not path.endswith(".py"):
-            continue
-        try:
-            yield path, text, ast.parse(text)
-        except (SyntaxError, ValueError):
-            continue
-
-
-def _line_of(text: str, needle: str) -> int:
-    return text.count("\n", 0, text.index(needle)) + 1
+        module = parse_or_none(text) if path.endswith(".py") else None
+        if module is not None:
+            yield path, text, module
 
 
 def _word_count(tree: dict[str, str], word: str) -> int:
@@ -276,21 +269,13 @@ def _adjacent_locals(tree: dict[str, str]) -> list[_Local]:
             taken = frozenset(n.id for n in names) | {
                 a.arg for a in ast.walk(function) if isinstance(a, ast.arg)
             }
-            for statements in _statement_lists(function):
+            for statements in statement_blocks(function):
                 for first, second in pairwise(statements):
                     local = _local_of(path, text, function, first, second, names, taken)
                     if local:
                         found.append(local)
     unique = {(f.path, f.store.lineno, f.store.col_offset): f for f in found}
     return [unique[key] for key in sorted(unique)]
-
-
-def _statement_lists(function: ast.AST) -> Iterator[list[ast.stmt]]:
-    for node in ast.walk(function):
-        for field in ("body", "orelse", "finalbody"):
-            block = getattr(node, field, None)
-            if isinstance(block, list) and block and isinstance(block[0], ast.stmt):
-                yield block
 
 
 def _local_of(path, text, function, first, second, names, taken) -> _Local | None:
@@ -768,7 +753,7 @@ def _row_finder(kind: str) -> Callable[[str, dict[str, str]], list[_Site]]:
                 )
             else:
                 sites.append(
-                    _Site(path, _line_of(text, old), old, new, summary, (keyword,))
+                    _Site(path, line_of(text, old), old, new, summary, (keyword,))
                 )
         return sites
 

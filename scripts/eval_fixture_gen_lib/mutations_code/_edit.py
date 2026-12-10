@@ -26,6 +26,8 @@ from ._sites import (
     Site,
     SourceIndex,
     comparison_operator_sites,
+    fstring_interior,
+    parse_or_none,
     undefined_names,
 )
 
@@ -209,12 +211,9 @@ class RenameLocal:
     def apply(self, tree: dict[str, str]) -> None:
         text = read_file(tree, self.path)
         where = f"{self.path}: cannot rename {self.old!r} in {self.function}"
-        try:
-            parsed = ast.parse(text)
-        except SyntaxError as error:
-            raise MutationError(
-                f"{where}: the file does not parse ({error})"
-            ) from error
+        parsed = parse_or_none(text)
+        if parsed is None:
+            raise MutationError(f"{where}: the file does not parse")
         functions = [
             node
             for node in ast.walk(parsed)
@@ -244,12 +243,7 @@ class RenameLocal:
             isinstance(node, ast.Global | ast.Nonlocal) and self.old in node.names
             for node in ast.walk(function)
         )
-        in_fstring = {
-            id(inner)
-            for joined in ast.walk(function)
-            if isinstance(joined, ast.JoinedStr)
-            for inner in ast.walk(joined)
-        }
+        in_fstring = fstring_interior(function)
         stored = any(isinstance(node.ctx, ast.Store) for node in names)
         if not stored or self.old in parameters or declared:
             raise MutationError(f"{where}: it is not a plain local variable")
