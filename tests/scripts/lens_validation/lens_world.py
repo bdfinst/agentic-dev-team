@@ -63,9 +63,9 @@ class LensWorld:
         return self.root / "estimates"
 
     @property
-    def metering_path(self) -> Path:
-        """Where a test puts its metering; no file there means every cost is modelled."""
-        return self.root / "cost-metering.jsonl"
+    def trial_costs_path(self) -> Path:
+        """Where a test puts its trial costs; no file there means every cost is modelled."""
+        return self.root / "trial-costs.json"
 
     @property
     def path_flags(self) -> list[str]:
@@ -77,8 +77,8 @@ class LensWorld:
             str(self.approvals_dir),
             "--estimates-dir",
             str(self.estimates_dir),
-            "--metering",
-            str(self.metering_path),
+            "--trial-costs",
+            str(self.trial_costs_path),
         ]
 
     @property

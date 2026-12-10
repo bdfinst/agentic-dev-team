@@ -2,37 +2,41 @@
 
 A lens run runs, per arm, the arm's cases times the trials per case. The
 baselines run every case and the lens arm only its own, so the estimate counts
-what `LensPlan` plans. An arm's cost per trial is the size model's estimate
-("modelled"). Only an agent whose `cost-metering.jsonl` entries count their
-dispatches has a metered per-trial cost ("metered"); no entry does today, so
-every arm is modelled.
+what `LensPlan` plans. An arm's cost per trial is the mean it cost in earlier runs
+("measured"), else the highest cost measured on its model ("same model"), else the
+size model's estimate ("modelled").
 
 The estimate carries a hash of its content, which includes each arm's trials,
 per-trial cost and cost source. A change to a per-trial cost, from the
-metering file or the price list, changes the hash, so an approval names exactly
-what it approved. The estimate file freezes those per-arm costs.
+trial-costs file or the price list, changes the hash, so an approval names exactly
+what it approved. The estimate file freezes those per-arm costs. A measured cost
+does not depend on the cases, so each arm also carries a digest of what its trials
+read: its model, effort and prompt, and the name, task and content of every case.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from model_effort import estimate as size_model
+from model_effort.arm import Arm
+from model_effort.fixtures import ResolvedFixture
 from model_effort.paths import REPO_ROOT
 
-from .labels import BASELINE_AGENT, BASELINE_LABELS
-from .metering import Metering
 from .planning import LensPlan
+from .trial_costs import USD_DECIMALS, TrialCosts
 
 ESTIMATES_DIR = REPO_ROOT / "evals" / "lens-validation" / "estimates"
-METERED = "metered"
+MEASURED = "measured"
+SAME_MODEL = "same model"
 MODELLED = "modelled"
-# Dollars are rounded here so the same inputs hash the same on every platform.
-USD_DECIMALS = 6
-ESTIMATE_SCHEMA_VERSION = 1
+ESTIMATE_SCHEMA_VERSION = 2
+# What tools leave in a fixture directory; git ignores it, so it is not part of a case.
+UNTRACKED_FIXTURE_NAMES = frozenset({"__pycache__", ".DS_Store"})
 
 
 @dataclass(frozen=True)
@@ -43,6 +47,7 @@ class ArmEstimate:
     trials: int
     per_trial_usd: float
     source: str
+    inputs_sha256: str
 
     @property
     def total_usd(self) -> float:
@@ -95,6 +100,7 @@ class SweepEstimate:
                             "trials": arm.trials,
                             "per_trial_usd": arm.per_trial_usd,
                             "cost_source": arm.source,
+                            "inputs_sha256": arm.inputs_sha256,
                             "total_usd": arm.total_usd,
                         }
                         for arm in lens.arms
@@ -117,7 +123,7 @@ class SweepEstimate:
 
 
 def estimate_lens(
-    lens_plan: LensPlan, pricing_table: dict, meters: Metering
+    lens_plan: LensPlan, pricing_table: dict, costs: TrialCosts
 ) -> LensEstimate:
     """The trials of one lens run and their cost, from the arms and cases it plans.
 
@@ -136,15 +142,58 @@ def estimate_lens(
     arms = []
     for arm in plan.arms:
         trials = len(plan.fixtures_for(arm)) * trials_per_case
-        meter = meters.for_agent(_agent_of(arm.label))
-        if meter is not None and meter.per_trial_usd > 0:
-            arms.append(
-                ArmEstimate(arm.label, trials, _usd(meter.per_trial_usd), METERED)
-            )
+        if (own := costs.of_arm(arm)) is not None:
+            per_trial, source = own, MEASURED
+        elif (highest := costs.highest_on_model(arm.model)) is not None:
+            per_trial, source = highest, SAME_MODEL
         else:
             per_trial = modelled.per_trial_usd(arm.label) if trials else 0.0
-            arms.append(ArmEstimate(arm.label, trials, _usd(per_trial), MODELLED))
+            source = MODELLED
+        arms.append(
+            ArmEstimate(
+                arm.label,
+                trials,
+                _usd(per_trial),
+                source,
+                _inputs_sha256(arm, plan.fixtures_for(arm)),
+            )
+        )
     return LensEstimate(lens_plan.lens, trials_per_case, tuple(arms))
+
+
+def _inputs_sha256(arm: Arm, fixtures: Iterable[ResolvedFixture]) -> str:
+    """A digest of the arm's model, effort and prompt and of each case, whatever order the cases come in.
+
+    The knowledge files an agent may load are not covered.
+    """
+    cases = {
+        fixture.stem: {
+            "task": fixture.task,
+            "files": {
+                name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for name, path in _files_of(fixture.path)
+            },
+        }
+        for fixture in fixtures
+    }
+    inputs = {
+        "model": arm.model,
+        "effort": arm.effort,
+        "prompt": arm.require_prompt().text,
+        "cases": cases,
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+def _files_of(fixture: Path) -> Iterator[tuple[str, Path]]:
+    """Each file of a fixture with its path inside it; a single-file fixture is named by its suffix."""
+    if not fixture.is_dir():
+        yield fixture.suffix, fixture
+        return
+    for path in fixture.rglob("*"):
+        name = path.relative_to(fixture)
+        if path.is_file() and UNTRACKED_FIXTURE_NAMES.isdisjoint(name.parts):
+            yield name.as_posix(), path
 
 
 def write_estimate(estimate: SweepEstimate, directory: Path) -> Path:
@@ -156,11 +205,6 @@ def write_estimate(estimate: SweepEstimate, directory: Path) -> Path:
         encoding="utf-8",
     )
     return path
-
-
-def _agent_of(arm_label: str) -> str:
-    """The agent a label's cost is metered under: both baselines run as correctness-review."""
-    return BASELINE_AGENT if arm_label in BASELINE_LABELS else arm_label
 
 
 def _usd(amount: float) -> float:
