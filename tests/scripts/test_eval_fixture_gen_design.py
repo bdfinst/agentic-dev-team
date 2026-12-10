@@ -34,10 +34,10 @@ def _apply(target, tree: dict[str, str]) -> dict[str, str]:
 
 
 def _changed_lines(seed: str, mutant: str) -> list[str]:
-    """The lines the mutant adds; the mutant must otherwise equal the seed.
+    """The lines the mutant puts in place of the seed's; it must otherwise equal the seed.
 
-    A mutant that drops a line or reorders text differs from the seed in a
-    second place, so it fails here rather than passing on its added lines alone.
+    A mutant that drops a line, adds one the seed lacks, or changes text in a
+    second place fails here rather than passing on its replaced lines alone.
     """
     before, after = seed.splitlines(), mutant.splitlines()
     hunks = [
@@ -48,8 +48,39 @@ def _changed_lines(seed: str, mutant: str) -> list[str]:
         if op[0] != "equal"
     ]
     assert len(hunks) == 1, f"the mutant differs from the seed in {len(hunks)} places"
-    _, _, _, start, end = hunks[0]
+    _, first, last, start, end = hunks[0]
+    assert last - first == end - start, (
+        f"the mutant drops {last - first} seed lines and adds {end - start}"
+    )
     return after[start:end]
+
+
+SMALL = "a\nb\nc\nd\ne\n"
+
+
+def test_the_changed_lines_are_the_ones_that_replace_seed_lines():
+    assert _changed_lines(SMALL, "a\nB\nc\nd\ne\n") == ["B"]
+
+
+@pytest.mark.parametrize(
+    ("mutant", "problem"),
+    [
+        pytest.param(
+            "a\nb\nd\ne\n", "drops 1 seed lines and adds 0", id="a-deleted-line"
+        ),
+        pytest.param(
+            "a\nb\nc\nx\nd\ne\n", "drops 0 seed lines and adds 1", id="an-added-line"
+        ),
+        pytest.param(
+            "a\nB\nc\nD\ne\n", "differs from the seed in 2 places", id="a-second-hunk"
+        ),
+    ],
+)
+def test_a_mutant_that_is_not_one_line_swap_fails_the_changed_lines_check(
+    mutant: str, problem: str
+):
+    with pytest.raises(AssertionError, match=problem):
+        _changed_lines(SMALL, mutant)
 
 
 def _targets(kind: str, tree: dict[str, str], stem: str = "lv-test"):
