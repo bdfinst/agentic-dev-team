@@ -64,6 +64,6 @@ Results:
 - The cost criterion fails, but in the low direction. The estimator over-prices by about 10 times.
 - The projection, about $1,500 at API prices, needs the human's acceptance.
 
-Recommendation: **go**. Before Slice 8, recalibrate the estimator with the per-trial costs this pilot metered (`--metering`), so that each sweep approval prices a realistic amount.
+Recommendation: **go**. The per-trial costs measured here now price the sweep: `scripts/lens_trial_costs.py` writes them to `evals/lens-validation/trial-costs.json`.
 
-Decision: pending the human's go/no-go on #2545.
+Decision: **go**, in three batches, recorded on [#2545](https://github.com/bdfinst/agentic-dev-team/issues/2545) on 2026-12-09.
