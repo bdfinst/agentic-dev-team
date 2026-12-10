@@ -1,22 +1,26 @@
-"""Assemble the run artifact: pure data in, JSON-ready dict out.
+"""Build the run artifact: `build_artifact` turns run data into a JSON-ready dict.
 
-No clock, git, random or file access happens here; the CLI supplies those and
-the artifact store does the write. The schema is the one the A/B harness
-contract defines.
+`artifact_read` turns a built dict back into typed trial records and
+`artifact_merge` joins the dict of an earlier run with the one that finished it.
+No clock, git, random or file access happens here; the CLI supplies those and the
+artifact store does the write. The schema is the one the A/B harness contract
+defines.
 """
 
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+import hashlib
+from collections.abc import Collection, Iterable, Sequence
 
 from .arm import BASELINE_LABEL
 from .arm_totals import ArmTotals, compute_arm_totals
+from .artifact_schema import SCHEMA_VERSION
 from .eligibility import tier_change_eligible
 from .estimate import RunEstimate
 from .grader_config import DEFAULT_GRADING, AgentGrading
 from .outcome import TrialResult
-from .paths import REPO_ROOT
+from .paths import relative_to_repo
 from .run_status import AbortReason, RunStatus
 from .run_types import ArmRun, FixtureTrials, RunMetadata
 from .tools import ToolProfile
@@ -38,6 +42,7 @@ def build_artifact(
     grading: AgentGrading = DEFAULT_GRADING,
     fixture_stems: Sequence[str] = (),
     verdict: dict | None = None,
+    planned_pairs: Collection[tuple[str, str]] | None = None,
 ) -> dict:
     """Build the artifact dict, joining each arm's results with its pre-run estimate.
 
@@ -52,7 +57,8 @@ def build_artifact(
     it; `judge` names the pinned rubric judge, or is null.
 
     `tier_change_eligible` says whether the graded trials may move a tier (see
-    `tier_change_eligible`).
+    `tier_change_eligible`); `planned_pairs` names the (arm, fixture) pairs the
+    plan runs when arms run different fixtures.
 
     A stress-matrix run passes its `verdict` (`verdict.verdict_dict`); the
     artifact then records `mode: stress` and the verdict, for the decision
@@ -60,6 +66,7 @@ def build_artifact(
     """
     arms = [_arm_dict(arm_run, run_estimate, profile) for arm_run in arm_runs]
     return {
+        "schema_version": SCHEMA_VERSION,
         "run_id": metadata.run_id,
         "status": RunStatus.of(abort_reason).value,
         "abort_reason": abort_reason.value if abort_reason else None,
@@ -68,7 +75,9 @@ def build_artifact(
         "agent": metadata.agent,
         "grader": grading.kind.value,
         "judge": _judge_dict(grading),
-        "tier_change_eligible": tier_change_eligible(arm_runs, grading, fixture_stems),
+        "tier_change_eligible": tier_change_eligible(
+            arm_runs, grading, fixture_stems, planned_pairs
+        ),
         "fidelity": SANDBOX_FIDELITY if grading.sandbox else FIDELITY,
         "knowledge_dir": metadata.knowledge_dir,
         "session_config": _baseline_session_config(arms),
@@ -84,16 +93,9 @@ def _judge_dict(grading: AgentGrading) -> dict | None:
     return {
         "model": judge.model,
         "effort": judge.effort,
-        "rubric": _repo_relative(judge.rubric_path),
+        "rubric": relative_to_repo(judge.rubric_path),
         "criteria": list(judge.criterion_ids),
     }
-
-
-def _repo_relative(path) -> str:
-    try:
-        return path.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        return str(path)
 
 
 def _baseline_session_config(arms: Sequence[dict]) -> dict | None:
@@ -101,6 +103,11 @@ def _baseline_session_config(arms: Sequence[dict]) -> dict | None:
         if arm["label"] == BASELINE_LABEL:
             return arm["session_config"]
     return None
+
+
+def prompt_sha256(text: str) -> str:
+    """The SHA-256 of a system prompt's text, which the artifact records to detect an edited prompt."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) -> dict:
@@ -113,28 +120,38 @@ def _arm_dict(arm_run: ArmRun, run_estimate: RunEstimate, profile: ToolProfile) 
         "model_id": model_id,
         "model_id_note": model_id_note,
         "effort": arm.effort,
+        "prompt_source": None if arm.prompt is None else arm.prompt.source,
+        "prompt_sha256": None if arm.prompt is None else prompt_sha256(arm.prompt.text),
         "tools_enabled": list(profile.enabled_tools),
         "tools_withheld": list(profile.withheld_tools),
         "trials_per_fixture": arm_run.trials_per_fixture,
         "estimated_cost_usd": totals.estimated_cost_usd,
         "estimated_judge_cost_usd": totals.estimated_judge_cost_usd,
         "session_config": _first_session_config(arm_run),
-        "fixtures": [_fixture_dict(fixture) for fixture in arm_run.fixture_trials],
+        "fixtures": [
+            _fixture_dict(arm.label, fixture) for fixture in arm_run.fixture_trials
+        ],
         "totals": _totals_dict(totals),
     }
 
 
-def _fixture_dict(fixture: FixtureTrials) -> dict:
+def _fixture_dict(arm_label: str, fixture: FixtureTrials) -> dict:
     return {
         "stem": fixture.stem,
         "kind": fixture.kind.value,
         "expected_clean": fixture.expected_clean,
-        "trials": [_trial_dict(result) for result in fixture.results],
+        "trials": [
+            _trial_dict(arm_label, fixture.stem, index, result)
+            for index, result in fixture.numbered_results
+        ],
     }
 
 
-def _trial_dict(result: TrialResult) -> dict:
+def _trial_dict(arm: str, case_id: str, trial_index: int, result: TrialResult) -> dict:
     return {
+        "arm": arm,
+        "case_id": case_id,
+        "trial_index": trial_index,
         "outcome": result.outcome.value,
         "cost_usd": result.reported_cost_usd,
         "cost_reported": result.cost_reported,
@@ -144,6 +161,8 @@ def _trial_dict(result: TrialResult) -> dict:
         "metrics": None
         if result.metrics is None
         else dataclasses.asdict(result.metrics),
+        "wall_clock_s": result.wall_clock_s,
+        "matched_severity": result.matched_severity,
     }
 
 
@@ -168,10 +187,21 @@ def _first_session_config(arm_run: ArmRun) -> dict | None:
 def _resolve_model_id(arm_run: ArmRun) -> tuple[str | None, str | None]:
     """One model ID if every trial that reported one agrees; otherwise None and a note."""
     results = arm_run.results
-    reported = sorted({r.model_id for r in results if r.model_id is not None})
+    return pick_model_id(
+        (r.model_id for r in results), (r.model_id_note for r in results)
+    )
+
+
+def pick_model_id(
+    model_ids: Iterable[str | None], notes: Iterable[str | None]
+) -> tuple[str | None, str | None]:
+    """The one model ID among `model_ids`, or None and the reason there is not one.
+
+    `notes` are tried in order when no ID was reported.
+    """
+    reported = sorted({model_id for model_id in model_ids if model_id is not None})
     if len(reported) == 1:
         return reported[0], None
     if len(reported) > 1:
         return None, f"trials reported several model IDs: {', '.join(reported)}"
-    notes = [r.model_id_note for r in results if r.model_id_note]
-    return None, notes[0] if notes else "no trial reported a model ID"
+    return None, next((note for note in notes if note), "no trial reported a model ID")

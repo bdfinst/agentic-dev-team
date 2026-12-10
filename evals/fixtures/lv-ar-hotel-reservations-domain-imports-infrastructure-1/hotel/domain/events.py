@@ -1,0 +1,12 @@
+"""Events the reservations context publishes for the housekeeping context."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import sqlite3
+
+
+@dataclass(frozen=True)
+class ReservationGuaranteed:
+    reservation_id: str
+    nights: float

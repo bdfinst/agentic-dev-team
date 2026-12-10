@@ -1,0 +1,58 @@
+{
+  "fixture": "lv-nm-loan-terms-noun-function-name-2",
+  "description": "Generated from lv-nm-loan-terms: `estimate_payoff_penalty` is renamed `payoff_penalty`, a noun; a correct review reports noun-function-name-loan_terms-line-49.",
+  "applicableAgents": [
+    "naming-review"
+  ],
+  "agents": {
+    "naming-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "noun-function-name-loan_terms-line-49",
+          "anyOf": [
+            "noun",
+            "a verb",
+            "verb-",
+            "verb phrase",
+            "action verb"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "estimate_payoff_penalty",
+              "payoff_penalty"
+            ],
+            "places": [
+              {
+                "file": "loan_terms.py",
+                "line": 49
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "noun-function-name:2",
+        "seed": "lv-nm-loan-terms",
+        "note": "Label follows from the mutation: `estimate_payoff_penalty` is renamed `payoff_penalty`, a noun. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/naming-review.md § Severity Anchors (noun used as function name)."
+      }
+    }
+  }
+}

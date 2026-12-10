@@ -1,0 +1,32 @@
+{
+  "fixture": "lv-tr-date-ranges-add-docstring-8",
+  "description": "Generated from lv-tr-date-ranges: a one-line docstring added to test_contains_excludes_the_day_after_the_end, behavior unchanged; a correct review reports nothing.",
+  "applicableAgents": [
+    "test-review"
+  ],
+  "agents": {
+    "test-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds a Python module and its pytest tests. Review the tests against the module. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "pass",
+      "clean": true,
+      "expectedFindingIds": [],
+      "maxFindings": 0,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "add-docstring:8",
+        "seed": "lv-tr-date-ranges",
+        "note": "Label follows from the mutation: a one-line docstring added to test_contains_excludes_the_day_after_the_end, behavior unchanged. maxFindings is the seed's cap of 0, not measured against a live run."
+      }
+    }
+  }
+}

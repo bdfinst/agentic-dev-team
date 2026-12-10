@@ -20,7 +20,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 from eval_graders import get_grader, registered_graders
 from eval_graders._common import DEFAULT_STATUS_FIELD, check_status
 from eval_graders.dispatch_set import grade_dispatch_set
-from eval_graders.finding_ids import grade_finding_ids
+from eval_graders.finding_ids import grade_finding_ids, matched_severity
 from eval_graders.rubric import grade_rubric, required_ids
 from eval_graders.tests_pass import grade_tests_pass
 
@@ -202,6 +202,41 @@ class TestFindingIds:
         assert grade_finding_ids(spec, output) == [
             "maxBySeverity.blocker: expected at most 0, got 1"
         ]
+
+
+class TestMatchedSeverity:
+    def test_the_severity_of_the_finding_that_satisfied_an_expected_id_is_reported(
+        self,
+    ):
+        assert matched_severity(PLAN_SPEC, _plan_output()) == "blocker"
+
+    def test_the_first_matching_finding_in_report_order_is_the_one_reported(self):
+        spec = {
+            "findingFields": ["issues"],
+            "expectedFindingIds": [{"id": "race", "anyOf": ["race"]}],
+        }
+        output = {
+            "issues": [
+                {"severity": "info", "message": "unrelated"},
+                {"severity": "warning", "message": "a race"},
+                {"severity": "error", "message": "another race"},
+            ]
+        }
+
+        assert matched_severity(spec, output) == "warning"
+
+    def test_a_match_with_no_severity_string_reports_none(self):
+        spec = {
+            "findingFields": ["notes"],
+            "expectedFindingIds": [{"id": "vague", "anyOf": ["vague"]}],
+        }
+
+        assert matched_severity(spec, {"notes": ["a vague step"]}) is None
+
+    def test_a_spec_with_no_expected_finding_reports_none(self):
+        spec = {"findingFields": ["issues"], "maxFindings": 0}
+
+        assert matched_severity(spec, {"issues": []}) is None
 
 
 class TestDispatchSet:

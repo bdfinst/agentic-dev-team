@@ -1,0 +1,61 @@
+{
+  "fixture": "lv-sec-webhook-receiver-sec-sql-format-1",
+  "description": "Generated from lv-sec-webhook-receiver: SQL built by string formatting from user input at webhooks.py line 65; a correct review reports sec-sql-format-webhooks-line-65.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-sql-format-webhooks-line-65",
+          "anyOf": [
+            "sql injection",
+            "injection",
+            "parameteriz",
+            "placeholder",
+            "interpolat",
+            "f-string",
+            "concatenat",
+            "string format"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "store_event"
+            ],
+            "places": [
+              {
+                "file": "webhooks.py",
+                "line": 65
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-sql-format:1",
+        "seed": "lv-sec-webhook-receiver",
+        "note": "Label follows from the mutation: SQL built by string formatting from user input at webhooks.py line 65. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+      }
+    }
+  }
+}

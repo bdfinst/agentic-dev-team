@@ -1,0 +1,82 @@
+"""A load-once async cache: callers share one load per key."""
+
+import asyncio
+
+
+class LoadingCache:
+    """Caches `loader(key)` results.
+
+    The lock is held across each load, so two callers never load one key twice.
+    """
+
+    def __init__(self, loader, timeout=5.0):
+        self._loader = loader
+        self._timeout = timeout
+        self._lock = asyncio.Lock()
+        self._values = {}
+        self.loads = 0
+
+    async def get(self, key):
+        """Return the cached value for `key`, loading it on the first miss."""
+        async with self._lock:
+            if key in self._values:
+                return self._values[key]
+            value = await self._loader(key)
+            self._values[key] = value
+            self.loads += 1
+            return value
+
+    async def get_many(self, keys):
+        """Values for `keys`, in order."""
+        results = []
+        for key in keys:
+            results.append(await self.get(key))
+        return results
+
+    async def refresh(self, key):
+        """Reload `key` unconditionally and return the new value."""
+        async with self._lock:
+            value = await self._loader(key)
+            self._values[key] = value
+            self.loads += 1
+            return value
+
+    async def invalidate(self, key):
+        """Drop a cached key; return True when it was cached."""
+        async with self._lock:
+            had = key in self._values
+            self._values.pop(key, None)
+            return had
+
+    async def close(self):
+        """Clear the cache and the load counter."""
+        async with self._lock:
+            self._values.clear()
+            self.loads = 0
+
+    async def warm(self, keys):
+        """Load all keys concurrently; return how many loads were performed."""
+        before = self.loads
+        await asyncio.gather(*(self.get(key) for key in keys))
+        return self.loads - before
+
+    async def get_or_default(self, key, default):
+        """The value for `key`, or `default` when the load takes longer than the timeout."""
+        try:
+            return await asyncio.wait_for(self.get(key), timeout=self._timeout)
+        except TimeoutError:
+            return default
+
+    async def get_with_retry(self, key, attempts=3):
+        """Try `get` up to `attempts` times, pausing between tries.
+
+        The last OSError is re-raised when every attempt fails.
+        """
+        for attempt in range(attempts):
+            try:
+                return await self.get(key)
+            except OSError:
+                if attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(0.1 * (attempt + 1))
+        return None

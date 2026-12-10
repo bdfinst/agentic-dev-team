@@ -118,6 +118,9 @@ MANIFEST_GOVERNED = {
     "angular-reactivity-review",
 }
 
+DEFAULT_AGENTS_DIR = _HERE.parent / "agents"
+DEFAULT_REGISTRY = _HERE.parent / "knowledge" / "agent-registry.md"
+
 _SCOPE_RE = review_roster.SCOPE_LINE_RE
 _MODEL_RE = re.compile(r"^\s*model\s*:\s*(.*)$")
 _BULLET_RE = re.compile(r"^\s*-\s*(\S+)")
@@ -562,6 +565,35 @@ def build_review_roster(agents_dir: Path, registry_path: Path):
     return roster, warnings
 
 
+TAG_DEFAULT = "default"
+TAG_ON_DEMAND = "on-demand"
+
+
+def validation_roster(
+    agents_dir: Path = DEFAULT_AGENTS_DIR, registry_path: Path = DEFAULT_REGISTRY
+) -> tuple[tuple[str, str], ...]:
+    """Every lens the selector can return, as ``(name, tag)`` sorted by name.
+
+    The registry roster (on-demand lenses included) plus ``MANIFEST_GOVERNED``.
+    ``tag`` is ``"on-demand"`` when the agent declares ``Scope: on-demand``,
+    otherwise ``"default"`` — an undeclared or unreadable scope stays
+    ``default``, matching the resolver's include-biased fail-open rule.
+    """
+    roster, _ = build_review_roster(agents_dir, registry_path)
+    scopes = {name: scope for name, scope, _ in roster}
+    for name in MANIFEST_GOVERNED:
+        try:
+            text = (agents_dir / f"{name}.md").read_text(encoding="utf-8")
+        except OSError:
+            scopes[name] = None
+        else:
+            scopes[name] = parse_scope(text)
+    return tuple(
+        (name, TAG_ON_DEMAND if scope == SCOPE_ON_DEMAND else TAG_DEFAULT)
+        for name, scope in sorted(scopes.items())
+    )
+
+
 def resolve_lenses(
     changed_files, added_files=None, root=None, agents_dir=None, registry=None
 ):
@@ -648,12 +680,8 @@ def main(argv=None) -> int:
             "--files-from."
         ),
     )
-    parser.add_argument("--agents-dir", type=Path, default=_HERE.parent / "agents")
-    parser.add_argument(
-        "--registry",
-        type=Path,
-        default=_HERE.parent / "knowledge" / "agent-registry.md",
-    )
+    parser.add_argument("--agents-dir", type=Path, default=DEFAULT_AGENTS_DIR)
+    parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
     args = parser.parse_args(argv)
     if args.files_from == "-" and args.added_from == "-":
         parser.error(

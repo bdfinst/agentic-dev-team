@@ -1,0 +1,77 @@
+{
+  "fixture": "lv-pf-ingest-drop-with-resource-2",
+  "description": "Generated from lv-pf-ingest: `response` is opened without `with` in `ship`, so it is closed only on garbage collection (ingest.py line 56); a correct review reports drop-with-resource-ingest-line-56.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-with-resource-ingest-line-56",
+          "anyOf": [
+            "leak",
+            "context manager",
+            "never closed",
+            "not closed",
+            "unclosed",
+            "never close",
+            "left open",
+            "without closing",
+            "not released",
+            "no close",
+            "file descriptor",
+            "`with`",
+            "with statement",
+            "with block",
+            "try/finally"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`ship`",
+              "ship(",
+              ".ship",
+              "`response`",
+              "response(",
+              ".response"
+            ],
+            "places": [
+              {
+                "file": "ingest.py",
+                "line": 56
+              },
+              {
+                "file": "ingest.py",
+                "line": 57
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-with-resource:2",
+        "seed": "lv-pf-ingest",
+        "note": "Label follows from the mutation: `response` is opened without `with` in `ship`, so it is closed only on garbage collection (ingest.py line 56). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Resource leaks, missing `with` for resource cleanup."
+      }
+    }
+  }
+}

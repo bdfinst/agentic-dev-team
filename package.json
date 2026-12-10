@@ -14,7 +14,7 @@
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx}": "eslint --fix",
-    "*.py": ["python3 -m ruff check --fix", "python3 -m ruff format"]
+    "*.py": ["python3 -m ruff check --fix --force-exclude", "python3 -m ruff format --force-exclude"]
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.2",

@@ -1,0 +1,67 @@
+{
+  "fixture": "lv-ar-clinic-booking-domain-imports-infrastructure-1",
+  "description": "Generated from lv-ar-clinic-booking: the domain module `clinic.domain.billing` now imports `sqlite3`; a correct review reports domain-imports-infrastructure-billing-line-8-1.",
+  "applicableAgents": [
+    "arch-review"
+  ],
+  "agents": {
+    "arch-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "domain-imports-infrastructure-billing-line-8-1",
+          "anyOf": [
+            "dependency rule",
+            "layer violation",
+            "layering",
+            "layer boundary",
+            "boundary violation",
+            "dependency direction",
+            "inward",
+            "hexagonal",
+            "ports and adapters",
+            "infrastructure library",
+            "infrastructure dependency",
+            "infrastructure code",
+            "database",
+            "http client",
+            "framework-free"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "clinic.domain.billing"
+            ],
+            "places": [
+              {
+                "file": "clinic/domain/billing.py",
+                "line": 8
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "domain-imports-infrastructure:1",
+        "seed": "lv-ar-clinic-booking",
+        "note": "Label follows from the mutation: the domain module `clinic.domain.billing` now imports `sqlite3`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/arch-review.md § Detect (Layer boundary violations: infrastructure imported by the domain)."
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-sec-file-share-sec-xss-unescaped-1",
+  "description": "Generated from lv-sec-file-share: user text placed in HTML without escaping at shares.py line 56; a correct review reports sec-xss-unescaped-shares-line-56.",
+  "applicableAgents": [
+    "security-review"
+  ],
+  "agents": {
+    "security-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "sec-xss-unescaped-shares-line-56",
+          "anyOf": [
+            "xss",
+            "cross-site",
+            "escap",
+            "html injection",
+            "sanitiz",
+            "unescaped"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix",
+            "category"
+          ],
+          "near": {
+            "names": [
+              "list_files"
+            ],
+            "places": [
+              {
+                "file": "shares.py",
+                "line": 56
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "sec-xss-unescaped:1",
+        "seed": "lv-sec-file-share",
+        "note": "Label follows from the mutation: user text placed in HTML without escaping at shares.py line 56. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/security-review.md § Detect; plugins/dev-team/knowledge/owasp-detection.md § A03: Injection."
+      }
+    }
+  }
+}

@@ -269,5 +269,7 @@ mutants/
 .mutants-saved-*/
 .mutmut.lock/
 
+# lens-validation spend estimates (--estimate-only); approvals under approvals/ are committed
+evals/lens-validation/estimates/
 # Impact-selection map (scripts/impact_tests.py build); machine-local, regenerable.
 .cache/

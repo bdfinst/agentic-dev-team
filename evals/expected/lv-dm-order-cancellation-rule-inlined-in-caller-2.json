@@ -1,0 +1,63 @@
+{
+  "fixture": "lv-dm-order-cancellation-rule-inlined-in-caller-2",
+  "description": "Generated from lv-dm-order-cancellation: `order.discount_amount` in the adapters layer of shop/api/dto.py becomes `order.subtotal * order.discount_rate`; a correct review reports rule-inlined-in-caller-dto-line-14.",
+  "applicableAgents": [
+    "domain-review"
+  ],
+  "agents": {
+    "domain-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "rule-inlined-in-caller-dto-line-14",
+          "anyOf": [
+            "business rule",
+            "domain rule",
+            "domain logic",
+            "inlined",
+            "belongs in the",
+            "belongs on the",
+            "belongs to the",
+            "reimplement",
+            "re-implement",
+            "duplicates the rule"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "to_order_dto"
+            ],
+            "places": [
+              {
+                "file": "shop/api/dto.py",
+                "line": 14
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "rule-inlined-in-caller:2",
+        "seed": "lv-dm-order-cancellation",
+        "note": "Label follows from the mutation: `order.discount_amount` in the adapters layer of shop/api/dto.py becomes `order.subtotal * order.discount_rate`. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/domain-review.md § Detect (Business logic placement)."
+      }
+    }
+  }
+}

@@ -3,8 +3,9 @@
 Every script the harness reuses comes through here, so the package imports with
 only its own directory on `sys.path`. Path loading also avoids a name collision:
 `scripts/validate_agent_contract.py` is a shim that shadows the real module of
-the same name. `eval_grade` puts its own directory on `sys.path` when it loads,
-to find the grader registry beside it.
+the same name. `eval_grade` puts its own directory and `scripts/lib` on `sys.path` when it loads,
+to find the grader registry beside it and to import `pair_contract`, which must
+stay stdlib-only.
 
 The wrappers at the end are the only place that reaches those scripts' contract
 data and private helpers, so an upstream rename breaks one function here. A
@@ -127,6 +128,22 @@ def grade_against_expected(
         only={agent},
     )
     return _grading_rows(returned)
+
+
+def matched_severity(
+    expected_dir: Path, stem: str, agent: str, parsed: dict
+) -> str | None:
+    """The severity of the finding in `parsed` that satisfied `agent`'s `finding_ids` entry on `stem`.
+
+    Raises:
+        ExternalContractError: the grader no longer defines `matched_severity`.
+    """
+    matched = getattr(eval_grade(), "matched_severity", None)
+    if not callable(matched):
+        raise ExternalContractError(
+            "scripts/eval_grade.py no longer defines matched_severity"
+        )
+    return matched(expected_dir, stem, agent, parsed)
 
 
 def _grading_rows(returned) -> list[tuple[str, bool, list[str]]]:

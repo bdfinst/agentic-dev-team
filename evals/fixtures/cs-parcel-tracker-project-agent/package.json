@@ -13,13 +13,13 @@
   "dependencies": {
     "express": "^4.19.2",
     "pg": "^8.11.5",
-    "zod": "^3.23.8"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "eslint": "^8.57.0",
     "tsx": "^4.7.2",
     "typescript": "^5.4.5",
-    "vitest": "^1.6.0",
+    "vitest": "^3.2.6",
     "supertest": "^7.0.0"
   }
 }

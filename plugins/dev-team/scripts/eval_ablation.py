@@ -87,6 +87,20 @@ def _grading_deps():
     return run_grading, aggregate_trials
 
 
+def _pair_key(stem: str, name: str) -> str:
+    """`pair_key` from the repo's shared contract module, imported on first use.
+
+    Deferred for the same reason as `_grading_deps`: a plugin user has no repo
+    `scripts/lib`, and only the dev-checkout integration path builds pair keys.
+    """
+    lib = _repo_root_scripts_dir(Path(__file__).resolve().parent) / "lib"
+    if lib.is_dir() and str(lib) not in sys.path:
+        sys.path.insert(0, str(lib))
+    from model_effort.pair_contract import pair_key
+
+    return pair_key(stem, name)
+
+
 def _repo_root_scripts_dir(this_dir: Path) -> Path:
     """The monorepo's own root `scripts/` dir, reached from this file's
     shipped location (`plugins/dev-team/scripts/`) by climbing three levels
@@ -151,7 +165,7 @@ def _flatten_integration_targets(actual: dict) -> list[tuple[str, dict]]:
             continue
         for target, tdata in block.get("integration", {}).items():
             if isinstance(tdata, dict):
-                out.append((f"{stem}::{target}", tdata))
+                out.append((_pair_key(stem, target), tdata))
     return out
 
 

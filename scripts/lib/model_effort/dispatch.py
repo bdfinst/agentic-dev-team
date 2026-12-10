@@ -18,16 +18,14 @@ from pathlib import Path
 from . import invocation, runner, transcript
 from .agent_file import load_agent_file
 from .agent_spec import build_agent_spec
-from .arm import BASELINE_LABEL, Arm
 from .outcome import Outcome, resolve_outcome
+from .pair_contract import CLASS_DISPATCH_ERROR, CLASS_PARSE_FAILURE, CLASS_TIMEOUT
 from .paths import EvalPaths, SnapshotPaths
 from .tools import resolve_tool_profile
 
-# The one place a trial outcome becomes a harness-error class. `PASS` has no
+# The dispatch error-class view of the outcomes that `outcome.trial_kind` calls
+# harness errors, and the one place an outcome becomes a class. `PASS` has no
 # entry: it carries the agent's native JSON instead of an error.
-CLASS_TIMEOUT = "timeout"
-CLASS_DISPATCH_ERROR = "dispatch_error"
-CLASS_PARSE_FAILURE = "parse_failure"
 OUTCOME_CLASS = {
     Outcome.TIMEOUT: CLASS_TIMEOUT,
     Outcome.CLI_ERROR: CLASS_DISPATCH_ERROR,
@@ -70,8 +68,7 @@ def dispatch_pair(
     agent_file = load_agent_file(agent, paths.agents_dir)
     spec = build_agent_spec(agent, agent_file)
     config = invocation.TrialConfig(
-        arm=Arm(label=BASELINE_LABEL, model=spec.model, effort=spec.effort),
-        system_prompt=spec.system_prompt,
+        arm=spec.baseline_arm(),
         profile=resolve_tool_profile(agent, agent_file.frontmatter),
         snapshot_paths=SnapshotPaths(
             expected_dir=paths.expected_dir,

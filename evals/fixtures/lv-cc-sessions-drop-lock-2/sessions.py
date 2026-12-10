@@ -1,0 +1,110 @@
+"""A session store shared by worker threads, with expiry and a reaper."""
+
+import queue
+import threading
+import time
+
+
+class SessionStore:
+    """Maps session ids to user ids with an expiry time.
+
+    All access to `_sessions` happens under `_lock`; the counters are guarded by
+    `_stats_lock`, which is always taken after `_lock` when both are needed.
+    """
+
+    def __init__(self, ttl, clock=time.monotonic):
+        self._ttl = ttl
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._stats_lock = threading.Lock()
+        self._sessions = {}
+        self._stats = {"created": 0, "expired": 0}
+
+    def create(self, session_id, user_id):
+        """Store a session; return False when the id is already in use."""
+        with self._lock:
+            if session_id in self._sessions:
+                return False
+            self._sessions[session_id] = (user_id, self._clock() + self._ttl)
+        self._stats["created"] += 1
+        return True
+
+    def touch(self, session_id):
+        """Extend a live session; return False for an unknown or expired id."""
+        with self._lock:
+            entry = self._sessions.get(session_id)
+            if entry is None or entry[1] <= self._clock():
+                return False
+            self._sessions[session_id] = (entry[0], self._clock() + self._ttl)
+            return True
+
+    def user_for(self, session_id):
+        """User id of a live session, else None."""
+        with self._lock:
+            entry = self._sessions.get(session_id)
+            if entry is None or entry[1] <= self._clock():
+                return None
+            return entry[0]
+
+    def reap(self):
+        """Remove expired sessions and return how many were removed."""
+        now = self._clock()
+        with self._lock:
+            dead = [sid for sid, (_, end) in self._sessions.items() if end <= now]
+            for sid in dead:
+                del self._sessions[sid]
+        with self._stats_lock:
+            self._stats["expired"] += len(dead)
+        return len(dead)
+
+    def stats(self):
+        """Counters plus the number of live sessions, read together."""
+        with self._lock, self._stats_lock:
+            return dict(self._stats, live=len(self._sessions))
+
+    def clear(self):
+        """Remove every session and return how many there were."""
+        with self._lock, self._stats_lock:
+            removed = len(self._sessions)
+            self._sessions.clear()
+            self._stats["expired"] += removed
+            return removed
+
+
+class Reaper:
+    """Calls `store.reap()` every `interval` seconds on a background thread."""
+
+    def __init__(self, store, interval):
+        self._store = store
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def _run(self):
+        while not self._stop.wait(self._interval):
+            self._store.reap()
+
+    def stop(self):
+        """Stop the loop and wait until the thread has exited."""
+        self._stop.set()
+        self._thread.join()
+
+
+def _create(store, pair, results):
+    results.put(store.create(*pair))
+
+
+def create_many(store, pairs):
+    """Create the sessions on separate threads; return how many were new."""
+    results = queue.Queue()
+    threads = [
+        threading.Thread(target=_create, args=(store, pair, results)) for pair in pairs
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return sum(results.get() for _ in pairs)

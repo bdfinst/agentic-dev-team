@@ -1,0 +1,90 @@
+{
+  "fixture": "lv-sc-loan-desk-drop-validation-2",
+  "description": "Generated from lv-sc-loan-desk: the guard at line 24 of borrow removed, so criterion 1 is no longer enforced; a correct review reports drop-validation-loan_desk-line-24.",
+  "applicableAgents": [
+    "spec-compliance-review"
+  ],
+  "agents": {
+    "spec-compliance-review": {
+      "grader": "finding_ids",
+      "task": "`{fixture}/` is a directory in the current working directory that holds one change: its specification under `{fixture}/docs/specs/`, its source under `{fixture}/src/` and its tests under `{fixture}/tests/`. Review the implementation against the specification. Respond with only the JSON object defined by your output contract, with no other text.",
+      "statusField": "status",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "status",
+        "issues"
+      ],
+      "expectedStatus": "fail",
+      "expectedFindingIds": [
+        {
+          "id": "drop-validation-loan_desk-line-24",
+          "anyOf": [
+            "criteri",
+            "unmet",
+            "not met",
+            "no longer met",
+            "no longer satisfied",
+            "no longer enforced",
+            "acceptance",
+            "specification",
+            "requirement",
+            "does not meet",
+            "validation",
+            "guard",
+            "no longer rejects",
+            "no longer raises",
+            "not validated",
+            "unvalidated"
+          ],
+          "fields": [
+            "issues"
+          ],
+          "severityAnyOf": [
+            "error"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "`borrow`",
+              "borrow(",
+              ".borrow",
+              "criterion 1",
+              "criterion #1",
+              "AC1",
+              "AC-1"
+            ],
+            "places": [
+              {
+                "file": "src/loan_desk.py",
+                "line": 23
+              },
+              {
+                "file": "src/loan_desk.py",
+                "line": 24
+              },
+              {
+                "file": "docs/specs/loan-desk.md",
+                "line": 5,
+                "within": 0
+              }
+            ],
+            "within": 0
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-validation:2",
+        "seed": "lv-sc-loan-desk",
+        "note": "Label follows from the mutation: the guard at line 24 of borrow removed, so criterion 1 is no longer enforced. maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/spec-compliance-review.md § Detection Patterns (Unmet acceptance criteria) and Severity Rules (an unmet criterion is always an error)."
+      }
+    }
+  }
+}

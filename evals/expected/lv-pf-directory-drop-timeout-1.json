@@ -1,0 +1,59 @@
+{
+  "fixture": "lv-pf-directory-drop-timeout-1",
+  "description": "Generated from lv-pf-directory: the timeout is removed from the call to `urlopen` in `avatar_exists` (directory.py line 80); a correct review reports drop-timeout-directory-line-80.",
+  "applicableAgents": [
+    "performance-review"
+  ],
+  "agents": {
+    "performance-review": {
+      "grader": "finding_ids",
+      "findingFields": [
+        "issues"
+      ],
+      "requiredFields": [
+        "issues"
+      ],
+      "expectedFindingIds": [
+        {
+          "id": "drop-timeout-directory-line-80",
+          "anyOf": [
+            "timeout",
+            "hang",
+            "indefinite",
+            "deadline",
+            "unbounded wait",
+            "no time limit"
+          ],
+          "severityAnyOf": [
+            "error",
+            "warning"
+          ],
+          "textFields": [
+            "message",
+            "suggestedFix"
+          ],
+          "near": {
+            "names": [
+              "avatar_exists"
+            ],
+            "places": [
+              {
+                "file": "directory.py",
+                "line": 80
+              }
+            ],
+            "within": 5
+          }
+        }
+      ],
+      "maxFindings": 2,
+      "_calibration": {
+        "source": "generated",
+        "generator": "scripts/eval_fixture_gen.py",
+        "mutation": "drop-timeout:1",
+        "seed": "lv-pf-directory",
+        "note": "Label follows from the mutation: the timeout is removed from the call to `urlopen` in `avatar_exists` (directory.py line 80). maxFindings is the seed's cap of 0 plus 2 for the planted finding, not measured against a live run. Contract: plugins/dev-team/agents/performance-review.md § Detect. Timeouts and degradation, network calls without timeout."
+      }
+    }
+  }
+}

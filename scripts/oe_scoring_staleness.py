@@ -31,6 +31,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+from model_effort.pair_contract import pair_key
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SUITE_DIR = REPO_ROOT / "evals" / "ownership-engineering"
 MANIFEST = SUITE_DIR / "scoring-manifest.json"
@@ -146,7 +149,7 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
         if fid not in m_fix:
             for s in subs:
                 new.append(
-                    {"pair": f"{fid}::{s}", "reason": "new fixture (never scored)"}
+                    {"pair": pair_key(fid, s), "reason": "new fixture (never scored)"}
                 )
             continue
         prev = m_fix[fid]
@@ -158,7 +161,7 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
             if s not in prev_subs:
                 new.append(
                     {
-                        "pair": f"{fid}::{s}",
+                        "pair": pair_key(fid, s),
                         "reason": "new subject on this fixture (never scored)",
                     }
                 )
@@ -174,7 +177,7 @@ def check(suite_dir: Path, manifest_path: Path, repo_root: Path = REPO_ROOT) -> 
                     "subject prose changed: " + ", ".join(subject_changed[s])
                 )
             if reasons:
-                stale.append({"pair": f"{fid}::{s}", "reason": "; ".join(reasons)})
+                stale.append({"pair": pair_key(fid, s), "reason": "; ".join(reasons)})
 
     for fid in m_fix:
         if fid not in c_fix:
