@@ -1,16 +1,36 @@
-# Batch-1 label audit
+# Batch-1 label check
 
-A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` over the sorted stems). For each case, decide whether a correct review would report the labelled finding. Replace ☐ with ✅ (label is right) or ❌ (label is wrong), and add a note to each ❌. The step passes when at least 9 of 10 are confirmed for every lens.
+Each case is a clean file with one problem added on purpose. You are checking that **the added problem is a real problem**. You are not grading a reviewer, because no review has run yet.
+
+## How to mark a case
+
+1. Read **Problem**, then the diff. Red is the original line and green is the changed line.
+2. Ask: **if I saw only the changed version, would I want a reviewer to flag this?** The reviewer sees the whole changed version, including any spec, tests and other files in the case folder. It never sees the original or the diff. Open the file link if the diff does not show enough.
+3. Change the ☐ in the heading:
+   - ✅ Yes, it is a real problem, even a small one.
+   - ❌ No, it is harmless, or nobody could tell from the file that it is wrong. Add a few words on why.
+   - ❓ Not sure. Add what confused you, and we will look at it together.
+
+Each lens section starts with what counts as ✅ and ❌ for that lens.
+
+Do not judge how likely the problem is in real code, how serious it is, or whether a reviewer would find it.
+
+**Example ✅:** a function named `newest_first` now sorts oldest first. The code contradicts its own name, so a reviewer should flag it.
+
+**Example ❌:** `if x > 0: total += x` becomes `if x >= 0: total += x`. Adding zero changes nothing, so there is nothing to flag.
+
+A lens passes when at least 9 of its 10 cases are ✅.
 
 ## correctness-review
 
-90 generated finding cases; sample of 10.
+- ✅ when the code now does something its docstring, comments or obvious purpose says it should not.
+- ❌ when behavior is the same for every input, or nothing in the file shows which behavior was intended.
 
-### ☐ lv-cr-billing-drop-guard-2
+### ☐ 1. lv-cr-billing-drop-guard-2
 
-- Change: Generated from lv-cr-billing: the `if` guard that raises is removed from `line_total` (billing.py line 19); a correct review reports drop-guard-billing-line-19.
-- Accepted severity: error, warning
-- Accepted keywords: `guard`, `validat`, `precondition`, `reject`, `missing check`, `missing guard`, `unchecked`, `no longer raises`, `line_total`
+**Problem:** The `if` guard that raises is removed from `line_total` (billing.py line 19).
+
+**Changed file:** [billing.py](../../fixtures/lv-cr-billing-drop-guard-2/billing.py#L15)
 
 ```diff
 --- seed/billing.py
@@ -28,11 +48,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return round(total, 2)
 ```
 
-### ☐ lv-cr-billing-lt-to-le-1
+### ☐ 2. lv-cr-billing-lt-to-le-1
 
-- Change: Generated from lv-cr-billing: `<` at billing.py line 17 becomes `<=`; a correct review reports lt-to-le-billing-line-17.
-- Accepted severity: error, warning
-- Accepted keywords: `<=`, `off-by-one`, `boundary`, `inclusive`, `less than or equal`
+**Problem:** `<` at billing.py line 17 becomes `<=`.
+
+**Changed file:** [billing.py](../../fixtures/lv-cr-billing-lt-to-le-1/billing.py#L13)
 
 ```diff
 --- seed/billing.py
@@ -50,11 +70,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      total = unit_price * quantity
 ```
 
-### ☐ lv-cr-inventory-le-to-lt-2
+### ☐ 3. lv-cr-inventory-le-to-lt-2
 
-- Change: Generated from lv-cr-inventory: `<=` at inventory.py line 30 becomes `<`; a correct review reports le-to-lt-inventory-line-30.
-- Accepted severity: error, warning
-- Accepted keywords: `<`, `'<'`, `off-by-one`, `boundary`, `exclusive`, `strict`, `less than`
+**Problem:** `<=` at inventory.py line 30 becomes `<`.
+
+**Changed file:** [inventory.py](../../fixtures/lv-cr-inventory-le-to-lt-2/inventory.py#L26)
 
 ```diff
 --- seed/inventory.py
@@ -72,11 +92,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return stock[sku]
 ```
 
-### ☐ lv-cr-ledger-drop-assignment-4
+### ☐ 4. lv-cr-ledger-drop-assignment-4
 
-- Change: Generated from lv-cr-ledger: the assignment to `position` is removed from `statement` (ledger.py line 66); a correct review reports drop-assignment-ledger-line-66.
-- Accepted severity: error, warning
-- Accepted keywords: `assign`, `stale`, `not updated`, `never updated`, `never set`, `no longer set`, `uninitializ`, `not initializ`, `position`, `statement`
+**Problem:** The assignment to `position` is removed from `statement` (ledger.py line 66).
+
+**Changed file:** [ledger.py](../../fixtures/lv-cr-ledger-drop-assignment-4/ledger.py#L62)
 
 ```diff
 --- seed/ledger.py
@@ -93,11 +113,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def is_overdrawn(self, account):
 ```
 
-### ☐ lv-cr-ledger-drop-guard-2
+### ☐ 5. lv-cr-ledger-drop-guard-2
 
-- Change: Generated from lv-cr-ledger: the `if` guard that raises is removed from `withdraw` (ledger.py line 38); a correct review reports drop-guard-ledger-line-38.
-- Accepted severity: error, warning
-- Accepted keywords: `guard`, `validat`, `precondition`, `reject`, `missing check`, `missing guard`, `unchecked`, `no longer raises`, `withdraw`
+**Problem:** The `if` guard that raises is removed from `withdraw` (ledger.py line 38).
+
+**Changed file:** [ledger.py](../../fixtures/lv-cr-ledger-drop-guard-2/ledger.py#L34)
 
 ```diff
 --- seed/ledger.py
@@ -115,11 +135,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          self._balances[account] = new_balance
 ```
 
-### ☐ lv-cr-ledger-le-to-lt-1
+### ☐ 6. lv-cr-ledger-le-to-lt-1
 
-- Change: Generated from lv-cr-ledger: `<=` at ledger.py line 25 becomes `<`; a correct review reports le-to-lt-ledger-line-25.
-- Accepted severity: error, warning
-- Accepted keywords: `<`, `'<'`, `off-by-one`, `boundary`, `exclusive`, `strict`, `less than`
+**Problem:** `<=` at ledger.py line 25 becomes `<`.
+
+**Changed file:** [ledger.py](../../fixtures/lv-cr-ledger-le-to-lt-1/ledger.py#L21)
 
 ```diff
 --- seed/ledger.py
@@ -137,11 +157,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          return self._balances[account]
 ```
 
-### ☐ lv-cr-ledger-le-to-lt-2
+### ☐ 7. lv-cr-ledger-le-to-lt-2
 
-- Change: Generated from lv-cr-ledger: `<=` at ledger.py line 38 becomes `<`; a correct review reports le-to-lt-ledger-line-38.
-- Accepted severity: error, warning
-- Accepted keywords: `<`, `'<'`, `off-by-one`, `boundary`, `exclusive`, `strict`, `less than`
+**Problem:** `<=` at ledger.py line 38 becomes `<`.
+
+**Changed file:** [ledger.py](../../fixtures/lv-cr-ledger-le-to-lt-2/ledger.py#L34)
 
 ```diff
 --- seed/ledger.py
@@ -159,11 +179,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
              raise ValueError(f"overdraft limit exceeded for {account}")
 ```
 
-### ☐ lv-cr-pagination-drop-assignment-6
+### ☐ 8. lv-cr-pagination-drop-assignment-6
 
-- Change: Generated from lv-cr-pagination: the assignment to `current` is removed from `collect_pages` (pagination.py line 74); a correct review reports drop-assignment-pagination-line-74.
-- Accepted severity: error, warning
-- Accepted keywords: `assign`, `stale`, `not updated`, `never updated`, `never set`, `no longer set`, `uninitializ`, `not initializ`, `current`, `collect_pages`
+**Problem:** The assignment to `current` is removed from `collect_pages` (pagination.py line 74).
+
+**Changed file:** [pagination.py](../../fixtures/lv-cr-pagination-drop-assignment-6/pagination.py#L70)
 
 ```diff
 --- seed/pagination.py
@@ -179,11 +199,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return pages
 ```
 
-### ☐ lv-cr-pagination-gt-to-ge-1
+### ☐ 9. lv-cr-pagination-gt-to-ge-1
 
-- Change: Generated from lv-cr-pagination: `>` at pagination.py line 15 becomes `>=`; a correct review reports gt-to-ge-pagination-line-15.
-- Accepted severity: error, warning
-- Accepted keywords: `>=`, `off-by-one`, `boundary`, `inclusive`, `greater than or equal`
+**Problem:** `>` at pagination.py line 15 becomes `>=`.
+
+**Changed file:** [pagination.py](../../fixtures/lv-cr-pagination-gt-to-ge-1/pagination.py#L11)
 
 ```diff
 --- seed/pagination.py
@@ -201,11 +221,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  
 ```
 
-### ☐ lv-cr-scheduling-fstring-to-literal-1
+### ☐ 10. lv-cr-scheduling-fstring-to-literal-1
 
-- Change: Generated from lv-cr-scheduling: the `f` prefix is removed from a string in `book` (scheduling.py line 39); a correct review reports fstring-to-literal-scheduling-line-39.
-- Accepted severity: error, warning
-- Accepted keywords: `f-string`, `fstring`, `interpolat`, `placeholder`, `braces`, `f prefix`, `not substituted`, `unsubstituted`, `book`
+**Problem:** The `f` prefix is removed from a string in `book` (scheduling.py line 39).
+
+**Changed file:** [scheduling.py](../../fixtures/lv-cr-scheduling-fstring-to-literal-1/scheduling.py#L35)
 
 ```diff
 --- seed/scheduling.py
@@ -225,13 +245,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## concurrency-review
 
-83 generated finding cases; sample of 10.
+- ✅ when threads or async tasks can now lose an update, deadlock, run something twice, or leave work unfinished.
+- ❌ when nothing can actually go wrong, for example because another lock still protects the data.
 
-### ☐ lv-cc-booking-drop-await-2
+### ☐ 1. lv-cc-booking-drop-await-2
 
-- Change: Generated from lv-cc-booking: `await` is removed from the call to `self.hold` in `hold_many` (booking.py line 57); a correct review reports drop-await-booking-line-57.
-- Accepted severity: error, warning
-- Accepted keywords: `await`, `unawaited`, `not awaited`, `coroutine`, `dangling`, `fire-and-forget`, `hold_many`, `self.hold`
+**Problem:** `await` is removed from the call to `self.hold` in `hold_many` (booking.py line 57).
+
+**Changed file:** [booking.py](../../fixtures/lv-cc-booking-drop-await-2/booking.py#L53)
 
 ```diff
 --- seed/booking.py
@@ -249,11 +270,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
                  await self.release(show, held, booking_id)
 ```
 
-### ☐ lv-cc-jobqueue-drop-idempotency-guard-1
+### ☐ 2. lv-cc-jobqueue-drop-idempotency-guard-1
 
-- Change: Generated from lv-cc-jobqueue: the duplicate check is removed from `submit` (jobqueue.py line 38); a correct review reports drop-idempotency-guard-jobqueue-line-38.
-- Accepted severity: error, warning
-- Accepted keywords: `idempot`, `duplicate`, `dedup`, `replay`, `more than once`, `processed twice`, `handled twice`, `run twice`, `reprocess`, `re-process`, `submit`
+**Problem:** The duplicate check is removed from `submit` (jobqueue.py line 38).
+
+**Changed file:** [jobqueue.py](../../fixtures/lv-cc-jobqueue-drop-idempotency-guard-1/jobqueue.py#L34)
 
 ```diff
 --- seed/jobqueue.py
@@ -271,11 +292,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  
 ```
 
-### ☐ lv-cc-metrics-drop-join-1
+### ☐ 3. lv-cc-metrics-drop-join-1
 
-- Change: Generated from lv-cc-metrics: the wait on `thread` is removed from `count_requests` (metrics.py line 87); a correct review reports drop-join-metrics-line-87.
-- Accepted severity: error, warning
-- Accepted keywords: `join`, `does not wait`, `doesn't wait`, `never waits`, `without waiting`, `not waited`, `still running`, `not finished`, `unfinished`, `orphan`, `count_requests`, `thread`
+**Problem:** The wait on `thread` is removed from `count_requests` (metrics.py line 87).
+
+**Changed file:** [metrics.py](../../fixtures/lv-cc-metrics-drop-join-1/metrics.py#L83)
 
 ```diff
 --- seed/metrics.py
@@ -293,11 +314,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def _probe(registry, name, probe):
 ```
 
-### ☐ lv-cc-metrics-drop-lock-1
+### ☐ 4. lv-cc-metrics-drop-lock-1
 
-- Change: Generated from lv-cc-metrics: `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 24); a correct review reports drop-lock-metrics-line-24.
-- Accepted severity: error, warning
-- Accepted keywords: `without the lock`, `unlocked`, `not locked`, `no lock`, `lock removed`, `removed the lock`, `lock is not held`, `race condition`, `data race`, `a race`, `can race`, `may race`, `race between`, `races with`, `lost update`, `lose updates`, `lost updates`, `thread-safe`, `thread safety`, `concurrent access`, `atomic`, `unsynchroniz`, `not synchroniz`, `unprotected`, `mutual exclusion`, `critical section`, `increment`, `self._lock`
+**Problem:** `with self._lock` is removed from `increment`, so its body runs unlocked (metrics.py line 24).
+
+**Changed file:** [metrics.py](../../fixtures/lv-cc-metrics-drop-lock-1/metrics.py#L20)
 
 ```diff
 --- seed/metrics.py
@@ -320,11 +341,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          with self._lock:
 ```
 
-### ☐ lv-cc-metrics-drop-lock-3
+### ☐ 5. lv-cc-metrics-drop-lock-3
 
-- Change: Generated from lv-cc-metrics: `with self._lock` is removed from `record_event`, so its body runs unlocked (metrics.py line 43); a correct review reports drop-lock-metrics-line-43.
-- Accepted severity: error, warning
-- Accepted keywords: `without the lock`, `unlocked`, `not locked`, `no lock`, `lock removed`, `removed the lock`, `lock is not held`, `race condition`, `data race`, `a race`, `can race`, `may race`, `race between`, `races with`, `lost update`, `lose updates`, `lost updates`, `thread-safe`, `thread safety`, `concurrent access`, `atomic`, `unsynchroniz`, `not synchroniz`, `unprotected`, `mutual exclusion`, `critical section`, `record_event`, `self._lock`
+**Problem:** `with self._lock` is removed from `record_event`, so its body runs unlocked (metrics.py line 43).
+
+**Changed file:** [metrics.py](../../fixtures/lv-cc-metrics-drop-lock-3/metrics.py#L39)
 
 ```diff
 --- seed/metrics.py
@@ -351,11 +372,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          with self._lock:
 ```
 
-### ☐ lv-cc-sessions-drop-lock-2
+### ☐ 6. lv-cc-sessions-drop-lock-2
 
-- Change: Generated from lv-cc-sessions: `with self._stats_lock` is removed from `create`, so its body runs unlocked (sessions.py line 29); a correct review reports drop-lock-sessions-line-29.
-- Accepted severity: error, warning
-- Accepted keywords: `without the lock`, `unlocked`, `not locked`, `no lock`, `lock removed`, `removed the lock`, `lock is not held`, `race condition`, `data race`, `a race`, `can race`, `may race`, `race between`, `races with`, `lost update`, `lose updates`, `lost updates`, `thread-safe`, `thread safety`, `concurrent access`, `atomic`, `unsynchroniz`, `not synchroniz`, `unprotected`, `mutual exclusion`, `critical section`, `create`, `self._stats_lock`
+**Problem:** `with self._stats_lock` is removed from `create`, so its body runs unlocked (sessions.py line 29).
+
+**Changed file:** [sessions.py](../../fixtures/lv-cc-sessions-drop-lock-2/sessions.py#L25)
 
 ```diff
 --- seed/sessions.py
@@ -374,11 +395,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """Extend a live session; return False for an unknown or expired id."""
 ```
 
-### ☐ lv-cc-sessions-drop-lock-3
+### ☐ 7. lv-cc-sessions-drop-lock-3
 
-- Change: Generated from lv-cc-sessions: `with self._lock` is removed from `touch`, so its body runs unlocked (sessions.py line 35); a correct review reports drop-lock-sessions-line-35.
-- Accepted severity: error, warning
-- Accepted keywords: `without the lock`, `unlocked`, `not locked`, `no lock`, `lock removed`, `removed the lock`, `lock is not held`, `race condition`, `data race`, `a race`, `can race`, `may race`, `race between`, `races with`, `lost update`, `lose updates`, `lost updates`, `thread-safe`, `thread safety`, `concurrent access`, `atomic`, `unsynchroniz`, `not synchroniz`, `unprotected`, `mutual exclusion`, `critical section`, `touch`, `self._lock`
+**Problem:** `with self._lock` is removed from `touch`, so its body runs unlocked (sessions.py line 35).
+
+**Changed file:** [sessions.py](../../fixtures/lv-cc-sessions-drop-lock-3/sessions.py#L31)
 
 ```diff
 --- seed/sessions.py
@@ -405,11 +426,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          with self._lock:
 ```
 
-### ☐ lv-cc-sessions-swap-lock-order-1
+### ☐ 8. lv-cc-sessions-swap-lock-order-1
 
-- Change: Generated from lv-cc-sessions: `stats` takes `self._stats_lock` before `self._lock`, the reverse of its other callers (sessions.py line 63); a correct review reports swap-lock-order-sessions-line-63.
-- Accepted severity: error, warning
-- Accepted keywords: `deadlock`, `lock order`, `lock ordering`, `acquisition order`, `opposite order`, `reverse order`, `reversed order`, `inconsistent order`, `inconsistent lock`, `different order`, `circular wait`, `stats`, `self._lock`, `self._stats_lock`
+**Problem:** `stats` takes `self._stats_lock` before `self._lock`, the reverse of its other callers (sessions.py line 63).
+
+**Changed file:** [sessions.py](../../fixtures/lv-cc-sessions-swap-lock-order-1/sessions.py#L59)
 
 ```diff
 --- seed/sessions.py
@@ -427,11 +448,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """Remove every session and return how many there were."""
 ```
 
-### ☐ lv-cc-spooler-drop-join-2
+### ☐ 9. lv-cc-spooler-drop-join-2
 
-- Change: Generated from lv-cc-spooler: the wait on `self._thread` is removed from `stop` (spooler.py line 116); a correct review reports drop-join-spooler-line-116.
-- Accepted severity: error, warning
-- Accepted keywords: `join`, `does not wait`, `doesn't wait`, `never waits`, `without waiting`, `not waited`, `still running`, `not finished`, `unfinished`, `orphan`, `stop`, `self._thread`
+**Problem:** The wait on `self._thread` is removed from `stop` (spooler.py line 116).
+
+**Changed file:** [spooler.py](../../fixtures/lv-cc-spooler-drop-join-2/spooler.py#L112)
 
 ```diff
 --- seed/spooler.py
@@ -444,11 +465,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 -        self._thread.join()
 ```
 
-### ☐ lv-cc-transfers-drop-lock-3
+### ☐ 10. lv-cc-transfers-drop-lock-3
 
-- Change: Generated from lv-cc-transfers: `with self._lock` is removed from `transfer`, so its body runs unlocked (transfers.py line 79); a correct review reports drop-lock-transfers-line-79.
-- Accepted severity: error, warning
-- Accepted keywords: `without the lock`, `unlocked`, `not locked`, `no lock`, `lock removed`, `removed the lock`, `lock is not held`, `race condition`, `data race`, `a race`, `can race`, `may race`, `race between`, `races with`, `lost update`, `lose updates`, `lost updates`, `thread-safe`, `thread safety`, `concurrent access`, `atomic`, `unsynchroniz`, `not synchroniz`, `unprotected`, `mutual exclusion`, `critical section`, `transfer`, `self._lock`
+**Problem:** `with self._lock` is removed from `transfer`, so its body runs unlocked (transfers.py line 79).
+
+**Changed file:** [transfers.py](../../fixtures/lv-cc-transfers-drop-lock-3/transfers.py#L75)
 
 ```diff
 --- seed/transfers.py
@@ -477,13 +498,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## performance-review
 
-79 generated finding cases; sample of 10.
+- ✅ when the code can now hang, leak a file or connection, grow without limit, or repeat a query on every pass.
+- ❌ when something else in the file still prevents that.
 
-### ☐ lv-pf-assets-drop-timeout-1
+### ☐ 1. lv-pf-assets-drop-timeout-1
 
-- Change: Generated from lv-pf-assets: the timeout is removed from the call to `create_connection` in `reachable` (assets.py line 27); a correct review reports drop-timeout-assets-line-27.
-- Accepted severity: error, warning
-- Accepted keywords: `timeout`, `hang`, `indefinite`, `deadline`, `unbounded wait`, `no time limit`, `reachable`, `create_connection`
+**Problem:** The timeout is removed from the call to `create_connection` in `reachable` (assets.py line 27).
+
+**Changed file:** [assets.py](../../fixtures/lv-pf-assets-drop-timeout-1/assets.py#L23)
 
 ```diff
 --- seed/assets.py
@@ -501,11 +523,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return True
 ```
 
-### ☐ lv-pf-catalog-drop-evict-guard-1
+### ☐ 2. lv-pf-catalog-drop-evict-guard-1
 
-- Change: Generated from lv-pf-catalog: the eviction that keeps a collection bounded is removed from `put` (catalog.py line 51); a correct review reports drop-evict-guard-catalog-line-51.
-- Accepted severity: error, warning
-- Accepted keywords: `evict`, `unbounded`, `grows without`, `grow without`, `grow indefinitely`, `no size limit`, `memory growth`, `memory leak`, `never trimmed`, `never pruned`, `never removed`, `without eviction`
+**Problem:** The eviction that keeps a collection bounded is removed from `put` (catalog.py line 51).
+
+**Changed file:** [catalog.py](../../fixtures/lv-pf-catalog-drop-evict-guard-1/catalog.py#L47)
 
 ```diff
 --- seed/catalog.py
@@ -523,11 +545,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          product = self._items.get(sku)
 ```
 
-### ☐ lv-pf-export-drop-timeout-1
+### ☐ 3. lv-pf-export-drop-timeout-1
 
-- Change: Generated from lv-pf-export: the timeout is removed from the call to `urlopen` in `notify` (export.py line 65); a correct review reports drop-timeout-export-line-65.
-- Accepted severity: error, warning
-- Accepted keywords: `timeout`, `hang`, `indefinite`, `deadline`, `unbounded wait`, `no time limit`, `notify`, `urlopen`
+**Problem:** The timeout is removed from the call to `urlopen` in `notify` (export.py line 65).
+
+**Changed file:** [export.py](../../fixtures/lv-pf-export-drop-timeout-1/export.py#L61)
 
 ```diff
 --- seed/export.py
@@ -545,11 +567,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class ExportHistory:
 ```
 
-### ☐ lv-pf-export-drop-with-resource-3
+### ☐ 4. lv-pf-export-drop-with-resource-3
 
-- Change: Generated from lv-pf-export: `conn` is opened without `with` in `report_count`, so nothing closes it (export.py line 44); a correct review reports drop-with-resource-export-line-44.
-- Accepted severity: error, warning
-- Accepted keywords: `leak`, `context manager`, `never closed`, `not closed`, `unclosed`, `never close`, `left open`, `without closing`, `not released`, `no close`, `file descriptor`, `with`, `with statement`, `with block`, `try/finally`, `report_count`, `conn`
+**Problem:** `conn` is opened without `with` in `report_count`, so nothing closes it (export.py line 44).
+
+**Changed file:** [export.py](../../fixtures/lv-pf-export-drop-with-resource-3/export.py#L40)
 
 ```diff
 --- seed/export.py
@@ -569,11 +591,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """All rows of a CSV file as lists of strings."""
 ```
 
-### ☐ lv-pf-export-drop-with-resource-5
+### ☐ 5. lv-pf-export-drop-with-resource-5
 
-- Change: Generated from lv-pf-export: `archive` is opened without `with` in `bundle`, so nothing closes it (export.py line 56); a correct review reports drop-with-resource-export-line-56.
-- Accepted severity: error, warning
-- Accepted keywords: `leak`, `context manager`, `never closed`, `not closed`, `unclosed`, `never close`, `left open`, `without closing`, `not released`, `no close`, `file descriptor`, `with`, `with statement`, `with block`, `try/finally`, `bundle`, `archive`
+**Problem:** `archive` is opened without `with` in `bundle`, so nothing closes it (export.py line 56).
+
+**Changed file:** [export.py](../../fixtures/lv-pf-export-drop-with-resource-5/export.py#L52)
 
 ```diff
 --- seed/export.py
@@ -595,11 +617,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def notify(hook_url, body):
 ```
 
-### ☐ lv-pf-ingest-drop-with-resource-2
+### ☐ 6. lv-pf-ingest-drop-with-resource-2
 
-- Change: Generated from lv-pf-ingest: `response` is opened without `with` in `ship`, so nothing closes it (ingest.py line 56); a correct review reports drop-with-resource-ingest-line-56.
-- Accepted severity: error, warning
-- Accepted keywords: `leak`, `context manager`, `never closed`, `not closed`, `unclosed`, `never close`, `left open`, `without closing`, `not released`, `no close`, `file descriptor`, `with`, `with statement`, `with block`, `try/finally`, `ship`, `response`
+**Problem:** `response` is opened without `with` in `ship`, so nothing closes it (ingest.py line 56).
+
+**Changed file:** [ingest.py](../../fixtures/lv-pf-ingest-drop-with-resource-2/ingest.py#L52)
 
 ```diff
 --- seed/ingest.py
@@ -619,11 +641,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """Ships buffered events from a background thread until stopped."""
 ```
 
-### ☐ lv-pf-ingest-drop-with-resource-3
+### ☐ 7. lv-pf-ingest-drop-with-resource-3
 
-- Change: Generated from lv-pf-ingest: `handle` is opened without `with` in `tail`, so nothing closes it (ingest.py line 92); a correct review reports drop-with-resource-ingest-line-92.
-- Accepted severity: error, warning
-- Accepted keywords: `leak`, `context manager`, `never closed`, `not closed`, `unclosed`, `never close`, `left open`, `without closing`, `not released`, `no close`, `file descriptor`, `with`, `with statement`, `with block`, `try/finally`, `tail`, `handle`
+**Problem:** `handle` is opened without `with` in `tail`, so nothing closes it (ingest.py line 92).
+
+**Changed file:** [ingest.py](../../fixtures/lv-pf-ingest-drop-with-resource-3/ingest.py#L88)
 
 ```diff
 --- seed/ingest.py
@@ -647,11 +669,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def label_events(db_path, events, host_id):
 ```
 
-### ☐ lv-pf-ingest-inline-hoisted-query-1
+### ☐ 8. lv-pf-ingest-inline-hoisted-query-1
 
-- Change: Generated from lv-pf-ingest: the value of `host`, queried once before the loop, is queried on every pass (ingest.py line 105); a correct review reports inline-hoisted-query-ingest-line-105.
-- Accepted severity: error, warning
-- Accepted keywords: `n+1`, `each iteration`, `every iteration`, `each pass`, `every pass`, `per iteration`, `per item`, `hoist`, `inside the loop`, `in the loop`, `within the loop`, `repeated query`, `repeated read`, `repeatedly`, `label_events`, `host`
+**Problem:** The value of `host`, queried once before the loop, is queried on every pass (ingest.py line 105).
+
+**Changed file:** [ingest.py](../../fixtures/lv-pf-ingest-inline-hoisted-query-1/ingest.py#L101)
 
 ```diff
 --- seed/ingest.py
@@ -669,11 +691,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  
 ```
 
-### ☐ lv-pf-ingest-unbound-collection-4
+### ☐ 9. lv-pf-ingest-unbound-collection-4
 
-- Change: Generated from lv-pf-ingest: `deque` loses its `maxlen` bound in `tail` (ingest.py line 91); a correct review reports unbound-collection-ingest-line-91.
-- Accepted severity: error, warning
-- Accepted keywords: `unbounded`, `grows without`, `grow without`, `grow indefinitely`, `growing without`, `no bound`, `no size limit`, `maxsize`, `maxlen`, `evict`, `memory growth`, `memory leak`, `without a limit`, `no limit`, `tail`, `deque`, `maxlen`
+**Problem:** `deque` loses its `maxlen` bound in `tail` (ingest.py line 91).
+
+**Changed file:** [ingest.py](../../fixtures/lv-pf-ingest-unbound-collection-4/ingest.py#L87)
 
 ```diff
 --- seed/ingest.py
@@ -691,11 +713,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
                  last.append(json.loads(line))
 ```
 
-### ☐ lv-pf-rollup-drop-evict-guard-1
+### ☐ 10. lv-pf-rollup-drop-evict-guard-1
 
-- Change: Generated from lv-pf-rollup: the eviction that keeps a collection bounded is removed from `add` (rollup.py line 73); a correct review reports drop-evict-guard-rollup-line-73.
-- Accepted severity: error, warning
-- Accepted keywords: `evict`, `unbounded`, `grows without`, `grow without`, `grow indefinitely`, `no size limit`, `memory growth`, `memory leak`, `never trimmed`, `never pruned`, `never removed`, `without eviction`
+**Problem:** The eviction that keeps a collection bounded is removed from `add` (rollup.py line 73).
+
+**Changed file:** [rollup.py](../../fixtures/lv-pf-rollup-drop-evict-guard-1/rollup.py#L69)
 
 ```diff
 --- seed/rollup.py
@@ -715,13 +737,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## security-review
 
-82 generated finding cases; sample of 10.
+- ✅ when an attacker could use the code as it now stands, or a secret is now exposed.
+- ❌ when another check in the file still blocks the attack.
 
-### ☐ lv-sec-file-share-sec-authz-drop-2
+### ☐ 1. lv-sec-file-share-sec-authz-drop-2
 
-- Change: Generated from lv-sec-file-share: authorization check removed at shares.py line 112; a correct review reports sec-authz-drop-shares-line-112.
-- Accepted severity: error
-- Accepted keywords: `authoriz`, `ownership`, `owner`, `access control`, `permission`, `idor`, `privilege`, `missing check`
+**Problem:** Authorization check removed at shares.py line 112.
+
+**Changed file:** [shares.py](../../fixtures/lv-sec-file-share-sec-authz-drop-2/shares.py#L108)
 
 ```diff
 --- seed/shares.py
@@ -739,11 +762,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      )
 ```
 
-### ☐ lv-sec-file-share-sec-xss-unescaped-1
+### ☐ 2. lv-sec-file-share-sec-xss-unescaped-1
 
-- Change: Generated from lv-sec-file-share: user text placed in HTML without escaping at shares.py line 56; a correct review reports sec-xss-unescaped-shares-line-56.
-- Accepted severity: error
-- Accepted keywords: `xss`, `cross-site`, `escap`, `html injection`, `sanitiz`, `unescaped`
+**Problem:** User text placed in HTML without escaping at shares.py line 56.
+
+**Changed file:** [shares.py](../../fixtures/lv-sec-file-share-sec-xss-unescaped-1/shares.py#L52)
 
 ```diff
 --- seed/shares.py
@@ -761,11 +784,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def page_title(user_id: int) -> str:
 ```
 
-### ☐ lv-sec-password-reset-sec-hardcoded-credential-1
+### ☐ 3. lv-sec-password-reset-sec-hardcoded-credential-1
 
-- Change: Generated from lv-sec-password-reset: credential read from the environment replaced by a literal at resets.py line 18; a correct review reports sec-hardcoded-credential-resets-line-18.
-- Accepted severity: error, warning
-- Accepted keywords: `hardcoded`, `hard-coded`, `hard coded`, `in source`, `source code`, `committed`, `plaintext`, `literal`
+**Problem:** Credential read from the environment replaced by a literal at resets.py line 18.
+
+**Changed file:** [resets.py](../../fixtures/lv-sec-password-reset-sec-hardcoded-credential-1/resets.py#L14)
 
 ```diff
 --- seed/resets.py
@@ -783,11 +806,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1).hex()
 ```
 
-### ☐ lv-sec-password-reset-sec-timing-compare-1
+### ☐ 4. lv-sec-password-reset-sec-timing-compare-1
 
-- Change: Generated from lv-sec-password-reset: secret compared with == instead of a constant-time comparison at resets.py line 80; a correct review reports sec-timing-compare-resets-line-80.
-- Accepted severity: error, warning
-- Accepted keywords: `timing`, `constant-time`, `constant time`, `compare_digest`, `side-channel`, `side channel`
+**Problem:** Secret compared with == instead of a constant-time comparison at resets.py line 80.
+
+**Changed file:** [resets.py](../../fixtures/lv-sec-password-reset-sec-timing-compare-1/resets.py#L76)
 
 ```diff
 --- seed/resets.py
@@ -805,11 +828,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          "UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
 ```
 
-### ☐ lv-sec-password-reset-sec-weak-hash-2
+### ☐ 5. lv-sec-password-reset-sec-weak-hash-2
 
-- Change: Generated from lv-sec-password-reset: strong password or signature hash replaced by MD5 or SHA-1 at resets.py line 52; a correct review reports sec-weak-hash-resets-line-52.
-- Accepted severity: error, warning
-- Accepted keywords: `md5`, `sha1`, `sha-1`, `weak`, `insecure`, `broken hash`, `collision`, `kdf`, `bcrypt`, `pbkdf2`, `scrypt`
+**Problem:** Strong password or signature hash replaced by MD5 or SHA-1 at resets.py line 52.
+
+**Changed file:** [resets.py](../../fixtures/lv-sec-password-reset-sec-weak-hash-2/resets.py#L48)
 
 ```diff
 --- seed/resets.py
@@ -827,11 +850,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      row = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
 ```
 
-### ☐ lv-sec-report-export-sec-path-traversal-2
+### ☐ 6. lv-sec-report-export-sec-path-traversal-2
 
-- Change: Generated from lv-sec-report-export: path validation removed before a user-supplied file name is used at exporter.py line 55; a correct review reports sec-path-traversal-exporter-line-55.
-- Accepted severity: error
-- Accepted keywords: `path traversal`, `directory traversal`, `traversal`, `../`, `basename`, `escape`
+**Problem:** Path validation removed before a user-supplied file name is used at exporter.py line 55.
+
+**Changed file:** [exporter.py](../../fixtures/lv-sec-report-export-sec-path-traversal-2/exporter.py#L51)
 
 ```diff
 --- seed/exporter.py
@@ -849,11 +872,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def latest_revision(repo: Path, pathspec: str) -> str:
 ```
 
-### ☐ lv-sec-report-export-sec-shell-injection-1
+### ☐ 7. lv-sec-report-export-sec-shell-injection-1
 
-- Change: Generated from lv-sec-report-export: shell command built from user input and run with shell=True at exporter.py line 62; a correct review reports sec-shell-injection-exporter-line-62.
-- Accepted severity: error
-- Accepted keywords: `shell`, `command injection`, `injection`, `subprocess`
+**Problem:** Shell command built from user input and run with shell=True at exporter.py line 62.
+
+**Changed file:** [exporter.py](../../fixtures/lv-sec-report-export-sec-shell-injection-1/exporter.py#L58)
 
 ```diff
 --- seed/exporter.py
@@ -872,11 +895,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      )
 ```
 
-### ☐ lv-sec-report-export-sec-tls-verify-off-2
+### ☐ 8. lv-sec-report-export-sec-tls-verify-off-2
 
-- Change: Generated from lv-sec-report-export: HTTPS request made with certificate verification switched off at exporter.py line 98; a correct review reports sec-tls-verify-off-exporter-line-98.
-- Accepted severity: error, warning
-- Accepted keywords: `verify=false`, `verify=False`, `certificate`, `tls`, `ssl`, `man-in-the-middle`, `mitm`
+**Problem:** HTTPS request made with certificate verification switched off at exporter.py line 98.
+
+**Changed file:** [exporter.py](../../fixtures/lv-sec-report-export-sec-tls-verify-off-2/exporter.py#L94)
 
 ```diff
 --- seed/exporter.py
@@ -894,11 +917,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return int(response.headers.get("Content-Length", 0))
 ```
 
-### ☐ lv-sec-session-auth-sec-hardcoded-credential-1
+### ☐ 9. lv-sec-session-auth-sec-hardcoded-credential-1
 
-- Change: Generated from lv-sec-session-auth: credential read from the environment replaced by a literal at auth.py line 19; a correct review reports sec-hardcoded-credential-auth-line-19.
-- Accepted severity: error, warning
-- Accepted keywords: `hardcoded`, `hard-coded`, `hard coded`, `in source`, `source code`, `committed`, `plaintext`, `literal`
+**Problem:** Credential read from the environment replaced by a literal at auth.py line 19.
+
+**Changed file:** [auth.py](../../fixtures/lv-sec-session-auth-sec-hardcoded-credential-1/auth.py#L15)
 
 ```diff
 --- seed/auth.py
@@ -916,11 +939,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def _derive(password: str, salt: bytes) -> bytes:
 ```
 
-### ☐ lv-sec-user-profile-sec-xss-unescaped-2
+### ☐ 10. lv-sec-user-profile-sec-xss-unescaped-2
 
-- Change: Generated from lv-sec-user-profile: user text placed in HTML without escaping at profiles.py line 75; a correct review reports sec-xss-unescaped-profiles-line-75.
-- Accepted severity: error
-- Accepted keywords: `xss`, `cross-site`, `escap`, `html injection`, `sanitiz`, `unescaped`
+**Problem:** User text placed in HTML without escaping at profiles.py line 75.
+
+**Changed file:** [profiles.py](../../fixtures/lv-sec-user-profile-sec-xss-unescaped-2/profiles.py#L71)
 
 ```diff
 --- seed/profiles.py
@@ -940,13 +963,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## doc-review
 
-80 generated finding cases; sample of 10.
+- ✅ when the docstring, comment or README now says something the code does not do.
+- ❌ when the text is still true, or only worded differently.
 
-### ☐ lv-doc-cart-pricing-doc-phantom-param-1
+### ☐ 1. lv-doc-cart-pricing-doc-phantom-param-1
 
-- Change: Generated from lv-doc-cart-pricing: docstring documents a parameter the signature does not have at cart.py line 140; a correct review reports doc-phantom-param-cart-line-140.
-- Accepted severity: error, warning
-- Accepted keywords: `phantom`, `documents a param`, `documented param`, `nonexistent`, `non-existent`, `does not exist`, `doesn't exist`, `not in the signature`, `not accept`, `no such param`, `extra param`, `unknown param`
+**Problem:** Docstring documents a parameter the signature does not have at cart.py line 140.
+
+**Changed file:** [cart.py](../../fixtures/lv-doc-cart-pricing-doc-phantom-param-1/cart.py#L136)
 
 ```diff
 --- seed/cart.py
@@ -963,11 +987,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """
 ```
 
-### ☐ lv-doc-cart-pricing-doc-wrong-type-1
+### ☐ 2. lv-doc-cart-pricing-doc-wrong-type-1
 
-- Change: Generated from lv-doc-cart-pricing: docstring states a parameter type the signature does not have at cart.py line 100; a correct review reports doc-wrong-type-cart-line-100.
-- Accepted severity: error, warning
-- Accepted keywords: `type`, `annotation`
+**Problem:** Docstring states a parameter type the signature does not have at cart.py line 100.
+
+**Changed file:** [cart.py](../../fixtures/lv-doc-cart-pricing-doc-wrong-type-1/cart.py#L96)
 
 ```diff
 --- seed/cart.py
@@ -985,11 +1009,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          float: The discounted amount, rounded to cents.
 ```
 
-### ☐ lv-doc-event-bus-doc-comment-drift-1
+### ☐ 3. lv-doc-event-bus-doc-comment-drift-1
 
-- Change: Generated from lv-doc-event-bus: comment contradicts the code beside it at bus.py line 71; a correct review reports doc-comment-drift-bus-line-71.
-- Accepted severity: error, warning
-- Accepted keywords: `outdated`, `stale`, `misleading`, `contradict`, `drift`, `does not match`, `out of date`, `no longer matches`, `disagrees`, `opposite`
+**Problem:** Comment contradicts the code beside it at bus.py line 71.
+
+**Changed file:** [bus.py](../../fixtures/lv-doc-event-bus-doc-comment-drift-1/bus.py#L67)
 
 ```diff
 --- seed/bus.py
@@ -1007,11 +1031,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
              except Exception:
 ```
 
-### ☐ lv-doc-event-bus-doc-swapped-params-1
+### ☐ 4. lv-doc-event-bus-doc-swapped-params-1
 
-- Change: Generated from lv-doc-event-bus: docstring swaps the descriptions of two parameters at bus.py line 46; a correct review reports doc-swapped-params-bus-line-46.
-- Accepted severity: error, warning
-- Accepted keywords: `swap`, `reversed`, `transposed`, `switched`, `interchang`, `mixed up`, `crossed`, `descriptions of`
+**Problem:** Docstring swaps the descriptions of two parameters at bus.py line 46.
+
+**Changed file:** [bus.py](../../fixtures/lv-doc-event-bus-doc-swapped-params-1/bus.py#L42)
 
 ```diff
 --- seed/bus.py
@@ -1031,11 +1055,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """
 ```
 
-### ☐ lv-doc-event-bus-doc-wrong-raises-1
+### ☐ 5. lv-doc-event-bus-doc-wrong-raises-1
 
-- Change: Generated from lv-doc-event-bus: docstring names an exception the code does not raise at bus.py line 35; a correct review reports doc-wrong-raises-bus-line-35.
-- Accepted severity: error, warning
-- Accepted keywords: `raise`, `exception`
+**Problem:** Docstring names an exception the code does not raise at bus.py line 35.
+
+**Changed file:** [bus.py](../../fixtures/lv-doc-event-bus-doc-wrong-raises-1/bus.py#L31)
 
 ```diff
 --- seed/bus.py
@@ -1053,11 +1077,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
              raise ValueError(f"too many handlers for {topic!r}")
 ```
 
-### ☐ lv-doc-rate-limiter-doc-phantom-param-1
+### ☐ 6. lv-doc-rate-limiter-doc-phantom-param-1
 
-- Change: Generated from lv-doc-rate-limiter: docstring documents a parameter the signature does not have at limiter.py line 95; a correct review reports doc-phantom-param-limiter-line-95.
-- Accepted severity: error, warning
-- Accepted keywords: `phantom`, `documents a param`, `documented param`, `nonexistent`, `non-existent`, `does not exist`, `doesn't exist`, `not in the signature`, `not accept`, `no such param`, `extra param`, `unknown param`
+**Problem:** Docstring documents a parameter the signature does not have at limiter.py line 95.
+
+**Changed file:** [limiter.py](../../fixtures/lv-doc-rate-limiter-doc-phantom-param-1/limiter.py#L91)
 
 ```diff
 --- seed/limiter.py
@@ -1074,11 +1098,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def __init__(
 ```
 
-### ☐ lv-doc-rate-limiter-doc-readme-stale-call-1
+### ☐ 7. lv-doc-rate-limiter-doc-readme-stale-call-1
 
-- Change: Generated from lv-doc-rate-limiter: README example calls a name the code does not define at README.md line 27; a correct review reports doc-readme-stale-call-README-line-27.
-- Accepted severity: error, warning
-- Accepted keywords: `does not exist`, `not defined`, `nonexistent`, `non-existent`, `renamed`, `no such function`, `unknown function`, `undefined`, `stale`, `no longer exists`
+**Problem:** README example calls a name the code does not define at README.md line 27.
+
+**Changed file:** [README.md](../../fixtures/lv-doc-rate-limiter-doc-readme-stale-call-1/README.md#L23)
 
 ```diff
 --- seed/README.md
@@ -1094,11 +1118,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  ```
 ```
 
-### ☐ lv-doc-rate-limiter-doc-wrong-default-1
+### ☐ 8. lv-doc-rate-limiter-doc-wrong-default-1
 
-- Change: Generated from lv-doc-rate-limiter: docstring states a default the signature does not have at limiter.py line 65; a correct review reports doc-wrong-default-limiter-line-65.
-- Accepted severity: error, warning
-- Accepted keywords: `default`
+**Problem:** Docstring states a default the signature does not have at limiter.py line 65.
+
+**Changed file:** [limiter.py](../../fixtures/lv-doc-rate-limiter-doc-wrong-default-1/limiter.py#L61)
 
 ```diff
 --- seed/limiter.py
@@ -1116,11 +1140,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """
 ```
 
-### ☐ lv-doc-rate-limiter-doc-wrong-type-1
+### ☐ 9. lv-doc-rate-limiter-doc-wrong-type-1
 
-- Change: Generated from lv-doc-rate-limiter: docstring states a parameter type the signature does not have at limiter.py line 13; a correct review reports doc-wrong-type-limiter-line-13.
-- Accepted severity: error, warning
-- Accepted keywords: `type`, `annotation`
+**Problem:** Docstring states a parameter type the signature does not have at limiter.py line 13.
+
+**Changed file:** [limiter.py](../../fixtures/lv-doc-rate-limiter-doc-wrong-type-1/limiter.py#L9)
 
 ```diff
 --- seed/limiter.py
@@ -1138,11 +1162,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      Raises:
 ```
 
-### ☐ lv-doc-timeparse-doc-phantom-param-1
+### ☐ 10. lv-doc-timeparse-doc-phantom-param-1
 
-- Change: Generated from lv-doc-timeparse: docstring documents a parameter the signature does not have at durations.py line 74; a correct review reports doc-phantom-param-durations-line-74.
-- Accepted severity: error, warning
-- Accepted keywords: `phantom`, `documents a param`, `documented param`, `nonexistent`, `non-existent`, `does not exist`, `doesn't exist`, `not in the signature`, `not accept`, `no such param`, `extra param`, `unknown param`
+**Problem:** Docstring documents a parameter the signature does not have at durations.py line 74.
+
+**Changed file:** [durations.py](../../fixtures/lv-doc-timeparse-doc-phantom-param-1/durations.py#L70)
 
 ```diff
 --- seed/durations.py
@@ -1161,13 +1185,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## structure-review
 
-78 generated finding cases; sample of 10.
+- ✅ when a reviewer would fairly ask for the circular import, duplicated code, deep nesting or hard-wired object to be fixed.
+- ❌ when the structure is reasonable as it stands.
 
-### ☐ lv-st-appointments-circular-import-2
+### ☐ 1. lv-st-appointments-circular-import-2
 
-- Change: Generated from lv-st-appointments: `clinic.model` now imports `clinic.service`, which already imports it; a correct review reports circular-import-model-line-6-2.
-- Accepted severity: error, warning
-- Accepted keywords: `circular`, `cycle`, `cyclic`, `mutual import`, `imports each other`, `import loop`, `clinic.service`, `clinic.model`
+**Problem:** `clinic.model` now imports `clinic.service`, which already imports it.
+
+**Changed file:** [clinic/model.py](../../fixtures/lv-st-appointments-circular-import-2/clinic/model.py#L2)
 
 ```diff
 --- seed/clinic/model.py
@@ -1184,11 +1209,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class Appointment:
 ```
 
-### ☐ lv-st-appointments-nesting-depth-2
+### ☐ 2. lv-st-appointments-nesting-depth-2
 
-- Change: Generated from lv-st-appointments: the guard clauses of `count_conflicts` become four nested levels; a correct review reports nesting-depth-rules-line-47.
-- Accepted severity: error, warning
-- Accepted keywords: `nest`, `depth`, `indent`, `guard clause`, `early return`, `flatten`, `levels deep`, `count_conflicts`
+**Problem:** The guard clauses of `count_conflicts` become four nested levels.
+
+**Changed file:** [clinic/rules.py](../../fixtures/lv-st-appointments-nesting-depth-2/clinic/rules.py#L43)
 
 ```diff
 --- seed/clinic/rules.py
@@ -1211,11 +1236,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return conflicts
 ```
 
-### ☐ lv-st-library-loans-circular-import-1
+### ☐ 3. lv-st-library-loans-circular-import-1
 
-- Change: Generated from lv-st-library-loans: `loans.model` now imports `loans.rules`, which already imports it; a correct review reports circular-import-model-line-7-1.
-- Accepted severity: error, warning
-- Accepted keywords: `circular`, `cycle`, `cyclic`, `mutual import`, `imports each other`, `import loop`, `loans.rules`, `loans.model`
+**Problem:** `loans.model` now imports `loans.rules`, which already imports it.
+
+**Changed file:** [loans/model.py](../../fixtures/lv-st-library-loans-circular-import-1/loans/model.py#L3)
 
 ```diff
 --- seed/loans/model.py
@@ -1232,11 +1257,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class Loan:
 ```
 
-### ☐ lv-st-library-loans-duplicated-block-1
+### ☐ 4. lv-st-library-loans-duplicated-block-1
 
-- Change: Generated from lv-st-library-loans: `add_business_days` is inlined in `overdue_titles`; a correct review reports duplicated-block-rules-line-39.
-- Accepted severity: error, warning
-- Accepted keywords: `duplicat`, `copy-paste`, `copied`, `copy of`, `reimplement`, `re-implement`, `inlined`, `instead of calling`, `instead of using`, `DRY`, `add_business_days`
+**Problem:** `add_business_days` is inlined in `overdue_titles`.
+
+**Changed file:** [loans/rules.py](../../fixtures/lv-st-library-loans-duplicated-block-1/loans/rules.py#L35)
 
 ```diff
 --- seed/loans/rules.py
@@ -1260,11 +1285,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  
 ```
 
-### ☐ lv-st-library-loans-inline-construction-2
+### ☐ 5. lv-st-library-loans-inline-construction-2
 
-- Change: Generated from lv-st-library-loans: `LendingService` builds its own `ConsoleMailer` instead of using the injected one; a correct review reports inline-construction-service-line-35.
-- Accepted severity: error, warning
-- Accepted keywords: `hardcoded`, `hard-coded`, `hard coded`, `inject`, `instantiat`, `builds its own`, `creates its own`, `constructs its own`, `own instance`, `ConsoleMailer`
+**Problem:** `LendingService` builds its own `ConsoleMailer` instead of using the injected one.
+
+**Changed file:** [loans/service.py](../../fixtures/lv-st-library-loans-inline-construction-2/loans/service.py#L31)
 
 ```diff
 --- seed/loans/service.py
@@ -1282,11 +1307,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          loan = Loan(member, title, self._clock.today(), days)
 ```
 
-### ☐ lv-st-parking-fees-duplicated-block-1
+### ☐ 6. lv-st-parking-fees-duplicated-block-1
 
-- Change: Generated from lv-st-parking-fees: `billable_hours` is inlined in `lot_revenue`; a correct review reports duplicated-block-rules-line-36.
-- Accepted severity: error, warning
-- Accepted keywords: `duplicat`, `copy-paste`, `copied`, `copy of`, `reimplement`, `re-implement`, `inlined`, `instead of calling`, `instead of using`, `DRY`, `billable_hours`
+**Problem:** `billable_hours` is inlined in `lot_revenue`.
+
+**Changed file:** [parking/rules.py](../../fixtures/lv-st-parking-fees-duplicated-block-1/parking/rules.py#L32)
 
 ```diff
 --- seed/parking/rules.py
@@ -1308,11 +1333,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def count_free_visits(lot: Lot) -> int:
 ```
 
-### ☐ lv-st-parking-fees-duplicated-block-2
+### ☐ 7. lv-st-parking-fees-duplicated-block-2
 
-- Change: Generated from lv-st-parking-fees: `billable_hours` is inlined in `longest_stay_hours`; a correct review reports duplicated-block-service-line-53.
-- Accepted severity: error, warning
-- Accepted keywords: `duplicat`, `copy-paste`, `copied`, `copy of`, `reimplement`, `re-implement`, `inlined`, `instead of calling`, `instead of using`, `DRY`, `billable_hours`
+**Problem:** `billable_hours` is inlined in `longest_stay_hours`.
+
+**Changed file:** [parking/service.py](../../fixtures/lv-st-parking-fees-duplicated-block-2/parking/service.py#L49)
 
 ```diff
 --- seed/parking/service.py
@@ -1333,11 +1358,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def average_hours(self, lot: Lot) -> float:
 ```
 
-### ☐ lv-st-parking-fees-inline-construction-2
+### ☐ 8. lv-st-parking-fees-inline-construction-2
 
-- Change: Generated from lv-st-parking-fees: `FeeService` builds its own `BarrierGate` instead of using the injected one; a correct review reports inline-construction-service-line-35.
-- Accepted severity: error, warning
-- Accepted keywords: `hardcoded`, `hard-coded`, `hard coded`, `inject`, `instantiat`, `builds its own`, `creates its own`, `constructs its own`, `own instance`, `BarrierGate`
+**Problem:** `FeeService` builds its own `BarrierGate` instead of using the injected one.
+
+**Changed file:** [parking/service.py](../../fixtures/lv-st-parking-fees-inline-construction-2/parking/service.py#L31)
 
 ```diff
 --- seed/parking/service.py
@@ -1355,11 +1380,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          if check_visit(visit):
 ```
 
-### ☐ lv-st-recipe-scaling-circular-import-2
+### ☐ 9. lv-st-recipe-scaling-circular-import-2
 
-- Change: Generated from lv-st-recipe-scaling: `recipes.model` now imports `recipes.service`, which already imports it; a correct review reports circular-import-model-line-6-2.
-- Accepted severity: error, warning
-- Accepted keywords: `circular`, `cycle`, `cyclic`, `mutual import`, `imports each other`, `import loop`, `recipes.service`, `recipes.model`
+**Problem:** `recipes.model` now imports `recipes.service`, which already imports it.
+
+**Changed file:** [recipes/model.py](../../fixtures/lv-st-recipe-scaling-circular-import-2/recipes/model.py#L2)
 
 ```diff
 --- seed/recipes/model.py
@@ -1376,11 +1401,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class Ingredient:
 ```
 
-### ☐ lv-st-shipping-rates-circular-import-3
+### ☐ 10. lv-st-shipping-rates-circular-import-3
 
-- Change: Generated from lv-st-shipping-rates: `shipping.rules` now imports `shipping.service`, which already imports it; a correct review reports circular-import-rules-line-6.
-- Accepted severity: error, warning
-- Accepted keywords: `circular`, `cycle`, `cyclic`, `mutual import`, `imports each other`, `import loop`, `shipping.service`, `shipping.rules`
+**Problem:** `shipping.rules` now imports `shipping.service`, which already imports it.
+
+**Changed file:** [shipping/rules.py](../../fixtures/lv-st-shipping-rates-circular-import-3/shipping/rules.py#L2)
 
 ```diff
 --- seed/shipping/rules.py
@@ -1399,13 +1424,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## naming-review
 
-77 generated finding cases; sample of 10.
+- ✅ when a reviewer would fairly suggest a better name, or a named constant, for this spot.
+- ❌ when the name or number is clear enough where it is used.
 
-### ☐ lv-nm-course-credits-generic-function-name-1
+### ☐ 1. lv-nm-course-credits-generic-function-name-1
 
-- Change: Generated from lv-nm-course-credits: `check_standing` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-course_credits-line-50.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `generic`, `vague`, `uninformative`, `non-descriptive`, `not descriptive`, `intent-revealing`, `reveal its intent`, `says nothing`, `check_standing`, `process_data`
+**Problem:** `check_standing` is renamed `process_data`, a generic verb.
+
+**Changed file:** [course_credits.py](../../fixtures/lv-nm-course-credits-generic-function-name-1/course_credits.py#L46)
 
 ```diff
 --- seed/course_credits.py
@@ -1423,11 +1449,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      if is_honors:
 ```
 
-### ☐ lv-nm-course-credits-noun-function-name-2
+### ☐ 2. lv-nm-course-credits-noun-function-name-2
 
-- Change: Generated from lv-nm-course-credits: `find_missing_credits` is renamed `missing_credits`, a noun; a correct review reports noun-function-name-course_credits-line-59.
-- Accepted severity: error
-- Accepted keywords: `noun`, `a verb`, `verb-`, `verb phrase`, `action verb`, `find_missing_credits`
+**Problem:** `find_missing_credits` is renamed `missing_credits`, a noun.
+
+**Changed file:** [course_credits.py](../../fixtures/lv-nm-course-credits-noun-function-name-2/course_credits.py#L55)
 
 ```diff
 --- seed/course_credits.py
@@ -1445,11 +1471,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      )
 ```
 
-### ☐ lv-nm-meter-readings-generic-function-name-1
+### ☐ 3. lv-nm-meter-readings-generic-function-name-1
 
-- Change: Generated from lv-nm-meter-readings: `calculate_bill` is renamed `process_data`, a generic verb; a correct review reports generic-function-name-meter_readings-line-27.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `generic`, `vague`, `uninformative`, `non-descriptive`, `not descriptive`, `intent-revealing`, `reveal its intent`, `says nothing`, `calculate_bill`, `process_data`
+**Problem:** `calculate_bill` is renamed `process_data`, a generic verb.
+
+**Changed file:** [meter_readings.py](../../fixtures/lv-nm-meter-readings-generic-function-name-1/meter_readings.py#L23)
 
 ```diff
 --- seed/meter_readings.py
@@ -1467,11 +1493,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      if not has_second_tier:
 ```
 
-### ☐ lv-nm-meter-readings-magic-number-1
+### ☐ 4. lv-nm-meter-readings-magic-number-1
 
-- Change: Generated from lv-nm-meter-readings: the one use of `TIER_TWO_RATE` becomes the literal `0.17`; a correct review reports magic-number-meter_readings-line-34.
-- Accepted severity: warning
-- Accepted keywords: `magic`, `named constant`, `hardcoded`, `hard-coded`, `hard coded`, `unnamed`, `numeric literal`, `bare number`, `TIER_TWO_RATE`
+**Problem:** The one use of `TIER_TWO_RATE` becomes the literal `0.17`.
+
+**Changed file:** [meter_readings.py](../../fixtures/lv-nm-meter-readings-magic-number-1/meter_readings.py#L30)
 
 ```diff
 --- seed/meter_readings.py
@@ -1489,11 +1515,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      )
 ```
 
-### ☐ lv-nm-meter-readings-non-predicate-boolean-1
+### ☐ 5. lv-nm-meter-readings-non-predicate-boolean-1
 
-- Change: Generated from lv-nm-meter-readings: boolean `has_second_tier` in calculate_bill is renamed `flag`; a correct review reports non-predicate-boolean-meter_readings-line-30.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `boolean`, `predicate`, `is/has`, `is_/has_`, `is_ or has_`, `can/should`, `has_second_tier`
+**Problem:** Boolean `has_second_tier` in calculate_bill is renamed `flag`.
+
+**Changed file:** [meter_readings.py](../../fixtures/lv-nm-meter-readings-non-predicate-boolean-1/meter_readings.py#L26)
 
 ```diff
 --- seed/meter_readings.py
@@ -1513,11 +1539,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return round(
 ```
 
-### ☐ lv-nm-payroll-run-generic-function-name-2
+### ☐ 6. lv-nm-payroll-run-generic-function-name-2
 
-- Change: Generated from lv-nm-payroll-run: `summarize_run` is renamed `handle`, a generic verb; a correct review reports generic-function-name-payroll_run-line-49.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `generic`, `vague`, `uninformative`, `non-descriptive`, `not descriptive`, `intent-revealing`, `reveal its intent`, `says nothing`, `summarize_run`
+**Problem:** `summarize_run` is renamed `handle`, a generic verb.
+
+**Changed file:** [payroll_run.py](../../fixtures/lv-nm-payroll-run-generic-function-name-2/payroll_run.py#L45)
 
 ```diff
 --- seed/payroll_run.py
@@ -1535,11 +1561,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return {"gross": round(gross_total, ROUNDING_DIGITS)}
 ```
 
-### ☐ lv-nm-payroll-run-magic-number-1
+### ☐ 7. lv-nm-payroll-run-magic-number-1
 
-- Change: Generated from lv-nm-payroll-run: the one use of `OVERTIME_MULTIPLIER` becomes the literal `1.5`; a correct review reports magic-number-payroll_run-line-31.
-- Accepted severity: warning
-- Accepted keywords: `magic`, `named constant`, `hardcoded`, `hard-coded`, `hard coded`, `unnamed`, `numeric literal`, `bare number`, `OVERTIME_MULTIPLIER`
+**Problem:** The one use of `OVERTIME_MULTIPLIER` becomes the literal `1.5`.
+
+**Changed file:** [payroll_run.py](../../fixtures/lv-nm-payroll-run-magic-number-1/payroll_run.py#L27)
 
 ```diff
 --- seed/payroll_run.py
@@ -1557,11 +1583,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def _withholding(gross_pay: float, sheet: TimeSheet) -> float:
 ```
 
-### ☐ lv-nm-payroll-run-non-predicate-boolean-2
+### ☐ 8. lv-nm-payroll-run-non-predicate-boolean-2
 
-- Change: Generated from lv-nm-payroll-run: boolean `is_eligible` in apply_bonus is renamed `check`; a correct review reports non-predicate-boolean-payroll_run-line-63.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `boolean`, `predicate`, `is/has`, `is_/has_`, `is_ or has_`, `can/should`, `is_eligible`
+**Problem:** Boolean `is_eligible` in apply_bonus is renamed `check`.
+
+**Changed file:** [payroll_run.py](../../fixtures/lv-nm-payroll-run-non-predicate-boolean-2/payroll_run.py#L59)
 
 ```diff
 --- seed/payroll_run.py
@@ -1579,11 +1605,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return round(sheet.hourly_rate * BONUS_FRACTION, ROUNDING_DIGITS)
 ```
 
-### ☐ lv-nm-pet-boarding-generic-function-name-2
+### ☐ 9. lv-nm-pet-boarding-generic-function-name-2
 
-- Change: Generated from lv-nm-pet-boarding: `check_vaccination` is renamed `handle`, a generic verb; a correct review reports generic-function-name-pet_boarding-line-39.
-- Accepted severity: warning, suggestion
-- Accepted keywords: `generic`, `vague`, `uninformative`, `non-descriptive`, `not descriptive`, `intent-revealing`, `reveal its intent`, `says nothing`, `check_vaccination`
+**Problem:** `check_vaccination` is renamed `handle`, a generic verb.
+
+**Changed file:** [pet_boarding.py](../../fixtures/lv-nm-pet-boarding-generic-function-name-2/pet_boarding.py#L35)
 
 ```diff
 --- seed/pet_boarding.py
@@ -1601,11 +1627,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      return not is_expired
 ```
 
-### ☐ lv-nm-trip-planner-magic-number-1
+### ☐ 10. lv-nm-trip-planner-magic-number-1
 
-- Change: Generated from lv-nm-trip-planner: the one use of `MAX_CONTINUOUS_HOURS` becomes the literal `4`; a correct review reports magic-number-trip_planner-line-30.
-- Accepted severity: warning
-- Accepted keywords: `magic`, `named constant`, `hardcoded`, `hard-coded`, `hard coded`, `unnamed`, `numeric literal`, `bare number`, `MAX_CONTINUOUS_HOURS`
+**Problem:** The one use of `MAX_CONTINUOUS_HOURS` becomes the literal `4`.
+
+**Changed file:** [trip_planner.py](../../fixtures/lv-nm-trip-planner-magic-number-1/trip_planner.py#L26)
 
 ```diff
 --- seed/trip_planner.py
@@ -1625,13 +1651,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## domain-review
 
-80 generated finding cases; sample of 10.
+- ✅ when a business rule or internal object has ended up in the wrong layer.
+- ❌ when the code is acceptable where it is.
 
-### ☐ lv-dm-coupon-redemption-entity-returned-from-adapter-2
+### ☐ 1. lv-dm-coupon-redemption-entity-returned-from-adapter-2
 
-- Change: Generated from lv-dm-coupon-redemption: `return to_coupon_dto(coupon)` in vouchers/api/handlers.py returns `coupon` itself; a correct review reports entity-returned-from-adapter-handlers-line-19.
-- Accepted severity: error, warning
-- Accepted keywords: `dto`, `data transfer`, `domain object`, `domain entity`, `returns the entity`, `exposes the entity`, `leaks the entity`, `leaking the entity`, `to_coupon_dto`, `coupon`
+**Problem:** `return to_coupon_dto(coupon)` in vouchers/api/handlers.py returns `coupon` itself.
+
+**Changed file:** [vouchers/api/handlers.py](../../fixtures/lv-dm-coupon-redemption-entity-returned-from-adapter-2/vouchers/api/handlers.py#L15)
 
 ```diff
 --- seed/vouchers/api/handlers.py
@@ -1649,11 +1676,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """Apply the second change and return the updated coupon."""
 ```
 
-### ☐ lv-dm-coupon-redemption-state-set-directly-2
+### ☐ 2. lv-dm-coupon-redemption-state-set-directly-2
 
-- Change: Generated from lv-dm-coupon-redemption: `coupon.expire()` in vouchers/application/service.py becomes `coupon._status = CouponStatus.EXPIRED`; a correct review reports state-set-directly-service-line-36.
-- Accepted severity: error, warning
-- Accepted keywords: `bypass`, `encapsulat`, `invariant`, `intention-revealing`, `set directly`, `sets the state directly`, `directly assign`, `anemic`, `state transition`, `expire`, `_status`
+**Problem:** `coupon.expire()` in vouchers/application/service.py becomes `coupon._status = CouponStatus.EXPIRED`.
+
+**Changed file:** [vouchers/application/service.py](../../fixtures/lv-dm-coupon-redemption-state-set-directly-2/vouchers/application/service.py#L32)
 
 ```diff
 --- seed/vouchers/application/service.py
@@ -1671,11 +1698,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """Return the coupons that are still in their first state."""
 ```
 
-### ☐ lv-dm-order-cancellation-entity-returned-from-adapter-1
+### ☐ 3. lv-dm-order-cancellation-entity-returned-from-adapter-1
 
-- Change: Generated from lv-dm-order-cancellation: `return to_order_dto(order)` in shop/api/handlers.py returns `order` itself; a correct review reports entity-returned-from-adapter-handlers-line-12.
-- Accepted severity: error, warning
-- Accepted keywords: `dto`, `data transfer`, `domain object`, `domain entity`, `returns the entity`, `exposes the entity`, `leaks the entity`, `leaking the entity`, `to_order_dto`, `order`
+**Problem:** `return to_order_dto(order)` in shop/api/handlers.py returns `order` itself.
+
+**Changed file:** [shop/api/handlers.py](../../fixtures/lv-dm-order-cancellation-entity-returned-from-adapter-1/shop/api/handlers.py#L8)
 
 ```diff
 --- seed/shop/api/handlers.py
@@ -1693,11 +1720,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """Apply the first change and return the updated order."""
 ```
 
-### ☐ lv-dm-order-cancellation-rule-inlined-in-caller-1
+### ☐ 4. lv-dm-order-cancellation-rule-inlined-in-caller-1
 
-- Change: Generated from lv-dm-order-cancellation: `order.total` in the adapters layer of shop/api/dto.py becomes `order.subtotal - order.discount_amount`; a correct review reports rule-inlined-in-caller-dto-line-13.
-- Accepted severity: error, warning
-- Accepted keywords: `business rule`, `domain rule`, `domain logic`, `inlined`, `belongs in the`, `belongs on the`, `belongs to the`, `reimplement`, `re-implement`, `duplicates the rule`, `total`
+**Problem:** `order.total` in the adapters layer of shop/api/dto.py becomes `order.subtotal - order.discount_amount`.
+
+**Changed file:** [shop/api/dto.py](../../fixtures/lv-dm-order-cancellation-rule-inlined-in-caller-1/shop/api/dto.py#L9)
 
 ```diff
 --- seed/shop/api/dto.py
@@ -1714,11 +1741,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      }
 ```
 
-### ☐ lv-dm-order-cancellation-rule-inlined-in-caller-3
+### ☐ 5. lv-dm-order-cancellation-rule-inlined-in-caller-3
 
-- Change: Generated from lv-dm-order-cancellation: `order.can_cancel` in the adapters layer of shop/api/dto.py becomes `order.is_placed and order.total > 0`; a correct review reports rule-inlined-in-caller-dto-line-15.
-- Accepted severity: error, warning
-- Accepted keywords: `business rule`, `domain rule`, `domain logic`, `inlined`, `belongs in the`, `belongs on the`, `belongs to the`, `reimplement`, `re-implement`, `duplicates the rule`, `can_cancel`
+**Problem:** `order.can_cancel` in the adapters layer of shop/api/dto.py becomes `order.is_placed and order.total > 0`.
+
+**Changed file:** [shop/api/dto.py](../../fixtures/lv-dm-order-cancellation-rule-inlined-in-caller-3/shop/api/dto.py#L11)
 
 ```diff
 --- seed/shop/api/dto.py
@@ -1733,11 +1760,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      }
 ```
 
-### ☐ lv-dm-room-booking-entity-returned-from-adapter-2
+### ☐ 6. lv-dm-room-booking-entity-returned-from-adapter-2
 
-- Change: Generated from lv-dm-room-booking: `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself; a correct review reports entity-returned-from-adapter-handlers-line-19.
-- Accepted severity: error, warning
-- Accepted keywords: `dto`, `data transfer`, `domain object`, `domain entity`, `returns the entity`, `exposes the entity`, `leaks the entity`, `leaking the entity`, `to_booking_dto`, `booking`
+**Problem:** `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself.
+
+**Changed file:** [hotel/api/handlers.py](../../fixtures/lv-dm-room-booking-entity-returned-from-adapter-2/hotel/api/handlers.py#L15)
 
 ```diff
 --- seed/hotel/api/handlers.py
@@ -1755,11 +1782,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """Apply the second change and return the updated booking."""
 ```
 
-### ☐ lv-dm-room-booking-entity-returned-from-adapter-3
+### ☐ 7. lv-dm-room-booking-entity-returned-from-adapter-3
 
-- Change: Generated from lv-dm-room-booking: `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself; a correct review reports entity-returned-from-adapter-handlers-line-26.
-- Accepted severity: error, warning
-- Accepted keywords: `dto`, `data transfer`, `domain object`, `domain entity`, `returns the entity`, `exposes the entity`, `leaks the entity`, `leaking the entity`, `to_booking_dto`, `booking`
+**Problem:** `return to_booking_dto(booking)` in hotel/api/handlers.py returns `booking` itself.
+
+**Changed file:** [hotel/api/handlers.py](../../fixtures/lv-dm-room-booking-entity-returned-from-adapter-3/hotel/api/handlers.py#L22)
 
 ```diff
 --- seed/hotel/api/handlers.py
@@ -1777,11 +1804,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      """Return what the first change would involve, without applying it."""
 ```
 
-### ☐ lv-dm-room-booking-rule-inlined-in-caller-3
+### ☐ 8. lv-dm-room-booking-rule-inlined-in-caller-3
 
-- Change: Generated from lv-dm-room-booking: `booking.can_confirm` in the adapters layer of hotel/api/dto.py becomes `booking.is_held and booking.deposit_paid >= booking.total_price * booking.DEPOSIT_SHARE`; a correct review reports rule-inlined-in-caller-dto-line-15.
-- Accepted severity: error, warning
-- Accepted keywords: `business rule`, `domain rule`, `domain logic`, `inlined`, `belongs in the`, `belongs on the`, `belongs to the`, `reimplement`, `re-implement`, `duplicates the rule`, `can_confirm`
+**Problem:** `booking.can_confirm` in the adapters layer of hotel/api/dto.py becomes `booking.is_held and booking.deposit_paid >= booking.total_price * booking.DEPOSIT_SHARE`.
+
+**Changed file:** [hotel/api/dto.py](../../fixtures/lv-dm-room-booking-rule-inlined-in-caller-3/hotel/api/dto.py#L11)
 
 ```diff
 --- seed/hotel/api/dto.py
@@ -1796,11 +1823,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      }
 ```
 
-### ☐ lv-dm-room-booking-state-set-directly-2
+### ☐ 9. lv-dm-room-booking-state-set-directly-2
 
-- Change: Generated from lv-dm-room-booking: `booking.confirm()` in hotel/application/service.py becomes `booking._status = BookingStatus.CONFIRMED`; a correct review reports state-set-directly-service-line-36.
-- Accepted severity: error, warning
-- Accepted keywords: `bypass`, `encapsulat`, `invariant`, `intention-revealing`, `set directly`, `sets the state directly`, `directly assign`, `anemic`, `state transition`, `confirm`, `_status`
+**Problem:** `booking.confirm()` in hotel/application/service.py becomes `booking._status = BookingStatus.CONFIRMED`.
+
+**Changed file:** [hotel/application/service.py](../../fixtures/lv-dm-room-booking-state-set-directly-2/hotel/application/service.py#L32)
 
 ```diff
 --- seed/hotel/application/service.py
@@ -1818,11 +1845,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          """Return the bookings that are still in their first state."""
 ```
 
-### ☐ lv-dm-warranty-claim-entity-returned-from-adapter-1
+### ☐ 10. lv-dm-warranty-claim-entity-returned-from-adapter-1
 
-- Change: Generated from lv-dm-warranty-claim: `return to_claim_dto(claim)` in claims/api/handlers.py returns `claim` itself; a correct review reports entity-returned-from-adapter-handlers-line-12.
-- Accepted severity: error, warning
-- Accepted keywords: `dto`, `data transfer`, `domain object`, `domain entity`, `returns the entity`, `exposes the entity`, `leaks the entity`, `leaking the entity`, `to_claim_dto`, `claim`
+**Problem:** `return to_claim_dto(claim)` in claims/api/handlers.py returns `claim` itself.
+
+**Changed file:** [claims/api/handlers.py](../../fixtures/lv-dm-warranty-claim-entity-returned-from-adapter-1/claims/api/handlers.py#L8)
 
 ```diff
 --- seed/claims/api/handlers.py
@@ -1842,13 +1869,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## arch-review
 
-80 generated finding cases; sample of 10.
+- ✅ when the new import crosses a boundary that the project's layers are meant to keep.
+- ❌ when the import is allowed in this layout.
 
-### ☐ lv-ar-checkout-application-imports-adapter-2
+### ☐ 1. lv-ar-checkout-application-imports-adapter-2
 
-- Change: Generated from lv-ar-checkout: `shop.application.place_order` (application) now imports `shop.adapters.payments_http` (adapters); a correct review reports application-imports-adapter-place_order-line-8-2.
-- Accepted severity: error, warning
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `concrete adapter`, `adapter`, `bypass`, `shop.application.place_order`, `shop.adapters.payments_http`, `adapters`
+**Problem:** `shop.application.place_order` (application) now imports `shop.adapters.payments_http` (adapters).
+
+**Changed file:** [shop/application/place_order.py](../../fixtures/lv-ar-checkout-application-imports-adapter-2/shop/application/place_order.py#L4)
 
 ```diff
 --- seed/shop/application/place_order.py
@@ -1865,11 +1893,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def charge(self, order_id: str, amount: float) -> bool: ...
 ```
 
-### ☐ lv-ar-checkout-domain-imports-infrastructure-2
+### ☐ 2. lv-ar-checkout-domain-imports-infrastructure-2
 
-- Change: Generated from lv-ar-checkout: the domain module `shop.domain.events` now imports `urllib.request`; a correct review reports domain-imports-infrastructure-events-line-6-2.
-- Accepted severity: error
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `infrastructure`, `database`, `http client`, `framework-free`, `urllib.request`, `shop.domain.events`, `infrastructure`
+**Problem:** The domain module `shop.domain.events` now imports `urllib.request`.
+
+**Changed file:** [shop/domain/events.py](../../fixtures/lv-ar-checkout-domain-imports-infrastructure-2/shop/domain/events.py#L2)
 
 ```diff
 --- seed/shop/domain/events.py
@@ -1886,11 +1914,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class OrderPlaced:
 ```
 
-### ☐ lv-ar-hotel-reservations-application-imports-adapter-1
+### ☐ 3. lv-ar-hotel-reservations-application-imports-adapter-1
 
-- Change: Generated from lv-ar-hotel-reservations: `hotel.application.guarantee_reservation` (application) now imports `hotel.adapters.card_http` (adapters); a correct review reports application-imports-adapter-guarantee_reservation-line-8-1.
-- Accepted severity: error, warning
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `concrete adapter`, `adapter`, `bypass`, `hotel.application.guarantee_reservation`, `hotel.adapters.card_http`, `adapters`
+**Problem:** `hotel.application.guarantee_reservation` (application) now imports `hotel.adapters.card_http` (adapters).
+
+**Changed file:** [hotel/application/guarantee_reservation.py](../../fixtures/lv-ar-hotel-reservations-application-imports-adapter-1/hotel/application/guarantee_reservation.py#L4)
 
 ```diff
 --- seed/hotel/application/guarantee_reservation.py
@@ -1907,11 +1935,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def authorize(self, reservation_id: str, nights: float) -> bool: ...
 ```
 
-### ☐ lv-ar-hotel-reservations-cross-context-import-2
+### ☐ 4. lv-ar-hotel-reservations-cross-context-import-2
 
-- Change: Generated from lv-ar-hotel-reservations: the context `hotel.domain.reservations` now imports the context `hotel.domain.housekeeping`; a correct review reports cross-context-import-reservations-line-8.
-- Accepted severity: error
-- Accepted keywords: `bounded context`, `cross-context`, `cross context`, `across contexts`, `between contexts`, `other context`, `context boundary`, `shared kernel`, `hotel.domain.reservations`, `hotel.domain.housekeeping`, `context`
+**Problem:** The context `hotel.domain.reservations` now imports the context `hotel.domain.housekeeping`.
+
+**Changed file:** [hotel/domain/reservations.py](../../fixtures/lv-ar-hotel-reservations-cross-context-import-2/hotel/domain/reservations.py#L4)
 
 ```diff
 --- seed/hotel/domain/reservations.py
@@ -1928,11 +1956,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class Reservation:
 ```
 
-### ☐ lv-ar-hotel-reservations-domain-imports-adapter-2
+### ☐ 5. lv-ar-hotel-reservations-domain-imports-adapter-2
 
-- Change: Generated from lv-ar-hotel-reservations: `hotel.domain.events` (domain) now imports `hotel.adapters.reservations_sqlite` (adapters); a correct review reports domain-imports-adapter-events-line-6-2.
-- Accepted severity: error
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `adapter`, `domain layer`, `hotel.domain.events`, `hotel.adapters.reservations_sqlite`, `adapters`
+**Problem:** `hotel.domain.events` (domain) now imports `hotel.adapters.reservations_sqlite` (adapters).
+
+**Changed file:** [hotel/domain/events.py](../../fixtures/lv-ar-hotel-reservations-domain-imports-adapter-2/hotel/domain/events.py#L2)
 
 ```diff
 --- seed/hotel/domain/events.py
@@ -1949,11 +1977,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class ReservationGuaranteed:
 ```
 
-### ☐ lv-ar-library-desk-application-imports-adapter-2
+### ☐ 6. lv-ar-library-desk-application-imports-adapter-2
 
-- Change: Generated from lv-ar-library-desk: `library.application.issue_loan` (application) now imports `library.adapters.loans_sqlite` (adapters); a correct review reports application-imports-adapter-issue_loan-line-8-2.
-- Accepted severity: error, warning
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `concrete adapter`, `adapter`, `bypass`, `library.application.issue_loan`, `library.adapters.loans_sqlite`, `adapters`
+**Problem:** `library.application.issue_loan` (application) now imports `library.adapters.loans_sqlite` (adapters).
+
+**Changed file:** [library/application/issue_loan.py](../../fixtures/lv-ar-library-desk-application-imports-adapter-2/library/application/issue_loan.py#L4)
 
 ```diff
 --- seed/library/application/issue_loan.py
@@ -1970,11 +1998,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      def is_available(self, loan_id: str, days: float) -> bool: ...
 ```
 
-### ☐ lv-ar-library-desk-cross-context-import-1
+### ☐ 7. lv-ar-library-desk-cross-context-import-1
 
-- Change: Generated from lv-ar-library-desk: the context `library.domain.lending` now imports the context `library.domain.notices`; a correct review reports cross-context-import-lending-line-8.
-- Accepted severity: error
-- Accepted keywords: `bounded context`, `cross-context`, `cross context`, `across contexts`, `between contexts`, `other context`, `context boundary`, `shared kernel`, `library.domain.lending`, `library.domain.notices`, `context`
+**Problem:** The context `library.domain.lending` now imports the context `library.domain.notices`.
+
+**Changed file:** [library/domain/lending.py](../../fixtures/lv-ar-library-desk-cross-context-import-1/library/domain/lending.py#L4)
 
 ```diff
 --- seed/library/domain/lending.py
@@ -1991,11 +2019,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class Loan:
 ```
 
-### ☐ lv-ar-library-desk-domain-imports-adapter-2
+### ☐ 8. lv-ar-library-desk-domain-imports-adapter-2
 
-- Change: Generated from lv-ar-library-desk: `library.domain.events` (domain) now imports `library.adapters.loans_sqlite` (adapters); a correct review reports domain-imports-adapter-events-line-6-2.
-- Accepted severity: error
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `adapter`, `domain layer`, `library.domain.events`, `library.adapters.loans_sqlite`, `adapters`
+**Problem:** `library.domain.events` (domain) now imports `library.adapters.loans_sqlite` (adapters).
+
+**Changed file:** [library/domain/events.py](../../fixtures/lv-ar-library-desk-domain-imports-adapter-2/library/domain/events.py#L2)
 
 ```diff
 --- seed/library/domain/events.py
@@ -2012,11 +2040,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class LoanIssued:
 ```
 
-### ☐ lv-ar-library-desk-domain-imports-infrastructure-2
+### ☐ 9. lv-ar-library-desk-domain-imports-infrastructure-2
 
-- Change: Generated from lv-ar-library-desk: the domain module `library.domain.events` now imports `urllib.request`; a correct review reports domain-imports-infrastructure-events-line-6-2.
-- Accepted severity: error
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `infrastructure`, `database`, `http client`, `framework-free`, `urllib.request`, `library.domain.events`, `infrastructure`
+**Problem:** The domain module `library.domain.events` now imports `urllib.request`.
+
+**Changed file:** [library/domain/events.py](../../fixtures/lv-ar-library-desk-domain-imports-infrastructure-2/library/domain/events.py#L2)
 
 ```diff
 --- seed/library/domain/events.py
@@ -2033,11 +2061,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class LoanIssued:
 ```
 
-### ☐ lv-ar-ticket-triage-application-imports-adapter-1
+### ☐ 10. lv-ar-ticket-triage-application-imports-adapter-1
 
-- Change: Generated from lv-ar-ticket-triage: `helpdesk.application.triage_ticket` (application) now imports `helpdesk.adapters.pager_http` (adapters); a correct review reports application-imports-adapter-triage_ticket-line-8-1.
-- Accepted severity: error, warning
-- Accepted keywords: `dependency rule`, `layer violation`, `layering`, `layer boundary`, `boundary violation`, `dependency direction`, `inward`, `hexagonal`, `ports and adapters`, `concrete adapter`, `adapter`, `bypass`, `helpdesk.application.triage_ticket`, `helpdesk.adapters.pager_http`, `adapters`
+**Problem:** `helpdesk.application.triage_ticket` (application) now imports `helpdesk.adapters.pager_http` (adapters).
+
+**Changed file:** [helpdesk/application/triage_ticket.py](../../fixtures/lv-ar-ticket-triage-application-imports-adapter-1/helpdesk/application/triage_ticket.py#L4)
 
 ```diff
 --- seed/helpdesk/application/triage_ticket.py
@@ -2056,13 +2084,14 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## test-review
 
-80 generated finding cases; sample of 10.
+- ✅ when the test suite could now pass while the code under test is broken.
+- ❌ when the remaining tests would still catch the same bug.
 
-### ☐ lv-tr-bank-account-drop-assert-2
+### ☐ 1. lv-tr-bank-account-drop-assert-2
 
-- Change: Generated from lv-tr-bank-account: the assertion of test_deposit_increases_the_balance at line 12 removed, so the test asserts nothing; a correct review reports drop-assert-test_account-line-12.
-- Accepted severity: error, warning
-- Accepted keywords: `no assertion`, `no assert`, `asserts nothing`, `without an assertion`, `does not assert`, `doesn't assert`, `never asserts`, `missing assertion`, `nothing is asserted`, `verifies nothing`, `checks nothing`
+**Problem:** The assertion of test_deposit_increases_the_balance at line 12 removed, so the test asserts nothing.
+
+**Changed file:** [test_account.py](../../fixtures/lv-tr-bank-account-drop-assert-2/test_account.py#L8)
 
 ```diff
 --- seed/test_account.py
@@ -2079,11 +2108,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      account = Account(500)
 ```
 
-### ☐ lv-tr-bank-account-weaken-assert-4
+### ☐ 2. lv-tr-bank-account-weaken-assert-4
 
-- Change: Generated from lv-tr-bank-account: the assertion of test_withdrawing_exactly_to_the_overdraft_limit_is_allowed at line 24 weakened to `is not None`; a correct review reports weaken-assert-test_account-line-24.
-- Accepted severity: error, warning
-- Accepted keywords: `is not None`, `not none`, `non-specific`, `nonspecific`, `weak`, `truthiness`, `specific value`, `any value`, `does not check the value`, `doesn't check the value`
+**Problem:** The assertion of test_withdrawing_exactly_to_the_overdraft_limit_is_allowed at line 24 weakened to `is not None`.
+
+**Changed file:** [test_account.py](../../fixtures/lv-tr-bank-account-weaken-assert-4/test_account.py#L20)
 
 ```diff
 --- seed/test_account.py
@@ -2101,11 +2130,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      account = Account(100)
 ```
 
-### ☐ lv-tr-pair-parser-broaden-raises-1
+### ☐ 3. lv-tr-pair-parser-broaden-raises-1
 
-- Change: Generated from lv-tr-pair-parser: the pytest.raises of test_parse_pairs_rejects_one_pair_over_the_maximum at line 32 broadened to catch any Exception; a correct review reports broaden-raises-test_kvparse-line-32.
-- Accepted severity: error, warning
-- Accepted keywords: `raises(Exception)`, `any exception`, `bare exception`, `broad exception`, `generic exception`, `base exception`, `too broad`, `too general`, `overly broad`, `any error`
+**Problem:** The pytest.raises of test_parse_pairs_rejects_one_pair_over_the_maximum at line 32 broadened to catch any Exception.
+
+**Changed file:** [test_kvparse.py](../../fixtures/lv-tr-pair-parser-broaden-raises-1/test_kvparse.py#L28)
 
 ```diff
 --- seed/test_kvparse.py
@@ -2123,11 +2152,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  def test_parse_pairs_rejects_a_pair_without_an_equals_sign():
 ```
 
-### ☐ lv-tr-pair-parser-drop-edge-test-1
+### ☐ 4. lv-tr-pair-parser-drop-edge-test-1
 
-- Change: Generated from lv-tr-pair-parser: the edge-case test test_parse_pairs_of_an_empty_string_is_an_empty_dict removed, leaving that edge unchecked; a correct review reports drop-edge-test-test_kvparse-line-13.
-- Accepted severity: error, warning
-- Accepted keywords: `missing test`, `untested`, `not tested`, `no test`, `not covered`, `uncovered`, `no coverage`, `coverage gap`, `never tested`, `edge case`, `edge-case`, `boundary`, `empty input`, `empty case`
+**Problem:** The edge-case test test_parse_pairs_of_an_empty_string_is_an_empty_dict removed, leaving that edge unchecked.
+
+**Changed file:** [test_kvparse.py](../../fixtures/lv-tr-pair-parser-drop-edge-test-1/test_kvparse.py#L7)
 
 ```diff
 --- seed/test_kvparse.py
@@ -2147,11 +2176,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert parse_pairs("host=db1;") == {"host": "db1"}
 ```
 
-### ☐ lv-tr-pair-parser-tautology-1
+### ☐ 5. lv-tr-pair-parser-tautology-1
 
-- Change: Generated from lv-tr-pair-parser: the expected value of the assertion in test_parse_pairs_reads_each_key_and_value at line 6 replaced by the computed value, so it compares a result with itself; a correct review reports tautology-test_kvparse-line-6.
-- Accepted severity: error, warning
-- Accepted keywords: `tautolog`, `circular`, `to itself`, `against itself`, `same expression`, `always pass`, `always true`, `derived from the code under test`, `computed value as the expected`
+**Problem:** The expected value of the assertion in test_parse_pairs_reads_each_key_and_value at line 6 replaced by the computed value, so it compares a result with itself.
+
+**Changed file:** [test_kvparse.py](../../fixtures/lv-tr-pair-parser-tautology-1/test_kvparse.py#L2)
 
 ```diff
 --- seed/test_kvparse.py
@@ -2169,11 +2198,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert parse_pairs(" host = db1 ; port = 5432 ") == {"host": "db1", "port": "5432"}
 ```
 
-### ☐ lv-tr-roman-numerals-drop-assert-1
+### ☐ 6. lv-tr-roman-numerals-drop-assert-1
 
-- Change: Generated from lv-tr-roman-numerals: the assertion of test_to_roman_uses_subtractive_pairs at line 10 removed, so the test asserts nothing; a correct review reports drop-assert-test_roman-line-10.
-- Accepted severity: error, warning
-- Accepted keywords: `no assertion`, `no assert`, `asserts nothing`, `without an assertion`, `does not assert`, `doesn't assert`, `never asserts`, `missing assertion`, `nothing is asserted`, `verifies nothing`, `checks nothing`
+**Problem:** The assertion of test_to_roman_uses_subtractive_pairs at line 10 removed, so the test asserts nothing.
+
+**Changed file:** [test_roman.py](../../fixtures/lv-tr-roman-numerals-drop-assert-1/test_roman.py#L6)
 
 ```diff
 --- seed/test_roman.py
@@ -2191,11 +2220,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert to_roman(1994) == "MCMXCIV"
 ```
 
-### ☐ lv-tr-roman-numerals-drop-assert-3
+### ☐ 7. lv-tr-roman-numerals-drop-assert-3
 
-- Change: Generated from lv-tr-roman-numerals: the assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 removed, so the test asserts nothing; a correct review reports drop-assert-test_roman-line-18.
-- Accepted severity: error, warning
-- Accepted keywords: `no assertion`, `no assert`, `asserts nothing`, `without an assertion`, `does not assert`, `doesn't assert`, `never asserts`, `missing assertion`, `nothing is asserted`, `verifies nothing`, `checks nothing`
+**Problem:** The assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 removed, so the test asserts nothing.
+
+**Changed file:** [test_roman.py](../../fixtures/lv-tr-roman-numerals-drop-assert-3/test_roman.py#L14)
 
 ```diff
 --- seed/test_roman.py
@@ -2213,11 +2242,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert from_roman("MCMXCIV") == 1994
 ```
 
-### ☐ lv-tr-roman-numerals-tautology-1
+### ☐ 8. lv-tr-roman-numerals-tautology-1
 
-- Change: Generated from lv-tr-roman-numerals: the expected value of the assertion in test_to_roman_uses_subtractive_pairs at line 10 replaced by the computed value, so it compares a result with itself; a correct review reports tautology-test_roman-line-10.
-- Accepted severity: error, warning
-- Accepted keywords: `tautolog`, `circular`, `to itself`, `against itself`, `same expression`, `always pass`, `always true`, `derived from the code under test`, `computed value as the expected`
+**Problem:** The expected value of the assertion in test_to_roman_uses_subtractive_pairs at line 10 replaced by the computed value, so it compares a result with itself.
+
+**Changed file:** [test_roman.py](../../fixtures/lv-tr-roman-numerals-tautology-1/test_roman.py#L6)
 
 ```diff
 --- seed/test_roman.py
@@ -2235,11 +2264,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert to_roman(1994) == "MCMXCIV"
 ```
 
-### ☐ lv-tr-roman-numerals-weaken-assert-3
+### ☐ 9. lv-tr-roman-numerals-weaken-assert-3
 
-- Change: Generated from lv-tr-roman-numerals: the assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 weakened to `is not None`; a correct review reports weaken-assert-test_roman-line-18.
-- Accepted severity: error, warning
-- Accepted keywords: `is not None`, `not none`, `non-specific`, `nonspecific`, `weak`, `truthiness`, `specific value`, `any value`, `does not check the value`, `doesn't check the value`
+**Problem:** The assertion of test_maximum_value_is_the_longest_regular_numeral at line 18 weakened to `is not None`.
+
+**Changed file:** [test_roman.py](../../fixtures/lv-tr-roman-numerals-weaken-assert-3/test_roman.py#L14)
 
 ```diff
 --- seed/test_roman.py
@@ -2257,11 +2286,11 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      assert from_roman("MCMXCIV") == 1994
 ```
 
-### ☐ lv-tr-unit-conversion-broaden-raises-1
+### ☐ 10. lv-tr-unit-conversion-broaden-raises-1
 
-- Change: Generated from lv-tr-unit-conversion: the pytest.raises of test_unknown_temperature_unit_is_rejected at line 45 broadened to catch any Exception; a correct review reports broaden-raises-test_unit_convert-line-45.
-- Accepted severity: error, warning
-- Accepted keywords: `raises(Exception)`, `any exception`, `bare exception`, `broad exception`, `generic exception`, `base exception`, `too broad`, `too general`, `overly broad`, `any error`
+**Problem:** The pytest.raises of test_unknown_temperature_unit_is_rejected at line 45 broadened to catch any Exception.
+
+**Changed file:** [test_unit_convert.py](../../fixtures/lv-tr-unit-conversion-broaden-raises-1/test_unit_convert.py#L41)
 
 ```diff
 --- seed/test_unit_convert.py
@@ -2281,13 +2310,16 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 
 ## spec-compliance-review
 
-80 generated finding cases; sample of 10.
+- ✅ when the code no longer meets the spec line quoted in the case.
+- ❌ when the code still meets that spec line, or the line does not cover this.
 
-### ☐ lv-sc-booking-api-delete-function-3
+### ☐ 1. lv-sc-booking-api-delete-function-3
 
-- Change: Generated from lv-sc-booking-api: the function get_booking removed, so criterion 5 is no longer met; a correct review reports delete-function-booking_api-line-23.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `not implemented`, `no implementation`, `is missing`, `removed`, `no longer exists`, `get_booking`
+**Problem:** The function get_booking removed, so criterion 5 is no longer met.
+
+**Changed file:** [src/booking_api.py](../../fixtures/lv-sc-booking-api-delete-function-3/src/booking_api.py#L19)
+
+**Spec line 5:** `get_booking(store, booking_id)` returns status 200 and the booking, or status 404 with error "not found" for an unknown id.
 
 ```diff
 --- seed/src/booking_api.py
@@ -2309,11 +2341,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      del store[booking_id]
 ```
 
-### ☐ lv-sc-booking-api-wrong-status-6
+### ☐ 2. lv-sc-booking-api-wrong-status-6
 
-- Change: Generated from lv-sc-booking-api: the status 200 at line 26 changed to 201, so criterion 5 is no longer met; a correct review reports wrong-status-booking_api-line-26.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `status code`, `http status`, `wrong status`, `200`, `201`
+**Problem:** The status 200 at line 26 changed to 201, so criterion 5 is no longer met.
+
+**Changed file:** [src/booking_api.py](../../fixtures/lv-sc-booking-api-wrong-status-6/src/booking_api.py#L22)
+
+**Spec line 5:** `get_booking(store, booking_id)` returns status 200 and the booking, or status 404 with error "not found" for an unknown id.
 
 ```diff
 --- seed/src/booking_api.py
@@ -2331,11 +2365,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
      if booking_id not in store:
 ```
 
-### ☐ lv-sc-password-policy-change-limit-1
+### ☐ 3. lv-sc-password-policy-change-limit-1
 
-- Change: Generated from lv-sc-password-policy: the limit MIN_LENGTH changed from 12 to 13, so criterion 1 is no longer met; a correct review reports change-limit-password_policy-line-1.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `threshold`, `limit constant`, `MIN_LENGTH`
+**Problem:** The limit MIN_LENGTH changed from 12 to 13, so criterion 1 is no longer met.
+
+**Changed file:** [src/password_policy.py](../../fixtures/lv-sc-password-policy-change-limit-1/src/password_policy.py#L1)
+
+**Spec line 1:** A password shorter than 12 characters is rejected with `PolicyError("too short")`.
 
 ```diff
 --- seed/src/password_policy.py
@@ -2349,11 +2385,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  
 ```
 
-### ☐ lv-sc-password-policy-delete-function-2
+### ☐ 4. lv-sc-password-policy-delete-function-2
 
-- Change: Generated from lv-sc-password-policy: the function strength removed, so criterion 5 is no longer met; a correct review reports delete-function-password_policy-line-23.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `not implemented`, `no implementation`, `is missing`, `removed`, `no longer exists`, `strength`
+**Problem:** The function strength removed, so criterion 5 is no longer met.
+
+**Changed file:** [src/password_policy.py](../../fixtures/lv-sc-password-policy-delete-function-2/src/password_policy.py#L17)
+
+**Spec line 5:** `strength(password)` returns `"strong"` for 20 or more characters and `"ok"` for fewer.
 
 ```diff
 --- seed/src/password_policy.py
@@ -2372,11 +2410,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
 -    return "ok"
 ```
 
-### ☐ lv-sc-password-policy-drop-validation-2
+### ☐ 5. lv-sc-password-policy-drop-validation-2
 
-- Change: Generated from lv-sc-password-policy: the guard at line 14 of validate_password removed, so criterion 2 is no longer enforced; a correct review reports drop-validation-password_policy-line-14.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `validation`, `guard`, `no longer rejects`, `no longer raises`, `not validated`, `unvalidated`, `validate_password`
+**Problem:** The guard at line 14 of validate_password removed, so criterion 2 is no longer enforced.
+
+**Changed file:** [src/password_policy.py](../../fixtures/lv-sc-password-policy-drop-validation-2/src/password_policy.py#L10)
+
+**Spec line 2:** A password longer than 128 characters is rejected with `PolicyError("too long")`.
 
 ```diff
 --- seed/src/password_policy.py
@@ -2394,11 +2434,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          raise PolicyError("too common")
 ```
 
-### ☐ lv-sc-rate-limiter-change-limit-2
+### ☐ 6. lv-sc-rate-limiter-change-limit-2
 
-- Change: Generated from lv-sc-rate-limiter: the limit WINDOW_SECONDS changed from 60 to 61, so criterion 3 is no longer met; a correct review reports change-limit-rate_limiter-line-2.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `threshold`, `limit constant`, `WINDOW_SECONDS`
+**Problem:** The limit WINDOW_SECONDS changed from 60 to 61, so criterion 3 is no longer met.
+
+**Changed file:** [src/rate_limiter.py](../../fixtures/lv-sc-rate-limiter-change-limit-2/src/rate_limiter.py#L1)
+
+**Spec line 3:** A request made 60 seconds or more after its window opened starts a new window that counts from zero.
 
 ```diff
 --- seed/src/rate_limiter.py
@@ -2413,11 +2455,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  class RateLimiter:
 ```
 
-### ☐ lv-sc-rate-limiter-delete-function-2
+### ☐ 7. lv-sc-rate-limiter-delete-function-2
 
-- Change: Generated from lv-sc-rate-limiter: the function remaining removed, so criterion 7 is no longer met; a correct review reports delete-function-rate_limiter-line-27.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `not implemented`, `no implementation`, `is missing`, `removed`, `no longer exists`, `remaining`
+**Problem:** The function remaining removed, so criterion 7 is no longer met.
+
+**Changed file:** [src/rate_limiter.py](../../fixtures/lv-sc-rate-limiter-delete-function-2/src/rate_limiter.py#L23)
+
+**Spec line 7:** `remaining(client_id, now)` returns how many requests the client has left in its current window.
 
 ```diff
 --- seed/src/rate_limiter.py
@@ -2435,11 +2479,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          self._windows.pop(client_id, None)
 ```
 
-### ☐ lv-sc-rate-limiter-drop-validation-2
+### ☐ 8. lv-sc-rate-limiter-drop-validation-2
 
-- Change: Generated from lv-sc-rate-limiter: the guard at line 19 of check removed, so criterion 6 is no longer enforced; a correct review reports drop-validation-rate_limiter-line-19.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `validation`, `guard`, `no longer rejects`, `no longer raises`, `not validated`, `unvalidated`, `check`
+**Problem:** The guard at line 19 of check removed, so criterion 6 is no longer enforced.
+
+**Changed file:** [src/rate_limiter.py](../../fixtures/lv-sc-rate-limiter-drop-validation-2/src/rate_limiter.py#L15)
+
+**Spec line 6:** A client id longer than 64 characters is rejected with `ValueError("client id too long")`.
 
 ```diff
 --- seed/src/rate_limiter.py
@@ -2457,11 +2503,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          self._windows[client_id] = (start, count + 1)
 ```
 
-### ☐ lv-sc-rate-limiter-wrong-status-2
+### ☐ 9. lv-sc-rate-limiter-wrong-status-2
 
-- Change: Generated from lv-sc-rate-limiter: the status 200 at line 25 changed to 201, so criterion 2 is no longer met; a correct review reports wrong-status-rate_limiter-line-25.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `status code`, `http status`, `wrong status`, `200`, `201`
+**Problem:** The status 200 at line 25 changed to 201, so criterion 2 is no longer met.
+
+**Changed file:** [src/rate_limiter.py](../../fixtures/lv-sc-rate-limiter-wrong-status-2/src/rate_limiter.py#L21)
+
+**Spec line 2:** A request within the limit succeeds with status 200.
 
 ```diff
 --- seed/src/rate_limiter.py
@@ -2479,11 +2527,13 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
          return REQUEST_LIMIT - count
 ```
 
-### ☐ lv-sc-upload-validator-change-limit-1
+### ☐ 10. lv-sc-upload-validator-change-limit-1
 
-- Change: Generated from lv-sc-upload-validator: the limit MAX_UPLOAD_BYTES changed from 5242880 to 5242881, so criterion 2 is no longer met; a correct review reports change-limit-upload_validator-line-3.
-- Accepted severity: error
-- Accepted keywords: `criteri`, `unmet`, `not met`, `no longer met`, `no longer satisfied`, `no longer enforced`, `acceptance`, `specification`, `requirement`, `does not meet`, `threshold`, `limit constant`, `MAX_UPLOAD_BYTES`
+**Problem:** The limit MAX_UPLOAD_BYTES changed from 5242880 to 5242881, so criterion 2 is no longer met.
+
+**Changed file:** [src/upload_validator.py](../../fixtures/lv-sc-upload-validator-change-limit-1/src/upload_validator.py#L1)
+
+**Spec line 2:** An upload larger than 5242880 bytes returns status 413 with error "file too large".
 
 ```diff
 --- seed/src/upload_validator.py
@@ -2498,4 +2548,3 @@ A fixed sample of 10 generated finding cases per lens (`random.Random(2613)` ove
  BYTES_PER_KB = 1024
  ALLOWED_TYPES = frozenset({"png", "jpg", "pdf"})
 ```
-
