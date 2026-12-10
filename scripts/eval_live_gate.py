@@ -51,6 +51,14 @@ from model_effort import dispatch
 from model_effort.errors import UsageError
 from model_effort.fixtures import fixture_index
 from model_effort.grader_config import REGISTRY_GRADERS, GraderKind
+from model_effort.pair_contract import (
+    CLASS_DISPATCH_ERROR,
+    CLASS_PARSE_FAILURE,
+    HARNESS_ERROR_KEY,
+    PlanError,
+    harness_error_record,
+    load_plan_misses,
+)
 from model_effort.paths import EvalPaths
 from model_effort.runner import DEFAULT_TRIAL_TIMEOUT_SECONDS
 
@@ -61,10 +69,10 @@ EXIT_USAGE = 2
 # the pairs that never reach a trial or whose worker died.
 # dispatch_pair raised: the agent cannot be set up (UnknownAgentError,
 # AgentFrontmatterError, WriteCapableAgentError) or something unexpected failed.
-CLASS_FOR_RAISED_ERROR = dispatch.CLASS_DISPATCH_ERROR
-CLASS_FOR_MISSING_FIXTURE = dispatch.CLASS_DISPATCH_ERROR  # no fixture has the stem
-CLASS_FOR_LOST_WORKER = dispatch.CLASS_DISPATCH_ERROR  # the pool process died
-CLASS_FOR_NO_JSON = dispatch.CLASS_PARSE_FAILURE  # a pass that carried no object
+CLASS_FOR_RAISED_ERROR = CLASS_DISPATCH_ERROR
+CLASS_FOR_MISSING_FIXTURE = CLASS_DISPATCH_ERROR  # no fixture has the stem
+CLASS_FOR_LOST_WORKER = CLASS_DISPATCH_ERROR  # the pool process died
+CLASS_FOR_NO_JSON = CLASS_PARSE_FAILURE  # a pass that carried no object
 # Pairs graded by these registry graders are dispatched; all others stay `no_output`.
 DISPATCHED_GRADERS = REGISTRY_GRADERS[GraderKind.EXPECTED_FINDINGS]
 AGENTS_BLOCK = "agents"
@@ -85,9 +93,7 @@ class PairJob(NamedTuple):
 
 def harness_error(error_class: str, detail: str | None) -> dict:
     """The record `eval_grade.py` reads as a pair that produced no output."""
-    return {
-        eval_grade.HARNESS_ERROR_KEY: {"class": error_class, "detail": detail or ""}
-    }
+    return harness_error_record(error_class, detail)
 
 
 def run_pair(job: PairJob) -> dict:
@@ -108,12 +114,12 @@ def run_pair(job: PairJob) -> dict:
     except Exception as error:  # noqa: BLE001 - a failed pair must not stop the rest
         return harness_error(CLASS_FOR_RAISED_ERROR, f"{type(error).__name__}: {error}")
     if result.native is not None:
-        if eval_grade.HARNESS_ERROR_KEY in result.native:
+        if HARNESS_ERROR_KEY in result.native:
             # The grader reads that key as "no output for this pair", so an agent
             # that prints it would escape grading.
             return harness_error(
                 CLASS_FOR_NO_JSON,
-                f"the agent's JSON object has the reserved key {eval_grade.HARNESS_ERROR_KEY!r}",
+                f"the agent's JSON object has the reserved key {HARNESS_ERROR_KEY!r}",
             )
         return result.native
     return harness_error(result.error_class or CLASS_FOR_NO_JSON, result.detail)
@@ -221,13 +227,9 @@ def _load_misses(plan_path: Path) -> set:
         UsageError: the plan is not a JSON object with a `misses` list.
     """
     try:
-        plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        misses = plan["misses"]
-        if not isinstance(misses, list) or not all(isinstance(m, str) for m in misses):
-            raise TypeError("misses is not a list of pair keys")
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise UsageError(f"cannot read plan {plan_path}: {error}") from error
-    return set(misses)
+        return load_plan_misses(plan_path)
+    except PlanError as error:
+        raise UsageError(str(error)) from error
 
 
 def _plan_misses(args: argparse.Namespace) -> set | None:

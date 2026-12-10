@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from datetime import UTC
 
 from eval_grade import run_grading
+from model_effort.pair_contract import PAIR_SEPARATOR, split_pair_key
 
 
 def aggregate_trials(
@@ -109,7 +110,7 @@ def _assemble(
         lambda: {"pairs": 0, "flaky_fixtures": 0, "_sum": 0.0}
     )
     for pair, d in by_pair.items():
-        agent = pair.split("::", 1)[1] if "::" in pair else pair
+        agent = split_pair_key(pair)[1] if PAIR_SEPARATOR in pair else pair
         a = by_agent[agent]
         a["pairs"] += 1
         a["_sum"] += d["pass_at_k"]
