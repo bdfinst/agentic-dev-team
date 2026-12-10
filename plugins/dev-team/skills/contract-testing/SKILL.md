@@ -40,7 +40,14 @@ Role: worker. This skill writes consumer and provider contract tests for one com
 
 ## Profile
 
-Every artifact type runs the [microcks-only profile](references/profiles/microcks-only.md). The profile holds the step text that names Microcks. Each step that needs it points to its profile section.
+Select one profile from the protocol of the component's contract artifact, or of its code when no artifact exists. The profile holds the step text that names tools, and it lists the test types the run writes. A test type is one of: spec lint, breaking-change diff, provider conformance, provider fuzzing, consumer request validation, consumer tolerance, live provider check. Each step that needs the profile points to its section.
+
+| Protocol | Profile | Test types |
+| --- | --- | --- |
+| OpenAPI (REST) | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
+| AsyncAPI, GraphQL, gRPC, SOAP | [microcks-only](references/profiles/microcks-only.md) | provider conformance, consumer request validation |
+
+The `rest` profile replaces the REST row when it ships.
 
 ## Steps
 
@@ -56,7 +63,7 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 
 ### 2. Preflight
 
-1. Detect the stack from the target's manifests, or take `--stack`. Apply the profile's [tool detection](references/profiles/microcks-only.md#preflight-tools). Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
+1. Detect the stack from the target's manifests, or take `--stack`. Select the profile (see Profile). Apply the profile's [tool detection](references/profiles/microcks-only.md#preflight-tools). Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
 2. Detect other contract tools in the project, such as Pact. Use the detect signals in [contract-artifacts](references/contract-artifacts.md#other-contract-tools).
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
@@ -83,7 +90,7 @@ Follow [contract-artifacts](references/contract-artifacts.md) for the artifact r
 ### 5. Write
 
 1. Start the [write boundary](references/report-and-rerun.md#write-boundary): check for an interrupted run, then record the tree hashes.
-2. Write the consumer and provider tests for the confirmed roles. Write each consumer test by [consumer-tests](references/consumer-tests.md) and each provider test by [provider-tests](references/provider-tests.md).
+2. Write each test type the selected profile lists, for the confirmed roles. Write each consumer test by [consumer-tests](references/consumer-tests.md) and each provider test by [provider-tests](references/provider-tests.md).
 3. Follow the [run rules](references/run-rules.md) for every container and mutation.
 4. Write only what the write boundary allows. Every write resolves inside the target repo root.
 5. On a rerun, follow the [rerun rules](references/report-and-rerun.md#reruns). Mark each generated file with its [header](references/report-and-rerun.md#generated-file-header).

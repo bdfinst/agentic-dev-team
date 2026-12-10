@@ -3345,7 +3345,7 @@
       "anchor": "glossary"
     },
     "Profile": {
-      "summary": "Every artifact type runs the [microcks-only profile](references/profiles/microcks-only.md).",
+      "summary": "Select one profile from the protocol of the component's contract artifact, or of its code when no artifact exists.",
       "anchor": "profile"
     },
     "Steps": {

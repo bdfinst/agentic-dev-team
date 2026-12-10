@@ -71,14 +71,22 @@ def resolve_pointers(steps: str) -> str:
     """`steps` with each profile pointer replaced by the profile text it names."""
 
     def body(match: re.Match[str]) -> str:
-        profile = (PROFILES / match.group(1)).read_text(encoding="utf-8")
-        return profile_sections(profile)[match.group(2)]
+        name, anchor = match.groups()
+        sections = profile_sections((PROFILES / name).read_text(encoding="utf-8"))
+        if anchor not in sections:
+            raise AssertionError(
+                f"profile {name} has no section {anchor!r}; it has {sorted(sections)}"
+            )
+        return sections[anchor]
 
     return PROFILE_POINTER.sub(body, steps)
 
 
-def _line_starting(text: str, prefix: str) -> str:
-    return next(line for line in text.splitlines() if line.startswith(prefix))
+def _line_starting(text: str, prefix: str, source: str) -> str:
+    for line in text.splitlines():
+        if line.startswith(prefix):
+            return line
+    raise AssertionError(f"no line starts with {prefix!r} in {source}")
 
 
 def procedure_view(protocol: str) -> str:
@@ -90,14 +98,20 @@ def procedure_view(protocol: str) -> str:
         "# Steps",
         resolve_pointers(h2_section(skill, "Steps")),
         "# API types row",
-        _line_starting(artifacts, f"| {spec['api']} |"),
+        _line_starting(artifacts, f"| {spec['api']} |", "contract-artifacts.md"),
         "# Runner rows",
-        *(_line_starting(provider, f"| `{runner}` |") for runner in spec["runners"]),
+        *(
+            _line_starting(provider, f"| `{runner}` |", "provider-tests.md")
+            for runner in spec["runners"]
+        ),
     ]
     if "section" in spec:
         parts += [f"# {spec['section']}", h2_section(provider, spec["section"])]
     if "paragraph" in spec:
-        parts += ["# Runner choice", _line_starting(provider, spec["paragraph"])]
+        parts += [
+            "# Runner choice",
+            _line_starting(provider, spec["paragraph"], "provider-tests.md"),
+        ]
     return "\n".join(parts) + "\n"
 
 

@@ -12,7 +12,7 @@ Run the gates in this order. Ask one question per gate. Every stop prints what h
 
 ### 2. Preflight
 
-1. Detect the stack from the target's manifests, or take `--stack`. Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`. Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
+1. Detect the stack from the target's manifests, or take `--stack`. Select the profile (see Profile). Detect the container runtime, the Microcks Testcontainers module for the stack, and `microcks-cli`. Use the stack keys, the commands, the timeout, and the version pin in [tool-detection](references/tool-detection.md).
 2. Detect other contract tools in the project, such as Pact. Use the detect signals in [contract-artifacts](references/contract-artifacts.md#other-contract-tools).
 3. Print one summary screen: each tool as present or missing, with an install command for each missing tool.
 4. Install nothing.
@@ -39,7 +39,7 @@ Follow [contract-artifacts](references/contract-artifacts.md) for the artifact r
 ### 5. Write
 
 1. Start the [write boundary](references/report-and-rerun.md#write-boundary): check for an interrupted run, then record the tree hashes.
-2. Write the consumer and provider tests for the confirmed roles. Write each consumer test by [consumer-tests](references/consumer-tests.md) and each provider test by [provider-tests](references/provider-tests.md).
+2. Write each test type the selected profile lists, for the confirmed roles. Write each consumer test by [consumer-tests](references/consumer-tests.md) and each provider test by [provider-tests](references/provider-tests.md).
 3. Follow the [run rules](references/run-rules.md) for every container and mutation.
 4. Write only what the write boundary allows. Every write resolves inside the target repo root.
 5. On a rerun, follow the [rerun rules](references/report-and-rerun.md#reruns). Mark each generated file with its [header](references/report-and-rerun.md#generated-file-header).
