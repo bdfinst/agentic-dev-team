@@ -1,0 +1,164 @@
+"""Content contract for knowledge/contract-test-checklist.md and the shipped
+checklist_parser.py that reads it.
+
+Each check is a function over checklist text. The real checklist must pass it,
+and a seeded-bad copy must fail it, so no check is one that cannot fail.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+
+import pytest
+from skill_doc_helpers import CONTRACT_TESTING_SCRIPTS_DIR, PLUGIN_ROOT
+
+sys.path.insert(0, str(CONTRACT_TESTING_SCRIPTS_DIR))
+
+import checklist_parser
+from checklist_parser import ChecklistError, load_checklist, main, parse_checklist
+
+CHECKLIST = PLUGIN_ROOT / "knowledge" / "contract-test-checklist.md"
+CORE = "Core"
+
+# Names of contract, lint, diff and fuzz tools. Checklist items stay protocol- and
+# tool-neutral, so none of these may appear in an item.
+TOOL_NAMES = (
+    "microcks",
+    "pact",
+    "pactnet",
+    "spectral",
+    "redocly",
+    "oasdiff",
+    "openapi-diff",
+    "dredd",
+    "schemathesis",
+    "prism",
+    "specmatic",
+    "wiremock",
+    "nswag",
+    "postman",
+    "swagger",
+)
+
+
+def core_items(text: str):
+    return [item for item in parse_checklist(text) if item.section == CORE]
+
+
+def missing_sides(items) -> set[str]:
+    return {"consumer", "provider"} - {item.side for item in items}
+
+
+def tool_names_in(items) -> list[tuple[str, str]]:
+    found = []
+    for item in items:
+        for tool in TOOL_NAMES:
+            pattern = rf"(?<![\w-]){re.escape(tool)}(?![\w-])"
+            if re.search(pattern, f"{item.name} {item.evidence}", re.IGNORECASE):
+                found.append((item.name, tool))
+    return found
+
+
+@pytest.fixture(scope="module")
+def checklist_text() -> str:
+    return CHECKLIST.read_text(encoding="utf-8")
+
+
+def test_core_has_a_consumer_item_and_a_provider_item(checklist_text):
+    assert missing_sides(core_items(checklist_text)) == set()
+
+
+def test_core_without_provider_items_is_reported(checklist_text):
+    kept = [line for line in checklist_text.splitlines() if "| provider |" not in line]
+    assert missing_sides(core_items("\n".join(kept))) == {"provider"}
+
+
+def test_no_item_names_a_tool(checklist_text):
+    assert tool_names_in(parse_checklist(checklist_text)) == []
+
+
+def test_an_item_that_names_a_tool_is_reported(checklist_text):
+    seeded = checklist_text + "| Replay with Spectral | both | Run spectral lint. |\n"
+    assert tool_names_in(parse_checklist(seeded)) == [
+        ("Replay with Spectral", "spectral")
+    ]
+
+
+def test_parser_returns_every_row_with_all_fields(checklist_text):
+    core_table = checklist_text.split("\n## Core\n")[1]
+    rows = [line for line in core_table.splitlines() if line.startswith("| ")]
+    items = core_items(checklist_text)
+    assert len(items) == len(rows) - 2  # header and separator rows
+    assert [item.name for item in items] == [
+        row.split("|")[1].strip() for row in rows[2:]
+    ]
+    for item in items:
+        assert item.side in checklist_parser.SIDES
+        assert item.evidence
+
+
+GOOD_ROW = "| Consumer asserts only what it reads | consumer | Each expectation names a read part. |"
+
+
+@pytest.mark.parametrize(
+    ("bad_row", "message"),
+    [
+        ("| Item without evidence | consumer |  |", "Item without evidence"),
+        ("| Item with bad side | client | Some evidence. |", "Item with bad side"),
+        ("| Item with a cell short | consumer |", "Item with a cell short"),
+        ("|  | consumer | Evidence with no name. |", "row 2"),
+        (GOOD_ROW, "appears twice"),
+    ],
+)
+def test_parser_fails_on_a_malformed_item_and_names_it(tmp_path, bad_row, message):
+    path = tmp_path / "checklist.md"
+    path.write_text(
+        f"## Core\n\n| Name | Side | Evidence |\n| --- | --- | --- |\n{GOOD_ROW}\n{bad_row}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ChecklistError, match=re.escape(message)):
+        load_checklist(path)
+
+
+def test_parser_reads_requirement_ids_into_the_item(tmp_path):
+    text = (
+        "## REST\n\n| Name | Side | Evidence | Requirements |\n| --- | --- | --- | --- |\n"
+        "| Closed responses | provider | A lint rule fails an open schema. | P-2, X-3 |\n"
+    )
+    (item,) = parse_checklist(text)
+    assert (item.section, item.ids) == ("REST", ("P-2", "X-3"))
+
+
+def test_parser_rejects_a_requirement_cell_that_is_not_an_id():
+    text = (
+        "## REST\n\n| Name | Side | Evidence | Requirements |\n| --- | --- | --- | --- |\n"
+        "| Closed responses | provider | Evidence. | P-two |\n"
+    )
+    with pytest.raises(ChecklistError, match="Closed responses"):
+        parse_checklist(text)
+
+
+def test_items_inside_a_code_fence_are_not_items(checklist_text):
+    names = [item.name for item in parse_checklist(checklist_text)]
+    assert "Item name" not in names
+
+
+def test_command_prints_every_item_as_json(capsys, checklist_text):
+    assert main([str(CHECKLIST)]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert [entry["name"] for entry in printed] == [
+        item.name for item in parse_checklist(checklist_text)
+    ]
+
+
+def test_command_exits_1_and_names_the_item_for_a_malformed_checklist(tmp_path, capsys):
+    path = tmp_path / "checklist.md"
+    path.write_text(
+        "## Core\n\n| Name | Side | Evidence |\n| --- | --- | --- |\n"
+        "| Broken item | nobody | Evidence. |\n",
+        encoding="utf-8",
+    )
+    assert main([str(path)]) == 1
+    assert "Broken item" in capsys.readouterr().err

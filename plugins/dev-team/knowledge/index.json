@@ -417,6 +417,16 @@
       "anchor": "quick-reference-isolation-strategy-by-pattern"
     }
   },
+  "plugins/dev-team/knowledge/contract-test-checklist.md": {
+    "Item syntax": {
+      "summary": "Each section holds one table.",
+      "anchor": "item-syntax"
+    },
+    "Core": {
+      "summary": "| Name | Side | Evidence |",
+      "anchor": "core"
+    }
+  },
   "plugins/dev-team/knowledge/database-change-management.md": {
     "Everything is a versioned, scripted migration": {
       "summary": "The database has a **version** (a row in a `schema_version` / `migrations`",
